@@ -1,0 +1,317 @@
+configuration:
+  mode:
+    name: '[Betrieb] Betriebsart'
+    description: shadow = nur rechnen und sensor.floortwin_* schreiben (parallel zu Legacy möglich); active
+      = Vorlauf und gemeinsame Sensoren schreiben (Legacy-Add-on stoppen).
+  active_hours:
+    name: '[Betrieb] Aktive Zeiten'
+    description: Regler C nur in diesem Zeitfenster regeln lassen, z. B. 08:00-20:00 für den Probebetrieb.
+      Außerhalb wird die Heizkurve des Modells gesendet. Leer = immer.
+  cycle_interval_minutes:
+    name: '[Betrieb] Zykluszeit (min)'
+    description: Abstand der Regelzyklen. Beginn und Ende von Warmwasser/Enteisen lösen sofort einen Zyklus
+      aus.
+  log_level:
+    name: '[Betrieb] Log-Level'
+    description: Ausführlichkeit des Add-on-Logs.
+  legacy_lock_minutes:
+    name: '[Betrieb] Sperre gegen Doppelbetrieb (min)'
+    description: FloorTwin sendet nicht, solange das Legacy-Add-on sensor.ml_heating_state in dieser Zeit
+      aktualisiert hat.
+  legacy_import:
+    name: '[Betrieb] Daten von Legacy übernehmen'
+    description: Beim ersten Start Datenspeicher, gefittete Parameter und Beobachterzustand aus dem Legacy-Add-on
+      übernehmen (einmalig).
+  target_indoor_temp_entity:
+    name: '[Kern] Entität für Ziel-Innenraumtemperatur'
+    description: The input_number or sensor entity that holds the desired indoor setpoint (e.g. input_number.soll_rt).
+      ML Heating reads this value as its temperature target.
+  target_indoor_temp_cooling_entity:
+    name: '[Kern] Entität für Ziel-Innenraumtemperatur (Kühlung)'
+    description: Optional separate target temperature entity for cooling mode. When set, cooling mode
+      reads its setpoint from this entity instead of the heating target. Leave empty to use the same target
+      for both modes.
+  indoor_temp_entity:
+    name: '[Kern] Innenraumtemperatursensor'
+    description: Primary indoor temperature sensor the system tries to maintain at the target setpoint.
+      Use a reliable, representative sensor (e.g. average of main living areas).
+  outdoor_temp_entity:
+    name: '[Kern] Außentemperatursensor'
+    description: Outdoor temperature sensor. Ideally a compensated sensor located near the heat pump.
+      Used by the thermal model as the main weather input.
+  heating_control_entity:
+    name: '[Kern] Heizungssteuerungs- / Klima-Entität'
+    description: The climate or sensor entity for your heating system. ML Heating reads its state to detect
+      'heat', 'auto', or 'cool' modes. Control is skipped when the system is off.
+  outlet_temp_entity:
+    name: '[Kern] Vorlauftemperatursensor'
+    description: The heat pump's actual water outlet (supply) temperature sensor. Used to measure what
+      temperature the HP is currently delivering.
+  inlet_temp_entity:
+    name: '[Kern] Rücklauftemperatursensor'
+    description: The heat pump's water inlet (return) temperature sensor. Together with the outlet sensor
+      this gives the delta-T for heat transfer calculations.
+  flow_rate_entity:
+    name: '[Kern] Durchfluss Heizkreis (optional)'
+    description: Nur der Durchfluss des Heizkreises (l/min). Leer lassen, dann gilt two_node_flow_lpm.
+      Nicht den Wärmepumpen-Durchfluss eintragen.
+  thermal_power_entity:
+    name: '[Kern] Wärmeleistung (W)'
+    description: Wärmeleistung der Wärmepumpe in W (Pth, beim Enteisen negativ).
+  power_consumption_entity:
+    name: '[Kern] Leistungsaufnahmesensor (W)'
+    description: The heat pump's electrical power consumption sensor in Watts. Used for efficiency monitoring
+      and learning.
+  pv_power_entity:
+    name: '[Solar] PV-Leistungssensor (W)'
+    description: Sensor providing the current total PV power generation in Watts. The thermal model uses
+      this to account for solar heat gain entering through windows and the building envelope.
+  pv_forecast_entity:
+    name: '[Kern] PV-Prognosesensor'
+    description: HA sensor that provides today's PV power forecast with 'watts' attributes in 15-minute
+      steps (e.g. from Forecast.Solar integration). Used for solar-aware trajectory planning.
+  openweathermap_temp_entity:
+    name: '[Kern] Wettervorhersage-Entität'
+    description: An HA weather entity (e.g. weather.home) or temperature forecast sensor. Used for trajectory
+      prediction so the model anticipates upcoming cold or warm periods.
+  fireplace_status_entity:
+    name: '[Solar] Kaminstatus-Entität'
+    description: A binary_sensor that is 'on' when the fireplace or wood stove is active. ML Heating applies
+      an alternative indoor temperature reference and fireplace heat channel when this is active.
+  sun_protection_entity:
+    name: '[Kern] Sonnenschutz'
+    description: Binärsensor, an während die Beschattung unten ist (optional).
+  dhw_status_entity:
+    name: '[Sperren] Warmwasser-Heizstatus-Entität'
+    description: Binary sensor that is 'on' when Domestic Hot Water (DHW) is being heated. ML Heating
+      pauses and waits during this period to avoid incorrect learning from the disrupted outlet temperature.
+  defrost_status_entity:
+    name: '[Sperren] Entität für Abtauzyklusstatus'
+    description: Binary sensor that is 'on' during a heat pump defrost cycle. Control is paused and a
+      longer recovery grace period is applied after defrost ends because the slab needs time to recover.
+  disinfection_status_entity:
+    name: '[Sperren] Entität für Warmwasser-Desinfektionszyklus'
+    description: Binary sensor that is 'on' during a DHW tank thermal disinfection (Legionella protection)
+      cycle. ML Heating pauses during this period.
+  dhw_boost_heater_entity:
+    name: '[Sperren] Entität für Warmwasser-Zusatzheizer'
+    description: Binary sensor that is 'on' when the DHW electric boost heater is active. ML Heating pauses
+      to avoid disturbing the thermal model during high-demand electrical events.
+  target_outlet_temp_entity:
+    name: '[Kern] Ausgabe-Entität für Ziel-Vorlauftemperatur'
+    description: The entity ML Heating writes its calculated target outlet temperature to. In active mode
+      this directly controls the heat pump setpoint. In shadow mode a '_shadow' suffix is appended automatically.
+  clamp_min_abs:
+    name: '[Vorlauf] Minimum (°C)'
+    description: Kleinster gesendeter Vorlauf.
+  clamp_max_abs:
+    name: '[Vorlauf] Maximum (°C)'
+    description: Größter gesendeter Vorlauf (Estrichschutz).
+  max_step_up_k:
+    name: '[Vorlauf] Max. Anstieg je Zyklus (K)'
+    description: Schrittbegrenzung nach oben.
+  max_step_down_k:
+    name: '[Vorlauf] Max. Absenkung je Zyklus (K)'
+    description: Schrittbegrenzung nach unten.
+  deadband_k:
+    name: '[Vorlauf] Totband (K)'
+    description: Kleinere Änderungen werden nicht gesendet.
+  outlet_round_digits:
+    name: '[Vorlauf] Nachkommastellen'
+    description: Rundung des gesendeten Vorlaufs.
+  off_margin_k:
+    name: '[Vorlauf] Abstand bei Pause (K)'
+    description: 'Braucht der Estrich keine Wärme, wird Estrich minus diesen Wert gesendet: die NIBE baut
+      Gradminuten ab und pausiert. Größer = schnellere Pause.'
+  grace_minutes:
+    name: '[Vorlauf] Haltezeit nach Sperre (min)'
+    description: Nach Warmwasser/Enteisen wird der letzte Vorlauf so lange gehalten.
+  two_node_cr:
+    name: '[Modell] Wärmespeicher Raum (kWh/K)'
+    description: 'Fester Parametersatz; mit two_node_params_source: auto gilt der nächtliche Fit.'
+  two_node_cs:
+    name: '[Modell] Wärmespeicher Estrich (kWh/K)'
+    description: '[Modell] Wärmespeicher Estrich (kWh/K)'
+  two_node_r:
+    name: '[Modell] Widerstand Estrich→Raum (K/kW)'
+    description: '[Modell] Widerstand Estrich→Raum (K/kW)'
+  two_node_u:
+    name: '[Modell] Wärmeverlust (kW/K)'
+    description: '[Modell] Wärmeverlust (kW/K)'
+  two_node_gpv:
+    name: '[Modell] Sonnenwärme je kW PV (kW/kW)'
+    description: '[Modell] Sonnenwärme je kW PV (kW/kW)'
+  two_node_bl:
+    name: '[Modell] Anteil Sonnenschutz'
+    description: Anteil der PV-Wärme, den der Sonnenschutz wegnimmt.
+  two_node_gfp:
+    name: '[Modell] Kaminwärme (kW)'
+    description: Wärme in den Raum, solange der Kamin an ist (BT53 ≥ 55 °C).
+  two_node_q0:
+    name: '[Modell] Interne Gewinne (kW)'
+    description: '[Modell] Interne Gewinne (kW)'
+  two_node_s0:
+    name: '[Modell] Estrich minus Rücklauf (K)'
+    description: '[Modell] Estrich minus Rücklauf (K)'
+  two_node_eta:
+    name: '[Modell] Wärmeübergang Wasser→Estrich'
+    description: '[Modell] Wärmeübergang Wasser→Estrich'
+  two_node_flow_lpm:
+    name: '[Modell] Durchfluss Heizkreis (l/min)'
+    description: Gilt, wenn kein Durchfluss-Sensor eingetragen ist.
+  two_node_p_max_kw:
+    name: '[Modell] Max. Heizleistung (kW)'
+    description: '[Modell] Max. Heizleistung (kW)'
+  two_node_horizon_hours:
+    name: '[Modell] Vorhersagehorizont (h)'
+    description: '[Modell] Vorhersagehorizont (h)'
+  two_node_disturbance_sigma_kw:
+    name: '[Modell] Anpassung unerklärte Wärme (kW)'
+    description: Wie schnell der Beobachter unerklärte Wärme (Personen, Lüften) lernt.
+  two_node_disturbance_decay_hours:
+    name: '[Modell] Abklingzeit unerklärte Wärme (h)'
+    description: In Vorhersagen klingt die unerklärte Wärme mit dieser Zeitkonstante ab.
+  two_node_params_source:
+    name: '[Modell] Parametersatz'
+    description: config = feste Werte oben; auto = nächtlich gefittet (nur übernommen, wenn besser).
+  fireplace_duration_hours:
+    name: '[Modell] Kamindauer für Vorhersagen (h)'
+    description: '[Modell] Kamindauer für Vorhersagen (h)'
+  cascade_kp:
+    name: '[Regler C] Verstärkung (K Estrich je K Raum)'
+    description: Um wie viel K der Estrich-Soll je K Raumabweichung steigt.
+  cascade_ti_hours:
+    name: '[Regler C] Nachstellzeit I-Anteil (h)'
+    description: Gleicht dauerhafte Abweichungen langsam aus. 0 = aus.
+  cascade_slab_hours:
+    name: '[Regler C] Estrich-Ladezeit (h)'
+    description: In dieser Zeit soll der Estrich seinen Sollwert erreichen.
+  two_node_fit_enabled:
+    name: '[Fit] Nächtlicher Fit'
+    description: Jede Nacht Parameter aus dem HA-Verlauf neu berechnen.
+  two_node_fit_time:
+    name: '[Fit] Startzeit'
+    description: Lokale Uhrzeit, z. B. 03:15.
+  two_node_fit_window_days:
+    name: '[Fit] Datenfenster (Tage)'
+    description: '[Fit] Datenfenster (Tage)'
+  two_node_fit_validation_days:
+    name: '[Fit] Prüftage'
+    description: Die neuesten Tage werden zum Prüfen zurückgehalten.
+  two_node_fit_max_step:
+    name: '[Fit] Max. Änderung pro Nacht'
+    description: Anteil, z. B. 0,15 = 15 %.
+  electricity_price_enabled:
+    name: '[Erweitert] Electricity Preis Optimierung Aktivierend'
+    description: Master switch for Tibber electricity price integration. When enabled, the indoor target
+      temperature is shifted up during cheap periods and down during expensive periods. Requires Tibber
+      integration in Home Assistant.
+  price_cheap_percentile:
+    name: '[Erweitert] Cheap Preis Percentile'
+    description: 'Prices below this percentile of today''s price distribution are classified as ''cheap''
+      and trigger a positive setpoint offset. Default: 33rd percentile (cheapest third of the day).'
+  price_expensive_percentile:
+    name: '[Erweitert] Expensive Preis Percentile'
+    description: 'Prices above this percentile of today''s price distribution are classified as ''expensive''
+      and trigger a negative setpoint offset. Default: 67th percentile (most expensive third).'
+  price_target_offset:
+    name: '[Erweitert] Preis Zieloffset (°C)'
+    description: 'How much (°C) the indoor target temperature shifts up during cheap price periods and
+      down during expensive periods. Default: 0.2°C.'
+  price_expensive_overshoot:
+    name: '[Erweitert] Preis Expensive Overshoot Schwellenwert (°C)'
+    description: 'A tighter future overshoot threshold (°C) during expensive price periods. Reduces the
+      outlet temperature earlier to save energy costs. Default: 0.2°C.'
+  price_cache_refresh_minutes:
+    name: '[Erweitert] Preis Cache Refresh Interval (minutes)'
+    description: 'How often (minutes) prices are re-fetched from the Tibber service. Also refreshes after
+      13:00 if tomorrow''s prices are not yet available. Default: 60 min.'
+  price_cost_mode_enabled:
+    name: '[Erweitert] Cost-Aware Price Mode'
+    description: Derive the target shift from effective hourly prices (Tibber price blended with the feed-in
+      tariff by the PV share of heat pump demand) over a look-ahead window, instead of the percentile
+      price offset. Avoids pre-heating at night when PV makes daytime energy cheap.
+  feed_in_tariff_eur_kwh:
+    name: '[Erweitert] Feed-in Tariff (EUR/kWh)'
+    description: 'Fixed remuneration for exported PV energy; used as the opportunity cost of own PV energy.
+      Default: 0.079.'
+  price_band_up_c:
+    name: '[Erweitert] Price Band Pre-Heat (°C)'
+    description: 'Maximum pre-heat shift of the target in the cheapest hours (cost-aware mode). Default:
+      0.5.'
+  price_band_down_c:
+    name: '[Erweitert] Price Band Setback (°C)'
+    description: 'Maximum setback of the target in the most expensive hours (cost-aware mode). Default:
+      0.2.'
+  price_cost_pv_target_offset_k:
+    name: '[Preis] PV-Offset (K)'
+    description: Soll-Anhebung bei voller PV-Deckung der Wärmepumpe (lädt den Estrich mit PV-Strom).
+  price_cost_pv_lookahead_hours:
+    name: '[Preis] PV-Vorschau (h)'
+    description: Mittelung der PV-Deckung über die aktuelle und die nächsten Stunden.
+  price_cost_price_lookahead_hours:
+    name: '[Preis] Preis-Vorschau (h)'
+    description: Vor Preisanstieg vorladen, vor Preisabfall zurückhalten.
+  price_cost_lookahead_hours:
+    name: '[Erweitert] Price Look-Ahead (hours)'
+    description: 'Window used to compare the current effective price with upcoming hours. Default: 24.'
+  price_cost_min_spread_eur_kwh:
+    name: '[Erweitert] Minimum Price Spread (EUR/kWh)'
+    description: 'No shift is applied if the spread between cheapest and dearest effective hour is below
+      this value. Default: 0.02.'
+  price_cost_household_power_offset_kw:
+    name: '[Erweitert] Hausgrundverbrauch für Cost-Modus (kW)'
+    description: 'Wird zur erwarteten Wärmepumpenleistung addiert, damit PV erst nach Deckung des Hausgrundverbrauchs
+      als verfügbar gilt. Kann später durch den gemessenen Haushaltsverbrauch ersetzt werden. Standard:
+      0.7.'
+  hp_expected_power_fallback_kw:
+    name: '[Erweitert] Expected HP Power Fallback (kW)'
+    description: 'Electrical heat pump power assumed until heating samples exist. The runtime estimate
+      is the rolling mean of power consumption while heating, excluding hot water and defrost. Default:
+      1.5.'
+  hp_power_min_samples:
+    name: '[Erweitert] WP-Leistung Mindestanzahl Samples'
+    description: 'Mindestanzahl Heiz-Samples, bevor der Messmittelwert den Fallback ersetzt. Standard:
+      1.'
+  hp_power_window_hours:
+    name: '[Erweitert] HP Power Window (hours)'
+    description: 'Window for the rolling mean of heat pump electrical power while heating. Default: 6.'
+  hp_power_min_on_w:
+    name: '[Erweitert] HP On Threshold (W)'
+    description: 'Minimum electrical power for the heat pump to count as on. Default: 300.'
+  heating_min_thermal_power_kw:
+    name: '[Erweitert] Heizen Minimum Thermal Leistung (kW)'
+    description: 'Minimum water-side thermal power (kW) required to accept a period as genuine active
+      heating. Applied in HLC historical calibration, physics calibration quality filters, and the session
+      learner per-cycle filter. Periods below this threshold are rejected as standby, pump-recirculation,
+      or forward-filled data gaps. Default: 0.5 kW (aligns with long-standing physics calibration usage).'
+  cooling_min_thermal_power_kw:
+    name: '[Erweitert] Kühlung Minimum Thermal Leistung (kW)'
+    description: 'Minimum thermal power (kW, always negative in cooling mode) required to accept a period
+      as genuine active cooling. Thermal power is negative during cooling operation because the HP is
+      extracting heat — outlet temperature is below inlet temperature. Reserved for cooling-side calibration
+      quality gates. Default: -0.5 kW.'
+  defrost_recovery_grace_minutes:
+    name: '[Erweitert] Defrost Recovery Grace Period (minutes)'
+    description: 'Additional grace period (minutes) applied specifically after a heat pump defrost cycle.
+      Defrost chills the slab; this window lets it fully recover before the model learns again. Default:
+      45 min.'
+  cooling_mode:
+    name: '[Kühlen] Kühlplaner'
+    description: 0.4.0 regelt das Kühlen nicht. shadow = Planer rechnet im Kühlmodus mit und loggt; off
+      = aus.
+  cooling_clamp_min_abs:
+    name: '[Kühlen] Abschaltgrenze Vorlauf (°C)'
+    description: Unter diesem Vorlauf schaltet der Verdichter ab.
+  cooling_shutdown_margin_k:
+    name: '[Kühlen] Abstand zur Abschaltgrenze (K)'
+    description: '[Kühlen] Abstand zur Abschaltgrenze (K)'
+  cooling_min_power_kw:
+    name: '[Kühlen] Minimale Kühlleistung (kW)'
+    description: Kühlleistung des Verdichters bei Minimaldrehzahl.
+  cooling_comfort_band_k:
+    name: '[Kühlen] Komfortband (K)'
+    description: Erlaubte Spitze über dem Kühl-Ziel.
+  data_dir:
+    name: '[Speicher] Datenordner'
+    description: Ordner für Zustand, Log und Fit-Daten (im Add-on-Konfigurationsordner).

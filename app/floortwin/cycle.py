@@ -1,0 +1,331 @@
+"""One FloorTwin control cycle.
+
+Order: read states -> climate mode -> observer (always) -> blocking / grace ->
+target + price offset -> controller C (or emergency curve) -> safety chain ->
+publish -> log -> save.  ``mode: shadow`` computes everything but only writes
+``sensor.floortwin_*``; ``mode: active`` also writes the shared sensors and
+the outlet setpoint, unless the legacy add-on is still running.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import time
+from datetime import datetime, timezone
+from typing import Any, Dict, Optional
+
+import numpy as np
+
+from . import blocking, config, controller, cooling, fit, forecast, legacy_import, outputs, pricing
+from . import model as tn
+from . import state as state_store
+from .observer import (LEADS_H, MAX_GAP_S, Observer, active_params, interval_mean_power, iso, num,
+                       read_measurement, rnd)
+
+LOGGER = logging.getLogger(__name__)
+LOG_FILE = "floortwin_log.jsonl"
+LOG_MAX_BYTES = 20 * 1024 * 1024
+
+
+def _json_default(obj: Any) -> Any:
+    if isinstance(obj, (np.bool_,)):
+        return bool(obj)
+    if hasattr(obj, "item"):
+        return obj.item()
+    return str(obj)
+
+
+def in_active_hours(spec: str, now_local: datetime) -> bool:
+    """``"08:00-20:00"`` (may wrap midnight); empty = always."""
+    spec = (spec or "").strip()
+    if not spec:
+        return True
+    try:
+        a, b = spec.split("-", 1)
+        ha, ma = (int(x) for x in a.strip().split(":"))
+        hb, mb = (int(x) for x in b.strip().split(":"))
+    except ValueError:
+        return True
+    t, start, end = now_local.hour * 60 + now_local.minute, ha * 60 + ma, hb * 60 + mb
+    if start == end:            # "08:00-08:00" = the whole day
+        return True
+    return start <= t < end if start < end else (t >= start or t < end)
+
+
+class FloorTwin:
+    def __init__(self, ha: Any):
+        self.ha = ha
+        os.makedirs(str(config.DATA_DIR), exist_ok=True)
+        self.state = state_store.load()
+        try:
+            legacy_import.run(self.state)
+        except Exception:
+            LOGGER.warning("Legacy import failed", exc_info=True)
+        self.observer = Observer(self.state.get("observer"))
+        self.ctrl = self.state.setdefault("controller", {})
+        self.log_path = os.path.join(str(config.DATA_DIR), LOG_FILE)
+
+    # -- helpers --------------------------------------------------------------
+    def _log(self, row: Dict[str, Any]) -> None:
+        try:
+            if os.path.exists(self.log_path) and os.path.getsize(self.log_path) > LOG_MAX_BYTES:
+                os.replace(self.log_path, self.log_path + ".1")
+            with open(self.log_path, "a", encoding="utf-8") as fh:
+                fh.write(json.dumps(row, default=_json_default) + "\n")
+        except OSError:
+            LOGGER.debug("Log write failed", exc_info=True)
+
+    def _save(self) -> None:
+        self.state["observer"] = self.observer.state
+        self.state["controller"] = self.ctrl
+        try:
+            state_store.save(self.state)
+        except OSError:
+            LOGGER.warning("State save failed", exc_info=True)
+
+    def _finish(self, row: Dict[str, Any], pub: outputs.Publisher, code: int,
+                attrs: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        row["status"] = code
+        try:
+            pub.status(code, attrs)
+        except Exception:
+            LOGGER.debug("Status publish failed", exc_info=True)
+        self._log(row)
+        self._save()
+        return row
+
+    # -- main ------------------------------------------------------------------
+    def run_cycle(self, now: Optional[float] = None) -> Dict[str, Any]:
+        now = float(now if now is not None else time.time())
+        now_local = datetime.fromtimestamp(now).astimezone()
+        want_active = str(config.MODE) == "active"
+        # Outside active_hours FloorTwin keeps writing, but only the model's
+        # heating curve (controller C is not in charge, its integral is frozen).
+        outside_hours = want_active and not in_active_hours(config.ACTIVE_HOURS, now_local)
+        pub = outputs.Publisher(self.ha, want_active)
+        row: Dict[str, Any] = {"type": "cycle", "ts": iso(now), "mode": config.MODE}
+        if outside_hours:
+            row["outside_active_hours"] = True
+        try:
+            states = self.ha.get_all_states()
+        except Exception as exc:
+            LOGGER.warning("Home Assistant not reachable: %s", exc)
+            row.update(status=outputs.STATE_NETWORK, error=str(exc))
+            self._log(row)
+            return row
+
+        if config.TWO_NODE_FIT_ENABLED:
+            try:
+                fit.maybe_start(now_local)
+            except Exception:
+                LOGGER.debug("Fit scheduler failed", exc_info=True)
+
+        mode = config.climate_mode(self.ha.get_state(config.HEATING_CONTROL_ENTITY, states))
+        m = read_measurement(self.ha, states)
+        p, p_source = active_params(m.flow_lpm)
+        reasons = blocking.blocking_reasons(self.ha, states)
+        is_blocking, grace = blocking.update(self.state, now, reasons)
+
+        # observer – every cycle
+        last_t = self.observer.state.get("t")
+        ip = interval_mean_power(self.ha, float(last_t), now) if last_t else None
+        obs_info = self.observer.observe(now, m, p, ip)
+        for res in self.observer.resolve(now):
+            self._log(res)
+        x = self.observer.x if self.observer.ready else None
+        row.update(climate=mode, params_source=p_source, meas=m.as_log(), observer=obs_info,
+                   state={"room": rnd(x[0]), "screed": rnd(x[1]), "dist_kw": rnd(x[2], 4),
+                          "sd_screed": rnd(self.observer.screed_sd(), 3)} if x else None,
+                   blocking=reasons or None, grace=grace,
+                   published_outlet=num(self.ha.get_state(config.TARGET_OUTLET_TEMP_ENTITY, states)))
+        row["A"] = {"outlet": row["published_outlet"]}
+
+        if mode == "off":
+            return self._finish(row, pub, outputs.STATE_OFF)
+        if mode == "cooling":
+            return self._cooling(row, pub, p, m, states)
+        if is_blocking:
+            return self._finish(row, pub, outputs.STATE_BLOCKING, {"blocking_reasons": reasons})
+
+        target = num(self.ha.get_state(config.TARGET_INDOOR_TEMP_ENTITY, states))
+        if target is None or m.room is None:
+            missing = [e for e, v in ((config.TARGET_INDOOR_TEMP_ENTITY, target),
+                                      (config.INDOOR_TEMP_ENTITY, m.room)) if v is None]
+            return self._finish(row, pub, outputs.STATE_MISSING_SENSORS, {"missing": missing})
+
+        offset, price_info = 0.0, {}
+        try:
+            offset, price_info = pricing.target_offset(
+                self.ha, states, mode, power_w=num(self.ha.get_state(config.POWER_CONSUMPTION_ENTITY, states)),
+                thermal_kw=m.power_kw, pv_now_w=m.pv_kw * 1000.0, blocking=False)
+        except Exception:
+            LOGGER.warning("Price offset failed", exc_info=True)
+        target_eff = target + offset
+        row.update(target=rnd(target, 2), target_offset=rnd(offset, 3), target_eff=rnd(target_eff, 2))
+
+        if pub.active and outputs.legacy_active(self.ha, states):
+            LOGGER.warning("Legacy add-on still active – FloorTwin does not send (stop the legacy add-on)")
+            pub.active = False
+            row["legacy_lock"] = True
+
+        bounds = (float(config.CLAMP_MIN_ABS), float(config.CLAMP_MAX_ABS))
+        # Baseline for step limit and grace: when FloorTwin sends, the value
+        # that really reaches the heat pump (current state of the setpoint
+        # entity, whoever wrote it); in shadow its own previous calculation.
+        if pub.active:
+            base = num(row.get("published_outlet"))
+            base = base if base is not None else num(self.state.get("last_sent"))
+        else:
+            base = num(self.state.get("last_calc"))
+        horizon_h = max(2, int(config.TWO_NODE_HORIZON_HOURS))
+        ready = x is not None and (self.observer.age_s(now) or 0) <= MAX_GAP_S
+        ta = gain = None
+        if ready:
+            ta, gain = forecast.horizon_inputs(p, m, self.ha, states, horizon_h, disturbance_kw=x[2])
+            n_ff = max(1, min(len(ta), int(round(2 * float(config.CASCADE_SLAB_HOURS) / tn.STEP_H))))
+            c = controller.cascade(p, self.ctrl, now, m.room, target_eff, x[1],
+                                   float(np.mean(ta[:n_ff])), float(np.mean(gain[:n_ff])),
+                                   freeze=bool(grace or m.fireplace or outside_hours), bounds=bounds)
+            raw, source, code = float(c["outlet_raw"]), "C", outputs.STATE_OK
+        if outside_hours or not ready:
+            gain_now = float(tn.gains_kw(p, m.pv_kw, m.sun, m.fireplace))
+            raw = controller.emergency_curve(p, target_eff, m.outdoor, gain_now)
+            c = dict(c) if ready else {}
+            c.update(outlet_c=c.get("outlet_raw"), outlet_raw=rnd(raw, 2))
+            source = "curve_outside_hours" if outside_hours else "fallback"
+            code = outputs.STATE_FALLBACK
+        if grace and base is not None:
+            final = controller.hold(base, bounds)
+            code = outputs.STATE_GRACE
+        else:
+            final = controller.finalize(raw, base, bounds)
+        outlet = float(final["outlet"])
+        c.update(outlet=outlet, steps=final["steps"], source=source)
+        row["C"] = c
+
+        pred4 = None
+        if ready:
+            n = len(ta)
+
+            def leads_for(value: float) -> Dict[str, float]:
+                tr, _ = tn.simulate(p, m.room, x[1], ta, gain, outlet=np.full(n, value))
+                return {f"{lead:g}": float(tr[int(round(lead / tn.STEP_H)) - 1])
+                        for lead in LEADS_H if int(round(lead / tn.STEP_H)) <= n}
+
+            leads = leads_for(outlet)
+            pred4 = leads.get("4")
+            row["pred"] = {k: rnd(v) for k, v in leads.items()}
+            # Accuracy is checked for the outlet that really reaches the heat
+            # pump: FloorTwin's own when it sends, otherwise the legacy one.
+            sent = outlet if pub.active else num(row.get("published_outlet"))
+            if sent is not None:
+                tracked = leads if sent == outlet else leads_for(sent)
+                self.observer.add_prediction(now, sent, tracked)
+                row["pred_tracked_outlet"] = rnd(sent, 2)
+
+        self.state["last_calc"] = outlet
+        if pub.active:
+            self.state["last_sent"] = outlet
+        row["sent"] = bool(pub.active)
+        self._publish(pub, row, p, p_source, x, m, outlet, c, pred4, price_info, target_eff)
+        return self._finish(row, pub, code, {"outlet": outlet, "target": rnd(target_eff, 2),
+                                             "controller": source, "legacy_lock": row.get("legacy_lock", False)})
+
+    # -- outputs ---------------------------------------------------------------
+    def _publish(self, pub, row, p, p_source, x, m, outlet, c, pred4, price_info, target_eff) -> None:
+        digits = int(config.OUTLET_ROUND_DIGITS)
+        acc = self.observer.accuracy()
+        attrs_c = {k: v for k, v in c.items() if k not in ("outlet",)}
+        try:
+            pub.own("sensor.floortwin_outlet", outlet, {"target": rnd(target_eff, 2), "sent": pub.active,
+                                                        "legacy_outlet": row.get("published_outlet"),
+                                                        "params_source": p_source}, digits=digits)
+            pub.own("sensor.floortwin_controller", c.get("slab_target"), attrs_c)
+            pub.shared(config.TARGET_OUTLET_TEMP_ENTITY, outlet, digits=digits)
+            if x is not None:
+                pub.shared("sensor.ml_heating_two_node_slab_temp", x[1], {
+                    "room_estimate": rnd(x[0]), "disturbance_kw": rnd(x[2], 4),
+                    "return_temp": m.inlet, "heat_into_floor_kw": m.power_kw, "params_source": p_source})
+            if pred4 is not None:
+                pub.shared("sensor.ml_heating_two_node_predicted_indoor", pred4,
+                           {"leads": row.get("pred"), "outlet": outlet})
+            pub.shared("sensor.ml_heating_two_node_outlet_cascade", outlet, attrs_c)
+            if acc.get("mae_4h") is not None:
+                pub.shared("sensor.ml_heating_two_node_mae", acc["mae_4h"], acc, digits=3)
+            self._publish_fit(pub)
+            self._publish_price(pub, price_info)
+        except Exception:
+            LOGGER.debug("Publishing failed", exc_info=True)
+
+    def _publish_fit(self, pub) -> None:
+        status = fit.status()
+        if not status:
+            return
+        f = status.get("fit") or {}
+        auto = fit._read_json(os.path.join(fit.data_dir(), fit.PARAMS_FILE)) or {}
+        value = auto.get("val_mae_4h")
+        if value is None:
+            value = (f.get("val_mae_new") or {}).get("4h", 0.0)
+        pub.shared("sensor.ml_heating_two_node_fit", value, {
+            "last_run": status.get("finished_at"), "last_status": f.get("status"),
+            "last_reasons": f.get("reasons"), "store_rows": status.get("store_rows"),
+            "store_from": status.get("store_from"), "store_to": status.get("store_to"),
+            "auto_params": auto.get("params"), "auto_accepted_at": auto.get("accepted_at"),
+        }, digits=3)
+
+    @staticmethod
+    def _publish_price(pub, info: Dict[str, Any]) -> None:
+        if not info or info.get("status") == "no_prices":
+            return
+        pub.shared("sensor.ml_heating_price_level", info.get("price_eur_kwh", 0.0), {
+            "price_level": info.get("price_level", "normal"),
+            "grid_price_level": info.get("grid_price_level"),
+            "cheap_threshold": info.get("price_cheap_threshold"),
+            "expensive_threshold": info.get("price_expensive_threshold"),
+            "target_offset": info.get("price_target_offset", 0.0)}, digits=4)
+        cost = info.get("cost")
+        if not cost:
+            return
+        pub.shared("sensor.ml_heating_price_effective", cost.get("p_eff_now"), {
+            "grid_price_eur_kwh": cost.get("p_grid_now"), "pv_share": cost.get("pv_share_now"),
+            "window_mean_eur_kwh": cost.get("p_eff_mean"), "window_min_eur_kwh": cost.get("p_eff_min"),
+            "window_max_eur_kwh": cost.get("p_eff_max")}, digits=4)
+        pub.shared("sensor.ml_heating_cost_offset", cost.get("offset"), {
+            k: cost.get(k) for k in ("cheap_offset", "pv_offset", "negative_grid_offset", "lookahead_up_offset",
+                                     "lookahead_down_offset", "offset_source", "pv_scale", "cheap_scale")}, digits=2)
+        pub.shared("sensor.ml_heating_hp_expected_power", cost.get("hp_power_kw"), {
+            "heat_pump_power_kw": cost.get("hp_power_base_kw"),
+            "household_power_offset_kw": cost.get("household_power_offset_kw"),
+            "sample_count": cost.get("hp_samples")}, digits=3)
+        pub.shared("sensor.ml_heating_price_window_hours", cost.get("hours"), {
+            "price_hours_available": cost.get("price_hours_available"),
+            "pv_hours_available": cost.get("pv_hours_available")}, digits=0)
+
+    # -- cooling (prepared) ----------------------------------------------------
+    def _cooling(self, row, pub, p, m, states) -> Dict[str, Any]:
+        if str(config.COOLING_MODE) == "shadow" and self.observer.ready and m.room is not None:
+            target_entity = config.TARGET_INDOOR_TEMP_COOLING_ENTITY or config.TARGET_INDOOR_TEMP_ENTITY
+            target = num(self.ha.get_state(target_entity, states))
+            if target is not None:
+                try:
+                    x = self.observer.x
+                    ta, gain = forecast.horizon_inputs(p, m, self.ha, states, max(2, int(config.TWO_NODE_HORIZON_HOURS)),
+                                                       disturbance_kw=x[2])
+                    plan = cooling.plan(p, m.room, x[1], target, ta, gain)
+                    row["cooling_plan"] = plan
+                    pub.own("sensor.floortwin_cooling_plan", plan.get("start_in_h") if plan["need"] else -1, plan)
+                except Exception:
+                    LOGGER.warning("Cooling planner failed", exc_info=True)
+        return self._finish(row, pub, outputs.STATE_COOLING_INACTIVE)
+
+    # -- between cycles ----------------------------------------------------------
+    def blocking_changed(self) -> bool:
+        """True when blocking started or ended since the last cycle."""
+        try:
+            states = self.ha.get_all_states()
+        except Exception:
+            return False
+        now_blocking = bool(blocking.blocking_reasons(self.ha, states))
+        return now_blocking != bool(self.state.get("blocking"))

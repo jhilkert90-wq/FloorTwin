@@ -1,0 +1,168 @@
+"""Sensors written by FloorTwin.
+
+**Shared contract** (``SHARED``): entity ids, units and meaning are the same
+as in the legacy add-on, so automations and dashboards keep working when the
+add-on is switched.  These are written only in ``mode: active``.
+
+**FloorTwin sensors** (``OWN``, ``sensor.floortwin_*``): written in both
+modes.  In shadow mode they are the only output, so FloorTwin can run next to
+the legacy add-on.
+"""
+
+from __future__ import annotations
+
+import logging
+from datetime import datetime, timezone
+from typing import Any, Dict, Optional
+
+from . import config
+
+LOGGER = logging.getLogger(__name__)
+PRODUCER = "floortwin"
+STATE_ENTITY = "sensor.ml_heating_state"
+
+# FloorTwin status codes (sensor.floortwin_status).  The shared
+# sensor.ml_heating_state only gets the legacy codes (LEGACY_CODE).
+STATE_OK = 0
+STATE_BLOCKING = 2
+STATE_NETWORK = 3
+STATE_MISSING_SENSORS = 4
+STATE_GRACE = 5
+STATE_OFF = 6
+STATE_ERROR = 7
+STATE_FALLBACK = 8
+STATE_COOLING_INACTIVE = 9
+# Mapping to the legacy meaning of sensor.ml_heating_state:
+# 0 OK, 1 reduced confidence, 2 blocking, 3 network, 4 missing sensors,
+# 6 off, 7 error.
+LEGACY_CODE = {STATE_OK: 0, STATE_BLOCKING: 2, STATE_NETWORK: 3, STATE_MISSING_SENSORS: 4,
+               STATE_GRACE: 2, STATE_OFF: 6, STATE_ERROR: 7, STATE_FALLBACK: 1,
+               STATE_COOLING_INACTIVE: 6}
+STATE_TEXT = {
+    STATE_OK: "OK – Regler C aktiv",
+    STATE_BLOCKING: "Sperre (Warmwasser/Enteisen) – nichts gesendet",
+    STATE_NETWORK: "Netzwerkfehler",
+    STATE_MISSING_SENSORS: "Fühler fehlen – nichts gesendet",
+    STATE_GRACE: "Nach Sperre – letzter Vorlauf gehalten",
+    STATE_OFF: "Heizung aus",
+    STATE_ERROR: "Fehler",
+    STATE_FALLBACK: "Heizkurve des Modells (Beobachter nicht bereit oder außerhalb der aktiven Zeiten)",
+    STATE_COOLING_INACTIVE: "Kühlen: FloorTwin regelt noch nicht (nur Planer-Log)",
+}
+
+_TEMP = {"unit_of_measurement": "°C", "device_class": "temperature", "state_class": "measurement"}
+
+
+def shared_meta() -> Dict[str, Dict[str, Any]]:
+    """Metadata of the shared sensors (identical to the legacy add-on)."""
+    return {
+        config.TARGET_OUTLET_TEMP_ENTITY: {"unique_id": "ml_heating_target_outlet_temp",
+                                           "friendly_name": "ML Target Outlet Temp",
+                                           "icon": "mdi:thermometer-water", **_TEMP},
+        STATE_ENTITY: {"unique_id": "ml_heating_state", "friendly_name": "ML Heating State",
+                       "unit_of_measurement": "state", "icon": "mdi:information-outline",
+                       "state_class": "measurement"},
+        "sensor.ml_heating_two_node_slab_temp": {"unique_id": "ml_heating_two_node_slab_temp",
+                                                 "friendly_name": "ML Heating Two-Node Screed Temperature",
+                                                 "icon": "mdi:floor-plan", **_TEMP},
+        "sensor.ml_heating_two_node_predicted_indoor": {
+            "unique_id": "ml_heating_two_node_predicted_indoor",
+            "friendly_name": "ML Heating Two-Node Predicted Indoor 4h",
+            "icon": "mdi:home-thermometer-outline", **_TEMP},
+        "sensor.ml_heating_two_node_outlet_cascade": {
+            "unique_id": "ml_heating_two_node_outlet_cascade",
+            "friendly_name": "ML Heating Two-Node Outlet (C Cascade)",
+            "icon": "mdi:thermometer-water", **_TEMP},
+        "sensor.ml_heating_two_node_mae": {"unique_id": "ml_heating_two_node_mae",
+                                           "friendly_name": "ML Heating Two-Node MAE 4h",
+                                           "unit_of_measurement": "°C", "icon": "mdi:chart-line",
+                                           "state_class": "measurement"},
+        "sensor.ml_heating_two_node_fit": {"unique_id": "ml_heating_two_node_fit",
+                                           "friendly_name": "ML Heating Two-Node Nightly Fit (validation MAE 4h)",
+                                           "unit_of_measurement": "°C", "icon": "mdi:tune-variant",
+                                           "state_class": "measurement"},
+        "sensor.ml_heating_cost_offset": {"unique_id": "ml_heating_cost_offset",
+                                          "friendly_name": "ML Heating Cost Target Offset",
+                                          "unit_of_measurement": "°C", "icon": "mdi:thermometer-plus",
+                                          "state_class": "measurement"},
+        "sensor.ml_heating_price_level": {"unique_id": "ml_heating_price_level",
+                                          "friendly_name": "ML Heating Price Level",
+                                          "icon": "mdi:currency-eur", "state_class": "measurement"},
+        "sensor.ml_heating_price_effective": {"unique_id": "ml_heating_price_effective",
+                                              "friendly_name": "ML Heating Effective Price",
+                                              "unit_of_measurement": "EUR/kWh", "icon": "mdi:cash-clock",
+                                              "state_class": "measurement"},
+        "sensor.ml_heating_hp_expected_power": {"unique_id": "ml_heating_hp_expected_power",
+                                                "friendly_name": "ML Heating Expected HP + Household Power",
+                                                "unit_of_measurement": "kW", "device_class": "power",
+                                                "icon": "mdi:heat-pump", "state_class": "measurement"},
+        "sensor.ml_heating_price_window_hours": {"unique_id": "ml_heating_price_window_hours",
+                                                 "friendly_name": "ML Heating Price Window",
+                                                 "unit_of_measurement": "h", "icon": "mdi:calendar-clock",
+                                                 "state_class": "measurement"},
+    }
+
+
+OWN: Dict[str, Dict[str, Any]] = {
+    "sensor.floortwin_outlet": {"unique_id": "floortwin_outlet", "icon": "mdi:thermometer-water",
+                                "friendly_name": "FloorTwin Vorlauf (gesendet bzw. im Shadow berechnet)",
+                                **_TEMP},
+    "sensor.floortwin_controller": {"unique_id": "floortwin_controller", "icon": "mdi:floor-plan",
+                                    "friendly_name": "FloorTwin Regler (Estrich-Soll)", **_TEMP},
+    "sensor.floortwin_status": {"unique_id": "floortwin_status", "icon": "mdi:information-outline",
+                                "friendly_name": "FloorTwin Status"},
+    "sensor.floortwin_cooling_plan": {"unique_id": "floortwin_cooling_plan", "icon": "mdi:snowflake",
+                                      "friendly_name": "FloorTwin Kühlplaner (vorbereitet)",
+                                      "unit_of_measurement": "h", "state_class": "measurement"},
+}
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+class Publisher:
+    def __init__(self, ha: Any, active: bool):
+        self.ha = ha
+        self.active = active
+
+    def shared(self, entity: str, value: Any, attrs: Optional[Dict[str, Any]] = None,
+               digits: Optional[int] = 2) -> None:
+        if not self.active:
+            return
+        meta = dict(shared_meta().get(entity, {}))
+        meta.update(attrs or {})
+        meta.update(producer=PRODUCER, last_updated=_now_iso())
+        self.ha.set_state(entity, value, meta, round_digits=digits)
+
+    def own(self, entity: str, value: Any, attrs: Optional[Dict[str, Any]] = None,
+            digits: Optional[int] = 2) -> None:
+        meta = dict(OWN.get(entity, {}))
+        meta.update(attrs or {})
+        meta.update(mode=config.MODE, last_updated=_now_iso())
+        self.ha.set_state(entity, value, meta, round_digits=digits)
+
+    def status(self, code: int, attrs: Optional[Dict[str, Any]] = None) -> None:
+        text = STATE_TEXT.get(code, str(code))
+        if code == STATE_OK and not self.active:
+            text = "Shadow – Regler C rechnet mit (nichts gesendet)"
+        extra = dict(attrs or {})
+        extra.setdefault("state_description", text)
+        self.shared(STATE_ENTITY, LEGACY_CODE.get(code, 7), {**extra, "floortwin_code": code}, digits=None)
+        self.own("sensor.floortwin_status", text, {"code": code, **extra}, digits=None)
+
+
+def legacy_active(ha: Any, states: Dict[str, Any], now: Optional[datetime] = None) -> bool:
+    """True when the legacy add-on updated ``sensor.ml_heating_state`` recently."""
+    st = states.get(STATE_ENTITY) if states else None
+    if not st:
+        return False
+    if (st.get("attributes") or {}).get("producer") == PRODUCER:
+        return False
+    ts = st.get("last_updated") or st.get("last_changed")
+    try:
+        when = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return False
+    now = now or datetime.now(timezone.utc)
+    return (now - when).total_seconds() < float(config.LEGACY_LOCK_MINUTES) * 60.0

@@ -1,0 +1,123 @@
+"""Controller C (screed cascade), safety chain and emergency heating curve.
+
+Room error -> screed target -> outlet:
+
+* feed-forward: steady-state screed temperature that holds the target at the
+  outdoor temperature / PV / fireplace / disturbance averaged over the next
+  2 x ``cascade_slab_hours``;
+* screed target = steady state + Kp * (error + integral / Ti);
+* heat needed to move the screed there in ``cascade_slab_hours`` plus the heat
+  flowing on into the room; outlet = screed + heat / (eta * m_cp).
+
+When no heat is needed the outlet is set ``off_margin_k`` below the screed
+(below the current supply): the NIBE then reduces its degree minutes and stops
+the compressor on its own; the deeper, the faster.
+
+Anti-windup: the integral is frozen while the outlet is limited in the
+direction of the error, during fireplace operation, blocking and grace.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Dict, Optional
+
+import numpy as np
+
+from . import config
+from . import model as tn
+from .observer import rnd
+
+
+def cascade(p: tn.TwoNodeParams, state: Dict[str, Any], now: float, room: float, target: float,
+            screed: float, ta_ff: float, gain_ff: float, *, freeze: bool = False,
+            bounds: tuple = (18.0, 35.0)) -> Dict[str, Any]:
+    """One step of controller C.  ``state`` holds ``i`` [K·h] and ``t``."""
+    lo, hi = float(bounds[0]), float(bounds[1])
+    slab_h = max(0.5, float(config.CASCADE_SLAB_HOURS))
+    kp = max(0.0, float(config.CASCADE_KP))
+    ti = max(0.0, float(config.CASCADE_TI_HOURS))
+    err = float(target) - float(room)
+    ss = tn.steady_state(p, float(target), float(ta_ff), float(gain_ff))
+
+    last_t = state.get("t")
+    dt_h = min(0.5, max(0.0, (now - float(last_t)) / 3600.0)) if last_t else 0.0
+    integ_old = float(state.get("i") or 0.0)
+    limit = 2.0 * ti / kp if ti > 0 and kp > 0 else 0.0
+
+    def evaluate(integ: float) -> Dict[str, Any]:
+        i_part = integ / ti if ti > 0 else 0.0
+        slab_target = ss["slab"] + kp * (err + i_part)
+        power = p.cs * (slab_target - screed) / slab_h + (screed - room) / p.r
+        power_c = float(np.clip(power, 0.0, p.p_max))
+        off = power_c <= 0.0
+        if off:
+            raw = screed - float(config.OFF_MARGIN_K)
+        else:
+            raw = screed + power_c / p.kw if p.kw > 0 else hi
+        return {"slab_target": slab_target, "power": power_c, "off": off, "raw": raw, "i_part": i_part,
+                "p_max_hit": power > p.p_max}
+
+    frozen = bool(freeze or ti <= 0 or kp <= 0)
+    integ = integ_old
+    if not frozen:
+        integ = float(np.clip(integ_old + err * dt_h, -limit, limit))
+    res = evaluate(integ)
+    saturated_up = res["raw"] > hi or res["p_max_hit"]
+    saturated_down = res["off"] or res["raw"] < lo
+    if not frozen and ((saturated_up and err > 0) or (saturated_down and err < 0)):
+        integ, frozen = integ_old, True       # conditional integration
+        res = evaluate(integ)
+    if ti <= 0 or kp <= 0:
+        integ = 0.0
+    state.update(i=integ, t=float(now))
+    return {
+        "outlet_raw": rnd(res["raw"], 2), "off": res["off"], "power_kw": rnd(res["power"]),
+        "slab_target": rnd(res["slab_target"]), "slab_steady": rnd(ss["slab"]),
+        "outlet_steady": rnd(ss["outlet"], 2), "error": rnd(err), "integral_kh": rnd(integ, 4),
+        "i_part": rnd(res["i_part"]), "frozen": frozen,
+        "limited": ("p_max" if res["p_max_hit"] and res["raw"] <= hi else "max") if saturated_up else ("min" if saturated_down and not res["off"] else None),
+        "ta_ff": rnd(ta_ff, 2), "gain_ff": rnd(gain_ff),
+    }
+
+
+def emergency_curve(p: tn.TwoNodeParams, target: float, outdoor: Optional[float],
+                    gain: float = None) -> float:
+    """Heating curve of the model (steady state) – used without observer."""
+    ta = outdoor if outdoor is not None else 0.0
+    ss = tn.steady_state(p, float(target), float(ta), p.q0 if gain is None else float(gain))
+    return float(ss["outlet"]) if ss["power_kw"] > 0 else float(ss["slab"]) - float(config.OFF_MARGIN_K)
+
+
+def finalize(raw: float, last_sent: Optional[float], bounds: tuple) -> Dict[str, Any]:
+    """Clamp -> step limit -> dead band -> rounding."""
+    lo, hi = float(bounds[0]), float(bounds[1])
+    value = float(np.clip(raw, lo, hi))
+    steps = []
+    if value != raw:
+        steps.append("clamp")
+    if last_sent is not None:
+        up, down = float(config.MAX_STEP_UP_K), float(config.MAX_STEP_DOWN_K)
+        limited = float(np.clip(value, last_sent - down, last_sent + up))
+        if abs(limited - value) > 1e-9:
+            steps.append("step")
+        value = limited
+        if abs(value - last_sent) < float(config.DEADBAND_K):
+            value = last_sent
+            steps.append("deadband")
+    # The step limit and the dead band work relative to the previous value and
+    # may lead back outside the bounds (e.g. after lowering clamp_max_abs):
+    # the bounds always win.
+    bounded = float(np.clip(value, lo, hi))
+    if bounded != value and "clamp" not in steps:
+        steps.append("clamp")
+    digits = int(config.OUTLET_ROUND_DIGITS)
+    value = float(np.clip(round(bounded, digits), lo, hi))
+    return {"outlet": value, "steps": steps}
+
+
+def hold(value: float, bounds: tuple) -> Dict[str, Any]:
+    """Keep the previous outlet (grace after blocking), within the bounds."""
+    lo, hi = float(bounds[0]), float(bounds[1])
+    held = float(np.clip(value, lo, hi))
+    return {"outlet": round(held, int(config.OUTLET_ROUND_DIGITS)),
+            "steps": ["grace"] + (["clamp"] if held != value else [])}

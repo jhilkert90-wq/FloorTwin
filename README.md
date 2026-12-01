@@ -1,0 +1,33 @@
+# FloorTwin
+
+Home Assistant add-on for underfloor heating with a heat pump. A **two-node model** (room + screed)
+estimates the screed temperature, and **controller C** (screed cascade) sets the supply temperature.
+The model parameters are refitted every night from the Home Assistant history.
+
+FloorTwin runs next to or instead of the legacy add-on
+[ML Heating Underfloor](https://github.com/jhilkert90-wq/ml_heating_underfloor). The shared sensors keep
+the same entity ids in both add-ons, so you can switch between them in either direction.
+
+## Installation
+1. In Home Assistant open *Settings → Add-ons → Add-on Store → ⋮ → Repositories* and add
+   `https://github.com/jhilkert90-wq/FloorTwin`.
+2. Install **FloorTwin** and start it in `mode: shadow` (default). It then only computes and writes
+   `sensor.floortwin_*`.
+3. Follow the step-by-step introduction in [floortwin/README.md](floortwin/README.md) (German).
+
+## Repository layout
+| Path | Content |
+|---|---|
+| `floortwin/` | add-on folder (config.yaml, translations, changelog, user documentation) |
+| `app/floortwin/` | Python package (control loop, model, observer, controller, nightly fit, dashboard) |
+| `tests/` | tests, including a closed loop against a simulated house |
+| `docs/ARCHITECTURE.md` | technical description |
+| `plans/ROADMAP.md` | phases: winter operation (0.4), screed as storage (0.5), cooling (0.6) |
+
+## Development
+```
+pip install -r requirements.txt pytest pyyaml
+python -m pytest -q
+```
+Images are built by `.github/workflows/build.yaml`. An image is pushed only from `main`, and only for a
+version in `floortwin/config.yaml` that does not exist yet.

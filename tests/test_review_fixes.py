@@ -1,0 +1,345 @@
+"""Regression tests for the code review and coverage of the remaining modules."""
+
+import json
+import os
+from datetime import datetime, timedelta, timezone
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from floortwin import config, controller, cycle, fit, forecast, legacy_import, outputs, pricing
+from floortwin import model as tn
+from floortwin import observer as obs
+from floortwin import report as rep
+from floortwin.__main__ import describe, run_forever
+
+from .fake_ha import BASE, FakeHA, House
+
+T0 = 1_796_000_000.0
+P = tn.TwoNodeParams()
+
+
+# ---------------------------------------------------------------------------
+# Review fixes
+# ---------------------------------------------------------------------------
+def test_switch_shadow_to_active_starts_from_sent_outlet():
+    """No jump: the first active cycle is step-limited against the outlet in HA."""
+    config.set_option("mode", "shadow")
+    ha = FakeHA(dict(BASE, **{"sensor.room": 23.5}))      # warm room: C wants a low outlet
+    ft = cycle.FloorTwin(ha)
+    for k in range(3):
+        ft.run_cycle(T0 + k * 600)
+    assert ft.state["last_calc"] < 28.0 and "last_sent" not in ft.state
+    ha.written["sensor.ml_vorlauftemperatur"] = (32.0, {})   # legacy sent 32 °C
+    config.set_option("mode", "active")
+    row = ft.run_cycle(T0 + 1800)
+    assert row["sent"] and row["C"]["outlet"] == 32.0 - config.MAX_STEP_DOWN_K
+    assert ft.state["last_sent"] == row["C"]["outlet"]
+
+
+def test_grace_holds_what_reached_the_heat_pump_within_bounds():
+    ha = FakeHA(BASE)
+    ha.written["sensor.ml_vorlauftemperatur"] = (40.0, {})   # above clamp_max_abs
+    ft = cycle.FloorTwin(ha)
+    ha.values["binary_sensor.dhw"] = "on"
+    ft.run_cycle(T0)
+    ha.values["binary_sensor.dhw"] = "off"
+    row = ft.run_cycle(T0 + 600)
+    assert row["status"] == outputs.STATE_GRACE
+    assert row["C"]["outlet"] == config.CLAMP_MAX_ABS and "clamp" in row["C"]["steps"]
+
+
+def test_outside_active_hours_sends_heating_curve_and_freezes_integral():
+    config.set_option("active_hours", "00:00-00:01")
+    ha = FakeHA(dict(BASE, **{"sensor.room": 22.0}))
+    ft = cycle.FloorTwin(ha)
+    noon = datetime(2026, 12, 1, 12, 0).astimezone().timestamp()
+    ft.run_cycle(noon)
+    row = ft.run_cycle(noon + 600)
+    assert row["outside_active_hours"] and row["sent"]
+    assert row["C"]["source"] == "curve_outside_hours" and row["status"] == outputs.STATE_FALLBACK
+    assert ft.ctrl.get("i", 0.0) == 0.0
+    value, attrs = ha.written["sensor.ml_heating_state"]
+    assert value == 1 and attrs["floortwin_code"] == outputs.STATE_FALLBACK
+
+
+def test_active_hours_full_day_spec():
+    assert cycle.in_active_hours("08:00-08:00", datetime(2026, 12, 1, 3))
+    assert cycle.in_active_hours("garbage", datetime(2026, 12, 1, 3))
+
+
+def test_finalize_bounds_win_over_step_limit():
+    config.set_option("clamp_max_abs", 35.0)
+    r = controller.finalize(36.0, 40.0, (18.0, 35.0))
+    assert r["outlet"] == 35.0 and "clamp" in r["steps"]
+    r = controller.finalize(17.0, 17.5, (18.0, 35.0))
+    assert r["outlet"] == 18.0
+    h = controller.hold(40.0, (18.0, 35.0))
+    assert h["outlet"] == 35.0 and h["steps"] == ["grace", "clamp"]
+
+
+def test_shared_state_uses_legacy_codes_only():
+    assert set(outputs.LEGACY_CODE.values()) <= {0, 1, 2, 3, 4, 6, 7}
+    ha = FakeHA(dict(BASE, **{"climate.hp": "cool"}))
+    cycle.FloorTwin(ha).run_cycle(T0)
+    value, attrs = ha.written["sensor.ml_heating_state"]
+    assert value == 6 and attrs["floortwin_code"] == outputs.STATE_COOLING_INACTIVE
+    assert ha.written["sensor.floortwin_status"][1]["code"] == outputs.STATE_COOLING_INACTIVE
+
+
+def test_legacy_import_retries_until_data_exists(tmp_path, monkeypatch):
+    config.set_option("legacy_import", True)
+    root = tmp_path / "configs"
+    monkeypatch.setenv("FLOORTWIN_ADDON_CONFIGS", str(root))
+    assert legacy_import.addon_configs_root() == str(root)
+    assert legacy_import.run({})["status"] == "no_legacy_data"
+    assert not os.path.exists(os.path.join(config.DATA_DIR, legacy_import.MARKER))
+    (root / "x_ml_heating_underfloor" / "ml_heating").mkdir(parents=True)
+    assert legacy_import.run({})["status"] == "imported"
+    assert legacy_import.run({})["status"] == "skipped"
+
+
+def test_fit_scheduler_starts_subprocess_and_closes_log(monkeypatch):
+    config.set_option("two_node_fit_enabled", True)
+    started = {}
+
+    class FakeProc:
+        def __init__(self, args, cwd, stdout, stderr, preexec_fn):
+            started["args"], started["stdout"] = args, stdout
+
+        def poll(self):
+            return 0
+
+    monkeypatch.setattr(fit.subprocess, "Popen", FakeProc)
+    monkeypatch.setattr(fit, "_PROC", None)
+    os.makedirs(fit.data_dir(), exist_ok=True)
+    open(fit.flag_file(), "w").close()
+    assert fit.maybe_start(datetime(2026, 12, 1, 12, 0).astimezone()) == "started"
+    assert started["args"][-1] == "floortwin.fit" and started["stdout"].closed
+    assert not os.path.exists(fit.flag_file())
+
+
+def test_main_loop_runs_cycles_and_reacts_to_blocking():
+    class FT:
+        def __init__(self):
+            self.n, self.polls = 0, 0
+
+        def run_cycle(self, now):
+            self.n += 1
+            if self.n == 2:
+                raise RuntimeError("boom")      # a failing cycle must not stop the loop
+            return {"status": 0, "sent": False, "C": {"outlet": 28.0, "source": "C"}}
+
+        def blocking_changed(self):
+            self.polls += 1
+            return self.polls % 2 == 0
+
+    t = {"now": 0.0}
+    ft = FT()
+    done = run_forever(ft, 600, max_cycles=3, clock=lambda: t["now"],
+                       sleep=lambda s: t.__setitem__("now", t["now"] + s))
+    assert done == 3 and ft.n == 3 and ft.polls >= 2
+    assert "not sent" in describe({"C": {"outlet": 1}, "sent": False})
+    assert "not sent" not in describe({"C": {"outlet": 1}, "sent": True})
+
+
+def test_legacy_lock_expires():
+    old = (datetime.now(timezone.utc) - timedelta(minutes=config.LEGACY_LOCK_MINUTES + 1)).isoformat()
+    fresh = datetime.now(timezone.utc).isoformat()
+    st = {"sensor.ml_heating_state": {"state": "0", "attributes": {}, "last_updated": old}}
+    assert not outputs.legacy_active(None, st)
+    st["sensor.ml_heating_state"]["last_updated"] = fresh
+    assert outputs.legacy_active(None, st)
+    st["sensor.ml_heating_state"]["attributes"]["producer"] = "floortwin"
+    assert not outputs.legacy_active(None, st)
+
+
+# ---------------------------------------------------------------------------
+# Coverage: forecast, pricing, observer input, HA client, report, dashboard
+# ---------------------------------------------------------------------------
+def _pv_states(now):
+    watts = {(now + timedelta(minutes=30 * k)).isoformat(): 1000.0 * k for k in range(12)}
+    return {"sensor.pv_fc": {"state": "1", "attributes": {"watts": watts}}}
+
+
+def test_pv_forecast_parsing():
+    config.set_option("pv_forecast_entity", "sensor.pv_fc")
+    now = datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc)
+    st = _pv_states(now)
+    pv = forecast.pv_hourly_w(st, 7, now)        # forecast covers +0 ... +5.5 h
+    assert pv[0] == pytest.approx(2000.0) and pv[3] == pytest.approx(8000.0)
+    assert pv[5] == 0.0 and pv[6] == 0.0                 # beyond the forecast: no PV
+    means = forecast.pv_hour_means_w(st, 6, now)
+    assert means[0] == pytest.approx(2500.0) and len(means) == 5
+    assert forecast.pv_hourly_w({}, 4, now) == []
+
+
+def test_outdoor_forecast_cache_and_fill():
+    ha = FakeHA()
+    ha.forecast = [1.0, 2.0]
+    out = forecast.outdoor_hourly(ha, 4, 0.5)
+    assert out == [0.5, 1.0, 2.0, 2.0, 2.0]
+    ha.forecast = [9.0] * 4
+    assert forecast.outdoor_hourly(ha, 4, 0.5)[1] == 1.0          # cached
+    forecast._WEATHER_CACHE["t"] = 0.0
+    assert forecast.outdoor_hourly(ha, 4, None)[0] == 9.0
+
+
+def test_horizon_inputs_with_fireplace_and_disturbance():
+    m = obs.Measurement(room=22, outdoor=0, outlet=28, inlet=25, power_kw=2, flow_lpm=None,
+                        pv_kw=0.0, sun=0.0, fireplace=1.0, dhw=False)
+    ta, gain = forecast.horizon_inputs(P, m, FakeHA(), {}, 12, disturbance_kw=0.5)
+    n_fire = int(round(config.FIREPLACE_DURATION_HOURS / tn.STEP_H))
+    assert len(ta) == 72 and gain[0] == pytest.approx(P.gfp + P.q0 + 0.5 * np.exp(-1 / 12 / 3), rel=1e-3)
+    assert gain[n_fire] < gain[n_fire - 1] - 1.0
+
+
+def _prices(now):
+    start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    return [{"start_time": (start + timedelta(hours=h)).isoformat(), "price": 0.20 + 0.01 * h}
+            for h in range(48)]
+
+
+def test_price_offset_percentile_and_cost_mode(monkeypatch):
+    ha = FakeHA(BASE)
+    assert pricing.target_offset(ha, {}, "heating", power_w=0, thermal_kw=0, pv_now_w=0,
+                                 blocking=False) == (0.0, {})
+    config.set_option("electricity_price_enabled", True)
+    now = datetime.now(timezone.utc).astimezone()
+    ha.call_tibber_get_prices = lambda s, e: _prices(now)
+    off, info = pricing.target_offset(ha, {}, "heating", power_w=1500, thermal_kw=4, pv_now_w=0, blocking=False)
+    assert off in (-config.PRICE_TARGET_OFFSET, 0.0, config.PRICE_TARGET_OFFSET)
+    assert info["grid_price_level"] in ("cheap", "normal", "expensive")
+    cool, _ = pricing.target_offset(ha, {}, "cooling", power_w=1500, thermal_kw=-2, pv_now_w=0, blocking=False)
+    assert cool == -off
+    config.set_option("price_cost_mode_enabled", True)
+    off, info = pricing.target_offset(ha, {}, "heating", power_w=1500, thermal_kw=4, pv_now_w=6000, blocking=False)
+    assert "cost" in info and info["cost"]["pv_offset"] > 0 and off >= info["cost"]["pv_offset"] - 1e-9
+
+
+def test_interval_mean_power_from_history():
+    start, end = T0 - 600, T0
+
+    class HA(FakeHA):
+        def get_history_bulk(self, ids, s, e=None, timeout=120):
+            iso = lambda t: datetime.fromtimestamp(t, tz=timezone.utc).isoformat()
+            return [[{"entity_id": "sensor.pth", "state": "3000", "last_changed": iso(start - 60)},
+                     {"state": "-1000", "last_changed": iso(start + 300)}],
+                    [{"entity_id": "binary_sensor.dhw", "state": "off", "last_changed": iso(start - 60)}]]
+
+    v = obs.interval_mean_power(HA(), start, end)
+    assert v == pytest.approx(1.0, abs=0.05)                     # 5 min 3 kW, 5 min -1 kW
+    assert obs.interval_mean_power(FakeHA(), start, end) is None
+    assert obs.interval_mean_power(HA(), start, start + 10) is None
+
+
+def test_ha_client_requests(monkeypatch):
+    from floortwin import ha as hamod
+
+    class Resp:
+        def __init__(self, data, code=200):
+            self._d, self.code = data, code
+
+        def raise_for_status(self):
+            if self.code >= 400:
+                raise hamod.requests.HTTPError("bad")
+
+        def json(self):
+            return self._d
+
+    calls = []
+
+    def fake_get(url, headers=None, timeout=None, params=None):
+        calls.append(("get", url, params))
+        if url.endswith("/api/states"):
+            return Resp([{"entity_id": "sensor.a", "state": "1.5"}])
+        return Resp([[{"entity_id": "sensor.a", "state": "1"}]])
+
+    def fake_post(url, headers=None, json=None, timeout=None, params=None):
+        calls.append(("post", url, json))
+        if "tibber" in url:
+            return Resp({"service_response": {"prices": {"home": [{"start_time": "x", "price": 1}]}}})
+        if "weather" in url:
+            return Resp({"service_response": {"weather.home": {"forecast": [{"temperature": None}, {"temperature": 3}]}}})
+        return Resp({}, 500 if "fail" in url else 200)
+
+    monkeypatch.setattr(hamod.requests, "get", fake_get)
+    monkeypatch.setattr(hamod.requests, "post", fake_post)
+    c = hamod.HAClient("http://ha/", "t")
+    st = c.get_all_states()
+    assert c.get_state("sensor.a", st) == 1.5 and c.get_state("sensor.x", st) is None
+    assert c.get_state("b", {"b": {"state": "on"}}, is_binary=True) is True
+    assert c.get_state("b", {"b": {"state": "unavailable"}}) is None
+    assert c.set_state("sensor.out", 28.26, {"v": np.float64(1.0), "n": float("nan")}, round_digits=1)
+    assert calls[-1][2] == {"state": "28.3", "attributes": {"v": 1.0, "n": None}}
+    assert not c.set_state("sensor.fail", 1.0)
+    assert c.call_tibber_get_prices("a", "b") == [{"start_time": "x", "price": 1}]
+    assert c.get_hourly_forecast("weather.home", 3) == [3.0, 3.0, 3.0]
+    assert c.get_history_bulk(["sensor.a"], datetime.now(timezone.utc))[0][0]["state"] == "1"
+    monkeypatch.setenv("SUPERVISOR_TOKEN", "s")
+    assert hamod.create_ha_client().url == "http://supervisor/core"
+
+
+def _closed_loop_log(mode):
+    config.set_option("mode", mode)
+    ha = FakeHA()
+    house = House(ha, room=22.3)
+    ft = cycle.FloorTwin(ha)
+    start = datetime.now(timezone.utc).timestamp() - 2 * 86400
+    for k in range(6 * 48):
+        if mode == "shadow":
+            ha.written["sensor.ml_vorlauftemperatur"] = (28.5, {})
+        ft.run_cycle(start + k * 600)
+        house.advance(10)
+    return os.path.join(config.DATA_DIR, cycle.LOG_FILE)
+
+
+@pytest.mark.parametrize("mode", ["shadow", "active"])
+def test_report_floortwin_texts(mode):
+    res, cyc = rep.load_log(_closed_loop_log(mode))
+    s = rep.summarize_floortwin(res, cyc)
+    assert s["mode"] == mode and s["status_share"][0] == pytest.approx(1.0)
+    lines = rep.explain_floortwin(s)
+    text = " ".join(lines)
+    assert "Zeitraum" in text and "Bewertung" in text
+    if mode == "shadow":
+        assert "FloorTwin gegen Legacy" in text
+    else:
+        assert "Komfort (FloorTwin)" in text and "Ruhe im Stellsignal" in text
+    assert rep.explain_floortwin(rep.summarize_floortwin(pd.DataFrame(), pd.DataFrame()))[0].startswith("Im gewählten")
+
+
+def test_readiness_floortwin_active_criteria():
+    ok = {"mode": "active", "comfort": {"within_02": 0.95, "night_min": -0.1, "mean": 0.0}}
+    assert "✅" in rep.readiness_floortwin(ok)[0]
+    bad = {"mode": "active", "comfort": {"within_02": 0.7, "night_min": -0.5, "mean": -0.2}}
+    txt = rep.readiness_floortwin(bad)[0]
+    assert "⏳" in txt and "70" in txt and "0,50" in txt
+
+
+def test_dashboard_renders(tmp_path, monkeypatch):
+    pytest.importorskip("streamlit")
+    from streamlit.testing.v1 import AppTest
+    _closed_loop_log("active")
+    opts = tmp_path / "options.json"
+    opts.write_text(json.dumps(config.OPTIONS))
+    monkeypatch.setenv("FLOORTWIN_OPTIONS", str(opts))
+    monkeypatch.setattr(config, "OPTIONS_FILE", str(opts))
+    path = os.path.join(os.path.dirname(cycle.__file__), "dashboard", "app.py")
+    at = AppTest.from_file(path, default_timeout=60)
+    at.run()
+    assert not at.exception
+    at.button(key="ft_eval").click().run()
+    assert not at.exception
+    assert any("Bewertung" in md.value for md in at.markdown)
+
+
+def test_all_workflows_are_valid_yaml():
+    import pathlib
+
+    import yaml
+    root = pathlib.Path(__file__).resolve().parents[1] / ".github" / "workflows"
+    for f in list(root.glob("*.yaml")) + list(root.glob("*.yml")):
+        doc = yaml.safe_load(f.read_text())
+        assert "jobs" in doc, f

@@ -1,0 +1,62 @@
+{
+ "source": "ml_heating_underfloor 0.3.27 src/ha_client.get_sensor_attributes",
+ "legacy_state_codes": {
+  "0": "OK",
+  "1": "confidence too low",
+  "2": "blocking",
+  "3": "network error",
+  "4": "missing sensors",
+  "6": "system off",
+  "7": "model error"
+ },
+ "sensors": {
+  "<target_outlet_temp_entity>": {
+   "unique_id": "ml_heating_target_outlet_temp",
+   "unit_of_measurement": "\u00b0C"
+  },
+  "sensor.ml_heating_state": {
+   "unique_id": "ml_heating_state",
+   "unit_of_measurement": "state"
+  },
+  "sensor.ml_heating_two_node_slab_temp": {
+   "unique_id": "ml_heating_two_node_slab_temp",
+   "unit_of_measurement": "\u00b0C"
+  },
+  "sensor.ml_heating_two_node_predicted_indoor": {
+   "unique_id": "ml_heating_two_node_predicted_indoor",
+   "unit_of_measurement": "\u00b0C"
+  },
+  "sensor.ml_heating_two_node_outlet_cascade": {
+   "unique_id": "ml_heating_two_node_outlet_cascade",
+   "unit_of_measurement": "\u00b0C"
+  },
+  "sensor.ml_heating_two_node_mae": {
+   "unique_id": "ml_heating_two_node_mae",
+   "unit_of_measurement": "\u00b0C"
+  },
+  "sensor.ml_heating_two_node_fit": {
+   "unique_id": "ml_heating_two_node_fit",
+   "unit_of_measurement": "\u00b0C"
+  },
+  "sensor.ml_heating_cost_offset": {
+   "unique_id": "ml_heating_cost_offset",
+   "unit_of_measurement": "\u00b0C"
+  },
+  "sensor.ml_heating_price_level": {
+   "unique_id": "ml_heating_price_level",
+   "unit_of_measurement": null
+  },
+  "sensor.ml_heating_price_effective": {
+   "unique_id": "ml_heating_price_effective",
+   "unit_of_measurement": "EUR/kWh"
+  },
+  "sensor.ml_heating_hp_expected_power": {
+   "unique_id": "ml_heating_hp_expected_power",
+   "unit_of_measurement": "kW"
+  },
+  "sensor.ml_heating_price_window_hours": {
+   "unique_id": "ml_heating_price_window_hours",
+   "unit_of_measurement": "h"
+  }
+ }
+}

@@ -1,0 +1,144 @@
+"""Lean Home Assistant REST client for FloorTwin."""
+
+from __future__ import annotations
+
+import logging
+import math
+import os
+from datetime import datetime
+from typing import Any, Dict, List, Optional
+
+import requests
+
+LOGGER = logging.getLogger(__name__)
+
+
+def _json_safe(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {str(k): _json_safe(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(v) for v in value]
+    if hasattr(value, "item"):           # numpy scalar
+        try:
+            value = value.item()
+        except Exception:
+            pass
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    return value
+
+
+class HAClient:
+    def __init__(self, url: str, token: str, timeout: float = 10.0):
+        self.url = url.rstrip("/")
+        self.timeout = timeout
+        self.headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+
+    # -- states -------------------------------------------------------------
+    def get_all_states(self) -> Dict[str, Any]:
+        """All states as {entity_id: state object}; raises on network errors."""
+        resp = requests.get(f"{self.url}/api/states", headers=self.headers, timeout=self.timeout)
+        resp.raise_for_status()
+        return {e["entity_id"]: e for e in resp.json()}
+
+    @staticmethod
+    def get_state(entity_id: str, states: Optional[Dict[str, Any]], is_binary: bool = False) -> Any:
+        if not entity_id or not states:
+            return None
+        data = states.get(entity_id)
+        if data is None:
+            return None
+        state = data.get("state")
+        if state in (None, "unknown", "unavailable", ""):
+            return None
+        if is_binary:
+            return str(state).lower() in ("on", "true", "1", "heat", "open")
+        try:
+            return float(state)
+        except (TypeError, ValueError):
+            return state
+
+    def set_state(self, entity_id: str, value: Any, attributes: Optional[Dict[str, Any]] = None,
+                  round_digits: Optional[int] = 1) -> bool:
+        if isinstance(value, float) and round_digits is not None:
+            state = f"{round(value, round_digits):.{round_digits}f}"
+        else:
+            state = "unknown" if value is None else str(_json_safe(value))
+        payload = {"state": state, "attributes": _json_safe(attributes or {})}
+        try:
+            resp = requests.post(f"{self.url}/api/states/{entity_id}", headers=self.headers,
+                                 json=payload, timeout=self.timeout)
+            resp.raise_for_status()
+            return True
+        except requests.RequestException as exc:
+            LOGGER.warning("Setting %s failed: %s", entity_id, exc)
+            return False
+
+    # -- services -----------------------------------------------------------
+    def _service(self, domain: str, service: str, body: Dict[str, Any], timeout: float = 15.0) -> Any:
+        resp = requests.post(f"{self.url}/api/services/{domain}/{service}", headers=self.headers,
+                             json=body, timeout=timeout, params={"return_response": "true"})
+        resp.raise_for_status()
+        return resp.json().get("service_response", {})
+
+    def call_tibber_get_prices(self, start: str, end: str) -> Optional[List[Dict[str, Any]]]:
+        try:
+            svc = self._service("tibber", "get_prices", {"start": start, "end": end})
+        except Exception as exc:
+            LOGGER.warning("tibber.get_prices failed: %s", exc)
+            return None
+        homes = svc.get("prices", svc) if isinstance(svc, dict) else None
+        if not isinstance(homes, dict) or not homes:
+            return None
+        first = next(iter(homes.values()))
+        return first if isinstance(first, list) else None
+
+    def get_hourly_forecast(self, weather_entity: str, n: int) -> List[float]:
+        """Hourly outdoor temperature forecast (next n hours), gaps filled."""
+        if not weather_entity:
+            return []
+        try:
+            svc = self._service("weather", "get_forecasts",
+                                {"entity_id": [weather_entity], "type": "hourly"}, timeout=10.0)
+            entries = svc[weather_entity]["forecast"]
+        except Exception as exc:
+            LOGGER.debug("Weather forecast unavailable: %s", exc)
+            return []
+        temps = [e.get("temperature") if isinstance(e, dict) else None for e in entries[:n]]
+        temps = [float(t) if isinstance(t, (int, float)) else None for t in temps]
+        last = next((t for t in temps if t is not None), None)
+        if last is None:
+            return []
+        out = []
+        for t in temps:
+            last = last if t is None else t
+            out.append(last)
+        while len(out) < n:
+            out.append(out[-1])
+        return out
+
+    # -- history ------------------------------------------------------------
+    def get_history_bulk(self, entity_ids: List[str], start_time: datetime,
+                         end_time: Optional[datetime] = None,
+                         timeout: float = 120) -> Optional[List[List[Dict[str, Any]]]]:
+        params = {"filter_entity_id": ",".join(entity_ids), "minimal_response": "",
+                  "no_attributes": "", "significant_changes_only": "false"}
+        if end_time is not None:
+            params["end_time"] = end_time.isoformat()
+        try:
+            resp = requests.get(f"{self.url}/api/history/period/{start_time.isoformat()}",
+                                headers=self.headers, params=params, timeout=timeout)
+            resp.raise_for_status()
+            data = resp.json()
+            return data if isinstance(data, list) else None
+        except requests.RequestException as exc:
+            LOGGER.warning("HA history request failed: %s", exc)
+            return None
+
+
+def create_ha_client() -> HAClient:
+    """Client for the Supervisor proxy (add-on) or HASS_URL/HASS_TOKEN."""
+    token = os.environ.get("SUPERVISOR_TOKEN")
+    if token:
+        return HAClient("http://supervisor/core", token)
+    return HAClient(os.environ.get("HASS_URL", "http://localhost:8123"), os.environ.get("HASS_TOKEN", ""))

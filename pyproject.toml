@@ -1,0 +1,10 @@
+[project]
+name = "floortwin"
+version = "0.4.0"
+description = "Home Assistant add-on: underfloor heating control with a two-node room + screed model"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["app", "."]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider"

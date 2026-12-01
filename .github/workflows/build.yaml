@@ -1,0 +1,113 @@
+name: Test and build FloorTwin
+
+# FloorTwin is versioned by hand in floortwin/config.yaml (no automatic
+# bump).  Tests run for every push and pull request;
+# images are only pushed from main, and only for a version that does not exist
+# in the registry yet: a published version is never overwritten.
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "plans/**"
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: jhilkert90-wq/floortwin
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: pip install -r requirements.txt pytest pyyaml
+      - name: Tests
+        run: python -m pytest -q
+
+  version:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      exists: ${{ steps.exists.outputs.exists }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read version
+        id: version
+        run: |
+          VERSION=$(grep -E '^version:' floortwin/config.yaml | head -1 | sed -E 's/^version:[[:space:]]*"?([^"]*)"?.*/\1/')
+          if [ -z "${VERSION}" ]; then echo "::error::no version in floortwin/config.yaml"; exit 1; fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "FloorTwin version ${VERSION}"
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Check whether this version is already published
+        id: exists
+        run: |
+          IMAGE="${REGISTRY}/${IMAGE_NAME}-amd64:${{ steps.version.outputs.version }}"
+          if docker manifest inspect "${IMAGE}" > /dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::${IMAGE} already exists – raise the version in floortwin/config.yaml to publish a new image."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: version
+    if: needs.version.outputs.exists == 'false'
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - arch: aarch64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
+          - arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/setup-buildx-action@v3
+      - name: Build date
+        id: meta
+        run: echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: ${{ matrix.platform }}
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-${{ matrix.arch }}:${{ needs.version.outputs.version }}
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-${{ matrix.arch }}:latest
+          build-args: |
+            BUILD_ARCH=${{ matrix.arch }}
+            BUILD_DATE=${{ steps.meta.outputs.date }}
+            BUILD_REF=${{ github.sha }}
+            BUILD_VERSION=${{ needs.version.outputs.version }}
+          cache-from: type=gha,scope=floortwin-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=floortwin-${{ matrix.arch }}

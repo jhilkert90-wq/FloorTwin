@@ -1,0 +1,373 @@
+"""Measurements and Kalman observer of the two-node model.
+
+State ``[T_room, T_screed, q_dist]``: the room temperature is measured, the
+return temperature measures the screed while the heat pump heats the floor,
+``q_dist`` is a slowly adapting unexplained heat [kW].  The observer is driven
+by the measured heat into the floor (interval mean from the HA history, DHW
+minutes = 0, defrost negative).
+
+Taken over from the legacy shadow (src/two_node_shadow.py) without the legacy
+comparison parts; prediction tracking keeps the accuracy of the P3b room
+prediction for the published outlet.
+"""
+
+from __future__ import annotations
+
+import logging
+import math
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
+
+import numpy as np
+
+from . import config
+from . import model as tn
+
+LOGGER = logging.getLogger(__name__)
+
+LEADS_H = (1.0, 2.0, 4.0, 8.0)
+MAX_GAP_S = 2 * 3600.0           # longer pauses restart the observer
+OBS_KEEP_S = 9.5 * 3600.0
+STATS_KEEP_S = 48 * 3600.0
+MAX_OBS_GAP_S = 45 * 60.0
+SIGMA_ROOM = 0.02                # room sensor noise [K]
+SIGMA_RETURN = 0.3               # return temperature as screed measurement [K]
+Q_ROOM = 0.005                   # process noise per 10 min [K]
+Q_SCREED = 0.02                  # process noise per 10 min [K]
+
+
+def num(value: Any) -> Optional[float]:
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return None
+    return v if math.isfinite(v) else None
+
+
+def rnd(value: Any, digits: int = 3) -> Optional[float]:
+    v = num(value)
+    return None if v is None else round(v, digits)
+
+
+def iso(epoch: float) -> str:
+    return datetime.fromtimestamp(epoch, tz=timezone.utc).isoformat(timespec="seconds")
+
+
+def params_from_config(flow_lpm: Optional[float] = None) -> tn.TwoNodeParams:
+    p = tn.TwoNodeParams(
+        cr=float(config.TWO_NODE_CR), cs=float(config.TWO_NODE_CS),
+        r=float(config.TWO_NODE_R), u=float(config.TWO_NODE_U),
+        gpv=float(config.TWO_NODE_GPV), bl=float(config.TWO_NODE_BL),
+        gfp=float(config.TWO_NODE_GFP), q0=float(config.TWO_NODE_Q0),
+        s0=float(config.TWO_NODE_S0), eta=float(config.TWO_NODE_ETA),
+        flow_lpm=float(config.TWO_NODE_FLOW_LPM),
+        p_max=float(config.TWO_NODE_P_MAX_KW),
+    )
+    return p.with_flow(flow_lpm)
+
+
+def active_params(flow_lpm: Optional[float] = None) -> tuple:
+    """(params, source) according to ``two_node_params_source``."""
+    if str(config.TWO_NODE_PARAMS_SOURCE) == "auto":
+        from . import fit
+
+        auto = fit.load_auto_params()
+        if auto is not None:
+            return auto.with_flow(flow_lpm), "auto"
+    return params_from_config(flow_lpm), "config"
+
+
+# ---------------------------------------------------------------------------
+# Measurements
+# ---------------------------------------------------------------------------
+@dataclass
+class Measurement:
+    room: Optional[float]
+    outdoor: Optional[float]
+    outlet: Optional[float]
+    inlet: Optional[float]
+    power_kw: Optional[float]     # heat into the floor loop (DHW -> 0)
+    flow_lpm: Optional[float]
+    pv_kw: float
+    sun: float
+    fireplace: float
+    dhw: bool
+
+    @property
+    def heating_floor(self) -> bool:
+        return (not self.dhw and self.outlet is not None and self.inlet is not None
+                and self.outlet - self.inlet >= 1.0)
+
+    def as_log(self) -> Dict[str, Any]:
+        return {"room": rnd(self.room), "outdoor": rnd(self.outdoor, 2), "outlet": rnd(self.outlet, 2),
+                "inlet": rnd(self.inlet, 2), "power_kw": rnd(self.power_kw), "pv_kw": rnd(self.pv_kw),
+                "sun": self.sun, "fireplace": self.fireplace, "dhw": self.dhw}
+
+
+def read_measurement(ha: Any, states: Dict[str, Any]) -> Measurement:
+    def val(entity: str) -> Optional[float]:
+        return num(ha.get_state(entity, states)) if entity else None
+
+    def flag(entity: str) -> bool:
+        return bool(ha.get_state(entity, states, is_binary=True)) if entity else False
+
+    outlet, inlet = val(config.OUTLET_TEMP_ENTITY), val(config.INLET_TEMP_ENTITY)
+    flow = val(config.FLOW_RATE_ENTITY)
+    dhw = flag(config.DHW_STATUS_ENTITY)
+    power_w = val(config.THERMAL_POWER_ENTITY)
+    if power_w is not None:
+        power = power_w / 1000.0
+    elif outlet is not None and inlet is not None:
+        power = (flow or config.TWO_NODE_FLOW_LPM) * 4.186 / 60.0 * (outlet - inlet)
+    else:
+        power = None
+    if dhw and power is not None:
+        power = 0.0
+    pv = val(config.PV_POWER_ENTITY)
+    return Measurement(
+        room=val(config.INDOOR_TEMP_ENTITY), outdoor=val(config.OUTDOOR_TEMP_ENTITY),
+        outlet=outlet, inlet=inlet, power_kw=power, flow_lpm=flow,
+        pv_kw=max(0.0, pv) / 1000.0 if pv is not None else 0.0,
+        sun=1.0 if flag(config.SUN_PROTECTION_ENTITY) else 0.0,
+        fireplace=1.0 if flag(config.FIREPLACE_STATUS_ENTITY) else 0.0,
+        dhw=dhw,
+    )
+
+
+def interval_mean_power(ha: Any, since: float, until: float) -> Optional[float]:
+    """Mean heat into the floor [kW] over (since, until] from HA history."""
+    if not config.THERMAL_POWER_ENTITY or until - since < 60 or until - since > MAX_GAP_S:
+        return None
+    try:
+        from .fit import parse_history
+
+        entities = {"power_w": config.THERMAL_POWER_ENTITY}
+        if config.DHW_STATUS_ENTITY:
+            entities["dhw"] = config.DHW_STATUS_ENTITY
+        start = datetime.fromtimestamp(since, tz=timezone.utc)
+        end = datetime.fromtimestamp(until, tz=timezone.utc)
+        raw = ha.get_history_bulk(list(entities.values()), start, end, timeout=15)
+        if not raw:
+            return None
+        ev = parse_history(raw, entities)
+        if not ev.get("power_w"):
+            return None
+        return hold_mean(ev["power_w"], ev.get("dhw") or [], since, until)
+    except Exception:
+        LOGGER.debug("Interval power unavailable", exc_info=True)
+        return None
+
+
+def _hold(events: List[tuple], t: float) -> Optional[float]:
+    """Zero-order hold value at epoch ``t`` (None before the first event)."""
+    value = None
+    for ts, v in events:
+        if ts > t:
+            break
+        value = v
+    return value
+
+
+def hold_mean(power_events: List[tuple], dhw_events: List[tuple], since: float,
+              until: float) -> Optional[float]:
+    """Exact time-weighted mean [kW] of the held power over [since, until).
+
+    DHW time counts as zero heat into the floor; unknown power is left out
+    (None when more than half of the interval is unknown).
+    """
+    pw = sorted((pd_ts(t), v) for t, v in power_events)
+    dh = sorted((pd_ts(t), v) for t, v in dhw_events)
+    cuts = sorted({since, until} | {t for t, _ in pw + dh if since < t < until})
+    energy = known = 0.0
+    for a, b in zip(cuts, cuts[1:]):
+        p = _hold(pw, a)
+        if p is None or not math.isfinite(p):
+            continue
+        d = _hold(dh, a)
+        energy += (0.0 if d is not None and d > 0.5 else p / 1000.0) * (b - a)
+        known += b - a
+    if known < 0.5 * (until - since):
+        return None
+    return energy / known
+
+
+def pd_ts(t: Any) -> float:
+    """Timestamp-like -> epoch seconds."""
+    return t.timestamp() if hasattr(t, "timestamp") else float(t)
+
+
+def disturbance_profile(n: int) -> np.ndarray:
+    """Weight of the current disturbance estimate per simulation step."""
+    tau = float(config.TWO_NODE_DISTURBANCE_DECAY_HOURS or 0.0)
+    if tau <= 0:
+        return np.ones(n)
+    return np.exp(-((np.arange(n) + 0.5) * tn.STEP_H) / tau)
+
+
+# ---------------------------------------------------------------------------
+# Observer
+# ---------------------------------------------------------------------------
+class Observer:
+    """Kalman filter with prediction tracking.  ``state`` is a plain dict."""
+
+    def __init__(self, state: Optional[Dict[str, Any]] = None):
+        self.state = self.fresh()
+        if isinstance(state, dict):
+            for key in self.state:
+                if key in state:
+                    self.state[key] = state[key]
+
+    @staticmethod
+    def fresh() -> Dict[str, Any]:
+        return {"t": None, "x": None, "P": None, "last_input": None,
+                "obs": [], "pending": [], "stats": []}
+
+    @property
+    def ready(self) -> bool:
+        return self.state.get("x") is not None
+
+    @property
+    def x(self) -> List[float]:
+        return list(self.state["x"])
+
+    def age_s(self, now: float) -> Optional[float]:
+        t = self.state.get("t")
+        return None if t is None else now - float(t)
+
+    def _matrices(self, p: tn.TwoNodeParams, dt_h: float):
+        a = np.array([
+            [-(1 / p.r + p.u) / p.cr, 1 / (p.r * p.cr), 1 / p.cr],
+            [1 / (p.r * p.cs), -1 / (p.r * p.cs), 0.0],
+            [0.0, 0.0, 0.0],
+        ])
+        f = np.eye(3) + a * dt_h
+        scale = dt_h / tn.STEP_H
+        q = np.diag([Q_ROOM ** 2, Q_SCREED ** 2, float(config.TWO_NODE_DISTURBANCE_SIGMA_KW) ** 2]) * scale
+        return f, q
+
+    def reset(self, now: float, m: Measurement, p: tn.TwoNodeParams) -> bool:
+        if m.room is None:
+            return False
+        if m.inlet is not None and m.heating_floor:
+            screed, var = m.inlet + p.s0, 0.5 ** 2
+        else:
+            ta = m.outdoor if m.outdoor is not None else 5.0
+            screed, var = tn.steady_state(p, m.room, ta, p.q0)["slab"], 2.0 ** 2
+        self.state.update(t=float(now), x=[float(m.room), float(screed), 0.0],
+                          P=np.diag([SIGMA_ROOM ** 2, var, 0.3 ** 2]).tolist(), last_input=m.as_log())
+        LOGGER.info("Observer (re)started: room %.2f °C, screed %.2f °C", m.room, screed)
+        return True
+
+    def observe(self, now: float, m: Measurement, p: tn.TwoNodeParams,
+                interval_power_kw: Optional[float] = None) -> Dict[str, Any]:
+        last_t = self.state.get("t")
+        if not self.ready or last_t is None or now - last_t > MAX_GAP_S or now < last_t:
+            ok = self.reset(now, m, p)
+            self._record_obs(now, m)
+            return {"status": "restarted" if ok else "no_room_temperature"}
+        if now - last_t < 1.0:
+            return {"status": "duplicate"}
+        x = np.array(self.state["x"], dtype=float)
+        cov = np.array(self.state["P"], dtype=float)
+        inp = self.state.get("last_input") or {}
+        ta = num(inp.get("outdoor"))
+        ta = ta if ta is not None else (m.outdoor if m.outdoor is not None else 5.0)
+        power, source = num(interval_power_kw), "interval_mean"
+        if power is None:
+            power, source = num(inp.get("power_kw")), "held_reading"
+        power = power if power is not None else 0.0
+        gain = float(tn.gains_kw(p, inp.get("pv_kw", 0.0), inp.get("sun", 0.0), inp.get("fireplace", 0.0)))
+        remaining = (now - last_t) / 3600.0
+        while remaining > 1e-9:
+            dt = min(tn.STEP_H, remaining)
+            f, q = self._matrices(p, dt)
+            tr, ts = tn.step(p, x[0], x[1], ta, gain + x[2], power, dt)
+            x = np.array([tr, ts, x[2]])
+            cov = f @ cov @ f.T + q
+            remaining -= dt
+        rows, z, r_diag = [], [], []
+        if m.room is not None:
+            rows.append([1.0, 0.0, 0.0]); z.append(m.room); r_diag.append(SIGMA_ROOM ** 2)
+        if m.heating_floor:
+            rows.append([0.0, 1.0, 0.0]); z.append(m.inlet + p.s0); r_diag.append(SIGMA_RETURN ** 2)
+        innovation = None
+        if rows:
+            h = np.array(rows)
+            s = h @ cov @ h.T + np.diag(r_diag)
+            k = cov @ h.T @ np.linalg.inv(s)
+            innovation = np.array(z) - h @ x
+            x = x + k @ innovation
+            cov = (np.eye(3) - k @ h) @ cov
+            cov = 0.5 * (cov + cov.T)
+        x[2] = float(np.clip(x[2], -3.0, 3.0))
+        self.state.update(t=float(now), x=x.tolist(), P=cov.tolist(), last_input=m.as_log())
+        self._record_obs(now, m)
+        return {"status": "ok", "power_kw": rnd(power), "power_source": source,
+                "screed_measured": bool(m.heating_floor),
+                "innovation_room": rnd(innovation[0], 4) if innovation is not None and m.room is not None else None}
+
+    def screed_sd(self) -> Optional[float]:
+        cov = self.state.get("P")
+        return math.sqrt(max(0.0, cov[1][1])) if cov else None
+
+    # -- prediction tracking -------------------------------------------------
+    def _record_obs(self, now: float, m: Measurement) -> None:
+        if m.room is not None:
+            obs = self.state["obs"]
+            if not obs or now > obs[-1][0]:
+                obs.append([float(now), float(m.room)])
+        cutoff = now - OBS_KEEP_S
+        self.state["obs"] = [o for o in self.state["obs"] if o[0] >= cutoff]
+
+    def _interp(self, ts: float) -> Optional[float]:
+        obs = self.state["obs"]
+        for a, b in zip(obs, obs[1:]):
+            if a[0] <= ts <= b[0]:
+                if b[0] - a[0] > MAX_OBS_GAP_S:
+                    return None
+                f = (ts - a[0]) / (b[0] - a[0]) if b[0] > a[0] else 1.0
+                return a[1] + f * (b[1] - a[1])
+        return None
+
+    def add_prediction(self, now: float, outlet: float, leads: Dict[str, float]) -> None:
+        self.state["pending"].append({"ts": float(now), "outlet": rnd(outlet, 2),
+                                      "pred": {k: rnd(v, 4) for k, v in leads.items()},
+                                      "open": list(leads)})
+        self.state["pending"] = self.state["pending"][-80:]
+
+    def resolve(self, now: float) -> List[Dict[str, Any]]:
+        rows, keep = [], []
+        for pend in self.state["pending"]:
+            still = []
+            for lead in pend["open"]:
+                due = pend["ts"] + float(lead) * 3600.0
+                if now < due:
+                    still.append(lead)
+                    continue
+                actual = self._interp(due)
+                if actual is None and now - due <= MAX_OBS_GAP_S:
+                    still.append(lead)
+                    continue
+                pred = num(pend["pred"].get(lead))
+                err = actual - pred if actual is not None and pred is not None else None
+                rows.append({"type": "resolved", "ts": iso(due), "made_ts": iso(pend["ts"]),
+                             "lead_h": float(lead), "outlet": pend.get("outlet"), "actual": rnd(actual),
+                             "p3b": pred, "e_p3b": rnd(err, 4)})
+                if err is not None:
+                    self.state["stats"].append([due, float(lead), err])
+            if still:
+                pend["open"] = still
+                keep.append(pend)
+        self.state["pending"] = keep[-80:]
+        cutoff = now - STATS_KEEP_S
+        self.state["stats"] = [s for s in self.state["stats"] if s[0] >= cutoff]
+        return rows
+
+    def accuracy(self) -> Dict[str, Any]:
+        out: Dict[str, Any] = {}
+        for lead in LEADS_H:
+            errs = [abs(s[2]) for s in self.state["stats"] if s[1] == lead and s[2] is not None]
+            out[f"mae_{lead:g}h"] = rnd(float(np.mean(errs)), 4) if errs else None
+            out[f"n_{lead:g}h"] = len(errs)
+        return out

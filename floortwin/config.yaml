@@ -1,0 +1,201 @@
+# FloorTwin add-on. Options must match app/floortwin/config.py DEFAULTS (tests/test_addon_config.py).
+name: FloorTwin
+version: "0.4.0"
+slug: floortwin
+image: ghcr.io/jhilkert90-wq/floortwin-{arch}
+description: Underfloor heating control with a two-node room + screed model (controller C). Runs next to or instead of ML
+  Heating Underfloor.
+url: "https://github.com/jhilkert90-wq/FloorTwin"
+arch:
+- aarch64
+- amd64
+startup: services
+init: false
+map:
+- "addon_config:rw"
+- "all_addon_configs:ro"
+ingress: true
+ingress_port: 3001
+panel_icon: "mdi:floor-plan"
+panel_title: FloorTwin
+homeassistant: 2024.1.0
+hassio_api: true
+homeassistant_api: true
+options:
+  mode: shadow
+  active_hours: ""
+  cycle_interval_minutes: 10
+  log_level: INFO
+  legacy_lock_minutes: 15
+  legacy_import: true
+  target_indoor_temp_entity: input_number.soll_rt
+  target_indoor_temp_cooling_entity: ""
+  indoor_temp_entity: sensor.rt_mittelwert
+  outdoor_temp_entity: sensor.nibe_bt1_outdoor_temperature
+  heating_control_entity: sensor.betriebsmodus_wp
+  outlet_temp_entity: sensor.nibe_bt2_supply_temp_s1
+  inlet_temp_entity: sensor.nibe_eb100_ep14_bt3_return_temp
+  flow_rate_entity: ""
+  thermal_power_entity: sensor.nibe_th_leistung
+  power_consumption_entity: sensor.nibe_el_leistung
+  pv_power_entity: sensor.pv_leistung_gefiltert
+  pv_forecast_entity: sensor.ml_pv_forecast_watts
+  openweathermap_temp_entity: weather.home
+  fireplace_status_entity: binary_sensor.kamin_an
+  sun_protection_entity: ""
+  dhw_status_entity: binary_sensor.warmwassermodus
+  defrost_status_entity: binary_sensor.defrost_wp
+  disinfection_status_entity: binary_sensor.warmwassermodus
+  dhw_boost_heater_entity: binary_sensor.warmwassermodus
+  target_outlet_temp_entity: sensor.ml_vorlauftemperatur
+  clamp_min_abs: 18.0
+  clamp_max_abs: 35.0
+  max_step_up_k: 1.0
+  max_step_down_k: 2.0
+  deadband_k: 0.2
+  outlet_round_digits: 1
+  off_margin_k: 2.0
+  grace_minutes: 15
+  two_node_cr: 24.4607
+  two_node_cs: 4.2857
+  two_node_r: 1.1068
+  two_node_u: 0.1307
+  two_node_gpv: 0.7783
+  two_node_bl: 0.3819
+  two_node_gfp: 1.1828
+  two_node_q0: 0.1521
+  two_node_s0: 0.4722
+  two_node_eta: 1.0
+  two_node_flow_lpm: 13.2
+  two_node_p_max_kw: 8.0
+  two_node_horizon_hours: 12
+  two_node_disturbance_sigma_kw: 0.001
+  two_node_disturbance_decay_hours: 3.0
+  two_node_params_source: config
+  fireplace_duration_hours: 3.5
+  cascade_kp: 2.0
+  cascade_ti_hours: 12.0
+  cascade_slab_hours: 2.5
+  two_node_fit_enabled: true
+  two_node_fit_time: "03:15"
+  two_node_fit_window_days: 60
+  two_node_fit_validation_days: 4
+  two_node_fit_max_step: 0.15
+  electricity_price_enabled: false
+  price_cheap_percentile: 33
+  price_expensive_percentile: 67
+  price_target_offset: 0.2
+  price_expensive_overshoot: 0.2
+  price_cache_refresh_minutes: 60
+  price_cost_mode_enabled: false
+  feed_in_tariff_eur_kwh: 0.079
+  price_band_up_c: 0.5
+  price_band_down_c: 0.2
+  price_cost_pv_target_offset_k: 0.5
+  price_cost_pv_lookahead_hours: 3
+  price_cost_price_lookahead_hours: 3
+  price_cost_lookahead_hours: 24
+  price_cost_min_spread_eur_kwh: 0.02
+  price_cost_household_power_offset_kw: 0.7
+  hp_expected_power_fallback_kw: 1.5
+  hp_power_min_samples: 1
+  hp_power_window_hours: 6
+  hp_power_min_on_w: 300
+  heating_min_thermal_power_kw: 0.5
+  cooling_min_thermal_power_kw: -0.5
+  defrost_recovery_grace_minutes: 45
+  cooling_mode: shadow
+  cooling_clamp_min_abs: 18.0
+  cooling_shutdown_margin_k: 1.0
+  cooling_min_power_kw: 1.5
+  cooling_comfort_band_k: 0.3
+  data_dir: /config/floortwin
+schema:
+  mode: list(shadow|active)
+  active_hours: str?
+  cycle_interval_minutes: int
+  log_level: list(DEBUG|INFO|WARNING|ERROR)
+  legacy_lock_minutes: int
+  legacy_import: bool
+  target_indoor_temp_entity: str?
+  target_indoor_temp_cooling_entity: str?
+  indoor_temp_entity: str?
+  outdoor_temp_entity: str?
+  heating_control_entity: str?
+  outlet_temp_entity: str?
+  inlet_temp_entity: str?
+  flow_rate_entity: str?
+  thermal_power_entity: str?
+  power_consumption_entity: str?
+  pv_power_entity: str?
+  pv_forecast_entity: str?
+  openweathermap_temp_entity: str?
+  fireplace_status_entity: str?
+  sun_protection_entity: str?
+  dhw_status_entity: str?
+  defrost_status_entity: str?
+  disinfection_status_entity: str?
+  dhw_boost_heater_entity: str?
+  target_outlet_temp_entity: str?
+  clamp_min_abs: float
+  clamp_max_abs: float
+  max_step_up_k: float
+  max_step_down_k: float
+  deadband_k: float
+  outlet_round_digits: int
+  off_margin_k: float
+  grace_minutes: int
+  two_node_cr: float
+  two_node_cs: float
+  two_node_r: float
+  two_node_u: float
+  two_node_gpv: float
+  two_node_bl: float
+  two_node_gfp: float
+  two_node_q0: float
+  two_node_s0: float
+  two_node_eta: float
+  two_node_flow_lpm: float
+  two_node_p_max_kw: float
+  two_node_horizon_hours: int
+  two_node_disturbance_sigma_kw: float
+  two_node_disturbance_decay_hours: float
+  two_node_params_source: list(config|auto)
+  fireplace_duration_hours: float
+  cascade_kp: float
+  cascade_ti_hours: float
+  cascade_slab_hours: float
+  two_node_fit_enabled: bool
+  two_node_fit_time: str?
+  two_node_fit_window_days: int
+  two_node_fit_validation_days: int
+  two_node_fit_max_step: float
+  electricity_price_enabled: bool
+  price_cheap_percentile: int
+  price_expensive_percentile: int
+  price_target_offset: float
+  price_expensive_overshoot: float
+  price_cache_refresh_minutes: int
+  price_cost_mode_enabled: bool
+  feed_in_tariff_eur_kwh: float
+  price_band_up_c: float
+  price_band_down_c: float
+  price_cost_pv_target_offset_k: float
+  price_cost_pv_lookahead_hours: int
+  price_cost_price_lookahead_hours: int
+  price_cost_lookahead_hours: int
+  price_cost_min_spread_eur_kwh: float
+  price_cost_household_power_offset_kw: float
+  hp_expected_power_fallback_kw: float
+  hp_power_min_samples: int
+  hp_power_window_hours: int
+  hp_power_min_on_w: int
+  heating_min_thermal_power_kw: float
+  cooling_min_thermal_power_kw: float
+  defrost_recovery_grace_minutes: int
+  cooling_mode: list(off|shadow)
+  cooling_clamp_min_abs: float
+  cooling_shutdown_margin_k: float
+  cooling_min_power_kw: float
+  cooling_comfort_band_k: float
+  data_dir: str?

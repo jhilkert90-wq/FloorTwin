@@ -1,0 +1,36 @@
+"""Isolated FloorTwin configuration for every test."""
+
+import pytest
+
+from floortwin import config, forecast, price
+
+
+@pytest.fixture(autouse=True)
+def floortwin_config(tmp_path, monkeypatch):
+    opts = {
+        "data_dir": str(tmp_path / "floortwin"),
+        "mode": "active",
+        "two_node_fit_enabled": False,
+        "legacy_import": False,
+        "heating_control_entity": "climate.hp",
+        "target_indoor_temp_entity": "input_number.target",
+        "indoor_temp_entity": "sensor.room",
+        "outdoor_temp_entity": "sensor.outdoor",
+        "outlet_temp_entity": "sensor.supply",
+        "inlet_temp_entity": "sensor.return",
+        "thermal_power_entity": "sensor.pth",
+        "dhw_status_entity": "binary_sensor.dhw",
+        "defrost_status_entity": "binary_sensor.defrost",
+        "fireplace_status_entity": "binary_sensor.fire",
+        "pv_power_entity": "sensor.pv",
+        "target_outlet_temp_entity": "sensor.ml_vorlauftemperatur",
+        "openweathermap_temp_entity": "",
+    }
+    config.apply(opts)
+    # read at call time by legacy_import.addon_configs_root(): never the real /addon_configs
+    monkeypatch.setenv("FLOORTWIN_ADDON_CONFIGS", str(tmp_path / "addon_configs"))
+    forecast._WEATHER_CACHE.update(t=0.0, values=[])
+    price._optimizer = None
+    price._hp_tracker = None
+    yield opts
+    config.apply({})

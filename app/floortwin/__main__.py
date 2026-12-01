@@ -1,0 +1,63 @@
+"""FloorTwin main loop: ``python -m floortwin``.
+
+A cycle runs every ``cycle_interval_minutes``.  In between, blocking
+entities are polled every minute so that the start and the end of DHW /
+defrost trigger a cycle right away.
+"""
+
+from __future__ import annotations
+
+import logging
+import sys
+import time
+from typing import Any, Callable, Optional
+
+from . import config
+from .cycle import FloorTwin
+from .ha import create_ha_client
+
+POLL_S = 60
+LOG = logging.getLogger("floortwin")
+
+
+def describe(row: dict) -> str:
+    c = row.get("C") or {}
+    return ("status=%s room=%s target=%s screed=%s -> outlet %s (%s%s)" % (
+        row.get("status"), (row.get("meas") or {}).get("room"), row.get("target_eff"),
+        (row.get("state") or {}).get("screed"), c.get("outlet"), c.get("source", "-"),
+        "" if row.get("sent") else ", not sent"))
+
+
+def run_forever(ft: Any, interval_s: float, *, max_cycles: Optional[int] = None,
+                clock: Callable[[], float] = time.time, sleep: Callable[[float], None] = time.sleep) -> int:
+    """Cycle loop; ``max_cycles`` / ``clock`` / ``sleep`` exist for tests."""
+    done = 0
+    while max_cycles is None or done < max_cycles:
+        started = clock()
+        try:
+            LOG.info("Cycle: %s", describe(ft.run_cycle(started)))
+        except Exception:
+            LOG.exception("Cycle failed")
+        done += 1
+        if max_cycles is not None and done >= max_cycles:
+            break
+        while clock() - started < interval_s:
+            sleep(min(POLL_S, max(1.0, interval_s - (clock() - started))))
+            if ft.blocking_changed():
+                LOG.info("Blocking state changed – running a cycle now")
+                break
+    return done
+
+
+def main() -> int:
+    config.load()
+    logging.basicConfig(level=getattr(logging, str(config.LOG_LEVEL).upper(), logging.INFO),
+                        format="%(asctime)s %(levelname)s %(name)s: %(message)s", stream=sys.stdout, force=True)
+    LOG.info("FloorTwin starting (mode=%s, params=%s, data=%s)", config.MODE,
+             config.TWO_NODE_PARAMS_SOURCE, config.DATA_DIR)
+    run_forever(FloorTwin(create_ha_client()), max(1, int(config.CYCLE_INTERVAL_MINUTES)) * 60)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

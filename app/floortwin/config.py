@@ -1,0 +1,223 @@
+"""FloorTwin configuration.
+
+Options come from the Home Assistant add-on file ``/data/options.json`` (or
+the file named by ``FLOORTWIN_OPTIONS``).  Every option is exposed as an upper
+case module attribute (``indoor_temp_entity`` -> ``INDOOR_TEMP_ENTITY``).  A few
+aliases keep the attribute names of the modules taken over from the legacy
+add-on (``INDOOR_TEMP_ENTITY_ID``, ``TWO_NODE_CR``, ...).
+
+Option names are the same as in the legacy add-on wherever the meaning is the
+same, so the YAML can be copied over.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import sys
+from typing import Any, Dict
+
+LOGGER = logging.getLogger(__name__)
+
+DEFAULTS: Dict[str, Any] = {
+    # --- operation ---------------------------------------------------------
+    "mode": "shadow",                       # shadow | active
+    "active_hours": "",                     # e.g. "08:00-20:00" (empty = always)
+    "cycle_interval_minutes": 10,
+    "log_level": "INFO",
+    "legacy_lock_minutes": 15,
+    "legacy_import": True,
+    # --- Home Assistant entities (legacy names) -----------------------------
+    "target_indoor_temp_entity": "input_number.soll_rt",
+    "target_indoor_temp_cooling_entity": "",
+    "indoor_temp_entity": "sensor.rt_mittelwert",
+    "outdoor_temp_entity": "sensor.nibe_bt1_outdoor_temperature",
+    "heating_control_entity": "climate.heizung",
+    "outlet_temp_entity": "sensor.nibe_bt2_supply_temp_s1",
+    "inlet_temp_entity": "sensor.nibe_eb100_ep14_bt3_return_temp",
+    "flow_rate_entity": "",
+    "thermal_power_entity": "sensor.nibe_th_leistung",
+    "power_consumption_entity": "",
+    "pv_power_entity": "",
+    "pv_forecast_entity": "",
+    "openweathermap_temp_entity": "weather.home",
+    "fireplace_status_entity": "",
+    "sun_protection_entity": "",
+    "dhw_status_entity": "",
+    "defrost_status_entity": "",
+    "disinfection_status_entity": "",
+    "dhw_boost_heater_entity": "",
+    "target_outlet_temp_entity": "sensor.ml_vorlauftemperatur",
+    # --- outlet limits -----------------------------------------------------
+    "clamp_min_abs": 18.0,
+    "clamp_max_abs": 35.0,
+    "max_step_up_k": 1.0,                   # per cycle
+    "max_step_down_k": 2.0,                 # per cycle
+    "deadband_k": 0.2,
+    "outlet_round_digits": 1,
+    "off_margin_k": 2.0,                    # "no heat needed": outlet = screed - margin
+    "grace_minutes": 15,
+    # --- two-node model ----------------------------------------------------
+    "two_node_cr": 24.4607,
+    "two_node_cs": 4.2857,
+    "two_node_r": 1.1068,
+    "two_node_u": 0.1307,
+    "two_node_gpv": 0.7783,
+    "two_node_bl": 0.3819,
+    "two_node_gfp": 1.1828,
+    "two_node_q0": 0.1521,
+    "two_node_s0": 0.4722,
+    "two_node_eta": 1.0,
+    "two_node_flow_lpm": 13.2,
+    "two_node_p_max_kw": 8.0,
+    "two_node_horizon_hours": 12,
+    "two_node_disturbance_sigma_kw": 0.001,
+    "two_node_disturbance_decay_hours": 3.0,
+    "two_node_params_source": "config",     # config | auto
+    "fireplace_duration_hours": 3.5,
+    # --- controller C ------------------------------------------------------
+    "cascade_kp": 2.0,
+    "cascade_ti_hours": 12.0,
+    "cascade_slab_hours": 2.5,
+    # --- nightly fit -------------------------------------------------------
+    "two_node_fit_enabled": True,
+    "two_node_fit_time": "03:15",
+    "two_node_fit_window_days": 60,
+    "two_node_fit_validation_days": 4,
+    "two_node_fit_max_step": 0.15,
+    # --- electricity price / PV (legacy names) ------------------------------
+    "electricity_price_enabled": False,
+    "price_cheap_percentile": 33,
+    "price_expensive_percentile": 67,
+    "price_target_offset": 0.2,
+    "price_expensive_overshoot": 0.2,
+    "price_cache_refresh_minutes": 60,
+    "price_cost_mode_enabled": False,
+    "feed_in_tariff_eur_kwh": 0.079,
+    "price_band_up_c": 0.5,
+    "price_band_down_c": 0.2,
+    "price_cost_pv_target_offset_k": 0.5,
+    "price_cost_pv_lookahead_hours": 3,
+    "price_cost_price_lookahead_hours": 3,
+    "price_cost_lookahead_hours": 24,
+    "price_cost_min_spread_eur_kwh": 0.02,
+    "price_cost_household_power_offset_kw": 0.7,
+    "hp_expected_power_fallback_kw": 1.5,
+    "hp_power_min_samples": 1,
+    "hp_power_window_hours": 6,
+    "hp_power_min_on_w": 300,
+    "heating_min_thermal_power_kw": 0.5,
+    "cooling_min_thermal_power_kw": -0.5,
+    "defrost_recovery_grace_minutes": 45,
+    # --- cooling (prepared, 0.4.0 logs only) ---------------------------------
+    "cooling_mode": "shadow",               # off | shadow
+    "cooling_clamp_min_abs": 18.0,
+    "cooling_shutdown_margin_k": 1.0,
+    "cooling_min_power_kw": 1.5,
+    "cooling_comfort_band_k": 0.3,
+    # --- storage -----------------------------------------------------------
+    "data_dir": "/config/floortwin",
+}
+
+# Attribute names used by the modules taken over from the legacy add-on.
+ALIASES: Dict[str, str] = {
+    "INDOOR_TEMP_ENTITY_ID": "indoor_temp_entity",
+    "OUTDOOR_TEMP_ENTITY_ID": "outdoor_temp_entity",
+    "ACTUAL_OUTLET_TEMP_ENTITY_ID": "outlet_temp_entity",
+    "INLET_TEMP_ENTITY_ID": "inlet_temp_entity",
+    "THERMAL_POWER_ENTITY_ID": "thermal_power_entity",
+    "FLOW_RATE_ENTITY_ID": "flow_rate_entity",
+    "PV_POWER_ENTITY_ID": "pv_power_entity",
+    "PV_FORECAST_ENTITY_ID": "pv_forecast_entity",
+    "DHW_STATUS_ENTITY_ID": "dhw_status_entity",
+    "FIREPLACE_STATUS_ENTITY_ID": "fireplace_status_entity",
+    "SUN_PROTECTION_ENTITY_ID": "sun_protection_entity",
+    "TWO_NODE_CR": "two_node_cr", "TWO_NODE_CS": "two_node_cs", "TWO_NODE_R": "two_node_r",
+    "TWO_NODE_U": "two_node_u", "TWO_NODE_GPV": "two_node_gpv", "TWO_NODE_BL": "two_node_bl",
+    "TWO_NODE_GFP": "two_node_gfp", "TWO_NODE_Q0": "two_node_q0", "TWO_NODE_S0": "two_node_s0",
+    "TWO_NODE_ETA": "two_node_eta",
+    "TWO_NODE_DATA_DIR": "data_dir",
+    "TWO_NODE_CASCADE_KP": "cascade_kp",
+    "TWO_NODE_CASCADE_TI_HOURS": "cascade_ti_hours",
+    "TWO_NODE_CASCADE_SLAB_HOURS": "cascade_slab_hours",
+    "HEAT_FORECAST_MAX_HEATING_KW": "two_node_p_max_kw",
+    "HEAT_FORECAST_FIREPLACE_DURATION_H": "fireplace_duration_hours",
+}
+
+# The nightly fit module checks TWO_NODE_MODE == "shadow" (legacy meaning:
+# "two-node model enabled").  In FloorTwin the model is always on.
+TWO_NODE_MODE = "shadow"
+OPTIONS_FILE = os.environ.get("FLOORTWIN_OPTIONS", "/data/options.json")
+
+_module = sys.modules[__name__]
+
+
+def _coerce(default: Any, value: Any) -> Any:
+    if value is None:
+        return default
+    if isinstance(default, bool):
+        if isinstance(value, str):
+            return value.strip().lower() in ("1", "true", "yes", "on")
+        return bool(value)
+    if isinstance(default, int) and not isinstance(default, bool):
+        try:
+            return int(float(value))
+        except (TypeError, ValueError):
+            return default
+    if isinstance(default, float):
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return default
+    return value if isinstance(value, str) else str(value)
+
+
+def apply(options: Dict[str, Any]) -> None:
+    """Set the module attributes from ``options`` (missing keys -> defaults)."""
+    for key, default in DEFAULTS.items():
+        setattr(_module, key.upper(), _coerce(default, options.get(key)))
+    for alias, key in ALIASES.items():
+        setattr(_module, alias, getattr(_module, key.upper()))
+    _module.OPTIONS = {k: getattr(_module, k.upper()) for k in DEFAULTS}
+
+
+def set_option(key: str, value: Any) -> None:
+    """Change one option at runtime (tests, dashboard previews)."""
+    opts = dict(getattr(_module, "OPTIONS", {}))
+    opts[key] = value
+    apply(opts)
+
+
+def load(path: str = "") -> Dict[str, Any]:
+    path = path or OPTIONS_FILE
+    options: Dict[str, Any] = {}
+    try:
+        with open(path, encoding="utf-8") as fh:
+            options = json.load(fh) or {}
+    except FileNotFoundError:
+        LOGGER.info("No options file %s – using defaults", path)
+    except (OSError, ValueError) as exc:
+        LOGGER.warning("Options file %s unreadable (%s) – using defaults", path, exc)
+    apply(options)
+    return options
+
+
+def blocking_entities() -> list:
+    return [e for e in (DHW_STATUS_ENTITY, DEFROST_STATUS_ENTITY,  # noqa: F821
+                        DISINFECTION_STATUS_ENTITY, DHW_BOOST_HEATER_ENTITY) if e]  # noqa: F821
+
+
+def climate_mode(state: Any) -> str:
+    """'heating', 'cooling' or 'off' from the heating control entity state."""
+    if state is None:
+        return "off"
+    s = str(state).lower().strip()
+    if s in ("heat", "auto", "heating"):
+        return "heating"
+    if s in ("cool", "cooling"):
+        return "cooling"
+    return "off"
+
+
+apply({})

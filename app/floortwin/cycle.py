@@ -250,10 +250,11 @@ class FloorTwin:
         target_eff = target + offset
         if price_info.get("power"):
             pw = price_info["power"]
-            LOGGER.info("Target offset %+.2f K (%s): cheap %+.2f, expensive %+.2f, PV %+.2f (PV covers %.0f %% now, "
-                        "%.0f %% on average; expected HP + household %.2f kW, %s)%s", offset,
-                        price_info.get("source", "off"), price_info.get("cheap_offset", 0.0),
-                        price_info.get("expensive_offset", 0.0), price_info.get("pv_offset", 0.0),
+            LOGGER.info("Target offset %+.2f K (%s): price %+.2f (cheap %+.2f, expensive %+.2f) blended %.0f %% into "
+                        "PV %+.2f (PV covers %.0f %% now, %.0f %% on average; expected HP + household %.2f kW, %s)%s",
+                        offset, price_info.get("source", "off"), price_info.get("price_offset", 0.0),
+                        price_info.get("cheap_offset", 0.0), price_info.get("expensive_offset", 0.0),
+                        100 * price_info.get("pv_blend", 0.0), float(config.PV_OFFSET_K),
                         100 * price_info.get("pv_share_now", 0.0), 100 * price_info.get("pv_share_avg", 0.0),
                         pw["total_kw"], pw["source"],
                         "; no Tibber prices" if price_info.get("price_status") == "no_prices" else "")
@@ -420,8 +421,10 @@ class FloorTwin:
             return
         parts = {k: rnd(info.get(k), 3) for k in ("cheap_offset", "expensive_offset", "pv_offset",
                                                    "lookahead_up_offset", "lookahead_down_offset",
-                                                   "pv_share_now", "pv_share_avg", "pv_scale", "cheap_scale")}
-        parts.update(source=info.get("source"), price_level=info.get("price_level"),
+                                                   "pv_share_now", "pv_share_avg", "pv_scale", "cheap_scale",
+                                                   "price_offset", "pv_blend")}
+        parts.update(source=info.get("source"), price_source=info.get("price_source"),
+                     pv_offset_start_share=config.PV_OFFSET_START_SHARE, price_level=info.get("price_level"),
                      prices_available=info.get("prices"), price_status=info.get("price_status", "ok"),
                      cheap_offset_k=config.PRICE_CHEAP_OFFSET_K, expensive_offset_k=config.PRICE_EXPENSIVE_OFFSET_K,
                      pv_offset_k=config.PV_OFFSET_K)

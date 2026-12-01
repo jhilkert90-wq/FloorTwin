@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.11.0)
+- PV offset blended with the price offset from `pv_offset_start_share` (no jumps); expensive offset
+  fades with the grid share.
+
 ## Works (0.10.1)
 - Status sensor and dashboard show whether the storage plan was executed, and why not.
 

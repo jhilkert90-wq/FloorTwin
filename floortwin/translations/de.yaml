@@ -315,8 +315,12 @@ configuration:
       günstiger wird. 0 = aus.
   pv_offset_k:
     name: '[PV] Offset bei PV-Überschuss (K)'
-    description: Anhebung des Raumziels, wenn PV die Wärmepumpe und den Haushalt deckt (ab 30 % Deckung,
-      voll bei 100 %). Funktioniert auch ohne Strompreise. 0 = aus.
+    description: Anhebung des Raumziels, wenn PV die Wärmepumpe und den Haushalt deckt (gleitend ab
+      dem Start-Anteil, voll bei 100 % Deckung). Funktioniert auch ohne Strompreise. 0 = aus.
+  pv_offset_start_share:
+    name: '[PV] Start der PV-Überblendung (Anteil Deckung)'
+    description: Ab dieser PV-Deckung (0,5 = 50 %) wird vom Preis-Offset (billig/normal/teuer) gleitend
+      zum PV-Offset übergeblendet; bei 100 % Deckung gilt der volle PV-Offset. Kein Sprung um eine Schwelle.
   price_lookahead_hours:
     name: '[Preis] Vorschau Preisänderung (h)'
     description: 'Vor einem Preisanstieg vorladen, vor einem Preisabfall warten: Vergleich mit den nächsten

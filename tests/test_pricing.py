@@ -20,10 +20,10 @@ def test_pv_offset_without_prices():
     _set(pv_offset_k=0.5, electricity_price_enabled=False)
     r = pricing.compute([2000.0] * 4, demand_kw=2.0, grid=None)          # PV covers 100 %
     assert r["offset"] == pytest.approx(0.5) and r["source"] == "pv" and r["price_level"] == "cheap"
-    r = pricing.compute([600.0] * 4, demand_kw=2.0, grid=None)           # 30 % coverage: start
-    assert r["pv_offset"] == pytest.approx(0.0)
-    r = pricing.compute([1300.0] * 4, demand_kw=2.0, grid=None)          # 65 %: half
-    assert r["pv_offset"] == pytest.approx(0.25)
+    r = pricing.compute([1000.0] * 4, demand_kw=2.0, grid=None)          # 50 % coverage: start
+    assert r["offset"] == pytest.approx(0.0)
+    r = pricing.compute([1500.0] * 4, demand_kw=2.0, grid=None)          # 75 %: half
+    assert r["offset"] == pytest.approx(0.25) and r["pv_blend"] == pytest.approx(0.5)
     _set(pv_offset_k=0.0)
     assert pricing.compute([5000.0] * 4, demand_kw=2.0, grid=None)["offset"] == 0.0
 
@@ -101,3 +101,37 @@ def test_cycle_publishes_expected_power_and_offset_sensors():
     cycle.FloorTwin(ha).run_cycle(NOW.timestamp())
     assert "sensor.ml_heating_hp_expected_power" not in ha.written          # legacy keeps writing it
     assert "sensor.floortwin_hp_expected_power" in ha.written
+
+
+@pytest.mark.parametrize("now_price,price_offset", [(0.20, 0.1), (0.30, 0.0), (0.40, -0.1)])
+def test_pv_blends_with_the_price_state(now_price, price_offset):
+    # owner's settings: cheap +0.1, expensive 0.1 (below the target), PV +0.5, blend from 50 %
+    _set(price_cheap_offset_k=0.1, price_expensive_offset_k=0.1, pv_offset_k=0.5, pv_offset_start_share=0.5,
+         price_lookahead_hours=0, pv_lookahead_hours=0)
+    grid = [now_price] + [0.20, 0.40] * 11 + [0.30]          # mean 0.30, min 0.20, max 0.40
+    demand = 2.0
+
+    def at(share):
+        pv = [share * demand * 1000.0] + [0.0] * 23        # PV only now: the window's effective price stays put
+        return pricing.compute(pv, demand, grid)
+
+    for share, weight in ((0.0, 0.0), (0.5, 0.0), (0.75, 0.5), (1.0, 1.0)):
+        r = at(share)
+        expected_price = r["price_offset"]
+        assert r["offset"] == pytest.approx((1 - weight) * expected_price + weight * 0.5, abs=1e-9)
+    assert at(0.0)["offset"] == pytest.approx(price_offset, abs=0.01)
+    assert at(1.0)["offset"] == pytest.approx(0.5)
+
+
+@pytest.mark.parametrize("grid", [[0.20] + [0.20, 0.40] * 11 + [0.30], [0.30] + [0.20, 0.40] * 11 + [0.30],
+                                  [0.40] + [0.20, 0.40] * 11 + [0.30],
+                                  [0.45] + [0.35] * 23])          # now is the most expensive hour
+def test_no_jump_when_pv_moves_around_the_threshold(grid):
+    _set(price_cheap_offset_k=0.1, price_expensive_offset_k=0.1, pv_offset_k=0.5, pv_offset_start_share=0.5,
+         price_lookahead_hours=0, pv_lookahead_hours=0)
+    prev = None
+    for w in range(0, 4001, 10):
+        off = pricing.compute([float(w)] + [0.0] * 23, 2.8, grid)["offset"]
+        if prev is not None:
+            assert abs(off - prev) < 0.01, (w, prev, off)    # 10 W never moves the target by 0.01 K
+        prev = off

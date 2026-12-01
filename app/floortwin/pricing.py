@@ -7,20 +7,28 @@
 * ``pv_offset_k``              (+K) PV covers the heat pump + household load.
 
 The PV offset works without electricity prices.  Cheap/expensive need Tibber
-prices (``electricity_price_enabled``).  Positive parts are combined with max,
-negative parts with min (they never add up), and a positive offset wins over a
-negative one.  In cooling mode the sign flips (cheap/PV → cool more).
+prices (``electricity_price_enabled``).  The price offset combines its positive
+parts with max and its negative parts with min (they never add up); a positive
+price offset wins over a negative one.  PV is **blended** in, so the offset never
+jumps when the PV coverage moves around a threshold:
+
+    offset = (1 − s) · price offset + s · pv_offset_k
+
+with s = 0 up to ``pv_offset_start_share`` of coverage (default 50 %) and s = 1 at
+full coverage (PV ≥ expected heat pump + household power), linear in between.
+Whatever the price state (cheap, normal or expensive), the target moves smoothly
+to the PV band.  In cooling mode the sign flips (cheap/PV → cool more).
 
 Scaling (same as the legacy cost mode):
 
 * PV share per hour = PV / (expected heat pump power + household offset),
-  averaged over now + ``pv_lookahead_hours``; the offset starts at 30 % coverage
-  and reaches ``pv_offset_k`` at full coverage.
+  averaged over now + ``pv_lookahead_hours``; the blend weight s starts at
+  ``pv_offset_start_share`` coverage and reaches 1 at full coverage.
 * cheap: (mean grid price − now) / (mean − min) of the next ``price_window_hours``
   when the window spread is at least ``price_min_spread_eur_kwh``.
-* expensive: (now − mean) / (max − mean) of the *effective* price (grid price
-  blended with the feed-in tariff by the PV share), so hours with own PV are not
-  treated as expensive.
+* expensive: (now − mean) / (max − mean) of the grid price, times the share of
+  the power still bought from the grid (1 − PV coverage now), so hours with own
+  PV are not treated as expensive and the offset fades without a jump.
 * look-ahead: weighted mean of the next ``price_lookahead_hours`` against now.
 """
 
@@ -35,7 +43,6 @@ from .forecast import pv_hour_means_w
 from .price import get_hp_power_tracker, get_price_optimizer
 
 LOGGER = logging.getLogger(__name__)
-PV_START_SHARE = 0.30
 
 
 def expected_power(power_w: Optional[float], thermal_kw: Optional[float], climate_mode: str,
@@ -61,7 +68,8 @@ def compute(pv_hourly_w: List[float], demand_kw: float, grid: Optional[List[floa
     shares = _pv_shares(pv_hourly_w, demand_kw) or [0.0]
     window = max(1, int(config.PV_LOOKAHEAD_HOURS))
     share_avg = sum(shares[:window]) / len(shares[:window])
-    pv_scale = min(1.0, max(0.0, (share_avg - PV_START_SHARE) / (1.0 - PV_START_SHARE)))
+    start = min(0.95, max(0.0, float(config.PV_OFFSET_START_SHARE)))
+    pv_scale = min(1.0, max(0.0, (share_avg - start) / (1.0 - start)))
     out: Dict[str, Any] = {
         "pv_offset": max(0.0, float(config.PV_OFFSET_K)) * pv_scale, "pv_scale": pv_scale,
         "pv_share_now": shares[0], "pv_share_avg": share_avg,
@@ -82,8 +90,12 @@ def compute(pv_hourly_w: List[float], demand_kw: float, grid: Optional[List[floa
         if g_max - g_min >= min_spread and g_now < g_ref and g_ref - g_min > 1e-9:
             out["cheap_scale"] = min(1.0, max(0.0, (g_ref - g_now) / (g_ref - g_min)))
             out["cheap_offset"] = up * out["cheap_scale"]
-        if max(eff) - min(eff) >= min_spread and p_now > p_ref and p_max - p_ref > 1e-9:
-            out["expensive_offset"] = -down * (p_now - p_ref) / (p_max - p_ref)
+        # expensive: how expensive the grid is now, times the share still bought from the grid.
+        # Fades smoothly as PV covers more (the effective-price formula jumped to 0 when the
+        # PV pushed "now" below the min spread or below the other hours).
+        if g_max - g_min >= min_spread and g_now > g_ref and g_max - g_ref > 1e-9:
+            grid_share = 1.0 - (shares[0] if shares else 0.0)
+            out["expensive_offset"] = -down * (g_now - g_ref) / (g_max - g_ref) * grid_share
         near = grid[1:1 + max(0, int(config.PRICE_LOOKAHEAD_HOURS))]
         if near and g_max - g_min >= min_spread:
             w = list(range(len(near), 0, -1))
@@ -95,16 +107,26 @@ def compute(pv_hourly_w: List[float], demand_kw: float, grid: Optional[List[floa
                 out["lookahead_down_offset"] = -down * scale
         out.update(p_grid_now=g_now, p_eff_now=p_now, p_eff_mean=p_ref, p_eff_min=min(eff), p_eff_max=p_max,
                    hours=len(grid))
-    positive = max(out["cheap_offset"], out["pv_offset"], out["lookahead_up_offset"])
+    positive = max(out["cheap_offset"], out["lookahead_up_offset"])
     negative = min(out["expensive_offset"], out["lookahead_down_offset"])
-    out["offset"] = positive if positive > 0.0 else negative
+    price_offset = positive if positive > 0.0 else negative
     if positive > 0.0:
-        out["source"] = max((("pv", out["pv_offset"]), ("cheap", out["cheap_offset"]),
-                             ("price_rise_ahead", out["lookahead_up_offset"])), key=lambda kv: kv[1])[0]
+        price_source = "cheap" if out["cheap_offset"] >= out["lookahead_up_offset"] else "price_rise_ahead"
     elif negative < 0.0:
-        out["source"] = "expensive" if out["expensive_offset"] <= out["lookahead_down_offset"] else "price_drop_ahead"
+        price_source = "expensive" if out["expensive_offset"] <= out["lookahead_down_offset"] else "price_drop_ahead"
     else:
-        out["source"] = "neutral"
+        price_source = "neutral"
+    pv_k = max(0.0, float(config.PV_OFFSET_K))
+    out["price_offset"] = price_offset
+    out["price_source"] = price_source
+    out["pv_blend"] = pv_scale
+    out["offset"] = (1.0 - pv_scale) * price_offset + pv_scale * pv_k
+    if pv_scale <= 0.0 or pv_k <= 0.0:
+        out["source"] = price_source
+    elif pv_scale >= 1.0 or price_source == "neutral":
+        out["source"] = "pv"
+    else:
+        out["source"] = f"pv+{price_source}"
     out["price_level"] = "cheap" if out["offset"] > 0 else ("expensive" if out["offset"] < 0 else "normal")
     return out
 

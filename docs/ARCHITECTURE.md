@@ -15,7 +15,9 @@ knowledge: `memory-bank/`.
 4. Target = target entity + offset (`floortwin/pricing.py`). There are three independent parts:
    - `price_cheap_offset_k` (+, grid price or a rise ahead);
    - `price_expensive_offset_k` (−, effective price incl. PV share, or a drop ahead);
-   - `pv_offset_k` (+, PV coverage of the expected HP + household power, 30–100 %).
+   - `pv_offset_k` (+, PV coverage of the expected HP + household power), **blended**:
+     offset = (1 − s) · price offset + s · `pv_offset_k`, s linear from `pv_offset_start_share`
+     (0.5) to full coverage; expensive = grid ratio · (1 − PV coverage now). No jumps.
 
    They are combined with max/min and never added. Tibber prices are only needed for
    cheap/expensive. `price.py` keeps only the Tibber cache and the HP power tracker.

@@ -1,6 +1,6 @@
 # Active context
 
-_Last updated: 2026-12-01 (0.10.1)_
+_Last updated: 2026-12-01 (0.11.0)_
 
 ## Current focus
 FloorTwin 0.4.0 is released (image built, CI green). Rollout to the user's Home Assistant is
@@ -28,6 +28,18 @@ starting.
   smoothing: higher = calmer plans, lower = chases smaller price differences.
 - Open: check the next shadow plans after the update (expected: smooth heat, `prices_known_hours`
   < 24 before 13:00).
+
+## 0.11.0 (2026-12-01)
+- Owner: the PV offset should not jump around the threshold; ramp from 50 % of the threshold to
+  the threshold, and take cheap/expensive into account. Clarified with the owner: threshold =
+  100 % coverage; blend the price offset into the PV offset; option with default 0.5.
+- Done: `pv_offset_start_share` (0.5), offset = (1 − s)·price + s·PV. Found and fixed a second jump:
+  the expensive offset (effective price) stayed at −0.1 and dropped to 0 at ≈ 620 W when the
+  current hour was the most expensive one; now expensive = grid ratio · (1 − PV coverage now).
+- Only matters with `storage_mode` off/shadow or cycles without a valid plan; the storage plan
+  handles PV continuously.
+- Known, not changed: the price look-ahead offsets have a dead band (min spread) and can step by
+  a few hundredths of a kelvin; unrelated to PV.
 
 ## 0.10.1 (2026-12-01)
 - Owner asked when the plan becomes invalid, what the flat offsets are, and how to see it.

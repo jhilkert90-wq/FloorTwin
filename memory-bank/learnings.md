@@ -118,3 +118,7 @@
   the value with this band; the planner gains with larger spreads, PV and known next-day prices.
 - With only today's prices known (before 13:00), the afternoon value of storage is small (≈ 5 ct);
   a smoothing cost of 0.01 €/kW was enough to suppress it.
+- Offset jumps found 2026-12-01: (1) "positive wins over negative" made the target jump from the
+  expensive offset to ≈ 0 when the PV coverage crossed the ramp start; (2) the effective-price
+  expensive rule held the full −K while the current hour stayed the maximum and fell to 0 once
+  the min-spread gate closed (≈ 620 W at 2.8 kW demand). A scan in 10-W steps catches both.

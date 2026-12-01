@@ -314,8 +314,12 @@ configuration:
       0 = off.
   pv_offset_k:
     name: '[PV] Offset for PV surplus (K)'
-    description: Raises the room target when PV covers the heat pump and household (from 30 % coverage,
-      full at 100 %). Works without electricity prices. 0 = off.
+    description: Raises the room target when PV covers the heat pump and household (blended in from
+      the start share, full at 100 % coverage). Works without electricity prices. 0 = off.
+  pv_offset_start_share:
+    name: '[PV] Start of the PV blend (coverage share)'
+    description: From this PV coverage (0.5 = 50 %) the price offset (cheap/normal/expensive) is blended
+      smoothly into the PV offset; at 100 % coverage the full PV offset applies. No jump around a threshold.
   price_lookahead_hours:
     name: '[Price] Price change look-ahead (h)'
     description: 'Charge before a price rise, wait before a price drop: comparison with the next hours.'

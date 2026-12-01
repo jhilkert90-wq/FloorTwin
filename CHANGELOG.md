@@ -8,6 +8,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-01
+
+### Added
+- **PV offset blends with the price offset** (new option `pv_offset_start_share`, default 0.5).
+  From 50 % PV coverage up to full coverage the target moves linearly from the price offset
+  (cheap, normal or expensive) to the PV offset: offset = (1 − s) · price offset + s · PV offset.
+  Before, any positive PV part replaced the price offset at once, so with expensive power the
+  target jumped by 0.1 K when the PV coverage crossed 30 %. `sensor.floortwin_target_offset`
+  shows `price_offset`, `pv_blend` and sources such as `pv+expensive`.
+
+### Changed
+- **The PV ramp starts at 50 % coverage** instead of 30 % (`pv_offset_start_share`).
+
+### Fixed
+- **Expensive offset jumped to 0 with a little PV** when the current hour was the most expensive
+  one: the effective-price rule held the full −K until the PV pushed it below the minimum spread.
+  It now fades with the share still bought from the grid (1 − PV coverage now).
+
 ## [0.10.1] - 2026-12-01
 
 ### Added
@@ -344,7 +362,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.10.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.9.0...v0.9.1

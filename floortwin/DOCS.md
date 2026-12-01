@@ -60,17 +60,33 @@ Three independent offsets raise or lower the room target, and with it the screed
 |---|---|
 | `price_cheap_offset_k` | **+K** when power is cheap now, or a price rise is coming in the next `price_lookahead_hours` (charge the screed beforehand) |
 | `price_expensive_offset_k` | **−K** when power is expensive now, or a price drop is coming (wait for the cheaper hours) |
-| `pv_offset_k` | **+K** when PV covers the heat pump and the household: it starts at 30 % coverage and is full at 100 %, averaged over now and the next `pv_lookahead_hours` |
+| `pv_offset_k` | **+K** when PV covers the heat pump and the household: blended in from `pv_offset_start_share` coverage (default 50 %), full at 100 %; coverage averaged over now and the next `pv_lookahead_hours` |
+| `pv_offset_start_share` | coverage share where the blend into the PV offset starts (0.5 = 50 %) |
 
 How they work:
 - **Cheap / expensive** need Tibber prices (`electricity_price_enabled: true`). They are judged
   against the next `price_window_hours`, and only when the prices in that window spread by at
   least `price_min_spread_eur_kwh`.
-- **Own PV is never "expensive":** expensive is judged on the effective price, i.e. the grid price
-  blended with `feed_in_tariff_eur_kwh` by the PV share.
+- **Own PV is never "expensive":** the expensive offset is scaled by the share of the power still
+  bought from the grid (1 − PV coverage now), so it fades smoothly as PV grows.
 - **The PV offset also works without prices.**
-- **The offsets never add up.** The largest positive offset wins; without a positive one, the
+- **Cheap and expensive never add up.** The larger positive price offset wins; without one, the
   most negative one applies.
+- **PV is blended, not switched.** Offset = (1 − s) · price offset + s · `pv_offset_k`, with
+  s = 0 up to `pv_offset_start_share` coverage, s = 1 at full coverage, linear in between. The
+  target therefore never jumps when PV moves around a threshold, and cheap or expensive power
+  still counts while PV covers only part of the load. Example with cheap +0.1, expensive 0.1 and
+  PV 0.5 K:
+
+  | PV coverage | expensive | normal | cheap |
+  |---|---|---|---|
+  | 0 % | −0.10 | 0 | +0.10 |
+  | 50 % | −0.05 | 0 | +0.10 |
+  | 75 % | +0.24 | +0.25 | +0.30 |
+  | 100 % | +0.50 | +0.50 | +0.50 |
+
+  `sensor.floortwin_target_offset` shows `price_offset`, `pv_blend` (s) and the source (`pv`,
+  `pv+cheap`, `pv+expensive`, …).
 - **Expected power:** coverage is computed against `sensor.floortwin_hp_expected_power`, i.e. the
   mean heat pump power while heating (`hp_power_window_hours`, fallback
   `hp_expected_power_fallback_kw`) plus `household_power_offset_kw`.

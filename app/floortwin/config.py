@@ -95,6 +95,7 @@ DEFAULTS: Dict[str, Any] = {
     "price_cheap_offset_k": 0.2,
     "price_expensive_offset_k": 0.2,
     "pv_offset_k": 0.5,
+    "pv_offset_start_share": 0.5,           # PV coverage where blending into the PV offset starts
     "price_lookahead_hours": 3,
     "pv_lookahead_hours": 3,
     "price_window_hours": 24,

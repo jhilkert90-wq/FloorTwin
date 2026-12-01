@@ -175,8 +175,10 @@ configuration:
     name: '[Modell] Parametersatz'
     description: config = feste Werte oben; auto = nächtlich gefittet (nur übernommen, wenn besser).
   fireplace_duration_hours:
-    name: '[Modell] Kamindauer für Vorhersagen (h)'
-    description: '[Modell] Kamindauer für Vorhersagen (h)'
+    name: '[Modell] Kamin-Brenndauer (h)'
+    description: Typische Gesamt-Brenndauer ab dem Anzünden. Vorsteuerung und Lastprognose rechnen mit
+      der Restdauer (Brenndauer minus bisherige Zeit, mindestens 30 min solange der Kamin an ist); der
+      Start ist der Einschaltzeitpunkt von fireplace_status_entity.
   cascade_kp:
     name: '[Regler C] Verstärkung (K Estrich je K Raum)'
     description: Um wie viel K der Estrich-Soll je K Raumabweichung steigt.

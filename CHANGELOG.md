@@ -8,6 +8,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-01
+
+### Fixed
+- **Fireplace burn time counted down.** While the fireplace burned, every cycle assumed another
+  full `fireplace_duration_hours`. After a long fire, controller C therefore waited too long
+  before charging the screed again.
+  - Feed-forward and load forecast now use the remaining time: the burn time minus the time since
+    the fireplace entity turned on (`last_changed`, survives restarts), at least 30 minutes while
+    it is still on.
+  - `sensor.floortwin_controller` shows `fireplace_elapsed_h` / `fireplace_remaining_h`, and a log
+    line explains it.
+
 ## [0.7.0] - 2026-12-01
 
 ### Changed
@@ -207,7 +219,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.6.2...v0.7.0
 [0.6.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.6.0...v0.6.1

@@ -20,6 +20,10 @@ the screed while the floor is heated (supply − return ≥ 1 K). The disturbanc
   first start after an import), the disturbance is reset to 0 with variance 0.3², keeping room and
   screed (`Observer.rebase`).
 
+- Fireplace in forecasts / feed-forward: remaining burn time = `fireplace_duration_hours` −
+  (now − `last_changed` of the fireplace entity), at least 0.5 h while on
+  (`forecast.fireplace_times`).
+
 ## Controller C (app/floortwin/controller.py)
 - Feed-forward: the steady-state screed for the target, at the outdoor temperature and gains
   averaged over 2 × `cascade_slab_hours`.

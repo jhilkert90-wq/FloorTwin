@@ -62,6 +62,9 @@
   morning, FloorTwin's scheduler considered the day done and the wrong s0 (+1.25) stayed active
   (owner's log 2026-12-01 08:38: screed 25.4 °C, C outlet raw 22.4 °C). Fixed in 0.6.2: the file
   is not imported, and a legacy-origin set triggers an immediate fit.
+- The fireplace assumption restarted every cycle ("3.5 h more" while on), so after a long fire C
+  would wait too long and the room could sag when the fire went out. Since 0.7.1 the elapsed time
+  comes from the entity's `last_changed` (owner's fire lit 09:31; at 09:54 3.1 h remained).
 - Forecast inputs must use the cycle time, not the wall clock (replays and tests otherwise see no
   PV).
 - The grid column **P is in kW** (PV is in W). Dividing P by 1000 again made a first s0 estimate

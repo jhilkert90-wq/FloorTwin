@@ -233,6 +233,11 @@ class FloorTwin:
                                    freeze=bool(grace or m.fireplace or outside_hours), bounds=bounds)
             raw, source, code = float(c["outlet_raw"]), "C", outputs.STATE_OK
             pv_fc = forecast.pv_hourly_w(states, 6, datetime.fromtimestamp(now, tz=timezone.utc))
+            fire_t = forecast.fireplace_times(states, datetime.fromtimestamp(now, tz=timezone.utc))
+            if fire_t:
+                c.update(fireplace_elapsed_h=rnd(fire_t["elapsed_h"], 2), fireplace_remaining_h=rnd(fire_t["remaining_h"], 2))
+                LOGGER.info("Fireplace: burning for %.1f h, assumed %.1f h more (fireplace_duration_hours %.1f h)",
+                            fire_t["elapsed_h"], fire_t["remaining_h"], float(config.FIREPLACE_DURATION_HOURS))
             c.update(observer_room=rnd(x[0]), screed=rnd(x[1]), dist_kw=rnd(x[2], 3), pv_now_kw=rnd(m.pv_kw),
                      pv_forecast_w=[round(v) for v in pv_fc], outdoor_now=m.outdoor,
                      ff_hours=rnd(n_ff * tn.STEP_H, 2))

@@ -377,3 +377,46 @@ def test_missing_pv_forecast_is_reported(caplog):
     with caplog.at_level(logging.WARNING, logger="floortwin"):
         cycle.FloorTwin(FakeHA(BASE)).run_cycle(T0)
     assert "has no usable 'watts' attribute" in caplog.text
+
+
+# ---------------------------------------------------------------------------
+# 0.7.1: remaining fireplace burn time
+# ---------------------------------------------------------------------------
+def _fire_states(since, state="on"):
+    return {"binary_sensor.fire": {"state": state, "last_changed": since.isoformat()}}
+
+
+def test_fireplace_remaining_time_counts_down():
+    now = datetime(2026, 12, 1, 8, 54, tzinfo=timezone.utc)
+    t = forecast.fireplace_times(_fire_states(now - timedelta(minutes=23)), now)      # lit 09:31, now 09:54
+    assert t["elapsed_h"] == pytest.approx(23 / 60) and t["remaining_h"] == pytest.approx(3.5 - 23 / 60)
+    t = forecast.fireplace_times(_fire_states(now - timedelta(hours=5)), now)         # burns longer than usual
+    assert t["remaining_h"] == forecast.MIN_FIRE_REMAINING_H
+    assert forecast.fireplace_times(_fire_states(now, "off"), now) is None
+    assert forecast.fireplace_times({}, now) is None
+
+
+def test_horizon_gains_use_remaining_burn_time():
+    now = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
+    m = obs.Measurement(room=22, outdoor=0, outlet=28, inlet=25, power_kw=2, flow_lpm=None,
+                        pv_kw=0.0, sun=0.0, fireplace=1.0, dhw=False)
+
+    def fire_steps(states):
+        _, gain = forecast.horizon_inputs(P, m, FakeHA(), states, 12, now=now)
+        return int(np.sum(gain > P.q0 + P.gfp / 2))
+
+    assert fire_steps(_fire_states(now - timedelta(minutes=10))) == round((3.5 - 1 / 6) * 6)
+    assert fire_steps(_fire_states(now - timedelta(hours=3))) == 3                    # 0.5 h left
+    assert fire_steps({}) == round(3.5 * 6)                                           # start unknown: full duration
+
+
+def test_cycle_logs_fireplace_and_sets_attributes(caplog):
+    import logging
+    ha = FakeHA(dict(BASE, **{"binary_sensor.fire": "on"}))
+    ha.changed["binary_sensor.fire"] = (datetime.fromtimestamp(T0, tz=timezone.utc) - timedelta(hours=2)).isoformat()
+    with caplog.at_level(logging.INFO, logger="floortwin"):
+        ft = cycle.FloorTwin(ha)
+        ft.run_cycle(T0)
+        row = ft.run_cycle(T0 + 600)
+    assert row["C"]["fireplace_remaining_h"] == pytest.approx(3.5 - 2 - 1 / 6, abs=0.01)
+    assert "Fireplace: burning for 2.2 h, assumed 1.3 h more" in caplog.text

@@ -11,6 +11,9 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
 - **Controller C:** works out how warm the screed has to be for the room to hold its target,
   and the outlet that brings the screed there in about 2.5 h. It uses the outdoor-temperature
   and PV forecasts, the fireplace and the sun protection.
+- **Fireplace:** while it burns, the expected fireplace heat counts for the remaining burn time:
+  `fireplace_duration_hours` minus the time since the fireplace entity turned on, but at least
+  30 minutes while it is on. The log shows `Fireplace: burning for … h, assumed … h more`.
 - **Pausing:** when the screed needs no heat, FloorTwin sends an outlet below the current one.
   The NIBE then reduces its degree minutes and pauses.
 - **Price and PV:** three offsets shift the room target (see "Target offsets").

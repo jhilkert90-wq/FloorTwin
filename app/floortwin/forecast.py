@@ -88,6 +88,30 @@ def pv_hour_means_w(states: Dict[str, Any], n: int, now: Optional[datetime] = No
     return out
 
 
+MIN_FIRE_REMAINING_H = 0.5
+
+
+def fireplace_times(states: Dict[str, Any], now: Optional[datetime] = None) -> Optional[Dict[str, float]]:
+    """Burn time so far and assumed remaining burn time [h] while the fireplace is on.
+
+    The start is the ``last_changed`` time of the fireplace entity (survives
+    restarts).  Remaining = ``fireplace_duration_hours`` − elapsed, at least
+    30 minutes while the entity is still on.  None when the fireplace is off.
+    """
+    entity = config.FIREPLACE_STATUS_ENTITY
+    st = states.get(entity) if entity and states else None
+    if not st or str(st.get("state", "")).lower() not in ("on", "true", "1", "heat"):
+        return None
+    now = now or datetime.now(timezone.utc)
+    duration = float(config.FIREPLACE_DURATION_HOURS)
+    try:
+        since = datetime.fromisoformat(str(st.get("last_changed")).replace("Z", "+00:00"))
+        elapsed = max(0.0, (now - since).total_seconds() / 3600.0)
+    except (TypeError, ValueError):
+        elapsed = 0.0
+    return {"elapsed_h": elapsed, "remaining_h": max(MIN_FIRE_REMAINING_H, duration - elapsed)}
+
+
 def horizon_inputs(p: tn.TwoNodeParams, m: Measurement, ha: Any, states: Dict[str, Any],
                    horizon_h: int, disturbance_kw: float = 0.0, now: Optional[datetime] = None):
     """Outdoor temperature and room gains per 10-min step over the horizon."""
@@ -99,6 +123,8 @@ def horizon_inputs(p: tn.TwoNodeParams, m: Measurement, ha: Any, states: Dict[st
     pv = tn.hourly_to_steps([max(0.0, v) for v in pv_h], n) / 1000.0
     fire = np.zeros(n)
     if m.fireplace:
-        fire[: int(round(float(config.FIREPLACE_DURATION_HOURS) / tn.STEP_H))] = 1.0
+        times = fireplace_times(states, now)
+        remaining = times["remaining_h"] if times else float(config.FIREPLACE_DURATION_HOURS)
+        fire[: int(round(remaining / tn.STEP_H))] = 1.0
     gain = tn.gains_kw(p, pv, m.sun, fire) + disturbance_kw * disturbance_profile(n)
     return ta, gain

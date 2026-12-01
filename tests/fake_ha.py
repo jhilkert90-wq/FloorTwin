@@ -14,6 +14,7 @@ class FakeHA:
         self.history = []
         self.fail = False
         self.forecast = []
+        self.changed = {}          # entity -> ISO last_changed (default: now)
 
     def get_all_states(self):
         if self.fail:
@@ -22,7 +23,8 @@ class FakeHA:
         out = {}
         for k, v in self.values.items():
             out[k] = {"entity_id": k, "state": v if isinstance(v, str) else str(v),
-                      "attributes": dict(self.attrs.get(k, {})), "last_updated": now}
+                      "attributes": dict(self.attrs.get(k, {})), "last_updated": now,
+                      "last_changed": self.changed.get(k, now)}
         for k, (v, a) in self.written.items():
             out.setdefault(k, {"entity_id": k, "state": str(v), "attributes": dict(a), "last_updated": now})
         return out

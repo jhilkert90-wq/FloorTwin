@@ -174,8 +174,10 @@ configuration:
     name: '[Model] Parameter set'
     description: config = fixed values above; auto = nightly fit (accepted only when better).
   fireplace_duration_hours:
-    name: '[Model] Fireplace duration for predictions (h)'
-    description: Assumed burn time once the fireplace is on.
+    name: '[Model] Fireplace burn time (h)'
+    description: Typical total burn time from lighting. Feed-forward and load forecast use the remaining
+      time (burn time minus time so far, at least 30 min while the fireplace is on); the start is when
+      fireplace_status_entity turned on.
   cascade_kp:
     name: '[Controller C] Gain (K screed per K room)'
     description: How much the screed target rises per K room deviation.

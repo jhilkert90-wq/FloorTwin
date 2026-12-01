@@ -412,6 +412,14 @@ class FloorTwin:
     def _storage_plan(self, pub, now, states, p, m, x, target, row) -> None:
         hours = max(6, int(config.STORAGE_HORIZON_HOURS))
         now_dt = datetime.fromtimestamp(now, tz=timezone.utc)
+        if config.ELECTRICITY_PRICE_ENABLED:
+            # the price cache is otherwise filled later in the cycle (target offset):
+            # without this the first plan after a restart would use the flat price
+            try:
+                from .price import get_price_optimizer
+                get_price_optimizer().refresh_prices_if_needed(self.ha)
+            except Exception:
+                LOGGER.debug("Price refresh for the storage plan failed", exc_info=True)
         ta, gain = forecast.horizon_inputs(p, m, self.ha, states, hours, disturbance_kw=x[2], now=now_dt)
         base = loadforecast.simulate_heat(p, m.room, x[1], ta, gain, target, float(self.ctrl.get("i") or 0.0),
                                           (float(config.CLAMP_MIN_ABS), float(config.CLAMP_MAX_ABS)))

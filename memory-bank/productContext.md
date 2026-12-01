@@ -11,9 +11,9 @@ Facts stated by the user unless marked otherwise.
 - **Flows:** the heating-circuit flow is **13.2 l/min** (`two_node_flow_lpm`). `Vol` is the heat
   pump flow and must **not** be used for the floor loop.
 - **Operating states:** heating when Pth_H > 0, DHW when Pth_WW > 0, defrost when Pth < 0.
-- **Operating-mode sensor** `sensor.betriebsmodus_wp` (`heating_control_entity`) shows **`hw`**
-  during DHW (owner's log, 2026-12-01 11:50); "heat" while heating. DHW took longer than 50 min
-  that morning (10:55 to after 11:50).
+- **Operating-mode sensor** `sensor.betriebsmodus_wp` (`heating_control_entity`) shows **`auto`**
+  while heating and **`hw`** during DHW (owner's logs, 2026-12-01 11:50 and 12:03). DHW took longer
+  than 50 min that morning (10:55 to after 11:50).
 - **Fireplace:** `binary_sensor.kamin_an` = flue temperature BT53 ≥ 55 °C (on and off). This
   threshold fitted best: about 5 kW into the room, about 15 kWh per evening, and no after-glow
   term needed. Around 2 h after lighting, the flue hovers around 55 °C and the entity flaps

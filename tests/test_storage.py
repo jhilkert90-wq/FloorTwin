@@ -165,3 +165,18 @@ def test_room_above_band_from_fireplace_is_not_a_violation():
     assert r["status"] == "ok" and r["band_violation_kh"] < storage.VIOLATION_REPORT_KH
     assert r["heat_kw"][0] == 0.0                     # no heat while the room is too warm
     assert r["savings_eur"] >= -0.02
+
+
+def test_first_plan_after_start_already_has_prices():
+    config.set_option("storage_mode", "shadow")
+    config.set_option("electricity_price_enabled", True)
+    ha = FakeHA(BASE)
+    t0 = datetime(2026, 12, 1, 11, 0, tzinfo=timezone.utc)
+    start = t0.astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
+    ha.call_tibber_get_prices = lambda s, e: [{"start_time": (start + timedelta(minutes=15 * q)).isoformat(),
+                                               "price": 0.30 + 0.01 * (q // 4)} for q in range(96)]
+    ft = cycle.FloorTwin(ha)
+    ft.observer.state.update(t=t0.timestamp() - 600, x=[22.3, 24.5, 0.0],
+                             P=[[4e-4, 0, 0], [0, 0.05, 0], [0, 0, 1e-4]])
+    row = ft.run_cycle(t0.timestamp())
+    assert row["storage"]["prices_known_hours"] > 0

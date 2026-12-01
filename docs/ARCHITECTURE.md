@@ -62,6 +62,8 @@ An hourly LP (scipy HiGHS, about 40 ms):
   this is convex and modelled exactly with 0.5-kW segments.
 - **Baseline:** controller C (closed-loop simulation) as hourly blocks; it gives the expected
   saving.
+- **Prices:** the planner refreshes the Tibber cache itself before planning, so the first plan
+  after a restart is not flat-priced.
 - **Shadow only:** the controller does not follow the plan yet.
 
 ## Heat pump load forecast (`loadforecast.py`)

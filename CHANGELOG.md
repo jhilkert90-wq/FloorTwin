@@ -8,6 +8,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.8.4] - 2026-12-01
+
+### Fixed
+- **The first storage plan after a (re)start used the flat price.** The Tibber cache was only filled
+  later in the cycle. The planner now loads the prices itself before planning.
+
 ## [0.8.3] - 2026-12-01
 
 ### Fixed
@@ -283,7 +289,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.8.3...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.8.4...HEAD
+[0.8.4]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.8.3...v0.8.4
 [0.8.3]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.8.2...v0.8.3
 [0.8.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.8.0...v0.8.1

@@ -1,6 +1,6 @@
 # Active context
 
-_Last updated: 2026-12-01 (0.7.2)_
+_Last updated: 2026-12-01 (0.7.2, storage plan)_
 
 ## Current focus
 FloorTwin 0.4.0 is released (image built, CI green). Rollout to the user's Home Assistant is
@@ -19,6 +19,17 @@ starting.
 - Auto set (55 °C fit, s0 +1.25): disturbance ran to −2.6 kW, MAE 0.18 K. The cause was s0
   being inconsistent between fit and observer; **fixed in 0.4.1** (s0 −0.41 on the owner's data).
 - The fit accepted sets that were not better (2 % tolerance); fixed in 0.4.1 (≥ 0.5 % gain).
+
+## Screed storage plan (2026-12-01)
+The owner noticed that the "screed as storage" phase is still open (only the flat PV offset
+exists). Plan written: `plans/SCREED_STORAGE.md`.
+- Hourly LP over 12–24 h (scipy HiGHS); PV is priced at the feed-in tariff.
+- C follows the planned screed/room trajectory.
+- `storage_mode` off/shadow/active.
+- Expected storage on the reference house: ≈ 15–20 kWh th ≈ 20–30 % of a winter day.
+
+Open questions to the owner: home battery / EOS interaction, comfort band, grid-export and
+price-history sensors, feed-in tariff.
 
 ## 0.7.2
 - The owner asked whether FloorTwin "knows it cannot cool in heating mode". It does: the power

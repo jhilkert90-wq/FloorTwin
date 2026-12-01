@@ -46,10 +46,15 @@ Released as 0.4.0. Rollout:
   line, plus the learned DHW and standby profiles.
 - The legacy COP bins and daily energy are imported once.
 
-### Next – the screed as a storage (optional)
-A planner over 12–24 h uses the electricity price and the PV forecast (the controller B
-machinery). It produces a screed-target schedule that controller C executes: charge the screed
-on cheap power or PV without leaving the comfort band. This replaces the flat price/PV offsets.
+### Next – the screed as a storage
+Detailed plan: [`plans/SCREED_STORAGE.md`](SCREED_STORAGE.md).
+- An hourly LP planner over 12–24 h (prices, PV surplus, COP, two-node model) produces a
+  screed-target schedule that controller C executes.
+- It charges the screed in PV and cheap hours and coasts through expensive ones, within a comfort
+  band.
+- The flat price/PV offsets stay as the fallback.
+- The phases go from planner core to shadow (with expected savings), offline evaluation, load
+  forecast from the plan, active, and finally COP vs supply temperature.
 
 ### Later – cooling with controller C
 Prerequisites:

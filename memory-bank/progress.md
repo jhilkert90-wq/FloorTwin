@@ -19,7 +19,7 @@
 ## Missing / planned
 - Real-world validation in the user's house (shadow → active).
 - Tuning of Kp / Ti / screed time from active data.
-- Next: screed as storage (price/PV planner).
+- Next: screed as storage (price/PV planner), planned in `plans/SCREED_STORAGE.md`.
 - Later: cooling control.
 - The dashboard UI is German only.
 

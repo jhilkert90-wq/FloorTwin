@@ -137,3 +137,6 @@
   stayed 200–700 for hours (GM at the +100 cap after the fireplace); at +3.4 K the compressor
   started within 10 min. Deep GM at start (−315) → 6.4–7 kW for ~3 h. A setpoint "just above the
   screed" is not a heat request for a GM-driven NIBE.
+- Owner's thermal power sensor (sensor.nibe_th_leistung) is negative in ~12 % of the samples
+  (down to −12.5 kW): defrost takes heat from the floor loop. The observer, fit and COP learning
+  already use it signed; only the HP-drive feedback needed the defrost balance (0.17.0).

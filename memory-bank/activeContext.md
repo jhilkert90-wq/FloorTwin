@@ -1,6 +1,6 @@
 # Active context
 
-_Last updated: 2026-12-01 (0.16.0)_
+_Last updated: 2026-12-01 (0.17.0)_
 
 ## Current focus
 FloorTwin 0.4.0 is released (image built, CI green). Rollout to the user's Home Assistant is
@@ -28,6 +28,14 @@ starting.
   smoothing: higher = calmer plans, lower = chases smaller price differences.
 - Open: check the next shadow plans after the update (expected: smooth heat, `prices_known_hours`
   < 24 before 13:00).
+
+## 0.17.0 (2026-12-01) – defrost ± energy balance
+- Owner: wants a clean ± balance (negative power as kWh, positive power at start/end of the
+  defrost counted), 45 min waiting is too long (next defrost may start in humid weather). DHW is
+  not balanced (C sees the cooled screed via the observer – would double count).
+- Done: `hpdrive.defrost_update`; cap `defrost_recovery_grace_minutes` 30 (was 45, had no effect).
+  Replay of 16:54–17:36: taken 0.26 kWh, balance −1.43 kWh at the end of the defrost (wanted 5 kW
+  after airing), recovery 6.5–6.9 kW repaid 0.8 kWh in 30 min, 0.64 kWh deficit to the feedback.
 
 ## 0.16.0 (2026-12-01) – heat pump drive via degree minutes
 - Owner's log 12:11–16:15: FloorTwin (active) wanted ~1.7 kW but sent only ~1 K above the water;

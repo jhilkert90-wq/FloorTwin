@@ -260,10 +260,8 @@ configuration:
       extracting heat — outlet temperature is below inlet temperature. Reserved for cooling-side calibration
       quality gates. Default: -0.5 kW.'
   defrost_recovery_grace_minutes:
-    name: '[Erweitert] Defrost Recovery Grace Period (minutes)'
-    description: 'Additional grace period (minutes) applied specifically after a heat pump defrost cycle.
-      Defrost chills the slab; this window lets it fully recover before the model learns again. Default:
-      45 min.'
+    name: '[WP] Abtauen: Erholung höchstens (min)'
+    description: 'Jedes Abtauen wird als ±-Energiebilanz gebucht (entnommene und zurückgelieferte kWh). Ist die Bilanz so lange nach dem Abtau-Signal noch negativ, geht der Rest als Defizit in die Wärme-Rückführung.'
   cooling_mode:
     name: '[Kühlen] Kühlplaner'
     description: 0.4.0 regelt das Kühlen nicht. shadow = Planer rechnet im Kühlmodus mit und loggt; off

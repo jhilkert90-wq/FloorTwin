@@ -101,8 +101,8 @@ def energies_from_events(ev: Mapping[str, list], since: float, until: float) -> 
         return None
     cuts = sorted({since, until} | {t for s in series.values() for t, _ in s if since < t < until})
     min_on = float(config.HP_POWER_MIN_ON_W)
-    out = dict(heat_kwh=0.0, el_heat_kwh=0.0, el_dhw_kwh=0.0, el_idle_kwh=0.0, el_kwh=0.0,
-               heat_hours=0.0, hours=0.0)
+    out = dict(heat_kwh=0.0, heat_pos_kwh=0.0, heat_neg_kwh=0.0, el_heat_kwh=0.0, el_dhw_kwh=0.0,
+               el_idle_kwh=0.0, el_kwh=0.0, heat_hours=0.0, hours=0.0)
     known_heat = known_el = 0.0
     for a, b in zip(cuts, cuts[1:]):
         dt_h = (b - a) / 3600.0
@@ -111,7 +111,9 @@ def energies_from_events(ev: Mapping[str, list], since: float, until: float) -> 
         e = _hold(series["el_w"], a)
         dhw = d is not None and d > 0.5
         if p is not None and math.isfinite(p):
-            out["heat_kwh"] += (0.0 if dhw else p / 1000.0) * dt_h
+            q = (0.0 if dhw else p / 1000.0) * dt_h       # signed: negative while defrosting
+            out["heat_kwh"] += q
+            out["heat_pos_kwh" if q >= 0 else "heat_neg_kwh"] += q
             known_heat += dt_h
         if e is not None and math.isfinite(e):
             e_kw = max(0.0, e) / 1000.0
@@ -129,6 +131,7 @@ def energies_from_events(ev: Mapping[str, list], since: float, until: float) -> 
         return None
     out["hours"] = total_h
     out["heat_mean_kw"] = out["heat_kwh"] / known_heat
+    out["heat_known_hours"] = known_heat
     out["el_known_hours"] = known_el
     return out
 

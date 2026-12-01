@@ -8,6 +8,25 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-01
+
+### Added
+- **Defrost as a ± energy balance.** Each defrost is booked from the measured heat with its sign:
+  the heat the heat pump takes from the floor (negative power) and the positive heat before and
+  after it, against the heat wanted when the defrost began. The event closes as soon as the
+  recovery has repaid it, at the latest `defrost_recovery_grace_minutes` after the defrost signal;
+  a remaining deficit goes once into the delivered-heat feedback, so no energy is lost. Defrosts
+  in quick succession share one balance. New attributes `hp.defrost` and `hp.defrost_today`
+  (count, kWh taken and returned, deficit) and the log line `Defrost balance: …`.
+
+### Changed
+- `defrost_recovery_grace_minutes` is now the **maximum** recovery time after a defrost (default
+  30 instead of 45 min); before it did nothing (the time since the defrost was never passed).
+- The delivered-heat feedback no longer changes while a defrost event is open: before, the
+  defrost itself was not counted (blocked) but the extra heat of the recovery was, which would
+  have lowered the requested supply a little after every defrost.
+- The expected heat pump power skips samples until the defrost is repaid instead of a fixed time.
+
 ## [0.16.0] - 2026-12-01
 
 ### Added
@@ -460,7 +479,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.15.1...v0.16.0
 [0.15.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.14.0...v0.15.0

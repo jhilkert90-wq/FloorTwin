@@ -259,10 +259,8 @@ configuration:
       extracting heat — outlet temperature is below inlet temperature. Reserved for cooling-side calibration
       quality gates. Default: -0.5 kW.'
   defrost_recovery_grace_minutes:
-    name: '[Blocking] Defrost Recovery Grace Period (minutes)'
-    description: 'Additional grace period (minutes) applied specifically after a heat pump defrost cycle.
-      Defrost chills the slab; this window lets it fully recover before the model learns again. Default:
-      45 min.'
+    name: '[HP] Defrost: maximum recovery (min)'
+    description: 'Every defrost is booked as a ± energy balance (kWh taken and returned). If the balance is still negative this long after the defrost signal, the rest goes into the delivered-heat feedback as a shortfall.'
   cooling_mode:
     name: '[Cooling] Cooling planner'
     description: 0.4.0 does not control cooling. shadow = the planner computes and logs in cooling mode;

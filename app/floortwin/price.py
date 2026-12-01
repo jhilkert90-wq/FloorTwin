@@ -336,7 +336,8 @@ class HPPowerTracker:
     actively heating (or cooling) the building.
 
     Samples are rejected while hot water (DHW, disinfection, boost heater)
-    is running, during defrost and its recovery grace period, and when the
+    is running, during defrost until its energy balance is repaid (the cycle passes
+    ``defrosting`` while the defrost event is open), and when the
     heat pump is not delivering thermal power in the active mode.
     """
 
@@ -375,10 +376,6 @@ class HPPowerTracker:
                 or features.get("defrosting")
             ):
                 logger.debug("HP power sample skipped: DHW/defrost active")
-                return False
-            since_defrost = features.get("minutes_since_defrost")
-            grace = float(getattr(config, "DEFROST_RECOVERY_GRACE_MINUTES", 45))
-            if since_defrost is not None and float(since_defrost) < grace:
                 return False
         except (TypeError, ValueError):
             return False

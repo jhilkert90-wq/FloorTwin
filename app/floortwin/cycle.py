@@ -179,6 +179,22 @@ class FloorTwin:
         energies = loadforecast.interval_energies(self.ha, float(last_t), now) if last_t else None
         ip = energies["heat_mean_kw"] if energies else None
         delivered = ip if ip is not None else m.power_kw          # heat into the floor since the last cycle
+        # defrost as a ± energy balance (every cycle, also while blocked)
+        defrost_on = bool(config.DEFROST_STATUS_ENTITY and config.DEFROST_STATUS_ENTITY in (reasons or []))
+        try:
+            dfr = hpdrive.defrost_update(self.ctrl.setdefault("hp", {}), now, defrost_on, energies,
+                                         (now - float(last_t)) / 3600.0 if last_t else 0.0,
+                                         now_local.date().isoformat())
+        except Exception:
+            LOGGER.warning("Defrost balance failed", exc_info=True)
+            dfr = {"open": False}
+        if dfr.get("open") or dfr.get("closed"):
+            row["defrost"] = dfr
+            LOGGER.info("Defrost balance: %s – taken %.2f kWh, returned %.2f kWh, wanted %.2f kW → balance %+.2f kWh%s",
+                        "open (%.0f min, %d defrost(s))" % (dfr.get("minutes", 0), dfr.get("defrosts", 1))
+                        if dfr.get("open") else dfr.get("closed"), dfr.get("taken_kwh", 0.0),
+                        dfr.get("returned_kwh", 0.0), dfr.get("wanted_kw", 0.0), dfr.get("balance_kwh", 0.0),
+                        "; %.2f kWh deficit to the feedback" % dfr["rest_kwh"] if dfr.get("rest_kwh") else "")
         obs_info = self.observer.observe(now, m, p, ip)
         if energies and last_t:
             loadforecast.learn(self.load, float(last_t), now, energies, m.outdoor, mode)
@@ -255,8 +271,7 @@ class FloorTwin:
             price_info = pricing.current_info(
                 self.ha, mode, power_w=num(self.ha.get_state(config.POWER_CONSUMPTION_ENTITY, states)),
                 thermal_kw=m.power_kw, pv_now_w=m.pv_kw * 1000.0, dhw=m.dhw,
-                defrost=bool(config.DEFROST_STATUS_ENTITY and self.ha.get_state(
-                    config.DEFROST_STATUS_ENTITY, states, is_binary=True)),
+                defrost=bool(defrost_on or dfr.get("open")),     # recovery not yet repaid: no sample
                 now=datetime.fromtimestamp(now, tz=timezone.utc))
         except Exception:
             LOGGER.warning("Expected power / price info failed", exc_info=True)
@@ -314,6 +329,8 @@ class FloorTwin:
                                          supply=m.outlet, est=est, delivered_kw=delivered,
                                          st=self.ctrl.setdefault("hp", {}), now=now,
                                          frozen=bool(grace or outside_hours))
+            hp_info["defrost"] = dfr
+            hp_info["defrost_today"] = dict(self.ctrl.get("hp", {}).get("defrost_day") or {})
             c.update(outlet_raw=rnd(raw, 2), hp=hp_info)
             if hp_info.get("phase") not in (None, "frozen"):
                 LOGGER.info("Heat pump: %s – wanted %.2f kW, delivered %s kW%s → outlet %.1f °C (model %.1f °C)",

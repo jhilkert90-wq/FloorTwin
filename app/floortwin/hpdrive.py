@@ -111,7 +111,7 @@ def drive(raw: float, demand_kw: float, off: bool, *, supply: Optional[float],
         return raw, info
 
     if off or demand_kw <= 0.0:
-        st.update(corr=0.0, wait_since=None, deficit_kwh=0.0)
+        st.update(corr=0.0, wait_since=None, deficit_kwh=0.0, last_demand_kw=0.0)
         info["phase"] = "off"
         if supply is None or running:
             # no measured supply, or the compressor still runs: C's deep "no heat" value, so the
@@ -124,10 +124,13 @@ def drive(raw: float, demand_kw: float, off: bool, *, supply: Optional[float],
         info["off_outlet"] = round(out, 2)
         return out, info
 
+    st["last_demand_kw"] = float(demand_kw)
     if running:
         st.update(wait_since=None, deficit_kwh=0.0)
         corr = float(st.get("corr") or 0.0)
-        if delivered_kw is not None:
+        if (st.get("defrost") or {}).get("open"):
+            info["defrost_balance_open"] = True        # booked in the defrost balance instead
+        elif delivered_kw is not None:
             k = max(0.0, float(config.HP_HEAT_FEEDBACK_K_PER_KWH))
             corr = min(CORR_MAX_K, max(CORR_MIN_K, corr + k * (demand_kw - delivered_kw) * dt_h))
         st["corr"] = corr
@@ -160,3 +163,64 @@ def drive(raw: float, demand_kw: float, off: bool, *, supply: Optional[float],
     info.update(start_outlet=round(start_sp, 2),
                 minutes_to_start=None if m_out is None or math.isinf(m_out) else round(m_out, 1))
     return out, info
+
+
+# ---------------------------------------------------------------------------
+# Defrost as a ± energy balance (0.16.1)
+# ---------------------------------------------------------------------------
+def defrost_update(st: Dict[str, Any], now: float, defrost_on: bool, energies: Optional[Dict[str, Any]],
+                   dt_h: float, day: str) -> Dict[str, Any]:
+    """Book the interval that just ended into the defrost event (call every cycle, also while blocked).
+
+    The event opens with the defrost signal and books the signed heat into the floor (positive
+    before/after, negative while the heat pump takes heat from the floor) against the heat that
+    was wanted when the defrost began: balance = Σ delivered − wanted · t.  It closes once the
+    signal is off and the recovery has repaid the defrost (balance ≥ 0), or at the latest
+    ``defrost_recovery_grace_minutes`` after the signal; a remaining deficit then goes once into
+    the running feedback (as outlet correction), so no energy is lost.  A new defrost while the
+    event is open continues the same balance.  Returns the event info for the log.
+    """
+    ev = st.setdefault("defrost", {"open": False})
+    stats = st.setdefault("defrost_day", {})
+    if stats.get("date") != day:
+        stats.clear()
+        stats.update(date=day, count=0, taken_kwh=0.0, returned_kwh=0.0, rest_kwh=0.0)
+    if defrost_on and not ev.get("open"):
+        ev.clear()
+        ev.update(open=True, start=float(now), flag_end=None, wanted_kw=float(st.get("last_demand_kw") or 0.0),
+                  balance_kwh=0.0, taken_kwh=0.0, returned_kwh=0.0, defrosts=1)
+        stats["count"] = int(stats.get("count") or 0) + 1
+    elif defrost_on and ev.get("open") and ev.get("flag_end") is not None:
+        ev["flag_end"] = None                         # next defrost before the balance closed: continue
+        ev["defrosts"] = int(ev.get("defrosts") or 1) + 1
+        stats["count"] = int(stats.get("count") or 0) + 1
+    if not ev.get("open"):
+        return {"open": False}
+    if energies and dt_h > 0:
+        known = float(energies.get("heat_known_hours") or 0.0)
+        scale = dt_h / known if known > 0 else 0.0     # unknown minutes take the known mean
+        pos = float(energies.get("heat_pos_kwh") or 0.0) * scale
+        neg = float(energies.get("heat_neg_kwh") or 0.0) * scale
+        ev["balance_kwh"] += pos + neg - float(ev.get("wanted_kw") or 0.0) * dt_h
+        ev["taken_kwh"] += -neg
+        ev["returned_kwh"] += pos
+        stats["taken_kwh"] = float(stats.get("taken_kwh") or 0.0) - neg
+        stats["returned_kwh"] = float(stats.get("returned_kwh") or 0.0) + pos
+    if not defrost_on and ev.get("flag_end") is None:
+        ev["flag_end"] = float(now)
+    info = {"open": True, "minutes": round((now - ev["start"]) / 60.0, 1), "defrosts": ev.get("defrosts", 1),
+            "wanted_kw": round(ev.get("wanted_kw") or 0.0, 3), "taken_kwh": round(ev["taken_kwh"], 3),
+            "returned_kwh": round(ev["returned_kwh"], 3), "balance_kwh": round(ev["balance_kwh"], 3)}
+    if ev.get("flag_end") is not None:
+        cap_min = max(0.0, float(config.DEFROST_RECOVERY_GRACE_MINUTES))
+        over = (now - ev["flag_end"]) / 60.0 >= cap_min
+        if ev["balance_kwh"] >= 0.0 or over:
+            rest = max(0.0, -ev["balance_kwh"])
+            if rest > 0:                              # not repaid in time: book it as a shortfall
+                k = max(0.0, float(config.HP_HEAT_FEEDBACK_K_PER_KWH))
+                st["corr"] = min(CORR_MAX_K, max(CORR_MIN_K, float(st.get("corr") or 0.0) + k * rest))
+                stats["rest_kwh"] = float(stats.get("rest_kwh") or 0.0) + rest
+            info.update(open=False, closed="repaid" if rest == 0 else "deficit_to_feedback", rest_kwh=round(rest, 3))
+            ev.clear()
+            ev["open"] = False
+    return info

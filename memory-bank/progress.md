@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.17.0)
+- Defrost booked as a ± energy balance (taken / returned kWh, deficit to the feedback, daily stats).
+
 ## Works (0.16.0)
 - Heat pump drive via degree minutes (start push, delivered-heat feedback, soft off).
 

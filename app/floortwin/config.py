@@ -112,7 +112,7 @@ DEFAULTS: Dict[str, Any] = {
     "hp_power_min_on_w": 300,
     "heating_min_thermal_power_kw": 0.5,
     "cooling_min_thermal_power_kw": -0.5,
-    "defrost_recovery_grace_minutes": 45,
+    "defrost_recovery_grace_minutes": 30,   # max. recovery after a defrost before the rest is a shortfall
     # --- heat pump load forecast (EOS Connect; legacy names) -----------------
     "heat_forecast_enabled": True,
     "heat_forecast_horizon_hours": 48,

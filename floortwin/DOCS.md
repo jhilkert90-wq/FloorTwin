@@ -103,6 +103,16 @@ FloorTwin adapts the outlet of controller C (or of the storage plan) to this (0.
 - **No heat wanted:** while the compressor runs, screed − `off_margin_k` so it stops soon; once it
   stands, actual supply − `hp_off_below_supply_k` (0.5 K), so the GM rise slowly and the next
   start is near.
+- **Defrost as a ± energy balance:** the defrost signal opens an event. FloorTwin books the
+  signed heat into the floor (positive before and after, negative while the heat pump takes heat
+  from the floor) against the heat wanted when the defrost began. The event closes as soon as the
+  recovery has repaid the defrost (balance ≥ 0), at the latest `defrost_recovery_grace_minutes`
+  (30 min) after the signal; a remaining deficit goes once into the delivered-heat feedback. A new
+  defrost before the balance is closed continues it. While the event is open the running feedback
+  does not change (so defrost and recovery do not shift it one-sidedly), and the expected heat
+  pump power takes no samples. Attribute `hp.defrost` (open event) and `hp.defrost_today`
+  (count, kWh taken / returned, deficit) of `sensor.floortwin_controller`, log line
+  `Defrost balance: …`.
 - The 1/2/4-h predictions assume no heat until the predicted start.
 - Where to see it: attribute `hp` of `sensor.floortwin_controller` (phase, wanted/delivered kW,
   GM, minutes to start, correction) and the log line `Heat pump: …`.

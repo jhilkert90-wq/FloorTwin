@@ -34,6 +34,11 @@ knowledge: `memory-bank/`.
    · (wanted − delivered) · dt, −4…+6 K), off (running: C's deep value; standing: supply −
    `hp_off_below_supply_k`). State in `controller.hp`. The start push skips the upward step limit.
    Predictions use `heating = 0` until the predicted start.
+   Defrost (`hpdrive.defrost_update`, 0.17.0, every cycle incl. blocked ones): event from the
+   defrost signal; balance += signed interval heat (`heat_pos_kwh` + `heat_neg_kwh` from
+   `loadforecast.energies_from_events`, scaled to the interval) − wanted kW (at the start) · dt;
+   closes at balance ≥ 0 after the signal, or after `defrost_recovery_grace_minutes`, then the rest
+   → `corr += k · rest`. Running feedback frozen and HP-power samples skipped while open.
 6. Safety chain: clamp → step limit (`max_step_up_k` / `max_step_down_k`) →
    dead band → rounding.  Grace after blocking holds the last outlet.
 7. Model heating curve (steady state) when the observer is not ready and,

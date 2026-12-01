@@ -20,6 +20,18 @@ starting.
   being inconsistent between fit and observer; **fixed in 0.4.1** (s0 −0.41 on the owner's data).
 - The fit accepted sets that were not better (2 % tolerance); fixed in 0.4.1 (≥ 0.5 % gain).
 
+## Owner's installation after the s0 fit (2026-12-01 08:49)
+- The manual fit gave status `s0_updated`: s0 +1.25 → **−0.387 K**; the validation-day
+  disturbance −1.68 → −0.22 kW; the dynamics are kept (no ≥ 0.5 % gain, MAE 4 h 0.112 K).
+- The observer was rebased automatically ("parameter set changed").
+- The next cycle was a defrost (heat −5.7 kW): blocking status 2 is handled correctly, and the
+  net interval heat is 0.79 kW.
+- Before the fit, C gave 25.8 °C (raw) at 08:48, the same as the legacy outlet, with the PV
+  forecast at 0.55–0.75 kW.
+- Next: watch the screed estimate settle with the new s0 during the next heating periods; the
+  legacy nightly fit can now be switched off (`two_node_fit_enabled: false` in the legacy
+  add-on).
+
 ## 0.6.2 (2026-12-01)
 - The owner's log after 0.6.1 showed that the disturbance reset worked (−0.05 kW), but s0 was still
   +1.2469: FloorTwin's own fit had not run (imported legacy run date). 0.6.2 runs it right away.

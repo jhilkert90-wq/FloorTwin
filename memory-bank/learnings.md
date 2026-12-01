@@ -126,3 +126,10 @@
   room stays 0.3–0.4 K too warm for hours; with C still asking for a little heat the conditional
   integration does not freeze, and I ran to −0.42 K·h in 1 h. I −1.2/−2.0 K·h lowers the
   simulated room to 22.24/22.20 °C about 18–24 h later (Ti 12 h, Kp 2).
+- Heat transfer check on the owner's logs (2026-12-01): measured heat / (supply − observer screed)
+  median 0.96 kW/K vs model kw 0.92 (13.2 l/min); heat / (supply − return) 0.91. The planning
+  formula kw·(outlet − Ts) matches the data despite s0 (return − screed median −0.16 K).
+- Storage LP pitfall: the Qg/Qp split is not unique where the grid-band constraint does not bind;
+  report the PV heat from the PV electricity used (min(Q, E_pv·COP)).
+- With the hour-end supply limit an 8-kW PV charge is capped by clamp_max_abs (35 °C): the room
+  only reaches ≈ +0.11 K over 4 PV hours at 0 °C instead of +0.15 K.

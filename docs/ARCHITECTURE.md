@@ -61,7 +61,10 @@ An hourly LP (scipy HiGHS, about 40 ms):
   `storage_smoothing_eur_per_kw` per kW change of the heat between hours (auxiliary variables
   W_h ≥ |Q_h − Q_h−1|; no zig-zag plans from ~1 ct price differences).
 - **COP:** heat above the baseline costs more electricity (`storage_cop_per_k` per K of supply);
-  this is convex and modelled exactly with 0.5-kW segments.
+  this is convex and modelled exactly with 0.5-kW segments. A screed above (below) the baseline
+  also raises (lowers) the supply of the ordinary heat: linear cost k · Qb/COP · ΔTs per hour
+  (0.15.1). The supply limit is checked at the start and the end of every hour (never stricter
+  than the baseline needs). The PV/grid heat split is reported from the PV electricity used.
 - **Baseline:** controller C (closed-loop simulation) as hourly blocks; it gives the expected
   saving and the room without storage (`baseline_room_end_of_hour`).
 - **Prices:** the planner refreshes the Tibber cache itself before planning, so the first plan
@@ -72,7 +75,9 @@ An hourly LP (scipy HiGHS, about 40 ms):
   turns the planned heat of the current hour into the outlet (screed + Q/kw, or screed −
   `OFF_MARGIN_K` below `PLAN_OFF_KW` 0.05 kW). Controller C is still evaluated (integrator frozen)
   for comparison (`outlet_c`, `power_c_kw`). Re-planning every cycle is the feedback (receding horizon).
-  The load forecast replaces C's heat with the plan for the planned hours (`heat_plan_kw`); C
+  The load forecast replaces C's heat with the plan for the planned hours (`heat_plan_kw`) only
+  when the plan really controls (FloorTwin `mode: active`, inside `active_hours`, legacy add-on
+  stopped – `load_forecast_from_plan` in the log); C
   continues after the plan horizon. Without a valid plan: C on the plain target.
 
 ## Building heat load (`building.py`)

@@ -17,12 +17,16 @@ from . import config
 logger = logging.getLogger(__name__)
 
 
+RETRY_MINUTES = 30          # tomorrow's prices still missing: ask Tibber at most this often
+EMPTY_RETRY_MINUTES = 5     # empty cache / new day: retry this often
+
 class PriceOptimizer:
     """Hourly grid prices from Tibber (cached)."""
 
     def __init__(self) -> None:
         # Each entry is (start_time: datetime, price: float), sorted by time.
         self._price_entries: List[Tuple[datetime, float]] = []
+        self._last_attempt: Optional[datetime] = None
         self._cache_time: Optional[datetime] = None
         self._cache_date: Optional[date] = None
         self._has_tomorrow: bool = False
@@ -70,6 +74,15 @@ class PriceOptimizer:
 
         if not needs_refresh:
             return
+        # Throttle (0.15.1): the storage planner and the price sensors both ask in every cycle.
+        # While tomorrow's prices are missing (or Tibber fails), ask at most every
+        # RETRY_MINUTES; an empty cache or a new day is retried after EMPTY_RETRY_MINUTES.
+        if self._last_attempt is not None:
+            since = (now - self._last_attempt).total_seconds() / 60.0
+            urgent = not self._price_entries or self._cache_date != now_local.date()
+            if since < (EMPTY_RETRY_MINUTES if urgent else RETRY_MINUTES):
+                return
+        self._last_attempt = now
 
         # Request today 00:00 → day_after_tomorrow 00:00 (up to 48 h)
         today_start = now_local.replace(

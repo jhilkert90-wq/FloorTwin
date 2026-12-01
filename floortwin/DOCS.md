@@ -86,7 +86,8 @@ The options of the old flat offsets (`pv_offset_start_share`, `price_lookahead_h
 - `off`: no plan; offsets and prices have no effect.
 - `shadow`: the plan is computed and shown; controller C holds the plain target.
 - `active`: **the outlet follows the plan** inside the band set by the offsets. The load
-  forecast for EOS Connect contains the planned heat (`heat_source: storage_plan`). The heat
+  forecast for EOS Connect contains the planned heat (`heat_source: storage_plan`) while the plan
+  really controls (FloorTwin `mode: active`, inside `active_hours`, legacy add-on stopped). The heat
   pump only receives the outlet when `mode` is `active` as well; with `mode: shadow` you can
   watch the plan being executed without sending anything.
 

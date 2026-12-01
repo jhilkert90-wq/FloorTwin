@@ -8,6 +8,28 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-12-01
+
+### Fixed
+- **Load forecast for EOS Connect used the storage plan even when it did not control** (FloorTwin
+  in `mode: shadow`, outside `active_hours`, legacy add-on still running). It now contains the
+  planned heat only when the plan is really executed and sent; otherwise controller C's heat.
+- **Storage planner: a charged screed makes the following hours' heat dearer.** The COP penalty
+  only counted the extra heat of the same hour; a warmer screed also raises the supply of the
+  ordinary heat afterwards (and a cooler one lowers it). This is now part of the plan's cost and
+  of the reported electricity, so the plan charges a little less and the expected saving is no
+  longer overestimated.
+- **Storage planner: supply limit checked at the end of each hour too.** The screed rises within
+  the hour, so the planned supply could exceed `clamp_max_abs` at its end.
+- **Storage plan: PV share per hour** (`heat_pv_kw`, `heat_grid_kw`) is now derived from the PV
+  electricity actually used; the hourly split could show grid heat in PV hours.
+- **Outdoor forecast aligned by its timestamps.** The hourly weather forecast was taken by
+  position, which could shift it by up to an hour (current-hour first entry, 30-min cache).
+- **Status in the grace period after DHW** shows `storage_plan: held (grace)` instead of
+  `executed`.
+- **Tibber was asked in every cycle** (twice) while tomorrow's prices were missing; now at most
+  every 30 minutes (every 5 minutes with an empty cache).
+
 ## [0.15.0] - 2026-12-01
 
 ### Added
@@ -414,7 +436,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.15.1...HEAD
+[0.15.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.12.0...v0.13.0

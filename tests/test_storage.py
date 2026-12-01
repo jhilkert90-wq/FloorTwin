@@ -52,9 +52,14 @@ def test_only_pv_may_charge_above_the_grid_band():
     surplus = [0.0] * 3 + [2.0] * 4 + [0.0] * 17
     r = _plan([0.40] * H, surplus)
     room = np.array(r["room_end_of_hour"])
-    assert r["savings_eur"] > 0 and room.max() > 22.3 + 0.15        # PV charges into the higher band
+    # PV charges above the grid band (limited by the supply clamp at the end of each hour, 0.15.1)
+    assert r["savings_eur"] > 0 and room.max() > 22.3 + 0.1 + 0.005
     assert room.max() <= 22.3 + 0.5 + 0.01
-    assert sum(r["heat_pv_kw"][3:7]) > 0
+    assert sum(r["heat_pv_kw"][3:7]) > 0 and all(v == 0 for v in r["heat_pv_kw"][:3])
+    # the supply stays within clamp_max at the END of every hour as well
+    p = tn.TwoNodeParams()
+    for ts_end, q in zip(r["screed_end_of_hour"], r["heat_kw"]):
+        assert ts_end + q / p.kw <= config.CLAMP_MAX_ABS + 0.05
     # same prices without PV: no reason to leave the grid band
     room0 = np.array(_plan([0.40] * H)["room_end_of_hour"])
     assert room0.max() <= 22.3 + 0.1 + 0.01
@@ -299,3 +304,76 @@ def test_status_shows_whether_the_plan_is_executed(monkeypatch):
     text, attrs = ha.written["sensor.floortwin_status"]
     assert attrs["storage_plan"].startswith("not executed: solver: failed") and "ungültig" in text
     assert row["storage_fallback"].startswith("solver")
+
+
+def test_charged_screed_costs_cop_later():
+    # flat price, no PV: charging the screed has no price advantage, and the higher screed would
+    # make the ordinary heat of the following hours cost more – the plan must not charge
+    config.set_option("storage_cop_per_k", 0.025)
+    r = _plan([0.40] * H)
+    assert max(r["screed_end_of_hour"]) <= max(_plan([0.40] * H)["screed_end_of_hour"]) + 1e-9
+    assert r["savings_eur"] == pytest.approx(0.0, abs=2e-3)
+    # the reported electricity includes the effect of the screed on the COP (charged hours cost more)
+    prices = [0.30] * 6 + [0.50] * 6 + [0.40] * 12
+    r = _plan(prices)
+    el = np.array(r["el_grid_kwh"]) + np.array(r["el_pv_kwh"])
+    seg_only = np.array(r["heat_kw"]) / 4.6
+    charged = np.array(r["screed_end_of_hour"]) > np.array(_plan([0.40] * H)["screed_end_of_hour"]) + 0.05
+    assert charged.any() and np.all(el[charged] >= seg_only[charged] - 1e-6)
+
+
+@pytest.mark.parametrize("mode,hours,expected", [("active", "", True), ("shadow", "", False),
+                                                 ("active", "03:00-04:00", False)])
+def test_load_forecast_uses_the_plan_only_when_it_controls(mode, hours, expected):
+    config.set_option("storage_mode", "active")
+    config.set_option("mode", mode)
+    config.set_option("active_hours", hours)
+    ha = FakeHA(BASE)
+    t0 = datetime(2026, 12, 1, 9, 0, tzinfo=timezone.utc).timestamp()
+    ft = cycle.FloorTwin(ha)
+    ft.run_cycle(t0)
+    row = ft.run_cycle(t0 + 600)
+    _, attrs = ha.written["sensor.floortwin_wp_load_forecast"]
+    assert row["load_forecast_from_plan"] is expected
+    assert (attrs["heat_source"] == "storage_plan") is expected
+
+
+def test_grace_shows_held_not_executed():
+    config.set_option("storage_mode", "active")
+    ha = FakeHA(BASE)
+    t0 = datetime(2026, 12, 1, 9, 0, tzinfo=timezone.utc).timestamp()
+    ft = cycle.FloorTwin(ha)
+    ft.run_cycle(t0)
+    ha.values["binary_sensor.dhw"] = "on"
+    ft.run_cycle(t0 + 600)
+    ha.values["binary_sensor.dhw"] = "off"
+    ft.run_cycle(t0 + 1200)
+    _, attrs = ha.written["sensor.floortwin_status"]
+    assert attrs["storage_plan"] == "held (grace)"
+
+
+def test_tibber_is_not_asked_every_cycle_while_tomorrow_is_missing(monkeypatch):
+    from floortwin import price as pmod
+    opt = pmod.PriceOptimizer()
+    calls = []
+    start = datetime.now(timezone.utc).astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
+
+    class HA:
+        def call_tibber_get_prices(self, s, e):
+            calls.append(1)
+            return [{"start_time": (start + timedelta(hours=h)).isoformat(), "price": 0.3} for h in range(24)]
+
+    fake_now = [datetime.now(timezone.utc).astimezone().replace(hour=14, minute=0)]
+
+    class DT(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return fake_now[0].astimezone(tz) if tz else fake_now[0]
+
+    monkeypatch.setattr(pmod, "datetime", DT)
+    ha = HA()
+    for k in range(6):                                   # one hour, every 10 minutes, twice per cycle
+        fake_now[0] = fake_now[0] + timedelta(minutes=10)
+        opt.refresh_prices_if_needed(ha)
+        opt.refresh_prices_if_needed(ha)
+    assert 1 <= len(calls) <= 3

@@ -224,10 +224,14 @@ class FloorTwin:
             else:
                 self.plan_missing = "target temperature missing"
                 LOGGER.info("Storage plan: no target temperature – skipped")
-        # after the plan: with storage_mode active the forecast contains the planned heat
+        # after the plan: the forecast contains the planned heat only when the plan really controls
+        # (storage active, FloorTwin sends: mode active, inside active_hours, legacy add-on stopped)
+        plan_controls = bool(self.storage_active() and self.plan_now is not None and want_active
+                             and not outside_hours and not outputs.legacy_active(self.ha, states))
+        row["load_forecast_from_plan"] = plan_controls
         if config.HEAT_FORECAST_ENABLED:
             try:
-                self._load_forecast(pub, now, states, mode, p, m, x, row)
+                self._load_forecast(pub, now, states, mode, p, m, x, row, plan_controls)
             except Exception:
                 LOGGER.warning("Load forecast failed", exc_info=True)
 
@@ -370,8 +374,10 @@ class FloorTwin:
         extra = {"outlet": outlet, "target": rnd(target_eff, 2), "controller": source,
                  "legacy_lock": row.get("legacy_lock", False)}
         if self.storage_active():
-            extra["storage_plan"] = "executed" if source == "storage" else (
-                f"not executed: {row['storage_fallback']}" if row.get("storage_fallback") else f"not executed: {source}")
+            extra["storage_plan"] = ("held (grace)" if code == outputs.STATE_GRACE and source == "storage" else
+                                     "executed" if source == "storage" else
+                                     f"not executed: {row['storage_fallback']}" if row.get("storage_fallback")
+                                     else f"not executed: {source}")
         return self._finish(row, pub, code, extra)
 
     # -- outputs ---------------------------------------------------------------
@@ -469,7 +475,7 @@ class FloorTwin:
         result = storage.plan(p, room=m.room, screed=x[1], ta=ta, gain=gain, target=target,
                               prices=storage.hourly_prices(now_dt, hours),
                               pv_surplus_kw=storage.hourly_pv_surplus_kw(states, now_dt, hours, m.pv_kw),
-                              cop=cop, baseline_heat=base, integral_kh=float(self.ctrl.get("i") or 0.0))
+                              cop=cop, baseline_heat=base)
         LOGGER.info(storage.summary_line(result))
         if result.get("status") not in ("ok", "band_violated"):
             row["storage"] = {"status": result.get("status")}
@@ -489,20 +495,20 @@ class FloorTwin:
         pub.own(outputs.STORAGE_PLAN_ENTITY, result["heat_kw"][0], attrs, digits=2)
 
     # -- heat pump load forecast (EOS Connect) ---------------------------------
-    def _load_forecast(self, pub, now, states, mode, p, m, x, row) -> None:
+    def _load_forecast(self, pub, now, states, mode, p, m, x, row, plan_controls: bool = False) -> None:
         horizon = int(config.HEAT_FORECAST_HORIZON_HOURS)
         target = num(self.ha.get_state(config.TARGET_INDOOR_TEMP_ENTITY, states))
         ta = gain = None
         if x is not None and mode == "heating":
             ta, gain = forecast.horizon_inputs(p, m, self.ha, states, horizon, disturbance_kw=x[2],
                                                now=datetime.fromtimestamp(now, tz=timezone.utc))
-        outdoor = forecast.outdoor_hourly(self.ha, horizon, m.outdoor)
+        outdoor = forecast.outdoor_hourly(self.ha, horizon, m.outdoor, datetime.fromtimestamp(now, tz=timezone.utc))
         value, attrs = loadforecast.build(
             self.load, datetime.fromtimestamp(now, tz=timezone.utc), p=p,
             room=m.room if m.room is not None else (x[0] if x else None),
             screed=x[1] if x else None, ta=ta, gain=gain, target=target,
             integral_kh=float(self.ctrl.get("i") or 0.0), climate_mode=mode, outdoor_hourly=outdoor,
-            heat_plan_kw=self.plan_now["heat_kw"] if self.storage_active() and self.plan_now else None)
+            heat_plan_kw=self.plan_now["heat_kw"] if plan_controls and self.plan_now else None)
         row["load_forecast"] = {"slot0": value, "next24h": round(sum(attrs["forecast_total_el_kwh"][:24]), 3),
                                 "cop_calibrated": attrs["cop_calibrated"]}
         cop = attrs["cop_curve"]

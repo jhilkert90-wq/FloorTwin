@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.15.1)
+- Review fixes: load forecast only from an executed plan, screed-COP cost, hour-end supply
+  limit, timestamped weather forecast, Tibber throttle.
+
 ## Works (0.15.0)
 - `sensor.floortwin_building_load_kw` (building heat load at the target, legacy-style curve attributes).
 

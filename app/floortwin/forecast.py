@@ -14,22 +14,43 @@ from . import model as tn
 from .observer import Measurement, disturbance_profile
 
 LOGGER = logging.getLogger(__name__)
-_WEATHER_CACHE: Dict[str, Any] = {"t": 0.0, "values": []}
+_WEATHER_CACHE: Dict[str, Any] = {"t": 0.0, "values": [], "points": []}
 WEATHER_CACHE_S = 30 * 60
 WEATHER_HOURS = 48          # always fetch the longest horizon (load forecast)
 
 
-def outdoor_hourly(ha: Any, n: int, now_value: Optional[float]) -> List[float]:
-    """[now, +1 h, ..., +n h] outdoor temperatures (forecast, gaps filled)."""
-    if time.time() - _WEATHER_CACHE["t"] > WEATHER_CACHE_S or not _WEATHER_CACHE["values"]:
-        values = []
+def outdoor_hourly(ha: Any, n: int, now_value: Optional[float],
+                   now: Optional[datetime] = None) -> List[float]:
+    """[now, +1 h, ..., +n h] outdoor temperatures (forecast, gaps filled).
+
+    With timestamps (``get_hourly_forecast_points``) the forecast is interpolated
+    to now + h, whatever hour the weather entity starts with and however old the
+    cache is.  Without timestamps the entries are taken as +1 h, +2 h, ...
+    """
+    if time.time() - _WEATHER_CACHE["t"] > WEATHER_CACHE_S or not (_WEATHER_CACHE["values"]
+                                                                    or _WEATHER_CACHE["points"]):
+        points, values = [], []
         try:
-            values = ha.get_hourly_forecast(config.OPENWEATHERMAP_TEMP_ENTITY, max(n, WEATHER_HOURS))
+            if hasattr(ha, "get_hourly_forecast_points"):
+                points = ha.get_hourly_forecast_points(config.OPENWEATHERMAP_TEMP_ENTITY,
+                                                       max(n, WEATHER_HOURS) + 2)
+            if not points or any(t is None for t, _ in points):
+                values = ha.get_hourly_forecast(config.OPENWEATHERMAP_TEMP_ENTITY, max(n, WEATHER_HOURS))
+                points = []
         except Exception:
             LOGGER.debug("Weather forecast failed", exc_info=True)
-        if values:
-            _WEATHER_CACHE.update(t=time.time(), values=values)
-    fc = list(_WEATHER_CACHE["values"][:n])
+        if points or values:
+            _WEATHER_CACHE.update(t=time.time(), values=values, points=points)
+    now_ts = (now or datetime.now(timezone.utc)).timestamp()
+    points = _WEATHER_CACHE.get("points") or []
+    if points:
+        xs = np.array([t for t, _ in points], dtype=float)
+        ys = np.array([v for _, v in points], dtype=float)
+        order = np.argsort(xs)
+        xs, ys = xs[order], ys[order]
+        fc = [float(np.interp(now_ts + h * 3600.0, xs, ys)) for h in range(1, n + 1)]
+    else:
+        fc = list(_WEATHER_CACHE["values"][:n])
     first = now_value if now_value is not None else (fc[0] if fc else 5.0)
     out = [first] + fc
     while len(out) < n + 1:
@@ -68,23 +89,6 @@ def pv_hourly_w(states: Dict[str, Any], n: int, now: Optional[datetime] = None) 
     for h in range(1, n + 1):
         t = (now + timedelta(hours=h)).timestamp()
         out.append(float(np.interp(t, xs, ys, left=ys[0], right=0.0)) if t <= xs[-1] + 3600 else 0.0)
-    return out
-
-
-def pv_hour_means_w(states: Dict[str, Any], n: int, now: Optional[datetime] = None) -> List[float]:
-    """Mean PV [W] of the hours starting +1 h ... (price module convention)."""
-    series = _pv_series(states)
-    if not series:
-        return []
-    now = now or datetime.now(timezone.utc)
-    last = max(series)
-    out = []
-    for h in range(1, n + 1):
-        start = now + timedelta(hours=h)
-        if start > last:
-            break
-        vals = [w for t, w in series.items() if start <= t < start + timedelta(hours=1)]
-        out.append(round(sum(vals) / len(vals), 1) if vals else 0.0)
     return out
 
 
@@ -128,7 +132,7 @@ def horizon_inputs(p: tn.TwoNodeParams, m: Measurement, ha: Any, states: Dict[st
                    horizon_h: int, disturbance_kw: float = 0.0, now: Optional[datetime] = None):
     """Outdoor temperature and room gains per 10-min step over the horizon."""
     n = int(round(horizon_h / tn.STEP_H))
-    ta_h = outdoor_hourly(ha, horizon_h, m.outdoor)
+    ta_h = outdoor_hourly(ha, horizon_h, m.outdoor, now)
     pv_fc = pv_hourly_w(states, horizon_h, now)
     pv_h = [m.pv_kw * 1000.0] + (pv_fc + [0.0] * horizon_h)[:horizon_h]
     ta = tn.hourly_to_steps(ta_h, n)

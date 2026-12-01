@@ -117,6 +117,29 @@ class HAClient:
             out.append(out[-1])
         return out
 
+    def get_hourly_forecast_points(self, weather_entity: str, n: int) -> List[tuple]:
+        """Hourly forecast as ``(epoch seconds or None, temperature)`` pairs (next n entries)."""
+        if not weather_entity:
+            return []
+        try:
+            svc = self._service("weather", "get_forecasts",
+                                {"entity_id": [weather_entity], "type": "hourly"}, timeout=10.0)
+            entries = svc[weather_entity]["forecast"]
+        except Exception as exc:
+            LOGGER.debug("Weather forecast unavailable: %s", exc)
+            return []
+        out = []
+        for e in entries[:n]:
+            if not isinstance(e, dict) or not isinstance(e.get("temperature"), (int, float)):
+                continue
+            ts = None
+            try:
+                ts = datetime.fromisoformat(str(e.get("datetime")).replace("Z", "+00:00")).timestamp()
+            except (TypeError, ValueError):
+                ts = None
+            out.append((ts, float(e["temperature"])))
+        return out
+
     # -- history ------------------------------------------------------------
     def get_history_bulk(self, entity_ids: List[str], start_time: datetime,
                          end_time: Optional[datetime] = None,

@@ -24,7 +24,9 @@ simulation); its cost with the same prices gives the expected saving.  The COP
 comes from the learned line at the forecast outdoor temperature and is lowered
 by ``storage_cop_per_k`` per K of supply above the baseline: the electricity of an
 hour is a convex function of its heat, modelled exactly with piecewise-linear
-segments.  The baseline (as hourly blocks) is always feasible, so the plan never
+segments.  A screed charged above the baseline also raises the supply of the
+ordinary heat in the following hours; that costs (linearised at the baseline
+heat) ``k · Qb/COP · ΔTs`` per hour, and a screed below the baseline saves it.  The baseline (as hourly blocks) is always feasible, so the plan never
 costs more than the baseline *including* the comfort term; a slightly negative
 money saving means the plan spends a little to stay closer to the target than
 the baseline does.
@@ -98,7 +100,7 @@ def _electricity(q: float, segs: List[tuple]) -> float:
 
 def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gain: np.ndarray,
          target: float, prices: Sequence[Optional[float]], pv_surplus_kw: Sequence[float],
-         cop: Sequence[float], baseline_heat: np.ndarray, integral_kh: float = 0.0) -> Dict[str, Any]:
+         cop: Sequence[float], baseline_heat: np.ndarray) -> Dict[str, Any]:
     """Solve the storage LP.  ``ta``/``gain``/``baseline_heat`` are per 10-min step."""
     from scipy.optimize import linprog
 
@@ -152,6 +154,16 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     c[iLo:iLo + 4 * n] = VIOLATION_EUR_PER_KH * dt
     c[iD:iD + n] = max(0.0, float(config.STORAGE_COMFORT_WEIGHT)) * dt
     c[iW:iW + nW] = smooth
+    # Screed above the baseline raises the supply of the ordinary heat as well (0.15.1):
+    # extra el_h ≈ k · Qb_h / COP0_h · mean ΔTs over hour h, linear in the heat.
+    el_b0 = base_h / cop0
+    pv_b0 = np.minimum(surplus, el_b0)
+    eff_price = np.where(el_b0 > 1e-9, (price * (el_b0 - pv_b0) + feed_in * pv_b0) / np.maximum(el_b0, 1e-9), price)
+    w_screed = k_cop * base_h / cop0                       # kWh el per K of screed per hour
+    s_mean = S.reshape(H, H, STEPS_PER_H).mean(axis=2)     # [heat hour j, hour h] → mean screed response
+    screed_cost = s_mean @ (eff_price * w_screed)          # € per kW of heat in hour j
+    c[iQg:iQg + H] += screed_cost
+    c[iQp:iQp + H] += screed_cost
 
     def rows_for(qg=None, qp=None, slack=None, coef=-1.0):
         A = np.zeros((n, nv))
@@ -174,15 +186,18 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
             np.maximum(max_screed, tsb) - ts_free, tr_free - target]
     extra_A, extra_b = [], []
     for h in range(H):
-        r = np.zeros(nv)                                  # supply at the hour start ≤ clamp_max
-        if h == 0:
-            ts0, sens = screed, np.zeros(H)
-        else:
-            kk = h * STEPS_PER_H - 1
-            ts0, sens = ts_free[kk], S[:, kk]
-        r[iQg:iQg + H] += sens; r[iQp:iQp + H] += sens
-        r[iQg + h] += 1.0 / kw; r[iQp + h] += 1.0 / kw
-        extra_A.append(r); extra_b.append(clamp_max - ts0)
+        # supply = screed + Q/kw ≤ clamp_max at the start AND the end of the hour (the screed
+        # rises within it); never stricter than what the baseline itself needs
+        ke = (h + 1) * STEPS_PER_H - 1
+        ends = [(screed, np.zeros(H), screed) if h == 0 else
+                (ts_free[h * STEPS_PER_H - 1], S[:, h * STEPS_PER_H - 1], tsb[h * STEPS_PER_H - 1]),
+                (ts_free[ke], S[:, ke], tsb[ke])]
+        for ts0, sens, ts_base in ends:
+            r = np.zeros(nv)
+            r[iQg:iQg + H] += sens; r[iQp:iQp + H] += sens
+            r[iQg + h] += 1.0 / kw; r[iQp + h] += 1.0 / kw
+            limit = max(clamp_max, ts_base + base_h[h] / kw)
+            extra_A.append(r); extra_b.append(limit - ts0)
         r = np.zeros(nv)                                  # PV electricity ≤ electricity of the hour
         r[iE + h] = 1.0
         for j, (hh, w, m) in enumerate(seg_index):
@@ -220,9 +235,15 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     q = qg + qp
     tr_plan = tr_free + Rt @ q
     ts_plan = ts_free + St @ q
-    el = np.array([_electricity(q[h], segs[h]) for h in range(H)])
+    dts_mean = (ts_plan - tsb).reshape(H, STEPS_PER_H).mean(axis=1)
+    el = np.array([_electricity(q[h], segs[h]) for h in range(H)]) + w_screed * dts_mean
+    el = np.maximum(el, 0.0)
     el_pv = np.minimum(epv, el)
     el_grid = el - el_pv
+    # report the PV/grid split from the PV electricity actually used (the LP split of Q is not
+    # unique where the grid-band constraint does not bind)
+    q_pv = np.minimum(q, el_pv * cop0) if np.any(el > 0) else np.zeros(H)
+    qp, qg = q_pv, q - q_pv
     plan_cost = float(np.sum(price * el_grid + feed_in * el_pv))
     el_b = base_h / cop0
     pv_b = np.minimum(surplus, el_b)

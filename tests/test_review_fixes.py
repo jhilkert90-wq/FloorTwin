@@ -170,9 +170,18 @@ def test_pv_forecast_parsing():
     pv = forecast.pv_hourly_w(st, 7, now)        # forecast covers +0 ... +5.5 h
     assert pv[0] == pytest.approx(2000.0) and pv[3] == pytest.approx(8000.0)
     assert pv[5] == 0.0 and pv[6] == 0.0                 # beyond the forecast: no PV
-    means = forecast.pv_hour_means_w(st, 6, now)
-    assert means[0] == pytest.approx(2500.0) and len(means) == 5
     assert forecast.pv_hourly_w({}, 4, now) == []
+
+
+def test_outdoor_forecast_uses_timestamps():
+    # the weather entity starts with the current hour (14:00) and the cache is 40 min old:
+    # +1 h must still be 15:40, not the second entry
+    now = datetime(2026, 12, 1, 14, 40, tzinfo=timezone.utc)
+    start = now.replace(minute=0).timestamp()
+    ha = FakeHA()
+    ha.get_hourly_forecast_points = lambda e, n: [(start + 3600 * k, float(k)) for k in range(10)]
+    out = forecast.outdoor_hourly(ha, 3, 0.5, now)
+    assert out[0] == 0.5 and out[1:] == pytest.approx([1 + 40 / 60, 2 + 40 / 60, 3 + 40 / 60])
 
 
 def test_outdoor_forecast_cache_and_fill():

@@ -1,6 +1,6 @@
 # Active context
 
-_Last updated: 2026-12-01 (0.15.0)_
+_Last updated: 2026-12-01 (0.15.1)_
 
 ## Current focus
 FloorTwin 0.4.0 is released (image built, CI green). Rollout to the user's Home Assistant is
@@ -28,6 +28,15 @@ starting.
   smoothing: higher = calmer plans, lower = chases smaller price differences.
 - Open: check the next shadow plans after the update (expected: smooth heat, `prices_known_hours`
   < 24 before 13:00).
+
+## 0.15.1 (2026-12-01) – full code review
+- Owner asked for a full review (all modes incl. storage), plan first, then "alles umsetzen".
+- Fixed: load forecast used the plan when it did not control; screed-COP cost of charging; supply
+  limit at the end of each hour; PV/grid heat split reporting; outdoor forecast aligned by
+  timestamps; grace status "held (grace)"; Tibber throttled (30 min / 5 min when empty).
+- Checked and fine: heat transfer formula (owner logs: P/(supply − screed) median 0.96 vs model
+  0.92 kW/K), controller C chain, observer, LP constraint signs, convex segments, terminal energy.
+- Kept on purpose: unknown price hours before 13:00 filled with the mean of today's known hours.
 
 ## 0.15.0 (2026-12-01)
 - Owner asked for a building heat load sensor like `sensor.ml_heating_building_curve_kw`. Added

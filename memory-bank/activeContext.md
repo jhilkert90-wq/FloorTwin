@@ -1,6 +1,6 @@
 # Active context
 
-_Last updated: 2026-12-01 (0.7.1)_
+_Last updated: 2026-12-01 (0.7.2)_
 
 ## Current focus
 FloorTwin 0.4.0 is released (image built, CI green). Rollout to the user's Home Assistant is
@@ -19,6 +19,12 @@ starting.
 - Auto set (55 °C fit, s0 +1.25): disturbance ran to −2.6 kW, MAE 0.18 K. The cause was s0
   being inconsistent between fit and observer; **fixed in 0.4.1** (s0 −0.41 on the owner's data).
 - The fit accepted sets that were not better (2 % tolerance); fixed in 0.4.1 (≥ 0.5 % gain).
+
+## 0.7.2
+- The owner asked whether FloorTwin "knows it cannot cool in heating mode". It does: the power
+  is clipped at 0, and the log now says "gains exceed losses …".
+- The expected heat pump power samples are persisted (before, every restart fell back to the
+  fallback and the PV offset jumped).
 
 ## Fireplace burn time (0.7.1)
 The remaining burn time now counts down from the fireplace entity's `last_changed`. 2026-12-01: the

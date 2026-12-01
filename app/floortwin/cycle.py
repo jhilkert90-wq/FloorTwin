@@ -22,6 +22,7 @@ from . import blocking, config, controller, cooling, fit, forecast, legacy_impor
 from . import model as tn
 from . import state as state_store
 from .observer import LEADS_H, MAX_GAP_S, Observer, active_params, iso, num, read_measurement, rnd
+from .price import get_hp_power_tracker
 
 LOGGER = logging.getLogger(__name__)
 LOG_FILE = "floortwin_log.jsonl"
@@ -64,6 +65,11 @@ class FloorTwin:
             LOGGER.warning("Legacy import failed", exc_info=True)
         self.observer = Observer(self.state.get("observer"))
         self.load = self.state.setdefault("load_forecast", {})
+        # expected heat pump power survives restarts (PV offset does not jump to the fallback)
+        saved = self.state.get("hp_power_samples")
+        restored = get_hp_power_tracker().load(saved) if saved else 0
+        if restored:
+            LOGGER.info("Expected heat pump power: %d samples restored", restored)
         try:
             loadforecast.import_legacy(self.load, legacy_import.find_legacy_dir())
         except Exception:
@@ -85,6 +91,7 @@ class FloorTwin:
         self.state["observer"] = self.observer.state
         self.state["controller"] = self.ctrl
         self.state["load_forecast"] = self.load
+        self.state["hp_power_samples"] = get_hp_power_tracker().dump()
         try:
             state_store.save(self.state)
         except OSError:
@@ -243,9 +250,12 @@ class FloorTwin:
                      ff_hours=rnd(n_ff * tn.STEP_H, 2))
             LOGGER.info("Controller C: target %.2f (offset %+.2f), room %.2f → error %+.2f K; feed-forward %.1f h: "
                         "outdoor %.1f °C, gains %.2f kW (PV now %.2f kW, forecast %s W, unexplained %+.2f kW) → "
-                        "screed steady %.1f °C, target %.1f °C (now %.1f °C, I %+.2f K) → heat %.2f kW → outlet %.1f °C%s",
+                        "screed steady %.1f °C%s, target %.1f °C (now %.1f °C, I %+.2f K) → heat %.2f kW → outlet %.1f °C%s",
                         target_eff, offset, m.room, c["error"], n_ff * tn.STEP_H, c["ta_ff"], c["gain_ff"], m.pv_kw,
-                        [round(v) for v in pv_fc[:5]] or "none", x[2], c["slab_steady"], c["slab_target"], x[1],
+                        [round(v) for v in pv_fc[:5]] or "none", x[2], c["slab_steady"],
+                        " (gains exceed losses – the heat pump can only heat, so no heat needed)"
+                        if c["slab_steady"] is not None and c["slab_steady"] <= target_eff else "",
+                        c["slab_target"], x[1],
                         c["i_part"] or 0.0, c["power_kw"], c["outlet_raw"], " (no heat needed)" if c["off"] else "")
             if not pv_fc and config.PV_FORECAST_ENTITY:
                 LOGGER.warning("PV forecast %s has no usable 'watts' attribute – PV is only taken as measured now",

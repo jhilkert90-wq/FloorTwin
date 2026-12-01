@@ -41,3 +41,4 @@
 | 0.6.2 | 2026-12-01 | immediate s0 fit for imported legacy sets; legacy fit_last_run.json no longer imported |
 | 0.7.0 | 2026-12-01 | three target offsets (cheap / expensive / PV), expected-power and offset sensors |
 | 0.7.1 | 2026-12-01 | fireplace: remaining burn time instead of a fixed 3.5 h every cycle |
+| 0.7.2 | 2026-12-01 | expected HP power persisted across restarts; clearer "no heat needed" log |

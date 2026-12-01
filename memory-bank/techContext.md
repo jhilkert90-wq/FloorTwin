@@ -15,6 +15,8 @@
   loop `python -m floortwin`. The options come from `/data/options.json`. Data lives in
   `/config/floortwin` (the add-on config folder). Legacy data is read from
   `/addon_configs/*_ml_heating_underfloor` (map `all_addon_configs:ro`).
+- **Expected HP power samples:** `floortwin_state.json` → `hp_power_samples` ([epoch, W]); restored
+  at start (0.7.2).
 - **Load forecast state:** `floortwin_state.json` → `load_forecast` (`cop_bins`, `daily_energy`,
   `hours`, `predictions`, `legacy_imported`).
 - **Home Assistant API:** Supervisor proxy `http://supervisor/core` with `SUPERVISOR_TOKEN`.

@@ -420,3 +420,35 @@ def test_cycle_logs_fireplace_and_sets_attributes(caplog):
         row = ft.run_cycle(T0 + 600)
     assert row["C"]["fireplace_remaining_h"] == pytest.approx(3.5 - 2 - 1 / 6, abs=0.01)
     assert "Fireplace: burning for 2.2 h, assumed 1.3 h more" in caplog.text
+
+
+# ---------------------------------------------------------------------------
+# 0.7.2: expected power survives restarts, clearer log when gains exceed losses
+# ---------------------------------------------------------------------------
+def test_expected_power_samples_survive_restart():
+    from floortwin.price import get_hp_power_tracker
+    tracker = get_hp_power_tracker()
+    now = datetime.now(timezone.utc)
+    for k in range(3):
+        tracker.record({"power_consumption": 1200.0, "thermal_power_kw": 4.0}, "heating", now=now - timedelta(minutes=10 * k))
+    ft = cycle.FloorTwin(FakeHA(BASE))
+    ft._save()
+    saved = ft.state["hp_power_samples"]
+    assert len(saved) >= 3
+    tracker.load([])                                      # "restart": memory empty
+    assert tracker.sample_count == 0
+    ft2 = cycle.FloorTwin(FakeHA(BASE))                   # restores from the state file
+    assert get_hp_power_tracker().sample_count == len(saved)
+    old = [[(now - timedelta(days=3)).timestamp(), 999.0]]
+    assert get_hp_power_tracker().load(old) == 0          # outside the window: dropped
+    assert ft2 is not None
+
+
+def test_log_explains_no_heat_when_gains_exceed_losses(caplog):
+    import logging
+    ha = FakeHA(dict(BASE, **{"binary_sensor.fire": "on", "sensor.room": 22.5, "sensor.outdoor": 5.0}))
+    with caplog.at_level(logging.INFO, logger="floortwin"):
+        ft = cycle.FloorTwin(ha)
+        ft.run_cycle(T0)
+        ft.run_cycle(T0 + 600)
+    assert "gains exceed losses – the heat pump can only heat, so no heat needed" in caplog.text

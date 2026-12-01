@@ -8,6 +8,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-01
+
+### Fixed
+- **Expected heat pump power survives restarts.** The measured samples are now saved in the
+  state, so after a restart the PV coverage, and with it the PV offset, no longer jumps to the
+  fallback value (`hp_expected_power_fallback_kw`).
+
+### Changed
+- When the gains exceed the losses, the controller log now says so explicitly ("gains exceed
+  losses – the heat pump can only heat, so no heat needed"). The steady screed below room
+  temperature is only a calculated value; FloorTwin never cools in heating mode.
+
 ## [0.7.1] - 2026-12-01
 
 ### Fixed
@@ -219,7 +231,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.7.2...HEAD
+[0.7.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.6.2...v0.7.0
 [0.6.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.6.1...v0.6.2

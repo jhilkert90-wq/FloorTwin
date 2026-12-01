@@ -143,6 +143,9 @@ Controller C: target 22.30 (offset +0.00), room 22.33 → error -0.03 K; feed-fo
 Outlet: raw 23.14 °C → 23.1 °C (C; safety chain: none; baseline 25.8; not sent: shadow)
 Load forecast: this hour 0.18 kWh (measured 0.00), next 24 h 10.8 kWh (...); COP 5.00 + 0.200·T (start curve, 0 samples)
 ```
+If the steady screed is below the target ("gains exceed losses"), the sun, fireplace and gains
+already cover the heat loss. The steady value is only a calculated value: the heat pump can only
+heat, so FloorTwin sends "no heat needed" (an outlet below the screed), never a cooling value.
 `log_level: DEBUG` adds all inputs and the parameter set. After a parameter change the log shows
 `Observer: disturbance reset from … to 0`.
 

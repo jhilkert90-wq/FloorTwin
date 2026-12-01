@@ -71,6 +71,11 @@ and its own previous calculation in shadow.
   - plus bounds, curve ≤ 1 K, time constants, step ≤ 15 %, validation disturbance within ±0.5 kW.
 - Status: `accepted` | `s0_updated` (dynamics kept, s0 corrected) | `rejected` | `error`.
 
+## Heating can only heat
+The power of controller C is clipped to 0…p_max. The planning model uses max(0, outlet − Ts),
+and the load-forecast heat is ≥ 0. The integral is frozen while "no heat needed" and the room is
+above the target. A steady screed below the room only means "gains exceed losses".
+
 ## Invariants
 - Never send while the legacy add-on wrote `sensor.ml_heating_state` within `legacy_lock_minutes`
   (detected by a missing `producer: floortwin` attribute).

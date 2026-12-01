@@ -314,6 +314,21 @@ class HPPowerTracker:
     def __init__(self) -> None:
         self._samples: deque = deque()
 
+    def dump(self) -> List[List[float]]:
+        """Samples as [[epoch seconds, W], ...] for the persistent state."""
+        return [[round(t.timestamp(), 1), round(float(w), 1)] for t, w in self._samples]
+
+    def load(self, rows: Optional[List[List[float]]], now: Optional[datetime] = None) -> int:
+        """Restore samples saved by :meth:`dump` (older than the window are dropped)."""
+        self._samples.clear()
+        for row in rows or []:
+            try:
+                self._samples.append((datetime.fromtimestamp(float(row[0]), tz=timezone.utc), float(row[1])))
+            except (TypeError, ValueError, IndexError):
+                continue
+        self._prune(now or datetime.now(timezone.utc))
+        return len(self._samples)
+
     def record(
         self,
         features: Dict[str, object],

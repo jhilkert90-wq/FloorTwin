@@ -8,6 +8,36 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-01
+
+### Changed
+- **Target offsets simplified to three independent offsets:**
+  - `price_cheap_offset_k` (+K): cheap power now, or a price rise ahead;
+  - `price_expensive_offset_k` (−K): expensive power now (net of own PV), or a price drop ahead;
+  - `pv_offset_k` (+K): PV covers the heat pump + household.
+
+  The PV offset now works without electricity prices, and the offsets never add up. A new log
+  line `Target offset …` explains each cycle.
+- Options renamed:
+  - `price_cost_price_lookahead_hours` → `price_lookahead_hours`;
+  - `price_cost_pv_lookahead_hours` → `pv_lookahead_hours`;
+  - `price_cost_lookahead_hours` → `price_window_hours`;
+  - `price_cost_min_spread_eur_kwh` → `price_min_spread_eur_kwh`;
+  - `price_cost_household_power_offset_kw` → `household_power_offset_kw`.
+
+### Added
+- `sensor.floortwin_hp_expected_power`: expected heat pump + household power, with the
+  attributes of the legacy sensor. In active mode it is also written as
+  `sensor.ml_heating_hp_expected_power`.
+- `sensor.floortwin_target_offset`: the offset with its parts (cheap, expensive, PV, look-ahead,
+  PV coverage, source).
+
+### Removed
+- The two overlapping legacy price modes and their options: `price_cheap_percentile`,
+  `price_expensive_percentile`, `price_target_offset`, `price_expensive_overshoot`,
+  `price_cost_mode_enabled`, `price_band_up_c`, `price_band_down_c` and
+  `price_cost_pv_target_offset_k`. Set the new options instead.
+
 ## [0.6.2] - 2026-12-01
 
 ### Fixed
@@ -177,7 +207,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.6.2...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.6.2...v0.7.0
 [0.6.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.5.0...v0.6.0

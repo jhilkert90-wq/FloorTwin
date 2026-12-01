@@ -11,7 +11,7 @@
 - Observer, controller C, safety chain, hold after blocking, model heating curve.
 - Shadow / active modes, `active_hours`, lock against running together with the legacy add-on.
 - Shared sensor contract and the `sensor.floortwin_*` sensors.
-- Price/PV target offset, nightly fit, one-time legacy import.
+- Target offsets cheap / expensive / PV (0.7.0), nightly fit, one-time legacy import.
 - Dashboard: status, trend, fit, log evaluation.
 - Cooling planner (log only).
 - CI with tests, image build (no overwrites) and automatic releases.
@@ -39,3 +39,4 @@
 | 0.6.0 | 2026-12-01 | load forecast always `sensor.floortwin_wp_load_forecast`; option `heat_forecast_sensor_entity` removed |
 | 0.6.1 | 2026-12-01 | disturbance reset after import/parameter change, explanatory logs, robust observer state |
 | 0.6.2 | 2026-12-01 | immediate s0 fit for imported legacy sets; legacy fit_last_run.json no longer imported |
+| 0.7.0 | 2026-12-01 | three target offsets (cheap / expensive / PV), expected-power and offset sensors |

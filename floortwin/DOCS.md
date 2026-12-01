@@ -13,7 +13,7 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
   and PV forecasts, the fireplace and the sun protection.
 - **Pausing:** when the screed needs no heat, FloorTwin sends an outlet below the current one.
   The NIBE then reduces its degree minutes and pauses.
-- **Price and PV:** the offsets shift the room target, as in the legacy add-on.
+- **Price and PV:** three offsets shift the room target (see "Target offsets").
 - **Nightly fit (FloorTwin learns on its own):** every night the model parameters are refitted
   from the Home Assistant history. A new set is accepted only if it predicts the held-out days at
   least 0.5 % better, so the parameters do not wander without a reason.
@@ -44,6 +44,32 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
 
 FloorTwin never sends while the legacy add-on is still writing `sensor.ml_heating_state` (lock
 against running together, `legacy_lock_minutes`).
+
+## Target offsets (price and PV)
+Three independent offsets raise or lower the room target, and with it the screed charge:
+
+| Option | Effect |
+|---|---|
+| `price_cheap_offset_k` | **+K** when power is cheap now, or a price rise is coming in the next `price_lookahead_hours` (charge the screed beforehand) |
+| `price_expensive_offset_k` | **−K** when power is expensive now, or a price drop is coming (wait for the cheaper hours) |
+| `pv_offset_k` | **+K** when PV covers the heat pump and the household: it starts at 30 % coverage and is full at 100 %, averaged over now and the next `pv_lookahead_hours` |
+
+How they work:
+- **Cheap / expensive** need Tibber prices (`electricity_price_enabled: true`). They are judged
+  against the next `price_window_hours`, and only when the prices in that window spread by at
+  least `price_min_spread_eur_kwh`.
+- **Own PV is never "expensive":** expensive is judged on the effective price, i.e. the grid price
+  blended with `feed_in_tariff_eur_kwh` by the PV share.
+- **The PV offset also works without prices.**
+- **The offsets never add up.** The largest positive offset wins; without a positive one, the
+  most negative one applies.
+- **Expected power:** coverage is computed against `sensor.floortwin_hp_expected_power`, i.e. the
+  mean heat pump power while heating (`hp_power_window_hours`, fallback
+  `hp_expected_power_fallback_kw`) plus `household_power_offset_kw`.
+
+Where to see it:
+- `sensor.floortwin_target_offset` shows the offset and its parts;
+- the log line `Target offset …` explains it every cycle.
 
 ## Heat pump load forecast (EOS Connect)
 FloorTwin publishes the heat pump's electrical load forecast as
@@ -76,7 +102,8 @@ entity ids:
 - the outlet setpoint (`target_outlet_temp_entity`);
 - `sensor.ml_heating_state`;
 - `sensor.ml_heating_two_node_*`;
-- the price sensors.
+- the price sensors (`sensor.ml_heating_hp_expected_power`, `_cost_offset`, `_price_effective`,
+  `_price_level`, `_price_window_hours`).
 
 The load forecast is not shared: FloorTwin writes `sensor.floortwin_wp_load_forecast`, the legacy
 add-on writes `sensor.ml_heating_wp_load_forecast`. When you switch add-ons, switch the EOS Connect
@@ -94,6 +121,8 @@ sensor too.
 | `sensor.floortwin_outlet` | outlet (also in shadow); attribute `legacy_outlet` for comparison |
 | `sensor.floortwin_controller` | screed target and controller details |
 | `sensor.floortwin_status` | status text; attribute `code`: 0 controller C, 2 blocking, 3 network, 4 sensors, 5 hold after blocking, 6 off, 7 error, 8 heating curve, 9 cooling not active |
+| `sensor.floortwin_target_offset` | target offset (price / PV) with its parts (every mode) |
+| `sensor.floortwin_hp_expected_power` | expected heat pump + household power (every mode); in active mode also `sensor.ml_heating_hp_expected_power` |
 | `sensor.floortwin_wp_load_forecast` | heat pump load forecast for EOS Connect, `attributes.forecast` (every mode) |
 | `sensor.floortwin_cooling_plan` | cooling planner (prepared, cooling mode only) |
 

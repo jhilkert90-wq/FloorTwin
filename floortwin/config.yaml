@@ -1,6 +1,6 @@
 # FloorTwin add-on. Options must match app/floortwin/config.py DEFAULTS (tests/test_addon_config.py).
 name: FloorTwin
-version: "0.6.2"
+version: "0.7.0"
 slug: floortwin
 image: ghcr.io/jhilkert90-wq/floortwin-{arch}
 description: Underfloor heating control with a two-node room + screed model (controller C). Runs next to or instead of ML
@@ -82,21 +82,16 @@ options:
   two_node_fit_validation_days: 4
   two_node_fit_max_step: 0.15
   electricity_price_enabled: false
-  price_cheap_percentile: 33
-  price_expensive_percentile: 67
-  price_target_offset: 0.2
-  price_expensive_overshoot: 0.2
+  price_cheap_offset_k: 0.2
+  price_expensive_offset_k: 0.2
+  pv_offset_k: 0.5
+  price_lookahead_hours: 3
+  pv_lookahead_hours: 3
+  price_window_hours: 24
+  price_min_spread_eur_kwh: 0.02
+  household_power_offset_kw: 0.7
   price_cache_refresh_minutes: 60
-  price_cost_mode_enabled: false
   feed_in_tariff_eur_kwh: 0.079
-  price_band_up_c: 0.5
-  price_band_down_c: 0.2
-  price_cost_pv_target_offset_k: 0.5
-  price_cost_pv_lookahead_hours: 3
-  price_cost_price_lookahead_hours: 3
-  price_cost_lookahead_hours: 24
-  price_cost_min_spread_eur_kwh: 0.02
-  price_cost_household_power_offset_kw: 0.7
   hp_expected_power_fallback_kw: 1.5
   hp_power_min_samples: 1
   hp_power_window_hours: 6
@@ -184,21 +179,16 @@ schema:
   two_node_fit_validation_days: int
   two_node_fit_max_step: float
   electricity_price_enabled: bool
-  price_cheap_percentile: int
-  price_expensive_percentile: int
-  price_target_offset: float
-  price_expensive_overshoot: float
+  price_cheap_offset_k: float(0.0,2.0)
+  price_expensive_offset_k: float(0.0,2.0)
+  pv_offset_k: float(0.0,2.0)
+  price_lookahead_hours: int(0,12)
+  pv_lookahead_hours: int(0,12)
+  price_window_hours: int(6,48)
+  price_min_spread_eur_kwh: float(0.0,0.5)
+  household_power_offset_kw: float(0.0,5.0)
   price_cache_refresh_minutes: int
-  price_cost_mode_enabled: bool
   feed_in_tariff_eur_kwh: float
-  price_band_up_c: float
-  price_band_down_c: float
-  price_cost_pv_target_offset_k: float
-  price_cost_pv_lookahead_hours: int
-  price_cost_price_lookahead_hours: int
-  price_cost_lookahead_hours: int
-  price_cost_min_spread_eur_kwh: float
-  price_cost_household_power_offset_kw: float
   hp_expected_power_fallback_kw: float
   hp_power_min_samples: int
   hp_power_window_hours: int

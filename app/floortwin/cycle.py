@@ -189,10 +189,22 @@ class FloorTwin:
         try:
             offset, price_info = pricing.target_offset(
                 self.ha, states, mode, power_w=num(self.ha.get_state(config.POWER_CONSUMPTION_ENTITY, states)),
-                thermal_kw=m.power_kw, pv_now_w=m.pv_kw * 1000.0, blocking=False)
+                thermal_kw=m.power_kw, pv_now_w=m.pv_kw * 1000.0, dhw=m.dhw,
+                defrost=bool(config.DEFROST_STATUS_ENTITY and self.ha.get_state(
+                    config.DEFROST_STATUS_ENTITY, states, is_binary=True)),
+                now=datetime.fromtimestamp(now, tz=timezone.utc))
         except Exception:
             LOGGER.warning("Price offset failed", exc_info=True)
         target_eff = target + offset
+        if price_info.get("power"):
+            pw = price_info["power"]
+            LOGGER.info("Target offset %+.2f K (%s): cheap %+.2f, expensive %+.2f, PV %+.2f (PV covers %.0f %% now, "
+                        "%.0f %% on average; expected HP + household %.2f kW, %s)%s", offset,
+                        price_info.get("source", "off"), price_info.get("cheap_offset", 0.0),
+                        price_info.get("expensive_offset", 0.0), price_info.get("pv_offset", 0.0),
+                        100 * price_info.get("pv_share_now", 0.0), 100 * price_info.get("pv_share_avg", 0.0),
+                        pw["total_kw"], pw["source"],
+                        "; no Tibber prices" if price_info.get("price_status") == "no_prices" else "")
         row.update(target=rnd(target, 2), target_offset=rnd(offset, 3), target_eff=rnd(target_eff, 2))
 
         if pub.active and outputs.legacy_active(self.ha, states):
@@ -325,31 +337,37 @@ class FloorTwin:
 
     @staticmethod
     def _publish_price(pub, info: Dict[str, Any]) -> None:
-        if not info or info.get("status") == "no_prices":
+        """Expected power and target offset: own sensors always, legacy-named ones when active."""
+        if not info:
             return
-        pub.shared("sensor.ml_heating_price_level", info.get("price_eur_kwh", 0.0), {
-            "price_level": info.get("price_level", "normal"),
-            "grid_price_level": info.get("grid_price_level"),
-            "cheap_threshold": info.get("price_cheap_threshold"),
-            "expensive_threshold": info.get("price_expensive_threshold"),
-            "target_offset": info.get("price_target_offset", 0.0)}, digits=4)
-        cost = info.get("cost")
-        if not cost:
+        power = info.get("power") or {}
+        if power:
+            p_attrs = {"source": power.get("source"), "heat_pump_power_kw": rnd(power.get("hp_kw"), 3),
+                       "household_power_offset_kw": power.get("household_kw"), "sample_count": power.get("samples"),
+                       "window_hours": config.HP_POWER_WINDOW_HOURS, "fallback_kw": config.HP_EXPECTED_POWER_FALLBACK_KW}
+            pub.own("sensor.floortwin_hp_expected_power", power.get("total_kw"), p_attrs, digits=3)
+            pub.shared("sensor.ml_heating_hp_expected_power", power.get("total_kw"), p_attrs, digits=3)
+        if "offset" not in info:
             return
-        pub.shared("sensor.ml_heating_price_effective", cost.get("p_eff_now"), {
-            "grid_price_eur_kwh": cost.get("p_grid_now"), "pv_share": cost.get("pv_share_now"),
-            "window_mean_eur_kwh": cost.get("p_eff_mean"), "window_min_eur_kwh": cost.get("p_eff_min"),
-            "window_max_eur_kwh": cost.get("p_eff_max")}, digits=4)
-        pub.shared("sensor.ml_heating_cost_offset", cost.get("offset"), {
-            k: cost.get(k) for k in ("cheap_offset", "pv_offset", "negative_grid_offset", "lookahead_up_offset",
-                                     "lookahead_down_offset", "offset_source", "pv_scale", "cheap_scale")}, digits=2)
-        pub.shared("sensor.ml_heating_hp_expected_power", cost.get("hp_power_kw"), {
-            "heat_pump_power_kw": cost.get("hp_power_base_kw"),
-            "household_power_offset_kw": cost.get("household_power_offset_kw"),
-            "sample_count": cost.get("hp_samples")}, digits=3)
-        pub.shared("sensor.ml_heating_price_window_hours", cost.get("hours"), {
-            "price_hours_available": cost.get("price_hours_available"),
-            "pv_hours_available": cost.get("pv_hours_available")}, digits=0)
+        parts = {k: rnd(info.get(k), 3) for k in ("cheap_offset", "expensive_offset", "pv_offset",
+                                                   "lookahead_up_offset", "lookahead_down_offset",
+                                                   "pv_share_now", "pv_share_avg", "pv_scale", "cheap_scale")}
+        parts.update(source=info.get("source"), price_level=info.get("price_level"),
+                     prices_available=info.get("prices"), price_status=info.get("price_status", "ok"),
+                     cheap_offset_k=config.PRICE_CHEAP_OFFSET_K, expensive_offset_k=config.PRICE_EXPENSIVE_OFFSET_K,
+                     pv_offset_k=config.PV_OFFSET_K)
+        pub.own("sensor.floortwin_target_offset", info.get("offset"), parts, digits=2)
+        pub.shared("sensor.ml_heating_cost_offset", info.get("offset"), parts, digits=2)
+        if info.get("prices"):
+            pub.shared("sensor.ml_heating_price_effective", info.get("p_eff_now"), {
+                "grid_price_eur_kwh": rnd(info.get("p_grid_now"), 4), "pv_share": rnd(info.get("pv_share_now"), 3),
+                "feed_in_tariff_eur_kwh": config.FEED_IN_TARIFF_EUR_KWH,
+                "window_mean_eur_kwh": rnd(info.get("p_eff_mean"), 4), "window_min_eur_kwh": rnd(info.get("p_eff_min"), 4),
+                "window_max_eur_kwh": rnd(info.get("p_eff_max"), 4)}, digits=4)
+            pub.shared("sensor.ml_heating_price_level", info.get("p_grid_now"), {
+                "price_level": info.get("price_level"), "target_offset": rnd(info.get("offset"), 2)}, digits=4)
+            pub.shared("sensor.ml_heating_price_window_hours", info.get("hours"), {
+                "lookahead_hours": config.PRICE_WINDOW_HOURS}, digits=0)
 
     # -- heat pump load forecast (EOS Connect) ---------------------------------
     def _load_forecast(self, pub, now, states, mode, p, m, x, row) -> None:

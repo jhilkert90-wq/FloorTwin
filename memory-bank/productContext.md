@@ -29,4 +29,8 @@ Facts stated by the user unless marked otherwise.
 - **Home Assistant history:** outdoor data since 2026-11-14; recorder retention raised to
   10 years. CSV exports from 2026-10-01 exist (used for the seed grid).
 - **Electricity:** Tibber prices; a small price offset combined with a raised offset on PV
-  surplus is configured (legacy cost mode).
+  surplus is configured (legacy cost mode). The owner wants exactly three offsets: cheap,
+  expensive and PV (2026-12-01).
+- **Legacy expected-power settings** (from `sensor.ml_heating_hp_expected_power`, 2026-12-01):
+  window 24 h, household offset 1.0 kW, fallback 0.4 kW. The FloorTwin defaults differ (6 h,
+  0.7 kW, 1.5 kW); the owner sets them.

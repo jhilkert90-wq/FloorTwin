@@ -1,6 +1,6 @@
 # Active context
 
-_Last updated: 2026-12-01 (0.6.2)_
+_Last updated: 2026-12-01 (0.7.0)_
 
 ## Current focus
 FloorTwin 0.4.0 is released (image built, CI green). Rollout to the user's Home Assistant is
@@ -19,6 +19,24 @@ starting.
 - Auto set (55 °C fit, s0 +1.25): disturbance ran to −2.6 kW, MAE 0.18 K. The cause was s0
   being inconsistent between fit and observer; **fixed in 0.4.1** (s0 −0.41 on the owner's data).
 - The fit accepted sets that were not better (2 % tolerance); fixed in 0.4.1 (≥ 0.5 % gain).
+
+## Target offsets (0.7.0)
+Three offsets:
+- `price_cheap_offset_k` (+);
+- `price_expensive_offset_k` (−);
+- `pv_offset_k` (+, without prices).
+
+The legacy options `price_target_offset`, `price_expensive_overshoot`, the percentiles,
+`price_cost_mode_enabled`, `price_band_up_c` / `price_band_down_c` and `price_cost_*` are removed.
+
+New/renamed options:
+- `price_lookahead_hours`;
+- `pv_lookahead_hours`;
+- `price_window_hours`;
+- `price_min_spread_eur_kwh`;
+- `household_power_offset_kw`.
+
+Expected power: `sensor.floortwin_hp_expected_power` always, and the legacy name in active mode.
 
 ## Owner's installation after the s0 fit (2026-12-01 08:49)
 - The manual fit gave status `s0_updated`: s0 +1.25 → **−0.387 K**; the validation-day

@@ -195,29 +195,6 @@ def test_horizon_inputs_with_fireplace_and_disturbance():
     assert gain[n_fire] < gain[n_fire - 1] - 1.0
 
 
-def _prices(now):
-    start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    return [{"start_time": (start + timedelta(hours=h)).isoformat(), "price": 0.20 + 0.01 * h}
-            for h in range(48)]
-
-
-def test_price_offset_percentile_and_cost_mode(monkeypatch):
-    ha = FakeHA(BASE)
-    assert pricing.target_offset(ha, {}, "heating", power_w=0, thermal_kw=0, pv_now_w=0,
-                                 blocking=False) == (0.0, {})
-    config.set_option("electricity_price_enabled", True)
-    now = datetime.now(timezone.utc).astimezone()
-    ha.call_tibber_get_prices = lambda s, e: _prices(now)
-    off, info = pricing.target_offset(ha, {}, "heating", power_w=1500, thermal_kw=4, pv_now_w=0, blocking=False)
-    assert off in (-config.PRICE_TARGET_OFFSET, 0.0, config.PRICE_TARGET_OFFSET)
-    assert info["grid_price_level"] in ("cheap", "normal", "expensive")
-    cool, _ = pricing.target_offset(ha, {}, "cooling", power_w=1500, thermal_kw=-2, pv_now_w=0, blocking=False)
-    assert cool == -off
-    config.set_option("price_cost_mode_enabled", True)
-    off, info = pricing.target_offset(ha, {}, "heating", power_w=1500, thermal_kw=4, pv_now_w=6000, blocking=False)
-    assert "cost" in info and info["cost"]["pv_offset"] > 0 and off >= info["cost"]["pv_offset"] - 1e-9
-
-
 def test_interval_mean_power_from_history():
     start, end = T0 - 600, T0
 

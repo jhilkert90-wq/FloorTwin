@@ -12,7 +12,13 @@ knowledge: `memory-bank/`.
 2. Observer update every cycle (Kalman filter on room, screed, disturbance;
    interval-mean thermal power from HA history; DHW minutes = 0).
 3. Off → status 6; cooling → cooling planner log, status 9; blocking → status 2.
-4. Target = target entity + price/PV offset (`floortwin/pricing.py`).
+4. Target = target entity + offset (`floortwin/pricing.py`). There are three independent parts:
+   - `price_cheap_offset_k` (+, grid price or a rise ahead);
+   - `price_expensive_offset_k` (−, effective price incl. PV share, or a drop ahead);
+   - `pv_offset_k` (+, PV coverage of the expected HP + household power, 30–100 %).
+
+   They are combined with max/min and never added. Tibber prices are only needed for
+   cheap/expensive. `price.py` keeps only the Tibber cache and the HP power tracker.
 5. Controller C (`floortwin/controller.py`):
    * steady-state screed for the target at outdoor/gain averaged over
      2 × `cascade_slab_hours`,

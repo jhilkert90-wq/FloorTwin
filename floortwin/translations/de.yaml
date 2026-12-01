@@ -202,68 +202,16 @@ configuration:
     name: '[Fit] Max. Änderung pro Nacht'
     description: Anteil, z. B. 0,15 = 15 %.
   electricity_price_enabled:
-    name: '[Erweitert] Electricity Preis Optimierung Aktivierend'
-    description: Master switch for Tibber electricity price integration. When enabled, the indoor target
-      temperature is shifted up during cheap periods and down during expensive periods. Requires Tibber
-      integration in Home Assistant.
-  price_cheap_percentile:
-    name: '[Erweitert] Cheap Preis Percentile'
-    description: 'Prices below this percentile of today''s price distribution are classified as ''cheap''
-      and trigger a positive setpoint offset. Default: 33rd percentile (cheapest third of the day).'
-  price_expensive_percentile:
-    name: '[Erweitert] Expensive Preis Percentile'
-    description: 'Prices above this percentile of today''s price distribution are classified as ''expensive''
-      and trigger a negative setpoint offset. Default: 67th percentile (most expensive third).'
-  price_target_offset:
-    name: '[Erweitert] Preis Zieloffset (°C)'
-    description: 'How much (°C) the indoor target temperature shifts up during cheap price periods and
-      down during expensive periods. Default: 0.2°C.'
-  price_expensive_overshoot:
-    name: '[Erweitert] Preis Expensive Overshoot Schwellenwert (°C)'
-    description: 'A tighter future overshoot threshold (°C) during expensive price periods. Reduces the
-      outlet temperature earlier to save energy costs. Default: 0.2°C.'
+    name: '[Preis] Strompreis-Offsets (Tibber)'
+    description: Günstig/teuer-Offsets aus Tibber-Preisen. Der PV-Offset wirkt auch ohne.
   price_cache_refresh_minutes:
     name: '[Erweitert] Preis Cache Refresh Interval (minutes)'
     description: 'How often (minutes) prices are re-fetched from the Tibber service. Also refreshes after
       13:00 if tomorrow''s prices are not yet available. Default: 60 min.'
-  price_cost_mode_enabled:
-    name: '[Erweitert] Cost-Aware Price Mode'
-    description: Derive the target shift from effective hourly prices (Tibber price blended with the feed-in
-      tariff by the PV share of heat pump demand) over a look-ahead window, instead of the percentile
-      price offset. Avoids pre-heating at night when PV makes daytime energy cheap.
   feed_in_tariff_eur_kwh:
     name: '[Erweitert] Feed-in Tariff (EUR/kWh)'
     description: 'Fixed remuneration for exported PV energy; used as the opportunity cost of own PV energy.
       Default: 0.079.'
-  price_band_up_c:
-    name: '[Erweitert] Price Band Pre-Heat (°C)'
-    description: 'Maximum pre-heat shift of the target in the cheapest hours (cost-aware mode). Default:
-      0.5.'
-  price_band_down_c:
-    name: '[Erweitert] Price Band Setback (°C)'
-    description: 'Maximum setback of the target in the most expensive hours (cost-aware mode). Default:
-      0.2.'
-  price_cost_pv_target_offset_k:
-    name: '[Preis] PV-Offset (K)'
-    description: Soll-Anhebung bei voller PV-Deckung der Wärmepumpe (lädt den Estrich mit PV-Strom).
-  price_cost_pv_lookahead_hours:
-    name: '[Preis] PV-Vorschau (h)'
-    description: Mittelung der PV-Deckung über die aktuelle und die nächsten Stunden.
-  price_cost_price_lookahead_hours:
-    name: '[Preis] Preis-Vorschau (h)'
-    description: Vor Preisanstieg vorladen, vor Preisabfall zurückhalten.
-  price_cost_lookahead_hours:
-    name: '[Erweitert] Price Look-Ahead (hours)'
-    description: 'Window used to compare the current effective price with upcoming hours. Default: 24.'
-  price_cost_min_spread_eur_kwh:
-    name: '[Erweitert] Minimum Price Spread (EUR/kWh)'
-    description: 'No shift is applied if the spread between cheapest and dearest effective hour is below
-      this value. Default: 0.02.'
-  price_cost_household_power_offset_kw:
-    name: '[Erweitert] Hausgrundverbrauch für Cost-Modus (kW)'
-    description: 'Wird zur erwarteten Wärmepumpenleistung addiert, damit PV erst nach Deckung des Hausgrundverbrauchs
-      als verfügbar gilt. Kann später durch den gemessenen Haushaltsverbrauch ersetzt werden. Standard:
-      0.7.'
   hp_expected_power_fallback_kw:
     name: '[Erweitert] Expected HP Power Fallback (kW)'
     description: 'Electrical heat pump power assumed until heating samples exist. The runtime estimate
@@ -355,3 +303,31 @@ configuration:
   dhw_default_daily_kwh:
     name: '[Prognose] Warmwasser je Tag (kWh)'
     description: Elektrische Warmwasser-Energie je Tag, bis sie gelernt ist (8–13 Uhr verteilt).
+  price_cheap_offset_k:
+    name: '[Preis] Offset bei günstigem Strom (K)'
+    description: Anhebung des Raumziels, wenn der Strom jetzt günstig ist oder bald teurer wird (Estrich
+      vorladen). 0 = aus.
+  price_expensive_offset_k:
+    name: '[Preis] Offset bei teurem Strom (K)'
+    description: Absenkung des Raumziels, wenn der Strom (abzüglich eigener PV) jetzt teuer ist oder bald
+      günstiger wird. 0 = aus.
+  pv_offset_k:
+    name: '[PV] Offset bei PV-Überschuss (K)'
+    description: Anhebung des Raumziels, wenn PV die Wärmepumpe und den Haushalt deckt (ab 30 % Deckung,
+      voll bei 100 %). Funktioniert auch ohne Strompreise. 0 = aus.
+  price_lookahead_hours:
+    name: '[Preis] Vorschau Preisänderung (h)'
+    description: 'Vor einem Preisanstieg vorladen, vor einem Preisabfall warten: Vergleich mit den nächsten
+      Stunden.'
+  pv_lookahead_hours:
+    name: '[PV] Vorschau PV (h)'
+    description: PV-Deckung über die aktuelle und die nächsten Stunden mitteln (kein Springen bei Wolken).
+  price_window_hours:
+    name: '[Preis] Vergleichsfenster (h)'
+    description: Günstig und teuer werden relativ zu den Preisen dieses Fensters bewertet.
+  price_min_spread_eur_kwh:
+    name: '[Preis] Mindestspreizung (€/kWh)'
+    description: Unter dieser Preisspanne im Fenster gibt es keinen Preis-Offset.
+  household_power_offset_kw:
+    name: '[PV] Haushaltsverbrauch (kW)'
+    description: Wird zur erwarteten Wärmepumpenleistung addiert, um die PV-Deckung zu berechnen.

@@ -20,7 +20,7 @@
 | Repository | own repository since 2026-12-01; no dependency on the legacy repository. The taken-over modules started as copies |
 | Controller | C: room error → screed target → outlet, with feed-forward from the model and the forecasts |
 | Legacy | stays installed, frozen on 0.3.x, fixes only |
-| Price / PV | legacy logic taken over (percentile and cost mode incl. PV offset), applied as a target offset |
+| Price / PV | three target offsets (cheap +, expensive −, PV +); the legacy percentile and cost modes are replaced (0.7.0) |
 | "Heat pump off" | handled by the NIBE via degree minutes: FloorTwin sends an outlet below the current one; the lower, the faster the pause |
 | Cooling | prepared (shadow log); active in a later release |
 | Versioning | Semantic Versioning, Keep a Changelog, see `docs/RELEASING.md` |

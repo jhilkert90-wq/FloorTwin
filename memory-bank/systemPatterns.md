@@ -36,7 +36,8 @@ the screed while the floor is heated (supply − return ≥ 1 K). The disturbanc
    - off → status 6;
    - cooling → planner log, status 9;
    - blocking → status 2.
-4. Target = target entity + price/PV offset.
+4. Target = target entity + offset: cheap (+), expensive (−) and PV (+), combined with max/min
+   and never added (`pricing.compute`).
 5. Controller C, or the model heating curve when the observer is not ready or outside
    `active_hours`.
 6. Safety chain: clamp → step limit → dead band → round → clamp again.

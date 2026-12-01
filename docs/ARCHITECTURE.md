@@ -57,13 +57,17 @@ An hourly LP (scipy HiGHS, about 40 ms):
   - PV heat ≤ COP · (PV − household);
   - stored heat at the end ≥ the baseline's.
 - **Cost:** grid electricity at the hourly price, PV electricity at the feed-in tariff, plus
-  `storage_comfort_weight` per K·h below the target and a large penalty for band violations.
+  `storage_comfort_weight` per K·h below the target, a large penalty for band violations and
+  `storage_smoothing_eur_per_kw` per kW change of the heat between hours (auxiliary variables
+  W_h ≥ |Q_h − Q_h−1|; no zig-zag plans from ~1 ct price differences).
 - **COP:** heat above the baseline costs more electricity (`storage_cop_per_k` per K of supply);
   this is convex and modelled exactly with 0.5-kW segments.
 - **Baseline:** controller C (closed-loop simulation) as hourly blocks; it gives the expected
   saving.
 - **Prices:** the planner refreshes the Tibber cache itself before planning, so the first plan
-  after a restart is not flat-priced.
+  after a restart is not flat-priced. `PriceOptimizer.get_current_price` returns None after the
+  published data (`data_end()` = last entry + its interval); unknown hours take the mean of the
+  known ones.
 - **Shadow only:** the controller does not follow the plan yet.
 
 ## Heat pump load forecast (`loadforecast.py`)

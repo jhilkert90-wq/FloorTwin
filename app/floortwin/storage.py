@@ -6,6 +6,7 @@ and a **PV** part, at the lowest electricity cost:
 
     min  Σ_h  price_h · Qg_h / COP_h  +  feed_in · Qpv_h / COP_h
          + comfort_weight · (K·h below target) + large penalty · (band violations)
+         + smoothing · Σ_h |Q_h − Q_h−1|                         (no zig-zag, fewer starts)
 
 subject to (two-node model, linear in the heat; checked every 10 minutes)
 
@@ -136,17 +137,21 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     nS = len(seg_index)
 
     # variables: Qg[H], Qp[H], y[nS] (segments of Q = Qg + Qp), Epv[H] (PV electricity),
-    #            slacks sLo, sG, sT, sS, d [n each]
+    #            slacks sLo, sG, sT, sS, d [n each], W[H−1] ≥ |Q_h − Q_h−1| (smoothing)
     iQg, iQp, iY, iE = 0, H, 2 * H, 2 * H + nS
     iLo = iE + H
     iG, iT, iS, iD = iLo + n, iLo + 2 * n, iLo + 3 * n, iLo + 4 * n
-    nv = iLo + 5 * n
+    iW = iLo + 5 * n
+    nW = max(0, H - 1)
+    nv = iW + nW
+    smooth = max(0.0, float(config.STORAGE_SMOOTHING_EUR_PER_KW))
     c = np.zeros(nv)
     for j, (h, w, m) in enumerate(seg_index):
         c[iY + j] = price[h] * m                          # all electricity at the grid price ...
     c[iE:iE + H] = feed_in - price                        # ... PV electricity replaces it by feed-in
     c[iLo:iLo + 4 * n] = VIOLATION_EUR_PER_KH * dt
     c[iD:iD + n] = max(0.0, float(config.STORAGE_COMFORT_WEIGHT)) * dt
+    c[iW:iW + nW] = smooth
 
     def rows_for(qg=None, qp=None, slack=None, coef=-1.0):
         A = np.zeros((n, nv))
@@ -187,6 +192,13 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         r = np.zeros(nv)                                  # PV heat ≤ COP0 · PV electricity
         r[iQp + h] = 1.0; r[iE + h] = -cop0[h]
         extra_A.append(r); extra_b.append(0.0)
+    for h in range(1, H):                                 # ±(Q_h − Q_h−1) − W ≤ 0
+        for sign in (1.0, -1.0):
+            r = np.zeros(nv)
+            r[iQg + h] = r[iQp + h] = sign
+            r[iQg + h - 1] = r[iQp + h - 1] = -sign
+            r[iW + h - 1] = -1.0
+            extra_A.append(r); extra_b.append(0.0)
     r = np.zeros(nv)                                      # stored heat at the end ≥ baseline
     end = p.cr * R[:, -1] + p.cs * S[:, -1]
     r[iQg:iQg + H] = -end; r[iQp:iQp + H] = -end
@@ -199,7 +211,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     for h in range(H):
         A_eq[h, iQg + h] = -1.0; A_eq[h, iQp + h] = -1.0
     bounds = ([(0.0, p.p_max)] * (2 * H) + [(0.0, w) for _, w, _ in seg_index]
-              + [(0.0, float(surplus[h])) for h in range(H)] + [(0.0, None)] * (5 * n))
+              + [(0.0, float(surplus[h])) for h in range(H)] + [(0.0, None)] * (5 * n + nW))
     res = linprog(c, A_ub=A, b_ub=b, A_eq=A_eq, b_eq=np.zeros(H), bounds=bounds, method="highs")
     if res.status != 0:
         return {"status": "failed", "message": str(res.message)}
@@ -233,6 +245,8 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         "savings_eur": round(base_cost - plan_cost, 3),
         "savings_eur_per_day": round((base_cost - plan_cost) * 24.0 / H, 3),
         "band_violation_kh": round(viol, 3),
+        "heat_changes_kw": rnd(float(np.sum(np.abs(np.diff(q))))),
+        "baseline_heat_changes_kw": rnd(float(np.sum(np.abs(np.diff(base_h))))),
         "band": {"low": rnd(low, 2), "grid_high": rnd(up_grid, 2), "pv_high": rnd(up_pv, 2)},
         "prices_known_hours": len(known),
     }
@@ -245,7 +259,7 @@ def hourly_prices(now: datetime, hours: int) -> List[Optional[float]]:
     opt = get_price_optimizer()
     out: List[Optional[float]] = []
     for h in range(hours):
-        mid = now + timedelta(hours=h + 0.5)
+        mid = now + timedelta(hours=h + 0.5)   # None beyond the published prices
         try:
             out.append(opt.get_current_price(mid))
         except Exception:

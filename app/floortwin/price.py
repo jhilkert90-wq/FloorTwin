@@ -195,6 +195,9 @@ class PriceOptimizer:
         if now.tzinfo is None:
             now = now.replace(tzinfo=timezone.utc)
 
+        end = self.data_end()
+        if end is not None and now >= end:
+            return None  # beyond the published prices: unknown, not the last price
         best: Optional[float] = None
         for ts, price in self._price_entries:
             ts_cmp = ts if ts.tzinfo else ts.replace(tzinfo=timezone.utc)
@@ -203,6 +206,22 @@ class PriceOptimizer:
             else:
                 break  # entries are sorted
         return best
+
+    def data_end(self) -> Optional[datetime]:
+        """End of the cached price data: the last entry's start plus its interval."""
+        if not self._price_entries:
+            return None
+        last = self._price_entries[-1][0]
+        if last.tzinfo is None:
+            last = last.replace(tzinfo=timezone.utc)
+        step = timedelta(hours=1)
+        if len(self._price_entries) >= 2:
+            prev = self._price_entries[-2][0]
+            if prev.tzinfo is None:
+                prev = prev.replace(tzinfo=timezone.utc)
+            if timedelta(0) < last - prev < step:
+                step = last - prev
+        return last + step
 
     def get_today_prices(
         self, now: Optional[datetime] = None
@@ -261,10 +280,7 @@ class PriceOptimizer:
             now = datetime.now(timezone.utc)
         if now.tzinfo is None:
             now = now.replace(tzinfo=timezone.utc)
-        last_ts = self._price_entries[-1][0]
-        if last_ts.tzinfo is None:
-            last_ts = last_ts.replace(tzinfo=timezone.utc)
-        data_end = last_ts + timedelta(hours=1)
+        data_end = self.data_end()
         hour_start = self._to_local(now).replace(
             minute=0, second=0, microsecond=0
         )

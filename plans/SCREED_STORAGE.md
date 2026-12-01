@@ -116,8 +116,17 @@ night/day prices. In spring and autumn PV can cover most of the heat demand.
   band anyway (fireplace, sun) is no violation, and the baseline stays feasible. The owner's
   2026-12-01 case (room 22.7 °C with the fire burning) gave −0.13 €/day and 6.6 K·h "violation"
   with plain band limits, and +0.15 €/day with no violation after the fix (0.8.3).
-- The **smoothness / compressor-start penalty** is not implemented yet. The convex COP segments
-  already spread the heat.
+- **Smoothing (0.9.0):** `storage_smoothing_eur_per_kw` (0.01 €/kW) charges every kW change of
+  the planned heat between hours. The owner's plan of 2026-12-01 12:11 (room 22.73 °C, above the
+  band) zig-zagged 0 / 1.8 / 0 kW for ~1 ct price differences; with smoothing the plan is as
+  smooth as the baseline and loses ≈ 0.2 ct. A real shift (cheap → expensive block) keeps
+  ≈ 0.34 of 0.37 € in the test case.
+- **Minimum modulation** (owner's NIBE data 2026-11-30/12-01): ≈ 0.4 kW electrical,
+  1.5–2 kW thermal; the compressor runs for hours at that level. Hourly plans below that are
+  part-hour runs. Not modelled as a constraint (it would make the LP a MILP); smoothing covers the
+  zig-zag case.
+- **Price data end (0.9.0):** hours after the published Tibber prices are unknown (they had the
+  last price, so `prices_known_hours` showed 24 before 13:00).
 
 ## Options (new)
 | Option | Default | Meaning |
@@ -127,6 +136,7 @@ night/day prices. In spring and autumn PV can cover most of the heat demand.
 | `storage_comfort_weight` | 0.05 | €/(K·h) below the target |
 | `storage_cop_per_k` | 0.025 | COP loss per K of extra supply |
 | `storage_horizon_hours` | 24 | planning horizon |
+| `storage_smoothing_eur_per_kw` | 0.01 | € per kW change of the planned heat between hours (0.9.0) |
 
 ## Phases
 1. **Planner core** (`app/floortwin/storage.py`):

@@ -344,6 +344,9 @@ configuration:
   storage_comfort_weight:
     name: '[Storage] Comfort weight (EUR/K·h)'
     description: Penalty per kelvin and hour below the target; larger = stays closer to the target.
+  storage_smoothing_eur_per_kw:
+    name: '[Storage] Smoothing (EUR/kW)'
+    description: Cost per kW change of the planned heat from hour to hour; prevents zig-zag plans from small price differences (fewer compressor starts). 0 = off.
   storage_cop_per_k:
     name: '[Storage] COP loss per K of supply'
     description: How much the COP drops per kelvin of higher supply (cost of charging).

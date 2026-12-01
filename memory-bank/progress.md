@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.9.0)
+- Storage plan smoothing (`storage_smoothing_eur_per_kw`) and unknown prices after the published
+  Tibber data.
+
 ## Works (0.5.0)
 - Heat pump load forecast for EOS Connect (legacy format), learned COP, DHW and standby;
   imports the legacy learned data.

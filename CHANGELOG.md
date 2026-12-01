@@ -8,6 +8,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-01
+
+### Added
+- **Storage plan smoothing:** new option `storage_smoothing_eur_per_kw` (default 0.01 €). Each kW
+  change of the planned heat from one hour to the next costs this much in the plan. Small price
+  differences (about 1 ct) no longer give zig-zag plans such as 0 / 1.8 / 0 kW, which would mean
+  extra compressor starts for a fraction of a cent. Real shifts before expensive hours stay.
+  The plan attributes show `heat_changes_kw` and `baseline_heat_changes_kw`.
+
+### Fixed
+- **Storage plan before tomorrow's prices are published:** the hours after the last Tibber price
+  got that last price, so the night looked known and flat, and `prices_known_hours` showed 24.
+  These hours now count as unknown and are planned at the mean of the known prices.
+
 ## [0.8.4] - 2026-12-01
 
 ### Fixed
@@ -289,7 +303,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.8.4...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.8.4...v0.9.0
 [0.8.4]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.8.3...v0.8.4
 [0.8.3]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.8.2...v0.8.3
 [0.8.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.8.1...v0.8.2

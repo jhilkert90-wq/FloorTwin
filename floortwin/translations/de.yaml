@@ -346,6 +346,9 @@ configuration:
   storage_comfort_weight:
     name: '[Speicher] Komfortgewicht (€/K·h)'
     description: Malus je Kelvin und Stunde unter dem Ziel; größer = bleibt näher am Ziel.
+  storage_smoothing_eur_per_kw:
+    name: '[Speicher] Glättung (€/kW)'
+    description: Kosten je kW Änderung der geplanten Wärme von Stunde zu Stunde; verhindert Zickzack-Pläne bei kleinen Preisunterschieden (weniger Verdichterstarts). 0 = aus.
   storage_cop_per_k:
     name: '[Speicher] COP-Verlust je K Vorlauf'
     description: Wie stark der COP pro Kelvin höherem Vorlauf sinkt (Kosten des Ladens).

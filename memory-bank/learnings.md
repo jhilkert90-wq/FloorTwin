@@ -98,3 +98,15 @@
   GitHub then shows a failed run with no jobs. Use block scalars (`run: |`).
 - Starting a subprocess with `open()` as stdout leaks the parent's file handle unless it is
   closed.
+
+## Heat pump behaviour and storage plan (owner data 2026-11-30/12-01)
+- NIBE minimum modulation while heating: ≈ 0.4 kW electrical (5–25 % quantiles 394–418 W) and
+  ≈ 1.5–2 kW thermal; the compressor runs for hours at that level (one run of 23.6 h, one of 8 h).
+  Hourly mean heat is mostly 1.5–2.5 kW.
+- Storage plans were stable from cycle to cycle (identical first 12 hours from 11:31 to 12:11);
+  the zig-zag inside a plan came from ~1 ct hourly price differences with no switching cost.
+- Expected storage savings at ±0.1 K with a warm room (22.7 °C) are tiny (≈ 2 ct/day); the value
+  comes from larger spreads and PV.
+- Pitfall: `PriceOptimizer.get_current_price` returned the last entry's price for any later time,
+  so before 13:00 the planner saw tomorrow's night as known (`prices_known_hours` 24). Use
+  `data_end()`.

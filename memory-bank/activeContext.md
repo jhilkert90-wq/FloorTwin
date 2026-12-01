@@ -1,6 +1,6 @@
 # Active context
 
-_Last updated: 2026-12-01 (0.8.4)_
+_Last updated: 2026-12-01 (0.9.0)_
 
 ## Current focus
 FloorTwin 0.4.0 is released (image built, CI green). Rollout to the user's Home Assistant is
@@ -19,6 +19,15 @@ starting.
 - Auto set (55 °C fit, s0 +1.25): disturbance ran to −2.6 kW, MAE 0.18 K. The cause was s0
   being inconsistent between fit and observer; **fixed in 0.4.1** (s0 −0.41 on the owner's data).
 - The fit accepted sets that were not better (2 % tolerance); fixed in 0.4.1 (≥ 0.5 % gain).
+
+## 0.9.0 (2026-12-01)
+- The owner asked why the heat plan had gaps (screenshot 0 / 1.8 / 0 kW). Two causes:
+  - zig-zag from ~1 ct price differences → new smoothing cost `storage_smoothing_eur_per_kw`;
+  - hours after the published prices had the last price (flat 0.3917 from 23:11) → now unknown.
+- Owner data (NIBE history, FloorTwin log) analysed; see learnings.md. The owner may tune the
+  smoothing: higher = calmer plans, lower = chases smaller price differences.
+- Open: check the next shadow plans after the update (expected: smooth heat, `prices_known_hours`
+  < 24 before 13:00).
 
 ## Backlog for the next fix release (owner's request, 2026-12-01)
 - **Dashboard: label the screed as a model value.**

@@ -92,6 +92,9 @@ Inputs:
 - the PV forecast minus `household_power_offset_kw` (the home battery is ignored);
 - the outdoor forecast, which gives the learned COP;
 - `storage_cop_per_k`, the COP loss for the higher supply needed when charging;
+- `storage_smoothing_eur_per_kw` (default 0.01 €), a cost per kW change of the planned heat from
+  hour to hour. Without it, price differences of about 1 ct between hours produce zig-zag plans
+  (0 / 1.8 / 0 kW), i.e. extra compressor starts for a fraction of a cent. 0 switches it off;
 - the two-node model.
 
 At the end of the horizon at least as much heat must be stored as without storage.
@@ -107,6 +110,10 @@ shown:
 - the dashboard tab "Speicher";
 - a log line `Storage plan (24h …)`;
 - in the log evaluation.
+
+Hours after the published Tibber prices (tomorrow's prices come at about 13:00) count as unknown
+and are planned at the mean of the known prices; `prices_known_hours` says how many hours were
+known.
 
 A slightly negative saving means the plan spends a little to stay closer to the target than the
 baseline does (`storage_comfort_weight`). Details: `plans/SCREED_STORAGE.md`.

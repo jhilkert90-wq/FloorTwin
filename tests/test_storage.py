@@ -180,3 +180,42 @@ def test_first_plan_after_start_already_has_prices():
                              P=[[4e-4, 0, 0], [0, 0.05, 0], [0, 0, 1e-4]])
     row = ft.run_cycle(t0.timestamp())
     assert row["storage"]["prices_known_hours"] > 0
+
+
+def test_smoothing_removes_zig_zag_from_small_price_differences():
+    # owner's case of 2026-12-01: room above the band, prices differing by ~1 ct per hour
+    prices = [0.38, 0.39, 0.37, 0.385, 0.375, 0.39, 0.36, 0.37, 0.365, 0.38, 0.37, 0.39] + [None] * 12
+    ta, room = 6.0, 22.73
+
+    def run(smoothing):
+        config.set_option("storage_smoothing_eur_per_kw", smoothing)
+        ss = tn.steady_state(P, 22.3, ta, P.q0)
+        ta_a, gain = np.full(N, ta), np.full(N, P.q0)
+        base = lf.simulate_heat(P, room, ss["slab"], ta_a, gain, 22.3)
+        return storage.plan(P, room=room, screed=ss["slab"], ta=ta_a, gain=gain, target=22.3, prices=prices,
+                            pv_surplus_kw=[0.0] * H, cop=[4.6] * H, baseline_heat=base)
+
+    rough, smooth = run(0.0), run(0.01)
+    assert rough["heat_changes_kw"] > 2 * rough["baseline_heat_changes_kw"]       # zig-zag without smoothing
+    assert smooth["heat_changes_kw"] <= smooth["baseline_heat_changes_kw"] + 0.1
+    assert smooth["status"] == "ok" and abs(smooth["savings_eur"]) < 0.01
+
+
+def test_smoothing_keeps_real_shifts():
+    config.set_option("storage_smoothing_eur_per_kw", 0.01)
+    r = _plan([0.30] * 6 + [0.50] * 6 + [0.40] * 12)
+    heat, base = np.array(r["heat_kw"]), np.array(r["baseline_heat_kw"])
+    assert r["savings_eur"] > 0.2
+    assert heat[6:12].sum() < base[6:12].sum() - 1.0
+
+
+def test_unknown_prices_after_the_published_data():
+    from floortwin.price import get_price_optimizer
+    opt = get_price_optimizer()
+    day = datetime(2026, 12, 1, 0, 0, tzinfo=timezone.utc)
+    opt._price_entries = [(day + timedelta(hours=h), 0.30 + 0.01 * h) for h in range(24)]
+    assert opt.get_current_price(day + timedelta(hours=23, minutes=30)) == pytest.approx(0.53)
+    assert opt.get_current_price(day + timedelta(hours=24, minutes=10)) is None
+    prices = storage.hourly_prices(day + timedelta(hours=12, minutes=11), 24)
+    assert sum(v is not None for v in prices) == 12 and prices[12] is None
+    opt._price_entries = []

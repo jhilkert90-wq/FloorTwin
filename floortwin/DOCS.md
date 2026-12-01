@@ -96,6 +96,9 @@ Inputs:
 
 At the end of the horizon at least as much heat must be stored as without storage.
 
+The planner runs in every heating-season cycle (also during DHW, defrost and grace) once the
+observer is ready.
+
 The plan is compared with heating without storage, i.e. controller C holding the target, using the
 same prices and PV. In shadow mode nothing changes in the control; the plan is only computed and
 shown:

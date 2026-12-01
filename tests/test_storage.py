@@ -142,3 +142,16 @@ def test_report_explains_storage_savings(tmp_path):
     s = rep.summarize_floortwin(res, cyc)
     assert s["storage"]["plans"] == 10 and s["storage"]["mean_eur_day"] == pytest.approx(0.145)
     assert any("Estrich als Speicher" in line for line in rep.explain_floortwin(s))
+
+
+def test_plan_also_during_dhw_block():
+    config.set_option("storage_mode", "shadow")
+    ha = FakeHA(BASE)
+    t0 = datetime(2026, 12, 1, 9, 0, tzinfo=timezone.utc).timestamp()
+    ft = cycle.FloorTwin(ha)
+    ft.run_cycle(t0)
+    ha.values.update({"binary_sensor.dhw": "on", "climate.hp": "Warmwasser"})
+    ha.written.pop("sensor.floortwin_storage_plan", None)
+    row = ft.run_cycle(t0 + 600)
+    assert row["status"] == 2 and row["storage"]["status"] in ("ok", "band_violated")
+    assert "sensor.floortwin_storage_plan" in ha.written

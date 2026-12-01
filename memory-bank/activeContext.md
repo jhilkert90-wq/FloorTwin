@@ -1,6 +1,6 @@
 # Active context
 
-_Last updated: 2026-12-01 (0.8.1)_
+_Last updated: 2026-12-01 (0.8.2)_
 
 ## Current focus
 FloorTwin 0.4.0 is released (image built, CI green). Rollout to the user's Home Assistant is
@@ -19,6 +19,11 @@ starting.
 - Auto set (55 °C fit, s0 +1.25): disturbance ran to −2.6 kW, MAE 0.18 K. The cause was s0
   being inconsistent between fit and observer; **fixed in 0.4.1** (s0 −0.41 on the owner's data).
 - The fit accepted sets that were not better (2 % tolerance); fixed in 0.4.1 (≥ 0.5 % gain).
+
+## 0.8.2 (2026-12-01)
+- The owner saw "Noch kein Plan" in shadow mode. The planner only ran in normal control cycles,
+  and all cycles since 10:55 were "off" (the DHW issue) or blocked. It now runs in every
+  heating-season cycle, and the dashboard shows the last plan.
 
 ## 0.8.1 (2026-12-01)
 - The owner reported "nothing computed since 10:55". The cause: DHW (`dhw=True`) while

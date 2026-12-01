@@ -39,7 +39,8 @@ def _auto_params():
     return (tf._read_json(os.path.join(tf.data_dir(), tf.PARAMS_FILE)) or {}).get("params")
 
 
-def _last_cycle():
+def _last_cycle(need: str = ""):
+    """Newest cycle row of the log; with ``need`` the newest one that has this key filled."""
     path = _log_path()
     if not os.path.exists(path):
         return None
@@ -54,7 +55,7 @@ def _last_cycle():
             row = json.loads(line)
         except ValueError:
             continue
-        if row.get("type") == "cycle":
+        if row.get("type") == "cycle" and (not need or (row.get(need) or {}).get("heat_kw")):
             return row
     return None
 
@@ -144,11 +145,16 @@ def render_storage() -> None:
                 "die erwartete Ersparnis – ohne die Regelung zu ändern.")
         return
     res, cyc = rep.load_log(_log_path(), pd.Timestamp(datetime.now(timezone.utc) - timedelta(days=3)))
-    row = _last_cycle()
+    row = _last_cycle("storage")
     plan = (row or {}).get("storage") or {}
     if not plan.get("heat_kw"):
-        st.info("Noch kein Plan (der Planer rechnet im Heizbetrieb, sobald der Beobachter bereit ist).")
+        last = _last_cycle() or {}
+        why = {6: "die Heizung ist aus", 9: "Kühlbetrieb", 4: "Fühler fehlen", 3: "Home Assistant nicht erreichbar"}
+        reason = why.get(last.get("status"), "der Beobachter ist noch nicht bereit oder es läuft noch eine ältere Version")
+        st.info(f"Noch kein Plan – {reason}. Der Planer rechnet in jedem Zyklus der Heizperiode "
+                "(auch während Warmwasser/Abtauen), sobald der Beobachter bereit ist.")
         return
+    st.caption(f"Plan von {rep._local(row.get('ts'))}")
     c1, c2, c3 = st.columns(3)
     c1.metric("Ersparnis (Plan)", f"{rep._f(plan.get('savings_eur_per_day'))} €/Tag",
               help="Gegenüber Heizen ohne Speicher (Regler C hält das Ziel), gleiche Preise und PV.")

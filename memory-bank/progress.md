@@ -45,3 +45,4 @@
 | 0.7.2 | 2026-12-01 | expected HP power persisted across restarts; clearer "no heat needed" log |
 | 0.8.0 | 2026-12-01 | screed-storage planner (LP) in shadow mode: sensor, log, dashboard, savings |
 | 0.8.1 | 2026-12-01 | DHW no longer "heating off" (last active mode kept); fireplace flaps continue the same fire |
+| 0.8.2 | 2026-12-01 | storage planner runs in every heating-season cycle; dashboard shows the last plan |

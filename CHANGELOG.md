@@ -8,6 +8,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-01
+
+### Fixed
+- **The storage planner only ran in normal control cycles.** During DHW, defrost or grace (and,
+  before 0.8.1, whenever DHW was taken for "heating off") no plan was made.
+  - It now plans in every heating-season cycle once the observer is ready.
+  - The dashboard tab "Speicher" shows the latest available plan with its time, and says why
+    there is none yet.
+
 ## [0.8.1] - 2026-12-01
 
 ### Fixed
@@ -263,7 +272,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.8.2...HEAD
+[0.8.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.7.2...v0.8.0
 [0.7.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.7.1...v0.7.2

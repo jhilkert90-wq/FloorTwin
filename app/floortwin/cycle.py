@@ -190,6 +190,18 @@ class FloorTwin:
                 self._load_forecast(pub, now, states, mode, p, m, x, row)
             except Exception:
                 LOGGER.warning("Load forecast failed", exc_info=True)
+        # Storage plan in every heating-season cycle (also during DHW/defrost and grace):
+        # it only needs the observer state, the target and the forecasts.
+        if (str(config.STORAGE_MODE) != "off" and mode == "heating" and x is not None and m.room is not None
+                and (self.observer.age_s(now) or 0) <= MAX_GAP_S):
+            target_now = num(self.ha.get_state(config.TARGET_INDOOR_TEMP_ENTITY, states))
+            if target_now is not None:
+                try:
+                    self._storage_plan(pub, now, states, p, m, x, target_now, row)
+                except Exception:
+                    LOGGER.warning("Storage planner failed", exc_info=True)
+            else:
+                LOGGER.info("Storage plan: no target temperature – skipped")
 
         if mode == "off":
             return self._finish(row, pub, outputs.STATE_OFF)
@@ -291,12 +303,6 @@ class FloorTwin:
                     source, ",".join(final["steps"]) or "none", base,
                     "sent" if pub.active else ("not sent: legacy add-on active" if row.get("legacy_lock")
                                                else "not sent: shadow"))
-
-        if ready and str(config.STORAGE_MODE) != "off":
-            try:
-                self._storage_plan(pub, now, states, p, m, x, target, row)
-            except Exception:
-                LOGGER.warning("Storage planner failed", exc_info=True)
 
         pred4 = None
         if ready:

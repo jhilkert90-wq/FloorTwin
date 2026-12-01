@@ -24,6 +24,10 @@
 - Later: cooling control.
 - The dashboard UI is German only.
 
+## Backlog
+- Dashboard: label the screed as a model value and show the return temperature next to it (see
+  activeContext.md, next fix release).
+
 ## Known issues
 - GHCR images must be public for Home Assistant: the first install failed with 401 until the owner
   changed the package visibility.

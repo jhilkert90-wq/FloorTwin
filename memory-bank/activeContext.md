@@ -20,6 +20,16 @@ starting.
   being inconsistent between fit and observer; **fixed in 0.4.1** (s0 −0.41 on the owner's data).
 - The fit accepted sets that were not better (2 % tolerance); fixed in 0.4.1 (≥ 0.5 % gain).
 
+## Backlog for the next fix release (owner's request, 2026-12-01)
+- **Dashboard: label the screed as a model value.**
+  - Rename "Estrich" in the status tab to "Estrich (Modell, mittlere Speichertemperatur)".
+  - Show the measured return temperature (`inlet_temp_entity`) next to it.
+  - Add a short explanation: the model screed is the mean of the whole storage mass, about
+    return + s0 while heating (s0 = −0.39 K); without heating, the model extrapolates.
+  - Reason: the owner saw "Estrich 24" against `sensor.nibe_eb100_ep14_bt3_return_temp` 24.7 °C
+    (12:11, no heating, spread 0.4 K) and asked why. The explanation was given in chat; the
+    owner wants the dashboard change with the next fix.
+
 ## 0.8.4 (2026-12-01)
 - The first storage plan after a restart was flat-priced, because the plan ran before the price
   refresh in the same cycle. Fixed.

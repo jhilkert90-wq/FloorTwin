@@ -162,8 +162,13 @@ class Publisher:
 
     def status(self, code: int, attrs: Optional[Dict[str, Any]] = None) -> None:
         text = STATE_TEXT.get(code, str(code))
-        if code == STATE_OK and not self.active:
+        source = (attrs or {}).get("controller")
+        if code == STATE_OK and source == "storage":
+            text = "OK – Speicherplan aktiv" if self.active else "Shadow – Speicherplan rechnet mit (nichts gesendet)"
+        elif code == STATE_OK and not self.active:
             text = "Shadow – Regler C rechnet mit (nichts gesendet)"
+        if code == STATE_OK and str((attrs or {}).get("storage_plan", "")).startswith("not executed"):
+            text += " – Speicherplan ungültig, pauschale Offsets"
         extra = dict(attrs or {})
         extra.setdefault("state_description", text)
         self.shared(STATE_ENTITY, LEGACY_CODE.get(code, 7), {**extra, "floortwin_code": code}, digits=None)

@@ -80,6 +80,12 @@ def render_status() -> None:
         st.warning("Das Legacy-Add-on schreibt noch `sensor.ml_heating_state`. FloorTwin sendet erst, wenn es "
                    f"{config.LEGACY_LOCK_MINUTES} Minuten lang nichts mehr geschrieben hat – Legacy-Add-on stoppen.")
     meas, stt, c = row.get("meas") or {}, row.get("state") or {}, row.get("C") or {}
+    if str(config.STORAGE_MODE) == "active" and c and c.get("source") != "storage":
+        why = row.get("storage_fallback") or {"fallback": "Beobachter nicht bereit – Heizkurve des Modells",
+                                              "curve_outside_hours": "außerhalb von active_hours – Heizkurve"}.get(
+            c.get("source"), str(c.get("source")))
+        st.warning(f"**Speicherplan nicht ausgeführt** ({why}). In diesem Zyklus gelten die pauschalen Offsets "
+                   f"({rep._f(row.get('target_offset'), 2)} K).")
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Raum", f"{rep._f(meas.get('room'), 2)} °C",
               delta=None if row.get("target_eff") is None or meas.get("room") is None

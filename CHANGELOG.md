@@ -8,6 +8,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-01
+
+### Added
+- **See whether the storage plan runs** (`storage_mode: active`): `sensor.floortwin_status` says
+  "OK – Speicherplan aktiv" instead of "Regler C aktiv", and "… – Speicherplan ungültig, pauschale
+  Offsets" when a cycle has no valid plan. The new attribute `storage_plan` is `executed` or
+  `not executed: <reason>` (solver, planner error, observer not ready, target missing, outside
+  `active_hours`). The dashboard status tab shows a warning, and the log line is now a warning
+  with the reason.
+
 ## [0.10.0] - 2026-12-01
 
 ### Added
@@ -334,7 +344,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.10.1...HEAD
+[0.10.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.8.4...v0.9.0

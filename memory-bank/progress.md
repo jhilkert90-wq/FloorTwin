@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.10.1)
+- Status sensor and dashboard show whether the storage plan was executed, and why not.
+
 ## Works (0.10.0)
 - `storage_mode: active`: outlet from the storage plan, offsets as its band, load forecast from the
   plan; fallback to C with flat offsets.

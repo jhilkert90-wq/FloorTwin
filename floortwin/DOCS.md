@@ -93,8 +93,25 @@ Where to see it:
 How the plan is executed: the planned heat of the current hour gives the outlet (screed + heat /
 heat transfer); below 0.05 kW the outlet goes below the screed so the NIBE pauses. The plan is
 re-computed every 10 minutes from the observer state, which corrects deviations. The safety chain
-(clamps, steps, grace after DHW/defrost) and `active_hours` apply as before. Without a valid plan
-(no observer, solver error) controller C runs with the flat offsets.
+(clamps, steps, grace after DHW/defrost) and `active_hours` apply as before.
+
+When there is no valid plan in a cycle, the flat target offsets apply again:
+- the solver finds no solution or the planner fails → controller C with the flat offsets;
+- the target temperature is missing → no control at all ("Fühler fehlen");
+- the observer is not ready (first start, data gap > 2 h) → the model heating curve with the flat
+  offset.
+A plan whose room is outside the band (`band_violated`), missing prices (flat 0.30 €) or missing
+prices for tomorrow do **not** make it invalid.
+
+How to see whether the plan runs (`storage_mode: active`):
+- `sensor.floortwin_status`: "OK – Speicherplan aktiv" (shadow: "Shadow – Speicherplan rechnet
+  mit"); without a plan the text ends with "– Speicherplan ungültig, pauschale Offsets". The
+  attribute `storage_plan` is `executed` or `not executed: <reason>`, and `controller` is
+  `storage`, `C`, `fallback` or `curve_outside_hours`;
+- `sensor.floortwin_target_offset`: 0 with `source: storage_plan` while the plan runs;
+- dashboard status tab: a warning "Speicherplan nicht ausgeführt (reason)";
+- log: `Storage plan executed: …` every cycle, or the warning `Storage active but no valid plan
+  this cycle (reason)`.
 
 The planner: FloorTwin plans the heat for the next `storage_horizon_hours` hour by
 hour. The goal is the lowest electricity cost within your comfort band, which reuses the target

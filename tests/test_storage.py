@@ -289,3 +289,13 @@ def test_load_forecast_uses_the_plan_heat():
     assert planned["heat_source"] == "storage_plan"
     assert planned["forecast_heat_th_kwh"][:3] == pytest.approx([5.0, 0.0, 5.0], abs=0.01)
     assert planned["forecast_heat_th_kwh"][10] == pytest.approx(plain["forecast_heat_th_kwh"][10], abs=0.3)
+
+
+def test_status_shows_whether_the_plan_is_executed(monkeypatch):
+    ha, _, row = _active_cycle()
+    text, attrs = ha.written["sensor.floortwin_status"]
+    assert attrs["storage_plan"] == "executed" and "Speicherplan" in text and "ungültig" not in text
+    ha, _, row = _active_cycle(monkeypatch, {"status": "failed", "message": "infeasible"})
+    text, attrs = ha.written["sensor.floortwin_status"]
+    assert attrs["storage_plan"].startswith("not executed: solver: failed") and "ungültig" in text
+    assert row["storage_fallback"].startswith("solver")

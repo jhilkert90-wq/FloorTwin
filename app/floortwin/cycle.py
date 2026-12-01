@@ -67,6 +67,7 @@ class FloorTwin:
         self.observer = Observer(self.state.get("observer"))
         self.load = self.state.setdefault("load_forecast", {})
         self.plan_now: Optional[Dict[str, Any]] = None     # valid storage plan of this cycle
+        self.plan_missing: Optional[str] = None              # why there is none (storage_mode active)
         # expected heat pump power survives restarts (PV offset does not jump to the fallback)
         saved = self.state.get("hp_power_samples")
         restored = get_hp_power_tracker().load(saved) if saved else 0
@@ -188,6 +189,8 @@ class FloorTwin:
                         x[0], x[1], self.observer.screed_sd() or 0.0, x[2],
                         obs_info.get("power_kw"), obs_info.get("power_source", obs_info.get("status")))
         self.plan_now = None
+        self.plan_missing = "observer not ready" if x is None or (self.observer.age_s(now) or 0) > MAX_GAP_S \
+            else ("indoor temperature missing" if m.room is None else None)
         # Storage plan in every heating-season cycle (also during DHW/defrost and grace):
         # it only needs the observer state, the target and the forecasts.
         if (str(config.STORAGE_MODE) != "off" and mode == "heating" and x is not None and m.room is not None
@@ -196,9 +199,11 @@ class FloorTwin:
             if target_now is not None:
                 try:
                     self._storage_plan(pub, now, states, p, m, x, target_now, row)
-                except Exception:
+                except Exception as exc:
+                    self.plan_missing = f"planner error: {type(exc).__name__}"
                     LOGGER.warning("Storage planner failed", exc_info=True)
             else:
+                self.plan_missing = "target temperature missing"
                 LOGGER.info("Storage plan: no target temperature – skipped")
         # after the plan: with storage_mode active the forecast contains the planned heat
         if config.HEAT_FORECAST_ENABLED:
@@ -239,7 +244,9 @@ class FloorTwin:
             if "offset" in price_info:
                 price_info.update(offset_flat=price_info["offset"], offset=0.0, source="storage_plan")
         elif self.storage_active():
-            LOGGER.info("Storage active but no valid plan this cycle – controller C with the flat offsets")
+            row["storage_fallback"] = self.plan_missing or "no plan"
+            LOGGER.warning("Storage active but no valid plan this cycle (%s) – controller C with the flat offsets",
+                           row["storage_fallback"])
         target_eff = target + offset
         if price_info.get("power"):
             pw = price_info["power"]
@@ -348,8 +355,12 @@ class FloorTwin:
             self.state["last_sent"] = outlet
         row["sent"] = bool(pub.active)
         self._publish(pub, row, p, p_source, x, m, outlet, c, pred4, price_info, target_eff)
-        return self._finish(row, pub, code, {"outlet": outlet, "target": rnd(target_eff, 2),
-                                             "controller": source, "legacy_lock": row.get("legacy_lock", False)})
+        extra = {"outlet": outlet, "target": rnd(target_eff, 2), "controller": source,
+                 "legacy_lock": row.get("legacy_lock", False)}
+        if self.storage_active():
+            extra["storage_plan"] = "executed" if source == "storage" else (
+                f"not executed: {row['storage_fallback']}" if row.get("storage_fallback") else f"not executed: {source}")
+        return self._finish(row, pub, code, extra)
 
     # -- outputs ---------------------------------------------------------------
     def _publish(self, pub, row, p, p_source, x, m, outlet, c, pred4, price_info, target_eff) -> None:
@@ -453,6 +464,7 @@ class FloorTwin:
         LOGGER.info(storage.summary_line(result))
         if result.get("status") not in ("ok", "band_violated"):
             row["storage"] = {"status": result.get("status")}
+            self.plan_missing = f"solver: {result.get('status')} ({result.get('message', '')})"
             return
         self.plan_now = result
         keys = ("status", "savings_eur", "savings_eur_per_day", "plan_cost_eur", "baseline_cost_eur",

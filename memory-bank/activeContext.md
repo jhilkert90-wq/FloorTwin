@@ -1,6 +1,6 @@
 # Active context
 
-_Last updated: 2026-12-01 (0.10.0)_
+_Last updated: 2026-12-01 (0.10.1)_
 
 ## Current focus
 FloorTwin 0.4.0 is released (image built, CI green). Rollout to the user's Home Assistant is
@@ -28,6 +28,12 @@ starting.
   smoothing: higher = calmer plans, lower = chases smaller price differences.
 - Open: check the next shadow plans after the update (expected: smooth heat, `prices_known_hours`
   < 24 before 13:00).
+
+## 0.10.1 (2026-12-01)
+- Owner asked when the plan becomes invalid, what the flat offsets are, and how to see it.
+  Answer: practically only on solver/planner errors; observer not ready → model curve with the
+  flat offset; band_violated / missing prices do not invalidate. Made visible: status text,
+  `storage_plan` attribute, dashboard warning, log warning with the reason.
 
 ## 0.10.0 (2026-12-01)
 - Owner: "couple the screed storage with the target offsets – otherwise the offsets make no sense

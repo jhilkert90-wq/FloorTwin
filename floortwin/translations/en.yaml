@@ -333,8 +333,10 @@ configuration:
     description: Added to the expected heat pump power to compute the PV coverage.
   storage_mode:
     name: '[Storage] Screed as storage'
-    description: off = disabled; shadow = compute and show the plan and the expected saving (does not
-      control yet).
+    description: off = disabled, the price/PV offsets shift the target directly; shadow = compute and show
+      the plan, control keeps the flat offsets; active = the outlet follows the plan, the offsets are only
+      the comfort band (target − expensive … target + cheap or + PV), and the load forecast contains the
+      planned heat. Sent only with mode active.
   storage_horizon_hours:
     name: '[Storage] Planning horizon (h)'
     description: Hours the planner plans ahead.

@@ -1,6 +1,6 @@
 # Plan: the screed as a heat storage (price / PV planner)
 
-Status: **phases 1 and 2 done (0.8.0, shadow)**; owner decisions of 2026-12-01 included. Replaces the flat target offsets of
+Status: **phases 1, 2, 4 and 5 done (0.8.0 shadow, 0.10.0 active)**; phase 3 (offline replay) and 6 open; owner decisions of 2026-12-01 included. Replaces the flat target offsets of
 0.7 once it is proven in shadow mode.
 
 ## Owner decisions (2026-12-01)
@@ -125,18 +125,31 @@ night/day prices. In spring and autumn PV can cover most of the heat demand.
   1.5–2 kW thermal; the compressor runs for hours at that level. Hourly plans below that are
   part-hour runs. Not modelled as a constraint (it would make the LP a MILP); smoothing covers the
   zig-zag case.
+- **Active (0.10.0, owner's request):** the owner wants the offsets only through the planner. With
+  `storage_mode: active` the outlet follows the planned heat of the current hour (re-planned every
+  10 min), the flat offsets are not applied and only form the band, and the load forecast contains
+  the planned heat. C's feedback on the planned room (described above) was not needed: re-planning
+  from the observer state already closes the loop.
+- **Closed loop on the simulated house** (0 °C, prices 0.30 night / 0.45 7–11 and 17–20 / 0.38
+  otherwise, second day of 48 h, stored heat at the end of the window valued at 0.38 €/4.6):
+  C without offsets 6.03 €, flat offsets 5.88 €, storage active 5.84 €. Without that correction the
+  window boundary hides 3.3 kWh stored heat and active looks worse (6.11 €) – a pitfall for any
+  comparison.
+- **Smoothing default lowered to 0.002 €/kW (0.10.0):** with 0.01 the plan stayed flat for a
+  0.38 → 0.45 € afternoon shift worth ≈ 5 ct when only 12 price hours were known; 0.002 keeps
+  4.4 of 4.8 ct and still removes the 1-ct zig-zag completely.
 - **Price data end (0.9.0):** hours after the published Tibber prices are unknown (they had the
   last price, so `prices_known_hours` showed 24 before 13:00).
 
 ## Options (new)
 | Option | Default | Meaning |
 |---|---|---|
-| `storage_mode` | `off` | `off` / `shadow` (plan, log and sensor only); `active` (C follows the plan) comes in phase 5 |
+| `storage_mode` | `off` | `off` / `shadow` (plan, log and sensor only) / `active` (the outlet follows the plan, 0.10.0) |
 | `storage_max_screed_c` | 29 | screed limit |
 | `storage_comfort_weight` | 0.05 | €/(K·h) below the target |
 | `storage_cop_per_k` | 0.025 | COP loss per K of extra supply |
 | `storage_horizon_hours` | 24 | planning horizon |
-| `storage_smoothing_eur_per_kw` | 0.01 | € per kW change of the planned heat between hours (0.9.0) |
+| `storage_smoothing_eur_per_kw` | 0.002 | € per kW change of the planned heat between hours (0.9.0; default 0.01 until 0.10.0) |
 
 ## Phases
 1. **Planner core** (`app/floortwin/storage.py`):

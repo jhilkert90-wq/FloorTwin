@@ -79,8 +79,24 @@ Where to see it:
 - `sensor.floortwin_target_offset` shows the offset and its parts;
 - the log line `Target offset …` explains it every cycle.
 
-## Screed as storage (shadow)
-With `storage_mode: shadow`, FloorTwin plans the heat for the next `storage_horizon_hours` hour by
+## Screed as storage (shadow / active)
+`storage_mode`:
+- `off`: no plan; the target offsets shift the target directly (section above).
+- `shadow`: the plan is computed and shown; control keeps the flat target offsets.
+- `active`: **the outlet follows the plan.** The target offsets no longer shift the target; they
+  are only the plan's comfort band (below). `sensor.floortwin_target_offset` then shows 0 with
+  `source: storage_plan` and the offset that is not applied (`flat_offset_not_applied`). The load
+  forecast for EOS Connect contains the planned heat (`heat_source: storage_plan`). The heat
+  pump only receives the outlet when `mode` is `active` as well; with `mode: shadow` you can
+  watch the plan being executed without sending anything.
+
+How the plan is executed: the planned heat of the current hour gives the outlet (screed + heat /
+heat transfer); below 0.05 kW the outlet goes below the screed so the NIBE pauses. The plan is
+re-computed every 10 minutes from the observer state, which corrects deviations. The safety chain
+(clamps, steps, grace after DHW/defrost) and `active_hours` apply as before. Without a valid plan
+(no observer, solver error) controller C runs with the flat offsets.
+
+The planner: FloorTwin plans the heat for the next `storage_horizon_hours` hour by
 hour. The goal is the lowest electricity cost within your comfort band, which reuses the target
 offsets:
 - **Lower limit:** target − `price_expensive_offset_k`, to coast through expensive hours.
@@ -92,7 +108,7 @@ Inputs:
 - the PV forecast minus `household_power_offset_kw` (the home battery is ignored);
 - the outdoor forecast, which gives the learned COP;
 - `storage_cop_per_k`, the COP loss for the higher supply needed when charging;
-- `storage_smoothing_eur_per_kw` (default 0.01 €), a cost per kW change of the planned heat from
+- `storage_smoothing_eur_per_kw` (default 0.002 €), a cost per kW change of the planned heat from
   hour to hour. Without it, price differences of about 1 ct between hours produce zig-zag plans
   (0 / 1.8 / 0 kW), i.e. extra compressor starts for a fraction of a cent. 0 switches it off;
 - the two-node model.
@@ -103,8 +119,7 @@ The planner runs in every heating-season cycle (also during DHW, defrost and gra
 observer is ready.
 
 The plan is compared with heating without storage, i.e. controller C holding the target, using the
-same prices and PV. In shadow mode nothing changes in the control; the plan is only computed and
-shown:
+same prices and PV. Where to see it:
 - `sensor.floortwin_storage_plan` (state: planned heat this hour; attributes: the plan per hour,
   costs, `savings_eur_per_day`);
 - the dashboard tab "Speicher": planned heat vs heat without storage, and the planned room

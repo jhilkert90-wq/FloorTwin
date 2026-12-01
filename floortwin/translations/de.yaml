@@ -335,8 +335,10 @@ configuration:
     description: Wird zur erwarteten Wärmepumpenleistung addiert, um die PV-Deckung zu berechnen.
   storage_mode:
     name: '[Speicher] Estrich als Speicher'
-    description: off = aus; shadow = Plan berechnen, anzeigen und erwartete Ersparnis loggen (regelt noch
-      nicht).
+    description: off = aus, die Preis-/PV-Offsets verschieben das Ziel pauschal; shadow = Plan berechnen und
+      anzeigen, geregelt wird weiter mit den pauschalen Offsets; active = der Vorlauf folgt dem Plan, die Offsets
+      sind nur noch das Komfortband (Ziel − teuer … Ziel + günstig bzw. + PV), und die Lastprognose enthält die
+      geplante Wärme. Gesendet wird nur mit mode active.
   storage_horizon_hours:
     name: '[Speicher] Planungshorizont (h)'
     description: Stunden, die der Planer vorausplant.

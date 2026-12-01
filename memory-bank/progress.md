@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.10.0)
+- `storage_mode: active`: outlet from the storage plan, offsets as its band, load forecast from the
+  plan; fallback to C with flat offsets.
+
 ## Works (0.9.1)
 - Storage tab shows the room without storage; status tab labels the screed as a model value.
 
@@ -26,8 +30,8 @@
 ## Missing / planned
 - Real-world validation in the user's house (shadow → active).
 - Tuning of Kp / Ti / screed time from active data.
-- Screed as storage: phases 1–2 done (shadow); next phases 3 (offline replay), 4 (load forecast
-  from the plan), 5 (active), 6 (COP vs supply).
+- Screed as storage: phases 1, 2, 4, 5 done (active since 0.10.0); open: 3 (offline replay on real
+  prices), 6 (COP vs supply), real-house validation of active.
 - Later: cooling control.
 - The dashboard UI is German only.
 

@@ -4,6 +4,10 @@ Home Assistant add-on for underfloor heating with a heat pump. A **two-node mode
 estimates the screed temperature, and **controller C** (screed cascade) sets the supply temperature.
 The model parameters are refitted every night from the Home Assistant history.
 
+With `storage_mode: active` it uses the screed as a heat storage: an hourly plan charges it in
+cheap and PV hours and coasts through expensive ones, inside the band set by the price and PV
+offsets.
+
 It also publishes the heat pump's electrical load forecast for EOS Connect, in the same format as
 the legacy add-on (`attributes.forecast`).
 

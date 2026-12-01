@@ -124,12 +124,12 @@ DEFAULTS: Dict[str, Any] = {
     "standby_default_kw": 0.05,
     "dhw_default_daily_kwh": 1.1,
     # --- screed as storage (plans/SCREED_STORAGE.md) ---------------------------
-    "storage_mode": "off",                  # off | shadow  (active follows in a later phase)
+    "storage_mode": "off",                  # off | shadow | active (C executes the plan)
     "storage_horizon_hours": 24,
     "storage_max_screed_c": 29.0,
     "storage_comfort_weight": 0.05,         # €/(K·h) below the target
     "storage_cop_per_k": 0.025,             # COP loss per K of extra supply temperature
-    "storage_smoothing_eur_per_kw": 0.01,   # € per kW change of planned heat between hours
+    "storage_smoothing_eur_per_kw": 0.002,   # € per kW change of planned heat between hours
     # --- cooling (prepared, 0.4.0 logs only) ---------------------------------
     "cooling_mode": "shadow",               # off | shadow
     "cooling_clamp_min_abs": 18.0,

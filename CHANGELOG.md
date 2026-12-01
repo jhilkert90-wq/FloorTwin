@@ -8,6 +8,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-01
+
+### Added
+- **Screed storage can control: `storage_mode: active`.** The price and PV offsets now work through
+  the storage plan: they set its comfort band (target − expensive offset … target + cheap offset,
+  or + PV offset with PV), and the plan decides when to charge and when to coast.
+  - The outlet follows the planned heat of the current hour, re-planned every 10 minutes.
+  - The flat target offset is no longer applied on top; `sensor.floortwin_target_offset` shows 0
+    with `source: storage_plan` and the offset that is not applied.
+  - The load forecast for EOS Connect contains the planned heat (`heat_source: storage_plan`).
+  - Without a valid plan, controller C runs with the flat offsets as before.
+  - Sent to the heat pump only with `mode: active`; with `mode: shadow` you can watch it first.
+  - Dashboard: the status tab explains the executed plan and what controller C alone would do.
+
+### Changed
+- **Storage smoothing default lowered from 0.01 to 0.002 €/kW.** 0.01 also suppressed useful
+  afternoon shifts (cheap → expensive hours worth a few cents) when only today's prices were
+  known; 0.002 still removes the zig-zag completely. If you saved 0.01 in your options, set it
+  to 0.002.
+
 ## [0.9.1] - 2026-12-01
 
 ### Added
@@ -314,7 +334,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.9.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.8.4...v0.9.0
 [0.8.4]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.8.3...v0.8.4

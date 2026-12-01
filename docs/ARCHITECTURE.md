@@ -41,7 +41,7 @@ knowledge: `memory-bank/`.
 Prediction accuracy is tracked for the outlet that really reaches the heat
 pump: FloorTwin's own when active, the legacy outlet in shadow.
 
-## Screed storage planner (`storage.py`, shadow)
+## Screed storage planner (`storage.py`, shadow / active)
 An hourly LP (scipy HiGHS, about 40 ms):
 - **Variables per hour:** heat from the grid Qg, heat from PV Qp, convex electricity segments,
   PV electricity.
@@ -68,7 +68,13 @@ An hourly LP (scipy HiGHS, about 40 ms):
   after a restart is not flat-priced. `PriceOptimizer.get_current_price` returns None after the
   published data (`data_end()` = last entry + its interval); unknown hours take the mean of the
   known ones.
-- **Shadow only:** the controller does not follow the plan yet.
+- **Active (`storage_mode: active`):** the plan runs before the load forecast; `cycle._plan_outlet`
+  turns the planned heat of the current hour into the outlet (screed + Q/kw, or screed −
+  `OFF_MARGIN_K` below `PLAN_OFF_KW` 0.05 kW). Controller C is still evaluated (integrator frozen)
+  for comparison (`outlet_c`, `power_c_kw`). The flat target offset is not applied
+  (`target_offset_flat` in the log). Re-planning every cycle is the feedback (receding horizon).
+  The load forecast replaces C's heat with the plan for the planned hours (`heat_plan_kw`); C
+  continues after the plan horizon. Without a valid plan: C with the flat offsets.
 
 ## Heat pump load forecast (`loadforecast.py`)
 Output: `sensor.floortwin_wp_load_forecast` in every mode (never the legacy sensor), in the

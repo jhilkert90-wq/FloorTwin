@@ -41,6 +41,7 @@ from . import model as tn
 from .observer import rnd
 
 LOGGER = logging.getLogger(__name__)
+STEPS_PER_H = int(round(1.0 / tn.STEP_H))
 BERLIN = ZoneInfo("Europe/Berlin")
 LEGACY_STATE_FILE = "heat_forecast_state.json"
 LEGACY_WEIGHT = 0.5          # imported legacy bins count half (own data takes over sooner)
@@ -381,8 +382,13 @@ def hour_starts(now: datetime, hours: int) -> List[datetime]:
 def build(state: dict, now: datetime, *, p: Optional[tn.TwoNodeParams], room: Optional[float],
           screed: Optional[float], ta: Optional[np.ndarray], gain: Optional[np.ndarray],
           target: Optional[float], integral_kh: float, climate_mode: str,
-          outdoor_hourly: Sequence[float]) -> Tuple[float, Dict[str, Any]]:
-    """(state value, attributes) of the load-forecast sensor."""
+          outdoor_hourly: Sequence[float],
+          heat_plan_kw: Optional[Sequence[float]] = None) -> Tuple[float, Dict[str, Any]]:
+    """(state value, attributes) of the load-forecast sensor.
+
+    ``heat_plan_kw`` (hourly blocks from now, storage_mode active) replaces the
+    controller-C heat for the planned hours; C continues after the plan horizon.
+    """
     horizon = int(config.HEAT_FORECAST_HORIZON_HOURS)
     starts = hour_starts(now, horizon)
     elapsed = (now - starts[0].astimezone(timezone.utc)).total_seconds() / 3600.0
@@ -392,11 +398,16 @@ def build(state: dict, now: datetime, *, p: Optional[tn.TwoNodeParams], room: Op
     if climate_mode == "heating" and all(v is not None for v in (p, room, screed, ta, gain, target)):
         heat = simulate_heat(p, room, screed, ta, gain, target, integral_kh,
                              (float(config.CLAMP_MIN_ABS), float(config.CLAMP_MAX_ABS)))
+        heat_source = "two_node_controller_c"
+        if heat_plan_kw:
+            heat = np.array(heat, dtype=float)
+            n_plan = min(len(heat), len(heat_plan_kw) * STEPS_PER_H)
+            heat[:n_plan] = np.repeat(np.asarray(heat_plan_kw, dtype=float), STEPS_PER_H)[:n_plan]
+            heat_source = "storage_plan"
         for k, kw in enumerate(heat):
             slot = int((elapsed + (k + 0.5) * tn.STEP_H) // 1.0)
             if 0 <= slot < horizon:
                 heat_th[slot] += kw * tn.STEP_H
-        heat_source = "two_node_controller_c"
     curve = cop_curve(state, now)
     outdoor = list(outdoor_hourly[:horizon]) + [outdoor_hourly[-1] if outdoor_hourly else 5.0] * horizon
     heat_el = [h / cop_at(curve, outdoor[i]) for i, h in enumerate(heat_th)]

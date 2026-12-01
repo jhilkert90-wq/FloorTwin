@@ -110,3 +110,11 @@
 - Pitfall: `PriceOptimizer.get_current_price` returned the last entry's price for any later time,
   so before 13:00 the planner saw tomorrow's night as known (`prices_known_hours` 24). Use
   `data_end()`.
+- Pitfall when comparing control strategies over a window: the stored heat at the window ends
+  differs (storage active started the 24-h window discharged and ended charged: +3.3 kWh th).
+  Value the change of Cr·Tr + Cs·Ts, otherwise the storage looks 5 % worse than it is.
+- Simulated house, 0 °C, Tibber-like day (0.30 night / 0.45 peaks / 0.38): plain C 6.03 €, flat
+  offsets 5.88 €, storage active 5.84 € per day. The flat ±0.1 K offsets already capture most of
+  the value with this band; the planner gains with larger spreads, PV and known next-day prices.
+- With only today's prices known (before 13:00), the afternoon value of storage is small (≈ 5 ct);
+  a smoothing cost of 0.01 €/kW was enough to suppress it.

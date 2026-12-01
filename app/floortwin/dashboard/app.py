@@ -100,6 +100,15 @@ def render_status() -> None:
         lines = []
         if c.get("source") == "fallback":
             lines.append("Der Beobachter ist noch nicht bereit – es läuft die **Notfall-Heizkurve** des Modells.")
+        elif c.get("source") == "storage":
+            lines.append(f"**Speicherplan aktiv:** für diese Stunde sind {rep._f(c.get('power_kw'), 2)} kW Wärme geplant "
+                         f"→ Vorlauf {rep._f(c.get('outlet_raw'), 1)} °C" + (" (keine Wärme: Vorlauf unter dem Estrich)"
+                                                                            if c.get("off") else "") + ".")
+            lines.append(f"Geplanter Raum am Ende der Stunde {rep._f(c.get('plan_room_end_of_hour'), 2)} °C. Der Plan "
+                         "wird alle 10 Minuten mit dem aktuellen Zustand neu gerechnet; die Preis-/PV-Offsets sind nur "
+                         "noch das Komfortband.")
+            lines.append(f"Regler C allein würde {rep._f(c.get('power_c_kw'), 2)} kW bzw. Vorlauf "
+                         f"{rep._f(c.get('outlet_c'), 1)} °C wählen.")
         else:
             lines.append(f"Damit der Raum das Ziel hält, müsste der Estrich bei den erwarteten Bedingungen "
                          f"(Außentemperatur {rep._f(c.get('ta_ff'), 1)} °C, Sonne/Kamin/Personen "
@@ -196,8 +205,14 @@ def render_storage() -> None:
         fig3.update_layout(height=220, margin=dict(l=10, r=10, t=10, b=10), yaxis_title="€/Tag")
         st.caption("Erwartete Ersparnis je Plan über die letzten 3 Tage")
         st.plotly_chart(fig3, width="stretch")
-    st.caption("Shadow: der Plan wird nur berechnet und angezeigt. Regler C regelt weiter auf das Ziel mit den "
-               "Offsets. Band: Ziel − teuer-Offset … Ziel + günstig-Offset (Netz) bzw. + PV-Offset (PV).")
+    if str(config.STORAGE_MODE) == "active":
+        st.caption("Aktiv: der Vorlauf folgt dem Plan" + ("" if config.MODE == "active" else
+                   " (FloorTwin selbst ist im Shadow-Modus – nichts wird gesendet)") + ". Die Preis-/PV-Offsets "
+                   "verschieben das Ziel nicht mehr, sie sind das Band: Ziel − teuer-Offset … Ziel + günstig-Offset "
+                   "(Netz) bzw. + PV-Offset (PV). Ohne gültigen Plan regelt Regler C mit den Offsets.")
+    else:
+        st.caption("Shadow: der Plan wird nur berechnet und angezeigt. Regler C regelt weiter auf das Ziel mit den "
+                   "Offsets. Band: Ziel − teuer-Offset … Ziel + günstig-Offset (Netz) bzw. + PV-Offset (PV).")
 
 
 def render_fit() -> None:

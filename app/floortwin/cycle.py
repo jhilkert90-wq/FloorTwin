@@ -24,6 +24,7 @@ from . import state as state_store
 from .observer import LEADS_H, MAX_GAP_S, Observer, active_params, iso, num, read_measurement, rnd
 from .price import get_hp_power_tracker
 
+PLAN_OFF_KW = 0.05               # planned heat below this = no heat (outlet below the screed)
 LOGGER = logging.getLogger(__name__)
 LOG_FILE = "floortwin_log.jsonl"
 LOG_MAX_BYTES = 20 * 1024 * 1024
@@ -65,6 +66,7 @@ class FloorTwin:
             LOGGER.warning("Legacy import failed", exc_info=True)
         self.observer = Observer(self.state.get("observer"))
         self.load = self.state.setdefault("load_forecast", {})
+        self.plan_now: Optional[Dict[str, Any]] = None     # valid storage plan of this cycle
         # expected heat pump power survives restarts (PV offset does not jump to the fallback)
         saved = self.state.get("hp_power_samples")
         restored = get_hp_power_tracker().load(saved) if saved else 0
@@ -185,11 +187,7 @@ class FloorTwin:
             LOGGER.info("Observer: room %.2f °C, screed %.2f °C (±%.2f), unexplained heat %+.2f kW, heat in %s kW (%s)",
                         x[0], x[1], self.observer.screed_sd() or 0.0, x[2],
                         obs_info.get("power_kw"), obs_info.get("power_source", obs_info.get("status")))
-        if config.HEAT_FORECAST_ENABLED:
-            try:
-                self._load_forecast(pub, now, states, mode, p, m, x, row)
-            except Exception:
-                LOGGER.warning("Load forecast failed", exc_info=True)
+        self.plan_now = None
         # Storage plan in every heating-season cycle (also during DHW/defrost and grace):
         # it only needs the observer state, the target and the forecasts.
         if (str(config.STORAGE_MODE) != "off" and mode == "heating" and x is not None and m.room is not None
@@ -202,6 +200,12 @@ class FloorTwin:
                     LOGGER.warning("Storage planner failed", exc_info=True)
             else:
                 LOGGER.info("Storage plan: no target temperature – skipped")
+        # after the plan: with storage_mode active the forecast contains the planned heat
+        if config.HEAT_FORECAST_ENABLED:
+            try:
+                self._load_forecast(pub, now, states, mode, p, m, x, row)
+            except Exception:
+                LOGGER.warning("Load forecast failed", exc_info=True)
 
         if mode == "off":
             return self._finish(row, pub, outputs.STATE_OFF)
@@ -226,6 +230,16 @@ class FloorTwin:
                 now=datetime.fromtimestamp(now, tz=timezone.utc))
         except Exception:
             LOGGER.warning("Price offset failed", exc_info=True)
+        # storage_mode active: the plan decides when to charge; the price/PV offsets are only its
+        # comfort band, so they do not shift the target on top (that would count them twice)
+        use_plan = self.storage_active() and self.plan_now is not None
+        if use_plan:
+            row["target_offset_flat"] = rnd(offset, 3)
+            offset = 0.0
+            if "offset" in price_info:
+                price_info.update(offset_flat=price_info["offset"], offset=0.0, source="storage_plan")
+        elif self.storage_active():
+            LOGGER.info("Storage active but no valid plan this cycle – controller C with the flat offsets")
         target_eff = target + offset
         if price_info.get("power"):
             pw = price_info["power"]
@@ -236,6 +250,9 @@ class FloorTwin:
                         100 * price_info.get("pv_share_now", 0.0), 100 * price_info.get("pv_share_avg", 0.0),
                         pw["total_kw"], pw["source"],
                         "; no Tibber prices" if price_info.get("price_status") == "no_prices" else "")
+            if use_plan:
+                LOGGER.info("Storage active: flat offset %+.2f K not applied – the offsets are the plan's comfort band",
+                            row["target_offset_flat"])
         row.update(target=rnd(target, 2), target_offset=rnd(offset, 3), target_eff=rnd(target_eff, 2))
 
         if pub.active and outputs.legacy_active(self.ha, states):
@@ -261,8 +278,10 @@ class FloorTwin:
             n_ff = max(1, min(len(ta), int(round(2 * float(config.CASCADE_SLAB_HOURS) / tn.STEP_H))))
             c = controller.cascade(p, self.ctrl, now, m.room, target_eff, x[1],
                                    float(np.mean(ta[:n_ff])), float(np.mean(gain[:n_ff])),
-                                   freeze=bool(grace or m.fireplace or outside_hours), bounds=bounds)
+                                   freeze=bool(grace or m.fireplace or outside_hours or use_plan), bounds=bounds)
             raw, source, code = float(c["outlet_raw"]), "C", outputs.STATE_OK
+            if use_plan:
+                raw, source = self._plan_outlet(p, x[1], c), "storage"
             pv_fc = forecast.pv_hourly_w(states, 6, datetime.fromtimestamp(now, tz=timezone.utc))
             fire_t = forecast.fireplace_times(states, datetime.fromtimestamp(now, tz=timezone.utc))
             if fire_t:
@@ -395,6 +414,8 @@ class FloorTwin:
                      prices_available=info.get("prices"), price_status=info.get("price_status", "ok"),
                      cheap_offset_k=config.PRICE_CHEAP_OFFSET_K, expensive_offset_k=config.PRICE_EXPENSIVE_OFFSET_K,
                      pv_offset_k=config.PV_OFFSET_K)
+        if "offset_flat" in info:   # storage_mode active: the offsets are the plan's band, not applied
+            parts.update(flat_offset_not_applied=rnd(info["offset_flat"], 3), storage_mode="active")
         pub.own("sensor.floortwin_target_offset", info.get("offset"), parts, digits=2)
         pub.shared("sensor.ml_heating_cost_offset", info.get("offset"), parts, digits=2)
         if info.get("prices"):
@@ -433,6 +454,7 @@ class FloorTwin:
         if result.get("status") not in ("ok", "band_violated"):
             row["storage"] = {"status": result.get("status")}
             return
+        self.plan_now = result
         keys = ("status", "savings_eur", "savings_eur_per_day", "plan_cost_eur", "baseline_cost_eur",
                 "band_violation_kh", "prices_known_hours", "solve_ms")
         row["storage"] = {k: result[k] for k in keys}
@@ -458,7 +480,8 @@ class FloorTwin:
             self.load, datetime.fromtimestamp(now, tz=timezone.utc), p=p,
             room=m.room if m.room is not None else (x[0] if x else None),
             screed=x[1] if x else None, ta=ta, gain=gain, target=target,
-            integral_kh=float(self.ctrl.get("i") or 0.0), climate_mode=mode, outdoor_hourly=outdoor)
+            integral_kh=float(self.ctrl.get("i") or 0.0), climate_mode=mode, outdoor_hourly=outdoor,
+            heat_plan_kw=self.plan_now["heat_kw"] if self.storage_active() and self.plan_now else None)
         row["load_forecast"] = {"slot0": value, "next24h": round(sum(attrs["forecast_total_el_kwh"][:24]), 3),
                                 "cop_calibrated": attrs["cop_calibrated"]}
         cop = attrs["cop_curve"]
@@ -471,6 +494,25 @@ class FloorTwin:
         # Always FloorTwin's own sensor, in shadow and in active mode (the legacy
         # sensor.ml_heating_wp_load_forecast is never written).
         pub.own(outputs.LOAD_FORECAST_ENTITY, value, attrs, digits=4)
+
+    def _plan_outlet(self, p, screed: float, c: Dict[str, Any]) -> float:
+        """Outlet for the planned heat of the current hour (re-planned every cycle = feedback)."""
+        plan = self.plan_now or {}
+        q = max(0.0, float(plan["heat_kw"][0]))
+        off = q < PLAN_OFF_KW
+        raw = screed - float(config.OFF_MARGIN_K) if off or p.kw <= 0 else screed + q / p.kw
+        c.update(outlet_c=c.get("outlet_raw"), slab_target_c=c.get("slab_target"), power_c_kw=c.get("power_kw"),
+                 outlet_raw=rnd(raw, 2), power_kw=rnd(q), off=off, plan_status=plan.get("status"),
+                 plan_room_end_of_hour=plan["room_end_of_hour"][0], plan_screed_end_of_hour=plan["screed_end_of_hour"][0])
+        LOGGER.info("Storage plan executed: heat %.2f kW this hour → outlet %.1f °C%s (controller C alone: %.2f kW, "
+                    "outlet %.1f °C); planned room at the end of the hour %.2f °C", q, raw,
+                    " (no heat)" if off else "", c.get("power_c_kw") or 0.0, c.get("outlet_c") or 0.0,
+                    plan["room_end_of_hour"][0])
+        return raw
+
+    @staticmethod
+    def storage_active() -> bool:
+        return str(config.STORAGE_MODE) == "active"
 
     # -- cooling (prepared) ----------------------------------------------------
     def _cooling(self, row, pub, p, m, states) -> Dict[str, Any]:

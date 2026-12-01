@@ -1,6 +1,6 @@
 # Active context
 
-_Last updated: 2026-12-01 (0.9.1)_
+_Last updated: 2026-12-01 (0.10.0)_
 
 ## Current focus
 FloorTwin 0.4.0 is released (image built, CI green). Rollout to the user's Home Assistant is
@@ -28,6 +28,17 @@ starting.
   smoothing: higher = calmer plans, lower = chases smaller price differences.
 - Open: check the next shadow plans after the update (expected: smooth heat, `prices_known_hours`
   < 24 before 13:00).
+
+## 0.10.0 (2026-12-01)
+- Owner: "couple the screed storage with the target offsets – otherwise the offsets make no sense
+  to me – and make it switchable to active". Done: `storage_mode: active`; the offsets are only the
+  plan's band; outlet from the planned heat; load forecast from the plan.
+- Simulated closed loop: active 5.84 € vs flat offsets 5.88 € vs plain C 6.03 € per day (see
+  plans/SCREED_STORAGE.md); the margin over the flat offsets is small.
+- Smoothing default 0.01 → 0.002; the owner probably has 0.01 saved and should set 0.002.
+- Suggested rollout: FloorTwin stays `mode: shadow`, set `storage_mode: active` and watch the
+  executed plan (status tab, log `Storage plan executed`), then FloorTwin `mode: active`.
+- Open: does the real house follow the plan (planned vs measured room)? Offline replay (phase 3).
 
 ## 0.9.1 (2026-12-01)
 - The owner's first smooth plan after 0.9.0 (13:32: +0.03 €/day, heat 1.6–3 kW, no gaps).

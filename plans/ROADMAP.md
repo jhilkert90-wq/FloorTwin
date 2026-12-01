@@ -55,6 +55,8 @@ Detailed plan: [`plans/SCREED_STORAGE.md`](SCREED_STORAGE.md).
 - The flat price/PV offsets stay as the fallback.
 - The phases go from planner core to shadow (with expected savings), offline evaluation, load
   forecast from the plan, active, and finally COP vs supply temperature.
+- Status: shadow since 0.8.0; `storage_mode: active` with the load forecast from the plan since
+  0.10.0. Open: offline replay on real prices, COP vs supply.
 
 ### Later – cooling with controller C
 Prerequisites:

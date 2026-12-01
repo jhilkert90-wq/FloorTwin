@@ -226,3 +226,66 @@ def test_plan_reports_the_room_without_storage():
     base = np.array(r["baseline_room_end_of_hour"])
     assert len(base) == H and np.allclose(base, 22.3, atol=0.05)          # C holds the target
     assert np.array(r["room_end_of_hour"])[5] > base[5] + 0.02             # the plan pre-charges
+
+
+def _active_cycle(monkeypatch=None, plan_result=None):
+    config.set_option("storage_mode", "active")
+    ha = FakeHA(BASE)
+    t0 = datetime(2026, 12, 1, 9, 0, tzinfo=timezone.utc).timestamp()
+    ft = cycle.FloorTwin(ha)
+    if plan_result is not None:
+        monkeypatch.setattr(storage, "plan", lambda *a, **k: plan_result)
+    ft.run_cycle(t0)
+    return ha, ft, ft.run_cycle(t0 + 600)
+
+
+def test_active_storage_executes_the_planned_heat():
+    ha, ft, row = _active_cycle()
+    c, plan = row["C"], row["storage"]
+    assert c["source"] == "storage" and row["target_offset"] == 0.0 and "target_offset_flat" in row
+    q = plan["heat_kw"][0]
+    p = tn.TwoNodeParams()
+    screed = ft.observer.x[1]
+    expected = screed - float(config.OFF_MARGIN_K) if q < cycle.PLAN_OFF_KW else screed + q / p.kw
+    assert c["outlet_raw"] == pytest.approx(expected, abs=0.3)
+    assert c["power_kw"] == pytest.approx(q) and "outlet_c" in c
+    _, attrs = ha.written["sensor.floortwin_wp_load_forecast"]
+    assert attrs["heat_source"] == "storage_plan"
+    value, attrs = ha.written["sensor.floortwin_target_offset"]
+    assert value == 0.0 and attrs["source"] == "storage_plan" and "flat_offset_not_applied" in attrs
+
+
+def _fake_plan(q0):
+    heat = [q0] + [2.0] * 23
+    return {"status": "ok", "hours": 24, "solve_ms": 1.0, "heat_kw": heat, "heat_grid_kw": heat,
+            "heat_pv_kw": [0.0] * 24, "el_grid_kwh": [0.4] * 24, "el_pv_kwh": [0.0] * 24, "price": [0.3] * 24,
+            "pv_surplus_kw": [0.0] * 24, "cop": [4.6] * 24, "supply": [26.0] * 24,
+            "room_end_of_hour": [22.3] * 24, "screed_end_of_hour": [24.5] * 24, "baseline_heat_kw": [2.0] * 24,
+            "baseline_room_end_of_hour": [22.3] * 24, "plan_cost_eur": 1.0, "baseline_cost_eur": 1.0,
+            "savings_eur": 0.0, "savings_eur_per_day": 0.0, "band_violation_kh": 0.0, "heat_changes_kw": 0.0,
+            "baseline_heat_changes_kw": 0.0, "band": {}, "prices_known_hours": 24}
+
+
+def test_active_storage_no_heat_sends_below_the_screed(monkeypatch):
+    _, ft, row = _active_cycle(monkeypatch, _fake_plan(0.0))
+    c = row["C"]
+    assert c["source"] == "storage" and c["off"]
+    assert c["outlet_raw"] < ft.observer.x[1]
+
+
+def test_active_storage_falls_back_to_c_with_offsets(monkeypatch):
+    _, _, row = _active_cycle(monkeypatch, {"status": "failed", "message": "x"})
+    assert row["C"]["source"] == "C" and "target_offset_flat" not in row
+
+
+def test_load_forecast_uses_the_plan_heat():
+    now = datetime(2026, 12, 1, 9, 0, tzinfo=timezone.utc)
+    ss = tn.steady_state(P, 22.3, 0.0, P.q0)
+    ta, gain = np.full(48 * 6, 0.0), np.full(48 * 6, P.q0)
+    kw = dict(p=P, room=22.3, screed=ss["slab"], ta=ta, gain=gain, target=22.3, integral_kh=0.0,
+              climate_mode="heating", outdoor_hourly=[0.0] * 48)
+    _, plain = lf.build({}, now, **kw)
+    _, planned = lf.build({}, now, heat_plan_kw=[5.0, 0.0, 5.0], **kw)
+    assert planned["heat_source"] == "storage_plan"
+    assert planned["forecast_heat_th_kwh"][:3] == pytest.approx([5.0, 0.0, 5.0], abs=0.01)
+    assert planned["forecast_heat_th_kwh"][10] == pytest.approx(plain["forecast_heat_th_kwh"][10], abs=0.3)

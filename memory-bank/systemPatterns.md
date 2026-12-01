@@ -41,6 +41,16 @@ the screed while the floor is heated (supply − return ≥ 1 K). The disturbanc
 The baseline for the step limit and grace is the setpoint currently in HA when FloorTwin sends,
 and its own previous calculation in shadow.
 
+## Load forecast (EOS Connect)
+- Output contract = the legacy `sensor.ml_heating_wp_load_forecast`: state = current-hour kWh;
+  `attributes.forecast` = hourly `{start (Europe/Berlin ISO), value (kWh el)}` starting with the
+  current hour.
+- Heat comes from a 48-h closed-loop simulation (model + controller C, integral frozen).
+  Electricity = heat ÷ learned COP(Ta) + DHW + standby profiles.
+- The learning is fed from the same interval-history request as the observer.
+- Shared sensor only in active mode (and never while legacy is active); the own sensor is written
+  always.
+
 ## Nightly fit
 - Least squares on multi-step room predictions (planning model, 12-h power-driven warm-up) for
   cr, cs, r, u, gpv, bl, q0, eta (+ gfp on fireplace windows).

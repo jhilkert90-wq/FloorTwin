@@ -44,13 +44,44 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
 FloorTwin never sends while the legacy add-on is still writing `sensor.ml_heating_state` (lock
 against running together, `legacy_lock_minutes`).
 
+## Heat pump load forecast (EOS Connect)
+FloorTwin publishes the heat pump's electrical load forecast in the same format as the legacy
+add-on:
+- **State:** kWh of the current hour, i.e. the electricity already measured in this hour plus the
+  forecast for its rest.
+- **`attributes.forecast`:** 48 rows `{"start": "<hour start, Europe/Berlin>", "value": <kWh>}`,
+  starting with the current hour.
+
+How the forecast is built:
+- **Heat:** the two-node model is simulated over 48 h while controller C controls it. This is
+  the same control law FloorTwin uses, with the outdoor and PV forecasts, the fireplace and the
+  decaying unexplained heat.
+- **Electricity:** heat ÷ COP. The COP line over the outdoor temperature is learned from the
+  thermal power and `power_consumption_entity` (`cop_*` options, same as legacy).
+- **DHW and standby:** learned profiles; until enough data exists, `dhw_default_daily_kwh` and
+  `standby_default_kw` apply.
+- **Learning from legacy:** the legacy learned COP data and DHW/standby days are imported once.
+
+Where the forecast is written:
+- **Shadow:** only `sensor.floortwin_wp_load_forecast`, because the legacy add-on keeps writing
+  the shared sensor.
+- **Active:** the shared sensor `heat_forecast_sensor_entity` (default
+  `sensor.ml_heating_wp_load_forecast`), so EOS Connect needs no change.
+
+The attributes also contain:
+- the split into heat, heating electricity, DHW and standby;
+- the COP line, and whether it is calibrated;
+- the learned profiles;
+- the forecast accuracy of finished hours (`accuracy`).
+
 ## Switching back to legacy
 Stop FloorTwin and start the legacy add-on. Both add-ons write the shared sensors with the same
 entity ids:
 - the outlet setpoint (`target_outlet_temp_entity`);
 - `sensor.ml_heating_state`;
 - `sensor.ml_heating_two_node_*`;
-- the price sensors.
+- the price sensors;
+- the heat pump load forecast (`heat_forecast_sensor_entity`).
 
 ## Sensors
 | Sensor | Content |
@@ -64,10 +95,12 @@ entity ids:
 | `sensor.floortwin_outlet` | outlet (also in shadow); attribute `legacy_outlet` for comparison |
 | `sensor.floortwin_controller` | screed target and controller details |
 | `sensor.floortwin_status` | status text; attribute `code`: 0 controller C, 2 blocking, 3 network, 4 sensors, 5 hold after blocking, 6 off, 7 error, 8 heating curve, 9 cooling not active |
+| `heat_forecast_sensor_entity` | heat pump load forecast for EOS Connect, `attributes.forecast` (active mode only) |
+| `sensor.floortwin_wp_load_forecast` | the same forecast, written in every mode |
 | `sensor.floortwin_cooling_plan` | cooling planner (prepared, cooling mode only) |
 
 ## Cooling
-In 0.4.x FloorTwin does not control cooling. In cooling mode it sends nothing and reports status 9,
+FloorTwin does not control cooling yet. In cooling mode it sends nothing and reports status 9,
 but the cooling planner computes and logs. Use the legacy add-on in summer.
 
 ## Files

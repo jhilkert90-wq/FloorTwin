@@ -295,6 +295,7 @@ def test_shared_contract_matches_legacy():
     meta = outputs.shared_meta()
     assert len(meta) == len(legacy)
     for entity, m in meta.items():
-        key = "<target_outlet_temp_entity>" if entity == config.TARGET_OUTLET_TEMP_ENTITY else entity
+        key = {config.TARGET_OUTLET_TEMP_ENTITY: "<target_outlet_temp_entity>",
+               config.HEAT_FORECAST_SENSOR_ENTITY: "<heat_forecast_sensor_entity>"}.get(entity, entity)
         assert legacy[key]["unique_id"] == m["unique_id"], entity
         assert legacy[key]["unit_of_measurement"] == m.get("unit_of_measurement"), entity

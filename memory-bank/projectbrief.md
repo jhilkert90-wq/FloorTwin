@@ -12,7 +12,7 @@ Scope (0.4.x): heating control, a shadow mode, a dashboard, the nightly fit and 
 offset. The cooling planner is prepared but not controlling.
 
 Non-goals: replacing the heat pump's own safety logic, and machine-learning black boxes.
-Cooling control is planned for 0.6.
+Cooling control is planned for a later release.
 
 Relationship to the legacy add-on: **ML Heating Underfloor** (`jhilkert90-wq/ml_heating_underfloor`,
 0.3.x, frozen) remains installable. The two add-ons share the output sensor contract, and only

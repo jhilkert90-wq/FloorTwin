@@ -315,3 +315,47 @@ configuration:
   data_dir:
     name: '[Speicher] Datenordner'
     description: Ordner für Zustand, Log und Fit-Daten (im Add-on-Konfigurationsordner).
+  heat_forecast_enabled:
+    name: '[Prognose] WP-Lastprognose'
+    description: Elektrische Lastprognose der Wärmepumpe für EOS Connect veröffentlichen (Zwei-Knoten-Modell
+      + Regler C, gelernter COP, Warmwasser und Standby).
+  heat_forecast_sensor_entity:
+    name: '[Prognose] Sensor'
+    description: Sensor mit attributes.forecast (Liste aus start/value in kWh je Stunde). Wird im aktiven
+      Betrieb geschrieben; im Shadow schreibt FloorTwin sensor.floortwin_wp_load_forecast.
+  heat_forecast_horizon_hours:
+    name: '[Prognose] Horizont (h)'
+    description: Anzahl Stunden der Prognose, beginnend mit der laufenden Stunde.
+  heat_forecast_include_dhw:
+    name: '[Prognose] Warmwasser einrechnen'
+    description: Gelerntes Warmwasser-Profil zur Prognose addieren.
+  cop_start_intercept:
+    name: '[Prognose] COP-Startwert bei 0 °C'
+    description: 'COP-Gerade bis genug Daten gelernt sind: COP = Startwert + Steigung × Außentemperatur.'
+  cop_start_slope:
+    name: '[Prognose] COP-Steigung je K'
+    description: Steigung der Start-COP-Geraden.
+  cop_min_value:
+    name: '[Prognose] COP-Minimum'
+    description: Untergrenze des COP.
+  cop_max_value:
+    name: '[Prognose] COP-Maximum'
+    description: Obergrenze des COP.
+  cop_half_life_days:
+    name: '[Prognose] COP-Halbwertszeit (Tage)'
+    description: Ältere COP-Daten verlieren mit dieser Halbwertszeit an Gewicht.
+  cop_min_hours_per_bin:
+    name: '[Prognose] Mindeststunden je COP-Klasse'
+    description: Eine Außentemperatur-Klasse zählt erst ab so vielen Heizstunden.
+  cop_bin_width_k:
+    name: '[Prognose] Breite der COP-Klassen (K)'
+    description: Breite der Außentemperatur-Klassen für den COP.
+  cop_max_bin_weight_share:
+    name: '[Prognose] Max. Gewicht einer COP-Klasse'
+    description: Keine Klasse darf mehr als diesen Anteil am Fit haben (robust gegen Ausreißer).
+  standby_default_kw:
+    name: '[Prognose] Standby (kW)'
+    description: Standby-Leistung, bis sie gelernt ist.
+  dhw_default_daily_kwh:
+    name: '[Prognose] Warmwasser je Tag (kWh)'
+    description: Elektrische Warmwasser-Energie je Tag, bis sie gelernt ist (8–13 Uhr verteilt).

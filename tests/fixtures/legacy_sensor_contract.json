@@ -57,6 +57,10 @@
   "sensor.ml_heating_price_window_hours": {
    "unique_id": "ml_heating_price_window_hours",
    "unit_of_measurement": "h"
+  },
+  "<heat_forecast_sensor_entity>": {
+   "unique_id": "ml_heating_wp_load_forecast",
+   "unit_of_measurement": "kWh"
   }
  }
 }

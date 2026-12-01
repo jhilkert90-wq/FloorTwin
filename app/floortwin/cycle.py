@@ -18,11 +18,10 @@ from typing import Any, Dict, Optional
 
 import numpy as np
 
-from . import blocking, config, controller, cooling, fit, forecast, legacy_import, outputs, pricing
+from . import blocking, config, controller, cooling, fit, forecast, legacy_import, loadforecast, outputs, pricing
 from . import model as tn
 from . import state as state_store
-from .observer import (LEADS_H, MAX_GAP_S, Observer, active_params, interval_mean_power, iso, num,
-                       read_measurement, rnd)
+from .observer import LEADS_H, MAX_GAP_S, Observer, active_params, iso, num, read_measurement, rnd
 
 LOGGER = logging.getLogger(__name__)
 LOG_FILE = "floortwin_log.jsonl"
@@ -64,6 +63,11 @@ class FloorTwin:
         except Exception:
             LOGGER.warning("Legacy import failed", exc_info=True)
         self.observer = Observer(self.state.get("observer"))
+        self.load = self.state.setdefault("load_forecast", {})
+        try:
+            loadforecast.import_legacy(self.load, legacy_import.find_legacy_dir())
+        except Exception:
+            LOGGER.warning("Legacy load-forecast import failed", exc_info=True)
         self.ctrl = self.state.setdefault("controller", {})
         self.log_path = os.path.join(str(config.DATA_DIR), LOG_FILE)
 
@@ -80,6 +84,7 @@ class FloorTwin:
     def _save(self) -> None:
         self.state["observer"] = self.observer.state
         self.state["controller"] = self.ctrl
+        self.state["load_forecast"] = self.load
         try:
             state_store.save(self.state)
         except OSError:
@@ -130,8 +135,11 @@ class FloorTwin:
 
         # observer – every cycle
         last_t = self.observer.state.get("t")
-        ip = interval_mean_power(self.ha, float(last_t), now) if last_t else None
+        energies = loadforecast.interval_energies(self.ha, float(last_t), now) if last_t else None
+        ip = energies["heat_mean_kw"] if energies else None
         obs_info = self.observer.observe(now, m, p, ip)
+        if energies and last_t:
+            loadforecast.learn(self.load, float(last_t), now, energies, m.outdoor, mode)
         for res in self.observer.resolve(now):
             self._log(res)
         x = self.observer.x if self.observer.ready else None
@@ -141,6 +149,11 @@ class FloorTwin:
                    blocking=reasons or None, grace=grace,
                    published_outlet=num(self.ha.get_state(config.TARGET_OUTLET_TEMP_ENTITY, states)))
         row["A"] = {"outlet": row["published_outlet"]}
+        if config.HEAT_FORECAST_ENABLED:
+            try:
+                self._load_forecast(pub, now, states, mode, p, m, x, row)
+            except Exception:
+                LOGGER.warning("Load forecast failed", exc_info=True)
 
         if mode == "off":
             return self._finish(row, pub, outputs.STATE_OFF)
@@ -302,6 +315,25 @@ class FloorTwin:
         pub.shared("sensor.ml_heating_price_window_hours", cost.get("hours"), {
             "price_hours_available": cost.get("price_hours_available"),
             "pv_hours_available": cost.get("pv_hours_available")}, digits=0)
+
+    # -- heat pump load forecast (EOS Connect) ---------------------------------
+    def _load_forecast(self, pub, now, states, mode, p, m, x, row) -> None:
+        horizon = int(config.HEAT_FORECAST_HORIZON_HOURS)
+        target = num(self.ha.get_state(config.TARGET_INDOOR_TEMP_ENTITY, states))
+        ta = gain = None
+        if x is not None and mode == "heating":
+            ta, gain = forecast.horizon_inputs(p, m, self.ha, states, horizon, disturbance_kw=x[2])
+        outdoor = forecast.outdoor_hourly(self.ha, horizon, m.outdoor)
+        value, attrs = loadforecast.build(
+            self.load, datetime.fromtimestamp(now, tz=timezone.utc), p=p,
+            room=m.room if m.room is not None else (x[0] if x else None),
+            screed=x[1] if x else None, ta=ta, gain=gain, target=target,
+            integral_kh=float(self.ctrl.get("i") or 0.0), climate_mode=mode, outdoor_hourly=outdoor)
+        row["load_forecast"] = {"slot0": value, "next24h": round(sum(attrs["forecast_total_el_kwh"][:24]), 3),
+                                "cop_calibrated": attrs["cop_calibrated"]}
+        pub.own("sensor.floortwin_wp_load_forecast", value, attrs, digits=4)
+        if pub.active and not outputs.legacy_active(self.ha, states):
+            pub.shared(config.HEAT_FORECAST_SENSOR_ENTITY, value, attrs, digits=4)
 
     # -- cooling (prepared) ----------------------------------------------------
     def _cooling(self, row, pub, p, m, states) -> Dict[str, Any]:

@@ -1,6 +1,6 @@
 # Active context
 
-_Last updated: 2026-12-01 (0.4.2)_
+_Last updated: 2026-12-01 (0.5.0)_
 
 ## Current focus
 FloorTwin 0.4.0 is released (image built, CI green). Rollout to the user's Home Assistant is
@@ -20,6 +20,16 @@ starting.
   being inconsistent between fit and observer; **fixed in 0.4.1** (s0 −0.41 on the owner's data).
 - The fit accepted sets that were not better (2 % tolerance); fixed in 0.4.1 (≥ 0.5 % gain).
 
+## Load forecast (0.5.0)
+FloorTwin publishes the EOS Connect load forecast (`attributes.forecast`, legacy format):
+- in shadow to `sensor.floortwin_wp_load_forecast` — compare it with the legacy sensor before
+  switching EOS over;
+- in active mode to the shared sensor.
+
+The COP starts from the imported legacy bins at half weight and learns from Pth and electrical
+power. The legacy forecast counts counter heat (defrost positive), so its COP may be a few
+percent higher than FloorTwin's net-heat COP.
+
 ## Defaults (0.4.2)
 The option and model defaults now hold the 2026-12-01 fit (fireplace 4.47 kW, s0 −0.41). The
 owner's existing FloorTwin installation keeps its saved options (still the old set, fireplace
@@ -33,7 +43,7 @@ into FloorTwin only.
 
 ## Open questions
 - Dew point / 17–18 °C cooling limit (see productContext.md).
-- Summer data export for the cooling work (0.6).
+- Summer data export for the cooling work.
 - Should the dashboard UI be translated to English as well? It is German for now.
 
 ## Recently done

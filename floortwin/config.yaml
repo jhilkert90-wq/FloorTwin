@@ -1,6 +1,6 @@
 # FloorTwin add-on. Options must match app/floortwin/config.py DEFAULTS (tests/test_addon_config.py).
 name: FloorTwin
-version: "0.4.2"
+version: "0.5.0"
 slug: floortwin
 image: ghcr.io/jhilkert90-wq/floortwin-{arch}
 description: Underfloor heating control with a two-node room + screed model (controller C). Runs next to or instead of ML
@@ -104,6 +104,20 @@ options:
   heating_min_thermal_power_kw: 0.5
   cooling_min_thermal_power_kw: -0.5
   defrost_recovery_grace_minutes: 45
+  heat_forecast_enabled: true
+  heat_forecast_sensor_entity: sensor.ml_heating_wp_load_forecast
+  heat_forecast_horizon_hours: 48
+  heat_forecast_include_dhw: true
+  cop_start_intercept: 5.0
+  cop_start_slope: 0.2
+  cop_min_value: 1.5
+  cop_max_value: 10.0
+  cop_half_life_days: 45.0
+  cop_min_hours_per_bin: 2.0
+  cop_bin_width_k: 2.0
+  cop_max_bin_weight_share: 0.4
+  standby_default_kw: 0.05
+  dhw_default_daily_kwh: 1.1
   cooling_mode: shadow
   cooling_clamp_min_abs: 18.0
   cooling_shutdown_margin_k: 1.0
@@ -193,6 +207,20 @@ schema:
   heating_min_thermal_power_kw: float
   cooling_min_thermal_power_kw: float
   defrost_recovery_grace_minutes: int
+  heat_forecast_enabled: bool
+  heat_forecast_sensor_entity: str
+  heat_forecast_horizon_hours: int(24,48)
+  heat_forecast_include_dhw: bool
+  cop_start_intercept: float(1.5,10.0)
+  cop_start_slope: float(-0.5,0.5)
+  cop_min_value: float(1.0,10.0)
+  cop_max_value: float(1.0,15.0)
+  cop_half_life_days: float(1.0,365.0)
+  cop_min_hours_per_bin: float(0.5,1000.0)
+  cop_bin_width_k: float(1.0,5.0)
+  cop_max_bin_weight_share: float(0.1,1.0)
+  standby_default_kw: float(0.0,1.0)
+  dhw_default_daily_kwh: float(0.0,20.0)
   cooling_mode: list(off|shadow)
   cooling_clamp_min_abs: float
   cooling_shutdown_margin_k: float

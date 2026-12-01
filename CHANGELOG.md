@@ -8,6 +8,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-01
+
+### Added
+- **Heat pump load forecast for EOS Connect.** The format is the same as the legacy
+  `sensor.ml_heating_wp_load_forecast`: the state is the kWh of the current hour, and
+  `attributes.forecast` holds 48 hourly `{start, value}` rows of electrical kWh.
+  - **Heat:** the two-node model with controller C in closed loop.
+  - **Electricity:** a COP line learned from thermal and electrical power.
+  - **DHW and standby:** learned profiles are added.
+  - **Learning from legacy:** the legacy learned COP data and DHW/standby days are imported once.
+  - **Where it is written:** in shadow mode it goes to `sensor.floortwin_wp_load_forecast`, in
+    active mode to the shared sensor (`heat_forecast_sensor_entity`).
+  - **New options** (legacy names): `heat_forecast_enabled`, `heat_forecast_sensor_entity`,
+    `heat_forecast_horizon_hours`, `heat_forecast_include_dhw`, `cop_*`, `standby_default_kw`,
+    plus the new `dhw_default_daily_kwh`.
+
 ## [0.4.2] - 2026-12-01
 
 ### Fixed
@@ -113,7 +129,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.4.2...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/jhilkert90-wq/FloorTwin/releases/tag/v0.4.0

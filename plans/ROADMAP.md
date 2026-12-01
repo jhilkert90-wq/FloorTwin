@@ -22,11 +22,11 @@
 | Legacy | stays installed, frozen on 0.3.x, fixes only |
 | Price / PV | legacy logic taken over (percentile and cost mode incl. PV offset), applied as a target offset |
 | "Heat pump off" | handled by the NIBE via degree minutes: FloorTwin sends an outlet below the current one; the lower, the faster the pause |
-| Cooling | prepared in 0.4.x (shadow log); active in a later release |
+| Cooling | prepared (shadow log); active in a later release |
 | Versioning | Semantic Versioning, Keep a Changelog, see `docs/RELEASING.md` |
 
 ## Phases
-### 0.4.x – winter operation with controller C (current)
+### Winter operation with controller C (0.4, released)
 Released as 0.4.0. Rollout:
 1. Install FloorTwin and run `mode: shadow` next to the legacy add-on for 1–2 weeks. Compare the C
    outlet with the legacy outlet, and check the prediction accuracy (dashboard).
@@ -39,12 +39,19 @@ Released as 0.4.0. Rollout:
    - no more heat-pump starts and no more energy per degree day than the legacy add-on.
 4. Tune Kp, Ti and the screed time from the active data (replay in the simulator).
 
-### 0.5 – the screed as a storage (optional)
+### Heat pump load forecast for EOS Connect (0.5, released)
+- Same output as the legacy `sensor.ml_heating_wp_load_forecast`: `attributes.forecast` =
+  48 hourly `{start, value}` rows of electrical kWh.
+- Heat from the two-node model with controller C in closed loop, electricity via a learned COP
+  line, plus the learned DHW and standby profiles.
+- The legacy COP bins and daily energy are imported once.
+
+### Next – the screed as a storage (optional)
 A planner over 12–24 h uses the electricity price and the PV forecast (the controller B
 machinery). It produces a screed-target schedule that controller C executes: charge the screed
 on cheap power or PV without leaving the comfort band. This replaces the flat price/PV offsets.
 
-### 0.6 – cooling with controller C
+### Later – cooling with controller C
 Prerequisites:
 - summer data (export to follow);
 - an offline replay against the legacy early detection;
@@ -66,5 +73,5 @@ Steps:
 4. Then FloorTwin runs all year; the legacy add-on remains only as a way back.
 
 ## Open points
-- Summer data export (cooling operation 2026) for 0.6.
+- Summer data export (cooling operation 2026) for the cooling phase.
 - Dew point: is 17/18 °C the NIBE limit or a dew-point protection? Is a humidity sensor available?

@@ -16,6 +16,7 @@ from .observer import Measurement, disturbance_profile
 LOGGER = logging.getLogger(__name__)
 _WEATHER_CACHE: Dict[str, Any] = {"t": 0.0, "values": []}
 WEATHER_CACHE_S = 30 * 60
+WEATHER_HOURS = 48          # always fetch the longest horizon (load forecast)
 
 
 def outdoor_hourly(ha: Any, n: int, now_value: Optional[float]) -> List[float]:
@@ -23,7 +24,7 @@ def outdoor_hourly(ha: Any, n: int, now_value: Optional[float]) -> List[float]:
     if time.time() - _WEATHER_CACHE["t"] > WEATHER_CACHE_S or not _WEATHER_CACHE["values"]:
         values = []
         try:
-            values = ha.get_hourly_forecast(config.OPENWEATHERMAP_TEMP_ENTITY, n)
+            values = ha.get_hourly_forecast(config.OPENWEATHERMAP_TEMP_ENTITY, max(n, WEATHER_HOURS))
         except Exception:
             LOGGER.debug("Weather forecast failed", exc_info=True)
         if values:

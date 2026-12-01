@@ -114,6 +114,21 @@ DEFAULTS: Dict[str, Any] = {
     "heating_min_thermal_power_kw": 0.5,
     "cooling_min_thermal_power_kw": -0.5,
     "defrost_recovery_grace_minutes": 45,
+    # --- heat pump load forecast (EOS Connect; legacy names) -----------------
+    "heat_forecast_enabled": True,
+    "heat_forecast_sensor_entity": "sensor.ml_heating_wp_load_forecast",
+    "heat_forecast_horizon_hours": 48,
+    "heat_forecast_include_dhw": True,
+    "cop_start_intercept": 5.0,
+    "cop_start_slope": 0.2,
+    "cop_min_value": 1.5,
+    "cop_max_value": 10.0,
+    "cop_half_life_days": 45.0,
+    "cop_min_hours_per_bin": 2.0,
+    "cop_bin_width_k": 2.0,
+    "cop_max_bin_weight_share": 0.4,
+    "standby_default_kw": 0.05,
+    "dhw_default_daily_kwh": 1.1,
     # --- cooling (prepared, 0.4.0 logs only) ---------------------------------
     "cooling_mode": "shadow",               # off | shadow
     "cooling_clamp_min_abs": 18.0,

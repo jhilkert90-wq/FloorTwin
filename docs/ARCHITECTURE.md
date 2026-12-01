@@ -35,6 +35,32 @@ knowledge: `memory-bank/`.
 Prediction accuracy is tracked for the outlet that really reaches the heat
 pump: FloorTwin's own when active, the legacy outlet in shadow.
 
+## Heat pump load forecast (`loadforecast.py`)
+Output, as in the legacy `sensor.ml_heating_wp_load_forecast`:
+- state = kWh of the current hour;
+- `attributes.forecast` = `[{start, value}]` for `heat_forecast_horizon_hours` hourly slots, in
+  local time (Europe/Berlin), starting with the current hour.
+
+Every cycle:
+1. **Interval energies.** One HA history request covers thermal power, electrical power and DHW.
+   The held values are integrated exactly into heat (DHW = 0, which is also the observer input),
+   electricity while heating (≥ `hp_power_min_on_w`), electricity during DHW and standby.
+2. **Learning.**
+   - COP bins per outdoor temperature (`cop_bin_width_k`), decaying with `cop_half_life_days`,
+     fitted as an energy-weighted line with a cap on the weight of any single bin;
+   - daily DHW/standby energy per local hour (median of the last 7 complete days);
+   - measured electricity per hour.
+3. **Heat simulation.** The two-node model runs 48 h from the observer state with controller C in
+   closed loop: feed-forward over 2 × screed time, the integral frozen at its current value,
+   outlet bounds, heat from the planning model. The target is held, so no price offset is
+   included. Cooling and off mean no heat.
+4. **Electricity.** Heat ÷ COP(outdoor forecast) + DHW + standby. The first slot holds only the
+   rest of the hour, plus the measured part.
+5. **Accuracy.** The forecast for the next hour is stored once and compared with the measured
+   hour (MAE and bias over the last 48 hours).
+
+The legacy `heat_forecast_state.json` (`cop_bins` at half weight, `daily_energy`) is imported once.
+
 ## Nightly fit (`fit.py`, `data.py`)
 1. **Ingest:** HA history → 10-min grid (P in kW, interval mean, DHW = 0; PV in W) → persistent
    store; seeds (CSV export or the legacy store) are merged and existing rows win.

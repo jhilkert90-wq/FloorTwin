@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.5.0)
+- Heat pump load forecast for EOS Connect (legacy format), learned COP, DHW and standby;
+  imports the legacy learned data.
+
 ## Works (0.4.1)
 - s0 is estimated consistently with the observer; the fit accepts only real improvements.
 
@@ -15,8 +19,8 @@
 ## Missing / planned
 - Real-world validation in the user's house (shadow → active).
 - Tuning of Kp / Ti / screed time from active data.
-- 0.5: screed as storage (price/PV planner).
-- 0.6: cooling control.
+- Next: screed as storage (price/PV planner).
+- Later: cooling control.
 - The dashboard UI is German only.
 
 ## Known issues
@@ -31,3 +35,4 @@
 | 0.4.0 | 2026-12-01 | first release as a separate add-on |
 | 0.4.1 | 2026-12-01 | s0 observer consistency, calmer fit acceptance, legacy store merged as seed |
 | 0.4.2 | 2026-12-01 | default parameters = 2026-12-01 fit (fireplace 4.47 kW, s0 −0.41) |
+| 0.5.0 | 2026-12-01 | heat pump load forecast for EOS Connect |

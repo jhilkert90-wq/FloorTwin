@@ -4,6 +4,9 @@ Home Assistant add-on for underfloor heating with a heat pump. A **two-node mode
 estimates the screed temperature, and **controller C** (screed cascade) sets the supply temperature.
 The model parameters are refitted every night from the Home Assistant history.
 
+It also publishes the heat pump's electrical load forecast for EOS Connect, in the same format as
+the legacy add-on (`attributes.forecast`).
+
 FloorTwin runs next to or instead of the legacy add-on
 [ML Heating Underfloor](https://github.com/jhilkert90-wq/ml_heating_underfloor). The shared sensors keep
 the same entity ids in both add-ons, so you can switch between them in either direction.
@@ -23,7 +26,7 @@ the same entity ids in both add-ons, so you can switch between them in either di
 | `app/floortwin/` | Python package (control loop, model, observer, controller, nightly fit, dashboard) |
 | `tests/` | tests, including a closed loop against a simulated house |
 | `docs/ARCHITECTURE.md` | technical description |
-| `plans/ROADMAP.md` | phases: winter operation (0.4), screed as storage (0.5), cooling (0.6) |
+| `plans/ROADMAP.md` | phases: winter operation (0.4), load forecast (0.5), screed as storage, cooling |
 | `memory-bank/` | project knowledge, decisions, learnings and progress (read first, update always) |
 | `scripts/` | `check_docs.py` (docs/memory/changelog check), `release.py` (versioning) |
 | `CHANGELOG.md` | release notes ([Keep a Changelog](https://keepachangelog.com/en/1.1.0/), [SemVer](https://semver.org)) |

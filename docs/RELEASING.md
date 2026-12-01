@@ -18,7 +18,7 @@ The "public interface" is:
 - the `sensor.floortwin_*` sensors;
 - the files in the data folder.
 
-**1.0.0** follows when heating control has run through a winter, and cooling (0.6) through a
+**1.0.0** follows when heating control has run through a winter, and cooling through a
 summer, without breaking changes.
 
 ## Where the version lives

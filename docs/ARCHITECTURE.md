@@ -75,6 +75,15 @@ An hourly LP (scipy HiGHS, about 40 ms):
   The load forecast replaces C's heat with the plan for the planned hours (`heat_plan_kw`); C
   continues after the plan horizon. Without a valid plan: C on the plain target.
 
+## Building heat load (`building.py`)
+`sensor.floortwin_building_load_kw` = U · (target − outdoor) (cooling: U · (outdoor − target)),
+U = fitted two-node heat-loss coefficient, no gains – the counterpart of the legacy
+`sensor.ml_heating_building_curve_kw`. Published every cycle after the observer, in every mode
+(own sensor only). Attributes: `net_load_now_kw` = load − current gains (`tn.gains_kw` with PV,
+sun protection, fireplace, q0 and the observer disturbance), `load_with_base_gain_kw` (q0 only),
+balance outdoor temperatures and the linear curve in the legacy attribute layout
+(`<mode>_outdoor_temps`, `<mode>_values`, `<mode>_poly_coeffs` a4..a0, `<mode>_coef_x1/x0`).
+
 ## Heat pump load forecast (`loadforecast.py`)
 Output: `sensor.floortwin_wp_load_forecast` in every mode (never the legacy sensor), in the
 format of the legacy `sensor.ml_heating_wp_load_forecast`:

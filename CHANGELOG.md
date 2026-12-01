@@ -8,6 +8,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-01
+
+### Added
+- **`sensor.floortwin_building_load_kw`:** the building heat load at the target room temperature
+  in kW, U · (target − outdoor) from the fitted two-node model, without gains – FloorTwin's
+  counterpart of the legacy `sensor.ml_heating_building_curve_kw`. Attributes: the net load with
+  the current gains (`net_load_now_kw`), the load with the base gain, U, balance outdoor
+  temperatures and the curve over the outdoor temperature (legacy attribute names).
+
 ## [0.14.0] - 2026-12-01
 
 ### Removed
@@ -405,7 +414,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.11.0...v0.12.0

@@ -18,7 +18,7 @@ from typing import Any, Dict, Optional
 
 import numpy as np
 
-from . import blocking, config, controller, cooling, fit, forecast, legacy_import, loadforecast, outputs, pricing, storage
+from . import blocking, building, config, controller, cooling, fit, forecast, legacy_import, loadforecast, outputs, pricing, storage
 from . import model as tn
 from . import state as state_store
 from .observer import LEADS_H, MAX_GAP_S, Observer, active_params, iso, num, read_measurement, rnd
@@ -188,6 +188,18 @@ class FloorTwin:
                           "sd_screed": rnd(self.observer.screed_sd(), 3)} if x else None,
                    blocking=reasons or None, grace=grace,
                    published_outlet=num(self.ha.get_state(config.TARGET_OUTLET_TEMP_ENTITY, states)))
+        # building heat load at the target (every cycle, every mode)
+        try:
+            b_mode = "cooling" if mode == "cooling" else "heating"
+            b_entity = (config.TARGET_INDOOR_TEMP_COOLING_ENTITY or config.TARGET_INDOOR_TEMP_ENTITY) \
+                if b_mode == "cooling" else config.TARGET_INDOOR_TEMP_ENTITY
+            gain_now = float(tn.gains_kw(p, m.pv_kw, m.sun, m.fireplace, x[2] if x else 0.0))
+            b = building.publish(pub, p, num(self.ha.get_state(b_entity, states)), m.outdoor, b_mode,
+                                 gain_now, p_source)
+            if b is not None:
+                row["building_load_kw"] = rnd(b, 3)
+        except Exception:
+            LOGGER.warning("Building load sensor failed", exc_info=True)
         row["A"] = {"outlet": row["published_outlet"]}
         if row_rebased:
             row["observer_rebased"] = row_rebased

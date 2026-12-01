@@ -1,6 +1,6 @@
 # Active context
 
-_Last updated: 2026-12-01 (0.14.0)_
+_Last updated: 2026-12-01 (0.15.0)_
 
 ## Current focus
 FloorTwin 0.4.0 is released (image built, CI green). Rollout to the user's Home Assistant is
@@ -28,6 +28,12 @@ starting.
   smoothing: higher = calmer plans, lower = chases smaller price differences.
 - Open: check the next shadow plans after the update (expected: smooth heat, `prices_known_hours`
   < 24 before 13:00).
+
+## 0.15.0 (2026-12-01)
+- Owner asked for a building heat load sensor like `sensor.ml_heating_building_curve_kw`. Added
+  `sensor.floortwin_building_load_kw` = U·(target − outdoor) (no gains, legacy definition
+  HLC·ΔT); with the owner's fit (U 0.1278) and 2.2 °C outside ≈ 2.57 kW. Own sensor only; the
+  legacy name is not written (it is not in the shared contract).
 
 ## 0.14.0 (2026-12-01)
 - Owner: remove the options that are no longer needed from the UI. Removed

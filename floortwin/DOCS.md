@@ -201,6 +201,7 @@ sensor too.
 | `sensor.floortwin_controller` | screed target and controller details |
 | `sensor.floortwin_status` | status text; attribute `code`: 0 controller C, 2 blocking, 3 network, 4 sensors, 5 hold after blocking, 6 off, 7 error, 8 heating curve, 9 cooling not active |
 | `sensor.floortwin_storage_plan` | screed-storage plan (shadow): heat this hour, plan per hour, expected savings |
+| `sensor.floortwin_building_load_kw` | building heat load at the target room temperature [kW] = U · (target − outdoor), without gains (FloorTwin's counterpart of `sensor.ml_heating_building_curve_kw`); attributes: `net_load_now_kw` (minus the current gains: PV, fireplace, base gain, unexplained heat), `load_with_base_gain_kw`, U, balance outdoor temperatures and the curve `heating_outdoor_temps` / `heating_values` / `heating_poly_coeffs` (every cycle, every mode) |
 | `sensor.floortwin_target_offset` | always 0 since 0.13.0 (offsets are only the storage band); attributes show the band and `storage_mode` |
 | `sensor.floortwin_hp_expected_power` | expected heat pump + household power (every mode); in active mode also `sensor.ml_heating_hp_expected_power` |
 | `sensor.floortwin_wp_load_forecast` | heat pump load forecast for EOS Connect, `attributes.forecast` (every mode) |

@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.15.0)
+- `sensor.floortwin_building_load_kw` (building heat load at the target, legacy-style curve attributes).
+
 ## Works (0.14.0)
 - Flat-offset options and code removed; configuration page only shows options that act.
 

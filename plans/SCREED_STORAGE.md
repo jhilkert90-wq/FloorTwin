@@ -1,7 +1,21 @@
 # Plan: the screed as a heat storage (price / PV planner)
 
-Status: **planned** (2026-12-01). Replaces the flat target offsets of 0.7 once it is proven in
-shadow mode.
+Status: **planned**, owner decisions of 2026-12-01 included. Replaces the flat target offsets of
+0.7 once it is proven in shadow mode.
+
+## Owner decisions (2026-12-01)
+| Topic | Decision |
+|---|---|
+| Comfort band | Use the **existing offset options**; no new band options. |
+| Band below the target | down to target − `price_expensive_offset_k` (−0.1 K) |
+| Grid charging | up to target + `price_cheap_offset_k` (+0.1 K) |
+| PV charging | up to target + `pv_offset_k` (+0.5 K) |
+| PV surplus | PV forecast − household consumption (`household_power_offset_kw`) |
+| Grid export | Measured grid export is **not** used: EOS Connect also charges the battery from the grid, and a small morning surplus would mislead it. |
+| Home battery | The battery exists and is managed by EOS Connect. It is **ignored** by the planner. |
+| EOS Connect | EOS also plans the heat pump consumption. The load forecast built from the plan is the interface, so both see the same shifted load. |
+| Feed-in tariff | 0.079 €/kWh is correct. |
+| Prices | `tibber.get_prices` via HA, as in the legacy add-on and FloorTwin 0.7: quarter hours merged to hours. The `tibber prices` entity (attribute `data`: `start_time`, `price_per_kwh`, 15 min) is a source for the offline evaluation. |
 
 ## Summary
 Today the PV and price offsets only shift the room target by a fixed amount *now*. They do not
@@ -49,7 +63,13 @@ night/day prices. In spring and autumn PV can cover most of the heat demand.
   (|T_r,h − target| outside a dead zone) + a small smoothness term (fewer compressor starts).
   - PV is not free: it costs the feed-in tariff it would otherwise earn.
 - **Constraints:**
-  - room within [target − `storage_band_low_k`, target + `storage_band_high_k`];
+  - room ≥ target − `price_expensive_offset_k`;
+  - room ≤ target + `price_cheap_offset_k` in general;
+  - room ≤ target + `pv_offset_k` in hours that hold PV-charged heat. That means from the first
+    hour with PV surplus until the planned room is back below target + `price_cheap_offset_k`.
+    This is implemented as an hourly upper bound: PV surplus hours plus the following hours up to
+    `storage_horizon_hours`. The cost term keeps grid power from using the higher band, because
+    grid charging pays the grid price while the PV-charged part pays the feed-in tariff;
   - screed ≤ `storage_max_screed_c`;
   - supply = T_s + Q/(η·ṁcp) ≤ `clamp_max_abs`;
   - the first hour respects the already measured state.
@@ -69,8 +89,8 @@ night/day prices. In spring and autumn PV can cover most of the heat demand.
   offsets.
 - C's feedback (Kp · error, integral) acts on the deviation from the **planned** room temperature,
   so disturbances are still corrected.
-- The flat target offsets (`price_*_offset_k`, `pv_offset_k`) stay as the fallback and are
-  ignored while a valid plan exists.
+- The flat target offsets (`price_*_offset_k`, `pv_offset_k`) stay as the fallback. While a valid
+  plan exists, they are used only as the comfort band (see "Owner decisions").
 
 ## Outputs
 - `sensor.floortwin_storage_plan`. The state is the planned heat this hour [kWh]. Attributes:
@@ -87,8 +107,6 @@ night/day prices. In spring and autumn PV can cover most of the heat demand.
 |---|---|---|
 | `storage_mode` | `off` | `off` / `shadow` (plan, log and sensor only) / `active` (C follows the plan) |
 | `storage_horizon_hours` | 24 | planning horizon |
-| `storage_band_low_k` | 0.1 | allowed undershoot of the target |
-| `storage_band_high_k` | 0.5 | allowed overshoot for charging |
 | `storage_max_screed_c` | 29 | screed limit (comfort / floor) |
 | `storage_comfort_weight` | tbd | penalty per K·h outside the dead zone, vs. € |
 
@@ -125,16 +143,11 @@ night/day prices. In spring and autumn PV can cover most of the heat demand.
   smoothness penalty, and the NIBE degree minutes still decide.
 - **Partial price data before 13:00:** the horizon shortens to the known prices; PV is planned
   further ahead with the grid price assumed at the daily mean.
-- **Interaction with EOS Connect:** EOS optimises the battery and household with our load
-  forecast. If EOS also charges the battery from PV, the PV surplus is counted twice. The
-  surplus definition must be agreed with EOS (open question).
+- **Interaction with EOS Connect:** the planner uses the household surplus and ignores the
+  battery (owner's decision). EOS plans the battery around our load forecast. If both want the
+  same midday PV, EOS sees the heat pump load in its forecast and plans the battery with what is
+  left. A real conflict would show up as grid import at midday while the plan expected PV; the
+  shadow evaluation compares planned vs measured grid import to check this.
 
-## Open questions for the owner
-1. Is there a **home battery** managed by EOS Connect? If yes, should the planner use only PV that
-   would otherwise be exported (after battery charging), or compete with the battery?
-2. **Comfort band:** is −0.1 / +0.5 K around the target acceptable? What is the maximum room
-   temperature you accept?
-3. Are a **grid power / export sensor** and a **Tibber price entity with history** available?
-   Measured export would be a better PV-surplus signal than forecast minus household, and the
-   price history is needed for the offline evaluation.
-4. Is the feed-in tariff of 0.079 €/kWh correct?
+## Open questions
+None at the moment (answered 2026-12-01, see "Owner decisions").

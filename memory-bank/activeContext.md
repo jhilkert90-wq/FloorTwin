@@ -28,8 +28,14 @@ exists). Plan written: `plans/SCREED_STORAGE.md`.
 - `storage_mode` off/shadow/active.
 - Expected storage on the reference house: ≈ 15–20 kWh th ≈ 20–30 % of a winter day.
 
-Open questions to the owner: home battery / EOS interaction, comfort band, grid-export and
-price-history sensors, feed-in tariff.
+Owner answers (2026-12-01):
+- the comfort band comes from the existing offsets (−0.1 / +0.1 / +0.5 for PV);
+- household surplus, battery ignored, no grid export;
+- EOS plans the heat pump load from our forecast;
+- the feed-in tariff of 0.079 €/kWh is correct;
+- a Tibber price entity with 15-min `data` exists.
+
+Next: phase 1 (planner core) when the owner gives the go.
 
 ## 0.7.2
 - The owner asked whether FloorTwin "knows it cannot cool in heating mode". It does: the power

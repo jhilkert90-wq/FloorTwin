@@ -28,6 +28,12 @@ Facts stated by the user unless marked otherwise.
   Whether 17/18 °C is the NIBE limit or a dew-point protection is still open.
 - **Home Assistant history:** outdoor data since 2026-11-14; recorder retention raised to
   10 years. CSV exports from 2026-10-01 exist (used for the seed grid).
+- **Home battery:** exists and is managed by EOS Connect, which also charges it from the grid. EOS
+  also plans the heat pump consumption, using FloorTwin's load forecast (2026-12-01).
+- **Offsets in use (2026-12-01):** expensive −0.1 K, cheap +0.1 K, PV +0.5 K. The screed-storage
+  planner must use these as its comfort band. The feed-in tariff of 0.079 €/kWh is correct.
+- **Tibber prices** are also available as an entity `tibber prices` (attribute `data`: list of
+  `start_time`, `price_per_kwh`, 15-min resolution).
 - **Electricity:** Tibber prices; a small price offset combined with a raised offset on PV
   surplus is configured (legacy cost mode). The owner wants exactly three offsets: cheap,
   expensive and PV (2026-12-01).

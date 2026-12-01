@@ -38,6 +38,10 @@ starting.
   (`state.i_zone_reset`).
 - Watch: tomorrow morning room vs 22.3 °C; the storage tab's "without storage" line should stay
   near 22.3.
+- Verified on the owner's log up to 13:54 (still 0.11.0): FloorTwin sends since 12:11; I ran to
+  −0.96 K·h (errors −0.20…−0.38 K, all outside the zone). Replay with the zone: I stays −0.044.
+  Simulation from the 13:54 state (room 22.66, screed 23.46, outdoor 2.4 °C): old I → 22.26 °C at
+  ≈ 09:00, new I → 22.30 °C. Still to see: a log from 0.12.0 ("integral … reset once").
 
 ## 0.11.0 (2026-12-01)
 - Owner: the PV offset should not jump around the threshold; ramp from 50 % of the threshold to

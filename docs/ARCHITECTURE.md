@@ -55,6 +55,12 @@ pump: FloorTwin's own when active, the legacy outlet in shadow.
    - If the dynamics are not better but s0 changed, the status is `s0_updated` (dynamics kept,
      s0 corrected).
 
+## Default parameters
+`config.DEFAULTS` (`two_node_*`), `floortwin/config.yaml` and the `TwoNodeParams` dataclass hold
+the same set: the nightly fit of 2026-12-01 on the reference installation (fireplace = BT53 ≥ 55 °C,
+s0 from observer consistency). `tests/test_addon_config.py` keeps the three in sync. With
+`two_node_params_source: auto` they are only the fallback and the start point of the first fit.
+
 ## Files (`/config/floortwin/` = add-on config folder)
 `floortwin_state.json`, `floortwin_log.jsonl` (+ `.1`), `two_node_data/`
 (store, auto parameters, fit history/status, `fit_flag`), `legacy_import.json`.

@@ -32,10 +32,13 @@ def synthetic_grid(p: tn.TwoNodeParams, days: float = 9.0, seed: int = 1) -> pd.
         ss = tn.steady_state(p, 22.3, ta[k], float(tn.gains_kw(p, pv[k] / 1000.0)))["outlet"]
         outlet = 0.9 * outlet + 0.1 * (ss + 1.5 * (22.3 - tr) + rng.normal(0, 0.8))
         power = float(tn.planned_power(p, outlet, ts))
+        ts_prev = ts
         tr, ts = tn.step(p, tr, ts, ta[k], float(tn.gains_kw(p, pv[k] / 1000.0)), power)
         heating = power > 0.05
         ret = ts - p.s0
-        rows.append({"RT": tr + rng.normal(0, 0.01), "AT": ta[k], "VLT": ret + power / p.m_cp if heating else ret,
+        # supply as in the planning model (outlet = screed + P / (eta * m_cp)),
+        # return = screed - s0 (what the observer assumes)
+        rows.append({"RT": tr + rng.normal(0, 0.01), "AT": ta[k], "VLT": ts_prev + power / p.kw if heating else ret,
                      "RLT": ret, "P": power, "PV": pv[k], "sun": 0.0, "fireplace": 0.0,
                      "dhw": 0.0, "heating": float(heating), "ok": True})
     return pd.DataFrame(rows, index=idx)

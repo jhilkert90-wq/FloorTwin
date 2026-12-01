@@ -30,3 +30,4 @@
 |---|---|---|
 | 0.4.0 | 2026-12-01 | first release as a separate add-on |
 | 0.4.1 | 2026-12-01 | s0 observer consistency, calmer fit acceptance, legacy store merged as seed |
+| 0.4.2 | 2026-12-01 | default parameters = 2026-12-01 fit (fireplace 4.47 kW, s0 −0.41) |

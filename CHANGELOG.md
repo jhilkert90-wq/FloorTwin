@@ -8,6 +8,31 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-01
+
+### Fixed
+- **Default model parameters updated.** The defaults were still the old fit with the 30 °C
+  fireplace threshold (fireplace 1.18 kW, s0 0.47 K). They are now the nightly fit of 2026-12-01
+  on the reference installation (fireplace = BT53 ≥ 55 °C), with s0 from observer consistency:
+
+  | Parameter | Value |
+  |---|---|
+  | cr | 28.75 kWh/K |
+  | cs | 6.06 kWh/K |
+  | r | 0.786 K/kW |
+  | u | 0.128 kW/K |
+  | gpv | 1.026 |
+  | bl | 0.377 |
+  | fireplace | 4.47 kW |
+  | q0 | −0.13 kW |
+  | s0 | −0.41 K |
+  | η | 1.0 |
+
+  - With `two_node_params_source: auto` these are only the fallback and the start of the first
+    nightly fit.
+  - Existing installations keep their saved options: change `two_node_*` in the add-on
+    configuration to use the new values.
+
 ## [0.4.1] - 2026-12-01
 
 ### Fixed
@@ -88,6 +113,7 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.4.2...HEAD
+[0.4.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/jhilkert90-wq/FloorTwin/releases/tag/v0.4.0

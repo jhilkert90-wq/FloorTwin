@@ -40,15 +40,16 @@ _KW_PER_LPM_K = 4.186 / 60.0
 class TwoNodeParams:
     """Physical parameters of the two-node model."""
 
-    cr: float = 24.4607      # room / building capacity [kWh/K]
-    cs: float = 4.2857       # screed capacity [kWh/K]
-    r: float = 1.1068        # screed -> room resistance [K/kW]
-    u: float = 0.1307        # heat loss to outside [kW/K]
-    gpv: float = 0.7783      # room heat per kW PV [kW/kW]
-    bl: float = 0.3819       # share of PV heat removed by sun protection
-    gfp: float = 1.1828       # fireplace heat into the room [kW]
-    q0: float = 0.1521       # internal gains [kW]
-    s0: float = 0.4722       # screed minus return temperature [K]
+    # defaults = config.DEFAULTS (fit 2026-10-01..12-01, fireplace BT53 >= 55 °C)
+    cr: float = 28.7465      # room / building capacity [kWh/K]
+    cs: float = 6.0639       # screed capacity [kWh/K]
+    r: float = 0.7862        # screed -> room resistance [K/kW]
+    u: float = 0.1278        # heat loss to outside [kW/K]
+    gpv: float = 1.0263      # room heat per kW PV [kW/kW]
+    bl: float = 0.3765       # share of PV heat removed by sun protection
+    gfp: float = 4.4685      # fireplace heat into the room [kW]
+    q0: float = -0.1322      # internal gains [kW]
+    s0: float = -0.41        # return -> screed offset for the observer (observer consistency) [K]
     eta: float = 1.0        # loop effectiveness (Kw = eta * m_cp)
     flow_lpm: float = 13.2  # heating circuit flow [l/min]
     p_max: float = 8.0      # maximum heat pump output [kW]

@@ -56,6 +56,8 @@
 ## Pitfalls found
 - The grid column **P is in kW** (PV is in W). Dividing P by 1000 again made a first s0 estimate
   wrong (0.06 instead of −0.41); synthetic test data must use kW too.
+- Synthetic test data must use the planning-model supply (screed + P/(η·ṁcp)), not
+  return + P/ṁcp; otherwise a true parameter set predicts worse than a wrong one whenever s0 ≠ 0.
 - Synthetic test houses with little excitation make parameters hit their bounds (r). Test the
   acceptance rules with a stubbed least-squares fit, and the s0 estimate with a known house.
 - Rounding an interval to whole minutes adds an edge minute (11 instead of 10 samples):

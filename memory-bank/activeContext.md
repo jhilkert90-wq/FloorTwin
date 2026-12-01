@@ -1,6 +1,6 @@
 # Active context
 
-_Last updated: 2026-12-01 (0.4.1)_
+_Last updated: 2026-12-01 (0.4.2)_
 
 ## Current focus
 FloorTwin 0.4.0 is released (image built, CI green). Rollout to the user's Home Assistant is
@@ -19,6 +19,12 @@ starting.
 - Auto set (55 °C fit, s0 +1.25): disturbance ran to −2.6 kW, MAE 0.18 K. The cause was s0
   being inconsistent between fit and observer; **fixed in 0.4.1** (s0 −0.41 on the owner's data).
 - The fit accepted sets that were not better (2 % tolerance); fixed in 0.4.1 (≥ 0.5 % gain).
+
+## Defaults (0.4.2)
+The option and model defaults now hold the 2026-12-01 fit (fireplace 4.47 kW, s0 −0.41). The
+owner's existing FloorTwin installation keeps its saved options (still the old set, fireplace
+1.18 kW) until the `two_node_*` options are changed in the add-on configuration. With
+`params_source: auto` that only matters as a fallback.
 
 ## Learning hand-over (decided 2026-12-01)
 FloorTwin learns on its own from now on. After the first successful FloorTwin nightly fit, the

@@ -59,15 +59,19 @@ DEFAULTS: Dict[str, Any] = {
     "off_margin_k": 2.0,                    # "no heat needed": outlet = screed - margin
     "grace_minutes": 15,
     # --- two-node model ----------------------------------------------------
-    "two_node_cr": 24.4607,
-    "two_node_cs": 4.2857,
-    "two_node_r": 1.1068,
-    "two_node_u": 0.1307,
-    "two_node_gpv": 0.7783,
-    "two_node_bl": 0.3819,
-    "two_node_gfp": 1.1828,
-    "two_node_q0": 0.1521,
-    "two_node_s0": 0.4722,
+    # Defaults: nightly fit on the reference installation (2026-10-01..12-01,
+    # fireplace = BT53 >= 55 °C, s0 from observer consistency).  With
+    # two_node_params_source: auto they are only the fallback and the start
+    # point of the first nightly fit.
+    "two_node_cr": 28.7465,
+    "two_node_cs": 6.0639,
+    "two_node_r": 0.7862,
+    "two_node_u": 0.1278,
+    "two_node_gpv": 1.0263,
+    "two_node_bl": 0.3765,
+    "two_node_gfp": 4.4685,
+    "two_node_q0": -0.1322,
+    "two_node_s0": -0.41,
     "two_node_eta": 1.0,
     "two_node_flow_lpm": 13.2,
     "two_node_p_max_kw": 8.0,

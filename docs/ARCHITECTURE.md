@@ -36,7 +36,8 @@ Prediction accuracy is tracked for the outlet that really reaches the heat
 pump: FloorTwin's own when active, the legacy outlet in shadow.
 
 ## Heat pump load forecast (`loadforecast.py`)
-Output, as in the legacy `sensor.ml_heating_wp_load_forecast`:
+Output: `sensor.floortwin_wp_load_forecast` in every mode (never the legacy sensor), in the
+format of the legacy `sensor.ml_heating_wp_load_forecast`:
 - state = kWh of the current hour;
 - `attributes.forecast` = `[{start, value}]` for `heat_forecast_horizon_hours` hourly slots, in
   local time (Europe/Berlin), starting with the current hour.

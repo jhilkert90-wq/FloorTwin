@@ -1,6 +1,6 @@
 # Active context
 
-_Last updated: 2026-12-01 (0.5.0)_
+_Last updated: 2026-12-01 (0.6.0)_
 
 ## Current focus
 FloorTwin 0.4.0 is released (image built, CI green). Rollout to the user's Home Assistant is
@@ -20,11 +20,11 @@ starting.
   being inconsistent between fit and observer; **fixed in 0.4.1** (s0 −0.41 on the owner's data).
 - The fit accepted sets that were not better (2 % tolerance); fixed in 0.4.1 (≥ 0.5 % gain).
 
-## Load forecast (0.5.0)
+## Load forecast (0.5.0 / 0.6.0)
 FloorTwin publishes the EOS Connect load forecast (`attributes.forecast`, legacy format):
-- in shadow to `sensor.floortwin_wp_load_forecast` — compare it with the legacy sensor before
-  switching EOS over;
-- in active mode to the shared sensor.
+- always as `sensor.floortwin_wp_load_forecast` (0.6.0, owner's decision; the legacy sensor is never
+  written). EOS Connect is pointed at this sensor when switching; compare it with the legacy
+  sensor first.
 
 The COP starts from the imported legacy bins at half weight and learns from Pth and electrical
 power. The legacy forecast counts counter heat (defrost positive), so its COP may be a few

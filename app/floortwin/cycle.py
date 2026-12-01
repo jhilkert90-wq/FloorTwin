@@ -331,9 +331,9 @@ class FloorTwin:
             integral_kh=float(self.ctrl.get("i") or 0.0), climate_mode=mode, outdoor_hourly=outdoor)
         row["load_forecast"] = {"slot0": value, "next24h": round(sum(attrs["forecast_total_el_kwh"][:24]), 3),
                                 "cop_calibrated": attrs["cop_calibrated"]}
-        pub.own("sensor.floortwin_wp_load_forecast", value, attrs, digits=4)
-        if pub.active and not outputs.legacy_active(self.ha, states):
-            pub.shared(config.HEAT_FORECAST_SENSOR_ENTITY, value, attrs, digits=4)
+        # Always FloorTwin's own sensor, in shadow and in active mode (the legacy
+        # sensor.ml_heating_wp_load_forecast is never written).
+        pub.own(outputs.LOAD_FORECAST_ENTITY, value, attrs, digits=4)
 
     # -- cooling (prepared) ----------------------------------------------------
     def _cooling(self, row, pub, p, m, states) -> Dict[str, Any]:

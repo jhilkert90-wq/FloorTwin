@@ -36,3 +36,4 @@
 | 0.4.1 | 2026-12-01 | s0 observer consistency, calmer fit acceptance, legacy store merged as seed |
 | 0.4.2 | 2026-12-01 | default parameters = 2026-12-01 fit (fireplace 4.47 kW, s0 −0.41) |
 | 0.5.0 | 2026-12-01 | heat pump load forecast for EOS Connect |
+| 0.6.0 | 2026-12-01 | load forecast always `sensor.floortwin_wp_load_forecast`; option `heat_forecast_sensor_entity` removed |

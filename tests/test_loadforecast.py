@@ -134,19 +134,15 @@ def test_legacy_import(tmp_path):
     assert not lf.import_legacy(state, str(tmp_path))                        # only once
 
 
-def test_cycle_publishes_forecast_shared_only_when_active():
-    ha = FakeHA(BASE)
-    cycle.FloorTwin(ha).run_cycle(NOW.timestamp())
-    value, attrs = ha.written["sensor.ml_heating_wp_load_forecast"]
-    assert attrs["unique_id"] == "ml_heating_wp_load_forecast" and len(attrs["forecast"]) == 48
-    assert attrs["unit_of_measurement"] == "kWh" and value == attrs["forecast"][0]["value"]
-    assert "sensor.floortwin_wp_load_forecast" in ha.written
-
-    config.set_option("mode", "shadow")
-    ha = FakeHA(BASE)
-    cycle.FloorTwin(ha).run_cycle(NOW.timestamp())
-    assert "sensor.ml_heating_wp_load_forecast" not in ha.written      # legacy keeps writing it
-    assert len(ha.written["sensor.floortwin_wp_load_forecast"][1]["forecast"]) == 48
+def test_cycle_always_publishes_floortwin_sensor_never_legacy():
+    for mode in ("active", "shadow"):
+        config.set_option("mode", mode)
+        ha = FakeHA(BASE)
+        cycle.FloorTwin(ha).run_cycle(NOW.timestamp())
+        value, attrs = ha.written["sensor.floortwin_wp_load_forecast"]
+        assert attrs["unique_id"] == "floortwin_wp_load_forecast" and len(attrs["forecast"]) == 48
+        assert attrs["unit_of_measurement"] == "kWh" and value == attrs["forecast"][0]["value"]
+        assert "sensor.ml_heating_wp_load_forecast" not in ha.written, mode
 
 
 def test_forecast_can_be_disabled():

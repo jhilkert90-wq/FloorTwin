@@ -116,7 +116,6 @@ DEFAULTS: Dict[str, Any] = {
     "defrost_recovery_grace_minutes": 45,
     # --- heat pump load forecast (EOS Connect; legacy names) -----------------
     "heat_forecast_enabled": True,
-    "heat_forecast_sensor_entity": "sensor.ml_heating_wp_load_forecast",
     "heat_forecast_horizon_hours": 48,
     "heat_forecast_include_dhw": True,
     "cop_start_intercept": 5.0,

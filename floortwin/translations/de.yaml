@@ -319,10 +319,6 @@ configuration:
     name: '[Prognose] WP-Lastprognose'
     description: Elektrische Lastprognose der Wärmepumpe für EOS Connect veröffentlichen (Zwei-Knoten-Modell
       + Regler C, gelernter COP, Warmwasser und Standby).
-  heat_forecast_sensor_entity:
-    name: '[Prognose] Sensor'
-    description: Sensor mit attributes.forecast (Liste aus start/value in kWh je Stunde). Wird im aktiven
-      Betrieb geschrieben; im Shadow schreibt FloorTwin sensor.floortwin_wp_load_forecast.
   heat_forecast_horizon_hours:
     name: '[Prognose] Horizont (h)'
     description: Anzahl Stunden der Prognose, beginnend mit der laufenden Stunde.

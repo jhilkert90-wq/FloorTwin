@@ -317,10 +317,6 @@ configuration:
     name: '[Forecast] Heat pump load forecast'
     description: Publish the heat pump's electrical load forecast for EOS Connect (two-node model + controller
       C, learned COP, DHW and standby).
-  heat_forecast_sensor_entity:
-    name: '[Forecast] Sensor'
-    description: Sensor with attributes.forecast (list of start/value in kWh per hour). Written in active
-      mode; in shadow FloorTwin writes sensor.floortwin_wp_load_forecast.
   heat_forecast_horizon_hours:
     name: '[Forecast] Horizon (h)'
     description: Number of forecast hours, starting with the current hour.

@@ -19,6 +19,7 @@ from . import config
 
 LOGGER = logging.getLogger(__name__)
 PRODUCER = "floortwin"
+LOAD_FORECAST_ENTITY = "sensor.floortwin_wp_load_forecast"   # EOS Connect, every mode
 STATE_ENTITY = "sensor.ml_heating_state"
 
 # FloorTwin status codes (sensor.floortwin_status).  The shared
@@ -96,10 +97,6 @@ def shared_meta() -> Dict[str, Dict[str, Any]]:
                                                 "friendly_name": "ML Heating Expected HP + Household Power",
                                                 "unit_of_measurement": "kW", "device_class": "power",
                                                 "icon": "mdi:heat-pump", "state_class": "measurement"},
-        config.HEAT_FORECAST_SENSOR_ENTITY: {"unique_id": "ml_heating_wp_load_forecast",
-                                             "friendly_name": "ML Heating WP Load Forecast",
-                                             "unit_of_measurement": "kWh", "device_class": "energy",
-                                             "icon": "mdi:chart-timeline-variant", "state_class": "measurement"},
         "sensor.ml_heating_price_window_hours": {"unique_id": "ml_heating_price_window_hours",
                                                  "friendly_name": "ML Heating Price Window",
                                                  "unit_of_measurement": "h", "icon": "mdi:calendar-clock",

@@ -8,6 +8,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-01
+
+### Changed
+- The heat pump load forecast is always published as **`sensor.floortwin_wp_load_forecast`**, in
+  shadow and in active mode. FloorTwin no longer writes the legacy
+  `sensor.ml_heating_wp_load_forecast`; point EOS Connect at the FloorTwin sensor. The format is
+  unchanged.
+
+### Removed
+- Option `heat_forecast_sensor_entity`: the sensor name is fixed. Remove the option from your
+  configuration if you set it.
+
 ## [0.5.0] - 2026-12-01
 
 ### Added
@@ -129,7 +141,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.4.0...v0.4.1

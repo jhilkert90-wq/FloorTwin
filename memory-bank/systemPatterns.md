@@ -48,8 +48,8 @@ and its own previous calculation in shadow.
 - Heat comes from a 48-h closed-loop simulation (model + controller C, integral frozen).
   Electricity = heat ÷ learned COP(Ta) + DHW + standby profiles.
 - The learning is fed from the same interval-history request as the observer.
-- Shared sensor only in active mode (and never while legacy is active); the own sensor is written
-  always.
+- Always `sensor.floortwin_wp_load_forecast` (shadow and active); the legacy sensor is never
+  written (owner's decision, 2026-12-01).
 
 ## Nightly fit
 - Least squares on multi-step room predictions (planning model, 12-h power-driven warm-up) for

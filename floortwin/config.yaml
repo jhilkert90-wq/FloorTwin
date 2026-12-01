@@ -1,6 +1,6 @@
 # FloorTwin add-on. Options must match app/floortwin/config.py DEFAULTS (tests/test_addon_config.py).
 name: FloorTwin
-version: "0.5.0"
+version: "0.6.0"
 slug: floortwin
 image: ghcr.io/jhilkert90-wq/floortwin-{arch}
 description: Underfloor heating control with a two-node room + screed model (controller C). Runs next to or instead of ML
@@ -105,7 +105,6 @@ options:
   cooling_min_thermal_power_kw: -0.5
   defrost_recovery_grace_minutes: 45
   heat_forecast_enabled: true
-  heat_forecast_sensor_entity: sensor.ml_heating_wp_load_forecast
   heat_forecast_horizon_hours: 48
   heat_forecast_include_dhw: true
   cop_start_intercept: 5.0
@@ -208,7 +207,6 @@ schema:
   cooling_min_thermal_power_kw: float
   defrost_recovery_grace_minutes: int
   heat_forecast_enabled: bool
-  heat_forecast_sensor_entity: str
   heat_forecast_horizon_hours: int(24,48)
   heat_forecast_include_dhw: bool
   cop_start_intercept: float(1.5,10.0)

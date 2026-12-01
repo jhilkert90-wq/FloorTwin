@@ -8,6 +8,32 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-01
+
+### Fixed
+- **Outlet too high after the legacy import.** FloorTwin imported the legacy observer together
+  with its unexplained-heat estimate. That estimate was about −2.6 kW, caused by the wrong legacy
+  s0, and controller C then asked for several kelvin more supply despite PV in the forecast
+  (e.g. 29.4 °C instead of about 23 °C).
+  - The unexplained heat is now reset to 0 on the first start and whenever the parameter set
+    changes (accepted fit, corrected s0). It then re-adapts quickly.
+  - Room and screed estimates are kept.
+- An imported or old observer state without its measurement lists no longer crashes the cycle.
+- The PV forecast is evaluated at the cycle time instead of the wall clock (replays, tests).
+
+### Added
+- **Explanatory log lines in every cycle:**
+  - observer (room, screed, unexplained heat, heat input);
+  - controller C (target, error, feed-forward outdoor temperature and gains, PV now and the next
+    5 forecast hours, steady and target screed, heat, outlet);
+  - safety chain and whether the outlet was sent;
+  - load forecast (this hour, next 24 h, COP line).
+- A warning when the PV forecast entity has no usable `watts` attribute.
+- With `log_level: DEBUG`, all inputs and the parameter set are logged, and the HTTP request
+  lines are no longer.
+- `sensor.floortwin_controller` additionally shows the unexplained heat, the PV now and the PV
+  forecast of the next 6 hours, and the outdoor temperature.
+
 ## [0.6.0] - 2026-12-01
 
 ### Changed
@@ -141,7 +167,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.4.1...v0.4.2

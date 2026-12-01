@@ -111,6 +111,7 @@ class FloorTwin:
         outside_hours = want_active and not in_active_hours(config.ACTIVE_HOURS, now_local)
         pub = outputs.Publisher(self.ha, want_active)
         row: Dict[str, Any] = {"type": "cycle", "ts": iso(now), "mode": config.MODE}
+        row_rebased = None
         if outside_hours:
             row["outside_active_hours"] = True
         try:
@@ -130,6 +131,16 @@ class FloorTwin:
         mode = config.climate_mode(self.ha.get_state(config.HEATING_CONTROL_ENTITY, states))
         m = read_measurement(self.ha, states)
         p, p_source = active_params(m.flow_lpm)
+        signature = [p_source] + [round(getattr(p, k), 4) for k in ("cr", "cs", "r", "u", "gpv", "bl", "gfp", "q0", "s0", "eta")]
+        if self.state.get("params_signature") != signature:
+            reason = ("first start / legacy import" if self.state.get("params_signature") is None
+                      else "parameter set changed")
+            if self.observer.rebase(reason):
+                row_rebased = reason
+            self.state["params_signature"] = signature
+        LOGGER.debug("Inputs: room=%s outdoor=%s supply=%s return=%s heat=%s kW pv=%.2f kW sun=%s fire=%s dhw=%s "
+                     "mode=%s params=%s %s", m.room, m.outdoor, m.outlet, m.inlet, m.power_kw, m.pv_kw, m.sun,
+                     m.fireplace, m.dhw, mode, p_source, signature[1:])
         reasons = blocking.blocking_reasons(self.ha, states)
         is_blocking, grace = blocking.update(self.state, now, reasons)
 
@@ -149,6 +160,12 @@ class FloorTwin:
                    blocking=reasons or None, grace=grace,
                    published_outlet=num(self.ha.get_state(config.TARGET_OUTLET_TEMP_ENTITY, states)))
         row["A"] = {"outlet": row["published_outlet"]}
+        if row_rebased:
+            row["observer_rebased"] = row_rebased
+        if x is not None:
+            LOGGER.info("Observer: room %.2f °C, screed %.2f °C (±%.2f), unexplained heat %+.2f kW, heat in %s kW (%s)",
+                        x[0], x[1], self.observer.screed_sd() or 0.0, x[2],
+                        obs_info.get("power_kw"), obs_info.get("power_source", obs_info.get("status")))
         if config.HEAT_FORECAST_ENABLED:
             try:
                 self._load_forecast(pub, now, states, mode, p, m, x, row)
@@ -196,12 +213,26 @@ class FloorTwin:
         ready = x is not None and (self.observer.age_s(now) or 0) <= MAX_GAP_S
         ta = gain = None
         if ready:
-            ta, gain = forecast.horizon_inputs(p, m, self.ha, states, horizon_h, disturbance_kw=x[2])
+            ta, gain = forecast.horizon_inputs(p, m, self.ha, states, horizon_h, disturbance_kw=x[2],
+                                               now=datetime.fromtimestamp(now, tz=timezone.utc))
             n_ff = max(1, min(len(ta), int(round(2 * float(config.CASCADE_SLAB_HOURS) / tn.STEP_H))))
             c = controller.cascade(p, self.ctrl, now, m.room, target_eff, x[1],
                                    float(np.mean(ta[:n_ff])), float(np.mean(gain[:n_ff])),
                                    freeze=bool(grace or m.fireplace or outside_hours), bounds=bounds)
             raw, source, code = float(c["outlet_raw"]), "C", outputs.STATE_OK
+            pv_fc = forecast.pv_hourly_w(states, 6, datetime.fromtimestamp(now, tz=timezone.utc))
+            c.update(observer_room=rnd(x[0]), screed=rnd(x[1]), dist_kw=rnd(x[2], 3), pv_now_kw=rnd(m.pv_kw),
+                     pv_forecast_w=[round(v) for v in pv_fc], outdoor_now=m.outdoor,
+                     ff_hours=rnd(n_ff * tn.STEP_H, 2))
+            LOGGER.info("Controller C: target %.2f (offset %+.2f), room %.2f → error %+.2f K; feed-forward %.1f h: "
+                        "outdoor %.1f °C, gains %.2f kW (PV now %.2f kW, forecast %s W, unexplained %+.2f kW) → "
+                        "screed steady %.1f °C, target %.1f °C (now %.1f °C, I %+.2f K) → heat %.2f kW → outlet %.1f °C%s",
+                        target_eff, offset, m.room, c["error"], n_ff * tn.STEP_H, c["ta_ff"], c["gain_ff"], m.pv_kw,
+                        [round(v) for v in pv_fc[:5]] or "none", x[2], c["slab_steady"], c["slab_target"], x[1],
+                        c["i_part"] or 0.0, c["power_kw"], c["outlet_raw"], " (no heat needed)" if c["off"] else "")
+            if not pv_fc and config.PV_FORECAST_ENTITY:
+                LOGGER.warning("PV forecast %s has no usable 'watts' attribute – PV is only taken as measured now",
+                               config.PV_FORECAST_ENTITY)
         if outside_hours or not ready:
             gain_now = float(tn.gains_kw(p, m.pv_kw, m.sun, m.fireplace))
             raw = controller.emergency_curve(p, target_eff, m.outdoor, gain_now)
@@ -217,6 +248,10 @@ class FloorTwin:
         outlet = float(final["outlet"])
         c.update(outlet=outlet, steps=final["steps"], source=source)
         row["C"] = c
+        LOGGER.info("Outlet: raw %s °C → %.1f °C (%s; safety chain: %s; baseline %s; %s)", c.get("outlet_raw"), outlet,
+                    source, ",".join(final["steps"]) or "none", base,
+                    "sent" if pub.active else ("not sent: legacy add-on active" if row.get("legacy_lock")
+                                               else "not sent: shadow"))
 
         pred4 = None
         if ready:
@@ -322,7 +357,8 @@ class FloorTwin:
         target = num(self.ha.get_state(config.TARGET_INDOOR_TEMP_ENTITY, states))
         ta = gain = None
         if x is not None and mode == "heating":
-            ta, gain = forecast.horizon_inputs(p, m, self.ha, states, horizon, disturbance_kw=x[2])
+            ta, gain = forecast.horizon_inputs(p, m, self.ha, states, horizon, disturbance_kw=x[2],
+                                               now=datetime.fromtimestamp(now, tz=timezone.utc))
         outdoor = forecast.outdoor_hourly(self.ha, horizon, m.outdoor)
         value, attrs = loadforecast.build(
             self.load, datetime.fromtimestamp(now, tz=timezone.utc), p=p,
@@ -331,6 +367,13 @@ class FloorTwin:
             integral_kh=float(self.ctrl.get("i") or 0.0), climate_mode=mode, outdoor_hourly=outdoor)
         row["load_forecast"] = {"slot0": value, "next24h": round(sum(attrs["forecast_total_el_kwh"][:24]), 3),
                                 "cop_calibrated": attrs["cop_calibrated"]}
+        cop = attrs["cop_curve"]
+        LOGGER.info("Load forecast: this hour %.2f kWh (measured %.2f), next 24 h %.1f kWh (heat %.1f kWh th, DHW %.1f, "
+                    "standby %.1f); COP %.2f + %.3f·T (%s, %s samples)", value, attrs["current_hour_measured_kwh"],
+                    row["load_forecast"]["next24h"], sum(attrs["forecast_heat_th_kwh"][:24]),
+                    sum(attrs["forecast_dhw_el_kwh"][:24]), sum(attrs["forecast_standby_el_kwh"][:24]),
+                    float(cop["intercept"]), float(cop["slope"]), "learned" if attrs["cop_calibrated"] else "start curve",
+                    cop.get("samples"))
         # Always FloorTwin's own sensor, in shadow and in active mode (the legacy
         # sensor.ml_heating_wp_load_forecast is never written).
         pub.own(outputs.LOAD_FORECAST_ENTITY, value, attrs, digits=4)

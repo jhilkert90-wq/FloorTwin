@@ -100,6 +100,19 @@ sensor too.
 FloorTwin does not control cooling yet. In cooling mode it sends nothing and reports status 9,
 but the cooling planner computes and logs. Use the legacy add-on in summer.
 
+## Logs
+Every cycle writes a few lines to the add-on log that explain the decision, for example:
+```
+Observer: room 22.33 °C, screed 25.14 °C (±0.18), unexplained heat -0.00 kW, heat in 2.0 kW (interval_mean)
+Controller C: target 22.30 (offset +0.00), room 22.33 → error -0.03 K; feed-forward 5.0 h: outdoor 3.0 °C,
+  gains 1.07 kW (PV now 0.30 kW, forecast [939, 1200, 1420, 1500, 1290] W, unexplained -0.00 kW)
+  → screed steady 23.4 °C, target 23.3 °C (now 25.1 °C, I +0.00 K) → heat 0.00 kW → outlet 23.1 °C (no heat needed)
+Outlet: raw 23.14 °C → 23.1 °C (C; safety chain: none; baseline 25.8; not sent: shadow)
+Load forecast: this hour 0.18 kWh (measured 0.00), next 24 h 10.8 kWh (...); COP 5.00 + 0.200·T (start curve, 0 samples)
+```
+`log_level: DEBUG` adds all inputs and the parameter set. After a parameter change the log shows
+`Observer: disturbance reset from … to 0`.
+
 ## Files
 Everything is in the add-on config folder under `floortwin/`:
 - `floortwin_state.json`: state;

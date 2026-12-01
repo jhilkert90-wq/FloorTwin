@@ -89,11 +89,11 @@ def pv_hour_means_w(states: Dict[str, Any], n: int, now: Optional[datetime] = No
 
 
 def horizon_inputs(p: tn.TwoNodeParams, m: Measurement, ha: Any, states: Dict[str, Any],
-                   horizon_h: int, disturbance_kw: float = 0.0):
+                   horizon_h: int, disturbance_kw: float = 0.0, now: Optional[datetime] = None):
     """Outdoor temperature and room gains per 10-min step over the horizon."""
     n = int(round(horizon_h / tn.STEP_H))
     ta_h = outdoor_hourly(ha, horizon_h, m.outdoor)
-    pv_fc = pv_hourly_w(states, horizon_h)
+    pv_fc = pv_hourly_w(states, horizon_h, now)
     pv_h = [m.pv_kw * 1000.0] + (pv_fc + [0.0] * horizon_h)[:horizon_h]
     ta = tn.hourly_to_steps(ta_h, n)
     pv = tn.hourly_to_steps([max(0.0, v) for v in pv_h], n) / 1000.0

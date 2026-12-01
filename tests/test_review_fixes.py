@@ -343,3 +343,60 @@ def test_all_workflows_are_valid_yaml():
     for f in list(root.glob("*.yaml")) + list(root.glob("*.yml")):
         doc = yaml.safe_load(f.read_text())
         assert "jobs" in doc, f
+
+
+# ---------------------------------------------------------------------------
+# 0.6.1: imported disturbance, robust observer state, explanatory logs
+# ---------------------------------------------------------------------------
+def test_imported_disturbance_is_reset_on_first_start(tmp_path, monkeypatch):
+    config.set_option("legacy_import", True)
+    config.set_option("two_node_params_source", "auto")
+    root = tmp_path / "configs" / "x_ml_heating_underfloor" / "ml_heating"
+    root.mkdir(parents=True)
+    (root / "unified_thermal_state.json").write_text(json.dumps({"operational_state": {"two_node_auto": {
+        "t": T0 - 600, "x": [22.3, 25.5, -2.6], "P": [[4e-4, 0, 0], [0, 0.05, 0], [0, 0, 4e-6]]}}}))
+    monkeypatch.setenv("FLOORTWIN_ADDON_CONFIGS", str(tmp_path / "configs"))
+    ha = FakeHA(BASE)
+    ft = cycle.FloorTwin(ha)
+    assert ft.observer.state["obs"] == []                     # missing lists are created
+    row = ft.run_cycle(T0)
+    assert row["observer_rebased"] == "first start / legacy import"
+    assert abs(row["state"]["dist_kw"]) < 0.2                # not -2.6 any more
+    row = ft.run_cycle(T0 + 600)
+    assert "observer_rebased" not in row                      # same parameters: no reset
+
+
+def test_disturbance_reset_when_parameters_change():
+    ha = FakeHA(BASE)
+    ft = cycle.FloorTwin(ha)
+    ft.run_cycle(T0)
+    ft.observer.state["x"][2] = 1.5
+    config.set_option("two_node_gfp", 3.0)                   # e.g. a newly accepted fit
+    row = ft.run_cycle(T0 + 600)
+    assert row["observer_rebased"] == "parameter set changed" and abs(row["state"]["dist_kw"]) < 0.2
+
+
+def test_cycle_explains_itself_in_the_log(caplog):
+    import logging
+    config.set_option("pv_forecast_entity", "sensor.pv_fc")
+    ha = FakeHA(dict(BASE, **{"sensor.pv_fc": 1}))
+    now = datetime.fromtimestamp(T0, tz=timezone.utc)
+    ha.attrs["sensor.pv_fc"] = {"watts": {(now + timedelta(hours=h)).isoformat(): 1000.0 for h in range(8)}}
+    with caplog.at_level(logging.INFO, logger="floortwin"):
+        ft = cycle.FloorTwin(ha)
+        ft.run_cycle(T0)
+        ft.run_cycle(T0 + 600)
+    text = caplog.text
+    assert "Controller C: target" in text and "forecast [1000" in text
+    assert "Observer: room" in text and "Outlet: raw" in text and "Load forecast: this hour" in text
+    assert "Logging error" not in text
+    attrs = ha.written["sensor.floortwin_controller"][1]
+    assert attrs["pv_forecast_w"][0] == 1000 and "dist_kw" in attrs
+
+
+def test_missing_pv_forecast_is_reported(caplog):
+    import logging
+    config.set_option("pv_forecast_entity", "sensor.missing")
+    with caplog.at_level(logging.WARNING, logger="floortwin"):
+        cycle.FloorTwin(FakeHA(BASE)).run_cycle(T0)
+    assert "has no usable 'watts' attribute" in caplog.text

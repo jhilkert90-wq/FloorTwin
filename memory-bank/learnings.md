@@ -54,6 +54,12 @@
 - With a 30 % model mismatch it stays within ±0.1 K, with 7–19 outlet changes in 72 h.
 
 ## Pitfalls found
+- Importing the legacy observer also imported its disturbance (−2.6 kW, compensating the wrong
+  s0) with a tiny variance, so it stayed. Controller C then asked for 29.4 °C instead of about
+  23 °C (owner's report, 2026-12-01). The disturbance must be reset whenever the parameter set
+  changes (`Observer.rebase`, triggered by a parameter signature in the state).
+- Forecast inputs must use the cycle time, not the wall clock (replays and tests otherwise see no
+  PV).
 - The grid column **P is in kW** (PV is in W). Dividing P by 1000 again made a first s0 estimate
   wrong (0.06 instead of −0.41); synthetic test data must use kW too.
 - Synthetic test data must use the planning-model supply (screed + P/(η·ṁcp)), not

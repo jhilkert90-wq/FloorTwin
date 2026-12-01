@@ -53,6 +53,8 @@ def main() -> int:
     config.load()
     logging.basicConfig(level=getattr(logging, str(config.LOG_LEVEL).upper(), logging.INFO),
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s", stream=sys.stdout, force=True)
+    for noisy in ("urllib3", "requests"):          # HTTP request lines drown the useful DEBUG output
+        logging.getLogger(noisy).setLevel(logging.WARNING)
     LOG.info("FloorTwin starting (mode=%s, params=%s, data=%s)", config.MODE,
              config.TWO_NODE_PARAMS_SOURCE, config.DATA_DIR)
     run_forever(FloorTwin(create_ha_client()), max(1, int(config.CYCLE_INTERVAL_MINUTES)) * 60)

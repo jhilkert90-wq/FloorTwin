@@ -1,6 +1,6 @@
 # Active context
 
-_Last updated: 2026-12-01 (0.6.0)_
+_Last updated: 2026-12-01 (0.6.1)_
 
 ## Current focus
 FloorTwin 0.4.0 is released (image built, CI green). Rollout to the user's Home Assistant is
@@ -19,6 +19,15 @@ starting.
 - Auto set (55 °C fit, s0 +1.25): disturbance ran to −2.6 kW, MAE 0.18 K. The cause was s0
   being inconsistent between fit and observer; **fixed in 0.4.1** (s0 −0.41 on the owner's data).
 - The fit accepted sets that were not better (2 % tolerance); fixed in 0.4.1 (≥ 0.5 % gain).
+
+## 0.6.1 (2026-12-01)
+- The owner's first shadow run showed an outlet of 29.4 °C vs 25.8 °C for legacy, with PV in the
+  forecast. The cause was the imported legacy disturbance (−2.6 kW); it is now reset on the first
+  start and on every parameter change.
+- Each cycle now logs its reasoning (observer, C, outlet, load forecast) for easier remote
+  diagnosis.
+- Next: the owner checks the new log lines after updating; the C outlet should then be close to
+  or below legacy while the house is warm and PV is coming.
 
 ## Load forecast (0.5.0 / 0.6.0)
 FloorTwin publishes the EOS Connect load forecast (`attributes.forecast`, legacy format):

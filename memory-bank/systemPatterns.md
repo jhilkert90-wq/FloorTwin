@@ -16,6 +16,10 @@ A Kalman filter on [Tr, Ts, q_dist]. The room is measured. The return temperatur
 the screed while the floor is heated (supply − return ≥ 1 K). The disturbance adapts slowly
 (σ 0.001 kW) and decays with τ = 3 h in forecasts. A gap of more than 2 h restarts the observer.
 
+- On a parameter change (signature of source + parameters stored in the state, including the
+  first start after an import), the disturbance is reset to 0 with variance 0.3², keeping room and
+  screed (`Observer.rebase`).
+
 ## Controller C (app/floortwin/controller.py)
 - Feed-forward: the steady-state screed for the target, at the outdoor temperature and gains
   averaged over 2 × `cascade_slab_hours`.

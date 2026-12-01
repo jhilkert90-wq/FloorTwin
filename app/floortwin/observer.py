@@ -217,6 +217,9 @@ class Observer:
             for key in self.state:
                 if key in state:
                     self.state[key] = state[key]
+            for key in ("obs", "pending", "stats"):      # imported / old states may lack them
+                if not isinstance(self.state.get(key), list):
+                    self.state[key] = []
 
     @staticmethod
     def fresh() -> Dict[str, Any]:
@@ -306,6 +309,27 @@ class Observer:
         return {"status": "ok", "power_kw": rnd(power), "power_source": source,
                 "screed_measured": bool(m.heating_floor),
                 "innovation_room": rnd(innovation[0], 4) if innovation is not None and m.room is not None else None}
+
+    def rebase(self, reason: str) -> bool:
+        """Forget the disturbance estimate (e.g. after a parameter change).
+
+        The disturbance compensated the errors of the previous parameter set (or
+        of the legacy observer it was imported from); with new parameters it
+        must start again at 0 with a wide variance so it adapts quickly.  Room
+        and screed estimates are kept.
+        """
+        if not self.ready:
+            return False
+        x = list(self.state["x"])
+        old = x[2]
+        x[2] = 0.0
+        cov = np.array(self.state["P"], dtype=float)
+        cov[2, :] = 0.0
+        cov[:, 2] = 0.0
+        cov[2, 2] = 0.3 ** 2
+        self.state.update(x=x, P=cov.tolist(), rebased={"reason": reason, "old_dist_kw": rnd(old, 3)})
+        LOGGER.info("Observer: disturbance reset from %+.2f kW to 0 (%s)", old, reason)
+        return True
 
     def screed_sd(self) -> Optional[float]:
         cov = self.state.get("P")

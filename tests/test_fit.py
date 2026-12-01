@@ -151,3 +151,40 @@ def test_legacy_grid_is_merged_when_floortwin_has_data(tmp_path, monkeypatch):
     assert os.path.exists(seed)
     store, done = fit.import_seeds(fit.empty_store())
     assert done == ["legacy_grid.csv.gz"] and len(store) == 144
+
+
+def test_imported_legacy_set_triggers_one_fit_right_away(monkeypatch):
+    from datetime import datetime as dt
+    started = []
+
+    class P:
+        def poll(self):
+            return 0
+
+    monkeypatch.setattr(fit.subprocess, "Popen", lambda *a, **k: started.append(1) or P())
+    monkeypatch.setattr(fit, "_PROC", None)
+    config.set_option("two_node_fit_enabled", True)
+    _write_auto(replace(TRUE, s0=1.25))                    # legacy set: no observer_dist_val_kw
+    os.makedirs(fit.data_dir(), exist_ok=True)
+    fit._write_json(os.path.join(fit.data_dir(), fit.LAST_RUN_FILE), {"date": "2026-12-01"})
+    noon = dt(2026, 12, 1, 12, 0).astimezone()
+    assert fit.needs_s0_migration()
+    assert fit.maybe_start(noon) == "started"               # despite a run "today"
+    fit._PROC = None
+    assert fit.maybe_start(noon.replace(hour=13)) is None   # only once per day
+    assert len(started) == 1
+    data = json.load(open(os.path.join(fit.data_dir(), fit.PARAMS_FILE)))
+    data["observer_dist_val_kw"] = 0.0
+    json.dump(data, open(os.path.join(fit.data_dir(), fit.PARAMS_FILE), "w"))
+    assert not fit.needs_s0_migration()
+
+
+def test_legacy_last_run_is_not_imported(tmp_path, monkeypatch):
+    config.set_option("legacy_import", True)
+    src = tmp_path / "c" / "x_ml_heating_underfloor" / "ml_heating" / "two_node_data"
+    src.mkdir(parents=True)
+    (src / "fit_last_run.json").write_text('{"date": "2026-12-01"}')
+    (src / "fit_history.jsonl").write_text("{}\n")
+    monkeypatch.setenv("FLOORTWIN_ADDON_CONFIGS", str(tmp_path / "c"))
+    s = legacy_import.run({})
+    assert "fit_last_run.json" not in s["files"] and "fit_history.jsonl" in s["files"]

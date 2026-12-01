@@ -29,7 +29,8 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
    - Leave `flow_rate_entity` empty: FloorTwin then uses the heating-circuit flow
      `two_node_flow_lpm`, not the heat-pump flow.
    - Set `two_node_params_source: auto`. FloorTwin starts from the imported legacy data and fit,
-     and corrects s0 in its first nightly run.
+     and runs its own fit right after the start to correct s0 (log: "s0 migration of the imported
+     parameter set").
    - **Legacy learner:** once the FloorTwin dashboard shows a successful nightly fit ("accepted" or
      "s0 nachgeführt"), switch off the legacy fit with `two_node_fit_enabled: false` in the legacy
      add-on. FloorTwin then learns alone from the Home Assistant history. If FloorTwin already had

@@ -8,6 +8,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-01
+
+### Fixed
+- **The imported legacy parameter set (s0 = +1.25 K) stayed active until the next night.**
+  - FloorTwin now runs its fit right away, at most once a day, while the active auto set was not
+    produced by a FloorTwin fit with the s0 correction. Before that correction the observer
+    believes the screed is about 1.6 K too warm, and controller C asks for too little heat.
+  - The legacy `fit_last_run.json` is no longer imported: the legacy add-on's run date blocked
+    FloorTwin's own first fit on the same day.
+
 ## [0.6.1] - 2026-12-01
 
 ### Fixed
@@ -167,7 +177,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.6.2...HEAD
+[0.6.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.4.2...v0.5.0

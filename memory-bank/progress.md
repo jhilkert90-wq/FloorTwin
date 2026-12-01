@@ -38,3 +38,4 @@
 | 0.5.0 | 2026-12-01 | heat pump load forecast for EOS Connect |
 | 0.6.0 | 2026-12-01 | load forecast always `sensor.floortwin_wp_load_forecast`; option `heat_forecast_sensor_entity` removed |
 | 0.6.1 | 2026-12-01 | disturbance reset after import/parameter change, explanatory logs, robust observer state |
+| 0.6.2 | 2026-12-01 | immediate s0 fit for imported legacy sets; legacy fit_last_run.json no longer imported |

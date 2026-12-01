@@ -58,6 +58,10 @@
   s0) with a tiny variance, so it stayed. Controller C then asked for 29.4 °C instead of about
   23 °C (owner's report, 2026-12-01). The disturbance must be reset whenever the parameter set
   changes (`Observer.rebase`, triggered by a parameter signature in the state).
+- The legacy import copied `fit_last_run.json`; because the legacy add-on had fitted the same
+  morning, FloorTwin's scheduler considered the day done and the wrong s0 (+1.25) stayed active
+  (owner's log 2026-12-01 08:38: screed 25.4 °C, C outlet raw 22.4 °C). Fixed in 0.6.2: the file
+  is not imported, and a legacy-origin set triggers an immediate fit.
 - Forecast inputs must use the cycle time, not the wall clock (replays and tests otherwise see no
   PV).
 - The grid column **P is in kW** (PV is in W). Dividing P by 1000 again made a first s0 estimate

@@ -1,6 +1,6 @@
 # Active context
 
-_Last updated: 2026-12-01 (0.6.1)_
+_Last updated: 2026-12-01 (0.6.2)_
 
 ## Current focus
 FloorTwin 0.4.0 is released (image built, CI green). Rollout to the user's Home Assistant is
@@ -19,6 +19,13 @@ starting.
 - Auto set (55 °C fit, s0 +1.25): disturbance ran to −2.6 kW, MAE 0.18 K. The cause was s0
   being inconsistent between fit and observer; **fixed in 0.4.1** (s0 −0.41 on the owner's data).
 - The fit accepted sets that were not better (2 % tolerance); fixed in 0.4.1 (≥ 0.5 % gain).
+
+## 0.6.2 (2026-12-01)
+- The owner's log after 0.6.1 showed that the disturbance reset worked (−0.05 kW), but s0 was still
+  +1.2469: FloorTwin's own fit had not run (imported legacy run date). 0.6.2 runs it right away.
+  Until updated, the owner was told to press "Fit jetzt starten".
+- Expect after the fit: s0 ≈ −0.4, a screed estimate about 1.6 K lower, and C asking for more heat
+  than the 22.4 °C raw outlet seen at 08:38.
 
 ## 0.6.1 (2026-12-01)
 - The owner's first shadow run showed an outlet of 29.4 °C vs 25.8 °C for legacy, with PV in the

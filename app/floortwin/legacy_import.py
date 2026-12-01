@@ -70,8 +70,8 @@ def run(state: Dict[str, Any], root: str = "") -> Dict[str, Any]:
         if os.path.isdir(src_data):
             have_store = os.path.exists(os.path.join(dst_data, "grid.csv.gz"))
             for path in glob.glob(os.path.join(src_data, "**", "*"), recursive=True):
-                if os.path.isdir(path) or path.endswith("fit_flag"):
-                    continue
+                if os.path.isdir(path) or path.endswith(("fit_flag", "fit_last_run.json")):
+                    continue          # the legacy run date must not block FloorTwin's own first fit
                 rel = os.path.relpath(path, src_data)
                 if rel == "grid.csv.gz" and have_store:
                     # FloorTwin already has data: merge the legacy store as a seed

@@ -564,6 +564,17 @@ def _due(now_local: datetime, last: Optional[Dict[str, Any]]) -> bool:
     return not last or last.get("date") != now_local.date().isoformat()
 
 
+def needs_s0_migration() -> bool:
+    """True while the auto set was not produced by a FloorTwin fit with s0 consistency.
+
+    Sets imported from the legacy add-on (or written before 0.4.1) carry a
+    least-squares s0 that does not fit the observer; FloorTwin then fits once
+    right away instead of waiting for the next night.
+    """
+    data = _read_json(_path(PARAMS_FILE))
+    return bool(data and "params" in data and "observer_dist_val_kw" not in data)
+
+
 def maybe_start(now_local: Optional[datetime] = None) -> Optional[str]:
     """Start the nightly run in a low-priority subprocess when it is due.
 
@@ -581,15 +592,19 @@ def maybe_start(now_local: Optional[datetime] = None) -> Optional[str]:
     now_local = now_local or datetime.now().astimezone()
     last = _read_json(_path(LAST_RUN_FILE))
     forced = os.path.exists(flag_file())
-    if not forced and not _due(now_local, last):
+    today = now_local.date().isoformat()
+    migrate = needs_s0_migration() and not (last and last.get("migration_date") == today)
+    if not forced and not migrate and not _due(now_local, last):
         return None
     if forced:
         try:
             os.remove(flag_file())
         except OSError:
             return None
-    _write_json(_path(LAST_RUN_FILE), {"date": now_local.date().isoformat(),
-                                       "started_at": now_local.isoformat(), "forced": forced})
+    run_info = {"date": today, "started_at": now_local.isoformat(), "forced": forced}
+    if migrate:
+        run_info["migration_date"] = today        # at most one migration run per day
+    _write_json(_path(LAST_RUN_FILE), run_info)
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     try:
         # The child keeps its own copy of the file descriptor; the parent
@@ -602,7 +617,8 @@ def maybe_start(now_local: Optional[datetime] = None) -> Optional[str]:
     except Exception as exc:
         LOGGER.warning("Two-node nightly fit could not start: %s", exc)
         return None
-    LOGGER.info("🧱 Two-node nightly fit started (%s)", "manual" if forced else "scheduled")
+    LOGGER.info("🧱 Two-node nightly fit started (%s)",
+                "manual" if forced else ("s0 migration of the imported parameter set" if migrate else "scheduled"))
     return "started"
 
 

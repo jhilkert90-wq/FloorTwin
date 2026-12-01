@@ -81,6 +81,8 @@ The legacy `heat_forecast_state.json` (`cop_bins` at half weight, `daily_energy`
    - Check: the mean disturbance on the validation days must stay within ±0.5 kW.
    - If the dynamics are not better but s0 changed, the status is `s0_updated` (dynamics kept,
      s0 corrected).
+   - An auto set without `observer_dist_val_kw` (imported from legacy, or written before 0.4.1)
+     triggers a fit right away, at most once a day (`needs_s0_migration`).
 
 ## Default parameters
 `config.DEFAULTS` (`two_node_*`), `floortwin/config.yaml` and the `TwoNodeParams` dataclass hold

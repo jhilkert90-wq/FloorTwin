@@ -11,9 +11,13 @@ Facts stated by the user unless marked otherwise.
 - **Flows:** the heating-circuit flow is **13.2 l/min** (`two_node_flow_lpm`). `Vol` is the heat
   pump flow and must **not** be used for the floor loop.
 - **Operating states:** heating when Pth_H > 0, DHW when Pth_WW > 0, defrost when Pth < 0.
+- **Operating-mode sensor** `sensor.betriebsmodus_wp` (`heating_control_entity`) does not show
+  "heat" during DHW. FloorTwin saw `mode=off` while `dhw=True` (2026-12-01 10:55–11:35). The exact
+  DHW state value is still to be confirmed by the owner (it is now in the DEBUG log).
 - **Fireplace:** `binary_sensor.kamin_an` = flue temperature BT53 ≥ 55 °C (on and off). This
   threshold fitted best: about 5 kW into the room, about 15 kWh per evening, and no after-glow
-  term needed.
+  term needed. Around 2 h after lighting, the flue hovers around 55 °C and the entity flaps
+  (off 11:31, on 11:35 on 2026-12-01).
 - **Sun protection:** the FloorTwin options use `binary_sensor.sonnenschutz_aktiv` (2026-12-01;
   earlier `binary_sensor.sonnenschutz_sensor` was mentioned). It is on while the blinds are down,
   is used in the model and must not be disabled.

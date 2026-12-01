@@ -452,3 +452,52 @@ def test_log_explains_no_heat_when_gains_exceed_losses(caplog):
         ft.run_cycle(T0)
         ft.run_cycle(T0 + 600)
     assert "gains exceed losses – the heat pump can only heat, so no heat needed" in caplog.text
+
+
+# ---------------------------------------------------------------------------
+# 0.8.1: DHW with an operating-mode sensor that is not "heat"; fireplace flaps
+# ---------------------------------------------------------------------------
+def test_dhw_with_mode_sensor_off_is_blocking_not_off():
+    ha = FakeHA(BASE)
+    ft = cycle.FloorTwin(ha)
+    ft.run_cycle(T0)                                            # heating: remembers the mode
+    ha.values.update({"climate.hp": "Brauchwasser", "binary_sensor.dhw": "on"})
+    row = ft.run_cycle(T0 + 600)
+    assert row["status"] == outputs.STATE_BLOCKING and row["climate"] == "heating"
+    assert row["mode_during_blocking"] == "Brauchwasser"
+    assert row["load_forecast"]["next24h"] > 3.0                # heating still forecast for EOS
+    ha.values["binary_sensor.dhw"] = "off"                      # DHW ends, heating switched off
+    ha.values["climate.hp"] = "off"
+    row = ft.run_cycle(T0 + 1200)
+    assert row["status"] == outputs.STATE_GRACE                 # grace after DHW still counts as heating
+    row = ft.run_cycle(T0 + 1800 + config.GRACE_MINUTES * 60)
+    assert row["status"] == outputs.STATE_OFF                   # really off: status 6
+
+
+def test_fireplace_flap_does_not_restart_the_burn_time():
+    lit = datetime(2026, 12, 1, 8, 31, tzinfo=timezone.utc)
+    t1 = lit + timedelta(hours=1, minutes=50)
+    a = forecast.fireplace_times(_fire_states(lit), t1)
+    assert not a["continued"] and a["elapsed_h"] == pytest.approx(110 / 60)
+    # off for 5 minutes, back on: last_changed is the new switch-on time
+    t2 = t1 + timedelta(minutes=10)
+    b = forecast.fireplace_times(_fire_states(t2 - timedelta(minutes=1)), t2)
+    assert b["continued"] and b["elapsed_h"] == pytest.approx(2.0)
+    # a new fire after a long break starts fresh
+    t3 = t2 + timedelta(hours=3)
+    c = forecast.fireplace_times(_fire_states(t3), t3)
+    assert not c["continued"] and c["elapsed_h"] == 0.0
+
+
+def test_fire_memory_survives_restart():
+    ha = FakeHA(dict(BASE, **{"binary_sensor.fire": "on"}))
+    start = datetime.fromtimestamp(T0, tz=timezone.utc) - timedelta(hours=2)
+    ha.changed["binary_sensor.fire"] = start.isoformat()
+    ft = cycle.FloorTwin(ha)
+    ft.run_cycle(T0)
+    assert ft.state["fire"]["start"] == pytest.approx(start.timestamp())
+    forecast.FIRE_STATE.clear()                                 # restart: memory gone ...
+    ha.changed["binary_sensor.fire"] = datetime.fromtimestamp(T0 + 300, tz=timezone.utc).isoformat()  # a flap
+    ft2 = cycle.FloorTwin(ha)                                   # ... and restored from the state
+    row = ft2.run_cycle(T0 + 600)
+    assert row["C"]["fireplace_elapsed_h"] == pytest.approx(2 + 1 / 6, abs=0.01)

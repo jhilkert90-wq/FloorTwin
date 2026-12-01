@@ -1,6 +1,6 @@
 [project]
 name = "floortwin"
-version = "0.8.0"
+version = "0.8.1"
 description = "Home Assistant add-on: underfloor heating control with a two-node room + screed model"
 requires-python = ">=3.11"
 

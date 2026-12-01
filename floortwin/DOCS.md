@@ -13,7 +13,12 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
   and PV forecasts, the fireplace and the sun protection.
 - **Fireplace:** while it burns, the expected fireplace heat counts for the remaining burn time:
   `fireplace_duration_hours` minus the time since the fireplace entity turned on, but at least
-  30 minutes while it is on. The log shows `Fireplace: burning for … h, assumed … h more`.
+  30 minutes while it is on. If the entity switches off for less than 60 minutes (the flue
+  temperature hovering around the threshold), the fire counts as continued. The log shows
+  `Fireplace: burning for … h, assumed … h more`.
+- **Hot water:** if `heating_control_entity` shows another state during DHW, FloorTwin still
+  treats the time as heating with a DHW block (status 2), and the load forecast keeps the
+  heating.
 - **Pausing:** when the screed needs no heat, FloorTwin sends an outlet below the current one.
   The NIBE then reduces its degree minutes and pauses.
 - **Price and PV:** three offsets shift the room target (see "Target offsets").

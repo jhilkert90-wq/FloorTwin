@@ -44,3 +44,4 @@
 | 0.7.1 | 2026-12-01 | fireplace: remaining burn time instead of a fixed 3.5 h every cycle |
 | 0.7.2 | 2026-12-01 | expected HP power persisted across restarts; clearer "no heat needed" log |
 | 0.8.0 | 2026-12-01 | screed-storage planner (LP) in shadow mode: sensor, log, dashboard, savings |
+| 0.8.1 | 2026-12-01 | DHW no longer "heating off" (last active mode kept); fireplace flaps continue the same fire |

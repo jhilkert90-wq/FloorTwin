@@ -68,6 +68,8 @@ class FloorTwin:
         # expected heat pump power survives restarts (PV offset does not jump to the fallback)
         saved = self.state.get("hp_power_samples")
         restored = get_hp_power_tracker().load(saved) if saved else 0
+        forecast.FIRE_STATE.clear()
+        forecast.FIRE_STATE.update(self.state.get("fire") or {})
         if restored:
             LOGGER.info("Expected heat pump power: %d samples restored", restored)
         try:
@@ -92,6 +94,7 @@ class FloorTwin:
         self.state["controller"] = self.ctrl
         self.state["load_forecast"] = self.load
         self.state["hp_power_samples"] = get_hp_power_tracker().dump()
+        self.state["fire"] = dict(forecast.FIRE_STATE)
         try:
             state_store.save(self.state)
         except OSError:
@@ -135,7 +138,10 @@ class FloorTwin:
             except Exception:
                 LOGGER.debug("Fit scheduler failed", exc_info=True)
 
-        mode = config.climate_mode(self.ha.get_state(config.HEATING_CONTROL_ENTITY, states))
+        raw_mode = self.ha.get_state(config.HEATING_CONTROL_ENTITY, states)
+        mode = config.climate_mode(raw_mode)
+        if mode in ("heating", "cooling"):
+            self.state["last_active_mode"] = mode
         m = read_measurement(self.ha, states)
         p, p_source = active_params(m.flow_lpm)
         signature = [p_source] + [round(getattr(p, k), 4) for k in ("cr", "cs", "r", "u", "gpv", "bl", "gfp", "q0", "s0", "eta")]
@@ -146,10 +152,16 @@ class FloorTwin:
                 row_rebased = reason
             self.state["params_signature"] = signature
         LOGGER.debug("Inputs: room=%s outdoor=%s supply=%s return=%s heat=%s kW pv=%.2f kW sun=%s fire=%s dhw=%s "
-                     "mode=%s params=%s %s", m.room, m.outdoor, m.outlet, m.inlet, m.power_kw, m.pv_kw, m.sun,
-                     m.fireplace, m.dhw, mode, p_source, signature[1:])
+                     "mode=%s (%s=%r) params=%s %s", m.room, m.outdoor, m.outlet, m.inlet, m.power_kw, m.pv_kw, m.sun,
+                     m.fireplace, m.dhw, mode, config.HEATING_CONTROL_ENTITY, raw_mode, p_source, signature[1:])
         reasons = blocking.blocking_reasons(self.ha, states)
         is_blocking, grace = blocking.update(self.state, now, reasons)
+        if mode == "off" and (is_blocking or grace):
+            # e.g. the operating-mode sensor shows hot water during DHW: still the heating season
+            mode = self.state.get("last_active_mode", "heating")
+            row["mode_during_blocking"] = str(raw_mode)
+            LOGGER.info("Climate mode: %s reports %r during %s – treated as %s", config.HEATING_CONTROL_ENTITY,
+                        raw_mode, "blocking" if is_blocking else "grace", mode)
 
         # observer – every cycle
         last_t = self.observer.state.get("t")

@@ -71,6 +71,11 @@
 - The fireplace assumption restarted every cycle ("3.5 h more" while on), so after a long fire C
   would wait too long and the room could sag when the fire went out. Since 0.7.1 the elapsed time
   comes from the entity's `last_changed` (owner's fire lit 09:31; at 09:54 3.1 h remained).
+- The climate mode must not be taken from the operating-mode sensor alone: during DHW it is not
+  "heat", so FloorTwin reported "off" and the load forecast dropped to standby. During
+  blocking/grace the last active mode is kept (0.8.1).
+- Using `last_changed` of the fireplace entity as the fire start fails when the entity flaps. A
+  start memory with a 60-min gap rule, persisted in the state, is needed (0.8.1).
 - Forecast inputs must use the cycle time, not the wall clock (replays and tests otherwise see no
   PV).
 - The grid column **P is in kW** (PV is in W). Dividing P by 1000 again made a first s0 estimate

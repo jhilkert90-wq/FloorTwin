@@ -8,6 +8,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-01
+
+### Fixed
+- **Hot water was treated as "heating off".** If `heating_control_entity` (e.g. an
+  operating-mode sensor) shows something other than heat during DHW, FloorTwin reported status 6
+  and the load forecast for EOS Connect dropped to standby only (1.3 kWh/24 h).
+  - During blocking (DHW, defrost) and the following grace period, the last active mode is kept.
+  - The cycle is reported as blocking (status 2), and the load forecast keeps the heating.
+  - The raw state is shown in the DEBUG log.
+- **Fireplace flapping no longer restarts the burn time.** When the flue temperature hovers
+  around the threshold, the fireplace entity switches off and on.
+  - An "on" after less than 60 minutes "off" continues the same fire.
+  - The start is kept in the state (survives restarts).
+
 ## [0.8.0] - 2026-12-01
 
 ### Added
@@ -249,7 +263,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.7.2...v0.8.0
 [0.7.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.7.0...v0.7.1

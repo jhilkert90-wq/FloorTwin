@@ -89,14 +89,19 @@ def pv_hour_means_w(states: Dict[str, Any], n: int, now: Optional[datetime] = No
 
 
 MIN_FIRE_REMAINING_H = 0.5
+FIRE_GAP_S = 3600.0          # off for less than this: the same fire (flue temperature around the threshold)
+# fire start / last seen on (epoch s); loaded from and saved to the FloorTwin state by the cycle
+FIRE_STATE: Dict[str, Any] = {}
 
 
 def fireplace_times(states: Dict[str, Any], now: Optional[datetime] = None) -> Optional[Dict[str, float]]:
     """Burn time so far and assumed remaining burn time [h] while the fireplace is on.
 
     The start is the ``last_changed`` time of the fireplace entity (survives
-    restarts).  Remaining = ``fireplace_duration_hours`` − elapsed, at least
-    30 minutes while the entity is still on.  None when the fireplace is off.
+    restarts).  If the entity was off for less than ``FIRE_GAP_S`` (the flue
+    temperature flapping around the threshold), the earlier start is kept, so a
+    flap does not restart the burn time.  Remaining = ``fireplace_duration_hours``
+    − elapsed, at least 30 minutes while the entity is still on.  None when off.
     """
     entity = config.FIREPLACE_STATUS_ENTITY
     st = states.get(entity) if entity and states else None
@@ -105,11 +110,18 @@ def fireplace_times(states: Dict[str, Any], now: Optional[datetime] = None) -> O
     now = now or datetime.now(timezone.utc)
     duration = float(config.FIREPLACE_DURATION_HOURS)
     try:
-        since = datetime.fromisoformat(str(st.get("last_changed")).replace("Z", "+00:00"))
-        elapsed = max(0.0, (now - since).total_seconds() / 3600.0)
+        since = datetime.fromisoformat(str(st.get("last_changed")).replace("Z", "+00:00")).timestamp()
     except (TypeError, ValueError):
-        elapsed = 0.0
-    return {"elapsed_h": elapsed, "remaining_h": max(MIN_FIRE_REMAINING_H, duration - elapsed)}
+        since = now.timestamp()
+    start, last_on = FIRE_STATE.get("start"), FIRE_STATE.get("last_on")
+    continued = (start is not None and last_on is not None and since - float(last_on) <= FIRE_GAP_S
+                 and float(start) <= since)
+    if not continued:
+        start = since
+    FIRE_STATE.update(start=float(start), last_on=max(float(last_on or 0.0), now.timestamp()))
+    elapsed = max(0.0, (now.timestamp() - float(start)) / 3600.0)
+    return {"elapsed_h": elapsed, "remaining_h": max(MIN_FIRE_REMAINING_H, duration - elapsed),
+            "continued": bool(continued)}
 
 
 def horizon_inputs(p: tn.TwoNodeParams, m: Measurement, ha: Any, states: Dict[str, Any],

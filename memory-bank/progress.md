@@ -17,7 +17,13 @@
 - The dashboard UI is German only.
 
 ## Known issues
-- None open. Review findings of 2026-12-01 are fixed (see CHANGELOG 0.4.0).
+- **s0 inconsistent between fit and observer** (found 2026-12-01): the observer's screed is pulled
+  too warm and the disturbance compensates (down to −2.6 kW). Fix pending, see learnings.md.
+- **Fit acceptance tolerance** lets parameters drift without improvement. Fix pending.
+- GHCR images must be public for Home Assistant: the first install failed with 401 until the owner
+  changed the package visibility.
+- The supervisor warns that the map types `addon_config` / `all_addon_configs` are legacy names.
+  The new names still need to be checked before switching.
 
 ## Release history
 | Version | Date | Notes |

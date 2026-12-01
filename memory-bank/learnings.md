@@ -16,6 +16,35 @@
 - Controller C feed-forward over 2 × screed time only. Averaging over the full 12 h lets
   tomorrow's midday sun lower the screed target in the night.
 
+## s0 is inconsistent between fit and observer (found 2026-12-01, not fixed yet)
+- The fit (`data.predict`) drives the horizon with the planning model η·ṁcp·(VLT − Ts). The screed
+  starts at RLT + s0 at the beginning of a 12-h warm-up integrated with measured power, so the
+  initial value is forgotten (screed τ ≈ 2.6 h). **s0 is barely identified by the fit.**
+- The observer uses RLT + s0 as a screed measurement (σ 0.3 K) during every heating period and
+  is driven by the measured power, so s0 sets the observer's screed level.
+- With the fitted s0 = +1.25 K, the power-driven screed is on average **1.0 K below** the return
+  while heating (seed data, n = 3605); for the old set (s0 0.47) it is 0.5 K below. The observer
+  is therefore pulled ~2 K too warm, and the disturbance compensates: the legacy auto-set shadow
+  ran to −2.6 kW in the night of 2026-11-30/12-01; the config set drifted to −0.8 kW.
+- Observer replay on 2026-11-10…30 (auto parameters, prediction with measured future power):
+  - s0 +1.25: disturbance mean −1.27 kW, MAE 4 h 0.131 K;
+  - s0 +0.5: −0.69 kW, 0.125 K;
+  - s0 0.0: −0.30 kW, 0.122 K;
+  - **s0 −0.5: +0.09 kW, 0.119 K**;
+  - s0 −1.0: +0.48 kW, 0.117 K.
+
+  A larger return-measurement σ (0.6 K) hides the bias but does not remove it.
+- Proposed fix: identify s0 the way the observer uses it (choose s0 so that the observer
+  disturbance is zero on average over the training data, or add RLT + s0 vs power-driven screed
+  residuals to the fit). Re-check eta against the same screed definition, and add a fit check on
+  the mean observer disturbance.
+
+## Nightly fit acceptance (observed 2026-11-30…12-01)
+- Runs 2 and 3 were accepted although the validation MAE got slightly worse (0.1125 → 0.1126,
+  0.1158 → 0.1159), allowed by the 2 % tolerance. gfp moved 5.05 → 4.68 → 4.47 without any gain.
+  The tolerance lets the parameters random-walk; better accept only on a real improvement (or no
+  change with a minimum gain).
+
 ## Simulation (closed loop, tests/fake_ha.py house)
 - A setpoint step 21.8 → 22.3 °C settles within ±0.1 K; overshoot ≤ 0.18 K.
 - With a 30 % model mismatch it stays within ±0.1 K, with 7–19 outlet changes in 72 h.

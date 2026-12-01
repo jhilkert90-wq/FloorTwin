@@ -14,8 +14,11 @@ Facts stated by the user unless marked otherwise.
 - **Fireplace:** `binary_sensor.kamin_an` = flue temperature BT53 ≥ 55 °C (on and off). This
   threshold fitted best: about 5 kW into the room, about 15 kWh per evening, and no after-glow
   term needed.
-- **Sun protection:** `binary_sensor.sonnenschutz_sensor` (on while the blinds are down). It is
-  used in the model and must not be disabled.
+- **Sun protection:** the FloorTwin options use `binary_sensor.sonnenschutz_aktiv` (2026-12-01;
+  earlier `binary_sensor.sonnenschutz_sensor` was mentioned). It is on while the blinds are down,
+  is used in the model and must not be disabled.
+- **Legacy two-node options** still hold the old 30 °C-threshold fit (gfp 1.18, s0 0.47) as of
+  2026-12-01; the auto set holds the 55 °C fit.
 - **Room temperature:** `sensor.rt_mittelwert` (a mean of several rooms; a 2nd Flur OG sensor
   exists). Target `input_number.soll_rt`, typically 22.3 °C.
 - **TV / presence:** "tv on" was once used as a presence proxy from 8 to 21 h. The TV is always

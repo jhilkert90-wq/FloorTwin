@@ -6,7 +6,7 @@ Status: **phases 1, 2, 4 and 5 done (0.8.0 shadow, 0.10.0 active)**; phase 3 (of
 ## Owner decisions (2026-12-01)
 | Topic | Decision |
 |---|---|
-| Comfort band | Use the **existing offset options**; no new band options. |
+| Comfort band | Use the **existing offset options**; no new band options. Since 0.13.0 the offsets are *only* the band: they never shift the target directly, in any `storage_mode` (owner, 2026-12-01: "either on or off"). |
 | Band below the target | down to target − `price_expensive_offset_k` (−0.1 K) |
 | Grid charging | up to target + `price_cheap_offset_k` (+0.1 K) |
 | PV charging | up to target + `pv_offset_k` (+0.5 K) |

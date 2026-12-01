@@ -242,32 +242,25 @@ class FloorTwin:
                 now=datetime.fromtimestamp(now, tz=timezone.utc))
         except Exception:
             LOGGER.warning("Price offset failed", exc_info=True)
-        # storage_mode active: the plan decides when to charge; the price/PV offsets are only its
-        # comfort band, so they do not shift the target on top (that would count them twice)
+        # The price/PV offsets never shift the target directly (owner's decision, 0.13.0): they are
+        # only the comfort band of the storage planner – used by the shadow plan, and executed by
+        # storage_mode active.  Without a valid plan controller C holds the plain target.
         use_plan = self.storage_active() and self.plan_now is not None
-        if use_plan:
-            row["target_offset_flat"] = rnd(offset, 3)
-            offset = 0.0
-            if "offset" in price_info:
-                price_info.update(offset_flat=price_info["offset"], offset=0.0, source="storage_plan")
-        elif self.storage_active():
+        offset = 0.0
+        if "offset" in price_info:
+            price_info.update(offset=0.0, source="storage_plan" if use_plan else "not_applied")
+        if self.storage_active() and not use_plan:
             row["storage_fallback"] = self.plan_missing or "no plan"
-            LOGGER.warning("Storage active but no valid plan this cycle (%s) – controller C with the flat offsets",
+            LOGGER.warning("Storage active but no valid plan this cycle (%s) – controller C on the plain target",
                            row["storage_fallback"])
-        target_eff = target + offset
+        target_eff = target
         if price_info.get("power"):
             pw = price_info["power"]
-            LOGGER.info("Target offset %+.2f K (%s): price %+.2f (cheap %+.2f, expensive %+.2f) blended %.0f %% into "
-                        "PV %+.2f (PV covers %.0f %% now, %.0f %% on average; expected HP + household %.2f kW, %s)%s",
-                        offset, price_info.get("source", "off"), price_info.get("price_offset", 0.0),
-                        price_info.get("cheap_offset", 0.0), price_info.get("expensive_offset", 0.0),
-                        100 * price_info.get("pv_blend", 0.0), float(config.PV_OFFSET_K),
-                        100 * price_info.get("pv_share_now", 0.0), 100 * price_info.get("pv_share_avg", 0.0),
-                        pw["total_kw"], pw["source"],
-                        "; no Tibber prices" if price_info.get("price_status") == "no_prices" else "")
-            if use_plan:
-                LOGGER.info("Storage active: flat offset %+.2f K not applied – the offsets are the plan's comfort band",
-                            row["target_offset_flat"])
+            LOGGER.info("Target %.2f °C (price/PV offsets are only the storage band: −%.2f / +%.2f grid / +%.2f PV K; "
+                        "storage_mode %s%s); expected HP + household %.2f kW (%s)", target,
+                        float(config.PRICE_EXPENSIVE_OFFSET_K), float(config.PRICE_CHEAP_OFFSET_K),
+                        float(config.PV_OFFSET_K), config.STORAGE_MODE,
+                        ", plan executed" if use_plan else "", pw["total_kw"], pw["source"])
         row.update(target=rnd(target, 2), target_offset=rnd(offset, 3), target_eff=rnd(target_eff, 2))
 
         if pub.active and outputs.legacy_active(self.ha, states):
@@ -435,8 +428,8 @@ class FloorTwin:
                      prices_available=info.get("prices"), price_status=info.get("price_status", "ok"),
                      cheap_offset_k=config.PRICE_CHEAP_OFFSET_K, expensive_offset_k=config.PRICE_EXPENSIVE_OFFSET_K,
                      pv_offset_k=config.PV_OFFSET_K)
-        if "offset_flat" in info:   # storage_mode active: the offsets are the plan's band, not applied
-            parts.update(flat_offset_not_applied=rnd(info["offset_flat"], 3), storage_mode="active")
+        parts.update(storage_mode=str(config.STORAGE_MODE), applied=False,
+                     note="the offsets are only the storage planner's comfort band")
         pub.own("sensor.floortwin_target_offset", info.get("offset"), parts, digits=2)
         pub.shared("sensor.ml_heating_cost_offset", info.get("offset"), parts, digits=2)
         if info.get("prices"):

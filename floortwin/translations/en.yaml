@@ -207,8 +207,8 @@ configuration:
     name: '[Fit] Max. change per night'
     description: Share, e.g. 0.15 = 15 %.
   electricity_price_enabled:
-    name: '[Price] Electricity price offsets (Tibber)'
-    description: Cheap/expensive offsets from Tibber prices. The PV offset works without it.
+    name: '[Price] Tibber prices for the storage plan'
+    description: The storage plan uses the Tibber prices (only with storage_mode shadow or active; with off no prices are fetched). Off = the plan only uses PV.
   price_cache_refresh_minutes:
     name: '[Advanced] Price Cache Refresh Interval (minutes)'
     description: 'How often (minutes) prices are re-fetched from the Tibber service. Also refreshes after
@@ -309,33 +309,29 @@ configuration:
     name: '[Forecast] DHW per day (kWh)'
     description: Electrical DHW energy per day until it is learned (spread over 8–13 h).
   price_cheap_offset_k:
-    name: '[Price] Offset for cheap power (K)'
-    description: Raises the room target when power is cheap now or about to get more expensive (charge
-      the screed). 0 = off.
+    name: '[Band] Grid charging up to target + (K)'
+    description: 'Storage plan band: with grid power the room may be pre-charged up to target + this value. Does not shift the target directly.'
   price_expensive_offset_k:
-    name: '[Price] Offset for expensive power (K)'
-    description: Lowers the room target when power (net of own PV) is expensive now or about to get cheaper.
-      0 = off.
+    name: '[Band] Coast down to target − (K)'
+    description: 'Storage plan band: in expensive hours the room may coast down to target − this value (enter it positive). Does not shift the target directly.'
   pv_offset_k:
-    name: '[PV] Offset for PV surplus (K)'
-    description: Raises the room target when PV covers the heat pump and household (blended in from
-      the start share, full at 100 % coverage). Works without electricity prices. 0 = off.
+    name: '[Band] PV charging up to target + (K)'
+    description: 'Storage plan band: with PV surplus the room may be charged up to target + this value. Does not shift the target directly.'
   pv_offset_start_share:
-    name: '[PV] Start of the PV blend (coverage share)'
-    description: From this PV coverage (0.5 = 50 %) the price offset (cheap/normal/expensive) is blended
-      smoothly into the PV offset; at 100 % coverage the full PV offset applies. No jump around a threshold.
+    name: '[PV] Start of the PV blend (no effect)'
+    description: 'No effect since 0.13.0: the offsets no longer shift the target, they are only the storage plan''s band.'
   price_lookahead_hours:
-    name: '[Price] Price change look-ahead (h)'
-    description: 'Charge before a price rise, wait before a price drop: comparison with the next hours.'
+    name: '[Price] Price change look-ahead (no effect)'
+    description: 'No effect since 0.13.0: the offsets no longer shift the target, they are only the storage plan''s band.'
   pv_lookahead_hours:
-    name: '[PV] PV look-ahead (h)'
-    description: Average the PV coverage over the current and the next hours (no jumps with clouds).
+    name: '[PV] PV look-ahead (no effect)'
+    description: 'No effect since 0.13.0: the offsets no longer shift the target, they are only the storage plan''s band.'
   price_window_hours:
     name: '[Price] Comparison window (h)'
-    description: Cheap and expensive are judged relative to the prices of this window.
+    description: Window of the price sensors (mean, minimum and maximum price).
   price_min_spread_eur_kwh:
-    name: '[Price] Minimum spread (EUR/kWh)'
-    description: Below this price range in the window there is no price offset.
+    name: '[Price] Minimum spread (no effect)'
+    description: 'No effect since 0.13.0: the offsets no longer shift the target, they are only the storage plan''s band.'
   household_power_offset_kw:
     name: '[PV] Household consumption (kW)'
     description: Added to the expected heat pump power to compute the PV coverage.

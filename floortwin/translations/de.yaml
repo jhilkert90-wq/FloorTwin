@@ -208,8 +208,8 @@ configuration:
     name: '[Fit] Max. Änderung pro Nacht'
     description: Anteil, z. B. 0,15 = 15 %.
   electricity_price_enabled:
-    name: '[Preis] Strompreis-Offsets (Tibber)'
-    description: Günstig/teuer-Offsets aus Tibber-Preisen. Der PV-Offset wirkt auch ohne.
+    name: '[Preis] Tibber-Preise für den Speicherplan'
+    description: Der Speicherplan nutzt die Tibber-Preise (nur mit storage_mode shadow oder active; bei off werden keine Preise abgefragt). Aus = der Plan nutzt nur PV.
   price_cache_refresh_minutes:
     name: '[Erweitert] Preis Cache Refresh Interval (minutes)'
     description: 'How often (minutes) prices are re-fetched from the Tibber service. Also refreshes after
@@ -310,34 +310,29 @@ configuration:
     name: '[Prognose] Warmwasser je Tag (kWh)'
     description: Elektrische Warmwasser-Energie je Tag, bis sie gelernt ist (8–13 Uhr verteilt).
   price_cheap_offset_k:
-    name: '[Preis] Offset bei günstigem Strom (K)'
-    description: Anhebung des Raumziels, wenn der Strom jetzt günstig ist oder bald teurer wird (Estrich
-      vorladen). 0 = aus.
+    name: '[Band] Netz-Laden bis Ziel + (K)'
+    description: 'Band des Speicherplans: mit Netzstrom darf der Raum bis Ziel + diesen Wert vorgeladen werden. Verschiebt das Ziel nicht direkt.'
   price_expensive_offset_k:
-    name: '[Preis] Offset bei teurem Strom (K)'
-    description: Absenkung des Raumziels, wenn der Strom (abzüglich eigener PV) jetzt teuer ist oder bald
-      günstiger wird. 0 = aus.
+    name: '[Band] Ausrollen bis Ziel − (K)'
+    description: 'Band des Speicherplans: in teuren Stunden darf der Raum bis Ziel − diesen Wert (positiv eingeben) ausrollen. Verschiebt das Ziel nicht direkt.'
   pv_offset_k:
-    name: '[PV] Offset bei PV-Überschuss (K)'
-    description: Anhebung des Raumziels, wenn PV die Wärmepumpe und den Haushalt deckt (gleitend ab
-      dem Start-Anteil, voll bei 100 % Deckung). Funktioniert auch ohne Strompreise. 0 = aus.
+    name: '[Band] PV-Laden bis Ziel + (K)'
+    description: 'Band des Speicherplans: mit PV-Überschuss darf der Raum bis Ziel + diesen Wert geladen werden. Verschiebt das Ziel nicht direkt.'
   pv_offset_start_share:
-    name: '[PV] Start der PV-Überblendung (Anteil Deckung)'
-    description: Ab dieser PV-Deckung (0,5 = 50 %) wird vom Preis-Offset (billig/normal/teuer) gleitend
-      zum PV-Offset übergeblendet; bei 100 % Deckung gilt der volle PV-Offset. Kein Sprung um eine Schwelle.
+    name: '[PV] Start der PV-Überblendung (ohne Wirkung)'
+    description: 'Ohne Wirkung seit 0.13.0: die Offsets verschieben das Ziel nicht mehr, sie sind nur das Band des Speicherplans.'
   price_lookahead_hours:
-    name: '[Preis] Vorschau Preisänderung (h)'
-    description: 'Vor einem Preisanstieg vorladen, vor einem Preisabfall warten: Vergleich mit den nächsten
-      Stunden.'
+    name: '[Preis] Vorschau Preisänderung (ohne Wirkung)'
+    description: 'Ohne Wirkung seit 0.13.0: die Offsets verschieben das Ziel nicht mehr, sie sind nur das Band des Speicherplans.'
   pv_lookahead_hours:
-    name: '[PV] Vorschau PV (h)'
-    description: PV-Deckung über die aktuelle und die nächsten Stunden mitteln (kein Springen bei Wolken).
+    name: '[PV] Vorschau PV (ohne Wirkung)'
+    description: 'Ohne Wirkung seit 0.13.0: die Offsets verschieben das Ziel nicht mehr, sie sind nur das Band des Speicherplans.'
   price_window_hours:
     name: '[Preis] Vergleichsfenster (h)'
-    description: Günstig und teuer werden relativ zu den Preisen dieses Fensters bewertet.
+    description: Fenster für die Preissensoren (mittlerer, minimaler, maximaler Preis).
   price_min_spread_eur_kwh:
-    name: '[Preis] Mindestspreizung (€/kWh)'
-    description: Unter dieser Preisspanne im Fenster gibt es keinen Preis-Offset.
+    name: '[Preis] Mindestspreizung (ohne Wirkung)'
+    description: 'Ohne Wirkung seit 0.13.0: die Offsets verschieben das Ziel nicht mehr, sie sind nur das Band des Speicherplans.'
   household_power_offset_kw:
     name: '[PV] Haushaltsverbrauch (kW)'
     description: Wird zur erwarteten Wärmepumpenleistung addiert, um die PV-Deckung zu berechnen.

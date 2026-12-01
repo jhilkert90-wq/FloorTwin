@@ -168,7 +168,7 @@ class Publisher:
         elif code == STATE_OK and not self.active:
             text = "Shadow – Regler C rechnet mit (nichts gesendet)"
         if code == STATE_OK and str((attrs or {}).get("storage_plan", "")).startswith("not executed"):
-            text += " – Speicherplan ungültig, pauschale Offsets"
+            text += " – Speicherplan ungültig, Regler C ohne Offsets"
         extra = dict(attrs or {})
         extra.setdefault("state_description", text)
         self.shared(STATE_ENTITY, LEGACY_CODE.get(code, 7), {**extra, "floortwin_code": code}, digits=None)

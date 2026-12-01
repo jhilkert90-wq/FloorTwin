@@ -139,7 +139,8 @@ def target_offset(ha: Any, states: Dict[str, Any], climate_mode: str, *,
     now = now or datetime.now(timezone.utc)
     power = expected_power(power_w, thermal_kw, climate_mode, dhw, defrost, now)
     info: Dict[str, Any] = {"power": power}
-    price_on = bool(config.ELECTRICITY_PRICE_ENABLED)
+    # prices are only used through the storage planner (0.13.0): no storage, no price fetch
+    price_on = bool(config.ELECTRICITY_PRICE_ENABLED) and str(config.STORAGE_MODE) != "off"
     if not price_on and float(config.PV_OFFSET_K) <= 0.0:
         return 0.0, info
     grid = None

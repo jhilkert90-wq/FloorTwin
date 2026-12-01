@@ -209,12 +209,15 @@ def test_fallback_curve_without_room_history():
     assert row["status"] == outputs.STATE_MISSING_SENSORS
 
 
-def test_price_offset_shifts_target(monkeypatch):
+@pytest.mark.parametrize("storage_mode", ["off", "shadow", "active"])
+def test_price_offsets_never_shift_the_target(monkeypatch, storage_mode):
+    # owner's decision 0.13.0: the offsets are only the storage planner's comfort band
     from floortwin import pricing
-    monkeypatch.setattr(pricing, "target_offset", lambda *a, **k: (0.5, {"price_level": "cheap"}))
+    config.set_option("storage_mode", storage_mode)
+    monkeypatch.setattr(pricing, "target_offset", lambda *a, **k: (0.5, {"price_level": "cheap", "offset": 0.5}))
     ha = FakeHA(BASE)
     row = cycle.FloorTwin(ha).run_cycle(T0)
-    assert row["target_eff"] == pytest.approx(22.8)
+    assert row["target_eff"] == pytest.approx(22.3) and row["target_offset"] == 0.0
 
 
 # ---------------------------------------------------------------------------

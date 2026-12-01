@@ -84,14 +84,15 @@ def render_status() -> None:
         why = row.get("storage_fallback") or {"fallback": "Beobachter nicht bereit – Heizkurve des Modells",
                                               "curve_outside_hours": "außerhalb von active_hours – Heizkurve"}.get(
             c.get("source"), str(c.get("source")))
-        st.warning(f"**Speicherplan nicht ausgeführt** ({why}). In diesem Zyklus gelten die pauschalen Offsets "
-                   f"({rep._f(row.get('target_offset'), 2)} K).")
+        st.warning(f"**Speicherplan nicht ausgeführt** ({why}). In diesem Zyklus hält Regler C das Ziel ohne "
+                   "Preis-/PV-Offsets.")
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Raum", f"{rep._f(meas.get('room'), 2)} °C",
               delta=None if row.get("target_eff") is None or meas.get("room") is None
               else f"{rep._f(meas['room'] - row['target_eff'], 2)} K zum Ziel", delta_color="off")
     c2.metric("Ziel", f"{rep._f(row.get('target_eff'), 2)} °C",
-              help=f"Einstellung {rep._f(row.get('target'), 2)} °C + Preis-/PV-Offset {rep._f(row.get('target_offset'), 2)} K")
+              help="Raum-Sollwert aus Home Assistant. Preis-/PV-Offsets verschieben ihn nicht; sie sind nur das "
+                   "Komfortband des Speicherplans.")
     soll = None if c.get("slab_target") is None else f"Soll {rep._f(c['slab_target'], 1)} °C"
     ret = None if meas.get("inlet") is None else f"Rücklauf {rep._f(meas['inlet'], 1)} °C"
     c3.metric("Estrich (Modell)", f"{rep._f(stt.get('screed'), 1)} °C",
@@ -162,8 +163,9 @@ def render_trend() -> None:
 def render_storage() -> None:
     st.subheader("Estrich als Speicher")
     if str(config.STORAGE_MODE) == "off":
-        st.info("Ausgeschaltet. Mit `storage_mode: shadow` plant FloorTwin, wann geheizt werden sollte, und zeigt "
-                "die erwartete Ersparnis – ohne die Regelung zu ändern.")
+        st.info("Ausgeschaltet – die Preis-/PV-Offsets und Strompreise wirken dann nicht. Mit `storage_mode: shadow` "
+                "plant FloorTwin, wann geheizt werden sollte, und zeigt die erwartete Ersparnis – ohne die Regelung "
+                "zu ändern; mit `active` regelt der Plan.")
         return
     res, cyc = rep.load_log(_log_path(), pd.Timestamp(datetime.now(timezone.utc) - timedelta(days=3)))
     row = _last_cycle("storage")
@@ -215,10 +217,11 @@ def render_storage() -> None:
         st.caption("Aktiv: der Vorlauf folgt dem Plan" + ("" if config.MODE == "active" else
                    " (FloorTwin selbst ist im Shadow-Modus – nichts wird gesendet)") + ". Die Preis-/PV-Offsets "
                    "verschieben das Ziel nicht mehr, sie sind das Band: Ziel − teuer-Offset … Ziel + günstig-Offset "
-                   "(Netz) bzw. + PV-Offset (PV). Ohne gültigen Plan regelt Regler C mit den Offsets.")
+                   "(Netz) bzw. + PV-Offset (PV). Ohne gültigen Plan hält Regler C das Ziel ohne Offsets.")
     else:
-        st.caption("Shadow: der Plan wird nur berechnet und angezeigt. Regler C regelt weiter auf das Ziel mit den "
-                   "Offsets. Band: Ziel − teuer-Offset … Ziel + günstig-Offset (Netz) bzw. + PV-Offset (PV).")
+        st.caption("Shadow: der Plan wird nur berechnet und angezeigt. Regler C hält das Ziel ohne Preis-/PV-Offsets; "
+                   "die Offsets sind nur das Band des Plans: Ziel − teuer-Offset … Ziel + günstig-Offset (Netz) "
+                   "bzw. + PV-Offset (PV).")
 
 
 def render_fit() -> None:

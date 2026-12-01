@@ -25,7 +25,8 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
   screed target too low for many hours afterwards.
 - **Pausing:** when the screed needs no heat, FloorTwin sends an outlet below the current one.
   The NIBE then reduces its degree minutes and pauses.
-- **Price and PV:** three offsets shift the room target (see "Target offsets").
+- **Price and PV:** three offsets set the comfort band of the storage planner; they do not shift
+  the target directly (see "Price and PV offsets").
 - **Nightly fit (FloorTwin learns on its own):** every night the model parameters are refitted
   from the Home Assistant history. A new set is accepted only if it predicts the held-out days at
   least 0.5 % better, so the parameters do not wander without a reason.
@@ -57,55 +58,33 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
 FloorTwin never sends while the legacy add-on is still writing `sensor.ml_heating_state` (lock
 against running together, `legacy_lock_minutes`).
 
-## Target offsets (price and PV)
-Three independent offsets raise or lower the room target, and with it the screed charge:
+## Price and PV offsets = the storage comfort band
+Since 0.13.0 the three offsets **never shift the room target directly**. They only define the
+comfort band in which the storage planner may move the room:
 
-| Option | Effect |
+| Option | Band |
 |---|---|
-| `price_cheap_offset_k` | **+K** when power is cheap now, or a price rise is coming in the next `price_lookahead_hours` (charge the screed beforehand) |
-| `price_expensive_offset_k` | **−K** when power is expensive now, or a price drop is coming (wait for the cheaper hours) |
-| `pv_offset_k` | **+K** when PV covers the heat pump and the household: blended in from `pv_offset_start_share` coverage (default 50 %), full at 100 %; coverage averaged over now and the next `pv_lookahead_hours` |
-| `pv_offset_start_share` | coverage share where the blend into the PV offset starts (0.5 = 50 %) |
+| `price_expensive_offset_k` | lower limit: target − this value (enter it positive), to coast through expensive hours |
+| `price_cheap_offset_k` | grid charging: up to target + this value |
+| `pv_offset_k` | PV charging: up to target + this value; only PV-funded heat may use it |
 
-How they work:
-- **Cheap / expensive** need Tibber prices (`electricity_price_enabled: true`). They are judged
-  against the next `price_window_hours`, and only when the prices in that window spread by at
-  least `price_min_spread_eur_kwh`.
-- **Own PV is never "expensive":** the expensive offset is scaled by the share of the power still
-  bought from the grid (1 − PV coverage now), so it fades smoothly as PV grows.
-- **The PV offset also works without prices.**
-- **Cheap and expensive never add up.** The larger positive price offset wins; without one, the
-  most negative one applies.
-- **PV is blended, not switched.** Offset = (1 − s) · price offset + s · `pv_offset_k`, with
-  s = 0 up to `pv_offset_start_share` coverage, s = 1 at full coverage, linear in between. The
-  target therefore never jumps when PV moves around a threshold, and cheap or expensive power
-  still counts while PV covers only part of the load. Example with cheap +0.1, expensive 0.1 and
-  PV 0.5 K:
+They are coupled to `storage_mode`:
+- `off`: the offsets and the electricity prices have no effect (no prices are fetched);
+  controller C holds the target.
+- `shadow`: the plan uses them (and the Tibber prices with `electricity_price_enabled`) and
+  shows what it would do; controller C holds the target.
+- `active`: the plan uses them and controls the outlet.
 
-  | PV coverage | expensive | normal | cheap |
-  |---|---|---|---|
-  | 0 % | −0.10 | 0 | +0.10 |
-  | 50 % | −0.05 | 0 | +0.10 |
-  | 75 % | +0.24 | +0.25 | +0.30 |
-  | 100 % | +0.50 | +0.50 | +0.50 |
-
-  `sensor.floortwin_target_offset` shows `price_offset`, `pv_blend` (s) and the source (`pv`,
-  `pv+cheap`, `pv+expensive`, …).
-- **Expected power:** coverage is computed against `sensor.floortwin_hp_expected_power`, i.e. the
-  mean heat pump power while heating (`hp_power_window_hours`, fallback
-  `hp_expected_power_fallback_kw`) plus `household_power_offset_kw`.
-
-Where to see it:
-- `sensor.floortwin_target_offset` shows the offset and its parts;
-- the log line `Target offset …` explains it every cycle.
+`electricity_price_enabled` switches the Tibber prices for the plan; without it the plan only
+shifts heat into PV hours. `pv_offset_start_share`, `price_lookahead_hours`,
+`pv_lookahead_hours` and `price_min_spread_eur_kwh` have no effect since 0.13.0 (they belonged to
+the old flat offsets). `sensor.floortwin_target_offset` stays for compatibility and shows 0.
 
 ## Screed as storage (shadow / active)
 `storage_mode`:
-- `off`: no plan; the target offsets shift the target directly (section above).
-- `shadow`: the plan is computed and shown; control keeps the flat target offsets.
-- `active`: **the outlet follows the plan.** The target offsets no longer shift the target; they
-  are only the plan's comfort band (below). `sensor.floortwin_target_offset` then shows 0 with
-  `source: storage_plan` and the offset that is not applied (`flat_offset_not_applied`). The load
+- `off`: no plan; offsets and prices have no effect.
+- `shadow`: the plan is computed and shown; controller C holds the plain target.
+- `active`: **the outlet follows the plan** inside the band set by the offsets. The load
   forecast for EOS Connect contains the planned heat (`heat_source: storage_plan`). The heat
   pump only receives the outlet when `mode` is `active` as well; with `mode: shadow` you can
   watch the plan being executed without sending anything.
@@ -115,17 +94,16 @@ heat transfer); below 0.05 kW the outlet goes below the screed so the NIBE pause
 re-computed every 10 minutes from the observer state, which corrects deviations. The safety chain
 (clamps, steps, grace after DHW/defrost) and `active_hours` apply as before.
 
-When there is no valid plan in a cycle, the flat target offsets apply again:
-- the solver finds no solution or the planner fails → controller C with the flat offsets;
+When there is no valid plan in a cycle:
+- the solver finds no solution or the planner fails → controller C on the plain target;
 - the target temperature is missing → no control at all ("Fühler fehlen");
-- the observer is not ready (first start, data gap > 2 h) → the model heating curve with the flat
-  offset.
+- the observer is not ready (first start, data gap > 2 h) → the model heating curve.
 A plan whose room is outside the band (`band_violated`), missing prices (flat 0.30 €) or missing
 prices for tomorrow do **not** make it invalid.
 
 How to see whether the plan runs (`storage_mode: active`):
 - `sensor.floortwin_status`: "OK – Speicherplan aktiv" (shadow: "Shadow – Speicherplan rechnet
-  mit"); without a plan the text ends with "– Speicherplan ungültig, pauschale Offsets". The
+  mit"); without a plan the text ends with "– Speicherplan ungültig, Regler C ohne Offsets". The
   attribute `storage_plan` is `executed` or `not executed: <reason>`, and `controller` is
   `storage`, `C`, `fallback` or `curve_outside_hours`;
 - `sensor.floortwin_target_offset`: 0 with `source: storage_plan` while the plan runs;
@@ -222,7 +200,7 @@ sensor too.
 | `sensor.floortwin_controller` | screed target and controller details |
 | `sensor.floortwin_status` | status text; attribute `code`: 0 controller C, 2 blocking, 3 network, 4 sensors, 5 hold after blocking, 6 off, 7 error, 8 heating curve, 9 cooling not active |
 | `sensor.floortwin_storage_plan` | screed-storage plan (shadow): heat this hour, plan per hour, expected savings |
-| `sensor.floortwin_target_offset` | target offset (price / PV) with its parts (every mode) |
+| `sensor.floortwin_target_offset` | always 0 since 0.13.0 (offsets are only the storage band); attributes show the band and `storage_mode` |
 | `sensor.floortwin_hp_expected_power` | expected heat pump + household power (every mode); in active mode also `sensor.ml_heating_hp_expected_power` |
 | `sensor.floortwin_wp_load_forecast` | heat pump load forecast for EOS Connect, `attributes.forecast` (every mode) |
 | `sensor.floortwin_cooling_plan` | cooling planner (prepared, cooling mode only) |

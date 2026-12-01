@@ -8,6 +8,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-01
+
+### Changed
+- **Price and PV offsets work only through the screed storage.** They no longer shift the room
+  target directly in any mode; they are only the comfort band of the storage plan:
+  - `storage_mode: off`: offsets and electricity prices have no effect (no Tibber prices are
+    fetched); controller C holds the target;
+  - `shadow`: the plan uses them and the prices, control holds the target;
+  - `active`: the plan controls inside the band.
+  Without a valid plan, controller C holds the plain target (no flat offsets any more).
+  `sensor.floortwin_target_offset` and the shared `sensor.ml_heating_cost_offset` now always
+  show 0. The option texts call the three offsets "[Band] …".
+- `pv_offset_start_share`, `price_lookahead_hours`, `pv_lookahead_hours` and
+  `price_min_spread_eur_kwh` have no effect any more (kept so saved options stay valid).
+
 ## [0.12.0] - 2026-12-01
 
 ### Added
@@ -376,7 +391,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.10.0...v0.10.1

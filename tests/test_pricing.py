@@ -66,7 +66,8 @@ def test_price_lookahead_up_and_down():
 
 
 def test_target_offset_with_tibber_prices_and_cooling_sign():
-    _set(electricity_price_enabled=True, price_cheap_offset_k=0.3, pv_offset_k=0.0, price_lookahead_hours=0)
+    _set(electricity_price_enabled=True, price_cheap_offset_k=0.3, pv_offset_k=0.0, price_lookahead_hours=0,
+         storage_mode="shadow")
     ha = FakeHA(BASE)
     start = NOW.astimezone().replace(hour=0, minute=0)
     ha.call_tibber_get_prices = lambda s, e: [{"start_time": (start + timedelta(hours=h)).isoformat(),
@@ -79,7 +80,7 @@ def test_target_offset_with_tibber_prices_and_cooling_sign():
 
 
 def test_no_prices_reported_and_pv_still_works():
-    _set(electricity_price_enabled=True, pv_offset_k=0.5)
+    _set(electricity_price_enabled=True, pv_offset_k=0.5, storage_mode="shadow")
     off, info = pricing.target_offset(FakeHA(BASE), {}, "heating", power_w=1000, thermal_kw=3,
                                       pv_now_w=5000, now=NOW)
     assert info["price_status"] == "no_prices" and off > 0
@@ -89,13 +90,14 @@ def test_cycle_publishes_expected_power_and_offset_sensors():
     _set(pv_offset_k=0.5)
     ha = FakeHA(dict(BASE, **{"sensor.pv": 4000.0}))
     row = cycle.FloorTwin(ha).run_cycle(NOW.timestamp())
-    assert row["target_offset"] > 0
+    assert row["target_offset"] == 0.0                                       # offsets are only the storage band
     value, attrs = ha.written["sensor.ml_heating_hp_expected_power"]          # legacy name, active mode
     assert attrs["unique_id"] == "ml_heating_hp_expected_power" and attrs["unit_of_measurement"] == "kW"
     assert {"source", "heat_pump_power_kw", "household_power_offset_kw", "sample_count",
             "window_hours", "fallback_kw"} <= set(attrs)
     assert "sensor.floortwin_hp_expected_power" in ha.written
-    assert ha.written["sensor.floortwin_target_offset"][1]["source"] == "pv"
+    value, attrs = ha.written["sensor.floortwin_target_offset"]
+    assert value == 0.0 and attrs["source"] == "not_applied" and attrs["applied"] is False
     _set(mode="shadow")
     ha = FakeHA(dict(BASE, **{"sensor.pv": 4000.0}))
     cycle.FloorTwin(ha).run_cycle(NOW.timestamp())
@@ -135,3 +137,12 @@ def test_no_jump_when_pv_moves_around_the_threshold(grid):
         if prev is not None:
             assert abs(off - prev) < 0.01, (w, prev, off)    # 10 W never moves the target by 0.01 K
         prev = off
+
+
+def test_no_price_fetch_without_storage():
+    _set(electricity_price_enabled=True, storage_mode="off")
+    ha = FakeHA(BASE)
+    calls = []
+    ha.call_tibber_get_prices = lambda s, e: calls.append(1) or []
+    _, info = pricing.target_offset(ha, {}, "heating", power_w=1000, thermal_kw=3, pv_now_w=0, now=NOW)
+    assert not calls and not info.get("prices")

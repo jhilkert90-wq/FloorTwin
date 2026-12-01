@@ -1,6 +1,6 @@
 # Active context
 
-_Last updated: 2026-12-01 (0.12.0)_
+_Last updated: 2026-12-01 (0.13.0)_
 
 ## Current focus
 FloorTwin 0.4.0 is released (image built, CI green). Rollout to the user's Home Assistant is
@@ -28,6 +28,15 @@ starting.
   smoothing: higher = calmer plans, lower = chases smaller price differences.
 - Open: check the next shadow plans after the update (expected: smooth heat, `prices_known_hours`
   < 24 before 13:00).
+
+## 0.13.0 (2026-12-01)
+- Owner had `electricity_price_enabled: false` (explains the flat 0.30 € plan prices). Decision:
+  prices and offsets only together with the storage – "either on or off". Offsets never shift the
+  target; storage off → no effect, shadow → shadow plan only, active → plan controls. Fallback
+  without a plan: C on the plain target.
+- The flat-offset options of 0.7/0.11 (`pv_offset_start_share`, look-aheads, min spread) are now
+  without effect; candidates for removal in a later major release.
+- Owner should set `electricity_price_enabled: true` for the plan to use prices.
 
 ## 0.12.0 (2026-12-01)
 - Owner (14:44, storage shadow, FloorTwin `mode: active` since 12:01): "room without storage"

@@ -242,7 +242,7 @@ def _active_cycle(monkeypatch=None, plan_result=None):
 def test_active_storage_executes_the_planned_heat():
     ha, ft, row = _active_cycle()
     c, plan = row["C"], row["storage"]
-    assert c["source"] == "storage" and row["target_offset"] == 0.0 and "target_offset_flat" in row
+    assert c["source"] == "storage" and row["target_offset"] == 0.0
     q = plan["heat_kw"][0]
     p = tn.TwoNodeParams()
     screed = ft.observer.x[1]
@@ -252,7 +252,7 @@ def test_active_storage_executes_the_planned_heat():
     _, attrs = ha.written["sensor.floortwin_wp_load_forecast"]
     assert attrs["heat_source"] == "storage_plan"
     value, attrs = ha.written["sensor.floortwin_target_offset"]
-    assert value == 0.0 and attrs["source"] == "storage_plan" and "flat_offset_not_applied" in attrs
+    assert value == 0.0 and attrs["source"] == "storage_plan" and attrs["applied"] is False
 
 
 def _fake_plan(q0):
@@ -275,7 +275,7 @@ def test_active_storage_no_heat_sends_below_the_screed(monkeypatch):
 
 def test_active_storage_falls_back_to_c_with_offsets(monkeypatch):
     _, _, row = _active_cycle(monkeypatch, {"status": "failed", "message": "x"})
-    assert row["C"]["source"] == "C" and "target_offset_flat" not in row
+    assert row["C"]["source"] == "C" and row["target_offset"] == 0.0 and row["storage_fallback"]
 
 
 def test_load_forecast_uses_the_plan_heat():

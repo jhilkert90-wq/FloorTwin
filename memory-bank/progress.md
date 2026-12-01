@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.13.0)
+- Price/PV offsets only as the storage band, coupled to `storage_mode`; no direct target shift.
+
 ## Works (0.12.0)
 - Controller C integral zone (no windup after the fireplace).
 

@@ -12,15 +12,12 @@ knowledge: `memory-bank/`.
 2. Observer update every cycle (Kalman filter on room, screed, disturbance;
    interval-mean thermal power from HA history; DHW minutes = 0).
 3. Off → status 6; cooling → cooling planner log, status 9; blocking → status 2.
-4. Target = target entity + offset (`floortwin/pricing.py`). There are three independent parts:
-   - `price_cheap_offset_k` (+, grid price or a rise ahead);
-   - `price_expensive_offset_k` (−, effective price incl. PV share, or a drop ahead);
-   - `pv_offset_k` (+, PV coverage of the expected HP + household power), **blended**:
-     offset = (1 − s) · price offset + s · `pv_offset_k`, s linear from `pv_offset_start_share`
-     (0.5) to full coverage; expensive = grid ratio · (1 − PV coverage now). No jumps.
-
-   They are combined with max/min and never added. Tibber prices are only needed for
-   cheap/expensive. `price.py` keeps only the Tibber cache and the HP power tracker.
+4. Target = target entity. The price/PV offsets never shift it (0.13.0); they are only the
+   storage planner's comfort band (`price_expensive_offset_k` below, `price_cheap_offset_k` and
+   `pv_offset_k` above). `pricing.target_offset` still runs for the expected heat pump power and
+   the price sensors; it fetches Tibber prices only with `electricity_price_enabled` and
+   `storage_mode` ≠ off, and its offset is published as 0 (`applied: false`). `price.py` keeps the
+   Tibber cache and the HP power tracker.
 5. Controller C (`floortwin/controller.py`):
    * steady-state screed for the target at outdoor/gain averaged over
      2 × `cascade_slab_hours`,
@@ -73,10 +70,9 @@ An hourly LP (scipy HiGHS, about 40 ms):
 - **Active (`storage_mode: active`):** the plan runs before the load forecast; `cycle._plan_outlet`
   turns the planned heat of the current hour into the outlet (screed + Q/kw, or screed −
   `OFF_MARGIN_K` below `PLAN_OFF_KW` 0.05 kW). Controller C is still evaluated (integrator frozen)
-  for comparison (`outlet_c`, `power_c_kw`). The flat target offset is not applied
-  (`target_offset_flat` in the log). Re-planning every cycle is the feedback (receding horizon).
+  for comparison (`outlet_c`, `power_c_kw`). Re-planning every cycle is the feedback (receding horizon).
   The load forecast replaces C's heat with the plan for the planned hours (`heat_plan_kw`); C
-  continues after the plan horizon. Without a valid plan: C with the flat offsets.
+  continues after the plan horizon. Without a valid plan: C on the plain target.
 
 ## Heat pump load forecast (`loadforecast.py`)
 Output: `sensor.floortwin_wp_load_forecast` in every mode (never the legacy sensor), in the

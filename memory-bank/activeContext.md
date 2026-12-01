@@ -23,9 +23,8 @@ starting.
 ## 0.8.4 (2026-12-01)
 - The first storage plan after a restart was flat-priced, because the plan ran before the price
   refresh in the same cycle. Fixed.
-- Open question to the owner: the load forecast always shows DHW 0.0 kWh, although DHW ran for more
-  than 50 min on 2026-12-01. Asked for the attributes `dhw_learned_days`, `dhw_daily_kwh` and
-  `forecast_dhw_el_kwh`. Suspicion: the imported legacy `daily_energy` days have DHW = 0.
+- The load forecast shows DHW 0.0 kWh on purpose: the owner set `heat_forecast_include_dhw: false`,
+  because DHW is passed to EOS Connect separately (owner, 2026-12-01). Not a bug.
 - Noted, not changed: in shadow mode, grace holds FloorTwin's own last calculation (21.5 °C from
   before the DHW) while C would ask for 25.5 °C. In active mode the held value is the real
   setpoint.

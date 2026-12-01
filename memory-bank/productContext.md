@@ -38,6 +38,8 @@ Facts stated by the user unless marked otherwise.
   planner must use these as its comfort band. The feed-in tariff of 0.079 €/kWh is correct.
 - **Tibber prices** are also available as an entity `tibber prices` (attribute `data`: list of
   `start_time`, `price_per_kwh`, 15-min resolution).
+- **EOS Connect load forecast:** DHW is excluded (`heat_forecast_include_dhw: false`). The owner
+  passes DHW to EOS Connect separately (2026-12-01).
 - **Electricity:** Tibber prices; a small price offset combined with a raised offset on PV
   surplus is configured (legacy cost mode). The owner wants exactly three offsets: cheap,
   expensive and PV (2026-12-01).

@@ -1,6 +1,6 @@
 # Active context
 
-_Last updated: 2026-12-01 (0.8.2)_
+_Last updated: 2026-12-01 (0.8.3)_
 
 ## Current focus
 FloorTwin 0.4.0 is released (image built, CI green). Rollout to the user's Home Assistant is
@@ -19,6 +19,12 @@ starting.
 - Auto set (55 °C fit, s0 +1.25): disturbance ran to −2.6 kW, MAE 0.18 K. The cause was s0
   being inconsistent between fit and observer; **fixed in 0.4.1** (s0 −0.41 on the owner's data).
 - The fit accepted sets that were not better (2 % tolerance); fixed in 0.4.1 (≥ 0.5 % gain).
+
+## 0.8.3 (2026-12-01)
+- The owner's first shadow plan (11:50, fire burning, room 22.7 °C) showed "band violated 6.6 K·h,
+  −0.13 €/day". The upper limits are now max(band, baseline); the same case gives +0.15 €/day
+  with no violation.
+- `sensor.betriebsmodus_wp` = `hw` during DHW (confirmed).
 
 ## 0.8.2 (2026-12-01)
 - The owner saw "Noch kein Plan" in shadow mode. The planner only ran in normal control cycles,

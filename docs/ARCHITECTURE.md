@@ -49,9 +49,10 @@ An hourly LP (scipy HiGHS, about 40 ms):
   10 min).
 - **Constraints:**
   - room ≥ target − expensive offset;
-  - room from Qg alone ≤ target + cheap offset;
-  - room from all heat ≤ target + PV offset;
-  - screed ≤ `storage_max_screed_c`;
+  - room from Qg alone ≤ max(target + cheap offset, baseline room);
+  - room from all heat ≤ max(target + PV offset, baseline room);
+  - screed ≤ max(`storage_max_screed_c`, baseline screed);
+  - a room that is warm anyway (fireplace, sun) is therefore no violation;
   - supply ≤ `clamp_max_abs`;
   - PV heat ≤ COP · (PV − household);
   - stored heat at the end ≥ the baseline's.

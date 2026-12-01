@@ -155,3 +155,13 @@ def test_plan_also_during_dhw_block():
     row = ft.run_cycle(t0 + 600)
     assert row["status"] == 2 and row["storage"]["status"] in ("ok", "band_violated")
     assert "sensor.floortwin_storage_plan" in ha.written
+
+
+def test_room_above_band_from_fireplace_is_not_a_violation():
+    # room 22.7 °C with a fireplace burning: above the grid band, the heat pump cannot cool
+    gain = np.full(N, P.q0)
+    gain[:3 * 6] += P.gfp
+    r = _plan([0.30] * 6 + [0.45] * 18, room=22.7, gain=gain)
+    assert r["status"] == "ok" and r["band_violation_kh"] < storage.VIOLATION_REPORT_KH
+    assert r["heat_kw"][0] == 0.0                     # no heat while the room is too warm
+    assert r["savings_eur"] >= -0.02

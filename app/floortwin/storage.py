@@ -12,6 +12,8 @@ subject to (two-node model, linear in the heat; checked every 10 minutes)
 * room ≥ target − ``price_expensive_offset_k``            (coast in expensive hours)
 * room from the grid part alone ≤ target + ``price_cheap_offset_k``
 * room from grid + PV ≤ target + ``pv_offset_k``          (only PV may charge higher)
+  (upper limits are max(limit, baseline room): a room above them anyway – fireplace,
+  sun – is no violation, and what controller C would do stays allowed)
 * screed ≤ ``storage_max_screed_c``; supply = screed + Q/(η·ṁcp) ≤ ``clamp_max_abs``
 * Qg + Qpv ≤ p_max;  Qpv ≤ COP · PV surplus (PV forecast − household)
 * heat stored at the end ≥ the baseline's (no saving "on credit")
@@ -44,6 +46,7 @@ LOGGER = logging.getLogger(__name__)
 STEPS_PER_H = int(round(1.0 / tn.STEP_H))
 VIOLATION_EUR_PER_KH = 5.0       # soft-constraint penalty (keeps the LP feasible)
 FLAT_PRICE_EUR_KWH = 0.30        # used for the grid when no prices are known
+VIOLATION_REPORT_KH = 0.01       # band violations below this (K·h) are numerical noise
 
 
 def _responses(p: tn.TwoNodeParams, hours: int) -> tuple:
@@ -158,7 +161,12 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     Rt, St = R.T, S.T
     A_ub = [rows_for(-Rt, -Rt, iLo), rows_for(Rt, None, iG), rows_for(Rt, Rt, iT),
             rows_for(St, St, iS), rows_for(-Rt, -Rt, iD)]
-    b_ub = [tr_free - low, up_grid - tr_free, up_pv - tr_free, max_screed - ts_free, tr_free - target]
+    # Upper limits: the planned room may not get warmer than the band OR the baseline
+    # (controller C), whichever is higher.  A room above the band anyway (fireplace,
+    # sun) is no violation, and what C would do (e.g. pre-charging the screed while the
+    # fire still burns) stays allowed – so the baseline is always feasible.
+    b_ub = [tr_free - low, np.maximum(up_grid, trb) - tr_free, np.maximum(up_pv, trb) - tr_free,
+            np.maximum(max_screed, tsb) - ts_free, tr_free - target]
     extra_A, extra_b = [], []
     for h in range(H):
         r = np.zeros(nv)                                  # supply at the hour start ≤ clamp_max
@@ -211,9 +219,10 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     ts_start = np.concatenate([[screed], ts_plan[STEPS_PER_H - 1::STEPS_PER_H][:H - 1]])
     end_idx = np.arange(STEPS_PER_H - 1, n, STEPS_PER_H)
     return {
-        "status": "ok" if viol < 1e-3 else "band_violated",
+        "status": "ok" if viol < VIOLATION_REPORT_KH else "band_violated",
         "hours": H, "solve_ms": round((time.time() - t0) * 1000, 1),
-        "heat_kw": [rnd(v) for v in q], "heat_grid_kw": [rnd(v) for v in qg], "heat_pv_kw": [rnd(v) for v in qp],
+        "heat_kw": [rnd(max(0.0, v)) for v in q], "heat_grid_kw": [rnd(max(0.0, v)) for v in qg],
+        "heat_pv_kw": [rnd(max(0.0, v)) for v in qp],
         "el_grid_kwh": [rnd(v) for v in el_grid], "el_pv_kwh": [rnd(v) for v in el_pv],
         "price": [rnd(v, 4) for v in price], "pv_surplus_kw": [rnd(v) for v in surplus],
         "cop": [rnd(v, 2) for v in cop0], "supply": [rnd(v, 1) for v in ts_start + q / kw],

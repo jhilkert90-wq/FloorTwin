@@ -8,6 +8,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-01
+
+### Fixed
+- **Storage plan with a warm room (fireplace, sun):** a room above the band counted as a "band
+  violation". The planner then postponed all heat and paid more later, e.g. −0.13 €/day and
+  6.6 K·h "violated" while the fireplace burned.
+  - The upper limits are now "band or what controller C would do, whichever is higher".
+  - A room that is warm anyway is no violation, pre-charging the screed before the fire goes out
+    stays allowed, and the plan is never worse than heating without storage.
+  - Violations below 0.01 K·h are treated as numerical noise.
+
 ## [0.8.2] - 2026-12-01
 
 ### Fixed
@@ -272,7 +283,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.8.2...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.8.3...HEAD
+[0.8.3]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.8.2...v0.8.3
 [0.8.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.7.2...v0.8.0

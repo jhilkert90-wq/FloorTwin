@@ -59,6 +59,11 @@
 - A baseline simulated at 10-min resolution is not exactly representable by hourly plans: use
   hourly blocks for the terminal energy and the comparison.
 
+- Plain upper band limits make a room that is warm from fireplace or sun "infeasible". The planner
+  then delays all heat and pays more later. Use max(band, baseline room) as the upper limit
+  (0.8.3); "the heat may add nothing above the band" was too strict, because pre-charging the
+  screed before the fire goes out is needed.
+
 ## Pitfalls found
 - Importing the legacy observer also imported its disturbance (−2.6 kW, compensating the wrong
   s0) with a tiny variance, so it stayed. Controller C then asked for 29.4 °C instead of about

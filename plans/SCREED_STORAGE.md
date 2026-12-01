@@ -112,6 +112,10 @@ night/day prices. In spring and autumn PV can cover most of the heat demand.
   comfort where the baseline dips below the target.
 - **Result** on a 0 °C day with the owner's prices of 2026-12-01: ≈ 0.12 €/day saving. The room
   pre-charges to 22.35 °C and coasts to 22.2 °C (band ±0.1 K); PV charges up to the +0.5 K band.
+- **Upper limits** are max(band, baseline room), and the same for the screed. A room above the
+  band anyway (fireplace, sun) is no violation, and the baseline stays feasible. The owner's
+  2026-12-01 case (room 22.7 °C with the fire burning) gave −0.13 €/day and 6.6 K·h "violation"
+  with plain band limits, and +0.15 €/day with no violation after the fix (0.8.3).
 - The **smoothness / compressor-start penalty** is not implemented yet. The convex COP segments
   already spread the heat.
 

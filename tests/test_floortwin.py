@@ -43,10 +43,10 @@ def test_integral_accumulates_and_freezes():
     ss = _steady()
     st = {}
     for k in range(6):
-        controller.cascade(P, st, T0 + k * 600, 22.1, 22.3, ss["slab"], 0.0, P.q0)
-    assert st["i"] == pytest.approx(0.2 * 5 * 600 / 3600, rel=1e-6)
+        controller.cascade(P, st, T0 + k * 600, 22.2, 22.3, ss["slab"], 0.0, P.q0)   # inside the I zone
+    assert st["i"] == pytest.approx(0.1 * 5 * 600 / 3600, rel=1e-6)
     frozen = dict(st)
-    controller.cascade(P, frozen, T0 + 6 * 600, 22.1, 22.3, ss["slab"], 0.0, P.q0, freeze=True)
+    controller.cascade(P, frozen, T0 + 6 * 600, 22.2, 22.3, ss["slab"], 0.0, P.q0, freeze=True)
     assert frozen["i"] == st["i"]
 
 
@@ -298,3 +298,30 @@ def test_shared_contract_matches_legacy():
         key = "<target_outlet_temp_entity>" if entity == config.TARGET_OUTLET_TEMP_ENTITY else entity
         assert legacy[key]["unique_id"] == m["unique_id"], entity
         assert legacy[key]["unit_of_measurement"] == m.get("unit_of_measurement"), entity
+
+
+def test_integral_does_not_wind_up_on_large_errors():
+    from floortwin import controller, model as tn
+    p = tn.TwoNodeParams()
+    st = {"i": 0.0, "t": 0.0}
+    # room 0.35 K too warm for 3 h after the fireplace: P part only, no integration
+    for k in range(1, 19):
+        c = controller.cascade(p, st, k * 600.0, 22.65, 22.3, 24.5, 2.0, p.q0)
+    assert st["i"] == 0.0 and c["i_outside_zone"]
+    # small lasting error: integrated
+    for k in range(19, 37):
+        controller.cascade(p, st, k * 600.0, 22.38, 22.3, 24.5, 2.0, p.q0)
+    assert st["i"] < 0.0
+
+
+def test_wound_up_integral_is_reset_once(tmp_path):
+    ha = FakeHA(BASE)
+    ft = cycle.FloorTwin(ha)
+    ft.ctrl["i"] = -1.5
+    ft.state["i_zone_reset"] = False
+    ft._save()
+    ft2 = cycle.FloorTwin(ha)
+    assert ft2.ctrl["i"] == 0.0 and ft2.state["i_zone_reset"]
+    ft2.ctrl["i"] = -0.2
+    ft2._save()
+    assert cycle.FloorTwin(ha).ctrl["i"] == pytest.approx(-0.2)        # only once

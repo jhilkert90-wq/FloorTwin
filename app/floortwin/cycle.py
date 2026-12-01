@@ -80,6 +80,13 @@ class FloorTwin:
         except Exception:
             LOGGER.warning("Legacy load-forecast import failed", exc_info=True)
         self.ctrl = self.state.setdefault("controller", {})
+        if not self.state.get("i_zone_reset"):
+            # one-time (0.12.0): drop an integral wound up before the integral zone existed
+            old_i = float(self.ctrl.get("i") or 0.0)
+            if abs(old_i) > 1e-9:
+                LOGGER.info("Controller C: integral %.2f K·h reset once (integral zone introduced)", old_i)
+            self.ctrl["i"] = 0.0
+            self.state["i_zone_reset"] = True
         self.log_path = os.path.join(str(config.DATA_DIR), LOG_FILE)
 
     # -- helpers --------------------------------------------------------------

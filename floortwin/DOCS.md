@@ -19,6 +19,10 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
 - **Hot water:** if `heating_control_entity` shows another state during DHW, FloorTwin still
   treats the time as heating with a DHW block (status 2), and the load forecast keeps the
   heating.
+- **Slow correction (I part):** it only adds up room errors within ±`cascade_i_zone_k` (0.15 K).
+  Larger deviations (the room still warm after the fireplace, sun, airing) are left to the
+  P part; otherwise the I part would wind up while the heat pump cannot cool, and keep the
+  screed target too low for many hours afterwards.
 - **Pausing:** when the screed needs no heat, FloorTwin sends an outlet below the current one.
   The NIBE then reduces its degree minutes and pauses.
 - **Price and PV:** three offsets shift the room target (see "Target offsets").

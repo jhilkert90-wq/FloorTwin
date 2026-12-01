@@ -187,6 +187,10 @@ configuration:
   cascade_slab_hours:
     name: '[Controller C] Screed charging time (h)'
     description: Time in which the screed should reach its target.
+  cascade_i_zone_k:
+    name: '[Controller C] Integral zone (K)'
+    description: The slow correction (I part) only integrates room errors within ±this value. Larger
+      deviations (fireplace, sun, airing) are left to the P part, so the I part does not wind up. 0 = always integrate.
   two_node_fit_enabled:
     name: '[Fit] Nightly fit'
     description: Refit the parameters from the HA history every night.

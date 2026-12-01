@@ -122,3 +122,7 @@
   expensive offset to ≈ 0 when the PV coverage crossed the ramp start; (2) the effective-price
   expensive rule held the full −K while the current hour stayed the maximum and fell to 0 once
   the min-spread gate closed (≈ 620 W at 2.8 kW demand). A scan in 10-W steps catches both.
+- Integral windup after the fireplace (2026-12-01): the fire freeze ends with the fire, but the
+  room stays 0.3–0.4 K too warm for hours; with C still asking for a little heat the conditional
+  integration does not freeze, and I ran to −0.42 K·h in 1 h. I −1.2/−2.0 K·h lowers the
+  simulated room to 22.24/22.20 °C about 18–24 h later (Ti 12 h, Kp 2).

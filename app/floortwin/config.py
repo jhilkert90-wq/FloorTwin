@@ -84,6 +84,7 @@ DEFAULTS: Dict[str, Any] = {
     "cascade_kp": 2.0,
     "cascade_ti_hours": 12.0,
     "cascade_slab_hours": 2.5,
+    "cascade_i_zone_k": 0.15,               # integrate only room errors within ±this [K]
     # --- nightly fit -------------------------------------------------------
     "two_node_fit_enabled": True,
     "two_node_fit_time": "03:15",

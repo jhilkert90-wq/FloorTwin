@@ -57,7 +57,12 @@ def cascade(p: tn.TwoNodeParams, state: Dict[str, Any], now: float, room: float,
         return {"slab_target": slab_target, "power": power_c, "off": off, "raw": raw, "i_part": i_part,
                 "p_max_hit": power > p.p_max}
 
-    frozen = bool(freeze or ti <= 0 or kp <= 0)
+    # Integral zone: only small, lasting errors are integrated. Large ones (after the fireplace,
+    # sun, airing) are transients for the P part; integrating them winds up the integral (the heat
+    # pump cannot cool) and keeps the screed target too low for many hours afterwards.
+    zone = max(0.0, float(config.CASCADE_I_ZONE_K))
+    outside_zone = zone > 0 and abs(err) > zone
+    frozen = bool(freeze or ti <= 0 or kp <= 0 or outside_zone)
     integ = integ_old
     if not frozen:
         integ = float(np.clip(integ_old + err * dt_h, -limit, limit))
@@ -74,7 +79,7 @@ def cascade(p: tn.TwoNodeParams, state: Dict[str, Any], now: float, room: float,
         "outlet_raw": rnd(res["raw"], 2), "off": res["off"], "power_kw": rnd(res["power"]),
         "slab_target": rnd(res["slab_target"]), "slab_steady": rnd(ss["slab"]),
         "outlet_steady": rnd(ss["outlet"], 2), "error": rnd(err), "integral_kh": rnd(integ, 4),
-        "i_part": rnd(res["i_part"]), "frozen": frozen,
+        "i_part": rnd(res["i_part"]), "frozen": frozen, "i_outside_zone": outside_zone,
         "limited": ("p_max" if res["p_max_hit"] and res["raw"] <= hi else "max") if saturated_up else ("min" if saturated_down and not res["off"] else None),
         "ta_ff": rnd(ta_ff, 2), "gain_ff": rnd(gain_ff),
     }

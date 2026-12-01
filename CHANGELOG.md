@@ -8,6 +8,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-01
+
+### Added
+- **Integral zone for controller C** (new option `cascade_i_zone_k`, default 0.15 K): the slow
+  correction (I part) only adds up room errors within ±0.15 K.
+
+### Fixed
+- **Room planned to sink to about 22.2 °C the next morning after the fireplace.** While the room
+  stayed 0.3–0.4 K above the target after the fire, the I part added this up as if the house
+  needed less heat (−0.4 K·h within an hour, more later). With a 12-h reset time it kept the
+  screed target too low until the next day; the "without storage" line and the load forecast
+  showed this, and in `mode: active` the real control did the same. Large errors are now left to
+  the P part, and an integral wound up before this release is reset once at start.
+
 ## [0.11.0] - 2026-12-01
 
 ### Added
@@ -362,7 +376,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.9.1...v0.10.0

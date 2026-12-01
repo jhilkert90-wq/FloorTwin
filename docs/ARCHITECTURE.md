@@ -26,7 +26,7 @@ knowledge: `memory-bank/`.
      2 × `cascade_slab_hours`,
    * screed target = steady + Kp·(error + I/Ti), I frozen at limits (outlet
      max, heat-pump maximum power, no-heat), during fireplace, blocking and
-     grace,
+     grace, and while |error| > `cascade_i_zone_k` (integral zone, 0.12.0),
    * power = Cs·(target − screed)/slab_hours + (screed − room)/R;
      outlet = screed + power/(η·ṁcp), or screed − `off_margin_k` when no heat is needed.
 6. Safety chain: clamp → step limit (`max_step_up_k` / `max_step_down_k`) →

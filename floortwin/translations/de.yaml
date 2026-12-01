@@ -188,6 +188,10 @@ configuration:
   cascade_slab_hours:
     name: '[Regler C] Estrich-Ladezeit (h)'
     description: In dieser Zeit soll der Estrich seinen Sollwert erreichen.
+  cascade_i_zone_k:
+    name: '[Regler C] I-Zone (K)'
+    description: Der langsame Ausgleich (I-Anteil) summiert nur Raumabweichungen innerhalb ±dieses Werts.
+      Größere Abweichungen (Kamin, Sonne, Lüften) übernimmt der P-Anteil, damit sich der I-Anteil nicht aufschaukelt. 0 = immer.
   two_node_fit_enabled:
     name: '[Fit] Nächtlicher Fit'
     description: Jede Nacht Parameter aus dem HA-Verlauf neu berechnen.

@@ -1,6 +1,6 @@
 # Active context
 
-_Last updated: 2026-12-01 (0.11.0)_
+_Last updated: 2026-12-01 (0.12.0)_
 
 ## Current focus
 FloorTwin 0.4.0 is released (image built, CI green). Rollout to the user's Home Assistant is
@@ -28,6 +28,16 @@ starting.
   smoothing: higher = calmer plans, lower = chases smaller price differences.
 - Open: check the next shadow plans after the update (expected: smooth heat, `prices_known_hours`
   < 24 before 13:00).
+
+## 0.12.0 (2026-12-01)
+- Owner (14:44, storage shadow, FloorTwin `mode: active` since 12:01): "room without storage"
+  sinks to ≈ 22.2 °C at 09:00 instead of 22.3. Cause: C's integral wound up after the fireplace
+  (room 0.3–0.4 K above target for hours, C still heating a little → not frozen): −0.04 → −0.42 K·h
+  from 11:00 to 12:11. Simulation: I −1.2/−2.0 K·h → minimum 22.24/22.20 °C.
+- Fix: integral zone `cascade_i_zone_k` 0.15 K; one-time reset of the stored integral
+  (`state.i_zone_reset`).
+- Watch: tomorrow morning room vs 22.3 °C; the storage tab's "without storage" line should stay
+  near 22.3.
 
 ## 0.11.0 (2026-12-01)
 - Owner: the PV offset should not jump around the threshold; ramp from 50 % of the threshold to

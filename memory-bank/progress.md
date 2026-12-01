@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.12.0)
+- Controller C integral zone (no windup after the fireplace).
+
 ## Works (0.11.0)
 - PV offset blended with the price offset from `pv_offset_start_share` (no jumps); expensive offset
   fades with the grid share.

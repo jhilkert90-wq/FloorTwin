@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.14.0)
+- Flat-offset options and code removed; configuration page only shows options that act.
+
 ## Works (0.13.0)
 - Price/PV offsets only as the storage band, coupled to `storage_mode`; no direct target shift.
 

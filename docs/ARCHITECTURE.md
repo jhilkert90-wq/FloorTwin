@@ -14,9 +14,10 @@ knowledge: `memory-bank/`.
 3. Off → status 6; cooling → cooling planner log, status 9; blocking → status 2.
 4. Target = target entity. The price/PV offsets never shift it (0.13.0); they are only the
    storage planner's comfort band (`price_expensive_offset_k` below, `price_cheap_offset_k` and
-   `pv_offset_k` above). `pricing.target_offset` still runs for the expected heat pump power and
+   `pv_offset_k` above). `pricing.current_info` runs for the expected heat pump power and
    the price sensors; it fetches Tibber prices only with `electricity_price_enabled` and
-   `storage_mode` ≠ off, and its offset is published as 0 (`applied: false`). `price.py` keeps the
+   `storage_mode` ≠ off and computes no offsets (0.14.0); the offset sensors are published as 0
+   (`applied: false`, band in the attributes). `price.py` keeps the
    Tibber cache and the HP power tracker.
 5. Controller C (`floortwin/controller.py`):
    * steady-state screed for the target at outdoor/gain averaged over

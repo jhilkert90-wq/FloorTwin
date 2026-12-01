@@ -232,23 +232,22 @@ class FloorTwin:
                                       (config.INDOOR_TEMP_ENTITY, m.room)) if v is None]
             return self._finish(row, pub, outputs.STATE_MISSING_SENSORS, {"missing": missing})
 
-        offset, price_info = 0.0, {}
+        price_info: Dict[str, Any] = {}
         try:
-            offset, price_info = pricing.target_offset(
-                self.ha, states, mode, power_w=num(self.ha.get_state(config.POWER_CONSUMPTION_ENTITY, states)),
+            price_info = pricing.current_info(
+                self.ha, mode, power_w=num(self.ha.get_state(config.POWER_CONSUMPTION_ENTITY, states)),
                 thermal_kw=m.power_kw, pv_now_w=m.pv_kw * 1000.0, dhw=m.dhw,
                 defrost=bool(config.DEFROST_STATUS_ENTITY and self.ha.get_state(
                     config.DEFROST_STATUS_ENTITY, states, is_binary=True)),
                 now=datetime.fromtimestamp(now, tz=timezone.utc))
         except Exception:
-            LOGGER.warning("Price offset failed", exc_info=True)
+            LOGGER.warning("Expected power / price info failed", exc_info=True)
         # The price/PV offsets never shift the target directly (owner's decision, 0.13.0): they are
         # only the comfort band of the storage planner – used by the shadow plan, and executed by
         # storage_mode active.  Without a valid plan controller C holds the plain target.
         use_plan = self.storage_active() and self.plan_now is not None
         offset = 0.0
-        if "offset" in price_info:
-            price_info.update(offset=0.0, source="storage_plan" if use_plan else "not_applied")
+        price_info["band_source"] = "storage_plan" if use_plan else "not_applied"
         if self.storage_active() and not use_plan:
             row["storage_fallback"] = self.plan_missing or "no plan"
             LOGGER.warning("Storage active but no valid plan this cycle (%s) – controller C on the plain target",
@@ -417,21 +416,16 @@ class FloorTwin:
                        "window_hours": config.HP_POWER_WINDOW_HOURS, "fallback_kw": config.HP_EXPECTED_POWER_FALLBACK_KW}
             pub.own("sensor.floortwin_hp_expected_power", power.get("total_kw"), p_attrs, digits=3)
             pub.shared("sensor.ml_heating_hp_expected_power", power.get("total_kw"), p_attrs, digits=3)
-        if "offset" not in info:
-            return
-        parts = {k: rnd(info.get(k), 3) for k in ("cheap_offset", "expensive_offset", "pv_offset",
-                                                   "lookahead_up_offset", "lookahead_down_offset",
-                                                   "pv_share_now", "pv_share_avg", "pv_scale", "cheap_scale",
-                                                   "price_offset", "pv_blend")}
-        parts.update(source=info.get("source"), price_source=info.get("price_source"),
-                     pv_offset_start_share=config.PV_OFFSET_START_SHARE, price_level=info.get("price_level"),
-                     prices_available=info.get("prices"), price_status=info.get("price_status", "ok"),
-                     cheap_offset_k=config.PRICE_CHEAP_OFFSET_K, expensive_offset_k=config.PRICE_EXPENSIVE_OFFSET_K,
-                     pv_offset_k=config.PV_OFFSET_K)
-        parts.update(storage_mode=str(config.STORAGE_MODE), applied=False,
-                     note="the offsets are only the storage planner's comfort band")
-        pub.own("sensor.floortwin_target_offset", info.get("offset"), parts, digits=2)
-        pub.shared("sensor.ml_heating_cost_offset", info.get("offset"), parts, digits=2)
+        # the offsets are only the storage band (0.13.0): the offset sensors stay for compatibility at 0
+        parts = {"source": info.get("band_source", "not_applied"), "applied": False,
+                 "storage_mode": str(config.STORAGE_MODE),
+                 "note": "the offsets are only the storage planner's comfort band",
+                 "band_low_k": -float(config.PRICE_EXPENSIVE_OFFSET_K),
+                 "band_grid_high_k": float(config.PRICE_CHEAP_OFFSET_K), "band_pv_high_k": float(config.PV_OFFSET_K),
+                 "price_level": info.get("price_level"), "prices_available": bool(info.get("prices")),
+                 "price_status": info.get("price_status", "ok" if info.get("prices") else "off")}
+        pub.own("sensor.floortwin_target_offset", 0.0, parts, digits=2)
+        pub.shared("sensor.ml_heating_cost_offset", 0.0, parts, digits=2)
         if info.get("prices"):
             pub.shared("sensor.ml_heating_price_effective", info.get("p_eff_now"), {
                 "grid_price_eur_kwh": rnd(info.get("p_grid_now"), 4), "pv_share": rnd(info.get("pv_share_now"), 3),
@@ -439,7 +433,7 @@ class FloorTwin:
                 "window_mean_eur_kwh": rnd(info.get("p_eff_mean"), 4), "window_min_eur_kwh": rnd(info.get("p_eff_min"), 4),
                 "window_max_eur_kwh": rnd(info.get("p_eff_max"), 4)}, digits=4)
             pub.shared("sensor.ml_heating_price_level", info.get("p_grid_now"), {
-                "price_level": info.get("price_level"), "target_offset": rnd(info.get("offset"), 2)}, digits=4)
+                "price_level": info.get("price_level"), "target_offset": 0.0}, digits=4)
             pub.shared("sensor.ml_heating_price_window_hours", info.get("hours"), {
                 "lookahead_hours": config.PRICE_WINDOW_HOURS}, digits=0)
 

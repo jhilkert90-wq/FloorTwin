@@ -96,11 +96,7 @@ DEFAULTS: Dict[str, Any] = {
     "price_cheap_offset_k": 0.2,
     "price_expensive_offset_k": 0.2,
     "pv_offset_k": 0.5,
-    "pv_offset_start_share": 0.5,           # PV coverage where blending into the PV offset starts
-    "price_lookahead_hours": 3,
-    "pv_lookahead_hours": 3,
     "price_window_hours": 24,
-    "price_min_spread_eur_kwh": 0.02,
     "household_power_offset_kw": 0.7,
     "price_cache_refresh_minutes": 60,
     "feed_in_tariff_eur_kwh": 0.079,

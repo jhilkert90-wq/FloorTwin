@@ -76,9 +76,10 @@ They are coupled to `storage_mode`:
 - `active`: the plan uses them and controls the outlet.
 
 `electricity_price_enabled` switches the Tibber prices for the plan; without it the plan only
-shifts heat into PV hours. `pv_offset_start_share`, `price_lookahead_hours`,
-`pv_lookahead_hours` and `price_min_spread_eur_kwh` have no effect since 0.13.0 (they belonged to
-the old flat offsets). `sensor.floortwin_target_offset` stays for compatibility and shows 0.
+shifts heat into PV hours. `price_window_hours` sets the window of the price sensors.
+`sensor.floortwin_target_offset` stays for compatibility and shows 0; its attributes show the band.
+The options of the old flat offsets (`pv_offset_start_share`, `price_lookahead_hours`,
+`pv_lookahead_hours`, `price_min_spread_eur_kwh`) were removed in 0.14.0; saved values are ignored.
 
 ## Screed as storage (shadow / active)
 `storage_mode`:

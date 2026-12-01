@@ -318,21 +318,9 @@ configuration:
   pv_offset_k:
     name: '[Band] PV-Laden bis Ziel + (K)'
     description: 'Band des Speicherplans: mit PV-Überschuss darf der Raum bis Ziel + diesen Wert geladen werden. Verschiebt das Ziel nicht direkt.'
-  pv_offset_start_share:
-    name: '[PV] Start der PV-Überblendung (ohne Wirkung)'
-    description: 'Ohne Wirkung seit 0.13.0: die Offsets verschieben das Ziel nicht mehr, sie sind nur das Band des Speicherplans.'
-  price_lookahead_hours:
-    name: '[Preis] Vorschau Preisänderung (ohne Wirkung)'
-    description: 'Ohne Wirkung seit 0.13.0: die Offsets verschieben das Ziel nicht mehr, sie sind nur das Band des Speicherplans.'
-  pv_lookahead_hours:
-    name: '[PV] Vorschau PV (ohne Wirkung)'
-    description: 'Ohne Wirkung seit 0.13.0: die Offsets verschieben das Ziel nicht mehr, sie sind nur das Band des Speicherplans.'
   price_window_hours:
     name: '[Preis] Vergleichsfenster (h)'
     description: Fenster für die Preissensoren (mittlerer, minimaler, maximaler Preis).
-  price_min_spread_eur_kwh:
-    name: '[Preis] Mindestspreizung (ohne Wirkung)'
-    description: 'Ohne Wirkung seit 0.13.0: die Offsets verschieben das Ziel nicht mehr, sie sind nur das Band des Speicherplans.'
   household_power_offset_kw:
     name: '[PV] Haushaltsverbrauch (kW)'
     description: Wird zur erwarteten Wärmepumpenleistung addiert, um die PV-Deckung zu berechnen.

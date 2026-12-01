@@ -212,10 +212,10 @@ def test_fallback_curve_without_room_history():
 @pytest.mark.parametrize("storage_mode", ["off", "shadow", "active"])
 def test_price_offsets_never_shift_the_target(monkeypatch, storage_mode):
     # owner's decision 0.13.0: the offsets are only the storage planner's comfort band
-    from floortwin import pricing
-    config.set_option("storage_mode", storage_mode)
-    monkeypatch.setattr(pricing, "target_offset", lambda *a, **k: (0.5, {"price_level": "cheap", "offset": 0.5}))
-    ha = FakeHA(BASE)
+    for k, v in (("storage_mode", storage_mode), ("pv_offset_k", 0.5), ("price_cheap_offset_k", 0.3),
+                 ("electricity_price_enabled", True)):
+        config.set_option(k, v)
+    ha = FakeHA(dict(BASE, **{"sensor.pv": 5000.0}))                # PV covers everything
     row = cycle.FloorTwin(ha).run_cycle(T0)
     assert row["target_eff"] == pytest.approx(22.3) and row["target_offset"] == 0.0
 

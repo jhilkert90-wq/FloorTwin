@@ -317,21 +317,9 @@ configuration:
   pv_offset_k:
     name: '[Band] PV charging up to target + (K)'
     description: 'Storage plan band: with PV surplus the room may be charged up to target + this value. Does not shift the target directly.'
-  pv_offset_start_share:
-    name: '[PV] Start of the PV blend (no effect)'
-    description: 'No effect since 0.13.0: the offsets no longer shift the target, they are only the storage plan''s band.'
-  price_lookahead_hours:
-    name: '[Price] Price change look-ahead (no effect)'
-    description: 'No effect since 0.13.0: the offsets no longer shift the target, they are only the storage plan''s band.'
-  pv_lookahead_hours:
-    name: '[PV] PV look-ahead (no effect)'
-    description: 'No effect since 0.13.0: the offsets no longer shift the target, they are only the storage plan''s band.'
   price_window_hours:
     name: '[Price] Comparison window (h)'
     description: Window of the price sensors (mean, minimum and maximum price).
-  price_min_spread_eur_kwh:
-    name: '[Price] Minimum spread (no effect)'
-    description: 'No effect since 0.13.0: the offsets no longer shift the target, they are only the storage plan''s band.'
   household_power_offset_kw:
     name: '[PV] Household consumption (kW)'
     description: Added to the expected heat pump power to compute the PV coverage.

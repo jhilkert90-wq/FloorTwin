@@ -8,6 +8,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-01
+
+### Removed
+- **Options of the old flat offsets** (no effect since 0.13.0): `pv_offset_start_share`,
+  `price_lookahead_hours`, `pv_lookahead_hours` and `price_min_spread_eur_kwh`. They are gone from
+  the configuration page; values saved earlier are ignored. The code of the flat offsets is
+  removed as well.
+
+### Changed
+- `sensor.floortwin_target_offset` / `sensor.ml_heating_cost_offset` (always 0): the attributes now
+  show the storage band (`band_low_k`, `band_grid_high_k`, `band_pv_high_k`), the price level and
+  the `storage_mode` instead of the old offset parts. `sensor.ml_heating_price_level` judges the
+  price against the window range (±10 %).
+
 ## [0.13.0] - 2026-12-01
 
 ### Changed
@@ -391,7 +405,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.10.1...v0.11.0

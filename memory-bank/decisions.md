@@ -1,0 +1,18 @@
+# Decision log
+
+| Date | Decision | Why | Alternatives considered |
+|---|---|---|---|
+| 2026-11-30 | Two-node grey-box model (P3b) instead of the legacy trajectory model | The legacy model reacted about 7× too fast (+2 K supply → +0.2 K room after 1.2 h vs about 8 h in reality). On the validation set, MAE after 4 h was 0.10 K vs 0.44 K | further tuning of the legacy bias learner (it oscillated ±1.5 K) |
+| 2026-11-30 | Fireplace on = BT53 ≥ 55 °C | best fit; gfp about 5 kW with no after-glow term | 30 °C threshold (gfp 1.2 kW, worse fit) |
+| 2026-11-30 | Nightly fit at 03:15 from HA history, 60-day window, 4 validation days, ≤ 15 % change per night, persistent 10-min store | the parameters follow the house without manual exports; checks prevent bad sets | weekly fit; online adaptation |
+| 2026-11-30 | Controller C (screed cascade) chosen over B (constant-outlet horizon search) | closer to the physics and to the heat pump; works with the NIBE GM logic | B (kept as an idea for the 0.5 storage planner) |
+| 2026-11-30 | Separate add-on instead of a switch in the legacy add-on | a safe way back; the legacy add-on stays frozen | a mode switch inside the legacy add-on |
+| 2026-11-30 | Name **FloorTwin**, slug `floortwin` | "digital twin" of room and screed; fits heating and cooling | Slab Pilot, Estrich-Pilot, ML Heating Underfloor C |
+| 2026-11-30 | "No heat needed" = outlet below the screed, no own hysteresis | the NIBE pauses on its own via degree minutes | own on/off hysteresis |
+| 2026-11-30 | Cooling with C deferred to 0.6, planner prepared | needs summer data and the cooling characteristics | cooling in 0.4.0 |
+| 2026-12-01 | Own repository `jhilkert90-wq/FloorTwin` | no shared code with the legacy add-on; own versions, CI and history | second add-on folder in the legacy repository |
+| 2026-12-01 | Outside `active_hours` send the model heating curve | with the legacy add-on stopped, nobody else writes the outlet | stop writing (the last value would stay all night) |
+| 2026-12-01 | Shared `sensor.ml_heating_state` only carries legacy codes | user automations rely on the legacy meaning | new codes 5/8/9 on the shared sensor |
+| 2026-12-01 | SemVer + Keep a Changelog; versions never overwritten; CI tags releases | traceable updates in Home Assistant | auto-bump on every push (legacy style) |
+| 2026-12-01 | Memory bank + Stop hook + CI check for knowledge, docs and changelog | knowledge must survive sessions; docs must not drift | rules in CLAUDE.md only |
+| 2026-12-01 | All repository documentation in English; the dashboard UI stays German for now | the user asked for English docs | — |

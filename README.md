@@ -13,7 +13,8 @@ the same entity ids in both add-ons, so you can switch between them in either di
    `https://github.com/jhilkert90-wq/FloorTwin`.
 2. Install **FloorTwin** and start it in `mode: shadow` (default). It then only computes and writes
    `sensor.floortwin_*`.
-3. Follow the step-by-step introduction in [floortwin/README.md](floortwin/README.md) (German).
+3. Follow the step-by-step introduction in the add-on's **Documentation** tab
+   ([floortwin/DOCS.md](floortwin/DOCS.md)).
 
 ## Repository layout
 | Path | Content |
@@ -23,11 +24,23 @@ the same entity ids in both add-ons, so you can switch between them in either di
 | `tests/` | tests, including a closed loop against a simulated house |
 | `docs/ARCHITECTURE.md` | technical description |
 | `plans/ROADMAP.md` | phases: winter operation (0.4), screed as storage (0.5), cooling (0.6) |
+| `memory-bank/` | project knowledge, decisions, learnings and progress (read first, update always) |
+| `scripts/` | `check_docs.py` (docs/memory/changelog check), `release.py` (versioning) |
+| `CHANGELOG.md` | release notes ([Keep a Changelog](https://keepachangelog.com/en/1.1.0/), [SemVer](https://semver.org)) |
 
 ## Development
 ```
 pip install -r requirements.txt pytest pyyaml
 python -m pytest -q
 ```
-Images are built by `.github/workflows/build.yaml`. An image is pushed only from `main`, and only for a
-version in `floortwin/config.yaml` that does not exist yet.
+Every change updates the tests, the memory bank, the documentation and the changelog
+(see [CLAUDE.md](CLAUDE.md)). `python scripts/check_docs.py` checks this locally; CI checks it on
+pull requests.
+
+## Releases
+Semantic Versioning, see [docs/RELEASING.md](docs/RELEASING.md):
+```
+python scripts/release.py bump patch      # or minor / major
+```
+On `main`, CI builds `ghcr.io/jhilkert90-wq/floortwin-{arch}:X.Y.Z` (published versions are never
+overwritten), tags `vX.Y.Z` and creates the GitHub release from the changelog.

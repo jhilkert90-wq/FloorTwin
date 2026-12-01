@@ -1,0 +1,53 @@
+# System patterns
+
+## Model (P3b, two nodes)
+```
+Cs·dTs/dt = P − (Ts − Tr)/R
+Cr·dTr/dt = (Ts − Tr)/R − U·(Tr − Ta) + gpv·PV_kW·(1 − bl·sun) + gfp·fire + q0 + q_dist
+P (planning) = η·ṁcp·max(0, outlet − Ts)   capped at p_max;  ṁcp = 13.2·4.186/60 kW/K
+P (observer) = measured thermal power, DHW → 0, defrost negative (exact time-weighted mean)
+steady state: power = U(target − Ta) − gains; screed = target + power·R; outlet = screed + power/(η·ṁcp)
+```
+Time constants are about 2.5 h (screed) and 45 h (house). A supply step of +2 K raises the room by
+0.2 K only after about 8 h.
+
+## Observer
+A Kalman filter on [Tr, Ts, q_dist]. The room is measured. The return temperature + s0 measures
+the screed while the floor is heated (supply − return ≥ 1 K). The disturbance adapts slowly
+(σ 0.001 kW) and decays with τ = 3 h in forecasts. A gap of more than 2 h restarts the observer.
+
+## Controller C (app/floortwin/controller.py)
+- Feed-forward: the steady-state screed for the target, at the outdoor temperature and gains
+  averaged over 2 × `cascade_slab_hours`.
+- Screed target = steady + Kp·(error + I/Ti).
+- Power = Cs·(target − Ts)/slab_hours + (Ts − Tr)/R.
+- Power ≤ 0 → outlet = Ts − `off_margin_k` (the NIBE pauses via GM).
+- Anti-windup: conditional integration; frozen at the outlet limits, at p_max, while the
+  fireplace burns, during blocking, during grace, and outside `active_hours`.
+
+## Cycle (app/floortwin/cycle.py)
+1. Read states and the climate mode.
+2. Update the observer (every cycle).
+3. Route by state:
+   - off → status 6;
+   - cooling → planner log, status 9;
+   - blocking → status 2.
+4. Target = target entity + price/PV offset.
+5. Controller C, or the model heating curve when the observer is not ready or outside
+   `active_hours`.
+6. Safety chain: clamp → step limit → dead band → round → clamp again.
+7. Publish, log, save.
+
+The baseline for the step limit and grace is the setpoint currently in HA when FloorTwin sends,
+and its own previous calculation in shadow.
+
+## Invariants
+- Never send while the legacy add-on wrote `sensor.ml_heating_state` within `legacy_lock_minutes`
+  (detected by a missing `producer: floortwin` attribute).
+- The shared sensors keep the legacy contract (`tests/fixtures/legacy_sensor_contract.json`).
+  `sensor.ml_heating_state` gets legacy codes only (0,1,2,3,4,6,7); the FloorTwin code goes in
+  the `floortwin_code` attribute.
+- Outlet bounds win over every other step.
+- Prediction accuracy is tracked for the outlet that really reached the heat pump.
+- Every option exists in `config.py` DEFAULTS, in `floortwin/config.yaml` (options + schema) and
+  in both translations (enforced by tests).

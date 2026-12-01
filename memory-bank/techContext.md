@@ -1,0 +1,34 @@
+# Tech context
+
+- **Language and libraries:** Python 3.11, numpy, pandas, scipy (fit), requests, streamlit and
+  plotly (dashboard). No dependency on the legacy repository.
+- **Layout:**
+  - `app/floortwin/`: Python package;
+  - `floortwin/`: add-on folder (`config.yaml`, `DOCS.md`, `README.md`, translations, the
+    `CHANGELOG.md` link);
+  - `tests/`;
+  - `docs/`: architecture and releasing;
+  - `plans/ROADMAP.md`;
+  - `memory-bank/`;
+  - `scripts/`: `check_docs.py`, `release.py`.
+- **Runtime:** `floortwin/run.sh` starts the dashboard (Streamlit, ingress port 3001) and the
+  loop `python -m floortwin`. The options come from `/data/options.json`. Data lives in
+  `/config/floortwin` (the add-on config folder). Legacy data is read from
+  `/addon_configs/*_ml_heating_underfloor` (map `all_addon_configs:ro`).
+- **Home Assistant API:** Supervisor proxy `http://supervisor/core` with `SUPERVISOR_TOKEN`.
+  Endpoints: REST states, history period, services (`tibber.get_prices`,
+  `weather.get_forecasts`).
+- **Tests:** `python -m pytest -q`. `pyproject.toml` puts `app/` on the path. They include a
+  closed loop against a simulated house (`tests/fake_ha.py`) and a dashboard smoke test
+  (Streamlit AppTest).
+- **CI** (`.github/workflows/build.yaml`):
+  - tests run for every push and PR;
+  - a docs/memory/changelog check runs on PRs;
+  - on `main`, an image is built only if the version is not published yet;
+  - then tag `vX.Y.Z` and a GitHub release are created.
+- **Versioning:** SemVer, see `docs/RELEASING.md`. The version is in `floortwin/config.yaml`,
+  `app/floortwin/__init__.py` and `pyproject.toml`; change it via `scripts/release.py`.
+- **Claude Code:** `.claude/settings.json` registers a Stop hook (`.claude/hooks/stop_check.py`)
+  that blocks finishing while code changed without memory-bank, docs and changelog updates.
+- **Visibility:** GitHub repo and GHCR packages must be **public** for the Home Assistant add-on
+  store. Sessions can only create private repos, so the owner switches visibility.

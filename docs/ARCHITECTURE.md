@@ -4,7 +4,8 @@ Home Assistant add-on (add-on folder `floortwin/`, Python package
 `app/floortwin/`, image `ghcr.io/jhilkert90-wq/floortwin-{arch}`) that controls
 underfloor heating with the two-node model and controller C.  The legacy
 add-on lives in `jhilkert90-wq/ml_heating_underfloor` and stays unchanged;
-FloorTwin depends on nothing there.  Plan and phases: `plans/ROADMAP.md`.
+FloorTwin depends on nothing there.  Plan and phases: `plans/ROADMAP.md`; releases: `docs/RELEASING.md`; project
+knowledge: `memory-bank/`.
 
 ## Cycle
 1. Read all states; climate mode from `heating_control_entity` (heat/auto → heating, cool → cooling).

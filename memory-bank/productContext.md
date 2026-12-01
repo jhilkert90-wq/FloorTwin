@@ -1,0 +1,29 @@
+# Product context (the installation FloorTwin is built for)
+
+Facts stated by the user unless marked otherwise.
+
+- **Heat pump:** NIBE air-to-water. Defrost shows as negative thermal power. The NIBE manages
+  itself via **degree minutes (GM)**. If the requested supply is below the current supply, GM
+  decrease faster (the lower, the faster), and the compressor stops at GM > 0.
+- **Heat measurement:** the thermal power `Pth` (heat pump spread × flow) is the correct net
+  heat. The NIBE heat meter counts defrost energy positively and overstates the heat
+  (≈ 1.04 · positive heat + 1.14 · |defrost|, from the data).
+- **Flows:** the heating-circuit flow is **13.2 l/min** (`two_node_flow_lpm`). `Vol` is the heat
+  pump flow and must **not** be used for the floor loop.
+- **Operating states:** heating when Pth_H > 0, DHW when Pth_WW > 0, defrost when Pth < 0.
+- **Fireplace:** `binary_sensor.kamin_an` = flue temperature BT53 ≥ 55 °C (on and off). This
+  threshold fitted best: about 5 kW into the room, about 15 kWh per evening, and no after-glow
+  term needed.
+- **Sun protection:** `binary_sensor.sonnenschutz_sensor` (on while the blinds are down). It is
+  used in the model and must not be disabled.
+- **Room temperature:** `sensor.rt_mittelwert` (a mean of several rooms; a 2nd Flur OG sensor
+  exists). Target `input_number.soll_rt`, typically 22.3 °C.
+- **TV / presence:** "tv on" was once used as a presence proxy from 8 to 21 h. The TV is always
+  off now, so it is not an input.
+- **Cooling:** the minimum supply is limited to 17/18 °C. Below the limit the compressor stops,
+  so the compressor mostly runs at minimum power. Pre-cooling the screed is the only lever.
+  Whether 17/18 °C is the NIBE limit or a dew-point protection is still open.
+- **Home Assistant history:** outdoor data since 2026-11-14; recorder retention raised to
+  10 years. CSV exports from 2026-10-01 exist (used for the seed grid).
+- **Electricity:** Tibber prices; a small price offset combined with a raised offset on PV
+  surplus is configured (legacy cost mode).

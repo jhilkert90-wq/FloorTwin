@@ -33,6 +33,19 @@ jobs:
       - name: Tests
         run: python -m pytest -q
 
+  docs-check:
+    # Code changes must come with memory-bank, documentation and changelog updates.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Memory bank, docs and changelog updated
+        run: python3 scripts/check_docs.py --base "origin/${{ github.base_ref }}"
+
   version:
     needs: test
     if: github.ref == 'refs/heads/main'
@@ -111,3 +124,30 @@ jobs:
             BUILD_VERSION=${{ needs.version.outputs.version }}
           cache-from: type=gha,scope=floortwin-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=floortwin-${{ matrix.arch }}
+
+  release:
+    # Tag vX.Y.Z and create the GitHub release from the changelog section,
+    # once per version (also for a version whose image already existed).
+    needs: [version, build]
+    if: >-
+      always() && needs.version.result == 'success'
+      && (needs.build.result == 'success' || needs.build.result == 'skipped')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create tag and release
+        run: |
+          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/v${VERSION}" > /dev/null 2>&1; then
+            echo "Tag v${VERSION} already exists – nothing to do."
+            exit 0
+          fi
+          python3 scripts/release.py notes "${VERSION}" > notes.md
+          if [ ! -s notes.md ]; then echo "::error::CHANGELOG.md has no section for ${VERSION}"; exit 1; fi
+          gh api "repos/${GITHUB_REPOSITORY}/releases" \
+            -f tag_name="v${VERSION}" -f target_commitish="${GITHUB_SHA}" \
+            -f name="FloorTwin ${VERSION}" -F body=@notes.md

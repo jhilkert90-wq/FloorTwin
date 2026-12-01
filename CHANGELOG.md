@@ -1,0 +1,70 @@
+# Changelog
+
+All notable changes to FloorTwin are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
+adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
+[docs/RELEASING.md](docs/RELEASING.md) for what counts as a major, minor or patch change.
+
+## [Unreleased]
+
+### Added
+- Memory bank (`memory-bank/`) with project knowledge, decisions and progress. A Claude Code
+  Stop hook and a CI check enforce that code changes also update the memory bank, the
+  documentation and this changelog.
+- Release tooling: `scripts/release.py` (bump, set, notes). CI tags `vX.Y.Z` and creates the
+  GitHub release from this changelog.
+- Add-on documentation tab (`floortwin/DOCS.md`).
+
+### Changed
+- All documentation is in English, including the add-on README, the documentation tab and the
+  roadmap.
+- The version is kept in sync in `floortwin/config.yaml`, `app/floortwin/__init__.py` and
+  `pyproject.toml` (checked by tests).
+
+## [0.4.0] - 2026-12-01
+
+First release as a separate add-on next to ML Heating Underfloor (legacy), in its own
+repository.
+
+### Added
+- Heating control with the two-node room + screed model and controller C (screed cascade):
+  - feed-forward from the outdoor temperature and PV forecasts, the fireplace and the observer's
+    disturbance estimate;
+  - PI control with anti-windup: the integral is frozen at the outlet limits, at maximum
+    heat-pump power, while the fireplace burns, during blocking and during grace;
+  - "no heat needed" sends an outlet below the screed temperature, so the NIBE pauses via its
+    degree minutes.
+- Kalman observer for room, screed and unexplained heat. It is driven by the exact
+  time-weighted thermal power since the last update, with DHW time counted as zero.
+- Safety chain:
+  - outlet bounds (always applied last);
+  - separate step limits up and down;
+  - dead band and rounding.
+- Hold after blocking: after DHW or defrost, the outlet that really reached the heat pump is
+  held during the grace period.
+- Model heating curve when the observer is not ready, and outside `active_hours`.
+- Operating modes:
+  - `mode: shadow | active`;
+  - `active_hours` for a daytime trial;
+  - a lock against running together with the legacy add-on.
+- Step limit and grace start from the outlet currently in Home Assistant, so switching from
+  shadow to active causes no jump.
+- Shared sensor contract with the legacy add-on, plus `sensor.floortwin_*`:
+  - outlet setpoint;
+  - `sensor.ml_heating_state`, with legacy codes only;
+  - `sensor.ml_heating_two_node_*`;
+  - price sensors.
+- Price/PV target offset (percentile and cost mode), unchanged from the legacy add-on.
+- Nightly parameter fit from the Home Assistant history.
+- One-time import of the legacy data store, fitted parameters and observer state. It is
+  retried until the legacy data exists.
+- Dashboard (ingress): status with an explanation of the controller, trend, nightly fit, and
+  log evaluation with an assessment.
+- Cooling planner, prepared only: it computes and logs in cooling mode but does not control
+  yet.
+- CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
+  version that is not published yet.
+
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/jhilkert90-wq/FloorTwin/releases/tag/v0.4.0

@@ -219,3 +219,10 @@ def test_unknown_prices_after_the_published_data():
     prices = storage.hourly_prices(day + timedelta(hours=12, minutes=11), 24)
     assert sum(v is not None for v in prices) == 12 and prices[12] is None
     opt._price_entries = []
+
+
+def test_plan_reports_the_room_without_storage():
+    r = _plan([0.30] * 6 + [0.50] * 6 + [0.40] * 12)
+    base = np.array(r["baseline_room_end_of_hour"])
+    assert len(base) == H and np.allclose(base, 22.3, atol=0.05)          # C holds the target
+    assert np.array(r["room_end_of_hour"])[5] > base[5] + 0.02             # the plan pre-charges

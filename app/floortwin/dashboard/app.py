@@ -86,8 +86,14 @@ def render_status() -> None:
               else f"{rep._f(meas['room'] - row['target_eff'], 2)} K zum Ziel", delta_color="off")
     c2.metric("Ziel", f"{rep._f(row.get('target_eff'), 2)} °C",
               help=f"Einstellung {rep._f(row.get('target'), 2)} °C + Preis-/PV-Offset {rep._f(row.get('target_offset'), 2)} K")
-    c3.metric("Estrich", f"{rep._f(stt.get('screed'), 1)} °C",
-              delta=None if c.get("slab_target") is None else f"Soll {rep._f(c['slab_target'], 1)} °C", delta_color="off")
+    soll = None if c.get("slab_target") is None else f"Soll {rep._f(c['slab_target'], 1)} °C"
+    ret = None if meas.get("inlet") is None else f"Rücklauf {rep._f(meas['inlet'], 1)} °C"
+    c3.metric("Estrich (Modell)", f"{rep._f(stt.get('screed'), 1)} °C",
+              delta=" · ".join(v for v in (soll, ret) if v) or None, delta_color="off",
+              help="Modellwert: mittlere Temperatur der ganzen Speichermasse (Estrich), vom Beobachter geschätzt – "
+                   "kein Fühler. Beim Heizen liegt er etwa bei Rücklauf + s0 "
+                   f"(s0 = {rep._f(float(((_auto_params() or {}).get('s0', config.TWO_NODE_S0))), 2)} K); ohne Heizen rechnet das Modell weiter, "
+                   "während der Rücklauf nur das stehende Wasser im Rohr misst.")
     c4.metric("Vorlauf", f"{rep._f(c.get('outlet'), 1)} °C",
               help="gesendet" if config.MODE == "active" else "berechnet, nicht gesendet")
     with st.expander("Was der Regler gerade rechnet"):
@@ -173,12 +179,16 @@ def render_storage() -> None:
     st.plotly_chart(fig, width="stretch")
     fig2 = go.Figure()
     fig2.add_trace(go.Scatter(x=x, y=plan.get("room_end_of_hour"), name="Raum (Plan)"))
+    if plan.get("baseline_room_end_of_hour"):
+        fig2.add_trace(go.Scatter(x=x, y=plan["baseline_room_end_of_hour"], name="Raum ohne Speicher",
+                                  line=dict(dash="dot")))
     target = row.get("target")
     if target is not None:
         for off, name in ((-float(config.PRICE_EXPENSIVE_OFFSET_K), "Untergrenze"),
                           (float(config.PRICE_CHEAP_OFFSET_K), "Netz-Laden bis"), (float(config.PV_OFFSET_K), "PV-Laden bis")):
             fig2.add_hline(y=target + off, line_dash="dot", annotation_text=name)
-    fig2.update_layout(height=260, margin=dict(l=10, r=10, t=10, b=10), yaxis_title="°C")
+    fig2.update_layout(height=260, margin=dict(l=10, r=10, t=10, b=10), yaxis_title="°C",
+                       legend=dict(orientation="h"))
     st.plotly_chart(fig2, width="stretch")
     if len(cyc) and "storage_savings_day" in cyc and cyc.storage_savings_day.notna().any():
         t = cyc.ts.dt.tz_convert("Europe/Berlin")

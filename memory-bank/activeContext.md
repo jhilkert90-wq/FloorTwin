@@ -1,6 +1,6 @@
 # Active context
 
-_Last updated: 2026-12-01 (0.9.0)_
+_Last updated: 2026-12-01 (0.9.1)_
 
 ## Current focus
 FloorTwin 0.4.0 is released (image built, CI green). Rollout to the user's Home Assistant is
@@ -29,15 +29,12 @@ starting.
 - Open: check the next shadow plans after the update (expected: smooth heat, `prices_known_hours`
   < 24 before 13:00).
 
-## Backlog for the next fix release (owner's request, 2026-12-01)
-- **Dashboard: label the screed as a model value.**
-  - Rename "Estrich" in the status tab to "Estrich (Modell, mittlere Speichertemperatur)".
-  - Show the measured return temperature (`inlet_temp_entity`) next to it.
-  - Add a short explanation: the model screed is the mean of the whole storage mass, about
-    return + s0 while heating (s0 = −0.39 K); without heating, the model extrapolates.
-  - Reason: the owner saw "Estrich 24" against `sensor.nibe_eb100_ep14_bt3_return_temp` 24.7 °C
-    (12:11, no heating, spread 0.4 K) and asked why. The explanation was given in chat; the
-    owner wants the dashboard change with the next fix.
+## 0.9.1 (2026-12-01)
+- The owner's first smooth plan after 0.9.0 (13:32: +0.03 €/day, heat 1.6–3 kW, no gaps).
+- Owner's request: show the room temperature without storage in the "Speicher" tab → plan
+  attribute `baseline_room_end_of_hour`, dotted line in the room chart.
+- Backlog item done: status tab "Estrich (Modell)" with the measured return next to it and an
+  explanation (mean of the whole storage mass, ≈ return + s0 while heating).
 
 ## 0.8.4 (2026-12-01)
 - The first storage plan after a restart was flat-priced, because the plan ran before the price

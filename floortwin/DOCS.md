@@ -107,7 +107,8 @@ same prices and PV. In shadow mode nothing changes in the control; the plan is o
 shown:
 - `sensor.floortwin_storage_plan` (state: planned heat this hour; attributes: the plan per hour,
   costs, `savings_eur_per_day`);
-- the dashboard tab "Speicher";
+- the dashboard tab "Speicher": planned heat vs heat without storage, and the planned room
+  temperature vs the room without storage (`baseline_room_end_of_hour`) inside the band;
 - a log line `Storage plan (24h …)`;
 - in the log evaluation.
 
@@ -199,3 +200,10 @@ Everything is in the add-on config folder under `floortwin/`:
 - `floortwin_state.json`: state;
 - `floortwin_log.jsonl`: log, one row per cycle;
 - `two_node_data/`: data store and nightly fit.
+
+## Dashboard: the screed value
+"Estrich (Modell)" in the status tab is the observer's estimate of the mean temperature of the
+whole screed mass, not a sensor. While heating it is about return + s0 (s0 from the fit, e.g.
+−0.4 K). Without heating the model keeps computing, while the return sensor only measures the
+standing water in the pipe, so the two can differ by some tenths. The measured return
+(`inlet_temp_entity`) is shown next to it.

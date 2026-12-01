@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.9.1)
+- Storage tab shows the room without storage; status tab labels the screed as a model value.
+
 ## Works (0.9.0)
 - Storage plan smoothing (`storage_smoothing_eur_per_kw`) and unknown prices after the published
   Tibber data.

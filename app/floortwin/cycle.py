@@ -437,7 +437,8 @@ class FloorTwin:
                 "band_violation_kh", "prices_known_hours", "solve_ms")
         row["storage"] = {k: result[k] for k in keys}
         row["storage"].update({k: result[k][:24] for k in ("heat_kw", "baseline_heat_kw", "heat_pv_kw", "price",
-                                                           "pv_surplus_kw", "room_end_of_hour", "screed_end_of_hour")})
+                                                           "pv_surplus_kw", "room_end_of_hour", "screed_end_of_hour",
+                                                           "baseline_room_end_of_hour")})
         attrs = {k: v for k, v in result.items()}
         attrs.update(storage_mode=str(config.STORAGE_MODE), generated_at=now_dt.isoformat(timespec="seconds"),
                      starts=[(now_dt + timedelta(hours=h)).astimezone().isoformat(timespec="minutes")

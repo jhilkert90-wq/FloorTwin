@@ -241,6 +241,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         "room_end_of_hour": [rnd(tr_plan[i], 2) for i in end_idx],
         "screed_end_of_hour": [rnd(ts_plan[i], 2) for i in end_idx],
         "baseline_heat_kw": [rnd(v) for v in base_h],
+        "baseline_room_end_of_hour": [rnd(trb[i], 2) for i in end_idx],
         "plan_cost_eur": round(plan_cost, 3), "baseline_cost_eur": round(base_cost, 3),
         "savings_eur": round(base_cost - plan_cost, 3),
         "savings_eur_per_day": round((base_cost - plan_cost) * 24.0 / H, 3),

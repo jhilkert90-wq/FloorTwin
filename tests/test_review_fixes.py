@@ -307,6 +307,8 @@ def test_dashboard_renders(tmp_path, monkeypatch):
     at = AppTest.from_file(path, default_timeout=60)
     at.run()
     assert not at.exception
+    screed = [m for m in at.metric if m.label == "Estrich (Modell)"]
+    assert screed and "Rücklauf" in (screed[0].delta or "")
     at.button(key="ft_eval").click().run()
     assert not at.exception
     assert any("Bewertung" in md.value for md in at.markdown)

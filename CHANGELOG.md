@@ -8,6 +8,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-01
+
+### Added
+- **Room temperature without storage** in the storage plan (`baseline_room_end_of_hour`) and as a
+  dotted line in the dashboard tab "Speicher", next to the planned room temperature.
+
+### Changed
+- **Dashboard status tab:** the screed is labelled "Estrich (Modell)" and shows the measured
+  return temperature next to it, with an explanation of why the model value (mean of the whole
+  storage mass) differs from the return sensor.
+
 ## [0.9.0] - 2026-12-01
 
 ### Added
@@ -303,7 +314,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.9.1...HEAD
+[0.9.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.8.4...v0.9.0
 [0.8.4]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.8.3...v0.8.4
 [0.8.3]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.8.2...v0.8.3

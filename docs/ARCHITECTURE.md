@@ -63,7 +63,7 @@ An hourly LP (scipy HiGHS, about 40 ms):
 - **COP:** heat above the baseline costs more electricity (`storage_cop_per_k` per K of supply);
   this is convex and modelled exactly with 0.5-kW segments.
 - **Baseline:** controller C (closed-loop simulation) as hourly blocks; it gives the expected
-  saving.
+  saving and the room without storage (`baseline_room_end_of_hour`).
 - **Prices:** the planner refreshes the Tibber cache itself before planning, so the first plan
   after a restart is not flat-priced. `PriceOptimizer.get_current_price` returns None after the
   published data (`data_end()` = last entry + its interval); unknown hours take the mean of the

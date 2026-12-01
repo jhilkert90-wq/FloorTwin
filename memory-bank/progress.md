@@ -19,7 +19,8 @@
 ## Missing / planned
 - Real-world validation in the user's house (shadow → active).
 - Tuning of Kp / Ti / screed time from active data.
-- Next: screed as storage (price/PV planner), planned in `plans/SCREED_STORAGE.md`.
+- Screed as storage: phases 1–2 done (shadow); next phases 3 (offline replay), 4 (load forecast
+  from the plan), 5 (active), 6 (COP vs supply).
 - Later: cooling control.
 - The dashboard UI is German only.
 
@@ -42,3 +43,4 @@
 | 0.7.0 | 2026-12-01 | three target offsets (cheap / expensive / PV), expected-power and offset sensors |
 | 0.7.1 | 2026-12-01 | fireplace: remaining burn time instead of a fixed 3.5 h every cycle |
 | 0.7.2 | 2026-12-01 | expected HP power persisted across restarts; clearer "no heat needed" log |
+| 0.8.0 | 2026-12-01 | screed-storage planner (LP) in shadow mode: sensor, log, dashboard, savings |

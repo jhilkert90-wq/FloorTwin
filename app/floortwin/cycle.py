@@ -13,12 +13,12 @@ import json
 import logging
 import os
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 
 import numpy as np
 
-from . import blocking, config, controller, cooling, fit, forecast, legacy_import, loadforecast, outputs, pricing
+from . import blocking, config, controller, cooling, fit, forecast, legacy_import, loadforecast, outputs, pricing, storage
 from . import model as tn
 from . import state as state_store
 from .observer import LEADS_H, MAX_GAP_S, Observer, active_params, iso, num, read_measurement, rnd
@@ -280,6 +280,12 @@ class FloorTwin:
                     "sent" if pub.active else ("not sent: legacy add-on active" if row.get("legacy_lock")
                                                else "not sent: shadow"))
 
+        if ready and str(config.STORAGE_MODE) != "off":
+            try:
+                self._storage_plan(pub, now, states, p, m, x, target, row)
+            except Exception:
+                LOGGER.warning("Storage planner failed", exc_info=True)
+
         pred4 = None
         if ready:
             n = len(ta)
@@ -383,6 +389,34 @@ class FloorTwin:
                 "price_level": info.get("price_level"), "target_offset": rnd(info.get("offset"), 2)}, digits=4)
             pub.shared("sensor.ml_heating_price_window_hours", info.get("hours"), {
                 "lookahead_hours": config.PRICE_WINDOW_HOURS}, digits=0)
+
+    # -- screed as storage (phase 2: shadow) -------------------------------------
+    def _storage_plan(self, pub, now, states, p, m, x, target, row) -> None:
+        hours = max(6, int(config.STORAGE_HORIZON_HOURS))
+        now_dt = datetime.fromtimestamp(now, tz=timezone.utc)
+        ta, gain = forecast.horizon_inputs(p, m, self.ha, states, hours, disturbance_kw=x[2], now=now_dt)
+        base = loadforecast.simulate_heat(p, m.room, x[1], ta, gain, target, float(self.ctrl.get("i") or 0.0),
+                                          (float(config.CLAMP_MIN_ABS), float(config.CLAMP_MAX_ABS)))
+        curve = loadforecast.cop_curve(self.load, now_dt)
+        cop = [loadforecast.cop_at(curve, t) for t in storage.hourly_means(ta, hours)]
+        result = storage.plan(p, room=m.room, screed=x[1], ta=ta, gain=gain, target=target,
+                              prices=storage.hourly_prices(now_dt, hours),
+                              pv_surplus_kw=storage.hourly_pv_surplus_kw(states, now_dt, hours, m.pv_kw),
+                              cop=cop, baseline_heat=base, integral_kh=float(self.ctrl.get("i") or 0.0))
+        LOGGER.info(storage.summary_line(result))
+        if result.get("status") not in ("ok", "band_violated"):
+            row["storage"] = {"status": result.get("status")}
+            return
+        keys = ("status", "savings_eur", "savings_eur_per_day", "plan_cost_eur", "baseline_cost_eur",
+                "band_violation_kh", "prices_known_hours", "solve_ms")
+        row["storage"] = {k: result[k] for k in keys}
+        row["storage"].update({k: result[k][:24] for k in ("heat_kw", "baseline_heat_kw", "heat_pv_kw", "price",
+                                                           "pv_surplus_kw", "room_end_of_hour", "screed_end_of_hour")})
+        attrs = {k: v for k, v in result.items()}
+        attrs.update(storage_mode=str(config.STORAGE_MODE), generated_at=now_dt.isoformat(timespec="seconds"),
+                     starts=[(now_dt + timedelta(hours=h)).astimezone().isoformat(timespec="minutes")
+                             for h in range(result["hours"])])
+        pub.own(outputs.STORAGE_PLAN_ENTITY, result["heat_kw"][0], attrs, digits=2)
 
     # -- heat pump load forecast (EOS Connect) ---------------------------------
     def _load_forecast(self, pub, now, states, mode, p, m, x, row) -> None:

@@ -74,6 +74,35 @@ Where to see it:
 - `sensor.floortwin_target_offset` shows the offset and its parts;
 - the log line `Target offset …` explains it every cycle.
 
+## Screed as storage (shadow)
+With `storage_mode: shadow`, FloorTwin plans the heat for the next `storage_horizon_hours` hour by
+hour. The goal is the lowest electricity cost within your comfort band, which reuses the target
+offsets:
+- **Lower limit:** target − `price_expensive_offset_k`, to coast through expensive hours.
+- **Grid charging:** up to target + `price_cheap_offset_k`.
+- **PV charging:** up to target + `pv_offset_k`. Only the PV-funded heat may use this higher band.
+
+Inputs:
+- the Tibber prices;
+- the PV forecast minus `household_power_offset_kw` (the home battery is ignored);
+- the outdoor forecast, which gives the learned COP;
+- `storage_cop_per_k`, the COP loss for the higher supply needed when charging;
+- the two-node model.
+
+At the end of the horizon at least as much heat must be stored as without storage.
+
+The plan is compared with heating without storage, i.e. controller C holding the target, using the
+same prices and PV. In shadow mode nothing changes in the control; the plan is only computed and
+shown:
+- `sensor.floortwin_storage_plan` (state: planned heat this hour; attributes: the plan per hour,
+  costs, `savings_eur_per_day`);
+- the dashboard tab "Speicher";
+- a log line `Storage plan (24h …)`;
+- in the log evaluation.
+
+A slightly negative saving means the plan spends a little to stay closer to the target than the
+baseline does (`storage_comfort_weight`). Details: `plans/SCREED_STORAGE.md`.
+
 ## Heat pump load forecast (EOS Connect)
 FloorTwin publishes the heat pump's electrical load forecast as
 **`sensor.floortwin_wp_load_forecast`**, in shadow and in active mode. The format is the same as
@@ -124,6 +153,7 @@ sensor too.
 | `sensor.floortwin_outlet` | outlet (also in shadow); attribute `legacy_outlet` for comparison |
 | `sensor.floortwin_controller` | screed target and controller details |
 | `sensor.floortwin_status` | status text; attribute `code`: 0 controller C, 2 blocking, 3 network, 4 sensors, 5 hold after blocking, 6 off, 7 error, 8 heating curve, 9 cooling not active |
+| `sensor.floortwin_storage_plan` | screed-storage plan (shadow): heat this hour, plan per hour, expected savings |
 | `sensor.floortwin_target_offset` | target offset (price / PV) with its parts (every mode) |
 | `sensor.floortwin_hp_expected_power` | expected heat pump + household power (every mode); in active mode also `sensor.ml_heating_hp_expected_power` |
 | `sensor.floortwin_wp_load_forecast` | heat pump load forecast for EOS Connect, `attributes.forecast` (every mode) |

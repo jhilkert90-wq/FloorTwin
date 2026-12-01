@@ -333,3 +333,19 @@ configuration:
   household_power_offset_kw:
     name: '[PV] Haushaltsverbrauch (kW)'
     description: Wird zur erwarteten Wärmepumpenleistung addiert, um die PV-Deckung zu berechnen.
+  storage_mode:
+    name: '[Speicher] Estrich als Speicher'
+    description: off = aus; shadow = Plan berechnen, anzeigen und erwartete Ersparnis loggen (regelt noch
+      nicht).
+  storage_horizon_hours:
+    name: '[Speicher] Planungshorizont (h)'
+    description: Stunden, die der Planer vorausplant.
+  storage_max_screed_c:
+    name: '[Speicher] Max. Estrichtemperatur (°C)'
+    description: Obergrenze für das Laden des Estrichs.
+  storage_comfort_weight:
+    name: '[Speicher] Komfortgewicht (€/K·h)'
+    description: Malus je Kelvin und Stunde unter dem Ziel; größer = bleibt näher am Ziel.
+  storage_cop_per_k:
+    name: '[Speicher] COP-Verlust je K Vorlauf'
+    description: Wie stark der COP pro Kelvin höherem Vorlauf sinkt (Kosten des Ladens).

@@ -1,6 +1,6 @@
 # Plan: the screed as a heat storage (price / PV planner)
 
-Status: **planned**, owner decisions of 2026-12-01 included. Replaces the flat target offsets of
+Status: **phases 1 and 2 done (0.8.0, shadow)**; owner decisions of 2026-12-01 included. Replaces the flat target offsets of
 0.7 once it is proven in shadow mode.
 
 ## Owner decisions (2026-12-01)
@@ -102,13 +102,27 @@ night/day prices. In spring and autumn PV can cover most of the heat demand.
 - Dashboard: chart of the plan (heat, room band, prices, PV) and the savings.
 - Log line per cycle: the plan for the next hours in short form.
 
+## Implementation notes (phases 1–2)
+- **COP and supply:** instead of iterating the COP correction (which did not converge and
+  produced bang-bang 0/8 kW plans), the electricity per hour is a convex function of the heat:
+  el(Q) = Q/COP0 · (1 + k·max(0, Q − Q_base)/kw). It is modelled exactly with 0.5-kW segments,
+  and the plans became smooth (3–5 kW).
+- **Baseline:** it is used as hourly blocks so that it is exactly feasible for the LP.
+- **Comfort spend:** a slightly negative money saving (tenths of a cent) is the plan buying
+  comfort where the baseline dips below the target.
+- **Result** on a 0 °C day with the owner's prices of 2026-12-01: ≈ 0.12 €/day saving. The room
+  pre-charges to 22.35 °C and coasts to 22.2 °C (band ±0.1 K); PV charges up to the +0.5 K band.
+- The **smoothness / compressor-start penalty** is not implemented yet. The convex COP segments
+  already spread the heat.
+
 ## Options (new)
 | Option | Default | Meaning |
 |---|---|---|
-| `storage_mode` | `off` | `off` / `shadow` (plan, log and sensor only) / `active` (C follows the plan) |
+| `storage_mode` | `off` | `off` / `shadow` (plan, log and sensor only); `active` (C follows the plan) comes in phase 5 |
+| `storage_max_screed_c` | 29 | screed limit |
+| `storage_comfort_weight` | 0.05 | €/(K·h) below the target |
+| `storage_cop_per_k` | 0.025 | COP loss per K of extra supply |
 | `storage_horizon_hours` | 24 | planning horizon |
-| `storage_max_screed_c` | 29 | screed limit (comfort / floor) |
-| `storage_comfort_weight` | tbd | penalty per K·h outside the dead zone, vs. € |
 
 ## Phases
 1. **Planner core** (`app/floortwin/storage.py`):

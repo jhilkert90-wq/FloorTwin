@@ -331,3 +331,19 @@ configuration:
   household_power_offset_kw:
     name: '[PV] Household consumption (kW)'
     description: Added to the expected heat pump power to compute the PV coverage.
+  storage_mode:
+    name: '[Storage] Screed as storage'
+    description: off = disabled; shadow = compute and show the plan and the expected saving (does not
+      control yet).
+  storage_horizon_hours:
+    name: '[Storage] Planning horizon (h)'
+    description: Hours the planner plans ahead.
+  storage_max_screed_c:
+    name: '[Storage] Max. screed temperature (°C)'
+    description: Upper limit when charging the screed.
+  storage_comfort_weight:
+    name: '[Storage] Comfort weight (EUR/K·h)'
+    description: Penalty per kelvin and hour below the target; larger = stays closer to the target.
+  storage_cop_per_k:
+    name: '[Storage] COP loss per K of supply'
+    description: How much the COP drops per kelvin of higher supply (cost of charging).

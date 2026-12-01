@@ -64,6 +64,8 @@ def _f(v: Any, digits: int = 2) -> str:
         return "–"
     if not math.isfinite(x):
         return "–"
+    if abs(x) < 0.5 * 10 ** -digits:          # no "-0,00"
+        x = 0.0
     return f"{x:.{digits}f}".replace(".", ",")
 
 
@@ -119,6 +121,8 @@ def load_log(path: str, since: Optional[pd.Timestamp] = None) -> Tuple[pd.DataFr
         "screed": (r.get("state") or {}).get("screed"),
         "dist_kw": (r.get("state") or {}).get("dist_kw"),
         "fireplace": (r.get("meas") or {}).get("fireplace"),
+        "storage_savings_day": (r.get("storage") or {}).get("savings_eur_per_day"),
+        "storage_status": (r.get("storage") or {}).get("status"),
     } for r in rows if r.get("type") == "cycle"])
     for df in (res, cyc):
         if len(df):
@@ -484,6 +488,12 @@ def summarize_floortwin(res: pd.DataFrame, cyc: pd.DataFrame) -> Dict[str, Any]:
         out["comfort"] = {"within_02": float((dev.abs() <= 0.2).mean()),
                           "night_min": float(dev[night].min()) if night.any() else None,
                           "mean": float(dev.mean())}
+    if "storage_savings_day" in cyc:
+        sav = pd.to_numeric(cyc.storage_savings_day, errors="coerce").dropna()
+        if len(sav):
+            out["storage"] = {"mean_eur_day": float(sav.mean()), "max_eur_day": float(sav.max()),
+                              "plans": int(len(sav)),
+                              "violated_share": float((cyc.storage_status == "band_violated").mean())}
     pub = pd.to_numeric(cyc.published, errors="coerce")
     jumps = pub.diff().abs().dropna()
     if len(jumps):
@@ -544,6 +554,12 @@ def explain_floortwin(summary: Dict[str, Any]) -> List[str]:
                      "Gradminuten ab und pausiert.")
     if summary.get("outlet_changes_per_day") is not None and mode == "active":
         lines.append(f"**Ruhe im Stellsignal:** {_f(summary['outlet_changes_per_day'], 1)} Vorlaufänderungen pro Tag.")
+    sto = summary.get("storage")
+    if sto:
+        lines.append(f"**Estrich als Speicher (Shadow):** {sto['plans']} Pläne; erwartete Ersparnis gegenüber Heizen ohne "
+                     f"Speicher im Mittel {_f(sto['mean_eur_day'])} €/Tag (höchstens {_f(sto['max_eur_day'])} €/Tag)"
+                     + (f"; in {_f(sto['violated_share'] * 100, 0)} % der Pläne ließ sich das Komfortband nicht ganz halten"
+                        if sto["violated_share"] > 0 else "") + ".")
     dist = summary.get("dist")
     if dist:
         sign = "mehr" if dist["mean"] >= 0 else "weniger"

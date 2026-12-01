@@ -1,0 +1,277 @@
+"""The screed as a heat storage: hourly LP planner (phase 1) – see plans/SCREED_STORAGE.md.
+
+For the next ``storage_horizon_hours`` (blocks of one hour starting now) the
+planner decides how much heat goes into the floor, split into a **grid** part
+and a **PV** part, at the lowest electricity cost:
+
+    min  Σ_h  price_h · Qg_h / COP_h  +  feed_in · Qpv_h / COP_h
+         + comfort_weight · (K·h below target) + large penalty · (band violations)
+
+subject to (two-node model, linear in the heat; checked every 10 minutes)
+
+* room ≥ target − ``price_expensive_offset_k``            (coast in expensive hours)
+* room from the grid part alone ≤ target + ``price_cheap_offset_k``
+* room from grid + PV ≤ target + ``pv_offset_k``          (only PV may charge higher)
+* screed ≤ ``storage_max_screed_c``; supply = screed + Q/(η·ṁcp) ≤ ``clamp_max_abs``
+* Qg + Qpv ≤ p_max;  Qpv ≤ COP · PV surplus (PV forecast − household)
+* heat stored at the end ≥ the baseline's (no saving "on credit")
+
+The baseline is controller C holding the target without storage (closed-loop
+simulation); its cost with the same prices gives the expected saving.  The COP
+comes from the learned line at the forecast outdoor temperature and is lowered
+by ``storage_cop_per_k`` per K of supply above the baseline: the electricity of an
+hour is a convex function of its heat, modelled exactly with piecewise-linear
+segments.  The baseline (as hourly blocks) is always feasible, so the plan never
+costs more than the baseline *including* the comfort term; a slightly negative
+money saving means the plan spends a little to stay closer to the target than
+the baseline does.
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional, Sequence
+
+import numpy as np
+
+from . import config
+from . import model as tn
+from .observer import rnd
+
+LOGGER = logging.getLogger(__name__)
+STEPS_PER_H = int(round(1.0 / tn.STEP_H))
+VIOLATION_EUR_PER_KH = 5.0       # soft-constraint penalty (keeps the LP feasible)
+FLAT_PRICE_EUR_KWH = 0.30        # used for the grid when no prices are known
+
+
+def _responses(p: tn.TwoNodeParams, hours: int) -> tuple:
+    """Room and screed response [K] per step to 1 kW of heat during hour h (zero start)."""
+    n = hours * STEPS_PER_H
+    unit = np.zeros((hours, n))
+    for h in range(hours):
+        unit[h, h * STEPS_PER_H:(h + 1) * STEPS_PER_H] = 1.0
+    zeros = np.zeros((hours, n))
+    tr, ts = tn.simulate(p, np.zeros(hours), np.zeros(hours), zeros, zeros, power=unit)
+    return tr, ts                                    # shape (hours, steps)
+
+
+def hourly_means(values: np.ndarray, hours: int) -> np.ndarray:
+    return np.asarray(values[:hours * STEPS_PER_H], dtype=float).reshape(hours, STEPS_PER_H).mean(axis=1)
+
+
+SEGMENT_KW = 0.5                 # width of the piecewise-linear COP segments above the baseline heat
+
+
+def _segments(q_base: float, cop0: float, kw: float, p_max: float, cop_per_k: float) -> List[tuple]:
+    """(width kW, marginal kWh_el per kWh_th) of the convex electricity curve of one hour.
+
+    el(Q) = Q / COP0 · (1 + k · max(0, Q − Qb) / kw): heat above the baseline needs a
+    supply ≈ (Q − Qb)/kw higher, which costs ``storage_cop_per_k`` of COP per K.
+    """
+    segs = []
+    qb = max(0.0, min(q_base, p_max))
+    if qb > 0:
+        segs.append((qb, 1.0 / cop0))
+    q = qb
+    while q < p_max - 1e-9:
+        w = min(SEGMENT_KW, p_max - q)
+        mid = q + w / 2.0
+        segs.append((w, (1.0 + cop_per_k * (2.0 * mid - qb) / kw) / cop0))
+        q += w
+    return segs
+
+
+def _electricity(q: float, segs: List[tuple]) -> float:
+    el, rest = 0.0, max(0.0, q)
+    for w, m in segs:
+        take = min(w, rest)
+        el += take * m
+        rest -= take
+    return el
+
+
+def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gain: np.ndarray,
+         target: float, prices: Sequence[Optional[float]], pv_surplus_kw: Sequence[float],
+         cop: Sequence[float], baseline_heat: np.ndarray, integral_kh: float = 0.0) -> Dict[str, Any]:
+    """Solve the storage LP.  ``ta``/``gain``/``baseline_heat`` are per 10-min step."""
+    from scipy.optimize import linprog
+
+    t0 = time.time()
+    H = int(len(cop))
+    n = H * STEPS_PER_H
+    ta, gain = np.asarray(ta[:n], float), np.asarray(gain[:n], float)
+    low = target - max(0.0, float(config.PRICE_EXPENSIVE_OFFSET_K))
+    up_grid = target + max(0.0, float(config.PRICE_CHEAP_OFFSET_K))
+    up_pv = target + max(float(config.PV_OFFSET_K), float(config.PRICE_CHEAP_OFFSET_K), 0.0)
+    feed_in = float(config.FEED_IN_TARIFF_EUR_KWH)
+    known = [float(v) for v in prices if v is not None]
+    fill = float(np.mean(known)) if known else FLAT_PRICE_EUR_KWH
+    plist = list(prices)[:H]
+    price = np.array([float(v) if v is not None else fill for v in plist] + [fill] * max(0, H - len(plist)))
+    surplus = np.clip(np.asarray(list(pv_surplus_kw)[:H] + [0.0] * max(0, H - len(pv_surplus_kw)), dtype=float),
+                      0.0, None)
+    cop0 = np.clip(np.asarray(cop, float), float(config.COP_MIN_VALUE), float(config.COP_MAX_VALUE))
+    kw = p.kw if p.kw > 0 else 1.0
+    k_cop = max(0.0, float(config.STORAGE_COP_PER_K))
+    max_screed = float(config.STORAGE_MAX_SCREED_C)
+    clamp_max = float(config.CLAMP_MAX_ABS)
+    dt = tn.STEP_H
+
+    tr_free, ts_free = tn.simulate(p, room, screed, ta, gain, power=np.zeros(n))
+    R, S = _responses(p, H)
+    base_h = hourly_means(np.asarray(baseline_heat[:n], float), H)
+    # baseline as hourly blocks (the planner's resolution) so it is exactly feasible for the LP
+    trb, tsb = tn.simulate(p, room, screed, ta, gain, power=np.repeat(base_h, STEPS_PER_H))
+    e_base_end = p.cr * trb[-1] + p.cs * tsb[-1]
+    segs = [_segments(base_h[h], cop0[h], kw, p.p_max, k_cop) for h in range(H)]
+    seg_index = []                                       # (hour, width, marginal)
+    for h in range(H):
+        for w, m in segs[h]:
+            seg_index.append((h, w, m))
+    nS = len(seg_index)
+
+    # variables: Qg[H], Qp[H], y[nS] (segments of Q = Qg + Qp), Epv[H] (PV electricity),
+    #            slacks sLo, sG, sT, sS, d [n each]
+    iQg, iQp, iY, iE = 0, H, 2 * H, 2 * H + nS
+    iLo = iE + H
+    iG, iT, iS, iD = iLo + n, iLo + 2 * n, iLo + 3 * n, iLo + 4 * n
+    nv = iLo + 5 * n
+    c = np.zeros(nv)
+    for j, (h, w, m) in enumerate(seg_index):
+        c[iY + j] = price[h] * m                          # all electricity at the grid price ...
+    c[iE:iE + H] = feed_in - price                        # ... PV electricity replaces it by feed-in
+    c[iLo:iLo + 4 * n] = VIOLATION_EUR_PER_KH * dt
+    c[iD:iD + n] = max(0.0, float(config.STORAGE_COMFORT_WEIGHT)) * dt
+
+    def rows_for(qg=None, qp=None, slack=None, coef=-1.0):
+        A = np.zeros((n, nv))
+        if qg is not None:
+            A[:, iQg:iQg + H] = qg
+        if qp is not None:
+            A[:, iQp:iQp + H] = qp
+        if slack is not None:
+            A[:, slack:slack + n] = coef * np.eye(n)
+        return A
+
+    Rt, St = R.T, S.T
+    A_ub = [rows_for(-Rt, -Rt, iLo), rows_for(Rt, None, iG), rows_for(Rt, Rt, iT),
+            rows_for(St, St, iS), rows_for(-Rt, -Rt, iD)]
+    b_ub = [tr_free - low, up_grid - tr_free, up_pv - tr_free, max_screed - ts_free, tr_free - target]
+    extra_A, extra_b = [], []
+    for h in range(H):
+        r = np.zeros(nv)                                  # supply at the hour start ≤ clamp_max
+        if h == 0:
+            ts0, sens = screed, np.zeros(H)
+        else:
+            kk = h * STEPS_PER_H - 1
+            ts0, sens = ts_free[kk], S[:, kk]
+        r[iQg:iQg + H] += sens; r[iQp:iQp + H] += sens
+        r[iQg + h] += 1.0 / kw; r[iQp + h] += 1.0 / kw
+        extra_A.append(r); extra_b.append(clamp_max - ts0)
+        r = np.zeros(nv)                                  # PV electricity ≤ electricity of the hour
+        r[iE + h] = 1.0
+        for j, (hh, w, m) in enumerate(seg_index):
+            if hh == h:
+                r[iY + j] = -m
+        extra_A.append(r); extra_b.append(0.0)
+        r = np.zeros(nv)                                  # PV heat ≤ COP0 · PV electricity
+        r[iQp + h] = 1.0; r[iE + h] = -cop0[h]
+        extra_A.append(r); extra_b.append(0.0)
+    r = np.zeros(nv)                                      # stored heat at the end ≥ baseline
+    end = p.cr * R[:, -1] + p.cs * S[:, -1]
+    r[iQg:iQg + H] = -end; r[iQp:iQp + H] = -end
+    extra_A.append(r); extra_b.append(p.cr * tr_free[-1] + p.cs * ts_free[-1] - e_base_end + 1e-6)
+    A = np.vstack(A_ub + [np.array(extra_A)])
+    b = np.concatenate(b_ub + [np.array(extra_b)])
+    A_eq = np.zeros((H, nv))                              # Σ segments = Qg + Qp
+    for j, (h, w, m) in enumerate(seg_index):
+        A_eq[h, iY + j] = 1.0
+    for h in range(H):
+        A_eq[h, iQg + h] = -1.0; A_eq[h, iQp + h] = -1.0
+    bounds = ([(0.0, p.p_max)] * (2 * H) + [(0.0, w) for _, w, _ in seg_index]
+              + [(0.0, float(surplus[h])) for h in range(H)] + [(0.0, None)] * (5 * n))
+    res = linprog(c, A_ub=A, b_ub=b, A_eq=A_eq, b_eq=np.zeros(H), bounds=bounds, method="highs")
+    if res.status != 0:
+        return {"status": "failed", "message": str(res.message)}
+    x = res.x
+    qg, qp, epv = x[iQg:iQg + H], x[iQp:iQp + H], x[iE:iE + H]
+    q = qg + qp
+    tr_plan = tr_free + Rt @ q
+    ts_plan = ts_free + St @ q
+    el = np.array([_electricity(q[h], segs[h]) for h in range(H)])
+    el_pv = np.minimum(epv, el)
+    el_grid = el - el_pv
+    plan_cost = float(np.sum(price * el_grid + feed_in * el_pv))
+    el_b = base_h / cop0
+    pv_b = np.minimum(surplus, el_b)
+    base_cost = float(np.sum(price * (el_b - pv_b) + feed_in * pv_b))
+    viol = float(np.sum(x[iLo:iLo + 4 * n]) * dt)
+    ts_start = np.concatenate([[screed], ts_plan[STEPS_PER_H - 1::STEPS_PER_H][:H - 1]])
+    end_idx = np.arange(STEPS_PER_H - 1, n, STEPS_PER_H)
+    return {
+        "status": "ok" if viol < 1e-3 else "band_violated",
+        "hours": H, "solve_ms": round((time.time() - t0) * 1000, 1),
+        "heat_kw": [rnd(v) for v in q], "heat_grid_kw": [rnd(v) for v in qg], "heat_pv_kw": [rnd(v) for v in qp],
+        "el_grid_kwh": [rnd(v) for v in el_grid], "el_pv_kwh": [rnd(v) for v in el_pv],
+        "price": [rnd(v, 4) for v in price], "pv_surplus_kw": [rnd(v) for v in surplus],
+        "cop": [rnd(v, 2) for v in cop0], "supply": [rnd(v, 1) for v in ts_start + q / kw],
+        "room_end_of_hour": [rnd(tr_plan[i], 2) for i in end_idx],
+        "screed_end_of_hour": [rnd(ts_plan[i], 2) for i in end_idx],
+        "baseline_heat_kw": [rnd(v) for v in base_h],
+        "plan_cost_eur": round(plan_cost, 3), "baseline_cost_eur": round(base_cost, 3),
+        "savings_eur": round(base_cost - plan_cost, 3),
+        "savings_eur_per_day": round((base_cost - plan_cost) * 24.0 / H, 3),
+        "band_violation_kh": round(viol, 3),
+        "band": {"low": rnd(low, 2), "grid_high": rnd(up_grid, 2), "pv_high": rnd(up_pv, 2)},
+        "prices_known_hours": len(known),
+    }
+
+
+def hourly_prices(now: datetime, hours: int) -> List[Optional[float]]:
+    """Grid price per planning hour (block [now+h, now+h+1) → its clock hour)."""
+    from .price import get_price_optimizer
+
+    opt = get_price_optimizer()
+    out: List[Optional[float]] = []
+    for h in range(hours):
+        mid = now + timedelta(hours=h + 0.5)
+        try:
+            out.append(opt.get_current_price(mid))
+        except Exception:
+            out.append(None)
+    return out
+
+
+def hourly_pv_surplus_kw(states: Dict[str, Any], now: datetime, hours: int, pv_now_kw: float) -> List[float]:
+    """PV forecast minus household consumption per planning hour [kW]."""
+    from .forecast import _pv_series
+
+    series = _pv_series(states)
+    household = max(0.0, float(config.HOUSEHOLD_POWER_OFFSET_KW))
+    out = []
+    if series:
+        times = sorted(series)
+        xs = np.array([t.timestamp() for t in times])
+        ys = np.array([series[t] for t in times])
+    for h in range(hours):
+        if h == 0 or not series:
+            pv_kw = pv_now_kw if h == 0 else 0.0
+        else:
+            mid = (now + timedelta(hours=h + 0.5)).timestamp()
+            pv_kw = float(np.interp(mid, xs, ys, left=ys[0], right=0.0)) / 1000.0 if mid <= xs[-1] + 3600 else 0.0
+        out.append(max(0.0, pv_kw - household))
+    return out
+
+
+def summary_line(r: Dict[str, Any]) -> str:
+    if r.get("status") not in ("ok", "band_violated"):
+        return f"Storage plan: {r.get('status')} ({r.get('message', '')})"
+    heat = r["heat_kw"][:8]
+    return ("Storage plan (%dh, %s ms): heat next hours %s kW (baseline %s), PV part %s kW; cost %.2f € vs %.2f € "
+            "without storage → %+.2f €/day%s" % (r["hours"], r["solve_ms"], heat, r["baseline_heat_kw"][:8],
+                                                r["heat_pv_kw"][:8], r["plan_cost_eur"], r["baseline_cost_eur"],
+                                                r["savings_eur_per_day"],
+                                                "; band violated %.2f K·h" % r["band_violation_kh"]
+                                                if r["status"] == "band_violated" else ""))

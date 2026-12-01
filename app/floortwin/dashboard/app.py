@@ -137,6 +137,53 @@ def render_trend() -> None:
     st.plotly_chart(fig2, width="stretch")
 
 
+def render_storage() -> None:
+    st.subheader("Estrich als Speicher")
+    if str(config.STORAGE_MODE) == "off":
+        st.info("Ausgeschaltet. Mit `storage_mode: shadow` plant FloorTwin, wann geheizt werden sollte, und zeigt "
+                "die erwartete Ersparnis – ohne die Regelung zu ändern.")
+        return
+    res, cyc = rep.load_log(_log_path(), pd.Timestamp(datetime.now(timezone.utc) - timedelta(days=3)))
+    row = _last_cycle()
+    plan = (row or {}).get("storage") or {}
+    if not plan.get("heat_kw"):
+        st.info("Noch kein Plan (der Planer rechnet im Heizbetrieb, sobald der Beobachter bereit ist).")
+        return
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Ersparnis (Plan)", f"{rep._f(plan.get('savings_eur_per_day'))} €/Tag",
+              help="Gegenüber Heizen ohne Speicher (Regler C hält das Ziel), gleiche Preise und PV.")
+    c2.metric("Kosten Plan", f"{rep._f(plan.get('plan_cost_eur'))} €")
+    c3.metric("Kosten ohne Speicher", f"{rep._f(plan.get('baseline_cost_eur'))} €")
+    hours = list(range(len(plan["heat_kw"])))
+    start = pd.Timestamp(row["ts"]).tz_convert("Europe/Berlin")
+    x = [start + pd.Timedelta(hours=h) for h in hours]
+    fig = go.Figure()
+    fig.add_trace(go.Bar(x=x, y=plan["heat_kw"], name="Wärme Plan (kW)"))
+    fig.add_trace(go.Scatter(x=x, y=plan["baseline_heat_kw"], name="ohne Speicher (kW)", line=dict(dash="dot")))
+    fig.add_trace(go.Bar(x=x, y=plan.get("pv_surplus_kw"), name="PV-Überschuss (kW el)", opacity=0.4))
+    fig.add_trace(go.Scatter(x=x, y=[v * 10 for v in plan.get("price", [])], name="Preis (×10 €/kWh)", yaxis="y"))
+    fig.update_layout(barmode="overlay", height=300, margin=dict(l=10, r=10, t=10, b=10),
+                      legend=dict(orientation="h"), yaxis_title="kW")
+    st.plotly_chart(fig, width="stretch")
+    fig2 = go.Figure()
+    fig2.add_trace(go.Scatter(x=x, y=plan.get("room_end_of_hour"), name="Raum (Plan)"))
+    target = row.get("target")
+    if target is not None:
+        for off, name in ((-float(config.PRICE_EXPENSIVE_OFFSET_K), "Untergrenze"),
+                          (float(config.PRICE_CHEAP_OFFSET_K), "Netz-Laden bis"), (float(config.PV_OFFSET_K), "PV-Laden bis")):
+            fig2.add_hline(y=target + off, line_dash="dot", annotation_text=name)
+    fig2.update_layout(height=260, margin=dict(l=10, r=10, t=10, b=10), yaxis_title="°C")
+    st.plotly_chart(fig2, width="stretch")
+    if len(cyc) and "storage_savings_day" in cyc and cyc.storage_savings_day.notna().any():
+        t = cyc.ts.dt.tz_convert("Europe/Berlin")
+        fig3 = go.Figure(go.Scatter(x=t, y=cyc.storage_savings_day, name="erwartete Ersparnis"))
+        fig3.update_layout(height=220, margin=dict(l=10, r=10, t=10, b=10), yaxis_title="€/Tag")
+        st.caption("Erwartete Ersparnis je Plan über die letzten 3 Tage")
+        st.plotly_chart(fig3, width="stretch")
+    st.caption("Shadow: der Plan wird nur berechnet und angezeigt. Regler C regelt weiter auf das Ziel mit den "
+               "Offsets. Band: Ziel − teuer-Offset … Ziel + günstig-Offset (Netz) bzw. + PV-Offset (PV).")
+
+
 def render_fit() -> None:
     st.subheader("Nächtlicher Fit")
     status = tf.status()
@@ -233,15 +280,17 @@ def main() -> None:
     st.set_page_config(page_title="FloorTwin", page_icon="🧱", layout="centered")
     st.title("🧱 FloorTwin")
     st.caption(f"Version {__version__} · Fußbodenheizung mit Zwei-Knoten-Modell und Regler C")
-    tabs = st.tabs(["Status", "Verlauf", "Nächtlicher Fit", "Log-Auswertung"])
+    tabs = st.tabs(["Status", "Verlauf", "Speicher", "Nächtlicher Fit", "Log-Auswertung"])
     with tabs[0]:
         render_status()
         render_glossary()
     with tabs[1]:
         render_trend()
     with tabs[2]:
-        render_fit()
+        render_storage()
     with tabs[3]:
+        render_fit()
+    with tabs[4]:
         render_evaluation()
 
 

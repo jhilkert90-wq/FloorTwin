@@ -8,6 +8,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-01
+
+### Added
+- **Screed as storage – planner in shadow mode** (`storage_mode: shadow`). An hourly optimisation
+  over the next 24 h decides when to heat:
+  - **Inputs:** Tibber prices, PV forecast minus household consumption, learned COP and the
+    two-node model.
+  - **Comfort band** from your offsets: down to target − expensive offset; charging from the grid
+    up to + cheap offset, from PV up to + PV offset.
+  - **Output:** `sensor.floortwin_storage_plan`, a dashboard tab "Speicher" (plan, room band,
+    prices, PV, expected savings), a log line and the log evaluation.
+  - **No effect on control yet.**
+  - **New options:** `storage_mode`, `storage_horizon_hours`, `storage_max_screed_c`,
+    `storage_comfort_weight`, `storage_cop_per_k`.
+
+### Fixed
+- Numbers are no longer shown as "−0,00" in the dashboard texts.
+
 ## [0.7.2] - 2026-12-01
 
 ### Fixed
@@ -231,7 +249,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.7.2...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.7.2...v0.8.0
 [0.7.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.6.2...v0.7.0

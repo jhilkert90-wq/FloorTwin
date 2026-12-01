@@ -60,6 +60,13 @@ and its own previous calculation in shadow.
 - Always `sensor.floortwin_wp_load_forecast` (shadow and active); the legacy sensor is never
   written (owner's decision, 2026-12-01).
 
+## Screed storage (shadow, `storage.py`)
+- Hourly LP; heat is split into grid and PV parts.
+- Band from the offsets: the grid-only part ≤ +cheap, all heat ≤ +PV, room ≥ −expensive.
+- Convex COP segments; terminal stored heat ≥ baseline.
+- Baseline = controller C as hourly blocks.
+- Shadow only (no effect on control).
+
 ## Nightly fit
 - Least squares on multi-step room predictions (planning model, 12-h power-driven warm-up) for
   cr, cs, r, u, gpv, bl, q0, eta (+ gfp on fireplace windows).

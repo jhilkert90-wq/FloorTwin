@@ -20,6 +20,7 @@ from . import config
 LOGGER = logging.getLogger(__name__)
 PRODUCER = "floortwin"
 LOAD_FORECAST_ENTITY = "sensor.floortwin_wp_load_forecast"   # EOS Connect, every mode
+STORAGE_PLAN_ENTITY = "sensor.floortwin_storage_plan"
 STATE_ENTITY = "sensor.ml_heating_state"
 
 # FloorTwin status codes (sensor.floortwin_status).  The shared
@@ -124,6 +125,10 @@ OWN: Dict[str, Dict[str, Any]] = {
                                        "friendly_name": "FloorTwin Target Offset (price / PV)",
                                        "unit_of_measurement": "°C", "icon": "mdi:thermometer-plus",
                                        "state_class": "measurement"},
+    "sensor.floortwin_storage_plan": {"unique_id": "floortwin_storage_plan",
+                                      "friendly_name": "FloorTwin Speicherplan (Wärme diese Stunde)",
+                                      "unit_of_measurement": "kW", "icon": "mdi:battery-heart-variant",
+                                      "state_class": "measurement"},
     "sensor.floortwin_cooling_plan": {"unique_id": "floortwin_cooling_plan", "icon": "mdi:snowflake",
                                       "friendly_name": "FloorTwin Kühlplaner (vorbereitet)",
                                       "unit_of_measurement": "h", "state_class": "measurement"},

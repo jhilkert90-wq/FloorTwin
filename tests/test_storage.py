@@ -1,0 +1,144 @@
+"""Screed as storage: LP planner (phase 1) and shadow integration (phase 2)."""
+
+from datetime import datetime, timedelta, timezone
+
+import numpy as np
+import pytest
+
+from floortwin import config, cycle, loadforecast as lf, storage
+from floortwin import model as tn
+
+from .fake_ha import BASE, FakeHA
+
+P = tn.TwoNodeParams()
+H = 24
+N = H * 6
+
+
+@pytest.fixture(autouse=True)
+def offsets():
+    for k, v in (("price_cheap_offset_k", 0.1), ("price_expensive_offset_k", 0.1), ("pv_offset_k", 0.5)):
+        config.set_option(k, v)
+
+
+def _plan(prices, surplus=None, ta=0.0, room=22.3, target=22.3, gain=None):
+    ss = tn.steady_state(P, target, ta, P.q0)
+    ta_a = np.full(N, ta)
+    gain_a = np.full(N, P.q0) if gain is None else gain
+    base = lf.simulate_heat(P, room, ss["slab"], ta_a, gain_a, target)
+    return storage.plan(P, room=room, screed=ss["slab"], ta=ta_a, gain=gain_a, target=target,
+                        prices=prices, pv_surplus_kw=surplus or [0.0] * H, cop=[4.6] * H, baseline_heat=base)
+
+
+def test_flat_prices_give_the_baseline():
+    r = _plan([0.40] * H)
+    assert r["status"] == "ok" and r["savings_eur"] == pytest.approx(0.0, abs=1e-3)
+    assert np.allclose(r["heat_kw"], r["baseline_heat_kw"], atol=0.05)
+    assert all(abs(t - 22.3) < 0.01 for t in r["room_end_of_hour"])
+
+
+def test_charges_before_expensive_hours_within_the_grid_band():
+    prices = [0.30] * 6 + [0.50] * 6 + [0.40] * 12        # cheap → expensive → normal
+    r = _plan(prices)
+    assert r["status"] == "ok" and r["savings_eur"] > 0
+    heat, base = np.array(r["heat_kw"]), np.array(r["baseline_heat_kw"])
+    assert heat[:6].sum() > base[:6].sum() + 1.0            # charge in the cheap hours
+    assert heat[6:12].sum() < base[6:12].sum() - 1.0        # coast in the expensive ones
+    room = np.array(r["room_end_of_hour"])
+    assert room.max() <= 22.3 + 0.1 + 0.01 and room.min() >= 22.3 - 0.1 - 0.01
+
+
+def test_only_pv_may_charge_above_the_grid_band():
+    surplus = [0.0] * 3 + [2.0] * 4 + [0.0] * 17
+    r = _plan([0.40] * H, surplus)
+    room = np.array(r["room_end_of_hour"])
+    assert r["savings_eur"] > 0 and room.max() > 22.3 + 0.15        # PV charges into the higher band
+    assert room.max() <= 22.3 + 0.5 + 0.01
+    assert sum(r["heat_pv_kw"][3:7]) > 0
+    # same prices without PV: no reason to leave the grid band
+    room0 = np.array(_plan([0.40] * H)["room_end_of_hour"])
+    assert room0.max() <= 22.3 + 0.1 + 0.01
+
+
+def test_savings_never_negative_and_plan_respects_limits():
+    rng = np.random.default_rng(3)
+    for _ in range(5):
+        prices = list(np.round(rng.uniform(0.25, 0.55, H), 3))
+        surplus = list(np.clip(rng.normal(0.3, 0.6, H), 0, None))
+        r = _plan(prices, surplus, ta=float(rng.uniform(-8, 8)))
+        assert r["status"] in ("ok", "band_violated") and r["savings_eur"] >= -1e-6
+        assert max(r["screed_end_of_hour"]) <= config.STORAGE_MAX_SCREED_C + 0.01
+        assert max(r["supply"]) <= config.CLAMP_MAX_ABS + 0.05
+        assert all(0 <= q <= P.p_max + 1e-6 for q in r["heat_kw"])
+
+
+def test_no_prices_uses_a_flat_price_and_unknown_hours_take_the_mean():
+    r = _plan([None] * H)
+    assert r["prices_known_hours"] == 0 and set(r["price"]) == {storage.FLAT_PRICE_EUR_KWH}
+    r = _plan([0.3, 0.5] + [None] * (H - 2))
+    assert r["price"][5] == pytest.approx(0.4)
+
+
+def test_infeasible_start_is_reported_not_crashing():
+    r = _plan([0.40] * H, room=21.0)                        # far below the band at the start
+    assert r["status"] == "band_violated" and r["band_violation_kh"] > 0
+
+
+def test_convex_electricity_segments():
+    segs = storage._segments(3.0, 4.0, 0.92, 8.0, 0.025)
+    assert segs[0] == (3.0, 0.25)
+    margins = [m for _, m in segs]
+    assert margins == sorted(margins)                        # convex: marginal cost rises
+    assert storage._electricity(3.0, segs) == pytest.approx(0.75)
+    assert storage._electricity(5.0, segs) > 5.0 / 4.0
+
+
+def test_hourly_inputs():
+    now = datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc)
+    config.set_option("pv_forecast_entity", "sensor.pv_fc")
+    config.set_option("household_power_offset_kw", 1.0)
+    states = {"sensor.pv_fc": {"state": "1", "attributes": {"watts": {
+        (now + timedelta(hours=h)).isoformat(): 2000.0 for h in range(6)}}}}
+    s = storage.hourly_pv_surplus_kw(states, now, 8, pv_now_kw=0.5)
+    assert s[0] == 0.0 and s[1] == pytest.approx(1.0) and s[7] == 0.0
+
+
+def test_shadow_cycle_publishes_plan_and_logs(caplog):
+    import logging
+    config.set_option("storage_mode", "shadow")
+    ha = FakeHA(BASE)
+    t0 = datetime(2026, 12, 1, 9, 0, tzinfo=timezone.utc).timestamp()
+    with caplog.at_level(logging.INFO, logger="floortwin"):
+        ft = cycle.FloorTwin(ha)
+        ft.run_cycle(t0)
+        row = ft.run_cycle(t0 + 600)
+    value, attrs = ha.written["sensor.floortwin_storage_plan"]
+    assert attrs["storage_mode"] == "shadow" and len(attrs["heat_kw"]) == 24 and len(attrs["starts"]) == 24
+    # may buy a little comfort (baseline dips below the target within the first hour)
+    assert attrs["savings_eur"] >= -0.02 and value == attrs["heat_kw"][0]
+    assert row["storage"]["status"] in ("ok", "band_violated") and len(row["storage"]["heat_kw"]) == 24
+    assert "Storage plan (24h" in caplog.text
+    # shadow does not change control: same outlet as without the planner
+    config.set_option("storage_mode", "off")
+    ha2 = FakeHA(BASE)
+    ft2 = cycle.FloorTwin(ha2)
+    ft2.run_cycle(t0)
+    row2 = ft2.run_cycle(t0 + 600)
+    assert row2["C"]["outlet"] == row["C"]["outlet"]
+    assert "sensor.floortwin_storage_plan" not in ha2.written
+
+
+def test_report_explains_storage_savings(tmp_path):
+    from floortwin import report as rep
+    import json, os
+    path = os.path.join(config.DATA_DIR, cycle.LOG_FILE)
+    os.makedirs(config.DATA_DIR, exist_ok=True)
+    with open(path, "w") as fh:
+        for k in range(10):
+            fh.write(json.dumps({"type": "cycle", "ts": f"2026-12-01T0{k}:00:00+00:00", "mode": "shadow", "status": 0,
+                                 "meas": {"room": 22.3}, "target": 22.3,
+                                 "storage": {"status": "ok", "savings_eur_per_day": 0.10 + 0.01 * k}}) + "\n")
+    res, cyc = rep.load_log(path)
+    s = rep.summarize_floortwin(res, cyc)
+    assert s["storage"]["plans"] == 10 and s["storage"]["mean_eur_day"] == pytest.approx(0.145)
+    assert any("Estrich als Speicher" in line for line in rep.explain_floortwin(s))

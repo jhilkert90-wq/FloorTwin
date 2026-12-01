@@ -1,6 +1,6 @@
 # Active context
 
-_Last updated: 2026-12-01 (0.7.2, storage plan)_
+_Last updated: 2026-12-01 (0.8.0)_
 
 ## Current focus
 FloorTwin 0.4.0 is released (image built, CI green). Rollout to the user's Home Assistant is
@@ -19,6 +19,14 @@ starting.
 - Auto set (55 °C fit, s0 +1.25): disturbance ran to −2.6 kW, MAE 0.18 K. The cause was s0
   being inconsistent between fit and observer; **fixed in 0.4.1** (s0 −0.41 on the owner's data).
 - The fit accepted sets that were not better (2 % tolerance); fixed in 0.4.1 (≥ 0.5 % gain).
+
+## Screed storage phases 1+2 (0.8.0)
+- `storage.py` LP planner + shadow integration: `sensor.floortwin_storage_plan`, a log line, a
+  dashboard tab "Speicher" and the log evaluation.
+- Expected ≈ 0.12 €/day on a 0 °C day with the 2026-12-01 prices (grid band ±0.1 K). The owner
+  enables it with `storage_mode: shadow`.
+- Next: the owner runs the shadow for some days; then phase 3 (offline replay with recorded
+  prices/PV) and phase 4 (load forecast from the plan).
 
 ## Screed storage plan (2026-12-01)
 The owner noticed that the "screed as storage" phase is still open (only the flat PV offset

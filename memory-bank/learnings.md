@@ -53,6 +53,12 @@
 - A setpoint step 21.8 → 22.3 °C settles within ±0.1 K; overshoot ≤ 0.18 K.
 - With a 30 % model mismatch it stays within ±0.1 K, with 7–19 outlet changes in 72 h.
 
+## Storage LP
+- Iterating a COP correction for the planned supply oscillated and gave bang-bang plans with a
+  negative saving. Modelling the convex electricity curve with segments in the LP fixed it.
+- A baseline simulated at 10-min resolution is not exactly representable by hourly plans: use
+  hourly blocks for the terminal energy and the comparison.
+
 ## Pitfalls found
 - Importing the legacy observer also imported its disturbance (−2.6 kW, compensating the wrong
   s0) with a tiny variance, so it stayed. Controller C then asked for 29.4 °C instead of about

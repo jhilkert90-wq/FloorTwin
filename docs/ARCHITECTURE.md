@@ -41,6 +41,28 @@ knowledge: `memory-bank/`.
 Prediction accuracy is tracked for the outlet that really reaches the heat
 pump: FloorTwin's own when active, the legacy outlet in shadow.
 
+## Screed storage planner (`storage.py`, shadow)
+An hourly LP (scipy HiGHS, about 40 ms):
+- **Variables per hour:** heat from the grid Qg, heat from PV Qp, convex electricity segments,
+  PV electricity.
+- **Room and screed** are linear in the heat (unit responses of the two-node model, checked every
+  10 min).
+- **Constraints:**
+  - room ≥ target − expensive offset;
+  - room from Qg alone ≤ target + cheap offset;
+  - room from all heat ≤ target + PV offset;
+  - screed ≤ `storage_max_screed_c`;
+  - supply ≤ `clamp_max_abs`;
+  - PV heat ≤ COP · (PV − household);
+  - stored heat at the end ≥ the baseline's.
+- **Cost:** grid electricity at the hourly price, PV electricity at the feed-in tariff, plus
+  `storage_comfort_weight` per K·h below the target and a large penalty for band violations.
+- **COP:** heat above the baseline costs more electricity (`storage_cop_per_k` per K of supply);
+  this is convex and modelled exactly with 0.5-kW segments.
+- **Baseline:** controller C (closed-loop simulation) as hourly blocks; it gives the expected
+  saving.
+- **Shadow only:** the controller does not follow the plan yet.
+
 ## Heat pump load forecast (`loadforecast.py`)
 Output: `sensor.floortwin_wp_load_forecast` in every mode (never the legacy sensor), in the
 format of the legacy `sensor.ml_heating_wp_load_forecast`:

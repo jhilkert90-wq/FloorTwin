@@ -56,7 +56,13 @@ DEFAULTS: Dict[str, Any] = {
     "max_step_down_k": 2.0,                 # per cycle
     "deadband_k": 0.2,
     "outlet_round_digits": 1,
-    "off_margin_k": 2.0,                    # "no heat needed": outlet = screed - margin
+    "off_margin_k": 2.0,                    # "no heat needed" without a measured supply: screed - margin
+    # --- heat pump drive via degree minutes (0.16.0) ------------------------------
+    "hp_start_estimate_entity": "",         # e.g. sensor.wp_minuten_bis_start_heizen (gm_now, gm_start ...)
+    "hp_off_below_supply_k": 0.5,           # "no heat": outlet this far below the measured supply
+    "hp_start_max_delay_min": 45,           # heat wanted: compressor start within this time
+    "hp_min_heat_kw": 1.5,                  # smaller demands may wait longer (then run a block)
+    "hp_heat_feedback_k_per_kwh": 1.0,      # running: K of outlet per kWh of heat short / too much
     "grace_minutes": 15,
     # --- two-node model ----------------------------------------------------
     # Defaults: nightly fit on the reference installation (2026-10-01..12-01,

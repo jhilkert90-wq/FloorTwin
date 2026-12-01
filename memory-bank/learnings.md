@@ -133,3 +133,7 @@
   report the PV heat from the PV electricity used (min(Q, E_pv·COP)).
 - With the hour-end supply limit an 8-kW PV charge is capped by clamp_max_abs (35 °C): the room
   only reaches ≈ +0.11 K over 4 PV hours at 0 °C instead of +0.15 K.
+- 2026-12-01 12:11–16:15: requested supply 1.0–1.5 K above the standing water → minutes to start
+  stayed 200–700 for hours (GM at the +100 cap after the fireplace); at +3.4 K the compressor
+  started within 10 min. Deep GM at start (−315) → 6.4–7 kW for ~3 h. A setpoint "just above the
+  screed" is not a heat request for a GM-driven NIBE.

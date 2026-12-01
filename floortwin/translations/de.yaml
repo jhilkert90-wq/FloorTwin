@@ -121,8 +121,22 @@ configuration:
     description: Rundung des gesendeten Vorlaufs.
   off_margin_k:
     name: '[Vorlauf] Abstand bei Pause (K)'
-    description: 'Braucht der Estrich keine Wärme, wird Estrich minus diesen Wert gesendet: die NIBE baut
-      Gradminuten ab und pausiert. Größer = schnellere Pause.'
+    description: 'Keine Wärme gebraucht und der Verdichter läuft noch (oder kein Ist-Vorlauf gemessen): es wird Estrich minus diesen Wert gesendet, damit die Gradminuten schnell über 0 steigen und die NIBE stoppt.'
+  hp_start_estimate_entity:
+    name: '[WP] Sensor Minuten bis Start (Gradminuten)'
+    description: 'Optional, z. B. sensor.wp_minuten_bis_start_heizen mit den Attributen status, gm_now, gm_start, supply_actual_c. Damit plant FloorTwin den Verdichterstart über die Gradminuten.'
+  hp_off_below_supply_k:
+    name: '[WP] Aus: Vorlauf unter Ist-Vorlauf (K)'
+    description: 'Bei "keine Wärme" sendet FloorTwin den gemessenen Vorlauf minus diesen Wert. Die Gradminuten steigen dann nur langsam, der nächste Start kommt schneller.'
+  hp_start_max_delay_min:
+    name: '[WP] Startverzögerung höchstens (min)'
+    description: 'Wird Wärme gebraucht und der Verdichter steht, wird der Vorlauf so angehoben, dass die Gradminuten den Startwert in dieser Zeit erreichen.'
+  hp_min_heat_kw:
+    name: '[WP] Mindest-Heizleistung (kW)'
+    description: 'Kleinere Anforderungen dürfen länger warten (proportional) und laufen dann als Block auf Mindestleistung statt zu kriechen.'
+  hp_heat_feedback_k_per_kwh:
+    name: '[WP] Rückführung gelieferte Wärme (K/kWh)'
+    description: 'Läuft der Verdichter, wird der Vorlauf um diesen Wert je fehlender kWh angehoben (tiefere Gradminuten, höhere Stufe) bzw. bei zu viel Wärme gesenkt. 0 = aus.'
   grace_minutes:
     name: '[Vorlauf] Haltezeit nach Sperre (min)'
     description: Nach Warmwasser/Enteisen wird der letzte Vorlauf so lange gehalten.

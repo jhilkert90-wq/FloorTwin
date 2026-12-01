@@ -120,8 +120,22 @@ configuration:
     description: Rounding of the outlet setpoint.
   off_margin_k:
     name: '[Outlet] Margin when pausing (K)'
-    description: 'When the screed needs no heat, screed minus this value is sent: the NIBE reduces its
-      degree minutes and pauses. Larger = faster pause.'
+    description: 'No heat needed while the compressor still runs (or without a measured supply): FloorTwin sends screed minus this value so the degree minutes rise quickly above 0 and the NIBE stops.'
+  hp_start_estimate_entity:
+    name: '[HP] Minutes-to-start sensor (degree minutes)'
+    description: 'Optional, e.g. sensor.wp_minuten_bis_start_heizen with the attributes status, gm_now, gm_start, supply_actual_c. FloorTwin then plans the compressor start via the degree minutes.'
+  hp_off_below_supply_k:
+    name: '[HP] Off: outlet below the actual supply (K)'
+    description: 'For "no heat" FloorTwin sends the measured supply minus this value. The degree minutes then rise only slowly and the next start comes sooner.'
+  hp_start_max_delay_min:
+    name: '[HP] Maximum start delay (min)'
+    description: 'When heat is needed and the compressor is off, the outlet is raised so the degree minutes reach the start value within this time.'
+  hp_min_heat_kw:
+    name: '[HP] Minimum heat output (kW)'
+    description: 'Smaller demands may wait longer (in proportion) and then run as a block at minimum power instead of creeping.'
+  hp_heat_feedback_k_per_kwh:
+    name: '[HP] Delivered-heat feedback (K/kWh)'
+    description: 'While the compressor runs, the outlet rises by this per kWh of heat short (deeper degree minutes, higher stage) and falls when there is too much. 0 = off.'
   grace_minutes:
     name: '[Outlet] Hold after blocking (min)'
     description: After DHW/defrost the last outlet is held this long.

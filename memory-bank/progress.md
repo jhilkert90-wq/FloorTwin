@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.16.0)
+- Heat pump drive via degree minutes (start push, delivered-heat feedback, soft off).
+
 ## Works (0.15.1)
 - Review fixes: load forecast only from an executed plan, screed-COP cost, hour-end supply
   limit, timestamped weather forecast, Tibber throttle.

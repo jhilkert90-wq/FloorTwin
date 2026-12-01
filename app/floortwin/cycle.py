@@ -10,6 +10,7 @@ the outlet setpoint, unless the legacy add-on is still running.
 from __future__ import annotations
 
 import json
+import math
 import logging
 import os
 import time
@@ -18,7 +19,7 @@ from typing import Any, Dict, Optional
 
 import numpy as np
 
-from . import blocking, building, config, controller, cooling, fit, forecast, legacy_import, loadforecast, outputs, pricing, storage
+from . import blocking, building, config, hpdrive, controller, cooling, fit, forecast, legacy_import, loadforecast, outputs, pricing, storage
 from . import model as tn
 from . import state as state_store
 from .observer import LEADS_H, MAX_GAP_S, Observer, active_params, iso, num, read_measurement, rnd
@@ -177,6 +178,7 @@ class FloorTwin:
         last_t = self.observer.state.get("t")
         energies = loadforecast.interval_energies(self.ha, float(last_t), now) if last_t else None
         ip = energies["heat_mean_kw"] if energies else None
+        delivered = ip if ip is not None else m.power_kw          # heat into the floor since the last cycle
         obs_info = self.observer.observe(now, m, p, ip)
         if energies and last_t:
             loadforecast.learn(self.load, float(last_t), now, energies, m.outdoor, mode)
@@ -305,6 +307,21 @@ class FloorTwin:
             raw, source, code = float(c["outlet_raw"]), "C", outputs.STATE_OK
             if use_plan:
                 raw, source = self._plan_outlet(p, x[1], c), "storage"
+            # 0.16.0: adapt the outlet to the heat pump's degree-minute logic (start, stages, off)
+            est = hpdrive.read_start_estimate(self.ha, states)
+            c["outlet_model"] = rnd(raw, 2)
+            raw, hp_info = hpdrive.drive(raw, float(c.get("power_kw") or 0.0), bool(c.get("off")),
+                                         supply=m.outlet, est=est, delivered_kw=delivered,
+                                         st=self.ctrl.setdefault("hp", {}), now=now,
+                                         frozen=bool(grace or outside_hours))
+            c.update(outlet_raw=rnd(raw, 2), hp=hp_info)
+            if hp_info.get("phase") not in (None, "frozen"):
+                LOGGER.info("Heat pump: %s – wanted %.2f kW, delivered %s kW%s → outlet %.1f °C (model %.1f °C)",
+                            hp_info["phase"], hp_info["demand_kw"], hp_info.get("delivered_kw"),
+                            "" if not est else ", GM %s (start %s), %s min to start" % (
+                                est.get("gm_now"), est.get("gm_start"), hp_info.get("minutes_to_start",
+                                                                                     est.get("minutes_to_start"))),
+                            raw, c["outlet_model"])
             pv_fc = forecast.pv_hourly_w(states, 6, datetime.fromtimestamp(now, tz=timezone.utc))
             fire_t = forecast.fireplace_times(states, datetime.fromtimestamp(now, tz=timezone.utc))
             if fire_t:
@@ -337,7 +354,12 @@ class FloorTwin:
             final = controller.hold(base, bounds)
             code = outputs.STATE_GRACE
         else:
-            final = controller.finalize(raw, base, bounds)
+            # start push while the compressor stands: a higher setpoint only speeds up the degree
+            # minutes, so the upward step limit does not apply (it would delay the start)
+            start_push = (c.get("hp") or {}).get("phase") == "waiting_for_start" and base is not None and raw > base
+            final = controller.finalize(raw, None if start_push else base, bounds)
+            if start_push:
+                final["steps"] = final["steps"] + ["start_push"]
         outlet = float(final["outlet"])
         c.update(outlet=outlet, steps=final["steps"], source=source)
         row["C"] = c
@@ -350,8 +372,17 @@ class FloorTwin:
         if ready:
             n = len(ta)
 
+            est_now = hpdrive.read_start_estimate(self.ha, states)
+            running_now = hpdrive.is_running(est_now, delivered)
+
             def leads_for(value: float) -> Dict[str, float]:
-                tr, _ = tn.simulate(p, m.room, x[1], ta, gain, outlet=np.full(n, value))
+                # no heat until the compressor starts (degree minutes), then the planning model
+                heating = np.ones(n)
+                if not running_now:
+                    wait = hpdrive.minutes_to_start(est_now, m.outlet, value)
+                    if wait is not None:
+                        heating[:min(n, int(math.ceil(wait / (tn.STEP_H * 60.0))) if math.isfinite(wait) else n)] = 0.0
+                tr, _ = tn.simulate(p, m.room, x[1], ta, gain, outlet=np.full(n, value), heating=heating)
                 return {f"{lead:g}": float(tr[int(round(lead / tn.STEP_H)) - 1])
                         for lead in LEADS_H if int(round(lead / tn.STEP_H)) <= n}
 

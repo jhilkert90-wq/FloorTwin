@@ -46,3 +46,8 @@ Facts stated by the user unless marked otherwise.
 - **Legacy expected-power settings** (from `sensor.ml_heating_hp_expected_power`, 2026-12-01):
   window 24 h, household offset 1.0 kW, fallback 0.4 kW. The FloorTwin defaults differ (6 h,
   0.7 kW, 1.5 kW); the owner sets them.
+- NIBE degree-minute logic (owner, 2026-12-01): compressor off until GM reaches gm_start (−200);
+  then standard frequency, later medium, at deep GM maximum power; off at GM > 0; GM capped at
+  +100. Sensor `sensor.wp_minuten_bis_start_heizen` (minutes to start; attributes gm_now,
+  gm_start, gm_stop, supply_actual_c = actual supply, required_supply_c = requested supply,
+  expected_runtime_min). Airing at about 16:20 on 2026-12-01 dropped the room temperature sharply.

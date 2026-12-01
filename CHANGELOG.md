@@ -8,6 +8,30 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-01
+
+### Added
+- **Heat pump drive via degree minutes.** FloorTwin now makes sure the wanted heat really arrives.
+  On 2026-12-01 it asked for about 1.7 kW from 12:11 but sent a supply only about 1 K above the
+  standing water; with the NIBE starting at GM −200 the compressor ran only at 16:15 (about 7 kWh
+  missing), then made up for it with up to 7 kW.
+  - Heat wanted and compressor off: the start is planned within `hp_start_max_delay_min`
+    (45 min; smaller demands than `hp_min_heat_kw` wait in proportion and then run a block). With
+    the new optional `hp_start_estimate_entity` (e.g. `sensor.wp_minuten_bis_start_heizen`) the
+    requested supply is set from the degree minutes; without it, it rises with the heat not
+    delivered. In the owner's case the start would have come at about 13:00.
+  - Compressor running: the delivered heat is compared with the wanted heat and the requested
+    supply is raised (higher stage) or lowered (`hp_heat_feedback_k_per_kwh`).
+  - No heat wanted: once the compressor stands, the requested supply is just below the actual
+    supply (`hp_off_below_supply_k`), so the degree minutes rise slowly and the next start is
+    near.
+  - The 1/2/4-h predictions assume no heat until the predicted start.
+  - `sensor.floortwin_controller` has a new attribute `hp`; log line `Heat pump: …`.
+
+### Changed
+- `off_margin_k` is used only while the compressor still runs (to stop it soon) or when no supply
+  temperature is measured.
+
 ## [0.15.1] - 2026-12-01
 
 ### Fixed
@@ -436,7 +460,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.15.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.15.1...v0.16.0
 [0.15.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.13.0...v0.14.0

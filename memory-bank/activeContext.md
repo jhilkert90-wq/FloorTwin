@@ -1,6 +1,6 @@
 # Active context
 
-_Last updated: 2026-12-01 (0.15.1)_
+_Last updated: 2026-12-01 (0.16.0)_
 
 ## Current focus
 FloorTwin 0.4.0 is released (image built, CI green). Rollout to the user's Home Assistant is
@@ -28,6 +28,22 @@ starting.
   smoothing: higher = calmer plans, lower = chases smaller price differences.
 - Open: check the next shadow plans after the update (expected: smooth heat, `prices_known_hours`
   < 24 before 13:00).
+
+## 0.16.0 (2026-12-01) – heat pump drive via degree minutes
+- Owner's log 12:11–16:15: FloorTwin (active) wanted ~1.7 kW but sent only ~1 K above the water;
+  NIBE starts at GM −200 (owner: 4 stages – off until gm_start, standard, medium, maximum
+  frequency with deeper GM; off at GM > 0; GM capped at +100) → no heat for 4 h, then 7 kW.
+  Airing at 16:20 only coincided (the start estimate reached 0 at ~16:15 anyway).
+- Owner's sensor `sensor.wp_minuten_bis_start_heizen` (state = minutes to start; attributes
+  status, gm_now, gm_start −200, gm_stop 0, supply_actual_c, required_supply_c = FloorTwin's sent
+  value, expected_runtime_min). Owner: do not steer towards GM 0 – raise the requested supply
+  when more heat is needed than delivered.
+- Added `hpdrive.py`: start push, running feedback, soft off; options hp_start_estimate_entity,
+  hp_off_below_supply_k 0.5, hp_start_max_delay_min 45, hp_min_heat_kw 1.5,
+  hp_heat_feedback_k_per_kwh 1.0. Replay of 12:11: start after ~50 min instead of ~4 h.
+- Owner should set `hp_start_estimate_entity: sensor.wp_minuten_bis_start_heizen`.
+- Open: storage plan / load forecast still assume the planned heat arrives (the drive makes it
+  arrive); watch the first real starts and the running feedback (correction range −4…+6 K).
 
 ## 0.15.1 (2026-12-01) – full code review
 - Owner asked for a full review (all modes incl. storage), plan first, then "alles umsetzen".

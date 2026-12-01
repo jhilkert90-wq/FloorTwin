@@ -81,6 +81,32 @@ shifts heat into PV hours. `price_window_hours` sets the window of the price sen
 The options of the old flat offsets (`pv_offset_start_share`, `price_lookahead_hours`,
 `pv_lookahead_hours`, `price_min_spread_eur_kwh`) were removed in 0.14.0; saved values are ignored.
 
+## Heat pump drive (degree minutes)
+The NIBE does not deliver heat in proportion to the requested supply. It counts degree minutes
+(GM += actual supply − requested supply, per minute, capped at +100): the compressor starts at
+`gm_start` (e.g. −200), runs faster the deeper the GM go (standard, medium, maximum frequency) and
+stops at GM > 0. A requested supply only 1 K above the standing water therefore starts the heat
+pump only after hours (owner, 2026-12-01: 12:11 → 16:15).
+
+FloorTwin adapts the outlet of controller C (or of the storage plan) to this (0.16.0):
+- **Heat wanted, compressor off:** the start is planned within `hp_start_max_delay_min`
+  (default 45 min; demands below `hp_min_heat_kw` may wait in proportion, e.g. 0.75 kW → 90 min,
+  and then run a block). With `hp_start_estimate_entity` (e.g.
+  `sensor.wp_minuten_bis_start_heizen` with `gm_now`, `gm_start`, `supply_actual_c`) the outlet
+  is actual supply + (GM now − GM start) / minutes left; without it, actual supply + 1 K + 1 K per
+  kWh not yet delivered. The upward step limit does not apply to this start push (`start_push`
+  in the safety chain); `clamp_max_abs` does.
+- **Compressor running:** the delivered heat (interval mean) is compared with the wanted heat; the
+  difference is integrated into an outlet correction (`hp_heat_feedback_k_per_kwh`, K per kWh).
+  Too little heat raises the requested supply (deeper GM, higher stage), too much lowers it. The
+  heat pump is not steered towards GM 0 – it gets the energy the house needs.
+- **No heat wanted:** while the compressor runs, screed − `off_margin_k` so it stops soon; once it
+  stands, actual supply − `hp_off_below_supply_k` (0.5 K), so the GM rise slowly and the next
+  start is near.
+- The 1/2/4-h predictions assume no heat until the predicted start.
+- Where to see it: attribute `hp` of `sensor.floortwin_controller` (phase, wanted/delivered kW,
+  GM, minutes to start, correction) and the log line `Heat pump: …`.
+
 ## Screed as storage (shadow / active)
 `storage_mode`:
 - `off`: no plan; offsets and prices have no effect.

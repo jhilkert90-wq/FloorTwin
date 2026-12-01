@@ -27,6 +27,13 @@ knowledge: `memory-bank/`.
      grace, and while |error| > `cascade_i_zone_k` (integral zone, 0.12.0),
    * power = Cs·(target − screed)/slab_hours + (screed − room)/R;
      outlet = screed + power/(η·ṁcp), or screed − `off_margin_k` when no heat is needed.
+5b. Heat pump drive (`floortwin/hpdrive.py`, 0.16.0): the outlet from C or the storage plan is
+   adapted to the NIBE's degree-minute logic – start push (supply + GM gap / minutes left within
+   `hp_start_max_delay_min`, longer for demands below `hp_min_heat_kw`; without the start sensor
+   supply + 1 K + 1 K/kWh shortfall), running feedback (correction += `hp_heat_feedback_k_per_kwh`
+   · (wanted − delivered) · dt, −4…+6 K), off (running: C's deep value; standing: supply −
+   `hp_off_below_supply_k`). State in `controller.hp`. The start push skips the upward step limit.
+   Predictions use `heating = 0` until the predicted start.
 6. Safety chain: clamp → step limit (`max_step_up_k` / `max_step_down_k`) →
    dead band → rounding.  Grace after blocking holds the last outlet.
 7. Model heating curve (steady state) when the observer is not ready and,

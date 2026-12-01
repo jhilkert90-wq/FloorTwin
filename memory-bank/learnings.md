@@ -16,7 +16,7 @@
 - Controller C feed-forward over 2 × screed time only. Averaging over the full 12 h lets
   tomorrow's midday sun lower the screed target in the night.
 
-## s0 is inconsistent between fit and observer (found 2026-12-01, not fixed yet)
+## s0 is inconsistent between fit and observer (found 2026-12-01, fixed in 0.4.1)
 - The fit (`data.predict`) drives the horizon with the planning model η·ṁcp·(VLT − Ts). The screed
   starts at RLT + s0 at the beginning of a 12-h warm-up integrated with measured power, so the
   initial value is forgotten (screed τ ≈ 2.6 h). **s0 is barely identified by the fit.**
@@ -34,10 +34,14 @@
   - s0 −1.0: +0.48 kW, 0.117 K.
 
   A larger return-measurement σ (0.6 K) hides the bias but does not remove it.
-- Proposed fix: identify s0 the way the observer uses it (choose s0 so that the observer
-  disturbance is zero on average over the training data, or add RLT + s0 vs power-driven screed
-  residuals to the fit). Re-check eta against the same screed definition, and add a fit check on
-  the mean observer disturbance.
+- Fix (0.4.1): s0 is removed from the least squares and estimated by replaying the runtime
+  observer over the training data, bisecting s0 until the mean disturbance is 0. It is exempt
+  from the step limit; validation-day mean disturbance check ±0.5 kW.
+- Result on the owner's store (HA data up to 2026-12-01, auto parameters): s0 +1.25 → **−0.41**;
+  validation-day disturbance −1.74 → **−0.22 kW**; 4-h MAE unchanged (0.116, the predictions do
+  not depend on s0). Runtime about 8 s per fit.
+- eta was not re-checked separately: the planning model uses the power-driven screed definition
+  that the corrected observer now shares.
 
 ## Nightly fit acceptance (observed 2026-11-30…12-01)
 - Runs 2 and 3 were accepted although the validation MAE got slightly worse (0.1125 → 0.1126,
@@ -50,6 +54,10 @@
 - With a 30 % model mismatch it stays within ±0.1 K, with 7–19 outlet changes in 72 h.
 
 ## Pitfalls found
+- The grid column **P is in kW** (PV is in W). Dividing P by 1000 again made a first s0 estimate
+  wrong (0.06 instead of −0.41); synthetic test data must use kW too.
+- Synthetic test houses with little excitation make parameters hit their bounds (r). Test the
+  acceptance rules with a stubbed least-squares fit, and the s0 estimate with a known house.
 - Rounding an interval to whole minutes adds an edge minute (11 instead of 10 samples):
   integrate the zero-order hold exactly.
 - In shadow, predictions must be checked against the outlet that really reached the heat pump,

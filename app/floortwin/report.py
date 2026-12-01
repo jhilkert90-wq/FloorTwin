@@ -49,7 +49,8 @@ PARAM_INFO: Dict[str, Tuple[str, str, str]] = {
     "q0": ("Interne Gewinne", "kW",
            "Grundwärme von Geräten und Personen. Kann leicht negativ werden, wenn sie andere Effekte ausgleicht."),
     "s0": ("Estrich minus Rücklauf", "K",
-           "Wie viel wärmer der Estrich im Mittel ist als das Rücklaufwasser."),
+           "Abgleich zwischen Rücklauf und Estrich im Modell: so gewählt, dass der Beobachter im Mittel keine "
+           "unerklärte Wärme braucht. Kann negativ sein, weil der Modell-Estrich die ganze Speichermasse meint."),
     "eta": ("Wärmeübergang Wasser → Estrich", "Anteil",
             "1 = das Heizwasser gibt seine Wärme vollständig an den Estrich ab."),
 }
@@ -321,6 +322,14 @@ def reason_text(code: Dict[str, Any]) -> str:
     if c == "curve":
         return (f"Die Heizkurve hätte sich um {_f(code.get('change'))} K verschoben – mehr als die erlaubten "
                 "1 K pro Nacht.")
+    if c == "no_gain":
+        return (f"Die neuen Werte wären nicht spürbar besser ({_f(code.get('new'), 3)} K statt "
+                f"{_f(code.get('old'), 3)} K nach 4 h, nötig sind mindestens "
+                f"{_f((code.get('min_gain') or 0.005) * 100, 1)} % Verbesserung). Die bisherigen Werte bleiben – "
+                "so wandern die Parameter nicht ziellos.")
+    if c == "disturbance":
+        return (f"Der Beobachter bräuchte an den Prüftagen im Mittel {_f(code.get('value'))} kW unerklärte "
+                f"Wärme (erlaubt ±{_f(code.get('limit'))} kW) – die Werte passen nicht zur Messung.")
     if c == "tau":
         return "Die berechneten Zeitkonstanten wären physikalisch unplausibel."
     if c == "invalid":
@@ -348,6 +357,11 @@ def fit_headline(status: Optional[Dict[str, Any]]) -> Tuple[str, str]:
         return "success", (f"Letzter Lauf {when}: neue Werte übernommen. Sie sagen die zurückgehaltenen Tage mit "
                            f"{_f((fit.get('val_mae_new') or {}).get('4h'), 3)} K Abweichung nach 4 h voraus "
                            f"(vorher {_f((fit.get('val_mae_current') or {}).get('4h'), 3)} K).")
+    if fit.get("status") == "s0_updated":
+        return "success", (f"Letzter Lauf {when}: Modellwerte bestätigt, nur der Abgleich Estrich/Rücklauf (s0) "
+                           f"wurde nachgeführt ({_f(fit.get('s0_previous'))} → {_f(fit.get('s0_estimated'))} K). "
+                           f"Unerklärte Wärme an den Prüftagen: {_f(fit.get('observer_dist_val_kw_previous'))} → "
+                           f"{_f(fit.get('observer_dist_val_kw'))} kW. " + " ".join(fit_reasons(fit)))
     if fit.get("status") == "error":
         return "error", f"Letzter Lauf {when}: Fehler. " + " ".join(fit_reasons(fit))
     return "warning", f"Letzter Lauf {when}: keine neuen Werte übernommen. " + " ".join(fit_reasons(fit))
@@ -417,13 +431,15 @@ def history_table(path: str, limit: int = 60) -> pd.DataFrame:
         fit = r.get("fit") or {}
         rows.append({
             "Lauf": _local(r.get("finished_at") or r.get("started_at")),
-            "Ergebnis": {"accepted": "✅ übernommen", "rejected": "⚠️ nicht übernommen",
+            "Ergebnis": {"accepted": "✅ übernommen", "s0_updated": "✅ bestätigt, s0 nachgeführt",
+                         "rejected": "⚠️ nicht übernommen",
                          "error": "❌ Fehler"}.get(fit.get("status"), "– (nur Daten)"),
             "Abweichung 4 h vorher (K)": _round((fit.get("val_mae_current") or {}).get("4h")),
             "Abweichung 4 h neu (K)": _round((fit.get("val_mae_new") or {}).get("4h")),
             "Daten (Tage)": round((pd.Timestamp(r["store_to"]) - pd.Timestamp(r["store_from"])).total_seconds() / 86400, 1)
             if r.get("store_from") and r.get("store_to") else None,
             "Begründung": " ".join(fit_reasons(fit)) if fit.get("status") != "accepted" else "",
+            "Unerklärte Wärme Prüftage (kW)": _round(fit.get("observer_dist_val_kw"), 2),
             "begrenzt": ", ".join(PARAM_INFO.get(k, (k,))[0] for k in (fit.get("clipped") or {})),
         })
     return pd.DataFrame(rows[::-1])

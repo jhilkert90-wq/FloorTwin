@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.4.1)
+- s0 is estimated consistently with the observer; the fit accepts only real improvements.
+
 ## Works (0.4.0)
 - Observer, controller C, safety chain, hold after blocking, model heating curve.
 - Shadow / active modes, `active_hours`, lock against running together with the legacy add-on.
@@ -17,9 +20,6 @@
 - The dashboard UI is German only.
 
 ## Known issues
-- **s0 inconsistent between fit and observer** (found 2026-12-01): the observer's screed is pulled
-  too warm and the disturbance compensates (down to −2.6 kW). Fix pending, see learnings.md.
-- **Fit acceptance tolerance** lets parameters drift without improvement. Fix pending.
 - GHCR images must be public for Home Assistant: the first install failed with 401 until the owner
   changed the package visibility.
 - The supervisor warns that the map types `addon_config` / `all_addon_configs` are legacy names.
@@ -29,3 +29,4 @@
 | Version | Date | Notes |
 |---|---|---|
 | 0.4.0 | 2026-12-01 | first release as a separate add-on |
+| 0.4.1 | 2026-12-01 | s0 observer consistency, calmer fit acceptance, legacy store merged as seed |

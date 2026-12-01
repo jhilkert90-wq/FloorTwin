@@ -55,7 +55,11 @@ MIN_TRAIN_WINDOWS = 200
 MIN_VAL_WINDOWS = 50
 MIN_AT_RANGE_K = 5.0
 MAX_CURVE_CHANGE_K = 1.0
-VAL_TOLERANCE = 1.02
+VAL_TOLERANCE = 1.02      # only for the very first auto set (current = config options)
+MIN_GAIN = 0.005          # later sets must improve the validation MAE 4 h by >= 0.5 %
+MAX_DIST_KW = 0.5         # mean observer disturbance on the validation days
+S0_RANGE = (-3.0, 3.0)
+S0_MIN_CHANGE = 0.05      # smaller s0 changes are not written
 RUN_TIMEOUT_S = 1800
 
 
@@ -260,6 +264,73 @@ def ingest(ha_client: Any, store: pd.DataFrame, now: Optional[datetime] = None) 
 
 
 # ---------------------------------------------------------------------------
+# Observer consistency (s0)
+# ---------------------------------------------------------------------------
+def observer_disturbance(g: pd.DataFrame, p: tn.TwoNodeParams, warmup_h: float = 24.0) -> Optional[float]:
+    """Mean disturbance [kW] of the runtime observer replayed over the grid ``g``.
+
+    Grid units: P in kW (interval mean, DHW = 0), PV in W.
+
+    Same observer as at runtime (interval power = grid power), so a parameter
+    set whose observer needs a large mean disturbance is inconsistent: with a
+    wrong s0 the return-temperature measurement pulls the screed away from the
+    energy balance, and the disturbance compensates.
+    """
+    from .observer import Measurement, Observer
+
+    if g.empty:
+        return None
+    o = Observer()
+    t_start = g.index[0].timestamp() + warmup_h * 3600.0
+    dist: List[float] = []
+    cols = [g[c].to_numpy(dtype=float) for c in ("RT", "AT", "VLT", "RLT", "P", "PV", "sun", "fireplace", "dhw")]
+    for k, ts in enumerate(g.index):
+        rt, at, vlt, rlt, pw, pv, sun, fire, dhw = (c[k] for c in cols)
+        if not np.isfinite(rt):
+            continue
+        power = float(pw) if np.isfinite(pw) else None      # grid P is in kW
+        m = Measurement(room=float(rt), outdoor=float(at) if np.isfinite(at) else None,
+                        outlet=float(vlt) if np.isfinite(vlt) else None,
+                        inlet=float(rlt) if np.isfinite(rlt) else None, power_kw=power, flow_lpm=None,
+                        pv_kw=max(0.0, float(pv)) / 1000.0 if np.isfinite(pv) else 0.0,
+                        sun=float(sun) if np.isfinite(sun) else 0.0,
+                        fireplace=float(fire) if np.isfinite(fire) else 0.0,
+                        dhw=bool(np.isfinite(dhw) and dhw > 0.5))
+        now = ts.timestamp()
+        o.observe(now, m, p, power)
+        if o.ready and now >= t_start:
+            dist.append(o.x[2])
+    return float(np.mean(dist)) if dist else None
+
+
+def estimate_s0(g: pd.DataFrame, p: tn.TwoNodeParams, iters: int = 8) -> Optional[float]:
+    """s0 for which the replayed observer needs no disturbance on average.
+
+    The mean disturbance falls monotonically with s0 (a higher s0 makes the
+    observer's screed warmer, so less extra heat is needed), so bisection works.
+    """
+    lo, hi = S0_RANGE
+    d_lo = observer_disturbance(g, replace(p, s0=lo))
+    d_hi = observer_disturbance(g, replace(p, s0=hi))
+    if d_lo is None or d_hi is None:
+        return None
+    if d_lo <= 0.0:
+        return lo
+    if d_hi >= 0.0:
+        return hi
+    for _ in range(iters):
+        mid = 0.5 * (lo + hi)
+        d = observer_disturbance(g, replace(p, s0=mid))
+        if d is None:
+            return None
+        if d > 0.0:
+            lo = mid
+        else:
+            hi = mid
+    return round(0.5 * (lo + hi), 3)
+
+
+# ---------------------------------------------------------------------------
 # Parameters
 # ---------------------------------------------------------------------------
 def config_params() -> tn.TwoNodeParams:
@@ -284,6 +355,9 @@ def limit_step(new: tn.TwoNodeParams, cur: tn.TwoNodeParams, max_step: float) ->
     """Clip each parameter change to ``max_step`` of max(|current|, scale)."""
     changes, clipped = {}, {}
     for k in tdd.PARAM_KEYS:
+        if k == "s0":          # observer consistency offset, re-estimated every run
+            changes[k] = getattr(new, k)
+            continue
         a, b = getattr(cur, k), getattr(new, k)
         lim = max_step * max(abs(a), tdd.PRIOR_SCALE[k])
         d = float(np.clip(b - a, -lim, lim))
@@ -340,24 +414,19 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None) -> Dict[str, A
     curve_cur, curve_new = tdd.heating_curve(current), tdd.heating_curve(limited)
     curve_change = max(abs(curve_new[t] - curve_cur[t]) for t in curve_cur)
     taus = tdd.eigen_time_constants(limited)
-    result.update(
-        params_raw={k: round(getattr(raw, k), 4) for k in tdd.PARAM_KEYS},
-        params_new={k: round(getattr(limited, k), 4) for k in tdd.PARAM_KEYS},
-        params_current={k: round(getattr(current, k), 4) for k in tdd.PARAM_KEYS},
-        clipped=clipped, bounds_hit=hits,
-        val_mae_current={k: round(v[0], 4) for k, v in mae_cur.items()},
-        val_mae_new={k: round(v[0], 4) for k, v in mae_new.items()},
-        curve_current={str(k): round(v, 2) for k, v in curve_cur.items()},
-        curve_new={str(k): round(v, 2) for k, v in curve_new.items()},
-        time_constants_h=[round(t, 1) for t in taus],
-    )
     reasons = result["reasons"]
     if hits:
         reasons.append(f"parameters at bounds: {hits}")
         codes.append({"code": "bounds", "params": hits})
-    if mae_new["4h"][0] > mae_cur["4h"][0] * VAL_TOLERANCE:
-        reasons.append(f"validation MAE 4h worse ({mae_new['4h'][0]:.4f} > {mae_cur['4h'][0]:.4f})")
-        codes.append({"code": "worse", "new": round(mae_new["4h"][0], 4), "old": round(mae_cur["4h"][0], 4)})
+    first_set = result["current_source"] == "config"
+    new4, cur4 = mae_new["4h"][0], mae_cur["4h"][0]
+    if new4 > cur4 * VAL_TOLERANCE:
+        reasons.append(f"validation MAE 4h worse ({new4:.4f} > {cur4:.4f})")
+        codes.append({"code": "worse", "new": round(new4, 4), "old": round(cur4, 4)})
+    elif not first_set and new4 > cur4 * (1.0 - MIN_GAIN):
+        # not better: keep the current set (no parameter random walk)
+        reasons.append(f"no real improvement ({new4:.4f} vs {cur4:.4f}, at least {MIN_GAIN:.1%} needed)")
+        codes.append({"code": "no_gain", "new": round(new4, 4), "old": round(cur4, 4), "min_gain": MIN_GAIN})
     if curve_change > MAX_CURVE_CHANGE_K:
         reasons.append(f"heating curve changes by {curve_change:.2f} K")
         codes.append({"code": "curve", "change": round(curve_change, 2)})
@@ -367,15 +436,55 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None) -> Dict[str, A
     if not limited.valid():
         reasons.append("invalid parameters")
         codes.append({"code": "invalid"})
-    if not reasons:
+    dynamic_ok = not reasons
+    chosen = limited if dynamic_ok else current
+
+    # s0: observer consistency for the chosen set (training data only), then
+    # the mean observer disturbance on the validation days as a check.
+    g_train = g[g.index < val_from]
+    g_val = g[g.index >= val_from - pd.Timedelta(hours=24)]
+    s0_new = estimate_s0(g_train, chosen)
+    s0_changed = s0_new is not None and abs(s0_new - current.s0) >= S0_MIN_CHANGE
+    if s0_new is not None:
+        chosen = replace(chosen, s0=s0_new)
+    dist_val = observer_disturbance(g_val, chosen)
+    dist_val_old = observer_disturbance(g_val, current)
+    result.update(s0_estimated=s0_new, s0_previous=round(current.s0, 4),
+                  observer_dist_val_kw=None if dist_val is None else round(dist_val, 3),
+                  observer_dist_val_kw_previous=None if dist_val_old is None else round(dist_val_old, 3))
+    dist_ok = dist_val is None or abs(dist_val) <= MAX_DIST_KW
+    if not dist_ok:
+        reasons.append(f"observer needs {dist_val:+.2f} kW unexplained heat on the validation days")
+        codes.append({"code": "disturbance", "value": round(dist_val, 3), "limit": MAX_DIST_KW})
+
+    result.update(
+        params_raw={k: round(getattr(raw, k), 4) for k in tdd.PARAM_KEYS},
+        params_new={k: round(getattr(chosen, k), 4) for k in tdd.PARAM_KEYS},
+        params_current={k: round(getattr(current, k), 4) for k in tdd.PARAM_KEYS},
+        clipped=clipped if dynamic_ok else {}, bounds_hit=hits,
+        val_mae_current={k: round(v[0], 4) for k, v in mae_cur.items()},
+        val_mae_new={k: round(v[0], 4) for k, v in mae_new.items()},
+        curve_current={str(k): round(v, 2) for k, v in curve_cur.items()},
+        curve_new={str(k): round(v, 2) for k, v in curve_new.items()},
+        time_constants_h=[round(t, 1) for t in taus],
+    )
+    if dynamic_ok and dist_ok:
         result["status"] = "accepted"
-        _write_json(_path(PARAMS_FILE), {
-            "params": result["params_new"], "accepted_at": now.isoformat(),
-            "data_from": result["data_from"], "data_to": result["data_to"],
-            "n_train": len(train), "n_val": len(val),
-            "val_mae_4h": result["val_mae_new"]["4h"], "val_mae_4h_previous": result["val_mae_current"]["4h"],
-            "fixed": result["fixed"], "clipped": clipped,
-        })
+    elif s0_changed and chosen.valid() and (dist_ok or dist_val_old is None or abs(dist_val) < abs(dist_val_old)):
+        # dynamics kept, only the observer offset is corrected
+        result["status"] = "s0_updated"
+        result["params_new"] = {k: round(getattr(replace(current, s0=chosen.s0), k), 4) for k in tdd.PARAM_KEYS}
+        result["val_mae_new"] = result["val_mae_current"]
+    else:
+        return result
+    _write_json(_path(PARAMS_FILE), {
+        "params": result["params_new"], "accepted_at": now.isoformat(), "status": result["status"],
+        "data_from": result["data_from"], "data_to": result["data_to"],
+        "n_train": len(train), "n_val": len(val),
+        "val_mae_4h": result["val_mae_new"]["4h"], "val_mae_4h_previous": result["val_mae_current"]["4h"],
+        "observer_dist_val_kw": result["observer_dist_val_kw"],
+        "fixed": result["fixed"], "clipped": result["clipped"],
+    })
     return result
 
 

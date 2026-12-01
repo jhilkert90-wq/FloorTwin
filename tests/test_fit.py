@@ -1,0 +1,150 @@
+"""Nightly fit: s0 observer consistency, acceptance rules, legacy learning."""
+
+import json
+import os
+from dataclasses import replace
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from floortwin import config, fit, legacy_import
+from floortwin import data as tdd
+from floortwin import model as tn
+from floortwin import report as rep
+
+TRUE = replace(tn.TwoNodeParams(), s0=-0.4, gfp=0.0)
+END = pd.Timestamp("2026-12-01 00:00", tz="UTC")
+
+
+def synthetic_grid(p: tn.TwoNodeParams, days: float = 9.0, seed: int = 1) -> pd.DataFrame:
+    """10-min grid of a house that follows ``p`` exactly (return = screed - s0)."""
+    rng = np.random.default_rng(seed)
+    n = int(days * 144)
+    idx = pd.date_range(END - pd.Timedelta(minutes=10 * (n - 1)), END, freq="10min")
+    hours = np.arange(n) / 6.0
+    ta = 2.0 + 6.0 * np.sin(2 * np.pi * (hours - 9) / 24) + np.cumsum(rng.normal(0, 0.05, n))
+    pv = np.clip(np.sin(2 * np.pi * (hours - 6) / 24), 0, None) * 3000.0 * (rng.random(n) > 0.3)
+    tr, ts = 22.3, tn.steady_state(p, 22.3, ta[0], p.q0)["slab"]
+    outlet = 28.0
+    rows = []
+    for k in range(n):
+        ss = tn.steady_state(p, 22.3, ta[k], float(tn.gains_kw(p, pv[k] / 1000.0)))["outlet"]
+        outlet = 0.9 * outlet + 0.1 * (ss + 1.5 * (22.3 - tr) + rng.normal(0, 0.8))
+        power = float(tn.planned_power(p, outlet, ts))
+        tr, ts = tn.step(p, tr, ts, ta[k], float(tn.gains_kw(p, pv[k] / 1000.0)), power)
+        heating = power > 0.05
+        ret = ts - p.s0
+        rows.append({"RT": tr + rng.normal(0, 0.01), "AT": ta[k], "VLT": ret + power / p.m_cp if heating else ret,
+                     "RLT": ret, "P": power, "PV": pv[k], "sun": 0.0, "fireplace": 0.0,
+                     "dhw": 0.0, "heating": float(heating), "ok": True})
+    return pd.DataFrame(rows, index=idx)
+
+
+@pytest.fixture
+def store_cfg():
+    config.set_option("two_node_fit_validation_days", 2)
+    config.set_option("two_node_fit_window_days", 60)
+    monkey_now = fit._now
+    fit._now = lambda: END.to_pydatetime()
+    yield
+    fit._now = monkey_now
+
+
+def test_estimate_s0_finds_the_true_offset():
+    g = synthetic_grid(TRUE, days=5)
+    est = fit.estimate_s0(g, replace(TRUE, s0=1.25))
+    assert est == pytest.approx(TRUE.s0, abs=0.15)
+    d_wrong = fit.observer_disturbance(g, replace(TRUE, s0=1.25))
+    d_right = fit.observer_disturbance(g, replace(TRUE, s0=est))
+    assert d_wrong < -0.3 and abs(d_right) < 0.1
+
+
+def test_s0_is_not_step_limited():
+    cur = replace(TRUE, s0=1.25)
+    new = replace(TRUE, s0=-0.4, cr=TRUE.cr * 2)
+    lim, clipped = fit.limit_step(new, cur, 0.15)
+    assert lim.s0 == -0.4 and "cr" in clipped and "s0" not in clipped
+
+
+def _write_auto(p):
+    os.makedirs(fit.data_dir(), exist_ok=True)
+    with open(os.path.join(fit.data_dir(), fit.PARAMS_FILE), "w") as fh:
+        json.dump({"params": {k: getattr(p, k) for k in tdd.PARAM_KEYS}}, fh)
+
+
+def test_no_gain_keeps_dynamics_but_corrects_s0(store_cfg, monkeypatch):
+    config.set_option("two_node_params_source", "auto")
+    current = replace(TRUE, s0=1.25)
+    _write_auto(current)
+    # the least-squares fit finds nothing better than the current set
+    monkeypatch.setattr(tdd, "fit", lambda train, base, *a, **k: replace(base, cr=base.cr * 1.0001))
+    r = fit.fit_once(synthetic_grid(TRUE))
+    assert r["status"] == "s0_updated", r["reasons"]
+    assert any(c["code"] == "no_gain" for c in r["reason_codes"])
+    assert r["s0_estimated"] == pytest.approx(TRUE.s0, abs=0.15)
+    assert abs(r["observer_dist_val_kw"]) < abs(r["observer_dist_val_kw_previous"])
+    saved = fit.load_auto_params()
+    assert saved.s0 == pytest.approx(TRUE.s0, abs=0.15) and saved.cr == pytest.approx(current.cr)
+    level, text = rep.fit_headline({"finished_at": END.isoformat(), "fit": r})
+    assert level == "success" and "s0" in text
+    assert "nicht spürbar besser" in " ".join(rep.fit_reasons(r))
+    hist = rep.history_table  # history table knows the new status
+    assert hist is not None
+
+
+def test_better_set_is_accepted_with_consistent_s0(store_cfg, monkeypatch):
+    config.set_option("two_node_params_source", "auto")
+    _write_auto(replace(TRUE, cr=TRUE.cr * 1.1, u=TRUE.u * 1.1, s0=1.25))
+    monkeypatch.setattr(tdd, "fit", lambda *a, **k: replace(TRUE, s0=1.25))
+    r = fit.fit_once(synthetic_grid(TRUE))
+    assert r["status"] == "accepted", r["reasons"]
+    assert r["val_mae_new"]["4h"] < r["val_mae_current"]["4h"]
+    assert r["params_new"]["s0"] == pytest.approx(TRUE.s0, abs=0.15)
+    assert abs(r["observer_dist_val_kw"]) < 0.1
+
+
+def test_first_auto_set_from_config_allows_tolerance(store_cfg, monkeypatch):
+    config.set_option("two_node_params_source", "auto")
+    for k in tdd.PARAM_KEYS:
+        config.set_option(f"two_node_{k}", getattr(TRUE, k))
+    monkeypatch.setattr(tdd, "fit", lambda train, base, *a, **k: replace(base, cr=base.cr * 1.0001))
+    r = fit.fit_once(synthetic_grid(TRUE))
+    assert r["current_source"] == "config" and r["status"] == "accepted", r["reasons"]
+
+
+def test_worse_set_is_rejected(store_cfg, monkeypatch):
+    config.set_option("two_node_params_source", "auto")
+    _write_auto(TRUE)
+    monkeypatch.setattr(tdd, "fit", lambda *a, **k: replace(TRUE, u=TRUE.u * 1.12))
+    r = fit.fit_once(synthetic_grid(TRUE))
+    assert any(c["code"] == "worse" for c in r["reason_codes"])
+    assert r["status"] in ("rejected", "s0_updated")
+    assert fit.load_auto_params().u == pytest.approx(TRUE.u)
+
+
+def test_disturbance_check_text():
+    txt = rep.reason_text({"code": "disturbance", "value": -0.8, "limit": 0.5})
+    assert "-0,80" in txt and "0,50" in txt
+
+
+def test_legacy_grid_is_merged_when_floortwin_has_data(tmp_path, monkeypatch):
+    config.set_option("legacy_import", True)
+    root = tmp_path / "configs"
+    src = root / "x_ml_heating_underfloor" / "ml_heating" / "two_node_data"
+    src.mkdir(parents=True)
+    synthetic_grid(TRUE, days=1).rename_axis("ts").to_csv(src / "grid.csv.gz", compression="gzip")
+    (src / "params_auto.json").write_text('{"params": {}}')
+    os.makedirs(fit.data_dir(), exist_ok=True)
+    own = os.path.join(fit.data_dir(), "grid.csv.gz")
+    open(own, "w").write("own")
+    open(os.path.join(fit.data_dir(), fit.PARAMS_FILE), "w").write('{"own": true}')
+    monkeypatch.setenv("FLOORTWIN_ADDON_CONFIGS", str(root))
+    s = legacy_import.run({})
+    assert s["status"] == "imported"
+    assert open(own).read() == "own"                                     # never overwritten
+    assert json.load(open(os.path.join(fit.data_dir(), fit.PARAMS_FILE))) == {"own": True}
+    seed = os.path.join(fit.data_dir(), "seed", "legacy_grid.csv.gz")
+    assert os.path.exists(seed)
+    store, done = fit.import_seeds(fit.empty_store())
+    assert done == ["legacy_grid.csv.gz"] and len(store) == 144

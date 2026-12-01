@@ -30,7 +30,11 @@ GRID_COLUMNS = ["RT", "AT", "VLT", "RLT", "P", "PV", "sun", "fireplace", "dhw", 
 LEADS = np.array([6, 12, 18, 24, 36, 48])  # steps (1, 2, 3, 4, 6, 8 h)
 HORIZON = 48
 WARMUP = 72  # 12 h screed observer before each window
-FIT_NAMES = ["cr", "cs", "r", "u", "gpv", "bl", "q0", "s0", "eta"]
+# s0 is not fitted by least squares: the predictions barely depend on it (the
+# screed start value is forgotten during the 12-h warm-up), while the observer
+# uses RLT + s0 as a screed measurement.  It is estimated separately so that
+# the observer is consistent with the fitted model (fit.estimate_s0).
+FIT_NAMES = ["cr", "cs", "r", "u", "gpv", "bl", "q0", "eta"]
 FIT_LB = {"cr": 0.5, "cs": 0.5, "r": 0.05, "u": 0.02, "gpv": 0.0, "bl": 0.0,
           "q0": -2.0, "s0": -4.0, "eta": 0.05, "gfp": 0.0}
 FIT_UB = {"cr": 80.0, "cs": 80.0, "r": 10.0, "u": 0.6, "gpv": 5.0, "bl": 1.0,

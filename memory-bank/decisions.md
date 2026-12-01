@@ -16,3 +16,6 @@
 | 2026-12-01 | SemVer + Keep a Changelog; versions never overwritten; CI tags releases | traceable updates in Home Assistant | auto-bump on every push (legacy style) |
 | 2026-12-01 | Memory bank + Stop hook + CI check for knowledge, docs and changelog | knowledge must survive sessions; docs must not drift | rules in CLAUDE.md only |
 | 2026-12-01 | All repository documentation in English; the dashboard UI stays German for now | the user asked for English docs | — |
+| 2026-12-01 | s0 estimated by observer replay (mean disturbance 0), not by least squares; exempt from step limit | s0 is not identifiable from the predictions but sets the observer's screed; consistency removes the −1.7 kW bias | add RLT + s0 residuals to the least squares; larger return σ (hides the bias only) |
+| 2026-12-01 | Accept a new set only with ≥ 0.5 % better validation MAE (first set from options: ≤ 2 % worse allowed) | stop the nightly parameter random walk | keep the 2 % tolerance |
+| 2026-12-01 | FloorTwin learns on its own; the legacy nightly fit can be switched off; fixes only in FloorTwin | the owner decided; legacy stays frozen | fix both add-ons |

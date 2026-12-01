@@ -5,7 +5,11 @@ mounted at ``/addon_configs``).  On the first start it copies from the legacy
 add-on (``*_ml_heating_underfloor``):
 
 * the nightly-fit data store (``two_node_data/``: grid, seeds, auto parameters,
-  fit history and status),
+  fit history and status).  If FloorTwin already has its own store, the legacy
+  grid is merged as a seed (FloorTwin rows win); FloorTwin files are never
+  overwritten.  From then on FloorTwin learns on its own (nightly fit), so the
+  legacy add-on's nightly fit can be switched off.  The first FloorTwin fit
+  re-estimates s0 for the imported parameters (see fit.estimate_s0).
 * the observer state (room, screed, disturbance, covariance) of the parameter
   set FloorTwin uses.
 
@@ -63,12 +67,19 @@ def run(state: Dict[str, Any], root: str = "") -> Dict[str, Any]:
     else:
         src_data = os.path.join(legacy, "two_node_data")
         dst_data = os.path.join(str(config.DATA_DIR), "two_node_data")
-        if os.path.isdir(src_data) and not os.path.exists(os.path.join(dst_data, "grid.csv.gz")):
+        if os.path.isdir(src_data):
+            have_store = os.path.exists(os.path.join(dst_data, "grid.csv.gz"))
             for path in glob.glob(os.path.join(src_data, "**", "*"), recursive=True):
                 if os.path.isdir(path) or path.endswith("fit_flag"):
                     continue
                 rel = os.path.relpath(path, src_data)
+                if rel == "grid.csv.gz" and have_store:
+                    # FloorTwin already has data: merge the legacy store as a seed
+                    # (rows FloorTwin already has win), nothing is lost.
+                    rel = os.path.join("seed", "legacy_grid.csv.gz")
                 target = os.path.join(dst_data, rel)
+                if os.path.exists(target) and rel != os.path.join("seed", "legacy_grid.csv.gz"):
+                    continue          # never overwrite FloorTwin's own files
                 os.makedirs(os.path.dirname(target), exist_ok=True)
                 shutil.copy2(path, target)
                 summary["files"].append(rel)

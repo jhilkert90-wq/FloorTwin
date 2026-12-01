@@ -8,6 +8,28 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-01
+
+### Fixed
+- **Screed estimate pulled too warm with fitted parameters.** The nightly fit could not identify
+  s0 (screed vs return temperature), but the observer uses it for every screed measurement. With
+  the imported legacy value s0 = +1.25 K, the observer needed about −1.7 kW of "unexplained heat"
+  on the validation days.
+  - s0 is now estimated so that the observer needs no unexplained heat on average (the user's
+    data gives s0 ≈ −0.4 K and −0.2 kW).
+  - It is corrected in the first nightly run, without the per-night step limit.
+
+### Changed
+- **Nightly fit learns more calmly.** A new parameter set must predict the held-out days at least
+  0.5 % better; otherwise the current set stays (only s0 is updated, status "s0 nachgeführt").
+  Before, sets up to 2 % worse were accepted, so parameters such as the fireplace heat wandered
+  every night without any gain.
+- **New fit check:** the mean unexplained heat on the held-out days must stay within ±0.5 kW.
+  The dashboard shows it per run.
+- **Learning from legacy:** the legacy data store is also merged when FloorTwin already has its
+  own data (as a seed; FloorTwin's rows and files are never overwritten). FloorTwin then learns
+  on its own, and the legacy nightly fit can be switched off.
+
 ### Added
 - Memory bank (`memory-bank/`) with project knowledge, decisions and progress. A Claude Code
   Stop hook and a CI check enforce that code changes also update the memory bank, the
@@ -66,5 +88,6 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/jhilkert90-wq/FloorTwin/releases/tag/v0.4.0

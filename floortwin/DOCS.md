@@ -14,8 +14,12 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
 - **Pausing:** when the screed needs no heat, FloorTwin sends an outlet below the current one.
   The NIBE then reduces its degree minutes and pauses.
 - **Price and PV:** the offsets shift the room target, as in the legacy add-on.
-- **Nightly fit:** the model parameters are refitted every night from the Home Assistant
-  history, and accepted only if they predict the last days better.
+- **Nightly fit (FloorTwin learns on its own):** every night the model parameters are refitted
+  from the Home Assistant history. A new set is accepted only if it predicts the held-out days at
+  least 0.5 % better, so the parameters do not wander without a reason.
+  - s0 (screed vs return) is re-estimated every night so that the observer needs no unexplained
+    heat on average.
+  - As a check, the mean unexplained heat on the held-out days must stay within ±0.5 kW.
 
 ## Introduction, step by step
 1. **Install and start in shadow** (`mode: shadow`, the default). FloorTwin only computes and
@@ -24,8 +28,12 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
 2. **Options:** entity options have the same names as in the legacy add-on and can be copied.
    - Leave `flow_rate_entity` empty: FloorTwin then uses the heating-circuit flow
      `two_node_flow_lpm`, not the heat-pump flow.
-   - If the nightly fit worked reliably in the legacy add-on, set
-     `two_node_params_source: auto`.
+   - Set `two_node_params_source: auto`. FloorTwin starts from the imported legacy data and fit,
+     and corrects s0 in its first nightly run.
+   - **Legacy learner:** once the FloorTwin dashboard shows a successful nightly fit ("accepted" or
+     "s0 nachgeführt"), switch off the legacy fit with `two_node_fit_enabled: false` in the legacy
+     add-on. FloorTwin then learns alone from the Home Assistant history. If FloorTwin already had
+     its own data when it imported legacy data, the legacy data store is merged in as a seed.
 3. **Watch for 1–2 weeks:** the dashboard's "Log-Auswertung" shows the prediction accuracy and how
    the FloorTwin outlet differs from the legacy outlet, and ends with an assessment.
 4. **Active during the day:** stop the legacy add-on, then set `mode: active` and

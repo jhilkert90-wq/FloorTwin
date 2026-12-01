@@ -35,6 +35,26 @@ knowledge: `memory-bank/`.
 Prediction accuracy is tracked for the outlet that really reaches the heat
 pump: FloorTwin's own when active, the legacy outlet in shadow.
 
+## Nightly fit (`fit.py`, `data.py`)
+1. **Ingest:** HA history → 10-min grid (P in kW, interval mean, DHW = 0; PV in W) → persistent
+   store; seeds (CSV export or the legacy store) are merged and existing rows win.
+2. **Least squares** on multi-step room predictions (planning model) for cr, cs, r, u, gpv, bl,
+   q0, eta, and gfp on the fireplace windows. Warm start and a weak prior; U is fixed when the
+   outdoor range is < 5 K.
+3. **Acceptance:**
+   - the first auto set may be up to 2 % worse than the options;
+   - later sets must improve the validation MAE after 4 h by at least 0.5 % (`MIN_GAIN`);
+   - also required: no bound hits, a heating-curve change ≤ 1 K, plausible time constants and a
+     per-night step limit of 15 %.
+4. **s0 (observer consistency):** the predictions barely depend on s0, because the screed start
+   is forgotten in the 12-h warm-up, while the observer uses RLT + s0 as a screed measurement.
+   - s0 is therefore estimated by replaying the runtime observer over the training data and
+     bisecting s0 until the mean disturbance is 0 (`estimate_s0`).
+   - It is exempt from the step limit.
+   - Check: the mean disturbance on the validation days must stay within ±0.5 kW.
+   - If the dynamics are not better but s0 changed, the status is `s0_updated` (dynamics kept,
+     s0 corrected).
+
 ## Files (`/config/floortwin/` = add-on config folder)
 `floortwin_state.json`, `floortwin_log.jsonl` (+ `.1`), `two_node_data/`
 (store, auto parameters, fit history/status, `fit_flag`), `legacy_import.json`.

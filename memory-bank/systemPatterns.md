@@ -41,6 +41,17 @@ the screed while the floor is heated (supply − return ≥ 1 K). The disturbanc
 The baseline for the step limit and grace is the setpoint currently in HA when FloorTwin sends,
 and its own previous calculation in shadow.
 
+## Nightly fit
+- Least squares on multi-step room predictions (planning model, 12-h power-driven warm-up) for
+  cr, cs, r, u, gpv, bl, q0, eta (+ gfp on fireplace windows).
+- s0 is estimated afterwards by observer replay (mean disturbance 0) and is exempt from the step
+  limit.
+- Acceptance:
+  - the first set from the options: validation MAE after 4 h ≤ 102 %;
+  - later sets: ≥ 0.5 % better;
+  - plus bounds, curve ≤ 1 K, time constants, step ≤ 15 %, validation disturbance within ±0.5 kW.
+- Status: `accepted` | `s0_updated` (dynamics kept, s0 corrected) | `rejected` | `error`.
+
 ## Invariants
 - Never send while the legacy add-on wrote `sensor.ml_heating_state` within `legacy_lock_minutes`
   (detected by a missing `producer: floortwin` attribute).

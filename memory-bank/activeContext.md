@@ -1,6 +1,6 @@
 # Active context
 
-_Last updated: 2026-12-01 (afternoon)_
+_Last updated: 2026-12-01 (0.4.1)_
 
 ## Current focus
 FloorTwin 0.4.0 is released (image built, CI green). Rollout to the user's Home Assistant is
@@ -16,17 +16,19 @@ starting.
 
 ## Findings from the first legacy shadow night (2026-11-30/12-01, see learnings.md)
 - Config set (old 30 °C fit): 4-h prediction MAE 0.08–0.09 K, 3.9× better than the legacy model.
-- Auto set (55 °C fit, s0 +1.25): disturbance ran to −2.6 kW, MAE 0.18 K. Cause: s0 is
-  inconsistent between fit and observer. **Fix this before `mode: active` with
-  `two_node_params_source: auto`.**
-- The fit accepts sets that are not better (2 % tolerance): parameter drift.
+- Auto set (55 °C fit, s0 +1.25): disturbance ran to −2.6 kW, MAE 0.18 K. The cause was s0
+  being inconsistent between fit and observer; **fixed in 0.4.1** (s0 −0.41 on the owner's data).
+- The fit accepted sets that were not better (2 % tolerance); fixed in 0.4.1 (≥ 0.5 % gain).
+
+## Learning hand-over (decided 2026-12-01)
+FloorTwin learns on its own from now on. After the first successful FloorTwin nightly fit, the
+owner switches off the legacy fit (`two_node_fit_enabled: false` in the legacy add-on). Fixes go
+into FloorTwin only.
 
 ## Open questions
 - Dew point / 17–18 °C cooling limit (see productContext.md).
 - Summer data export for the cooling work (0.6).
 - Should the dashboard UI be translated to English as well? It is German for now.
-- The owner's grid store (`two_node_data/grid.csv.gz` with HA data up to 2026-12-01) would allow
-  checking the s0 fix on HA-sourced data, not only on the CSV seed.
 
 ## Recently done
 - 2026-12-01: moved into its own repository; review fixes (baseline after switching modes,

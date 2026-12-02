@@ -97,10 +97,12 @@ Steps:
 4. Tune controller C automatically like the fit – proposal in
    [`plans/CONTROLLER_AUTOTUNE.md`](CONTROLLER_AUTOTUNE.md) (needs a NIBE emulator in the replay).
 6. ~~Compressor power profile from frequency × source temperature (generic, any heat pump)~~
-   (done, 0.24.0; planner min/max heat per hour from it: done, 0.26.0). Next on top of it (owner 2026-12-02: keep the generic interface / emulator,
-   deferred): planner min/max heat per hour from the profile, the generic
-   heat pump interface (`gm_integral` with the NIBE DM_add stage hysteresis, later `hysteresis`,
-   `modulating`) and the emulator for the replay and the autotune (item 4).
+   (done, 0.24.0; planner min/max heat per hour from it: done, 0.26.0). Deferred (owner
+   2026-12-02, keep in the roadmap): the generic heat pump interface (`gm_integral` with the NIBE
+   DM_add stage hysteresis, later `hysteresis`, `modulating`) and the emulator for the replay and
+   the autotune (item 4). A minimal emulator exists as a test helper (`tests/test_hpdrive.py::Nibe`).
+7. GM-neutral setpoint during a defrost: holding the setpoint costs ~50 GM per defrost and leaves a
+   high stage behind (0.26.1/0.26.2 work it off quickly afterwards) – check the next nights first.
 5. Hydraulic balancing phase 4 (coupling, adaptive damping) – owned by the hydraulic-balancing
    work (separate session).
 

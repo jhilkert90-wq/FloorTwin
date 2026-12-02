@@ -2,6 +2,12 @@
 
 _Last updated: 2026-12-02 (0.26.0)_
 
+## Open after 0.26.2 (checked 2026-12-02, owner asked)
+- Besides cooling and the deferred emulator / generic interface / autotune of C: hydraulic
+  balancing phase 4 (other session) and the GM-neutral defrost setpoint (roadmap item 7, wait for
+  the next nights' logs). Surplus heat from a too-high stage is not booked in a balance: the
+  observer sees it in the screed and the hourly re-plan heats less later.
+
 ## 0.26.2 (2026-12-02) – after installing 0.26.1 still 32.1 °C
 - Owner's log 23:27: corr 2.455 still stored (wound up before 0.26.1), defrost balance open for
   30 min (grace 45 min) → feedback and P part frozen; stage 3 delivered 6.6 kW for 4.43 kW.

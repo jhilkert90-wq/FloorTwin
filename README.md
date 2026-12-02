@@ -8,6 +8,10 @@ With `storage_mode: active` it uses the screed as a heat storage: an hourly plan
 cheap and PV hours and coasts through expensive ones, inside the band set by the price and PV
 offsets.
 
+The dashboard page **Heizkreise** balances the floor-heating circuits room by room: every night it
+evaluates the return sensors at the distributors and the room sensors and recommends a flow per
+circuit (manual valves; nothing is actuated).
+
 It also publishes the heat pump's electrical load forecast for EOS Connect, in the same format as
 the legacy add-on (`attributes.forecast`).
 

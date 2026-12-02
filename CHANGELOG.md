@@ -8,6 +8,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-02
+
+### Added
+- **New dashboard page "Heizkreise": hydraulic balancing room by room.** Enter your rooms, floor-
+  heating circuits (return sensor, length, flow, "voll offen") and distributors (supply sensor) once
+  – or load the circuits from a CSV. Every morning FloorTwin evaluates the night (default 00:00–
+  06:00): the heat per circuit from flow × (supply − return), checked against the heat pump's
+  thermal power; per room the night value, its course (falls / rises / flat, relative to the other
+  rooms – a room that is still cooling down counts less) and the deviation from the target **and**
+  from the mean of the rooms. After three valid nights it recommends a flow per circuit (half step,
+  0.05 l/min, throttle first), shows the expected room temperatures and supply change, never raises
+  a circuit you ticked as fully open, and suggests a higher pump speed only as the last resort. After
+  you set the valves, *Übernommen – neuer Stand* stores the readings; 36 h settling, then it observes
+  again until the rooms are balanced. Nothing is actuated. Data: `balance.json` in the data folder.
+- The pump check knows the NIBE VVM 500 circulation pump curve: throttling other circuits does not
+  give the fully open ones more flow; their real gain at a higher speed can be entered after a short
+  test.
+
 ## [0.19.3] - 2026-12-02
 
 ### Changed
@@ -561,7 +579,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.19.3...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.19.3...v0.20.0
 [0.19.3]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.19.2...v0.19.3
 [0.19.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.19.1...v0.19.2
 [0.19.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.19.0...v0.19.1

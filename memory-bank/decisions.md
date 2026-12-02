@@ -40,3 +40,13 @@
 | 2026-12-02 | Comfort weight max 0.5 €/(K·h), smoothing max 0.02 €/kW | above that the plan practically never uses the lower band / skips real shifts (0.01 already did) | no limits |
 | 2026-12-02 | Send during DHW/defrost (off: screed − off_margin; heat wanted: DHW → actual supply, defrost → keep setpoint); grace without hold | the NIBE integrates GM during DHW against the held setpoint (−157 → −300 in 80 min) and then heats unwanted; owner allowed it, incl. shutting down | keep "nothing sent during blocking" (legacy rule); follow the supply during defrost (it falls towards clamp_min) |
 | 2026-12-02 | Start deadline = first storage-plan hour ≥ hp_min_heat_kw; no step limit for start push (up), stopping (down) and soft off (up) | the hour-0 heat alone allowed a 2–7 h delay while the plan needed heat in 1 h; these setpoint moves only steer the GM the wanted way | keep the hour-0 rule; lower hp_min_heat_kw |
+
+## 2026-12-02 – Hydraulic balancing assistant
+- **What:** a recommend-only assistant on its own dashboard page; the circuit list lives in
+  `/config/floortwin/balance.json` (edited on the page), not in the add-on options. Balancing
+  minimises the bias to the room mean (the controller owns the common level); fully open circuits
+  are caps ticked by the owner; pump speed 90 → 100 % only as the last resort; dashboard only.
+- **Why:** 18 editable rows do not fit the options schema; valves are set by hand; owner's answers
+  of 2026-12-02.
+- **Alternatives:** options list (unwieldy), THERMELYVO's suggestions (do not know the heating
+  behaviour), balancing to the absolute target (would fight the controller).

@@ -1,6 +1,41 @@
 # Active context
 
-_Last updated: 2026-12-02 (0.19.3)_
+_Last updated: 2026-12-02 (0.20.0)_
+
+## 0.20.0 (2026-12-02) – page "Heizkreise" (hydraulic balancing)
+- Owner said "weitermachen": phases 2+3 built – `balance_job.py` (store `balance.json`, daily run
+  15 min after the night window via the cycle, run-now flag, revisions with 36 h settling) and
+  `dashboard/balance_page.py` (status, recommendation + reading form, rooms, trend, distributors,
+  nights, revisions, setup editors with CSV import).
+- Checked on the owner's export (fake HA history from the CSV): 5 nights in ~10 s, energy balance
+  0.90–1.03, recommendation as in chat (EG/bath/Flur OG/K3 throttled, WF up, K2 kept).
+- Owner next: install 0.20.0, fill the page (rooms incl. roles, 18 circuits from the spreadsheet as
+  CSV, distributors `sensor.hv_vl_eg/og`, pump 90/100, tick K1/K2/Bad OG, "seit" = 2026-11-27) and
+  optionally do the 100 % pump test for `pump_flow_gain`.
+- Open (phase 4): learn the room coupling g from the first revision (predicted vs observed),
+  adaptive damping, drift detection.
+
+## Hydraulic balancing assistant – plan (2026-12-02)
+- Owner: the mean is on target, but each room has a bias; wants a dashboard add-on that balances
+  the 18 floor-heating circuits from the flows, lengths and room sensors, takes the new state over
+  after each valve change and keeps analysing; fully open circuits (K1, K2, Bad OG?) and the
+  constant pump speed are constraints, a higher speed is the last resort.
+- Offline analysis of the owner's export 2026-11-28…12-01 done in chat (see learnings.md); a half
+  step was recommended, the owner has **not changed any valve yet**.
+- Plan written: `plans/HYDRAULIC_BALANCING.md` (config in `balance.json` edited in the dashboard,
+  nightly records, optimiser with caps and damping, revision workflow, page "Heizkreise").
+- Owner answers (2026-12-02): fully open = Bad OG, K1, K2 but ticked by himself on the page;
+  pump 90 % → max 100 %; dashboard only; night 0–6 h with the course watched (AZ PC until
+  midnight); show bias to the target and to the room mean (overheating raises all rooms).
+- Phase 1 done (unreleased): `balance.py` + tests on the owner's four nights. With the caps the
+  first step throttles the EG rooms, Flur OG, K3 and the bath (12.75 → 11.55 l/min), spread
+  0.75 → 0.48 K predicted, supply +0.35 K; pump 100 % not worth it.
+- Pump curve checked (owner asked, 2026-12-02): GP1 of the VVM 500 (IHB DE 2321-1 p. 33) runs at
+  0.21 l/s on the flat part → constant-pressure distributor; throttling others does not help the
+  open circuits; 90 → 100 % gives ~+11 % on the open (turbulent) circuits, up to +23 % on the laminar
+  EG circuits. Code: `pump_flow_gain` (measured) + corrected note. Suggested owner test: 100 % for
+  ~10 min, read K1, K2, Bad Allg., Küche 1.
+- Next: phase 2 – daily data job in the loop + `balance.json` store; then the page "Heizkreise".
 
 ## Current focus
 FloorTwin 0.4.0 is released (image built, CI green). Rollout to the user's Home Assistant is

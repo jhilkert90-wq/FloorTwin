@@ -58,6 +58,15 @@ Detailed plan: [`plans/SCREED_STORAGE.md`](SCREED_STORAGE.md).
 - Status: shadow since 0.8.0; `storage_mode: active` with the load forecast from the plan since
   0.10.0. Open: offline replay on real prices, COP vs supply.
 
+### Next – room-by-room hydraulic balancing assistant
+Detailed plan: [`plans/HYDRAULIC_BALANCING.md`](HYDRAULIC_BALANCING.md).
+- A dashboard page "Heizkreise" with the circuit/room list, nightly analysis from the return and
+  supply sensors at the distributors, and damped flow recommendations per circuit (manual valves).
+- It takes the new flows over after each change and keeps analysing until the rooms are balanced;
+  fully open circuits and the constant pump speed are constraints, a higher speed the last resort.
+- Status: page, daily job and recommendation released in 0.20.0; open: learning the room coupling
+  from the first valve change.
+
 ### Later – cooling with controller C
 Prerequisites:
 - summer data (export to follow);

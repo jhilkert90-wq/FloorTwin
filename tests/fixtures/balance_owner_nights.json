@@ -1,0 +1,1133 @@
+{
+ "setup": {
+  "rooms": [
+   {
+    "name": "Bad EG",
+    "entity": "sensor.rt_bad_eg",
+    "role": "regulate",
+    "area_m2": 7.9,
+    "target_offset_k": 0.0,
+    "weight": 1.0
+   },
+   {
+    "name": "Ankleide/WF",
+    "entity": "sensor.rt_ankleide",
+    "role": "low_priority",
+    "area_m2": 16.0,
+    "target_offset_k": 0.0,
+    "weight": 0.1
+   },
+   {
+    "name": "Küche",
+    "entity": "sensor.rt_kueche",
+    "role": "regulate",
+    "area_m2": 15.1,
+    "target_offset_k": 0.0,
+    "weight": 1.0
+   },
+   {
+    "name": "WZ",
+    "entity": "sensor.rt_wz",
+    "role": "regulate",
+    "area_m2": 33.8,
+    "target_offset_k": 0.0,
+    "weight": 1.0
+   },
+   {
+    "name": "AZ",
+    "entity": "sensor.rt_az",
+    "role": "regulate",
+    "area_m2": 14.0,
+    "target_offset_k": 0.0,
+    "weight": 1.0
+   },
+   {
+    "name": "K1",
+    "entity": "sensor.rt_k1",
+    "role": "regulate",
+    "area_m2": 14.3,
+    "target_offset_k": 0.0,
+    "weight": 1.0
+   },
+   {
+    "name": "K2",
+    "entity": "sensor.rt_k2",
+    "role": "regulate",
+    "area_m2": 13.7,
+    "target_offset_k": 0.0,
+    "weight": 1.0
+   },
+   {
+    "name": "K3",
+    "entity": "sensor.rt_k3",
+    "role": "regulate",
+    "area_m2": 14.0,
+    "target_offset_k": 0.0,
+    "weight": 1.0
+   },
+   {
+    "name": "SZ",
+    "entity": "sensor.rt_sz",
+    "role": "ignore",
+    "area_m2": 16.9,
+    "target_offset_k": 0.0,
+    "weight": 1.0
+   },
+   {
+    "name": "Bad OG",
+    "entity": "sensor.rt_bad_og",
+    "role": "regulate",
+    "area_m2": 12.4,
+    "target_offset_k": 0.0,
+    "weight": 1.0
+   },
+   {
+    "name": "Flur OG",
+    "entity": "sensor.rt_mittel_og",
+    "role": "regulate",
+    "area_m2": 12.8,
+    "target_offset_k": 0.0,
+    "weight": 1.0
+   },
+   {
+    "name": "Flur EG",
+    "entity": "sensor.rt_flur_eg",
+    "role": "passive",
+    "area_m2": 14.3,
+    "target_offset_k": 0.0,
+    "weight": 1.0
+   }
+  ],
+  "circuits": [
+   {
+    "name": "ankleide_1",
+    "room": "Ankleide/WF",
+    "distributor": "EG",
+    "return_entity": "sensor.hv_rl_ankleide_1",
+    "length_m": 35,
+    "flow_lpm": 0.4,
+    "fully_open": false,
+    "min_flow_lpm": 0.3,
+    "max_flow_lpm": 3.0
+   },
+   {
+    "name": "ankleide_2",
+    "room": "Ankleide/WF",
+    "distributor": "EG",
+    "return_entity": "sensor.hv_rl_ankleide_2",
+    "length_m": 35,
+    "flow_lpm": 0.4,
+    "fully_open": false,
+    "min_flow_lpm": 0.3,
+    "max_flow_lpm": 3.0
+   },
+   {
+    "name": "az",
+    "room": "AZ",
+    "distributor": "EG",
+    "return_entity": "sensor.hv_rl_az",
+    "length_m": 108,
+    "flow_lpm": 0.65,
+    "fully_open": false,
+    "min_flow_lpm": 0.3,
+    "max_flow_lpm": 3.0
+   },
+   {
+    "name": "bad_allg",
+    "room": "Bad OG",
+    "distributor": "OG",
+    "return_entity": "sensor.hv_rl_bad_allg",
+    "length_m": 67,
+    "flow_lpm": 1.5,
+    "fully_open": true,
+    "min_flow_lpm": 0.3,
+    "max_flow_lpm": 3.0
+   },
+   {
+    "name": "bad_dusche",
+    "room": "Bad OG",
+    "distributor": "OG",
+    "return_entity": "sensor.hv_rl_bad_dusche",
+    "length_m": 34,
+    "flow_lpm": 0.65,
+    "fully_open": true,
+    "min_flow_lpm": 0.3,
+    "max_flow_lpm": 3.0
+   },
+   {
+    "name": "bad_eg",
+    "room": "Bad EG",
+    "distributor": "EG",
+    "return_entity": "sensor.hv_rl_bad_eg",
+    "length_m": 87,
+    "flow_lpm": 0.4,
+    "fully_open": false,
+    "min_flow_lpm": 0.3,
+    "max_flow_lpm": 3.0
+   },
+   {
+    "name": "bad_wc",
+    "room": "Bad OG",
+    "distributor": "OG",
+    "return_entity": "sensor.hv_rl_bad_wc",
+    "length_m": 30,
+    "flow_lpm": 0.7,
+    "fully_open": true,
+    "min_flow_lpm": 0.3,
+    "max_flow_lpm": 3.0
+   },
+   {
+    "name": "essen",
+    "room": "WZ",
+    "distributor": "EG",
+    "return_entity": "sensor.hv_rl_essen",
+    "length_m": 86,
+    "flow_lpm": 0.6,
+    "fully_open": false,
+    "min_flow_lpm": 0.3,
+    "max_flow_lpm": 3.0
+   },
+   {
+    "name": "flur_og",
+    "room": "Flur OG",
+    "distributor": "OG",
+    "return_entity": "sensor.hv_rl_flur_og",
+    "length_m": 61,
+    "flow_lpm": 0.7,
+    "fully_open": false,
+    "min_flow_lpm": 0.3,
+    "max_flow_lpm": 3.0
+   },
+   {
+    "name": "k1",
+    "room": "K1",
+    "distributor": "OG",
+    "return_entity": "sensor.hv_rl_k1",
+    "length_m": 110,
+    "flow_lpm": 1.2,
+    "fully_open": true,
+    "min_flow_lpm": 0.3,
+    "max_flow_lpm": 3.0
+   },
+   {
+    "name": "k2",
+    "room": "K2",
+    "distributor": "OG",
+    "return_entity": "sensor.hv_rl_k2",
+    "length_m": 98,
+    "flow_lpm": 1.25,
+    "fully_open": true,
+    "min_flow_lpm": 0.3,
+    "max_flow_lpm": 3.0
+   },
+   {
+    "name": "k3",
+    "room": "K3",
+    "distributor": "OG",
+    "return_entity": "sensor.hv_rl_k3",
+    "length_m": 90,
+    "flow_lpm": 1.1,
+    "fully_open": false,
+    "min_flow_lpm": 0.3,
+    "max_flow_lpm": 3.0
+   },
+   {
+    "name": "kueche_1",
+    "room": "Küche",
+    "distributor": "EG",
+    "return_entity": "sensor.hv_rl_kueche_1",
+    "length_m": 59,
+    "flow_lpm": 0.55,
+    "fully_open": false,
+    "min_flow_lpm": 0.3,
+    "max_flow_lpm": 3.0
+   },
+   {
+    "name": "kueche_2",
+    "room": "Küche",
+    "distributor": "EG",
+    "return_entity": "sensor.hv_rl_kueche_2",
+    "length_m": 59,
+    "flow_lpm": 0.55,
+    "fully_open": false,
+    "min_flow_lpm": 0.3,
+    "max_flow_lpm": 3.0
+   },
+   {
+    "name": "sz",
+    "room": "SZ",
+    "distributor": "OG",
+    "return_entity": "sensor.hv_rl_sz",
+    "length_m": 126,
+    "flow_lpm": 0.55,
+    "fully_open": false,
+    "min_flow_lpm": 0.3,
+    "max_flow_lpm": 3.0
+   },
+   {
+    "name": "wf",
+    "room": "Ankleide/WF",
+    "distributor": "EG",
+    "return_entity": "sensor.hv_rl_wf",
+    "length_m": 63,
+    "flow_lpm": 0.4,
+    "fully_open": false,
+    "min_flow_lpm": 0.3,
+    "max_flow_lpm": 3.0
+   },
+   {
+    "name": "wohnen_1",
+    "room": "WZ",
+    "distributor": "EG",
+    "return_entity": "sensor.hv_rl_wohnen_1",
+    "length_m": 82,
+    "flow_lpm": 0.6,
+    "fully_open": false,
+    "min_flow_lpm": 0.3,
+    "max_flow_lpm": 3.0
+   },
+   {
+    "name": "wohnen_2",
+    "room": "WZ",
+    "distributor": "EG",
+    "return_entity": "sensor.hv_rl_wohnen_2",
+    "length_m": 82,
+    "flow_lpm": 0.55,
+    "fully_open": false,
+    "min_flow_lpm": 0.3,
+    "max_flow_lpm": 3.0
+   }
+  ],
+  "distributors": [
+   {
+    "name": "EG",
+    "supply_entity": "sensor.hv_vl_eg"
+   },
+   {
+    "name": "OG",
+    "supply_entity": "sensor.hv_vl_og"
+   }
+  ],
+  "pump_speed_pct": 90,
+  "pump_speed_max_pct": 100,
+  "night_start": "00:00",
+  "night_end": "06:00"
+ },
+ "target": 22.3,
+ "nights": [
+  {
+   "valid": true,
+   "reason": "",
+   "rooms": {
+    "Bad EG": {
+     "temp": 22.403076923076924,
+     "temp_mean": 22.486301369863014,
+     "slope": -0.03747500925583187,
+     "slope_rel": 0.015489736311654324,
+     "slope_rel_last": -0.003158974358975457,
+     "trend": "waagrecht",
+     "weight": 1.0,
+     "heat_w": 108.4976794520548
+    },
+    "Küche": {
+     "temp": 22.50307692307692,
+     "temp_mean": 22.751780821917805,
+     "slope": -0.1034209552017779,
+     "slope_rel": -0.05045620963429187,
+     "slope_rel_last": -0.06463589743589758,
+     "trend": "fällt",
+     "weight": 0.25,
+     "heat_w": 231.4694573972603
+    },
+    "WZ": {
+     "temp": 22.37692307692307,
+     "temp_mean": 22.60027397260274,
+     "slope": -0.09301740096260772,
+     "slope_rel": -0.04005265539512125,
+     "slope_rel_last": -0.05226666666666741,
+     "trend": "fällt",
+     "weight": 0.25,
+     "heat_w": 379.33269180365306
+    },
+    "AZ": {
+     "temp": 22.50769230769231,
+     "temp_mean": 22.680821917808217,
+     "slope": -0.07825249907441567,
+     "slope_rel": -0.025287753506931614,
+     "slope_rel_last": -0.02235897435897336,
+     "trend": "fällt",
+     "weight": 0.5,
+     "heat_w": 171.27133684931513
+    },
+    "K1": {
+     "temp": 21.68307692307692,
+     "temp_mean": 21.773972602739722,
+     "slope": -0.049685301740095895,
+     "slope_rel": 0.0032794438273888106,
+     "slope_rel_last": 0.014379487179487454,
+     "trend": "waagrecht",
+     "weight": 1.0,
+     "heat_w": 201.88905972602743
+    },
+    "K2": {
+     "temp": 21.596923076923076,
+     "temp_mean": 21.673424657534245,
+     "slope": -0.04199185486856821,
+     "slope_rel": 0.010972890698918117,
+     "slope_rel_last": 0.01659487179487137,
+     "trend": "waagrecht",
+     "weight": 1.0,
+     "heat_w": 218.58350627853878
+    },
+    "K3": {
+     "temp": 21.764615384615386,
+     "temp_mean": 21.81917808219178,
+     "slope": -0.02987782302850823,
+     "slope_rel": 0.02308692253897776,
+     "slope_rel_last": 0.017887179487179706,
+     "trend": "waagrecht",
+     "weight": 1.0,
+     "heat_w": 193.86732662100454
+    },
+    "SZ": {
+     "temp": 21.141538461538463,
+     "temp_mean": 20.90876712328767,
+     "slope": 0.09400962606442034,
+     "slope_rel": 0.14697437163190583,
+     "slope_rel_last": 0.11997948717948784,
+     "trend": "steigt",
+     "weight": 0.25,
+     "heat_w": 153.75001194063927
+    },
+    "Bad OG": {
+     "temp": 22.081538461538457,
+     "temp_mean": 22.0613698630137,
+     "slope": -0.005982969270640653,
+     "slope_rel": 0.046981776296844524,
+     "slope_rel_last": 0.07031794871794916,
+     "trend": "steigt",
+     "weight": 0.25,
+     "heat_w": 389.13347490867585
+    },
+    "Flur OG": {
+     "temp": 22.220000000000002,
+     "temp_mean": 22.288356164383565,
+     "slope": -0.03697889670492434,
+     "slope_rel": 0.01598584886256112,
+     "slope_rel_last": 0.023241025641026043,
+     "trend": "steigt",
+     "weight": 0.5,
+     "heat_w": 113.39138105022838
+    },
+    "Flur EG": {
+     "temp": 22.529230769230768,
+     "temp_mean": 22.692876712328765,
+     "slope": -0.06980377637912037,
+     "slope_rel": -0.016839030811633657,
+     "slope_rel_last": -0.04451282051282141,
+     "trend": "fällt",
+     "weight": 0.5
+    }
+   },
+   "circuits": {
+    "ankleide_1": {
+     "heat_w": 132.31124091324202,
+     "return": 23.139794520547945
+    },
+    "ankleide_2": {
+     "heat_w": 127.73340073059359,
+     "return": 23.303835616438356
+    },
+    "az": {
+     "heat_w": 171.27133684931513,
+     "return": 24.10420547945206
+    },
+    "bad_allg": {
+     "heat_w": 197.69818561643837,
+     "return": 25.982000000000003
+    },
+    "bad_dusche": {
+     "heat_w": 96.03720942922375,
+     "return": 25.753369863013695
+    },
+    "bad_eg": {
+     "heat_w": 108.4976794520548,
+     "return": 23.993123287671235
+    },
+    "bad_wc": {
+     "heat_w": 95.39807986301372,
+     "return": 25.917726027397258
+    },
+    "essen": {
+     "heat_w": 132.73633972602744,
+     "return": 24.71004109589041
+    },
+    "flur_og": {
+     "heat_w": 113.39138105022838,
+     "return": 25.54928767123288
+    },
+    "k1": {
+     "heat_w": 201.88905972602743,
+     "return": 25.459657534246578
+    },
+    "k2": {
+     "heat_w": 218.58350627853878,
+     "return": 25.36468493150685
+    },
+    "k3": {
+     "heat_w": 193.86732662100454,
+     "return": 25.34495890410959
+    },
+    "kueche_1": {
+     "heat_w": 117.49246641552513,
+     "return": 24.81904109589041
+    },
+    "kueche_2": {
+     "heat_w": 113.97699098173517,
+     "return": 24.910657534246578
+    },
+    "sz": {
+     "heat_w": 153.75001194063927,
+     "return": 23.86427397260274
+    },
+    "wf": {
+     "heat_w": 119.47035141552514,
+     "return": 23.599931506849316
+    },
+    "wohnen_1": {
+     "heat_w": 136.41657917808223,
+     "return": 24.622123287671233
+    },
+    "wohnen_2": {
+     "heat_w": 110.17977289954338,
+     "return": 25.009616438356165
+    }
+   },
+   "coverage": 1.0,
+   "supply": 27.876068493150683,
+   "outdoor": -3.672602739726028,
+   "mean_slope": -0.0529647455674848,
+   "heat_sum_w": 2540.7009190867584,
+   "energy_ratio": 0.9706415975075146,
+   "date": "2026-11-28"
+  },
+  {
+   "valid": true,
+   "reason": "",
+   "rooms": {
+    "Bad EG": {
+     "temp": 22.138461538461538,
+     "temp_mean": 22.175384615384612,
+     "slope": -0.02113597779205492,
+     "slope_rel": 0.015061300001019944,
+     "slope_rel_last": 0.006892307692307626,
+     "trend": "waagrecht",
+     "weight": 1.0,
+     "heat_w": 152.465712
+    },
+    "Ankleide/WF": {
+     "temp": 18.206923076923072,
+     "temp_mean": 18.203692307692307,
+     "slope": -0.00796429063044979,
+     "slope_rel": 0.02823298716262421,
+     "slope_rel_last": 0.015753846153846188,
+     "trend": "waagrecht",
+     "weight": 1.0,
+     "heat_w": 504.1098906666666
+    },
+    "Küche": {
+     "temp": 22.16307692307692,
+     "temp_mean": 22.33446153846154,
+     "slope": -0.06738918968523706,
+     "slope_rel": -0.031191911892162007,
+     "slope_rel_last": -0.0614153846153851,
+     "trend": "fällt",
+     "weight": 0.25,
+     "heat_w": 344.35383033333335
+    },
+    "WZ": {
+     "temp": 22.010769230769235,
+     "temp_mean": 22.14184615384615,
+     "slope": -0.05666192530054359,
+     "slope_rel": -0.020464647507469066,
+     "slope_rel_last": -0.030030769230768507,
+     "trend": "fällt",
+     "weight": 0.5,
+     "heat_w": 557.9655713333333
+    },
+    "AZ": {
+     "temp": 22.11692307692308,
+     "temp_mean": 22.260923076923078,
+     "slope": -0.06895223455997244,
+     "slope_rel": -0.032754956766898026,
+     "slope_rel_last": -0.020061538461537968,
+     "trend": "fällt",
+     "weight": 0.5,
+     "heat_w": 247.5607376666667
+    },
+    "K1": {
+     "temp": 21.70307692307692,
+     "temp_mean": 21.800307692307687,
+     "slope": -0.0464859594383805,
+     "slope_rel": -0.010288681645305234,
+     "slope_rel_last": -0.011015384615384675,
+     "trend": "waagrecht",
+     "weight": 1.0,
+     "heat_w": 280.727328
+    },
+    "K2": {
+     "temp": 21.63692307692308,
+     "temp_mean": 21.684,
+     "slope": -0.030184110305591486,
+     "slope_rel": 0.006013167487484033,
+     "slope_rel_last": 0.015199999999999778,
+     "trend": "waagrecht",
+     "weight": 1.0,
+     "heat_w": 302.19968333333327
+    },
+    "K3": {
+     "temp": 21.815384615384612,
+     "temp_mean": 21.85938461538462,
+     "slope": -0.024448013214648186,
+     "slope_rel": 0.011749264578426245,
+     "slope_rel_last": 0.011876923076922929,
+     "trend": "waagrecht",
+     "weight": 1.0,
+     "heat_w": 271.738698
+    },
+    "SZ": {
+     "temp": 20.995384615384616,
+     "temp_mean": 20.77846153846154,
+     "slope": 0.08769041938147824,
+     "slope_rel": 0.12388769717455396,
+     "slope_rel_last": 0.09735384615384655,
+     "trend": "steigt",
+     "weight": 0.25,
+     "heat_w": 210.65631766666667
+    },
+    "Bad OG": {
+     "temp": 22.153846153846153,
+     "temp_mean": 22.117846153846152,
+     "slope": 0.0011995273928571903,
+     "slope_rel": 0.037396805185932844,
+     "slope_rel_last": 0.059323076923076715,
+     "trend": "steigt",
+     "weight": 0.25,
+     "heat_w": 543.6600236666667
+    },
+    "Flur OG": {
+     "temp": 22.306153846153844,
+     "temp_mean": 22.314461538461536,
+     "slope": -0.011717617234102093,
+     "slope_rel": 0.024479660558971314,
+     "slope_rel_last": 0.029230769230769282,
+     "trend": "steigt",
+     "weight": 0.5,
+     "heat_w": 164.80346400000005
+    },
+    "Flur EG": {
+     "temp": 22.192307692307686,
+     "temp_mean": 22.28584615384615,
+     "slope": -0.04443528035239211,
+     "slope_rel": -0.00823800255931841,
+     "slope_rel_last": -0.010276923076922791,
+     "trend": "waagrecht",
+     "weight": 1.0
+    }
+   },
+   "circuits": {
+    "ankleide_1": {
+     "heat_w": 172.53361066666665,
+     "return": 23.407
+    },
+    "ankleide_2": {
+     "heat_w": 169.87689599999993,
+     "return": 23.502200000000002
+    },
+    "az": {
+     "heat_w": 247.5607376666667,
+     "return": 24.13043076923077
+    },
+    "bad_allg": {
+     "heat_w": 278.82140999999996,
+     "return": 26.95061538461539
+    },
+    "bad_dusche": {
+     "heat_w": 133.48526100000004,
+     "return": 26.671384615384614
+    },
+    "bad_eg": {
+     "heat_w": 152.465712,
+     "return": 24.126107692307695
+    },
+    "bad_wc": {
+     "heat_w": 131.35335266666667,
+     "return": 26.925292307692303
+    },
+    "essen": {
+     "heat_w": 192.270064,
+     "return": 24.996353846153845
+    },
+    "flur_og": {
+     "heat_w": 164.80346400000005,
+     "return": 26.240353846153848
+    },
+    "k1": {
+     "heat_w": 280.727328,
+     "return": 26.26176923076923
+    },
+    "k2": {
+     "heat_w": 302.19968333333327,
+     "return": 26.149676923076925
+    },
+    "k3": {
+     "heat_w": 271.738698,
+     "return": 26.074061538461542
+    },
+    "kueche_1": {
+     "heat_w": 174.427561,
+     "return": 25.043784615384613
+    },
+    "kueche_2": {
+     "heat_w": 169.92626933333332,
+     "return": 25.161092307692304
+    },
+    "sz": {
+     "heat_w": 210.65631766666667,
+     "return": 24.125046153846153
+    },
+    "wf": {
+     "heat_w": 161.69938400000004,
+     "return": 23.79523076923077
+    },
+    "wohnen_1": {
+     "heat_w": 201.70208799999997,
+     "return": 24.771030769230773
+    },
+    "wohnen_2": {
+     "heat_w": 163.99341933333335,
+     "return": 25.315707692307694
+    }
+   },
+   "coverage": 0.89,
+   "supply": 29.602230769230772,
+   "outdoor": -2.903076923076923,
+   "mean_slope": -0.036197277793074356,
+   "heat_sum_w": 3580.241256666667,
+   "energy_ratio": 1.0332403095664118,
+   "date": "2026-11-29"
+  },
+  {
+   "valid": true,
+   "reason": "",
+   "rooms": {
+    "Bad EG": {
+     "temp": 22.32153846153846,
+     "temp_mean": 22.3330909090909,
+     "slope": -0.004103896103891598,
+     "slope_rel": 0.01770177970177961,
+     "slope_rel_last": 0.016594871794871652,
+     "trend": "waagrecht",
+     "weight": 1.0,
+     "heat_w": 99.76633333333335
+    },
+    "Ankleide/WF": {
+     "temp": 18.615384615384617,
+     "temp_mean": 18.557636363636362,
+     "slope": 0.03186147186147528,
+     "slope_rel": 0.05366714766714663,
+     "slope_rel_last": 0.06893333333333235,
+     "trend": "steigt",
+     "weight": 0.25,
+     "heat_w": 373.93715587878796
+    },
+    "Küche": {
+     "temp": 22.51076923076923,
+     "temp_mean": 22.53781818181818,
+     "slope": -0.01596536796536198,
+     "slope_rel": 0.005840307840308075,
+     "slope_rel_last": 0.010502564102564074,
+     "trend": "waagrecht",
+     "weight": 1.0,
+     "heat_w": 207.0556063333334
+    },
+    "WZ": {
+     "temp": 22.270769230769233,
+     "temp_mean": 22.36436363636363,
+     "slope": -0.05741991341990824,
+     "slope_rel": -0.03561423761423766,
+     "slope_rel_last": -0.018297435897436053,
+     "trend": "waagrecht",
+     "weight": 1.0,
+     "heat_w": 335.6551710909092
+    },
+    "AZ": {
+     "temp": 22.312307692307687,
+     "temp_mean": 22.374909090909085,
+     "slope": -0.03366233766233286,
+     "slope_rel": -0.011856661856661992,
+     "slope_rel_last": -0.013682051282050781,
+     "trend": "waagrecht",
+     "weight": 1.0,
+     "heat_w": 160.50506648484856
+    },
+    "K1": {
+     "temp": 21.810769230769235,
+     "temp_mean": 21.862909090909085,
+     "slope": -0.024103896103892943,
+     "slope_rel": -0.002298220298220145,
+     "slope_rel_last": -0.00980512820512784,
+     "trend": "waagrecht",
+     "weight": 1.0,
+     "heat_w": 149.47368800000004
+    },
+    "K2": {
+     "temp": 21.826153846153847,
+     "temp_mean": 21.91636363636363,
+     "slope": -0.03998268398268033,
+     "slope_rel": -0.018177008177008427,
+     "slope_rel_last": -0.021066666666666452,
+     "trend": "fällt",
+     "weight": 0.5,
+     "heat_w": 162.16151742424242
+    },
+    "K3": {
+     "temp": 22.115384615384617,
+     "temp_mean": 22.1210909090909,
+     "slope": -0.003445887445884876,
+     "slope_rel": 0.018359788359788222,
+     "slope_rel_last": 0.01567179487179471,
+     "trend": "waagrecht",
+     "weight": 1.0,
+     "heat_w": 150.222982
+    },
+    "SZ": {
+     "temp": 21.26615384615385,
+     "temp_mean": 21.135636363636362,
+     "slope": 0.08303030303030585,
+     "slope_rel": 0.10483597883597832,
+     "slope_rel_last": 0.08822564102564141,
+     "trend": "steigt",
+     "weight": 0.25,
+     "heat_w": 131.31761066666667
+    },
+    "Bad OG": {
+     "temp": 21.916923076923084,
+     "temp_mean": 21.90800000000001,
+     "slope": 0.009610389610394277,
+     "slope_rel": 0.031416065416065564,
+     "slope_rel_last": 0.02010256410256354,
+     "trend": "steigt",
+     "weight": 0.5,
+     "heat_w": 326.8506177575758
+    },
+    "Flur OG": {
+     "temp": 22.353076923076927,
+     "temp_mean": 22.4050909090909,
+     "slope": -0.027177489177483107,
+     "slope_rel": -0.005371813371813257,
+     "slope_rel_last": -2.051282051294245e-05,
+     "trend": "waagrecht",
+     "weight": 1.0,
+     "heat_w": 89.5815416363637
+    },
+    "Flur EG": {
+     "temp": 22.373846153846152,
+     "temp_mean": 22.44581818181819,
+     "slope": -0.03984415584415235,
+     "slope_rel": -0.018038480038480208,
+     "slope_rel_last": -0.018297435897437812,
+     "trend": "waagrecht",
+     "weight": 1.0
+    }
+   },
+   "circuits": {
+    "ankleide_1": {
+     "heat_w": 133.5531883636364,
+     "return": 22.832054545454554
+    },
+    "ankleide_2": {
+     "heat_w": 125.87885503030304,
+     "return": 23.107054545454545
+    },
+    "az": {
+     "heat_w": 160.50506648484856,
+     "return": 24.078381818181814
+    },
+    "bad_allg": {
+     "heat_w": 163.5565336363636,
+     "return": 26.051181818181824
+    },
+    "bad_dusche": {
+     "heat_w": 80.70684109090911,
+     "return": 25.83436363636363
+    },
+    "bad_eg": {
+     "heat_w": 99.76633333333335,
+     "return": 24.042763636363635
+    },
+    "bad_wc": {
+     "heat_w": 82.58724303030306,
+     "return": 25.922981818181814
+    },
+    "essen": {
+     "heat_w": 118.0832545454546,
+     "return": 24.796854545454554
+    },
+    "flur_og": {
+     "heat_w": 89.5815416363637,
+     "return": 25.77976363636364
+    },
+    "k1": {
+     "heat_w": 149.47368800000004,
+     "return": 25.828672727272725
+    },
+    "k2": {
+     "heat_w": 162.16151742424242,
+     "return": 25.754600000000007
+    },
+    "k3": {
+     "heat_w": 150.222982,
+     "return": 25.6566
+    },
+    "kueche_1": {
+     "heat_w": 102.56676733333337,
+     "return": 24.944781818181813
+    },
+    "kueche_2": {
+     "heat_w": 104.48883900000003,
+     "return": 24.894690909090908
+    },
+    "sz": {
+     "heat_w": 131.31761066666667,
+     "return": 24.191818181818174
+    },
+    "wf": {
+     "heat_w": 114.5051124848485,
+     "return": 23.514618181818193
+    },
+    "wohnen_1": {
+     "heat_w": 120.79578254545457,
+     "return": 24.732054545454556
+    },
+    "wohnen_2": {
+     "heat_w": 96.77613400000003,
+     "return": 25.09569090909092
+    }
+   },
+   "coverage": 0.753,
+   "supply": 27.615918181818188,
+   "outdoor": 0.09272727272727273,
+   "mean_slope": -0.02180567580566993,
+   "heat_sum_w": 2186.5272906060613,
+   "energy_ratio": 0.9016674987878698,
+   "date": "2026-11-30"
+  },
+  {
+   "valid": true,
+   "reason": "",
+   "rooms": {
+    "Bad EG": {
+     "temp": 22.276923076923076,
+     "temp_mean": 22.334246575342465,
+     "slope": -0.02537578674564993,
+     "slope_rel": 0.032304084906824834,
+     "slope_rel_last": 0.026174358974358804,
+     "trend": "steigt",
+     "weight": 0.5,
+     "heat_w": 67.95235105022832
+    },
+    "Ankleide/WF": {
+     "temp": 18.902307692307694,
+     "temp_mean": 18.933424657534246,
+     "slope": -0.012528693076638802,
+     "slope_rel": 0.04515117857583613,
+     "slope_rel_last": 0.0282974358974364,
+     "trend": "steigt",
+     "weight": 0.5,
+     "heat_w": 257.2814993607306
+    },
+    "Küche": {
+     "temp": 22.484615384615388,
+     "temp_mean": 22.743835616438357,
+     "slope": -0.09889670492410328,
+     "slope_rel": -0.04121683327162795,
+     "slope_rel_last": -0.07425641025640985,
+     "trend": "fällt",
+     "weight": 0.25,
+     "heat_w": 131.07445949771693
+    },
+    "WZ": {
+     "temp": 22.263076923076923,
+     "temp_mean": 22.491506849315066,
+     "slope": -0.10118474639022777,
+     "slope_rel": -0.04350487473775133,
+     "slope_rel_last": -0.01610256410256413,
+     "trend": "waagrecht",
+     "weight": 1.0,
+     "heat_w": 214.64622922374434
+    },
+    "AZ": {
+     "temp": 22.31692307692308,
+     "temp_mean": 22.470410958904107,
+     "slope": -0.06311736393928274,
+     "slope_rel": -0.005437492286807281,
+     "slope_rel_last": -0.018871794871794002,
+     "trend": "waagrecht",
+     "weight": 1.0,
+     "heat_w": 109.96535986301375
+    },
+    "K1": {
+     "temp": 22.09384615384615,
+     "temp_mean": 22.180273972602738,
+     "slope": -0.036068122917439285,
+     "slope_rel": 0.021611748735036466,
+     "slope_rel_last": 0.006789743589742809,
+     "trend": "waagrecht",
+     "weight": 1.0,
+     "heat_w": 87.12843616438357
+    },
+    "K2": {
+     "temp": 22.24153846153846,
+     "temp_mean": 22.298356164383563,
+     "slope": -0.045161051462420373,
+     "slope_rel": 0.012518820190052904,
+     "slope_rel_last": 0.08026666666666682,
+     "trend": "steigt",
+     "weight": 0.25,
+     "heat_w": 86.72689554794518
+    },
+    "K3": {
+     "temp": 22.17076923076923,
+     "temp_mean": 22.259452054794522,
+     "slope": -0.04398370973713521,
+     "slope_rel": 0.01369616191534004,
+     "slope_rel_last": 0.030789743589743443,
+     "trend": "steigt",
+     "weight": 0.5,
+     "heat_w": 87.09842694063926
+    },
+    "SZ": {
+     "temp": 21.206153846153846,
+     "temp_mean": 21.12246575342466,
+     "slope": 0.021369863013697667,
+     "slope_rel": 0.07904973466617307,
+     "slope_rel_last": 0.09965128205128038,
+     "trend": "steigt",
+     "weight": 0.25,
+     "heat_w": 84.00503984018268
+    },
+    "Bad OG": {
+     "temp": 22.164615384615384,
+     "temp_mean": 22.2986301369863,
+     "slope": -0.0599703813402449,
+     "slope_rel": -0.002290509687770086,
+     "slope_rel_last": 0.003097435897435972,
+     "trend": "waagrecht",
+     "weight": 1.0,
+     "heat_w": 180.21026269406394
+    },
+    "Flur OG": {
+     "temp": 22.525384615384617,
+     "temp_mean": 22.647397260273973,
+     "slope": -0.04536097741577209,
+     "slope_rel": 0.012318894236702405,
+     "slope_rel_last": -0.03788717948717986,
+     "trend": "fällt",
+     "weight": 0.5,
+     "heat_w": 53.51829671232883
+    },
+    "Flur EG": {
+     "temp": 22.443076923076923,
+     "temp_mean": 22.624931506849318,
+     "slope": -0.08077748981858614,
+     "slope_rel": -0.02309761816611115,
+     "slope_rel_last": -0.011856410256409525,
+     "trend": "waagrecht",
+     "weight": 1.0
+    }
+   },
+   "circuits": {
+    "ankleide_1": {
+     "heat_w": 88.87432310502284,
+     "return": 22.85128767123288
+    },
+    "ankleide_2": {
+     "heat_w": 87.6651616438356,
+     "return": 22.894616438356163
+    },
+    "az": {
+     "heat_w": 109.96535986301375,
+     "return": 23.611082191780824
+    },
+    "bad_allg": {
+     "heat_w": 87.8543917808219,
+     "return": 25.1626301369863
+    },
+    "bad_dusche": {
+     "heat_w": 46.41929945205481,
+     "return": 24.978520547945205
+    },
+    "bad_eg": {
+     "heat_w": 67.95235105022832,
+     "return": 23.601
+    },
+    "bad_wc": {
+     "heat_w": 45.93657146118724,
+     "return": 25.061520547945204
+    },
+    "essen": {
+     "heat_w": 75.54124410958906,
+     "return": 24.231369863013697
+    },
+    "flur_og": {
+     "heat_w": 53.51829671232883,
+     "return": 24.90627397260274
+    },
+    "k1": {
+     "heat_w": 87.12843616438357,
+     "return": 24.961424657534245
+    },
+    "k2": {
+     "heat_w": 86.72689554794518,
+     "return": 25.007657534246576
+    },
+    "k3": {
+     "heat_w": 87.09842694063926,
+     "return": 24.867205479452057
+    },
+    "kueche_1": {
+     "heat_w": 64.96165474885846,
+     "return": 24.343027397260276
+    },
+    "kueche_2": {
+     "heat_w": 66.11280474885847,
+     "return": 24.313027397260274
+    },
+    "sz": {
+     "heat_w": 84.00503984018268,
+     "return": 23.812890410958904
+    },
+    "wf": {
+     "heat_w": 80.74201461187218,
+     "return": 23.142698630136987
+    },
+    "wohnen_1": {
+     "heat_w": 77.28560191780824,
+     "return": 24.189698630136984
+    },
+    "wohnen_2": {
+     "heat_w": 61.819383196347054,
+     "return": 24.424917808219178
+    }
+   },
+   "coverage": 1.0,
+   "supply": 26.019061643835617,
+   "outdoor": 0.1232876712328767,
+   "mean_slope": -0.05767987165247516,
+   "heat_sum_w": 1359.6072568949774,
+   "energy_ratio": 0.9386444902385435,
+   "date": "2026-12-01"
+  }
+ ]
+}

@@ -34,14 +34,20 @@ def build_events(blocks, temps=None):
 
 
 def test_steady_filter_skips_start_dhw_and_defrost_recovery():
+    """NIBE pattern (owner, 2026-12-02): ~5 min at 40 Hz after a start and after a defrost, a ramp
+    up to 60 Hz before the defrost – none of it may count as a stage."""
     ev, end = build_events([(30, 0.0, 0.0, False, False),
-                            (60, 40.0, 0.0, False, False),          # 10 min start + 50 steady
-                            (20, 40.0, 0.0, True, False),           # DHW
-                            (10, 40.0, 0.0, False, True),           # defrost
-                            (40, 40.0, 0.0, False, False)])         # 15 min recovery, then steady
+                            (5, 40.0, 0.0, False, False),           # start at 40 Hz
+                            (55, 24.0, 0.0, False, False),          # stage: 15 more start min, 41 steady
+                            (20, 24.0, 0.0, True, False),           # DHW
+                            (20, 24.0, 0.0, False, False),          # 15 steady, the rest is before the defrost
+                            (5, 60.0, 0.0, False, False),           # ramp into the defrost (inside the 10)
+                            (10, 60.0, 0.0, False, True),           # defrost
+                            (7, 40.0, 0.0, False, False),           # recovery at 40 Hz
+                            (40, 24.0, 0.0, False, False)])         # 13 recovery min, then 27 steady
     s = hp.steady(hp.minute_frame(ev, T0, end))
-    assert 50 + 20 <= len(s) <= 50 + 25 + 5
-    assert (s["freq"] == 40.0).all()
+    assert (s["freq"] == 24.0).all()
+    assert 41 + 15 + 27 - 2 <= len(s) <= 41 + 15 + 27
 
 
 def test_fit_recovers_stages_and_temperature():

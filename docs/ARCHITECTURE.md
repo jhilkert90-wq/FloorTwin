@@ -223,7 +223,8 @@ Generic description of the compressor, independent of the heat pump's control lo
 - `update(ha)` reads the HA history (frequency, thermal power, source = brine or outdoor, DHW,
   defrost) in 1-day chunks since `last_ts` (first run: `two_node_fit_window_days`), turns it into
   1-minute samples (`data.events_to_minutes`), keeps the steady heating minutes (`steady`) and adds
-  them to bins (5 Hz × 2 K: sums of minutes, f, heat, T, heat²) and a 1-Hz histogram per
+  them to bins (steady = ≥ 20 min after a start, not 10 min before to 20 min after a defrost;
+  `RULES_VERSION` change → store reset and relearn; 5 Hz × 2 K: sums of minutes, f, heat, T, heat²) and a 1-Hz histogram per
   temperature bin. `fade` applies a 45-day half-life per run.
 - Called from `fit.run` after the grid ingest (nightly) and once at start-up in a background
   thread (`maybe_backfill`, retried hourly while the history is not reachable).

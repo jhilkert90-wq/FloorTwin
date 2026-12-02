@@ -790,7 +790,8 @@ def render_hp_profile() -> None:
                           yaxis_title="Wärmeleistung kW", legend=dict(orientation="h"))
         st.plotly_chart(fig, width="stretch")
         st.caption("Punkte = Klassen (5 Hz × 2 K), Größe = Minuten, Farbe = Quellentemperatur. Nur stationäre "
-                   "Heizminuten: Verdichter ≥ 10 min an, Frequenz ruhig, kein Warmwasser, kein Abtauen.")
+                   "Heizminuten: Verdichter ≥ 20 min an (Anlauf), Frequenz 5 min ruhig, kein Warmwasser, nicht 10 min "
+                   "vor bis 20 min nach dem Abtauen.")
     pt = s["per_temp"]
     if pt:
         if kd.get("kind") == "stepped":

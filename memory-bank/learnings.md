@@ -196,3 +196,7 @@
   (0.19 + 0.085·f kW, ±0.04 kW). The GM-depth estimate from the cycle log agreed (2.09 / 3.97 /
   6.7 kW). The steady filter must drop the first 10 min after a start and 15 min after a defrost,
   otherwise the thermal-power lag smears the stages.
+- NIBE frequency programmes (frequency history 2026-11-27…12-01 + owner): after a start ~4–6 min at
+  40 Hz (after a long pause briefly 60 Hz), then the ramp to the chosen frequency; before a defrost
+  a ramp to ~60 Hz for ~5 min, after it ~7 min at 40 Hz, then down again. With only 10/15 min
+  exclusions these 40/60-Hz phases showed up as extra "stages" in the profile.

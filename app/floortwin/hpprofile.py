@@ -9,7 +9,7 @@ the recorder keeps the data), later runs only add what is new.
 
 Only **steady heating minutes** count: compressor running for at least ``RUN_MIN`` minutes,
 frequency within ``STEADY_HZ`` over the last ``STEADY_WINDOW_MIN`` minutes, thermal power
-above ``MIN_POWER_KW``, no DHW, no defrost and not within ``DEFROST_AFTER_MIN`` minutes after
+above ``MIN_POWER_KW``, no DHW, no defrost and not within ``DEFROST_BEFORE_MIN`` minutes before or ``DEFROST_AFTER_MIN`` minutes after
 a defrost.  They are collected in bins (``FREQ_BIN_HZ`` × ``TEMP_BIN_K``) and fitted as
 
     heat [kW] = a + b·f + c·T + d·f·T          (f in Hz, T source temperature in °C)
@@ -40,13 +40,14 @@ from . import data as tdd
 LOGGER = logging.getLogger(__name__)
 
 PROFILE_FILE = "hp_profile.json"
-RULES_VERSION = 1
+RULES_VERSION = 2           # 2 (0.25.1): longer start / defrost exclusions – relearned from the history
 RUNNING_HZ = 5.0            # frequency above this = compressor running
-RUN_MIN = 10                # minutes since the start before a minute counts
+RUN_MIN = 20                # minutes since the start before a minute counts (NIBE: ~5 min at 40 Hz, then ramp)
 STEADY_WINDOW_MIN = 5
 STEADY_HZ = 2.0             # max. frequency spread inside the window
 MIN_POWER_KW = 0.3
-DEFROST_AFTER_MIN = 15      # the recovery after a defrost does not count
+DEFROST_AFTER_MIN = 20      # the recovery after a defrost does not count (NIBE: ~7 min at 40 Hz, then ramp)
+DEFROST_BEFORE_MIN = 10     # nor the ramp into it (NIBE: up to 60 Hz before the defrost)
 FREQ_BIN_HZ = 5.0
 TEMP_BIN_K = 2.0
 MIN_BIN_MINUTES = 20.0
@@ -130,7 +131,10 @@ def steady(df: pd.DataFrame) -> pd.DataFrame:
     spread = f.rolling(STEADY_WINDOW_MIN + 1, min_periods=STEADY_WINDOW_MIN + 1).max() - \
         f.rolling(STEADY_WINDOW_MIN + 1, min_periods=STEADY_WINDOW_MIN + 1).min()
     defrost = df["defrost"] > 0.5
-    after = defrost.astype(float).rolling(DEFROST_AFTER_MIN + 1, min_periods=1).max() > 0.5
+    d = defrost.astype(float)
+    after = d.rolling(DEFROST_AFTER_MIN + 1, min_periods=1).max() > 0.5
+    before = d[::-1].rolling(DEFROST_BEFORE_MIN + 1, min_periods=1).max()[::-1] > 0.5
+    after = after | before
     ok = (on & (run >= RUN_MIN) & (spread <= STEADY_HZ) & (df["heat_kw"] > MIN_POWER_KW)
           & (df["dhw"] < 0.5) & ~after & df["temp"].notna())
     return df[ok.fillna(False)]
@@ -317,7 +321,7 @@ def update(ha_client: Any, now: Optional[datetime] = None) -> Dict[str, Any]:
     now = now or datetime.now(timezone.utc)
     st = load()
     end = pd.Timestamp(now).tz_convert("UTC") if pd.Timestamp(now).tzinfo else pd.Timestamp(now, tz="UTC")
-    end = end.floor("min") - pd.Timedelta(minutes=5)
+    end = end.floor("min") - pd.Timedelta(minutes=DEFROST_BEFORE_MIN + 5)   # a defrost right after is known
     window = pd.Timedelta(days=int(config.TWO_NODE_FIT_WINDOW_DAYS))
     start = pd.Timestamp(st["last_ts"]) if st.get("last_ts") else end - window
     start = max(start, end - window)
@@ -326,17 +330,18 @@ def update(ha_client: Any, now: Optional[datetime] = None) -> Dict[str, Any]:
     from .fit import parse_history
     added, chunks, t = 0, 0, start
     warm = pd.Timedelta(minutes=RUN_MIN + STEADY_WINDOW_MIN + DEFROST_AFTER_MIN)
+    ahead = pd.Timedelta(minutes=DEFROST_BEFORE_MIN)
     while t < end:
         t_end = min(end, t + pd.Timedelta(days=1))
         raw = ha_client.get_history_bulk(list(ents.values()), (t - warm - pd.Timedelta(hours=1)).to_pydatetime(),
-                                         t_end.to_pydatetime(), timeout=300)
+                                         (t_end + ahead).to_pydatetime(), timeout=300)
         if raw is None:
             break
         events = parse_history(raw, ents)
         if events.get("freq") and events.get("power_w") and events.get("source"):
-            df = minute_frame(events, t - warm, t_end)
+            df = minute_frame(events, t - warm, t_end + ahead)
             s = steady(df)
-            added += add_samples(st, s[s.index >= t])
+            added += add_samples(st, s[(s.index >= t) & (s.index < t_end)])
         chunks += 1
         st["last_ts"] = t_end.isoformat()
         t = t_end

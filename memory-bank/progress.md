@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.25.1)
+- Compressor profile ignores start-up and defrost programmes (owner's NIBE: 40 Hz phases).
+
 ## Works (0.25.0)
 - COP map filled from the HA history on first start and rebuildable from the dashboard.
 

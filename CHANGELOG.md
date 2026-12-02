@@ -8,6 +8,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.25.1] - 2026-12-02
+
+### Fixed
+- **Compressor profile:** the start-up (about 5 min at 40 Hz, then a ramp) and the defrost
+  programme (ramp up before it, 40 Hz after it) no longer count as stages – the first 20 minutes
+  after a start and 10 minutes before to 20 minutes after a defrost are left out. The profile is
+  relearned from the history automatically after the update.
+
 ## [0.25.0] - 2026-12-02
 
 ### Added
@@ -645,7 +653,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.25.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.25.1...HEAD
+[0.25.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.25.0...v0.25.1
 [0.25.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.22.0...v0.23.0

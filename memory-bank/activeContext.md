@@ -2,6 +2,15 @@
 
 _Last updated: 2026-12-02 (0.24.0)_
 
+## 0.25.1 (2026-12-02) – cleaner compressor profile
+- Owner's first full-history profile (216 h steady, 41 bins): heat = 0.17 + 0.083·f + 0.036·T +
+  0.0012·f·T (±0.05 kW); smallest continuous heat at −1.3 °C 2.1 kW (owner: the first estimate
+  fitted the first night). The stage chart was noisy: the NIBE starts at ~40 Hz for ~5 min and runs
+  40 Hz again after a defrost (after a ramp up to ~60 Hz before it). Now excluded: 20 min after a
+  start, 10 min before to 20 min after a defrost; `RULES_VERSION` 2 relearns by itself.
+- Owner: keep point 2 (generic interface / emulator) in the roadmap, deferred. Very expensive days
+  ahead: storage mode fully used, afterwards back to controller operation.
+
 ## 0.25.0 (2026-12-02) – COP map from the history
 - Owner: the COP map must be recalibratable too. Done: `copmap_job.py` – backfill once from the HA
   history (fit window), button "Aus dem Verlauf neu lernen" (rebuild, replaces the map);

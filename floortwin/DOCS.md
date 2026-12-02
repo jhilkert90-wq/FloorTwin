@@ -249,8 +249,12 @@ set `hp_source_temperature_entity` (brine in); otherwise the outdoor temperature
   add-on reads the Home Assistant history of the last `two_node_fit_window_days` (as far as the
   recorder keeps it) in the background, then every night only what is new. The button
   *Jetzt aus dem Verlauf lernen* does the same on demand.
-- **Only steady heating minutes** count: compressor running for at least 10 min, frequency within
-  2 Hz over 5 min, thermal power > 0.3 kW, no DHW, no defrost and not within 15 min after one.
+- **Only steady heating minutes** count – minutes in which the compressor holds the frequency it
+  chose for the house, not a start-up or defrost programme: running for at least 20 min (a NIBE
+  starts at about 40 Hz for ~5 min and then ramps), frequency within 2 Hz over 5 min, thermal
+  power > 0.3 kW, no DHW, and not from 10 min before a defrost (ramp up to ~60 Hz) to 20 min after
+  it (~7 min at 40 Hz, then the ramp back). Changing these rules relearns the profile from the
+  history by itself.
 - Bins of 5 Hz × 2 K; fit `heat = a + b·f + c·T + d·f·T` (the temperature terms once the data
   span 4 K). Calibrated with at least 3 bins over at least 15 Hz. Old data fade with a half-life
   of 45 days.

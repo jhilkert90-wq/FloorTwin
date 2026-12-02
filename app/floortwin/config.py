@@ -63,6 +63,9 @@ DEFAULTS: Dict[str, Any] = {
     "hp_start_max_delay_min": 45,           # heat wanted: compressor start within this time
     "hp_min_heat_kw": 1.5,                  # smaller demands may wait longer (then run a block)
     "hp_heat_feedback_k_per_kwh": 1.0,      # running: K of outlet per kWh of heat short / too much
+    # --- compressor power profile (0.24.0) -------------------------------------------
+    "hp_compressor_frequency_entity": "",   # e.g. sensor.nibe_eb101_ep14_actual_cpr_frequency_outdoor_unit
+    "hp_source_temperature_entity": "",     # ground source: brine in; empty = outdoor temperature
     "grace_minutes": 15,
     # --- two-node model ----------------------------------------------------
     # Defaults: nightly fit on the reference installation (2026-10-01..12-01,

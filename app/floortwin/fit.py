@@ -516,6 +516,14 @@ def run(do_ingest: bool = True, do_fit: bool = True, ha_client: Any = None) -> D
     summary["store_rows"] = int(len(store))
     summary["store_from"] = store.index.min().isoformat() if len(store) else None
     summary["store_to"] = store.index.max().isoformat() if len(store) else None
+    if do_ingest:
+        try:                                    # compressor profile from the same history (0.24.0)
+            from . import hpprofile
+            if hpprofile.configured():
+                summary["hp_profile"] = hpprofile.update(ha_client)
+        except Exception as exc:  # pragma: no cover - logged, never fatal
+            LOGGER.exception("Compressor profile update failed")
+            summary["hp_profile"] = {"status": "error", "reason": str(exc)}
     if do_fit:
         try:
             summary["fit"] = fit_once(store)

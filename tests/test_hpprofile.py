@@ -1,0 +1,153 @@
+"""Compressor power profile from frequency, source temperature and heat (0.24.0)."""
+
+import pandas as pd
+import pytest
+
+from floortwin import config, hpprofile as hp
+
+T0 = pd.Timestamp("2026-11-27T00:00:00Z")
+
+
+def true_heat(f, t):
+    return 0.2 + 0.085 * f + 0.004 * f * t
+
+
+def stage_freq(stage, t):
+    """Stage frequencies rise with a falling source temperature (owner's NIBE, 2026-12-02)."""
+    return {1: 25.0, 2: 48.0, 3: 74.0}[stage] - 0.6 * t
+
+
+def build_events(blocks, temps=None):
+    """``blocks``: list of (minutes, freq or stage tuple, temp, dhw, defrost)."""
+    freq, power, src, dhw, dfr = [], [], [], [], []
+    t = T0
+    for minutes, f, temp, d, df in blocks:
+        for k in range(minutes):
+            fk = stage_freq(f[1], temp) if isinstance(f, tuple) else f
+            freq.append((t, fk))
+            power.append((t, 1000.0 * (true_heat(fk, temp) if fk > 5 and not d else 0.0)))
+            src.append((t, temp))
+            dhw.append((t, 1.0 if d else 0.0))
+            dfr.append((t, 1.0 if df else 0.0))
+            t += pd.Timedelta(minutes=1)
+    return {"freq": freq, "power_w": power, "source": src, "dhw": dhw, "defrost": dfr}, t
+
+
+def test_steady_filter_skips_start_dhw_and_defrost_recovery():
+    ev, end = build_events([(30, 0.0, 0.0, False, False),
+                            (60, 40.0, 0.0, False, False),          # 10 min start + 50 steady
+                            (20, 40.0, 0.0, True, False),           # DHW
+                            (10, 40.0, 0.0, False, True),           # defrost
+                            (40, 40.0, 0.0, False, False)])         # 15 min recovery, then steady
+    s = hp.steady(hp.minute_frame(ev, T0, end))
+    assert 50 + 20 <= len(s) <= 50 + 25 + 5
+    assert (s["freq"] == 40.0).all()
+
+
+def test_fit_recovers_stages_and_temperature():
+    blocks = [(5, 0.0, 0.0, False, False)]
+    for temp in (-6.0, -2.0, 2.0, 6.0):
+        for stage in (1, 2, 3):
+            blocks.append((70, ("s", stage), temp, False, False))
+            blocks.append((5, 0.0, temp, False, False))
+    ev, end = build_events(blocks)
+    st = hp.empty()
+    hp.add_samples(st, hp.steady(hp.minute_frame(ev, T0, end)))
+    res = hp.fit(st)
+    assert res["calibrated"] and res["uses_temperature"]
+    for f, t in ((25.0, 0.0), (60.0, -5.0), (75.0, 5.0)):
+        assert hp.heat_kw(res, f, t) == pytest.approx(true_heat(f, t), abs=0.15)
+    s = hp.summary(st)
+    assert s["kind"]["kind"] == "stepped"
+    cold = min(s["per_temp"], key=lambda r: r["temp_c"])
+    warm = max(s["per_temp"], key=lambda r: r["temp_c"])
+    assert len(cold["peaks_hz"]) == 3 and cold["peaks_hz"][0] > warm["peaks_hz"][0]   # rises when colder
+    assert hp.min_heat_hint(s, 2.5) == pytest.approx(true_heat(stage_freq(1, 2.0), 3.0), abs=0.25)
+
+
+def test_kind_modulating_and_fixed_speed():
+    mod = [(5, 0.0, 0.0, False, False)] + [(25, float(f), 0.0, False, False) for f in range(20, 80, 3)]
+    ev, end = build_events(mod)
+    st = hp.empty()
+    hp.add_samples(st, hp.steady(hp.minute_frame(ev, T0, end)))
+    assert hp.kind(st)["kind"] == "modulating"
+    ev, end = build_events([(5, 0.0, 0.0, False, False), (200, 50.0, 0.0, False, False)])
+    st = hp.empty()
+    hp.add_samples(st, hp.steady(hp.minute_frame(ev, T0, end)))
+    assert hp.kind(st)["kind"] == "fixed_speed"
+
+
+def test_fade_halves_weight():
+    st = hp.empty()
+    st["bins"]["40|0"] = {"n": 100.0, "f": 4000.0, "q": 400.0, "t": 0.0, "qq": 1600.0}
+    hp.fade(st, hp.HALF_LIFE_DAYS)
+    assert st["bins"]["40|0"]["n"] == pytest.approx(50.0)
+    assert hp.bin_means(st)[0]["heat_kw"] == pytest.approx(4.0)
+
+
+class HistoryHA:
+    def __init__(self, ev, ids):
+        self.ev, self.ids, self.calls = ev, ids, 0
+
+    def get_history_bulk(self, entity_ids, start, end=None, timeout=120):
+        self.calls += 1
+        s, e = pd.Timestamp(start), pd.Timestamp(end)
+        out = []
+        for key, eid in self.ids.items():
+            if eid in entity_ids:
+                out.append([{"entity_id": eid, "state": str(v), "last_changed": t.isoformat()}
+                            for t, v in self.ev[key] if s <= t <= e])
+        return out
+
+
+def test_update_learns_history_once_then_incrementally():
+    config.set_option("hp_compressor_frequency_entity", "sensor.cpr_hz")
+    config.set_option("two_node_fit_window_days", 3)
+    assert hp.configured()
+    blocks = [(5, 0.0, 0.0, False, False)]
+    for stage in (1, 2, 3, 1, 2):
+        blocks.append((300, ("s", stage), 0.0, False, False))
+    ev, end = build_events(blocks)
+    ids = {"freq": "sensor.cpr_hz", "power_w": "sensor.pth", "source": "sensor.outdoor",
+           "dhw": "binary_sensor.dhw", "defrost": "binary_sensor.defrost"}
+    ha = HistoryHA(ev, ids)
+    info = hp.update(ha, now=end.to_pydatetime())
+    assert info["status"] == "ok" and info["steady_minutes_added"] > 1000 and ha.calls >= 3
+    first = hp.load()["minutes"]
+    info2 = hp.update(ha, now=(end + pd.Timedelta(minutes=30)).to_pydatetime())
+    assert info2["steady_minutes_added"] < 60                  # only the new half hour
+    assert hp.load()["minutes"] <= first + 60
+    assert hp.summary()["fit"]["calibrated"]
+
+
+def test_not_configured_is_skipped():
+    assert not hp.configured()
+    assert hp.update(object())["status"] == "skipped"
+    assert hp.maybe_backfill(object()) is False
+
+
+def test_dashboard_page_renders_profile(tmp_path, monkeypatch):
+    import json
+    import os
+    from streamlit.testing.v1 import AppTest
+    config.set_option("hp_compressor_frequency_entity", "sensor.cpr_hz")
+    blocks = [(5, 0.0, 0.0, False, False)]
+    for temp in (-4.0, 2.0):
+        for stage in (1, 2, 3):
+            blocks += [(60, ("s", stage), temp, False, False), (5, 0.0, temp, False, False)]
+    ev, end = build_events(blocks)
+    st = hp.empty()
+    hp.add_samples(st, hp.steady(hp.minute_frame(ev, T0, end)))
+    st["last_ts"] = end.isoformat()
+    hp.save(st)
+    opts_file = tmp_path / "options.json"
+    opts_file.write_text(json.dumps(config.OPTIONS))
+    monkeypatch.setenv("FLOORTWIN_OPTIONS", str(opts_file))
+    monkeypatch.setattr(config, "OPTIONS_FILE", str(opts_file))
+    monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
+    at = AppTest.from_file(os.path.join(os.path.dirname(hp.__file__), "dashboard", "app.py"), default_timeout=60)
+    at.session_state["page"] = "Wärmepumpe"
+    at.run()
+    assert not at.exception
+    assert [m.value for m in at.metric][0] == "Stufen"
+    assert any("Wärme [kW]" in s.value for s in at.success)

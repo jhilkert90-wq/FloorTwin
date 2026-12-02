@@ -1,5 +1,10 @@
 # Progress
 
+## Works (0.24.0)
+- Compressor power profile from frequency, source temperature and heat, learned from the HA history
+  (backfill at start-up, nightly update); page "Wärmepumpe" with curve, kind, stages, min/max heat
+  and an `hp_min_heat_kw` proposal.
+
 ## Works (0.23.0)
 - Plan vs reality and the multi-day replay on the storage page; interval energies in the log.
 

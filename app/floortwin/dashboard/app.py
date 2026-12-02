@@ -712,7 +712,101 @@ def render_setup() -> None:
             config.load()
 
 
-PAGES = ["Status", "Verlauf", "Speicher", "Heizkreise", "Nächtlicher Fit", "Log-Auswertung", "Einrichtung"]
+KIND_DE = {"fixed_speed": "Ein/Aus (feste Drehzahl)", "stepped": "Stufen", "modulating": "modulierend",
+           "unknown": "noch unbekannt"}
+
+
+def render_hp_profile() -> None:
+    """Compressor power profile learned from frequency, source temperature and heat (0.24.0)."""
+    from floortwin import hpprofile
+    from floortwin import supervisor
+    st.subheader("Verdichter-Leistungsprofil")
+    if not config.HP_COMPRESSOR_FREQUENCY_ENTITY:
+        st.info("Trage in der Konfiguration `hp_compressor_frequency_entity` ein (Verdichterfrequenz in Hz). "
+                "FloorTwin lernt dann aus dem HA-Verlauf, welche Wärme der Verdichter bei welcher Frequenz und "
+                "Quellentemperatur liefert – sofort aus den alten Daten, danach jede Nacht mit dem Fit. Bei "
+                "Erdwärmepumpen zusätzlich `hp_source_temperature_entity` (Sole ein).")
+        return
+    if st.button("Jetzt aus dem Verlauf lernen", key="hpp_learn"):
+        from floortwin.ha import create_ha_client
+        with st.spinner("Lese den Verlauf aus Home Assistant …"):
+            info = hpprofile.update(create_ha_client())
+        (st.success if info.get("status") == "ok" else st.warning)(
+            f"{info.get('steady_minutes_added', 0)} stationäre Minuten neu gelernt "
+            f"({info.get('chunks', 0)} Tage abgefragt)." if info.get("status") != "skipped" else info.get("reason"))
+    s = hpprofile.summary()
+    res, kd = s["fit"], s["kind"]
+    src = "Sole ein" if config.HP_SOURCE_TEMPERATURE_ENTITY else "Außentemperatur"
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Verdichter", KIND_DE.get(kd.get("kind"), kd.get("kind")))
+    c2.metric("Stationäre Laufzeit", f"{s['minutes'] / 60.0:.0f} h".replace(".", ","))
+    c3.metric("Klassen", res.get("bins", 0))
+    if not s["minutes"]:
+        st.caption("Noch keine Daten – das erste Lernen aus dem Verlauf läuft im Hintergrund oder per Knopf.")
+        return
+    if res.get("calibrated"):
+        c = res["coef"]
+        formula = f"{_de(round(c['a'], 2))} + {_de(round(c['b'], 4))}·f"
+        if res.get("uses_temperature"):
+            formula += f" + {_de(round(c['c'], 3))}·T + {_de(round(c['d'], 5))}·f·T"
+        st.success(f"Wärme [kW] = {formula}  (f in Hz, T = {src} in °C; Abweichung ±{_de(res['rmse_kw'])} kW)")
+        if not res.get("uses_temperature"):
+            st.caption(f"Die Daten decken erst {_de(res.get('temp_range_k', 0))} K {src} ab – der Einfluss der "
+                       f"Temperatur wird ab {_de(hpprofile.MIN_TEMP_RANGE_K)} K gelernt.")
+    else:
+        st.info(f"Noch nicht kalibriert: nötig sind {hpprofile.MIN_BINS} Klassen (je "
+                f"{_de(hpprofile.MIN_BIN_MINUTES)} min) über mindestens {_de(hpprofile.MIN_FREQ_RANGE_HZ)} Hz.")
+    rows = hpprofile.bin_means(hpprofile.load())
+    if rows:
+        df = pd.DataFrame(rows)
+        fig = go.Figure(go.Scatter(x=df["freq_hz"], y=df["heat_kw"], mode="markers", name="gemessen",
+                                   marker=dict(size=[6 + min(18.0, m / 30.0) for m in df["minutes"]],
+                                               color=df["temp_c"], colorscale="RdBu_r", showscale=True,
+                                               colorbar=dict(title="°C"))))
+        if res.get("coef"):
+            f = [res["freq_min_hz"] + k * (res["freq_max_hz"] - res["freq_min_hz"]) / 20 for k in range(21)]
+            temps = hpprofile.REPORT_TEMPS if res.get("uses_temperature") else (None,)
+            for t in temps:
+                fig.add_trace(go.Scatter(x=f, y=[hpprofile.heat_kw(res, x, t or 0.0) for x in f], mode="lines",
+                                         name="Kennlinie" if t is None else f"{_de(t)} °C",
+                                         line=dict(width=1.5, dash="dot")))
+        fig.update_layout(height=340, margin=dict(l=10, r=10, t=10, b=10), xaxis_title="Verdichterfrequenz Hz",
+                          yaxis_title="Wärmeleistung kW", legend=dict(orientation="h"))
+        st.plotly_chart(fig, width="stretch")
+        st.caption("Punkte = Klassen (5 Hz × 2 K), Größe = Minuten, Farbe = Quellentemperatur. Nur stationäre "
+                   "Heizminuten: Verdichter ≥ 10 min an, Frequenz ruhig, kein Warmwasser, kein Abtauen.")
+    pt = s["per_temp"]
+    if pt:
+        if kd.get("kind") == "stepped":
+            fig = go.Figure()
+            for i in range(max(len(r["peaks_hz"]) for r in pt)):
+                pts = [(r["temp_c"], r["peaks_hz"][i]) for r in pt if len(r["peaks_hz"]) > i]
+                fig.add_trace(go.Scatter(x=[a for a, _ in pts], y=[b for _, b in pts], mode="lines+markers",
+                                         name=f"Stufe {i + 1}"))
+            fig.update_layout(height=260, margin=dict(l=10, r=10, t=10, b=10), xaxis_title=f"{src} °C",
+                              yaxis_title="Frequenz Hz", legend=dict(orientation="h"))
+            st.plotly_chart(fig, width="stretch")
+            st.caption("Häufigste Frequenzen je Temperaturklasse – die Stufen der Wärmepumpe.")
+        st.dataframe(pd.DataFrame([{f"{src} °C": _de(r["temp_c"]), "kleinste Frequenz Hz": r["f_min_hz"],
+                                    "kleinste Wärme kW": r["heat_min_kw"], "größte Frequenz Hz": r["f_max_hz"],
+                                    "größte Wärme kW": r["heat_max_kw"],
+                                    "Stufen Hz": ", ".join(str(x) for x in r["peaks_hz"]),
+                                    "Minuten": r["minutes"]} for r in pt]), hide_index=True, width="stretch")
+        last = _last_cycle()
+        ta = ((last or {}).get("meas") or {}).get("outdoor")
+        hint = hpprofile.min_heat_hint(s, ta)
+        if hint is not None and res.get("calibrated"):
+            st.markdown(f"Kleinste Dauerleistung bei {_de(ta)} °C: **{_de(hint)} kW** – derzeit "
+                        f"`hp_min_heat_kw` = {_de(float(config.HP_MIN_HEAT_KW))} kW (Speicherplan und Startlogik).")
+            if abs(hint - float(config.HP_MIN_HEAT_KW)) >= 0.1 and st.button(
+                    f"hp_min_heat_kw = {_de(round(hint, 1))} übernehmen", key="hpp_apply"):
+                ok, msg = supervisor.save_options({"hp_min_heat_kw": round(hint, 1)})
+                (st.success if ok else st.error)(msg)
+                if ok:
+                    config.load()
+
+
+PAGES = ["Status", "Verlauf", "Speicher", "Heizkreise", "Wärmepumpe", "Nächtlicher Fit", "Log-Auswertung", "Einrichtung"]
 REFRESH_S = 60
 
 
@@ -770,6 +864,8 @@ def main() -> None:
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import balance_page                                # noqa: E402  (dashboard/balance_page.py)
         balance_page.render()
+    elif page == "Wärmepumpe":
+        render_hp_profile()
     elif page == "Nächtlicher Fit":
         render_fit()
     elif page == "Einrichtung":

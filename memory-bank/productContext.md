@@ -69,3 +69,9 @@ Facts stated by the user unless marked otherwise.
   at a constant 90 %, can be raised to 100 %. Fully open circuits: Bad OG (3), K1, K2 – the owner
   wants to tick them himself on the dashboard. Dashboard only, no notifications. The owner thinks
   the flow does not follow the pump speed linearly.
+- **Compressor** (owner, 2026-12-02): frequency sensor
+  `sensor.nibe_eb101_ep14_actual_cpr_frequency_outdoor_unit`; the stage frequencies rise as the
+  outdoor temperature falls. NIBE "Startdifferenz Zusatzheizung" = 150 also sets the compressor
+  stages: going down stage 1 from gm_start to gm_start − 150/2, stage 2 to gm_start − 150·3/4,
+  stage 3 below; going up stage 3 until gm_start − 150/2, stage 2 until gm_start − 150/4, stage 1
+  until 0 (gm_start −200).

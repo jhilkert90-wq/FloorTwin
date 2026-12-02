@@ -136,6 +136,12 @@ configuration:
   hp_heat_feedback_k_per_kwh:
     name: '[HP] Delivered-heat feedback (K/kWh)'
     description: 'While the compressor runs, the outlet rises by this per kWh of heat short (deeper degree minutes, higher stage) and falls when there is too much. 0 = off.'
+  hp_compressor_frequency_entity:
+    name: '[HP] Compressor frequency entity'
+    description: 'Compressor frequency in Hz (e.g. sensor.nibe_eb101_ep14_actual_cpr_frequency_outdoor_unit). FloorTwin learns the compressor power profile (heat vs frequency and source temperature) from the history, right away from the old data and then with the nightly fit. Empty = off.'
+  hp_source_temperature_entity:
+    name: '[HP] Source temperature entity (ground source)'
+    description: 'Brine inlet temperature for ground source heat pumps. Empty = the outdoor temperature is the source temperature (air source).'
   grace_minutes:
     name: '[Outlet] Hold after blocking (min)'
     description: After DHW/defrost the last outlet is held this long.

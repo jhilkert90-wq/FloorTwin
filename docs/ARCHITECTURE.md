@@ -215,6 +215,21 @@ The legacy `heat_forecast_state.json` (`cop_bins` at half weight, `daily_energy`
    - An auto set without `observer_dist_val_kw` (imported from legacy, or written before 0.4.1)
      triggers a fit right away, at most once a day (`needs_s0_migration`).
 
+## Compressor power profile (`hpprofile.py`, 0.24.0)
+Generic description of the compressor, independent of the heat pump's control logic:
+- `update(ha)` reads the HA history (frequency, thermal power, source = brine or outdoor, DHW,
+  defrost) in 1-day chunks since `last_ts` (first run: `two_node_fit_window_days`), turns it into
+  1-minute samples (`data.events_to_minutes`), keeps the steady heating minutes (`steady`) and adds
+  them to bins (5 Hz × 2 K: sums of minutes, f, heat, T, heat²) and a 1-Hz histogram per
+  temperature bin. `fade` applies a 45-day half-life per run.
+- Called from `fit.run` after the grid ingest (nightly) and once at start-up in a background
+  thread (`maybe_backfill`, retried hourly while the history is not reachable).
+- `fit` (weighted least squares on the bin means), `kind` (fixed speed / stepped / modulating
+  from the histogram peaks), `summary` (per temperature bin: P10/P90 frequency and heat, peaks)
+  and `min_heat_hint` for the dashboard page *Wärmepumpe*.
+- Next: the planner's minimum heat and maximum power per hour from the profile, and an emulator
+  of the heat pump on top of it for the replay and the controller autotune.
+
 ## Default parameters
 `config.DEFAULTS` (`two_node_*`), `floortwin/config.yaml` and the `TwoNodeParams` dataclass hold
 the same set: the nightly fit of 2026-12-01 on the reference installation (fireplace = BT53 ≥ 55 °C,
@@ -223,7 +238,7 @@ s0 from observer consistency). `tests/test_addon_config.py` keeps the three in s
 
 ## Files (`/config/floortwin/` = add-on config folder)
 `floortwin_state.json`, `floortwin_log.jsonl` (+ `.1`), `two_node_data/`
-(store, auto parameters, fit history/status, `fit_flag`), `legacy_import.json`.
+(store, auto parameters, fit history/status, `fit_flag`, `hp_profile.json`), `legacy_import.json`.
 
 ## Taken over from the legacy add-on
 `model.py`, `data.py`, `fit.py`, `report.py`, `price.py` started as copies of

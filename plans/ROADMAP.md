@@ -96,6 +96,10 @@ Steps:
    (done, 0.23.0; assumes the planned heat arrives – see the NIBE emulator below).
 4. Tune controller C automatically like the fit – proposal in
    [`plans/CONTROLLER_AUTOTUNE.md`](CONTROLLER_AUTOTUNE.md) (needs a NIBE emulator in the replay).
+6. ~~Compressor power profile from frequency × source temperature (generic, any heat pump)~~
+   (done, 0.24.0). Next on top of it: planner min/max heat per hour from the profile, the generic
+   heat pump interface (`gm_integral` with the NIBE DM_add stage hysteresis, later `hysteresis`,
+   `modulating`) and the emulator for the replay and the autotune (item 4).
 5. Hydraulic balancing phase 4 (coupling, adaptive damping) – owned by the hydraulic-balancing
    work (separate session).
 

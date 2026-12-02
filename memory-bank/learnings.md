@@ -190,3 +190,9 @@
 - Plan accuracy on the owner's house (2026-12-01/02): room after 1/3/6 h ±0.04 / 0.07 / 0.08 K with
   no bias – the two-node model plus observer is good enough to plan on; the weak link is the heat
   actually delivered per hour (NIBE stages, ±1.1 kW before the on/off plan).
+- Compressor profile (owner's NIBE, 2026-11-27…12-01 frequency history):
+  steady frequencies cluster at about 25, 48 and 74 Hz at 0 °C (plus transitions and DHW at
+  60/74/79 Hz); with the thermal power the stages deliver 2.2 / 4.3 / 6.5 kW, linear in f
+  (0.19 + 0.085·f kW, ±0.04 kW). The GM-depth estimate from the cycle log agreed (2.09 / 3.97 /
+  6.7 kW). The steady filter must drop the first 10 min after a start and 15 min after a defrost,
+  otherwise the thermal-power lag smears the stages.

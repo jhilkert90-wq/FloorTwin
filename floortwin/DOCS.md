@@ -234,6 +234,32 @@ FloorTwin adapts the outlet of controller C (or of the storage plan) to this (0.
 - Where to see it: attribute `hp` of `sensor.floortwin_controller` (phase, wanted/delivered kW,
   GM, minutes to start, correction) and the log line `Heat pump: …`.
 
+## Compressor power profile (dashboard page "Wärmepumpe", 0.24.0)
+With `hp_compressor_frequency_entity` (compressor frequency in Hz, e.g.
+`sensor.nibe_eb101_ep14_actual_cpr_frequency_outdoor_unit`) FloorTwin learns which heat the
+compressor delivers at which frequency and source temperature – independent of how the heat pump
+decides (degree minutes, hysteresis, modulating) and of its source. For a ground source heat pump
+set `hp_source_temperature_entity` (brine in); otherwise the outdoor temperature is used.
+- **Learning from the history**, like the nightly fit: as soon as the sensor is configured the
+  add-on reads the Home Assistant history of the last `two_node_fit_window_days` (as far as the
+  recorder keeps it) in the background, then every night only what is new. The button
+  *Jetzt aus dem Verlauf lernen* does the same on demand.
+- **Only steady heating minutes** count: compressor running for at least 10 min, frequency within
+  2 Hz over 5 min, thermal power > 0.3 kW, no DHW, no defrost and not within 15 min after one.
+- Bins of 5 Hz × 2 K; fit `heat = a + b·f + c·T + d·f·T` (the temperature terms once the data
+  span 4 K). Calibrated with at least 3 bins over at least 15 Hz. Old data fade with a half-life
+  of 45 days.
+- **Kind of compressor** from the histogram of steady frequencies: fixed speed (on/off), stepped
+  (≤ 4 frequencies hold ≥ 70 % of the time; the stage frequencies per temperature are shown – on a
+  NIBE they rise when it gets colder) or modulating.
+- **Smallest and largest continuous heat** per temperature bin (10th / 90th percentile of the
+  steady frequency). The page shows the smallest continuous heat at the current outdoor
+  temperature next to `hp_min_heat_kw` and can write it (*übernehmen*). Nothing is changed
+  automatically yet.
+- Owner's NIBE (15 h of overlap, 2026-12-01, about 0 °C): stages at 25 / 48 / 74 Hz with
+  2.2 / 4.3 / 6.5 kW, heat ≈ 0.19 + 0.085·f kW (±0.04 kW).
+- File: `two_node_data/hp_profile.json`.
+
 ## Screed as storage (shadow / active)
 `storage_mode`:
 - `off`: no plan; offsets and prices have no effect.
@@ -393,12 +419,12 @@ heat, so FloorTwin sends "no heat needed" (an outlet below the screed), never a 
 Everything is in the add-on config folder under `floortwin/`:
 - `floortwin_state.json`: state;
 - `floortwin_log.jsonl`: log, one row per cycle;
-- `two_node_data/`: data store and nightly fit;
+- `two_node_data/`: data store and nightly fit, compressor profile (`hp_profile.json`);
 - `balance.json`: hydraulic balancing (circuit list, valve states, one record per night,
   recommendation).
 
 ## Dashboard: navigation and refresh
-The pages (Status, Verlauf, Speicher, Heizkreise, Nächtlicher Fit, Log-Auswertung) refresh by themselves after
+The pages (Status, Verlauf, Speicher, Heizkreise, Wärmepumpe, Nächtlicher Fit, Log-Auswertung, Einrichtung) refresh by themselves after
 every control cycle (checked every minute). A storage page with a running simulation stays frozen.
 
 ## Dashboard: the screed value

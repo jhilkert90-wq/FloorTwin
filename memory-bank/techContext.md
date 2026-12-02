@@ -21,6 +21,8 @@
   at start (0.7.2).
 - **Load forecast state:** `floortwin_state.json` → `load_forecast` (`cop_bins`, `daily_energy`,
   `hours`, `predictions`, `legacy_imported`).
+- **Compressor profile store:** `two_node_data/hp_profile.json` (bins, 1-Hz histogram per
+  temperature bin, `last_ts`); filled from the HA history by `hpprofile.update` (0.24.0).
 - **Home Assistant API:** Supervisor proxy `http://supervisor/core` with `SUPERVISOR_TOKEN`.
   Endpoints: REST states, history period, services (`tibber.get_prices`,
   `weather.get_forecasts`).

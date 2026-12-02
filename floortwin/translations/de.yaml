@@ -137,6 +137,12 @@ configuration:
   hp_heat_feedback_k_per_kwh:
     name: '[WP] Rückführung gelieferte Wärme (K/kWh)'
     description: 'Läuft der Verdichter, wird der Vorlauf um diesen Wert je fehlender kWh angehoben (tiefere Gradminuten, höhere Stufe) bzw. bei zu viel Wärme gesenkt. 0 = aus.'
+  hp_compressor_frequency_entity:
+    name: '[WP] Entität Verdichterfrequenz'
+    description: 'Verdichterfrequenz in Hz (z. B. sensor.nibe_eb101_ep14_actual_cpr_frequency_outdoor_unit). FloorTwin lernt daraus das Leistungsprofil des Verdichters (Wärme über Frequenz und Quellentemperatur) aus dem Verlauf – sofort aus den alten Daten, danach mit dem nächtlichen Fit. Leer = aus.'
+  hp_source_temperature_entity:
+    name: '[WP] Entität Quellentemperatur (Erdwärme)'
+    description: 'Sole-Eintrittstemperatur bei Erdwärmepumpen. Leer = die Außentemperatur ist die Quellentemperatur (Luft-WP).'
   grace_minutes:
     name: '[Vorlauf] Haltezeit nach Sperre (min)'
     description: Nach Warmwasser/Enteisen wird der letzte Vorlauf so lange gehalten.

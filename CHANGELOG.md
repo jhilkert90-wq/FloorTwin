@@ -8,6 +8,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-02
+
+### Added
+- **Compressor power profile** (new dashboard page *Wärmepumpe*): with the new option
+  `hp_compressor_frequency_entity` FloorTwin learns from the Home Assistant history which heat the
+  compressor delivers at which frequency and outdoor temperature – right away from the old data,
+  then every night with the fit. Only steady heating minutes count (no start, DHW or defrost). The
+  page shows the measured points and the learned curve, recognises the kind of compressor
+  (on/off, stages, modulating), shows the stage frequencies per temperature and the smallest and
+  largest continuous heat, and can take the smallest one over as `hp_min_heat_kw`.
+- Option `hp_source_temperature_entity` for ground source heat pumps (brine in instead of the
+  outdoor temperature).
+
 ## [0.23.0] - 2026-12-02
 
 ### Added
@@ -625,7 +638,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.23.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.24.0...HEAD
+[0.24.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.20.0...v0.21.0

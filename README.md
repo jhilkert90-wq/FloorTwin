@@ -12,6 +12,10 @@ The dashboard page **Heizkreise** balances the floor-heating circuits room by ro
 evaluates the return sensors at the distributors and the room sensors and recommends a flow per
 circuit (manual valves; nothing is actuated).
 
+The page **Wärmepumpe** learns the compressor's power profile (heat vs frequency and outdoor or
+brine temperature) from the Home Assistant history – for any heat pump that reports its compressor
+frequency, air or ground source – and recognises on/off, stepped or modulating compressors.
+
 It also publishes the heat pump's electrical load forecast for EOS Connect, in the same format as
 the legacy add-on (`attributes.forecast`).
 

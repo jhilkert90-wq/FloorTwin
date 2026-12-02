@@ -1,6 +1,27 @@
 # Active context
 
-_Last updated: 2026-12-02 (0.23.0)_
+_Last updated: 2026-12-02 (0.24.0)_
+
+## 0.24.0 (2026-12-02) – compressor power profile
+- Owner asked what the "NIBE emulator" would be and how to describe heat pumps more generally
+  (sensor "minutes to start" + run time). Agreed design: a generic interface (minutes to start,
+  setpoint for a start within T, heat while running, remaining run time) with profiles
+  `gm_integral` / `hysteresis` / `modulating`. Owner then gave the NIBE stage rule from
+  "Startdifferenz Zusatzheizung" (DM_add = 150; see productContext).
+- Owner then proposed to learn the compressor's power profile from the compressor frequency,
+  outdoor/source temperature and thermal power instead (independent of the control logic, also for
+  ground source), shown on the dashboard, learned right away from the old history (heating, no
+  defrost) like the fit. Done: `hpprofile.py`, page "Wärmepumpe", options
+  `hp_compressor_frequency_entity` and `hp_source_temperature_entity`.
+- Owner's sensor: `sensor.nibe_eb101_ep14_actual_cpr_frequency_outdoor_unit`; the 15 h overlapping
+  with the logs give stages 25 / 48 / 74 Hz → 2.2 / 4.3 / 6.5 kW (heat ≈ 0.19 + 0.085·f).
+- Next steps:
+  1. owner enters the sensor; check the backfill on the full history (temperature terms need
+     4 K of outdoor range);
+  2. planner `min_heat_kw` / `p_max` per hour from the profile (proposal first);
+  3. generic heat pump interface with the `gm_integral` profile (incl. the DM_add stage
+     hysteresis) and the emulator on the profile for the replay and the autotune of C.
+- Open question: whether `hp_min_heat_kw` may later follow the profile automatically.
 
 ## 0.23.0 (2026-12-02) – plan vs reality, phase 3, autotune proposal
 - Owner: do 1 (plan vs reality) and 2 (phase 3 evaluation), think about whether tuning C could run

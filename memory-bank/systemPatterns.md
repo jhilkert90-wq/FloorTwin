@@ -78,6 +78,12 @@ and its own previous calculation in shadow.
   - plus bounds, curve ≤ 1 K, time constants, step ≤ 15 %, validation disturbance within ±0.5 kW.
 - Status: `accepted` | `s0_updated` (dynamics kept, s0 corrected) | `rejected` | `error`.
 
+## Compressor power profile (0.24.0, `hpprofile.py`)
+- Describes the compressor, not its control: heat = f(frequency, source temperature), kind
+  (fixed speed / stepped / modulating), min/max continuous heat per temperature bin.
+- Learned from the HA history (like the fit), steady heating minutes only; persisted bins with a
+  45-day half-life in `two_node_data/hp_profile.json`. Read-only for the control so far.
+
 ## Heating can only heat
 The power of controller C is clipped to 0…p_max. The planning model uses max(0, outlet − Ts),
 and the load-forecast heat is ≥ 0. The integral is frozen while "no heat needed" and the room is

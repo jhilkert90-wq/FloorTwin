@@ -8,17 +8,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
-## [0.20.0] - 2026-12-02
+## [0.21.0] - 2026-12-02
 
 ### Added
 - **Fewer compressor starts, longer runs.** The storage plan decides every hour "off" or "on with at
   least `hp_min_heat_kw`" – nothing in between, because the smallest stage delivers that much
   anyway. Each start costs `storage_start_cost_eur` (new, default 0.15 €) in the plan and a run it
   starts lasts at least `storage_min_run_hours` (new, default 3 h); a running heat pump continues
-  without a start. Test over 72 h: at 9 °C outside 3 instead of 6 starts (runs 15 h instead of
-  6 h, shortest 15 h instead of 1 h) at the same cost; at 0 °C no start at all for +0.73 € in
-  3 days. The storage page shows the planned starts and the longest run; both new options can be
-  simulated under "Erweitert".
+  without a start. Test over 72 h (re-planned every hour, costs incl. the COP loss of a higher
+  supply): at 10 °C outside 3 instead of 5 starts (shortest run 14 h instead of 3 h) for +0.37 €;
+  at 0 °C the heat pump runs through instead of pausing in the evening price peak every day
+  (0 instead of 3 starts) for +0.54 €; at 5 °C no difference. Each avoided start cost about
+  0.18 € – the start cost is the price you set for one start less. The storage page shows the
+  planned starts and the longest run; both new options can be simulated under "Erweitert".
 
 ### Fixed
 - **Heat pump stopped although heat was wanted** (owner, 2026-12-02 13:06): the smallest stage
@@ -26,6 +28,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
   passed 0, and the compressor restarted 50 min later. While heat is wanted the setpoint now stays
   at least 0.5 K below the supply (at the supply close to the stop) – with and without the storage
   plan.
+
+## [0.20.0] - 2026-12-02
+
+### Added
+- **New dashboard page "Heizkreise": hydraulic balancing room by room.** Enter your rooms, floor-
+  heating circuits (return sensor, length, flow, "voll offen") and distributors (supply sensor) once
+  – or load the circuits from a CSV. Every morning FloorTwin evaluates the night (default 00:00–
+  06:00): the heat per circuit from flow × (supply − return), checked against the heat pump's
+  thermal power; per room the night value, its course (falls / rises / flat, relative to the other
+  rooms – a room that is still cooling down counts less) and the deviation from the target **and**
+  from the mean of the rooms. After three valid nights it recommends a flow per circuit (half step,
+  0.05 l/min, throttle first), shows the expected room temperatures and supply change, never raises
+  a circuit you ticked as fully open, and suggests a higher pump speed only as the last resort. After
+  you set the valves, *Übernommen – neuer Stand* stores the readings; 36 h settling, then it observes
+  again until the rooms are balanced. Nothing is actuated. Data: `balance.json` in the data folder.
+- The pump check knows the NIBE VVM 500 circulation pump curve: throttling other circuits does not
+  give the fully open ones more flow; their real gain at a higher speed can be entered after a short
+  test.
 
 ## [0.19.3] - 2026-12-02
 
@@ -580,7 +600,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.19.3...v0.20.0
 [0.19.3]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.19.2...v0.19.3
 [0.19.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.19.1...v0.19.2

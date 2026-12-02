@@ -64,6 +64,51 @@ the current room target, and the step response (+2 K supply → room). *Überneh
 values into the configuration; FloorTwin uses them from the next cycle. With
 `two_node_params_source: auto` and an existing fit, the fit stays in charge.
 
+## Hydraulic balancing (dashboard page "Heizkreise")
+FloorTwin controls the **mean** of your room sensors. The page *Heizkreise* helps to bring the
+single rooms to the same level by setting the flow meters on the distributors. It only
+**recommends**; you set the valves yourself.
+
+**Needed:** a return temperature sensor per circuit, a supply sensor per distributor, a temperature
+sensor per room, the circuit lengths and the current flows. The thermal power
+(`thermal_power_entity`), the DHW and fireplace entities and the room target from the options are
+used as well.
+
+**Setup** (expander at the bottom of the page; saved in `balance.json`, not in the add-on options):
+- *Räume*: sensor, role and area. Roles: **regeln** (balanced to the target), **niedrige
+  Priorität** (only "a bit warmer if flow is left", e.g. a dressing room next to the garage),
+  **ignorieren** (flow stays, e.g. a bedroom warmed by its occupants), **passiv** (no circuit of its
+  own, only watched, e.g. a hall heated by the feed lines).
+- *Heizkreise*: room, distributor, return sensor, length, current flow, **voll offen** (tick the
+  circuits whose valve is fully open – they are never raised), min/max flow. A CSV can be loaded.
+- *Verteiler*: supply sensor. *Pumpe*: current and max speed in %, optionally the measured flow
+  gain of the fully open circuits at max speed. *Nacht*: window (default 00:00–06:00). For the
+  first save: since when the current flows are set (earlier nights are evaluated at once).
+
+**Each morning** (15 min after the night window, or at once with *Jetzt auswerten*):
+- Per circuit the heat = flow × (supply − return); the sum is compared with the heat pump's thermal
+  power (*Energiebilanz*, about 100 % = flows and sensors fit).
+- Per room the value of the **last hour** of the window and the **course** (*fällt / steigt /
+  waagrecht*) of the last two hours, relative to the other rooms. A room that still cools down
+  (e.g. a study after the PC was switched off at midnight) counts less. Nights with DHW for more
+  than 40 % of the window, a fireplace in the night or the 3 h before, or missing return/supply
+  data are not used.
+- Two deviations per room: to the target and to the **mean of the rooms**. Only the latter is
+  balanced – when all rooms are too warm, that is the controller's job, not the valves'.
+
+**Recommendation** after 3 valid nights: a table *Kreis – jetzt – neu*, rounded to 0.05 l/min, a
+**half step** towards the computed optimum, with the expected room temperatures, the supply change
+and the order of work (throttle first, then open, then read all meters). The model behind it: per
+circuit the water side (flow) and the floor side (measured from the return) in series, a coupling
+between the rooms, and the controller keeping the mean. The heating circuit pump of a NIBE VVM 500
+runs on the flat part of its curve: throttling other circuits does **not** give the fully open
+ones more flow, so the colder rooms get warmer through a slightly higher supply. A higher pump speed
+is only suggested as the last resort.
+
+**After setting the valves** enter the readings in *Neue Ablesung übernehmen* (prefilled with the
+recommendation) and press *Übernommen – neuer Stand*. The next 36 h are settling time; then the
+page observes again. When the spread is ≤ 0.15 K the page shows *Abgeglichen* and keeps watching.
+
 ## Introduction, step by step
 1. **Install and start in shadow** (`mode: shadow`, the default). FloorTwin only computes and
    writes `sensor.floortwin_*`, so it can run **next to the legacy add-on**. On the first start it
@@ -328,10 +373,12 @@ heat, so FloorTwin sends "no heat needed" (an outlet below the screed), never a 
 Everything is in the add-on config folder under `floortwin/`:
 - `floortwin_state.json`: state;
 - `floortwin_log.jsonl`: log, one row per cycle;
-- `two_node_data/`: data store and nightly fit.
+- `two_node_data/`: data store and nightly fit;
+- `balance.json`: hydraulic balancing (circuit list, valve states, one record per night,
+  recommendation).
 
 ## Dashboard: navigation and refresh
-The pages (Status, Verlauf, Speicher, Nächtlicher Fit, Log-Auswertung) refresh by themselves after
+The pages (Status, Verlauf, Speicher, Heizkreise, Nächtlicher Fit, Log-Auswertung) refresh by themselves after
 every control cycle (checked every minute). A storage page with a running simulation stays frozen.
 
 ## Dashboard: the screed value

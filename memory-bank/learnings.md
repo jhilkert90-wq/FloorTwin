@@ -156,6 +156,34 @@
 - Smallest NIBE stage delivers ≈ 2.0–2.1 kW thermal (owner's log 2026-12-02); requests below it make
   the delivered-heat feedback lower the setpoint until GM > 0 → stop/restart cycles.
 - Storage MILP (24 binaries, ~1000 vars) solves in 0.2–0.5 s with HiGHS. In a receding horizon a
-  start cost can keep the heat pump on for days at 0 °C (no stop worth 0.15 €) – costs +0.73 € /
-  72 h there; at 9 °C it halves the starts at equal cost. Minimum run 2 vs 3 h made no difference
-  once start costs exist.
+  start cost of 0.15 € keeps the heat pump on at 0 °C (the daily pause in the 17–20 h peak is not
+  worth a start) – +0.54 € / 72 h; at 10 °C 5 → 3 starts for +0.37 €; ≈ 0.18 € per avoided start.
+  Minimum run 2 vs 3 h made no difference once start costs exist.
+- Pitfall when evaluating storage plans: a constant COP overstates the value of pre-charging and
+  pausing (0.73 vs 0.54 € at 0 °C); use the planner's own electricity (`el_grid_kwh` + `el_pv_kwh`).
+## Per-room heat from the distributor sensors (owner data 2026-11-28…12-01)
+- Q_circuit = c_p·q·(VL − RL); the 18 circuits summed to 2.26 kW at night vs 2.25 kW Pth (DHW
+  excluded) – flows and sensors are consistent; use this balance as the data-quality check.
+- Heat is **not** proportional to flow for high-flow circuits: water side and floor side are in
+  series, 1/G = 1/(c_p·q) + 1/K_floor. Bad OG had 22 % of the flow but ~14 % of the heat.
+- Floor → room conductance per m²: tiles 5–8 W/m²K, EG parquet 4.4–7.6, OG parquet 2.4–3.5
+  (K1/K2 with rugs). In K1/K2 +10 % flow gives only ~+3 % heat; throttling the EG rooms and a
+  slightly higher supply is the stronger lever.
+- Night spread 0.70 K (K2 21.89 … Küche 22.59); a damped half step predicts ~0.34 K, nearly
+  independent of the assumed room coupling (2–5 W/m²K). With K1/K2/bath capped at today's flow
+  the optimum still balances by throttling the others (total ~10.2 l/min, supply +0.8 K).
+- Night course (00–06 h, relative to the regulated mean): Küche/WZ/AZ fall −0.02…−0.07 K/h (day
+  gains decaying), SZ rises +0.08…+0.15 (occupants), Bad OG +0.03…+0.07; the mean of all rooms
+  falls −0.02…−0.06 K/h. Using the last hour and down-weighting drifting rooms matters: with the
+  last-hour values the spread is 0.75 K (Küche +0.32, K2 −0.42 to the mean), not 0.70 K.
+- Per night the energy ratio Σ circuits / Pth was 0.90–1.03 (DHW samples excluded, defrosts kept;
+  excluding defrost samples made it 0.7–0.8 – wrong).
+- A low-priority room far below the target (Ankleide 18.6 °C) must not get a squared target term:
+  even with weight 0.1 it dominated the optimum (WF 0.4 → 2.6 l/min). It now only wishes
+  "up to +0.5 K warmer than now".
+- GP1 (VVM 500, IHB DE 2321-1 p. 33): max curve 88 kPa flat to 0.2 l/s, 77 at 0.4, 45 at 0.6,
+  24 at 0.71 l/s. At 12.75 l/min (0.21 l/s) the pump is on the flat part → the distributor is a
+  near-constant Δp source; throttling one circuit hardly changes the others. Circuit flows of
+  0.4–0.65 l/min in 16×2 pipe are laminar (Re 900–1400, Δp ∝ q), 1.2–1.5 l/min transitional
+  (Re 2600–3300): a speed increase (Δp ∝ n²) helps the low-flow EG circuits most (≤ +23 % at
+  90 → 100 %) and the fully open high-flow ones least (~+11 %).

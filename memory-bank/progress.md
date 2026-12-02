@@ -1,8 +1,12 @@
 # Progress
 
-## Works (0.20.0)
+## Works (0.21.0)
 - Storage plan with on/off, minimum heat, start cost and minimum run (MILP); drive keeps a wanted
   run going.
+
+## Works (0.20.0)
+- Dashboard page "Heizkreise": hydraulic balancing (night evaluation per circuit/room, bias to the
+  room mean, damped recommendation with fully open caps and pump check, revisions with settling).
 
 ## Works (0.19.3)
 - Storage page: separate room chart and screed + expected supply chart.

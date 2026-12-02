@@ -95,3 +95,17 @@ above the target. A steady screed below the room only means "gains exceed losses
   in both translations (enforced by tests).
 - Blocking (DHW/defrost) is not "send nothing" any more (0.19.1): FloorTwin sends its intent so the
   NIBE's degree minutes do not drift; the legacy lock still forbids sending.
+
+## Hydraulic balancing (0.20.0, `balance.py` / `balance_job.py`)
+- Store `balance.json`: `setup` (rooms with role, circuits, distributors, pump, night window),
+  `revisions` (flows + fully_open per valve state, `since`, `settle_until`, prediction of the
+  recommendation it followed), `nights` (one record per date with its revision), `summary`,
+  `recommendation`. Not in the add-on options (the options invariant is untouched).
+- Daily from the cycle (15 min after the night end, or `balance_run_now` from the dashboard);
+  nights of the last 7 days, only those of a settled revision.
+- Heat per circuit c_p·q·(VL − RL); room value = last hour of the window; course relative to the
+  regulated mean; weights 1 / 0.5 / 0.25 by drift.
+- Optimiser balances the bias to the room mean with the regulated mean held (supply solved);
+  per circuit water side and floor side in series; coupling g·A to the room mean (3 W/m²K);
+  low priority = only "up to +0.5 K warmer"; fully open = cap; total ≤ today's; half step, 0.05.
+- GP1 (VVM 500) is on the flat part of its curve: the distributor is a constant-Δp source.

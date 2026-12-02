@@ -64,7 +64,7 @@ Detailed plan: [`plans/HYDRAULIC_BALANCING.md`](HYDRAULIC_BALANCING.md).
   supply sensors at the distributors, and damped flow recommendations per circuit (manual valves).
 - It takes the new flows over after each change and keeps analysing until the rooms are balanced;
   fully open circuits and the constant pump speed are constraints, a higher speed the last resort.
-- Status: plan (2026-12-02); offline analysis of the owner's data done.
+- Status: phase 1 (core `balance.py`) done 2026-12-02, unreleased; next the daily data job.
 
 ### Later – cooling with controller C
 Prerequisites:

@@ -165,3 +165,12 @@
 - Night spread 0.70 K (K2 21.89 … Küche 22.59); a damped half step predicts ~0.34 K, nearly
   independent of the assumed room coupling (2–5 W/m²K). With K1/K2/bath capped at today's flow
   the optimum still balances by throttling the others (total ~10.2 l/min, supply +0.8 K).
+- Night course (00–06 h, relative to the regulated mean): Küche/WZ/AZ fall −0.02…−0.07 K/h (day
+  gains decaying), SZ rises +0.08…+0.15 (occupants), Bad OG +0.03…+0.07; the mean of all rooms
+  falls −0.02…−0.06 K/h. Using the last hour and down-weighting drifting rooms matters: with the
+  last-hour values the spread is 0.75 K (Küche +0.32, K2 −0.42 to the mean), not 0.70 K.
+- Per night the energy ratio Σ circuits / Pth was 0.90–1.03 (DHW samples excluded, defrosts kept;
+  excluding defrost samples made it 0.7–0.8 – wrong).
+- A low-priority room far below the target (Ankleide 18.6 °C) must not get a squared target term:
+  even with weight 0.1 it dominated the optimum (WF 0.4 → 2.6 l/min). It now only wishes
+  "up to +0.5 K warmer than now".

@@ -8,6 +8,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+### Added
+- **Hydraulic balancing – calculation core** (`balance.py`, no page yet). Evaluates the night
+  (00:00–06:00) per floor-heating circuit and room from the return sensors and the supply at the
+  distributors: heat per circuit, the course of each room in the window (falls / rises / flat,
+  relative to the other rooms), the deviation from the target and from the mean of the rooms, and
+  a damped flow recommendation per circuit that respects fully open circuits and the constant pump
+  speed (higher speed only as the last resort). The dashboard page follows.
+
 ## [0.19.3] - 2026-12-02
 
 ### Changed

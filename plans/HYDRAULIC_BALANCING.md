@@ -1,7 +1,16 @@
 # Plan: room-by-room hydraulic balancing assistant ("Heizkreise")
 
-Status: **plan (2026-12-02), not started.** It is based on an offline analysis of the owner's
-data (2026-11-28 to 12-01) made in a chat session; the numbers below come from that analysis.
+Status: **phase 1 (core `balance.py`) done, unreleased (2026-12-02).** Based on an offline
+analysis of the owner's data (2026-11-28 to 12-01) made in a chat session.
+
+## Owner decisions (2026-12-02)
+| Topic | Decision |
+|---|---|
+| Fully open circuits | Bad OG (3 circuits), K1, K2 – but the owner **ticks them himself** on the dashboard (`fully_open`). |
+| Pump | Constant speed at **90 %**, can go to **100 %** (last resort). Modelled with the affinity law: all flows × 100/90. |
+| Notification | Dashboard only (no HA notification, no HA sensor needed). |
+| Night window | 00:00–06:00, but the **course** inside the window is watched (falls / rises / flat), e.g. AZ is warm until the PC is switched off at midnight and cools to its normal value afterwards. |
+| Bias | Show the deviation from the target **and** from the mean of the rooms. Balancing uses the latter: when the heat pump overheats, all rooms are high, which is the controller's job, not the valves'. |
 
 ## Goal
 FloorTwin controls the **mean** of several room sensors (`sensor.rt_mittel`). The mean is stable,
@@ -71,22 +80,32 @@ the list is empty.
 - Once a day (after the night window, e.g. 07:30) fetch the history of all configured entities +
   outdoor, thermal power, operating mode, fireplace for the last night(s) via
   `get_history_bulk`; resample to 5 min.
-- **Quiet window** (default 00:00–06:00): exclude DHW, defrost (Pth < 0), fireplace in the
-  preceding hours, heating off > 1 h, sensor gaps; a night counts with ≥ 70 % valid samples.
+- **Quiet window** (default 00:00–06:00): exclude DHW samples and sensor gaps; a fireplace in
+  the window or the 3 h before rejects the night; a night counts with ≥ 60 % valid samples.
+  Defrosts stay in (the floor loop keeps circulating; the energy balance needs them).
+- **Course in the window** (implemented in phase 1): each room's temperature *relative to the
+  mean of the regulated rooms* is fitted over the window and over its last two hours.
+  |slope| ≤ 0.02 K/h = "waagrecht", otherwise "fällt" / "steigt". The value used is the mean of
+  the **last hour**; the room-night weight is 1 (flat), 0.5 (≤ 0.05 K/h) or 0.25 (stronger drift).
+  On the owner's nights Küche/WZ/AZ fall relatively (−0.02…−0.07 K/h, day gains decaying), SZ and
+  Bad OG rise; using the relative course keeps a common fall of all rooms (heat pump pause) out.
 - Store **one record per night** in `balance.json` (per circuit: Q, RL; per room: T, Q, K; plus
   VL, outdoor, energy balance ΣQ/Pth). The recorder is not needed again later.
 - Data-quality flags: energy balance outside ±10 %, a return sensor implausible (RL < room or
   RL > VL), a room sensor frozen.
 
 ### Analysis and recommendation (pure module `balance.py`, tested)
-1. Per room: bias = T − target over the valid nights of the **current revision**; per circuit
-   K_c from its own return.
+1. Per room: bias = T − target and **bias to the room mean** (bias − mean bias of the regulated
+   rooms) over the valid nights of the **current revision**; per circuit K_c from its own
+   return.
 2. Room model: circuit conductances in series (above), room loss H = Q/(T − Ta), coupling to the
    neighbours g·A (start g = 3 W/m²K, learned later), the controller holds `rt_mittel` (the
    supply is solved so that the mean stays).
-3. Optimise the circuit flows: minimise Σ w_j (T_j − target_j)² over `regulate`/`low_priority`
-   rooms.
-   - Room flow split to its circuits by length (low-priority zones by area, as Ankleide/WF).
+3. Optimise the circuit flows: minimise Σ (bias_rel_j)² over the `regulate` rooms, with the
+   mean held (equality constraint). `low_priority` rooms have no target, only a weak wish
+   w·max(0, T_now + 0.5 K − T)² ("a bit warmer if flow is left").
+   - Room flow split to its circuits by length; a room with a fully open circuit keeps today's
+     shares (a length split could need more than "open").
    - Bounds: min flow, max flow; `fully_open` → upper bound = current flow.
    - Total flow ≤ current total (constant pump); `ignore` rooms keep their flow.
 4. **Damping:** recommend a step of 50 % towards the optimum, rounded to 0.05 l/min; skip changes
@@ -121,25 +140,25 @@ Mobile-first (the owner uses the phone), German like the rest of the UI.
 - **Trend:** spread per night across revisions.
 - **Setup (expander):** the editors above, CSV import, plausibility messages.
 
-### Home Assistant outputs (optional, phase 5)
-`sensor.floortwin_balance` (state = night spread in K; attributes: phase, room biases,
-recommendation ready). A persistent notification when a recommendation is ready (owner decides).
-None of this touches the shared legacy sensors.
+### Home Assistant outputs
+None (owner: the dashboard is enough).
 
 ## Phases
-1. **Core** (`balance.py`): night records from a resampled frame, circuit/room model, optimiser
-   with caps and damping, pump check; tests with the owner's night means as fixture (reproduces the
-   half step and the capped case above).
+1. **Core** (`balance.py`) – **done**: night records with the course criteria, summary with both
+   biases, circuit/room model, optimiser with caps, damping and rounding, pump check; tests on the
+   owner's four nights (`tests/fixtures/balance_owner_nights.json`). With K1, K2 and Bad OG
+   ticked as fully open the first half step throttles the EG rooms, Flur OG, K3 and the bath
+   (total 12.75 → 11.55 l/min), predicts spread 0.75 → 0.48 K and supply +0.35 K; the full
+   optimum reaches 0.09 K with +0.9 K supply. 100 % pump speed would save only 0.14 K supply →
+   not advised.
 2. **Data job** in the loop + `balance.json` store (revisions, nights); tests with `FakeHA` history.
 3. **Dashboard page**: setup editors, CSV import, rooms/distributors view (monitoring only).
 4. **Recommendation workflow**: recommendation, "Übernommen", settling, adaptive damping, balanced
    state, drift detection.
-5. Pump-speed advice, load/constant bias split, HA sensor and notification.
+5. Pump-speed advice on the page, load/constant bias split.
 
 Each phase is a minor release with docs, changelog and memory bank.
 
-## Open points (owner)
-- Which circuits are fully open, and their flow when fully open (K1, K2, Bad OG?).
-- Pump: model and available stages/speeds (for the last-resort advice).
-- Notification wanted (HA persistent notification / mobile app) or dashboard only?
-- Night window 00:00–06:00 fine, or 03:00–06:00 (closer to "5 o'clock")?
+## Open points
+- None from the owner. Technical: the coupling g is assumed (3 W/m²K) until the first valve
+  change shows the real response.

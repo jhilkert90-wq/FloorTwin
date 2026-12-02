@@ -11,7 +11,13 @@ _Last updated: 2026-12-02 (0.19.3)_
   step was recommended, the owner has **not changed any valve yet**.
 - Plan written: `plans/HYDRAULIC_BALANCING.md` (config in `balance.json` edited in the dashboard,
   nightly records, optimiser with caps and damping, revision workflow, page "Heizkreise").
-- Next: owner answers the open points in the plan, then phase 1 (`balance.py` core).
+- Owner answers (2026-12-02): fully open = Bad OG, K1, K2 but ticked by himself on the page;
+  pump 90 % → max 100 %; dashboard only; night 0–6 h with the course watched (AZ PC until
+  midnight); show bias to the target and to the room mean (overheating raises all rooms).
+- Phase 1 done (unreleased): `balance.py` + tests on the owner's four nights. With the caps the
+  first step throttles the EG rooms, Flur OG, K3 and the bath (12.75 → 11.55 l/min), spread
+  0.75 → 0.48 K predicted, supply +0.35 K; pump 100 % not worth it.
+- Next: phase 2 – daily data job in the loop + `balance.json` store; then the page "Heizkreise".
 
 ## Current focus
 FloorTwin 0.4.0 is released (image built, CI green). Rollout to the user's Home Assistant is

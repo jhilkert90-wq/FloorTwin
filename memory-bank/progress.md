@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.22.0)
+- COP vs supply learned (2-D bins, fit, planner uses the learned loss); load forecast from the
+  plan's electricity; COP map on the storage page.
+
 ## Works (0.21.0)
 - Storage plan with on/off, minimum heat, start cost and minimum run (MILP); drive keeps a wanted
   run going.

@@ -1,6 +1,6 @@
 # Plan: the screed as a heat storage (price / PV planner)
 
-Status: **phases 1, 2, 4 and 5 done (0.8.0 shadow, 0.10.0 active)**; phase 3 (offline replay) and 6 open; owner decisions of 2026-12-01 included. Replaces the flat target offsets of
+Status: **phases 1, 2, 4, 5 and 6 done (0.8.0 shadow, 0.10.0 active, 0.22.0 COP vs supply)**; phase 3 (offline replay) open; owner decisions of 2026-12-01 included. Replaces the flat target offsets of
 0.7 once it is proven in shadow mode.
 
 ## Owner decisions (2026-12-01)
@@ -170,8 +170,23 @@ night/day prices. In spring and autumn PV can cover most of the heat demand.
    - first during the day (`active_hours`), then around the clock;
    - success criteria: comfort as before (≥ 90 % within the band), the expected saving actually
      reached, no more compressor starts.
-6. **COP vs supply temperature:** learn the COP in 2-D bins (outdoor × supply) so the planner knows
-   the penalty of charging with a higher supply. Until then, a fixed `storage_cop_per_k` (≈ −2.5 %/K).
+6. **COP vs supply temperature** (started 2026-12-02, 0.22.0): learn the COP in 2-D bins (outdoor ×
+   supply) so the planner knows the penalty of charging with a higher supply. Until then, a fixed
+   `storage_cop_per_k` (≈ −2.5 %/K). Plan:
+   - **Data:** every heating interval with the compressor running books heat (signed, with
+     defrost), heating electricity, hours, outdoor and the measured supply into bins of 2 K
+     outdoor × 1 K supply (`cop_map` in the load-forecast state, same half-life as the COP line).
+   - **Fit:** energy-weighted least squares COP = a + b·T_out + c·T_supply over the bins (≥ 2 h
+     each). Calibrated with ≥ 4 bins, a supply range ≥ 3 K and −0.4 ≤ c < 0; the relative loss per K
+     is −c / COP.
+   - **Planner:** uses the learned loss per K per hour (at that hour's COP) instead of the fixed
+     `storage_cop_per_k`, which stays the fallback until calibrated.
+   - **Load forecast:** with the plan executed, the planned hours use the plan's own electricity
+     (with the supply penalty) instead of heat / COP line.
+   - **Visible:** attribute `cop_supply` of the load-forecast sensor; dashboard storage page
+     "COP-Kennfeld" (bins, learned %/K, calibration status).
+   - **Tests:** synthetic data with a known −3 %/K; not calibrated with a narrow supply range;
+     planner uses the learned value; load forecast from the plan electricity.
 
 ## Risks
 - **Model error:** a too aggressive plan could undershoot the room. Mitigations:

@@ -116,7 +116,8 @@ def _electricity(q: float, segs: List[tuple]) -> float:
 def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gain: np.ndarray,
          target: float, prices: Sequence[Optional[float]], pv_surplus_kw: Sequence[float],
          cop: Sequence[float], baseline_heat: np.ndarray,
-         band: Optional[Dict[str, float]] = None, running_now: Optional[bool] = None) -> Dict[str, Any]:
+         band: Optional[Dict[str, float]] = None, running_now: Optional[bool] = None,
+         cop_per_k: Optional[Sequence[Optional[float]]] = None) -> Dict[str, Any]:
     """Solve the storage plan.  ``ta``/``gain``/``baseline_heat`` are per 10-min step.
 
     ``band`` overrides the options for a what-if simulation (dashboard): keys
@@ -126,7 +127,8 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     Since 0.20.0 every hour is "heat pump off" (0 kW) or "on" with at least ``hp_min_heat_kw``
     (the smallest stage really delivers that much); each start costs ``storage_start_cost_eur``
     and a started run lasts at least ``storage_min_run_hours``.  ``running_now`` (compressor
-    running) means continuing costs no start.  This makes the plan a MILP (HiGHS); if it finds no
+    running) means continuing costs no start.  ``cop_per_k`` (per hour, 0.22.0) is the learned
+    relative COP loss per K of supply; hours without a value use ``storage_cop_per_k``.  This makes the plan a MILP (HiGHS); if it finds no
     solution in time, the continuous LP of before is used (``solver: lp_fallback``).
     """
     band = band or {}
@@ -156,7 +158,11 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
                       0.0, None)
     cop0 = np.clip(np.asarray(cop, float), float(config.COP_MIN_VALUE), float(config.COP_MAX_VALUE))
     kw = p.kw if p.kw > 0 else 1.0
-    k_cop = max(0.0, float(config.STORAGE_COP_PER_K))
+    k_fixed = max(0.0, float(config.STORAGE_COP_PER_K))
+    learned = list(cop_per_k or [])[:H]
+    k_cop = np.array([float(learned[h]) if h < len(learned) and learned[h] is not None else k_fixed
+                      for h in range(H)])
+    cop_loss_source = "learned" if any(v is not None for v in learned) else "option"
     max_screed = float(config.STORAGE_MAX_SCREED_C)
     clamp_max = float(config.CLAMP_MAX_ABS)
     dt = tn.STEP_H
@@ -167,7 +173,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     # baseline as hourly blocks (the planner's resolution) so it is exactly feasible for the LP
     trb, tsb = tn.simulate(p, room, screed, ta, gain, power=np.repeat(base_h, STEPS_PER_H))
     e_base_end = p.cr * trb[-1] + p.cs * tsb[-1]
-    segs = [_segments(base_h[h], cop0[h], kw, p.p_max, k_cop) for h in range(H)]
+    segs = [_segments(base_h[h], cop0[h], kw, p.p_max, float(k_cop[h])) for h in range(H)]
     seg_index = []                                       # (hour, width, marginal)
     for h in range(H):
         for w, m in segs[h]:
@@ -356,6 +362,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         "heat_changes_kw": rnd(float(np.sum(np.abs(np.diff(q))))),
         "baseline_heat_changes_kw": rnd(float(np.sum(np.abs(np.diff(base_h))))),
         "band": {"low": rnd(low, 2), "grid_high": rnd(up_grid, 2), "pv_high": rnd(up_pv, 2)},
+        "cop_loss_per_k": [rnd(v, 4) for v in k_cop], "cop_loss_source": cop_loss_source,
         "solver": solver, "min_heat_kw": rnd(p_min, 2), "start_cost_eur": rnd(start_cost, 3),
         "min_run_hours": min_run, "running_now": bool(running_now),
         **run_stats(q, running_now, "plan"), **run_stats(base_h, running_now, "baseline"),
@@ -399,7 +406,7 @@ def simulate(inputs: Dict[str, Any], band: Dict[str, float]) -> Dict[str, Any]:
                 gain=np.asarray(inputs["gain"]), target=float(inputs["target"]), prices=inputs["prices"],
                 pv_surplus_kw=inputs["pv_surplus_kw"], cop=inputs["cop"],
                 baseline_heat=np.asarray(inputs["baseline_heat"]), band=band,
-                running_now=inputs.get("running_now"))
+                running_now=inputs.get("running_now"), cop_per_k=inputs.get("cop_per_k"))
 
 
 def hourly_prices(now: datetime, hours: int) -> List[Optional[float]]:

@@ -143,6 +143,17 @@ comfort band in which the storage planner may move the room:
 | `price_cheap_offset_k` | "Vorheizen bis Ziel + K (günstiger Strom)": pre-heating with grid power up to target + this value |
 | `pv_offset_k` | "Vorheizen bis Ziel + K (PV-Überschuss)": pre-heating with PV surplus up to target + this value; only PV-funded heat may use it |
 
+**COP vs supply (0.22.0):** FloorTwin learns how much the COP drops per kelvin of supply. Every
+running heating interval books heat (net, with defrost), electricity, outdoor and the measured
+supply into bins of 2 K outdoor × 1 K supply; an energy-weighted fit COP = a + b·outdoor +
+c·supply gives the loss per K. Once at least 4 bins spread over at least 3 K of supply, the
+storage plan uses the learned loss for each hour (attribute `cop_loss_per_k`,
+`cop_loss_source: learned`) instead of the fixed `storage_cop_per_k`, which stays the fallback.
+The fit is shown on the storage page ("COP-Kennfeld") and as the attribute `cop_supply` of
+`sensor.floortwin_wp_load_forecast`. With the plan executed, the load forecast uses the plan's own
+electricity for the planned hours (`electricity_source: storage_plan`), so EOS Connect sees the
+extra electricity of charging with a higher supply.
+
 **Starts and run time (0.20.0):** every hour the plan heats either not at all or with at least
 `hp_min_heat_kw` (the smallest stage really delivers that much). Each compressor start costs
 `storage_start_cost_eur` (default 0.15 €) in the plan, and a run it starts lasts at least

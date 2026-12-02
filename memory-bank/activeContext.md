@@ -1,6 +1,16 @@
 # Active context
 
-_Last updated: 2026-12-02 (0.21.0)_
+_Last updated: 2026-12-02 (0.22.0)_
+
+## 0.22.0 (2026-12-02) – storage phase 6: COP vs supply
+- Owner asked whether the planner uses the learned outdoor-dependent COP (yes: `cop_curve`, the
+  same line as the load-forecast attribute) and to start phase 6 after listing what else is open.
+- Open besides cooling (plans/ROADMAP.md): plan vs reality on the storage page, phase 3 offline
+  evaluation, tuning C from active data, hydraulic balancing phase 4 (other session).
+- Done: `cop_map` bins + `cop_supply_fit` + per-hour `cop_per_k` in the planner, load forecast from
+  the plan's electricity, dashboard "COP-Kennfeld". Learns online from now (no history import);
+  calibrates once the supply spans ≥ 3 K (charging days make that quick).
+- Next (suggested order): plan vs reality, then phase 3 evaluation, then tuning C.
 
 ## 0.21.0 (2026-12-02) – starts and run time
 - Owner unhappy with run behaviour (raised hp_min_heat_kw 1.5 → 2.0); wants the storage planner to

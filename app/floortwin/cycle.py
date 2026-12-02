@@ -203,9 +203,12 @@ class FloorTwin:
                         if dfr.get("open") else dfr.get("closed"), dfr.get("taken_kwh", 0.0),
                         dfr.get("returned_kwh", 0.0), dfr.get("wanted_kw", 0.0), dfr.get("balance_kwh", 0.0),
                         "; %.2f kWh not repaid in time (controller C replaces it via the screed)" % dfr["rest_kwh"] if dfr.get("rest_kwh") else "")
+        prev_supply = num((self.observer.state.get("last_input") or {}).get("outlet"))   # interval start
         obs_info = self.observer.observe(now, m, p, ip)
         if energies and last_t:
-            loadforecast.learn(self.load, float(last_t), now, energies, m.outdoor, mode)
+            sup = [v for v in (prev_supply, m.outlet) if v is not None]
+            loadforecast.learn(self.load, float(last_t), now, energies, m.outdoor, mode,
+                               supply_c=sum(sup) / len(sup) if sup else None)
         for res in self.observer.resolve(now):
             self._log(res)
         x = self.observer.x if self.observer.ready else None
@@ -538,15 +541,17 @@ class FloorTwin:
         prices = storage.hourly_prices(now_dt, hours)
         surplus = storage.hourly_pv_surplus_kw(states, now_dt, hours, m.pv_kw)
         running = hpdrive.is_running(hpdrive.read_start_estimate(self.ha, states), self._delivered)
+        supply_fit = loadforecast.cop_supply_fit(self.load, now_dt)           # phase 6: learned COP vs supply
+        loss = [loadforecast.supply_loss_per_k(supply_fit, c) for c in cop]
         result = storage.plan(p, room=m.room, screed=x[1], ta=ta, gain=gain, target=target,
                               prices=prices, pv_surplus_kw=surplus, cop=cop, baseline_heat=base,
-                              running_now=running)
+                              running_now=running, cop_per_k=loss)
         # inputs of this plan for the dashboard's what-if simulation (0.18.0)
         storage.save_inputs(dict(ts=now_dt.isoformat(timespec="seconds"), params=p.as_dict(), room=m.room,
                                  screed=float(x[1]), ta=[float(v) for v in ta], gain=[float(v) for v in gain],
                                  target=float(target), prices=list(prices), pv_surplus_kw=list(surplus),
                                  cop=[float(v) for v in cop], baseline_heat=[float(v) for v in base],
-                                 running_now=bool(running)))
+                                 running_now=bool(running), cop_per_k=loss))
         LOGGER.info(storage.summary_line(result))
         if result.get("status") not in ("ok", "band_violated"):
             row["storage"] = {"status": result.get("status")}
@@ -583,7 +588,9 @@ class FloorTwin:
             room=m.room if m.room is not None else (x[0] if x else None),
             screed=x[1] if x else None, ta=ta, gain=gain, target=target,
             integral_kh=float(self.ctrl.get("i") or 0.0), climate_mode=mode, outdoor_hourly=outdoor,
-            heat_plan_kw=self.plan_now["heat_kw"] if plan_controls and self.plan_now else None)
+            heat_plan_kw=self.plan_now["heat_kw"] if plan_controls and self.plan_now else None,
+            el_plan_kwh=[g + v for g, v in zip(self.plan_now["el_grid_kwh"], self.plan_now["el_pv_kwh"])]
+            if plan_controls and self.plan_now else None)
         row["load_forecast"] = {"slot0": value, "next24h": round(sum(attrs["forecast_total_el_kwh"][:24]), 3),
                                 "cop_calibrated": attrs["cop_calibrated"]}
         cop = attrs["cop_curve"]

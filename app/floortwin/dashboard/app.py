@@ -259,6 +259,46 @@ def _storage_figures(x, plan: dict, sim: dict = None, target=None, band: dict = 
     return fig, fig2, fig3
 
 
+def render_cop_map() -> None:
+    """Learned COP vs outdoor and supply temperature (storage phase 6)."""
+    from floortwin import loadforecast as lf
+    from floortwin import state as state_store
+    lstate = (state_store.load() or {}).get("load_forecast") or {}
+    fit = lf.cop_supply_fit(lstate)
+    with st.expander("COP-Kennfeld (Außentemperatur × Vorlauf)"):
+        if fit.get("calibrated"):
+            st.success(f"Gelernt: COP sinkt um **{_de(round(100 * fit['loss_per_k'], 1))} % je Kelvin Vorlauf** "
+                       f"(bei {_de(fit['outdoor_ref_c'])} °C außen und {_de(fit['supply_ref_c'])} °C Vorlauf, "
+                       f"COP {_de(round(fit['cop_ref'], 2))}). Der Speicherplan rechnet damit.")
+        else:
+            st.info(f"Noch nicht kalibriert ({fit.get('bins', 0)} Klassen mit genug Daten; nötig: "
+                    f"{lf.MAP_MIN_BINS} Klassen über mindestens {_de(lf.MAP_MIN_SUPPLY_RANGE_K)} K Vorlauf). Bis "
+                    f"dahin gilt `storage_cop_per_k` = {_de(round(100 * float(config.STORAGE_COP_PER_K), 1))} %/K.")
+        bins = lstate.get("cop_map") or {}
+        if not bins:
+            st.caption("Es werden Laufzeiten mit Vorlauf, Wärme und Strom gesammelt (je 2 K außen × 1 K Vorlauf).")
+            return
+        rows = []
+        for key, b in bins.items():
+            el = float(b.get("electric_kwh") or 0.0)
+            if el <= 0:
+                continue
+            rows.append({"Außen °C": round(float(b["temp_energy_kwh"]) / el, 1),
+                         "Vorlauf °C": round(float(b["supply_energy_kwh"]) / el, 1),
+                         "COP": round(float(b["heat_kwh"]) / el, 2), "Stunden": round(float(b["hours"]), 1)})
+        df = pd.DataFrame(rows)
+        if not df.empty:
+            fig = go.Figure(go.Scatter(x=df["Außen °C"], y=df["Vorlauf °C"], mode="markers+text",
+                                       text=[f"{c:.1f}" for c in df["COP"]], textposition="top center",
+                                       marker=dict(size=[8 + min(20.0, 2 * h) for h in df["Stunden"]],
+                                                   color=df["COP"], colorscale="RdYlGn", showscale=True,
+                                                   colorbar=dict(title="COP"))))
+            fig.update_layout(height=320, margin=dict(l=10, r=10, t=10, b=10), xaxis_title="Außentemperatur °C",
+                              yaxis_title="Vorlauf °C")
+            st.plotly_chart(fig, width="stretch")
+            st.caption("Punktgröße = Stunden mit Daten; Werte mit Abtauverlusten (netto).")
+
+
 def render_storage() -> None:
     st.subheader("Estrich als Speicher")
     if str(config.STORAGE_MODE) == "off":
@@ -390,6 +430,7 @@ def render_storage() -> None:
             fig3.update_layout(height=220, margin=dict(l=10, r=10, t=10, b=10), yaxis_title="€/Tag")
             st.caption("Erwartete Ersparnis je Plan über die letzten 3 Tage")
             st.plotly_chart(fig3, width="stretch")
+    render_cop_map()
     if str(config.STORAGE_MODE) == "active":
         st.caption("Aktiv: der Vorlauf folgt dem Plan" + ("" if config.MODE == "active" else
                    " (FloorTwin selbst ist im Shadow-Modus – nichts wird gesendet)") + ". Die Preis-/PV-Offsets "

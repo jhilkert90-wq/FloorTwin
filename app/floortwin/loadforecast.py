@@ -187,8 +187,83 @@ def _hour_key(t: datetime) -> str:
     return t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H")
 
 
+# ---------------------------------------------------------------------------
+# COP vs supply temperature (storage phase 6, 0.22.0)
+# ---------------------------------------------------------------------------
+MAP_OUT_BIN_K = 2.0
+MAP_SUPPLY_BIN_K = 1.0
+MAP_MIN_BINS = 4
+MAP_MIN_SUPPLY_RANGE_K = 3.0
+MAP_MAX_SUPPLY_SLOPE = 0.4          # |c| ≤ 0.4 COP per K
+MAP_LOSS_LIMITS = (0.005, 0.08)     # relative COP loss per K used by the planner
+
+
+def add_cop_map_observation(state: dict, *, outdoor_c: float, supply_c: float, heat_kwh: float,
+                            electric_kwh: float, elapsed_hours: float, timestamp: datetime) -> None:
+    """Book one running interval into the outdoor × supply bins."""
+    if elapsed_hours <= 0 or electric_kwh <= 0 or not all(math.isfinite(v) for v in (outdoor_c, supply_c, heat_kwh)):
+        return
+    key = f"{math.floor(outdoor_c / MAP_OUT_BIN_K):d}|{math.floor(supply_c / MAP_SUPPLY_BIN_K):d}"
+    bins = state.setdefault("cop_map", {})
+    b = bins.setdefault(key, {"heat_kwh": 0.0, "electric_kwh": 0.0, "hours": 0.0,
+                              "temp_energy_kwh": 0.0, "supply_energy_kwh": 0.0})
+    b["heat_kwh"] += heat_kwh
+    b["electric_kwh"] += electric_kwh
+    b["hours"] += elapsed_hours
+    b["temp_energy_kwh"] += outdoor_c * electric_kwh
+    b["supply_energy_kwh"] += supply_c * electric_kwh
+    b["updated_at"] = timestamp.isoformat()
+
+
+def cop_supply_fit(state: Mapping[str, Any], now: Optional[datetime] = None) -> Dict[str, Any]:
+    """COP = a + b·T_out + c·T_supply, energy-weighted over the bins (with the COP half-life)."""
+    now = now or datetime.now(timezone.utc)
+    pts = []
+    for b in (state.get("cop_map") or {}).values():
+        try:
+            age_h = max(0.0, (now - datetime.fromisoformat(b["updated_at"])).total_seconds() / 3600.0)
+        except (KeyError, TypeError, ValueError):
+            age_h = 0.0
+        decay = 0.5 ** (age_h / max(1.0, float(config.COP_HALF_LIFE_DAYS) * 24.0))
+        el, heat, hours = (float(b.get(f, 0.0)) * decay for f in ("electric_kwh", "heat_kwh", "hours"))
+        if el <= 0 or heat <= 0 or hours < float(config.COP_MIN_HOURS_PER_BIN):
+            continue
+        pts.append((float(b["temp_energy_kwh"]) * decay / el, float(b["supply_energy_kwh"]) * decay / el,
+                    heat / el, el))
+    out: Dict[str, Any] = {"bins": len(pts), "calibrated": False}
+    if len(pts) < 3:
+        return out
+    t, s, y, w = (np.array(v, float) for v in zip(*pts))
+    w = np.minimum(w, float(config.COP_MAX_BIN_WEIGHT_SHARE) * w.sum()) if len(pts) >= 3 else w
+    X = np.column_stack([np.ones_like(t), t, s])
+    sw = np.sqrt(w)
+    coef, *_ = np.linalg.lstsq(X * sw[:, None], y * sw, rcond=None)
+    a, b_, c = (float(v) for v in coef)
+    s_ref = float(np.average(s, weights=w))
+    t_ref = float(np.average(t, weights=w))
+    cop_ref = a + b_ * t_ref + c * s_ref
+    srange = float(s.max() - s.min())
+    out.update(intercept=round(a, 4), slope_outdoor=round(b_, 4), slope_supply=round(c, 4),
+               supply_ref_c=round(s_ref, 2), outdoor_ref_c=round(t_ref, 2), supply_range_k=round(srange, 2),
+               cop_ref=round(cop_ref, 3))
+    ok = (len(pts) >= MAP_MIN_BINS and srange >= MAP_MIN_SUPPLY_RANGE_K and -MAP_MAX_SUPPLY_SLOPE <= c < 0
+          and cop_ref > 0)
+    out["calibrated"] = bool(ok)
+    if cop_ref > 0:
+        out["loss_per_k"] = round(-c / cop_ref, 4)
+    return out
+
+
+def supply_loss_per_k(fit: Mapping[str, Any], cop: float) -> Optional[float]:
+    """Relative COP loss per K of supply at this COP (None = not calibrated)."""
+    if not fit.get("calibrated") or cop <= 0:
+        return None
+    lo, hi = MAP_LOSS_LIMITS
+    return min(hi, max(lo, -float(fit["slope_supply"]) / cop))
+
+
 def learn(state: dict, since: float, until: float, energies: Mapping[str, float],
-          outdoor_c: Optional[float], climate_mode: str) -> None:
+          outdoor_c: Optional[float], climate_mode: str, supply_c: Optional[float] = None) -> None:
     """Feed one interval into the COP bins, daily profiles and measured hours."""
     start = datetime.fromtimestamp(since, tz=timezone.utc)
     stop = datetime.fromtimestamp(until, tz=timezone.utc)
@@ -198,6 +273,10 @@ def learn(state: dict, since: float, until: float, energies: Mapping[str, float]
         add_cop_observation(state, outdoor_c=float(outdoor_c), heat_kwh=float(energies["heat_kwh"]),
                             electric_kwh=float(energies["el_heat_kwh"]),
                             elapsed_hours=float(energies["heat_hours"]), timestamp=stop)
+        if supply_c is not None and float(energies.get("heat_hours") or 0.0) > 0:
+            add_cop_map_observation(state, outdoor_c=float(outdoor_c), supply_c=float(supply_c),
+                                    heat_kwh=float(energies["heat_kwh"]), electric_kwh=float(energies["el_heat_kwh"]),
+                                    elapsed_hours=float(energies["heat_hours"]), timestamp=stop)
     days = state.setdefault("daily_energy", {})
     _add_interval(days, start, stop, float(energies["el_dhw_kwh"]), "dhw")
     _add_interval(days, start, stop, float(energies["el_idle_kwh"]), "standby")
@@ -386,17 +465,22 @@ def build(state: dict, now: datetime, *, p: Optional[tn.TwoNodeParams], room: Op
           screed: Optional[float], ta: Optional[np.ndarray], gain: Optional[np.ndarray],
           target: Optional[float], integral_kh: float, climate_mode: str,
           outdoor_hourly: Sequence[float],
-          heat_plan_kw: Optional[Sequence[float]] = None) -> Tuple[float, Dict[str, Any]]:
+          heat_plan_kw: Optional[Sequence[float]] = None,
+          el_plan_kwh: Optional[Sequence[float]] = None) -> Tuple[float, Dict[str, Any]]:
     """(state value, attributes) of the load-forecast sensor.
 
     ``heat_plan_kw`` (hourly blocks from now, storage_mode active) replaces the
     controller-C heat for the planned hours; C continues after the plan horizon.
+    ``el_plan_kwh`` (same blocks, 0.22.0): the plan's own electricity – it includes the
+    COP loss of a higher supply – is used for those hours instead of heat / COP line.
     """
     horizon = int(config.HEAT_FORECAST_HORIZON_HOURS)
     starts = hour_starts(now, horizon)
     elapsed = (now - starts[0].astimezone(timezone.utc)).total_seconds() / 3600.0
     remaining_first = max(0.0, 1.0 - elapsed)
     heat_th = [0.0] * horizon
+    plan_el = [0.0] * horizon                 # electricity of the planned steps (when given)
+    plan_heat = [0.0] * horizon               # ... and their heat (not divided by the COP line)
     heat_source = "none"
     if climate_mode == "heating" and all(v is not None for v in (p, room, screed, ta, gain, target)):
         heat = simulate_heat(p, room, screed, ta, gain, target, integral_kh,
@@ -407,13 +491,17 @@ def build(state: dict, now: datetime, *, p: Optional[tn.TwoNodeParams], room: Op
             n_plan = min(len(heat), len(heat_plan_kw) * STEPS_PER_H)
             heat[:n_plan] = np.repeat(np.asarray(heat_plan_kw, dtype=float), STEPS_PER_H)[:n_plan]
             heat_source = "storage_plan"
+        n_el = min(len(heat), len(el_plan_kwh) * STEPS_PER_H) if (heat_plan_kw and el_plan_kwh) else 0
         for k, kw in enumerate(heat):
             slot = int((elapsed + (k + 0.5) * tn.STEP_H) // 1.0)
             if 0 <= slot < horizon:
                 heat_th[slot] += kw * tn.STEP_H
+                if k < n_el:
+                    plan_el[slot] += float(el_plan_kwh[k // STEPS_PER_H]) / STEPS_PER_H
+                    plan_heat[slot] += kw * tn.STEP_H
     curve = cop_curve(state, now)
     outdoor = list(outdoor_hourly[:horizon]) + [outdoor_hourly[-1] if outdoor_hourly else 5.0] * horizon
-    heat_el = [h / cop_at(curve, outdoor[i]) for i, h in enumerate(heat_th)]
+    heat_el = [plan_el[i] + (h - plan_heat[i]) / cop_at(curve, outdoor[i]) for i, h in enumerate(heat_th)]
     dhw, standby, prof = dhw_standby_profiles(state, starts)
     if not config.HEAT_FORECAST_INCLUDE_DHW:
         dhw = [0.0] * horizon
@@ -440,6 +528,8 @@ def build(state: dict, now: datetime, *, p: Optional[tn.TwoNodeParams], room: Op
         "heat_source": heat_source,
         "cop_curve": {k: (round(v, 4) if isinstance(v, float) else v) for k, v in curve.items()},
         "cop_calibrated": bool(curve.get("calibrated")),
+        "cop_supply": cop_supply_fit(state, now),
+        "electricity_source": "storage_plan" if any(plan_el) else "cop_line",
         **prof,
         "accuracy": accuracy(state),
         "producer": "floortwin",

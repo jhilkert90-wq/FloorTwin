@@ -86,6 +86,13 @@ An hourly LP (scipy HiGHS, about 40 ms):
   also raises (lowers) the supply of the ordinary heat: linear cost k · Qb/COP · ΔTs per hour
   (0.15.1). The supply limit is checked at the start and the end of every hour (never stricter
   than the baseline needs). The PV/grid heat split is reported from the PV electricity used.
+- **COP vs supply (0.22.0):** `loadforecast.learn(..., supply_c)` books running intervals into
+  `cop_map` (2 K outdoor × 1 K supply; supply = mean of the interval start and end readings);
+  `cop_supply_fit` = energy-weighted least squares a + b·T + c·S (half-life as the COP line);
+  calibrated with ≥ 4 bins, supply range ≥ 3 K, −0.4 ≤ c < 0. `supply_loss_per_k` = −c / COP,
+  clipped 0.5–8 %/K, goes per hour into `storage.plan(cop_per_k=...)` (segments and screed term);
+  unset hours use `storage_cop_per_k`. `loadforecast.build(el_plan_kwh=...)` takes the plan's
+  electricity for the planned steps.
 - **On/off (0.20.0):** binary `on_h` with `p_min·on_h ≤ Q_h ≤ p_max·on_h` (`hp_min_heat_kw`),
   `start_h ≥ on_h − on_h−1` (`on_−1` = compressor running now), cost `storage_start_cost_eur` per
   start, minimum run `start_h ≤ on_k` for k = h … h+L−1 (`storage_min_run_hours`). Solved with

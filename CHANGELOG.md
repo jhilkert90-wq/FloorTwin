@@ -8,6 +8,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-02
+
+### Added
+- **The COP's dependence on the supply temperature is learned** (storage plan phase 6). Every
+  running heating interval is booked into bins of outdoor × supply temperature; once the data
+  spread over at least 3 K of supply, the storage plan uses the learned COP loss per kelvin for
+  each hour instead of the fixed `storage_cop_per_k` (still the fallback). Charging with a high
+  supply is then priced as your heat pump really behaves. Shown on the storage page
+  ("COP-Kennfeld") and as attribute `cop_supply` of the load forecast.
+- **Load forecast from the plan's electricity:** with the storage plan executed, the planned hours
+  in `sensor.floortwin_wp_load_forecast` use the electricity of the plan (including the COP loss of
+  charging) instead of heat divided by the COP line (`electricity_source: storage_plan`).
+
 ## [0.21.0] - 2026-12-02
 
 ### Added
@@ -600,7 +613,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.21.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.22.0...HEAD
+[0.22.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.19.3...v0.20.0
 [0.19.3]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.19.2...v0.19.3

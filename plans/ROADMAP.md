@@ -88,6 +88,16 @@ Steps:
    - optionally a dew-point-dependent lower limit.
 4. Then FloorTwin runs all year; the legacy add-on remains only as a way back.
 
+## Open items besides cooling (checked 2026-12-02)
+1. ~~Storage phase 6 – COP vs supply and the load forecast from the plan's electricity~~ (done,
+   0.22.0).
+2. Plan vs reality: planned vs measured room and planned vs real compressor starts on the storage
+   page (phase 2 item "record plan vs actual").
+3. Storage phase 3 – offline evaluation over real Tibber prices and logs (saving, comfort, starts).
+4. Tune controller C (Kp, Ti, screed charging time) from the active data (winter step 4).
+5. Hydraulic balancing phase 4 (coupling, adaptive damping) – owned by the hydraulic-balancing
+   work (separate session).
+
 ## Open points
 - Summer data export (cooling operation 2026) for the cooling phase.
 - Dew point: is 17/18 °C the NIBE limit or a dew-point protection? Is a humidity sensor available?

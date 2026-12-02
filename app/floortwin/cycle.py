@@ -69,6 +69,7 @@ class FloorTwin:
         self.load = self.state.setdefault("load_forecast", {})
         self.plan_now: Optional[Dict[str, Any]] = None     # valid storage plan of this cycle
         self.plan_missing: Optional[str] = None              # why there is none (storage_mode active)
+        self._delivered: Optional[float] = None
         # expected heat pump power survives restarts (PV offset does not jump to the fallback)
         saved = self.state.get("hp_power_samples")
         restored = get_hp_power_tracker().load(saved) if saved else 0
@@ -181,6 +182,7 @@ class FloorTwin:
         energies = loadforecast.interval_energies(self.ha, float(last_t), now) if last_t else None
         ip = energies["heat_mean_kw"] if energies else None
         delivered = ip if ip is not None else m.power_kw          # heat into the floor since the last cycle
+        self._delivered = delivered
         # defrost as a ± energy balance (every cycle, also while blocked)
         defrost_on = bool(config.DEFROST_STATUS_ENTITY and config.DEFROST_STATUS_ENTITY in (reasons or []))
         try:
@@ -531,13 +533,16 @@ class FloorTwin:
         cop = [loadforecast.cop_at(curve, t) for t in storage.hourly_means(ta, hours)]
         prices = storage.hourly_prices(now_dt, hours)
         surplus = storage.hourly_pv_surplus_kw(states, now_dt, hours, m.pv_kw)
+        running = hpdrive.is_running(hpdrive.read_start_estimate(self.ha, states), self._delivered)
         result = storage.plan(p, room=m.room, screed=x[1], ta=ta, gain=gain, target=target,
-                              prices=prices, pv_surplus_kw=surplus, cop=cop, baseline_heat=base)
+                              prices=prices, pv_surplus_kw=surplus, cop=cop, baseline_heat=base,
+                              running_now=running)
         # inputs of this plan for the dashboard's what-if simulation (0.18.0)
         storage.save_inputs(dict(ts=now_dt.isoformat(timespec="seconds"), params=p.as_dict(), room=m.room,
                                  screed=float(x[1]), ta=[float(v) for v in ta], gain=[float(v) for v in gain],
                                  target=float(target), prices=list(prices), pv_surplus_kw=list(surplus),
-                                 cop=[float(v) for v in cop], baseline_heat=[float(v) for v in base]))
+                                 cop=[float(v) for v in cop], baseline_heat=[float(v) for v in base],
+                                 running_now=bool(running)))
         LOGGER.info(storage.summary_line(result))
         if result.get("status") not in ("ok", "band_violated"):
             row["storage"] = {"status": result.get("status")}
@@ -545,7 +550,9 @@ class FloorTwin:
             return
         self.plan_now = result
         keys = ("status", "savings_eur", "savings_eur_per_day", "plan_cost_eur", "baseline_cost_eur",
-                "band_violation_kh", "prices_known_hours", "solve_ms")
+                "band_violation_kh", "prices_known_hours", "solve_ms", "solver", "plan_starts",
+                "plan_longest_run_h", "baseline_starts", "baseline_longest_run_h", "min_heat_kw",
+                "start_cost_eur", "min_run_hours")
         row["storage"] = {k: result[k] for k in keys}
         row["storage"].update({k: result[k][:24] for k in ("heat_kw", "baseline_heat_kw", "heat_pv_kw", "price",
                                                            "pv_surplus_kw", "room_end_of_hour", "screed_end_of_hour",

@@ -354,6 +354,12 @@ configuration:
   storage_smoothing_eur_per_kw:
     name: '[Speicher] Glättung €/kW (Standard 0,002, max. 0,02)'
     description: Kosten je kW Änderung der geplanten Wärme von Stunde zu Stunde; verhindert Zickzack-Pläne bei kleinen Preisunterschieden (weniger Verdichterstarts). 0 = aus.
+  storage_start_cost_eur:
+    name: '[Speicher] Kosten je Verdichterstart € (Standard 0,15, max. 1)'
+    description: 'Jeder Start kostet im Plan diesen Betrag (Verschleiß, schlechter COP beim Anlauf). Höher = weniger Starts, längere Läufe; der Plan heizt jede Stunde entweder gar nicht oder mit mindestens hp_min_heat_kw.'
+  storage_min_run_hours:
+    name: '[Speicher] Mindestlaufzeit je Start h (Standard 3, max. 8)'
+    description: 'Startet der Plan die Wärmepumpe, läuft sie mindestens so viele Stunden. 0 = keine Mindestlaufzeit.'
   storage_cop_per_k:
     name: '[Speicher] COP-Verlust je K Vorlauf'
     description: Wie stark der COP pro Kelvin höherem Vorlauf sinkt (Kosten des Ladens).

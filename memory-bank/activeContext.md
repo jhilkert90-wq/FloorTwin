@@ -1,6 +1,6 @@
 # Active context
 
-_Last updated: 2026-12-02 (0.19.3)_
+_Last updated: 2026-12-02 (0.20.0)_
 
 ## Current focus
 FloorTwin 0.4.0 is released (image built, CI green). Rollout to the user's Home Assistant is
@@ -28,6 +28,16 @@ starting.
   smoothing: higher = calmer plans, lower = chases smaller price differences.
 - Open: check the next shadow plans after the update (expected: smooth heat, `prices_known_hours`
   < 24 before 13:00).
+
+## 0.20.0 (2026-12-02) – starts and run time
+- Owner unhappy with run behaviour (raised hp_min_heat_kw 1.5 → 2.0); wants the storage planner to
+  minimise starts and maximise run time. Log 07:00–17:50: runs 1.4 / 2.9 / 3.9 h; 13:06 stop caused
+  by the feedback (wanted 1.4 kW, min stage 2.05 kW → setpoint 24.7 at 27.5 supply → GM > 0) and a
+  planned 1-h hole at 17:47.
+- Done: MILP on/off plan (min heat, start cost 0.15 €, min run 3 h – owner prefers 3), run floor in
+  the drive (also for C, owner agreed). 72-h receding-horizon test: 9 °C 6 → 3 starts at equal cost;
+  0 °C 3 → 0 starts for +0.73 €; 5 °C unchanged; 2 h vs 3 h min run made no difference (the start
+  cost already forms long runs). Owner wants to judge 0.15 € / 3 h from the real logs.
 
 ## 0.19.3 (2026-12-02)
 - Owner: split the storage chart – room alone, new chart with screed and expected supply, each

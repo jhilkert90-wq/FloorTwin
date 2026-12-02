@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.20.0)
+- Storage plan with on/off, minimum heat, start cost and minimum run (MILP); drive keeps a wanted
+  run going.
+
 ## Works (0.19.3)
 - Storage page: separate room chart and screed + expected supply chart.
 

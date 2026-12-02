@@ -98,6 +98,16 @@ comfort band in which the storage planner may move the room:
 | `price_cheap_offset_k` | "Vorheizen bis Ziel + K (günstiger Strom)": pre-heating with grid power up to target + this value |
 | `pv_offset_k` | "Vorheizen bis Ziel + K (PV-Überschuss)": pre-heating with PV surplus up to target + this value; only PV-funded heat may use it |
 
+**Starts and run time (0.20.0):** every hour the plan heats either not at all or with at least
+`hp_min_heat_kw` (the smallest stage really delivers that much). Each compressor start costs
+`storage_start_cost_eur` (default 0.15 €) in the plan, and a run it starts lasts at least
+`storage_min_run_hours` (default 3 h); continuing a running heat pump costs no start. The plan
+therefore prefers long runs at a low stage and long pauses, the screed buffers the difference.
+The storage page shows the planned starts and the longest run. If the on/off plan cannot be
+solved within a few seconds, the plan of before (without on/off) is used (`solver: lp_fallback`).
+While heat is wanted, the heat pump drive does not steer the degree minutes to the stop any more
+(setpoint at least supply − 0.5 K, at the supply close to GM 0), also without the storage plan.
+
 `storage_comfort_weight` (default 0.05 €/(K·h), max. 0.5) and `storage_smoothing_eur_per_kw`
 (default 0.002 €/kW, max. 0.02) fine-tune the plan: a higher comfort weight keeps the room closer
 to the target (less saving); a higher smoothing gives calmer plans with fewer compressor starts but

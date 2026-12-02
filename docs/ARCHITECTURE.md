@@ -35,6 +35,8 @@ knowledge: `memory-bank/`.
    `hp_off_below_supply_k`). State in `controller.hp`. The start push skips the upward step limit.
    Predictions use `heating = 0` until the predicted start. With the storage plan executed the start
    deadline is the first plan hour ≥ `hp_min_heat_kw` (`plan_heat_kw`, 0.19.2).
+   Running with heat wanted: setpoint ≥ supply − 0.5 K (≥ supply when GM > −60), correction
+   anti-windup – the drive never steers the GM to the stop while heat is wanted (0.20.0).
    `hpdrive.step_limit_free` skips the step limit for start push (up, waiting), stopping (down,
    running) and soft off (up, standing); the dead band and the clamps still apply.
    Defrost (`hpdrive.defrost_update`, 0.17.0, every cycle incl. blocked ones): event from the
@@ -84,6 +86,11 @@ An hourly LP (scipy HiGHS, about 40 ms):
   also raises (lowers) the supply of the ordinary heat: linear cost k · Qb/COP · ΔTs per hour
   (0.15.1). The supply limit is checked at the start and the end of every hour (never stricter
   than the baseline needs). The PV/grid heat split is reported from the PV electricity used.
+- **On/off (0.20.0):** binary `on_h` with `p_min·on_h ≤ Q_h ≤ p_max·on_h` (`hp_min_heat_kw`),
+  `start_h ≥ on_h − on_h−1` (`on_−1` = compressor running now), cost `storage_start_cost_eur` per
+  start, minimum run `start_h ≤ on_k` for k = h … h+L−1 (`storage_min_run_hours`). Solved with
+  `scipy.optimize.milp` (HiGHS, 8 s limit); otherwise the LP with on relaxed (`lp_fallback`).
+  `run_stats` reports starts / longest run for the plan and the baseline.
 - **Baseline:** controller C (closed-loop simulation) as hourly blocks; it gives the expected
   saving and the room without storage (`baseline_room_end_of_hour`).
 - **Prices:** the planner refreshes the Tibber cache itself before planning, so the first plan

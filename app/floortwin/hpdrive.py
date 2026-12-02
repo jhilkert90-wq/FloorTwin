@@ -40,6 +40,8 @@ from . import config
 RUNNING_KW = 0.3            # measured heat above this = compressor running (without the sensor)
 MIN_REMAINING_MIN = 10.0    # never plan a start sooner than this (one cycle)
 CORR_MIN_K, CORR_MAX_K = -4.0, 6.0
+RUN_FLOOR_BELOW_K = 0.5     # running and heat wanted: setpoint at least supply − this (GM rise slowly)
+RUN_NEAR_STOP_GM = -60.0    # ... and at the supply once the GM come this close to the stop (0)
 NO_SENSOR_BASE_K = 1.0      # without the sensor: start push above the supply ...
 NO_SENSOR_K_PER_KWH = 1.0   # ... plus this per kWh of heat not delivered
 
@@ -148,9 +150,22 @@ def drive(raw: float, demand_kw: float, off: bool, *, supply: Optional[float],
         elif delivered_kw is not None:
             k = max(0.0, float(config.HP_HEAT_FEEDBACK_K_PER_KWH))
             corr = min(CORR_MAX_K, max(CORR_MIN_K, corr + k * (demand_kw - delivered_kw) * dt_h))
+        out = raw + corr
+        # 0.20.0: while heat is wanted, never steer the GM up to the stop (owner, 2026-12-02: the
+        # smallest stage delivered 2.05 kW for a wanted 1.4 kW, the feedback lowered the setpoint
+        # to 24.7 °C at 27.5 °C supply and the compressor stopped – and restarted 50 min later).
+        # Keep the setpoint just below the supply (GM rise slowly), at the supply near the stop.
+        if supply is not None and demand_kw > 0.0:
+            gm = (est or {}).get("gm_now")
+            near_stop = gm is not None and gm > RUN_NEAR_STOP_GM
+            floor = supply if near_stop else supply - RUN_FLOOR_BELOW_K
+            if out < floor:
+                out = floor
+                corr = max(CORR_MIN_K, floor - raw)       # anti-windup: the correction stops here
+                info["run_floor"] = "at_supply" if near_stop else "below_supply"
         st["corr"] = corr
         info.update(phase="running", correction_k=round(corr, 3))
-        return raw + corr, info
+        return out, info
 
     # compressor off, heat wanted: plan the start
     st["corr"] = 0.0

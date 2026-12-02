@@ -50,7 +50,7 @@ def test_running_shortfall_raises_the_outlet_and_surplus_lowers_it():
                                   st=st, now=T0 + 600 * k)
     assert info["phase"] == "running" and info["correction_k"] == pytest.approx(2.0, abs=0.01) and out == pytest.approx(29.0, abs=0.01)
     for k in range(7, 13):                               # then 1 h with 2 kW too much
-        out, info = hpdrive.drive(27.0, 3.0, False, supply=29.0, est=_est(-300.0, "running"), delivered_kw=5.0,
+        out, info = hpdrive.drive(27.0, 3.0, False, supply=26.5, est=_est(-300.0, "running"), delivered_kw=5.0,
                                   st=st, now=T0 + 600 * k)
     assert info["correction_k"] == pytest.approx(0.0, abs=0.01)
 
@@ -114,3 +114,19 @@ def test_step_limit_only_where_it_protects():
     assert not hpdrive.step_limit_free("stopping", 26.0, 24.8)
     assert not hpdrive.step_limit_free("off", 22.0, 22.5)
     assert not hpdrive.step_limit_free("waiting_for_start", 30.0, None)
+
+
+def test_running_with_heat_wanted_does_not_steer_to_the_stop():
+    # owner 2026-12-02 11:05–13:06: wanted ~1.4 kW, the smallest stage delivered 2.05 kW
+    st = {"corr": -1.0, "t": T0}
+    out, info = hpdrive.drive(25.5, 1.4, False, supply=27.4, est=_est(-197.0, "running"), delivered_kw=2.05,
+                              st=st, now=T0 + 600)
+    assert out == pytest.approx(27.4 - hpdrive.RUN_FLOOR_BELOW_K) and info["run_floor"] == "below_supply"
+    assert st["corr"] == pytest.approx(out - 25.5)               # anti-windup
+    out, info = hpdrive.drive(25.5, 1.4, False, supply=27.5, est=_est(-30.0, "running"), delivered_kw=2.05,
+                              st=st, now=T0 + 1200)
+    assert out == pytest.approx(27.5) and info["run_floor"] == "at_supply"   # GM stay below 0: keeps running
+    # no heat wanted: the stop is allowed
+    out, info = hpdrive.drive(21.5, 0.0, True, supply=27.5, est=_est(-30.0, "running"), delivered_kw=2.05,
+                              st=st, now=T0 + 1800)
+    assert info["phase"] == "stopping" and out == 21.5

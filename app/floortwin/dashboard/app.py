@@ -164,7 +164,9 @@ SIM_KEYS = {"sim_expensive_k": ("expensive_k", "PRICE_EXPENSIVE_OFFSET_K", "pric
             "sim_cheap_k": ("cheap_k", "PRICE_CHEAP_OFFSET_K", "price_cheap_offset_k"),
             "sim_pv_k": ("pv_k", "PV_OFFSET_K", "pv_offset_k"),
             "sim_comfort_weight": ("comfort_weight", "STORAGE_COMFORT_WEIGHT", "storage_comfort_weight"),
-            "sim_smoothing": ("smoothing", "STORAGE_SMOOTHING_EUR_PER_KW", "storage_smoothing_eur_per_kw")}
+            "sim_smoothing": ("smoothing", "STORAGE_SMOOTHING_EUR_PER_KW", "storage_smoothing_eur_per_kw"),
+            "sim_start_cost": ("start_cost", "STORAGE_START_COST_EUR", "storage_start_cost_eur"),
+            "sim_min_run": ("min_run_hours", "STORAGE_MIN_RUN_HOURS", "storage_min_run_hours")}
 
 
 COMFORT_MAX = 0.5          # €/(K·h): above this the plan practically never goes below the target
@@ -196,7 +198,9 @@ def _unfreeze() -> None:
 
 
 def _band_from_widgets() -> dict:
-    return {band_key: float(st.session_state[key]) for key, (band_key, _, _) in SIM_KEYS.items()}
+    out = {band_key: float(st.session_state[key]) for key, (band_key, _, _) in SIM_KEYS.items()}
+    out["min_run_hours"] = int(round(out["min_run_hours"]))
+    return out
 
 
 def _storage_figures(x, plan: dict, sim: dict = None, target=None, band: dict = None):
@@ -299,6 +303,14 @@ def render_storage() -> None:
                             0.0, SMOOTHING_MAX, step=0.001, format="%.3f", key="sim_smoothing", on_change=_freeze,
                             help="Kosten je kW Änderung der Wärme von Stunde zu Stunde. Höher = ruhigere Pläne, "
                                  f"kleine Preisvorteile entfallen; 0 = Zickzack möglich. Obergrenze {_de(SMOOTHING_MAX)}.")
+            e3, e4 = st.columns(2)
+            e3.number_input(f"Kosten je Start € (Standard {_de(config.DEFAULTS['storage_start_cost_eur'])})",
+                            0.0, 1.0, step=0.05, key="sim_start_cost", on_change=_freeze,
+                            help="Jeder Verdichterstart kostet im Plan diesen Betrag. Höher = weniger Starts, "
+                                 "längere Läufe. Obergrenze 1.")
+            e4.number_input(f"Mindestlaufzeit h (Standard {config.DEFAULTS['storage_min_run_hours']})",
+                            0.0, 8.0, step=1.0, format="%.0f", key="sim_min_run", on_change=_freeze,
+                            help="Startet der Plan die Wärmepumpe, läuft sie mindestens so lange. Obergrenze 8.")
         b1, b2, b3 = st.columns(3)
         do_sim = b1.button("Simulieren", type="primary", disabled=inputs is None, key="sim_run")
         do_apply = b2.button("Übernehmen", disabled=sim is None, key="sim_apply")
@@ -327,6 +339,8 @@ def render_storage() -> None:
             sim["runs"].append({"Lauf": len(sim["runs"]) + 1, "Ausrollen −K": band["expensive_k"],
                                 "Netz +K": band["cheap_k"], "PV +K": band["pv_k"],
                                 "Ersparnis €/Tag": res["savings_eur_per_day"],
+                                "Start €": band["start_cost"], "Mindestlauf h": band["min_run_hours"],
+                                "Starts": res.get("plan_starts"), "längster Lauf h": res.get("plan_longest_run_h"),
                                 "Raum min °C": min(room), "Raum max °C": max(room),
                                 "Estrich max °C": max(res["screed_end_of_hour"]), "Status": res["status"]})
         else:
@@ -345,6 +359,15 @@ def render_storage() -> None:
               help="Gegenüber Heizen ohne Speicher (Regler C hält das Ziel), gleiche Preise und PV.")
     m2.metric("Kosten " + ("Simulation" if result else "Plan"), f"{rep._f(shown.get('plan_cost_eur'))} €")
     m3.metric("Kosten ohne Speicher", f"{rep._f(shown.get('baseline_cost_eur'))} €")
+    if shown.get("plan_starts") is not None:
+        s1, s2, s3 = st.columns(3)
+        s1.metric("Verdichterstarts (Plan)", shown["plan_starts"],
+                  help="Starts im Planungszeitraum; eine schon laufende Wärmepumpe zählt nicht.")
+        s2.metric("Längster Lauf (Plan)", f"{shown.get('plan_longest_run_h')} h")
+        s3.metric("Planer", {"milp": "Ein/Aus-Plan", "lp_fallback": "Rückfall (ohne Ein/Aus)"}.get(
+            shown.get("solver"), shown.get("solver") or "–"),
+            help=f"Mindestleistung {rep._f(shown.get('min_heat_kw'))} kW, "
+                 f"{rep._f(shown.get('start_cost_eur'))} € je Start, Mindestlauf {shown.get('min_run_hours')} h.")
     start = pd.Timestamp(row["ts"]).tz_convert("Europe/Berlin")
     x = [start + pd.Timedelta(hours=h) for h in range(len(shown["heat_kw"]))]
     band = _band_from_widgets() if result else {"expensive_k": float(config.PRICE_EXPENSIVE_OFFSET_K),

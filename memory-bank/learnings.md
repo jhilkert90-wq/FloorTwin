@@ -153,3 +153,9 @@
   unwanted heating afterwards. Mirror the intent instead (off / GM-neutral).
 - Plotly `add_hline` does not extend the autorange: band lines above or below the data disappear –
   set the axis range from data and band lines.
+- Smallest NIBE stage delivers ≈ 2.0–2.1 kW thermal (owner's log 2026-12-02); requests below it make
+  the delivered-heat feedback lower the setpoint until GM > 0 → stop/restart cycles.
+- Storage MILP (24 binaries, ~1000 vars) solves in 0.2–0.5 s with HiGHS. In a receding horizon a
+  start cost can keep the heat pump on for days at 0 °C (no stop worth 0.15 €) – costs +0.73 € /
+  72 h there; at 9 °C it halves the starts at equal cost. Minimum run 2 vs 3 h made no difference
+  once start costs exist.

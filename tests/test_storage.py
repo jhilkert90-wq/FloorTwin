@@ -471,3 +471,48 @@ def test_plan_reports_the_expected_supply_with_and_without_storage():
                 assert s is None                                   # heat pump off: no supply
             else:
                 assert s > ts - 0.5 and s == pytest.approx(ts + q / p.kw, abs=0.6)
+
+
+def _mild(band, running=True):
+    config.set_option("hp_min_heat_kw", 2.0)
+    ta = np.full(N, 8.0)
+    ss = tn.steady_state(P, 22.3, 8.0, P.q0)
+    base = lf.simulate_heat(P, 22.35, ss["slab"], ta, np.full(N, P.q0), 22.3)
+    prices = [0.47] * 3 + [0.45] * 4 + [0.43] * 5 + [0.47] * 3 + [0.55] * 4 + [0.47] * 5
+    surplus = [0] * 4 + [0.3, 0.8, 1.2, 1.0, 0.5] + [0] * 15
+    return storage.plan(P, room=22.35, screed=ss["slab"], ta=ta, gain=np.full(N, P.q0), target=22.3, prices=prices,
+                        pv_surplus_kw=surplus, cop=[4.6] * H, baseline_heat=base, band=band, running_now=running)
+
+
+def test_plan_heats_either_not_at_all_or_with_the_minimum_power():
+    r = _mild({"start_cost": 0.0, "min_run_hours": 0})
+    assert r["solver"] == "milp"
+    assert all(q == 0.0 or q >= 2.0 - 1e-3 for q in r["heat_kw"])           # nothing between 0 and 2 kW
+
+
+def test_start_cost_and_minimum_run_give_long_runs():
+    free = _mild({"start_cost": 0.0, "min_run_hours": 0})
+    calm = _mild({"start_cost": 0.15, "min_run_hours": 3})
+    assert calm["plan_starts"] <= free["plan_starts"] and calm["plan_longest_run_h"] >= free["plan_longest_run_h"]
+    # every run that starts inside the horizon lasts at least 3 hours
+    on = [q >= storage.HEAT_ON_KW for q in calm["heat_kw"]]
+    for h in range(1, H - 2):
+        if on[h] and not on[h - 1]:
+            assert all(on[h:h + 3])
+
+
+def test_continuing_a_running_heat_pump_costs_no_start():
+    r = _mild({"start_cost": 0.15, "min_run_hours": 3}, running=True)
+    if r["heat_kw"][0] > 0:
+        assert r["plan_starts"] == 0 or not all(q > 0 for q in r["heat_kw"])
+
+
+def test_lp_fallback_when_the_milp_fails(monkeypatch):
+    import scipy.optimize as so
+
+    def boom(*a, **k):
+        raise RuntimeError("no MILP")
+
+    monkeypatch.setattr(so, "milp", boom)
+    r = _mild({"start_cost": 0.15, "min_run_hours": 3})
+    assert r["solver"] == "lp_fallback" and r["status"] in ("ok", "band_violated")

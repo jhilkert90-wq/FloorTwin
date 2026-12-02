@@ -353,6 +353,12 @@ configuration:
   storage_smoothing_eur_per_kw:
     name: '[Storage] Smoothing EUR/kW (default 0.002, max. 0.02)'
     description: Cost per kW change of the planned heat from hour to hour; prevents zig-zag plans from small price differences (fewer compressor starts). 0 = off.
+  storage_start_cost_eur:
+    name: '[Storage] Cost per compressor start EUR (default 0.15, max. 1)'
+    description: 'Each start costs this much in the plan (wear, poor COP while starting). Higher = fewer starts, longer runs; every hour the plan heats either not at all or with at least hp_min_heat_kw.'
+  storage_min_run_hours:
+    name: '[Storage] Minimum run per start h (default 3, max. 8)'
+    description: 'When the plan starts the heat pump, it runs for at least this many hours. 0 = no minimum.'
   storage_cop_per_k:
     name: '[Storage] COP loss per K of supply'
     description: How much the COP drops per kelvin of higher supply (cost of charging).

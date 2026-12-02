@@ -99,9 +99,14 @@ An hourly LP (scipy HiGHS, about 40 ms):
   stopped – `load_forecast_from_plan` in the log); C
   continues after the plan horizon. Without a valid plan: C on the plain target.
 
-## Hydraulic balancing (`balance.py`, in progress)
-Pure core of the room-by-room balancing assistant (plan: `plans/HYDRAULIC_BALANCING.md`; not yet
-wired into the loop or the dashboard).
+## Hydraulic balancing (`balance.py`, `balance_job.py`, `dashboard/balance_page.py`, 0.20.0)
+Room-by-room balancing assistant (plan: `plans/HYDRAULIC_BALANCING.md`). `balance.py` is the pure
+core; `balance_job.py` keeps `balance.json` (setup, revisions, nights, summary, recommendation) and
+runs from the cycle once a day 15 min after the night window (or when the dashboard left
+`balance_run_now`): it fetches the night plus 3 h before from the HA history (5-min zero-order
+hold, unavailable breaks the hold), evaluates the nights of the last 7 days that are not stored
+and belong to a settled revision, and refreshes the summary and, with ≥ 3 valid nights, the
+recommendation. A new revision (owner's readings) settles for 36 h.
 - `Setup` (rooms with role regulate / low_priority / ignore / passive, circuits with return
   sensor, length, flow and `fully_open`, distributors with supply sensor, pump speed now/max).
 - `night_record(frame, setup, target)`: per circuit heat c_p·q·(VL − RL); per room the value of the

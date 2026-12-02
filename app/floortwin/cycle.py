@@ -19,7 +19,7 @@ from typing import Any, Dict, Optional
 
 import numpy as np
 
-from . import blocking, building, config, hpdrive, controller, cooling, fit, forecast, legacy_import, loadforecast, outputs, pricing, storage
+from . import balance_job, blocking, building, config, hpdrive, controller, cooling, fit, forecast, legacy_import, loadforecast, outputs, pricing, storage
 from . import model as tn
 from . import state as state_store
 from .observer import LEADS_H, MAX_GAP_S, Observer, active_params, iso, num, read_measurement, rnd
@@ -150,6 +150,10 @@ class FloorTwin:
                 fit.maybe_start(now_local)
             except Exception:
                 LOGGER.debug("Fit scheduler failed", exc_info=True)
+        try:                                     # hydraulic balancing: once a day after the night
+            balance_job.maybe_run(self.ha, now_local)
+        except Exception:
+            LOGGER.warning("Hydraulic balancing evaluation failed", exc_info=True)
 
         raw_mode = self.ha.get_state(config.HEATING_CONTROL_ENTITY, states)
         mode = config.climate_mode(raw_mode)

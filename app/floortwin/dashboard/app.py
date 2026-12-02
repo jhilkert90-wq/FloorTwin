@@ -574,7 +574,7 @@ def render_setup() -> None:
             config.load()
 
 
-PAGES = ["Status", "Verlauf", "Speicher", "Nächtlicher Fit", "Log-Auswertung", "Einrichtung"]
+PAGES = ["Status", "Verlauf", "Speicher", "Heizkreise", "Nächtlicher Fit", "Log-Auswertung", "Einrichtung"]
 REFRESH_S = 60
 
 
@@ -628,6 +628,10 @@ def main() -> None:
         render_trend()
     elif page == "Speicher":
         render_storage()
+    elif page == "Heizkreise":
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import balance_page                                # noqa: E402  (dashboard/balance_page.py)
+        balance_page.render()
     elif page == "Nächtlicher Fit":
         render_fit()
     elif page == "Einrichtung":

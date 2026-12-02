@@ -1,6 +1,6 @@
 # Plan: room-by-room hydraulic balancing assistant ("Heizkreise")
 
-Status: **phase 1 (core `balance.py`) done, unreleased (2026-12-02).** Based on an offline
+Status: **phases 1–3 done (0.20.0, 2026-12-02)**; phase 4 partly (revisions, settling, balanced state; learning the coupling / adaptive damping open). Based on an offline
 analysis of the owner's data (2026-11-28 to 12-01) made in a chat session.
 
 ## Owner decisions (2026-12-02)
@@ -177,8 +177,9 @@ None (owner: the dashboard is enough).
    not advised.
 2. **Data job** in the loop + `balance.json` store (revisions, nights); tests with `FakeHA` history.
 3. **Dashboard page**: setup editors, CSV import, rooms/distributors view (monitoring only).
-4. **Recommendation workflow**: recommendation, "Übernommen", settling, adaptive damping, balanced
-   state, drift detection.
+4. **Recommendation workflow**: recommendation, "Übernommen", settling and the balanced state are
+   done (0.20.0). Open: learning the coupling g from the predicted vs observed response of a
+   revision, adaptive damping, drift detection.
 5. Pump-speed advice on the page, load/constant bias split.
 
 Each phase is a minor release with docs, changelog and memory bank.

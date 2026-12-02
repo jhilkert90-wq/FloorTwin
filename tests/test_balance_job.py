@@ -1,0 +1,191 @@
+"""Hydraulic balancing: store, daily job, revisions and the dashboard page."""
+
+import json
+import os
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from floortwin import balance as b
+from floortwin import balance_job as bj
+from floortwin import config
+
+FIX = os.path.join(os.path.dirname(__file__), "fixtures", "balance_owner_nights.json")
+
+
+def _setup():
+    return b.Setup(rooms=[b.Room("A", "sensor.a", "regulate", 10), b.Room("B", "sensor.b", "regulate", 10)],
+                   circuits=[b.Circuit("ca", "A", "D", "sensor.ra", 60, 0.5),
+                             b.Circuit("cb", "B", "D", "sensor.rb", 60, 0.5, fully_open=True)],
+                   distributors=[b.Distributor("D", "sensor.vl")])
+
+
+class HistHA:
+    """History: constant values per entity, A warmer than B; DHW on for the night of day 2."""
+
+    def __init__(self, values, dhw_day=None):
+        self.values, self.dhw_day, self.calls = values, dhw_day, 0
+
+    def get_all_states(self):
+        return {"input_number.target": {"state": "22.0"}}
+
+    @staticmethod
+    def get_state(entity, states, is_binary=False):
+        return (states.get(entity) or {}).get("state")
+
+    def get_history_bulk(self, ids, start, end=None, timeout=0):
+        self.calls += 1
+        out = []
+        for e in ids:
+            if e not in self.values:
+                continue
+            rows = [{"entity_id": e, "state": str(self.values[e]), "last_changed": start.isoformat()}]
+            if e == "binary_sensor.dhw" and self.dhw_day and end.date() == self.dhw_day:
+                rows.append({"entity_id": e, "state": "on",
+                             "last_changed": (end - timedelta(hours=5)).isoformat()})
+            out.append(rows)
+        return out
+
+
+VALUES = {"sensor.vl": 28.0, "sensor.ra": 25.0, "sensor.rb": 26.0, "sensor.a": 22.4, "sensor.b": 21.8,
+          "sensor.outdoor": 0.0, "sensor.pth": 450.0, "binary_sensor.dhw": "off", "binary_sensor.fire": "off",
+          "input_number.target": 22.0}
+
+
+@pytest.fixture
+def opts():
+    config.set_option("dhw_status_entity", "binary_sensor.dhw")
+    config.set_option("fireplace_status_entity", "binary_sensor.fire")
+    config.set_option("outdoor_temp_entity", "sensor.outdoor")
+    config.set_option("thermal_power_entity", "sensor.pth")
+    config.set_option("target_indoor_temp_entity", "input_number.target")
+
+
+def test_store_roundtrip_and_first_revision(opts):
+    data = bj.load()
+    assert bj.phase(data)["phase"] == "setup"
+    since = datetime(2026, 11, 27, 8, 30, tzinfo=timezone.utc)
+    bj.save_setup(data, _setup(), since)
+    bj.save(data)
+    data = bj.load()
+    rev = bj.current_revision(data)
+    assert rev["id"] == 1 and rev["flows"] == {"ca": 0.5, "cb": 0.5} and rev["fully_open"] == ["cb"]
+    assert rev["settle_until"] == since.isoformat()           # the start state needs no settling
+
+
+def test_daily_job_evaluates_nights_and_recommends(opts):
+    data = bj.load()
+    bj.save_setup(data, _setup(), datetime(2026, 11, 25, tzinfo=timezone.utc))
+    bj.save(data)
+    now = datetime(2026, 12, 2, 7, 0, tzinfo=timezone.utc)
+    ha = HistHA(VALUES, dhw_day=datetime(2026, 11, 30).date())
+    res = bj.run(ha, now)
+    data = bj.load()
+    assert res["status"] == "ok" and res["nights"] >= 5
+    nights = data["nights"]
+    assert nights["2026-12-01"]["valid"] and nights["2026-12-01"]["target"] == 22.0
+    assert not nights["2026-11-30"]["valid"]                  # DHW most of the night
+    assert data["summary"]["rooms"]["A"]["bias_rel"] == pytest.approx(0.3)
+    rec = data["recommendation"]
+    assert rec and rec["revision"] == 1
+    by = {c["circuit"]: c for c in rec["circuits"]}
+    assert by["ca"]["delta"] < 0 and by["cb"]["new"] <= 0.5   # B is fully open: only A goes down
+    assert bj.phase(data, now)["phase"] == "recommendation"
+    # second run the same day: nothing new to fetch
+    calls = ha.calls
+    assert bj.run(ha, now)["nights"] == 0 and ha.calls == calls
+
+
+def test_new_revision_settles_and_assigns_nights(opts):
+    data = bj.load()
+    bj.save_setup(data, _setup(), datetime(2026, 11, 25, tzinfo=timezone.utc))
+    now = datetime(2026, 12, 2, 7, 0, tzinfo=timezone.utc)
+    data["recommendation"] = {"revision": 1, "rooms": {}, "spread_after": 0.1, "supply_change": 0.2}
+    rev = bj.new_revision(data, {"ca": 0.4, "cb": 0.5}, ["cb"], now=now, note="Test")
+    assert rev["id"] == 2 and rev["prediction"]["spread_after"] == 0.1
+    assert data["recommendation"] is None
+    assert bj.phase(data, now + timedelta(hours=1))["phase"] == "settling"
+    assert bj.revision_for(data, now + timedelta(hours=20)) is None          # settling night
+    assert bj.revision_for(data, now + timedelta(hours=40)) == 2
+    assert bj.revision_for(data, now - timedelta(days=2)) == 1
+    assert bj.setup_with_revision(data).circuits[0].flow_lpm == 0.4
+
+
+def test_maybe_run_once_a_day_and_flag(opts):
+    data = bj.load()
+    bj.save_setup(data, _setup(), datetime(2026, 11, 25, tzinfo=timezone.utc))
+    bj.save(data)
+    ha = HistHA(VALUES)
+    tz = timezone(timedelta(hours=1))
+    assert bj.maybe_run(ha, datetime(2026, 12, 2, 6, 5, tzinfo=tz)) is None       # before 06:15
+    assert bj.maybe_run(ha, datetime(2026, 12, 2, 6, 20, tzinfo=tz))["status"] == "ok"
+    assert bj.maybe_run(ha, datetime(2026, 12, 2, 9, 0, tzinfo=tz)) is None       # done today
+    bj.request_run()
+    assert bj.maybe_run(ha, datetime(2026, 12, 2, 9, 10, tzinfo=tz))["status"] == "ok"
+    assert not os.path.exists(bj.flag_path())
+
+
+def test_build_frame_holds_and_breaks_on_unavailable():
+    import pandas as pd
+    raw = [[{"entity_id": "sensor.x", "state": "1.0", "last_changed": "2026-12-01T23:00:00+00:00"},
+            {"entity_id": "sensor.x", "state": "unavailable", "last_changed": "2026-12-02T00:00:00+00:00"},
+            {"entity_id": "sensor.x", "state": "2.0", "last_changed": "2026-12-02T01:00:00+00:00"}]]
+    f = bj.build_frame(raw, pd.Timestamp("2026-12-01T23:30:00+00:00"), pd.Timestamp("2026-12-02T01:30:00+00:00"))
+    s = f["sensor.x"]
+    assert s.iloc[0] == 1.0 and s.isna().sum() == 12 and s.iloc[-1] == 2.0
+
+
+def test_dashboard_page_with_owner_data(tmp_path, monkeypatch):
+    pytest.importorskip("streamlit")
+    from streamlit.testing.v1 import AppTest
+    with open(FIX, encoding="utf-8") as fh:
+        fx = json.load(fh)
+    data = bj.load()
+    bj.save_setup(data, b.Setup.from_dict(fx["setup"]), datetime(2026, 11, 27, 8, 30, tzinfo=timezone.utc))
+    for n in fx["nights"]:
+        n = dict(n, revision=1, target=fx["target"])
+        data["nights"][n["date"]] = n
+    bj.refresh_recommendation(data)
+    data["last_run"] = datetime.now(timezone.utc).isoformat()
+    bj.save(data)
+    opts_file = tmp_path / "options.json"
+    opts_file.write_text(json.dumps(config.OPTIONS))
+    monkeypatch.setenv("FLOORTWIN_OPTIONS", str(opts_file))
+    monkeypatch.setattr(config, "OPTIONS_FILE", str(opts_file))
+    monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
+    path = os.path.join(os.path.dirname(bj.__file__), "dashboard", "app.py")
+    at = AppTest.from_file(path, default_timeout=120)
+    at.session_state["page"] = "Heizkreise"
+    at.run()
+    assert not at.exception
+    assert any("Empfehlung bereit" in i.value for i in at.info)
+    at.button(key="bal_adopt").click().run()
+    assert not at.exception
+    data = bj.load()
+    assert len(data["revisions"]) == 2 and data["recommendation"] is None
+    assert data["revisions"][1]["flows"]["kueche_1"] == pytest.approx(0.45)   # the recommended value
+    assert set(data["revisions"][1]["fully_open"]) == {"k1", "k2", "bad_allg", "bad_dusche", "bad_wc"}
+
+
+def test_page_without_setup_and_csv_import(tmp_path, monkeypatch):
+    pytest.importorskip("streamlit")
+    import sys
+    sys.path.insert(0, os.path.join(os.path.dirname(bj.__file__), "dashboard"))
+    import balance_page as bp
+    df = bp.import_circuits_csv("Heizkreis;Etage;Raum;Länge geschätzt [m];Durchfluss [l/min];voll offen\n"
+                                "K1;OG;Kind 1;110;1,2;ja\nAZ;EG;AZ;108;0,65;\n".encode())
+    assert list(df["Kreis"]) == ["K1", "AZ"] and list(df["Durchfluss l/min"]) == [1.2, 0.65]
+    assert list(df["voll offen"]) == [True, False] and list(df["Verteiler"]) == ["OG", "EG"]
+    setup = bp.setup_from_frames(bp.rooms_frame(None), df, bp.dists_frame(None), {})
+    assert setup.circuits[0].fully_open and setup.circuits[0].length_m == 110
+    from streamlit.testing.v1 import AppTest
+    opts_file = tmp_path / "options.json"
+    opts_file.write_text(json.dumps(config.OPTIONS))
+    monkeypatch.setenv("FLOORTWIN_OPTIONS", str(opts_file))
+    monkeypatch.setattr(config, "OPTIONS_FILE", str(opts_file))
+    monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
+    at = AppTest.from_file(os.path.join(os.path.dirname(bj.__file__), "dashboard", "app.py"), default_timeout=60)
+    at.session_state["page"] = "Heizkreise"
+    at.run()
+    assert not at.exception
+    assert any("Trage Räume" in i.value for i in at.info)

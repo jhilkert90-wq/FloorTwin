@@ -1,6 +1,19 @@
 # Active context
 
-_Last updated: 2026-12-02 (0.19.3)_
+_Last updated: 2026-12-02 (0.20.0)_
+
+## 0.20.0 (2026-12-02) – page "Heizkreise" (hydraulic balancing)
+- Owner said "weitermachen": phases 2+3 built – `balance_job.py` (store `balance.json`, daily run
+  15 min after the night window via the cycle, run-now flag, revisions with 36 h settling) and
+  `dashboard/balance_page.py` (status, recommendation + reading form, rooms, trend, distributors,
+  nights, revisions, setup editors with CSV import).
+- Checked on the owner's export (fake HA history from the CSV): 5 nights in ~10 s, energy balance
+  0.90–1.03, recommendation as in chat (EG/bath/Flur OG/K3 throttled, WF up, K2 kept).
+- Owner next: install 0.20.0, fill the page (rooms incl. roles, 18 circuits from the spreadsheet as
+  CSV, distributors `sensor.hv_vl_eg/og`, pump 90/100, tick K1/K2/Bad OG, "seit" = 2026-11-27) and
+  optionally do the 100 % pump test for `pump_flow_gain`.
+- Open (phase 4): learn the room coupling g from the first revision (predicted vs observed),
+  adaptive damping, drift detection.
 
 ## Hydraulic balancing assistant – plan (2026-12-02)
 - Owner: the mean is on target, but each room has a bias; wants a dashboard add-on that balances

@@ -1,0 +1,382 @@
+"""Hydraulic balancing: store, daily night evaluation and revisions (phase 2).
+
+The circuit list, the revisions (flow states) and one record per night live in
+``<data_dir>/balance.json``.  The control loop calls :func:`maybe_run` every
+cycle; it evaluates missing nights once a day after the night window (or at
+once when the dashboard left the run-now flag) and refreshes the
+recommendation.  Nothing is sent to Home Assistant.
+
+Revision workflow (see plans/HYDRAULIC_BALANCING.md)::
+
+    setup -> observing (n/MIN_NIGHTS) -> recommendation -> owner sets the valves and
+    enters the readings -> new revision -> settling (SETTLE_HOURS) -> observing ...
+    -> balanced (spread <= BALANCED_K)
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional
+
+import numpy as np
+import pandas as pd
+
+from . import balance, config
+
+LOGGER = logging.getLogger(__name__)
+
+STORE_FILE = "balance.json"
+FLAG_FILE = "balance_run_now"
+MIN_NIGHTS = 3
+SETTLE_HOURS = 36
+BALANCED_K = 0.15
+BACKFILL_DAYS = 7
+GRID = "5min"
+
+
+# ---------------------------------------------------------------------------
+# Store
+# ---------------------------------------------------------------------------
+def store_path() -> str:
+    return os.path.join(str(config.DATA_DIR), STORE_FILE)
+
+
+def flag_path() -> str:
+    return os.path.join(str(config.DATA_DIR), FLAG_FILE)
+
+
+def load() -> Dict[str, Any]:
+    try:
+        with open(store_path(), encoding="utf-8") as fh:
+            data = json.load(fh) or {}
+    except (OSError, ValueError):
+        data = {}
+    data.setdefault("setup", None)
+    data.setdefault("revisions", [])
+    data.setdefault("nights", {})
+    data.setdefault("recommendation", None)
+    return data
+
+
+def _default(obj: Any) -> Any:
+    if isinstance(obj, (np.floating, np.integer)):
+        return obj.item()
+    if isinstance(obj, np.bool_):
+        return bool(obj)
+    return str(obj)
+
+
+def save(data: Dict[str, Any]) -> None:
+    path = store_path()
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(data, fh, indent=1, ensure_ascii=False, default=_default)
+    os.replace(tmp, path)
+
+
+def request_run() -> None:
+    os.makedirs(str(config.DATA_DIR), exist_ok=True)
+    with open(flag_path(), "w", encoding="utf-8") as fh:
+        fh.write(datetime.now(timezone.utc).isoformat())
+
+
+def setup_of(data: Dict[str, Any]) -> Optional[balance.Setup]:
+    return balance.Setup.from_dict(data["setup"]) if data.get("setup") else None
+
+
+def current_revision(data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    return data["revisions"][-1] if data.get("revisions") else None
+
+
+def setup_with_revision(data: Dict[str, Any]) -> Optional[balance.Setup]:
+    """The setup with the flows and fully-open ticks of the current revision."""
+    setup = setup_of(data)
+    rev = current_revision(data)
+    if setup is None or rev is None:
+        return setup
+    for c in setup.circuits:
+        if c.name in rev["flows"]:
+            c.flow_lpm = float(rev["flows"][c.name])
+        c.fully_open = c.name in rev.get("fully_open", [])
+    return setup
+
+
+def save_setup(data: Dict[str, Any], setup: balance.Setup, since: Optional[datetime] = None) -> None:
+    """Store the circuit list; the first save also opens revision 1 (no settling: the
+    flows have been in place since ``since``, so earlier nights count)."""
+    data["setup"] = setup.to_dict()
+    if not data["revisions"]:
+        since = since or datetime.now(timezone.utc) - timedelta(days=BACKFILL_DAYS)
+        data["revisions"].append({"id": 1, "since": since.isoformat(), "settle_until": since.isoformat(),
+                                  "flows": {c.name: c.flow_lpm for c in setup.circuits},
+                                  "fully_open": [c.name for c in setup.circuits if c.fully_open],
+                                  "note": "Ausgangsstand"})
+    else:
+        rev = current_revision(data)
+        names = {c.name for c in setup.circuits}
+        rev["flows"] = {k: v for k, v in rev["flows"].items() if k in names}
+        for c in setup.circuits:                   # a new circuit starts with its listed flow
+            rev["flows"].setdefault(c.name, c.flow_lpm)
+        rev["fully_open"] = [c.name for c in setup.circuits if c.fully_open]
+    data["recommendation"] = None
+
+
+def new_revision(data: Dict[str, Any], flows: Dict[str, float], fully_open: List[str],
+                 now: Optional[datetime] = None, note: str = "") -> Dict[str, Any]:
+    """The owner set the valves: the readings become the new state; nights during the
+    next SETTLE_HOURS do not count."""
+    now = now or datetime.now(timezone.utc)
+    prev = current_revision(data)
+    rev = {"id": (prev["id"] + 1) if prev else 1, "since": now.isoformat(),
+           "settle_until": (now + timedelta(hours=SETTLE_HOURS)).isoformat(),
+           "flows": {k: float(v) for k, v in flows.items()}, "fully_open": list(fully_open), "note": note}
+    if data.get("recommendation"):
+        rev["prediction"] = {k: v for k, v in data["recommendation"].items()
+                             if k in ("rooms", "spread_after", "supply_change", "revision")}
+    data["revisions"].append(rev)
+    data["recommendation"] = None
+    return rev
+
+
+# ---------------------------------------------------------------------------
+# Phase
+# ---------------------------------------------------------------------------
+def nights_of(data: Dict[str, Any], revision_id: int) -> List[Dict[str, Any]]:
+    return [n for _, n in sorted(data["nights"].items()) if n.get("revision") == revision_id]
+
+
+def phase(data: Dict[str, Any], now: Optional[datetime] = None) -> Dict[str, Any]:
+    now = now or datetime.now(timezone.utc)
+    setup = setup_of(data)
+    if setup is None or setup.validate():
+        return {"phase": "setup", "text": "Einrichtung – Heizkreisliste ausfüllen"}
+    rev = current_revision(data)
+    settle = datetime.fromisoformat(rev["settle_until"])
+    if now < settle:
+        return {"phase": "settling", "text": f"Einschwingen bis {settle.astimezone():%d.%m. %H:%M}",
+                "until": rev["settle_until"]}
+    valid = [n for n in nights_of(data, rev["id"]) if n.get("valid")]
+    rec = data.get("recommendation")
+    if rec and rec.get("balanced"):
+        return {"phase": "balanced", "text": "Abgeglichen – Überwachung läuft", "nights": len(valid)}
+    if rec and rec.get("revision") == rev["id"]:
+        return {"phase": "recommendation", "text": "Empfehlung bereit", "nights": len(valid)}
+    return {"phase": "observing", "text": f"Beobachten – {len(valid)}/{MIN_NIGHTS} gültige Nächte",
+            "nights": len(valid)}
+
+
+# ---------------------------------------------------------------------------
+# History -> frame
+# ---------------------------------------------------------------------------
+def _parse(raw: List[List[Dict[str, Any]]]) -> Dict[str, List[tuple]]:
+    out: Dict[str, List[tuple]] = {}
+    for history in raw or []:
+        eid = next((r.get("entity_id") for r in history if r.get("entity_id")), None)
+        if eid is None:
+            continue
+        rows = []
+        for rec in history:
+            ts = rec.get("last_changed") or rec.get("last_updated")
+            if ts is not None:
+                t = pd.Timestamp(ts)
+                rows.append((t.tz_convert("UTC") if t.tzinfo else t.tz_localize("UTC"), rec.get("state")))
+        out[eid] = rows
+    return out
+
+
+def _numeric(v: Any) -> float:
+    s = str(v).strip().lower()
+    if s in ("on", "true"):
+        return 1.0
+    if s in ("off", "false"):
+        return 0.0
+    try:
+        f = float(s)
+    except ValueError:
+        return float("nan")
+    return f if np.isfinite(f) else float("nan")
+
+
+def build_frame(raw: List[List[Dict[str, Any]]], start: pd.Timestamp, end: pd.Timestamp,
+                tz: str = "Europe/Berlin") -> pd.DataFrame:
+    """Zero-order hold of every entity on a regular grid (local time index)."""
+    idx = pd.date_range(start.tz_convert("UTC").ceil(GRID), end.tz_convert("UTC"), freq=GRID)
+    cols = {}
+    for eid, rows in _parse(raw).items():
+        if not rows:
+            continue
+        s = pd.Series([_numeric(v) for _, v in rows], index=pd.DatetimeIndex([t for t, _ in rows]))
+        s = s[~s.index.duplicated(keep="last")].sort_index()
+        # zero-order hold of the last event; 'unknown'/'unavailable' (NaN) break the hold
+        pos = s.index.searchsorted(idx, side="right") - 1
+        vals = np.where(pos >= 0, s.to_numpy()[np.clip(pos, 0, None)], np.nan)
+        cols[eid] = pd.Series(vals, index=idx)
+    frame = pd.DataFrame(cols, index=idx)
+    frame.index = frame.index.tz_convert(tz)
+    return frame
+
+
+def _entities(setup: balance.Setup) -> Dict[str, str]:
+    """Extra entities from the add-on options: key -> entity id."""
+    out = {"outdoor": config.OUTDOOR_TEMP_ENTITY, "pth": config.THERMAL_POWER_ENTITY,
+           "dhw": config.DHW_STATUS_ENTITY, "fire": config.FIREPLACE_STATUS_ENTITY,
+           "target": config.TARGET_INDOOR_TEMP_ENTITY}
+    return {k: v for k, v in out.items() if v}
+
+
+def night_frame(ha: Any, setup: balance.Setup, day: datetime, tz: str = "Europe/Berlin") -> Optional[pd.DataFrame]:
+    """History of one night: window plus FIRE_LOOKBACK_H before it, with the helper columns."""
+    h0, m0 = (int(x) for x in setup.night_start.split(":"))
+    h1, m1 = (int(x) for x in setup.night_end.split(":"))
+    d = pd.Timestamp(day.date() if isinstance(day, datetime) else day).tz_localize(tz)
+    w_start, w_end = d + pd.Timedelta(hours=h0, minutes=m0), d + pd.Timedelta(hours=h1, minutes=m1)
+    start = w_start - pd.Timedelta(hours=balance.FIRE_LOOKBACK_H)
+    extra = _entities(setup)
+    ids = sorted({c.return_entity for c in setup.circuits} | {x.supply_entity for x in setup.distributors}
+                 | {r.entity for r in setup.rooms if r.entity} | set(extra.values()))
+    raw = ha.get_history_bulk(ids, (start - pd.Timedelta(hours=6)).to_pydatetime(), w_end.to_pydatetime(),
+                              timeout=120)
+    if not raw:
+        return None
+    f = build_frame(raw, start, w_end, tz)
+    for col in ids:
+        if col not in f:
+            f[col] = np.nan
+    if "outdoor" in extra:
+        f["outdoor"] = f[extra["outdoor"]]
+    if "pth" in extra:
+        p = f[extra["pth"]]
+        f["pth_kw"] = p / 1000.0 if p.abs().max(skipna=True) > 50 else p     # W or kW
+    f["dhw"] = f[extra["dhw"]].fillna(0) > 0.5 if "dhw" in extra else False
+    f["fire"] = f[extra["fire"]].fillna(0) > 0.5 if "fire" in extra else False
+    if "target" in extra:
+        f["target"] = f[extra["target"]]
+    f["window"] = f.index >= w_start
+    return f
+
+
+# ---------------------------------------------------------------------------
+# Evaluation
+# ---------------------------------------------------------------------------
+def revision_for(data: Dict[str, Any], night_start: datetime) -> Optional[int]:
+    """The revision a night belongs to (None while settling)."""
+    for rev in reversed(data["revisions"]):
+        if night_start >= datetime.fromisoformat(rev["since"]):
+            return rev["id"] if night_start >= datetime.fromisoformat(rev["settle_until"]) else None
+    return None
+
+
+def evaluate_nights(ha: Any, data: Dict[str, Any], now: datetime, target_fallback: float,
+                    tz: str = "Europe/Berlin", redo: bool = False) -> int:
+    """Evaluate the nights of the last BACKFILL_DAYS that are over and not stored yet."""
+    setup = setup_with_revision(data)
+    if setup is None or setup.validate():
+        return 0
+    h1, m1 = (int(x) for x in setup.night_end.split(":"))
+    h0, m0 = (int(x) for x in setup.night_start.split(":"))
+    local_now = pd.Timestamp(now).tz_convert(tz)
+    done = 0
+    for back in range(BACKFILL_DAYS, -1, -1):
+        day = (local_now - pd.Timedelta(days=back)).normalize()
+        key = day.strftime("%Y-%m-%d")
+        if key in data["nights"] and not redo:
+            continue
+        if local_now < day + pd.Timedelta(hours=h1, minutes=m1 + 15):
+            continue                                   # night not over yet
+        rev_id = revision_for(data, (day + pd.Timedelta(hours=h0, minutes=m0)).to_pydatetime())
+        if rev_id is None:
+            continue
+        frame = night_frame(ha, setup_of_revision(data, rev_id), day.to_pydatetime(), tz)
+        if frame is None:
+            continue
+        target = float(frame["target"].median()) if "target" in frame and frame["target"].notna().any() \
+            else target_fallback
+        rec = balance.night_record(frame, setup_of_revision(data, rev_id), target)
+        rec.update(date=key, revision=rev_id, target=target)
+        data["nights"][key] = rec
+        done += 1
+    return done
+
+
+def setup_of_revision(data: Dict[str, Any], rev_id: int) -> balance.Setup:
+    setup = setup_of(data)
+    rev = next(r for r in data["revisions"] if r["id"] == rev_id)
+    for c in setup.circuits:
+        if c.name in rev["flows"]:
+            c.flow_lpm = float(rev["flows"][c.name])
+        c.fully_open = c.name in rev.get("fully_open", [])
+    return setup
+
+
+def refresh_recommendation(data: Dict[str, Any], now: Optional[datetime] = None) -> Optional[Dict[str, Any]]:
+    """Summary of the current revision and, with enough nights, a recommendation."""
+    now = now or datetime.now(timezone.utc)
+    rev = current_revision(data)
+    setup = setup_with_revision(data)
+    if rev is None or setup is None:
+        return None
+    nights = nights_of(data, rev["id"])
+    valid = [n for n in nights if n.get("valid")]
+    target = float(np.median([n["target"] for n in valid])) if valid else 22.0
+    summary = balance.summarize(nights, setup, target)
+    data["summary"] = {k: v for k, v in summary.items()}
+    data["summary"]["revision"] = rev["id"]
+    if len(valid) < MIN_NIGHTS:
+        return None
+    rec = balance.recommend(setup, summary, coupling=coupling(data))
+    rec.update(revision=rev["id"], created=now.isoformat(), nights=len(valid),
+               balanced=bool(summary["spread"] <= BALANCED_K or
+                             all(c["delta"] == 0 for c in rec["circuits"])))
+    data["recommendation"] = rec
+    return rec
+
+
+def coupling(data: Dict[str, Any]) -> float:
+    """Room coupling g [W/m²K]; learned from earlier revisions once available (phase 4)."""
+    return float(data.get("coupling") or 3.0)
+
+
+def run(ha: Any, now: Optional[datetime] = None, redo: bool = False) -> Dict[str, Any]:
+    now = now or datetime.now(timezone.utc)
+    data = load()
+    setup = setup_of(data)
+    if setup is None or setup.validate():
+        return {"status": "skipped", "reason": "setup missing or invalid"}
+    fallback = float(ha.get_state(config.TARGET_INDOOR_TEMP_ENTITY, ha.get_all_states()) or 22.0) \
+        if config.TARGET_INDOOR_TEMP_ENTITY else 22.0
+    n = evaluate_nights(ha, data, now, fallback, redo=redo)
+    rec = refresh_recommendation(data, now)
+    data["last_run"] = now.isoformat()
+    save(data)
+    return {"status": "ok", "nights": n, "recommendation": bool(rec)}
+
+
+def maybe_run(ha: Any, now_local: datetime) -> Optional[Dict[str, Any]]:
+    """Called every cycle: once a day after the night window, or when the flag file exists."""
+    forced = os.path.exists(flag_path())
+    data = load()
+    setup = setup_of(data)
+    if setup is None:
+        if forced:
+            os.remove(flag_path())
+        return None
+    h1, m1 = (int(x) for x in setup.night_end.split(":"))
+    last = data.get("last_run")
+    due_at = now_local.replace(hour=h1, minute=m1, second=0, microsecond=0) + timedelta(minutes=15)
+    due = now_local >= due_at
+    if last:
+        due = due and datetime.fromisoformat(last).astimezone(now_local.tzinfo).date() < now_local.date()
+    if not (forced or due):
+        return None
+    if forced:
+        try:
+            os.remove(flag_path())
+        except OSError:
+            pass
+    res = run(ha, now_local.astimezone(timezone.utc), redo=forced)
+    LOGGER.info("Hydraulic balancing: %s", res)
+    return res

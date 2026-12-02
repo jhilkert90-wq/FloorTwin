@@ -91,10 +91,25 @@ def minutes_to_start(est: Optional[Dict[str, Any]], supply: Optional[float], set
     return gap / rate if rate > 1e-6 else math.inf
 
 
+def step_limit_free(phase: Optional[str], raw: float, base: Optional[float]) -> bool:
+    """The step limit is not applied where the new setpoint only steers the degree minutes the
+    wanted way (0.19.2): start push up while waiting, stopping down while the compressor runs,
+    soft off up towards the supply while it stands."""
+    if base is None:
+        return False
+    return ((phase == "waiting_for_start" and raw > base) or (phase == "stopping" and raw < base)
+            or (phase == "off" and raw > base))
+
+
 def drive(raw: float, demand_kw: float, off: bool, *, supply: Optional[float],
           est: Optional[Dict[str, Any]], delivered_kw: Optional[float], st: Dict[str, Any],
-          now: float, frozen: bool = False) -> tuple:
-    """(adapted outlet, info).  ``st`` is persisted (correction, waiting time)."""
+          now: float, frozen: bool = False, plan_heat_kw: Optional[list] = None) -> tuple:
+    """(adapted outlet, info).  ``st`` is persisted (correction, waiting time).
+
+    ``plan_heat_kw`` (storage plan executed, hourly blocks from now): the start is due at the
+    latest at the first planned hour with at least ``hp_min_heat_kw`` (0.19.2) – not only after
+    the delay that the small heat of the current hour would allow.
+    """
     last_t = st.get("t")
     dt_h = min(0.5, max(0.0, (now - float(last_t)) / 3600.0)) if last_t else 0.0
     st["t"] = float(now)
@@ -147,8 +162,14 @@ def drive(raw: float, demand_kw: float, off: bool, *, supply: Optional[float],
     p_min = max(0.1, float(config.HP_MIN_HEAT_KW))
     allowed = max(0.0, float(config.HP_START_MAX_DELAY_MIN)) * max(1.0, p_min / max(demand_kw, 1e-3))
     remaining = max(MIN_REMAINING_MIN, allowed - waited)
+    plan_due = None
+    if plan_heat_kw:
+        hour = next((h for h, q in enumerate(plan_heat_kw) if float(q) >= p_min), None)
+        if hour is not None and hour > 0:            # hour 0 ≥ p_min: the normal delay applies
+            plan_due = 60.0 * hour
+            remaining = max(MIN_REMAINING_MIN, min(remaining, plan_due))
     info.update(phase="waiting_for_start", waited_min=round(waited, 1), allowed_delay_min=round(allowed, 1),
-                deficit_kwh=round(st["deficit_kwh"], 3))
+                deficit_kwh=round(st["deficit_kwh"], 3), plan_due_min=plan_due, remaining_min=round(remaining, 1))
     if supply is None:
         return raw, info
     gm = minutes_to_start(est, supply, raw)
@@ -158,6 +179,8 @@ def drive(raw: float, demand_kw: float, off: bool, *, supply: Optional[float],
         info["minutes_to_start_at_c"] = None if math.isinf(gm) else round(gm, 1)
     else:
         start_sp = supply + NO_SENSOR_BASE_K + NO_SENSOR_K_PER_KWH * st["deficit_kwh"]
+        if plan_due is not None and remaining <= 60.0:   # plan needs real heat within the hour
+            start_sp = max(start_sp, supply + 3.0)
     out = max(raw, start_sp)
     m_out = minutes_to_start(est, supply, out)
     info.update(start_outlet=round(start_sp, 2),

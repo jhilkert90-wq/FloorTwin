@@ -129,15 +129,20 @@ FloorTwin adapts the outlet of controller C (or of the storage plan) to this (0.
   and then run a block). With `hp_start_estimate_entity` (e.g.
   `sensor.wp_minuten_bis_start_heizen` with `gm_now`, `gm_start`, `supply_actual_c`) the outlet
   is actual supply + (GM now − GM start) / minutes left; without it, actual supply + 1 K + 1 K per
-  kWh not yet delivered. The upward step limit does not apply to this start push (`start_push`
-  in the safety chain); `clamp_max_abs` does.
+  kWh not yet delivered. With the storage plan active the start is due at the latest at the first
+  planned hour with at least `hp_min_heat_kw` (0.19.2), so the heat pump runs when the plan needs
+  real heat – not only after the delay the small heat of the current hour would allow. The upward
+  step limit does not apply to this start push (`start_push` in the safety chain);
+  `clamp_max_abs` does.
 - **Compressor running:** the delivered heat (interval mean) is compared with the wanted heat; the
   difference is integrated into an outlet correction (`hp_heat_feedback_k_per_kwh`, K per kWh).
   Too little heat raises the requested supply (deeper GM, higher stage), too much lowers it. The
   heat pump is not steered towards GM 0 – it gets the energy the house needs.
 - **No heat wanted:** while the compressor runs, screed − `off_margin_k` so it stops soon; once it
   stands, actual supply − `hp_off_below_supply_k` (0.5 K), so the GM rise slowly and the next
-  start is near.
+  start is near. The step limit does not slow these two moves (`gm_direct` in the safety chain):
+  a lower setpoint while stopping and a higher one up to the supply while standing only steer the
+  degree minutes the wanted way.
 - **Defrost as a ± energy balance:** the defrost signal opens an event. FloorTwin books the
   signed heat into the floor (positive before and after, negative while the heat pump takes heat
   from the floor) against the heat wanted when the defrost began. The event closes as soon as the

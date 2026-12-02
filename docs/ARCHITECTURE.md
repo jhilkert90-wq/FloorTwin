@@ -33,7 +33,10 @@ knowledge: `memory-bank/`.
    supply + 1 K + 1 K/kWh shortfall), running feedback (correction += `hp_heat_feedback_k_per_kwh`
    · (wanted − delivered) · dt, −4…+6 K), off (running: C's deep value; standing: supply −
    `hp_off_below_supply_k`). State in `controller.hp`. The start push skips the upward step limit.
-   Predictions use `heating = 0` until the predicted start.
+   Predictions use `heating = 0` until the predicted start. With the storage plan executed the start
+   deadline is the first plan hour ≥ `hp_min_heat_kw` (`plan_heat_kw`, 0.19.2).
+   `hpdrive.step_limit_free` skips the step limit for start push (up, waiting), stopping (down,
+   running) and soft off (up, standing); the dead band and the clamps still apply.
    Defrost (`hpdrive.defrost_update`, 0.17.0, every cycle incl. blocked ones): event from the
    defrost signal; balance += signed interval heat (`heat_pos_kwh` + `heat_neg_kwh` from
    `loadforecast.energies_from_events`, scaled to the interval) − wanted kW (at the start) · dt;

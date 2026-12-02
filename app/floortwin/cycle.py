@@ -335,7 +335,8 @@ class FloorTwin:
             raw, hp_info = hpdrive.drive(raw, float(c.get("power_kw") or 0.0), bool(c.get("off")),
                                          supply=m.outlet, est=est, delivered_kw=delivered,
                                          st=self.ctrl.setdefault("hp", {}), now=now,
-                                         frozen=bool(outside_hours))
+                                         frozen=bool(outside_hours),
+                                         plan_heat_kw=self.plan_now["heat_kw"] if use_plan and self.plan_now else None)
             hp_info["defrost"] = dfr
             hp_info["defrost_today"] = dict(self.ctrl.get("hp", {}).get("defrost_day") or {})
             c.update(outlet_raw=rnd(raw, 2), hp=hp_info)
@@ -381,10 +382,11 @@ class FloorTwin:
                 code = outputs.STATE_GRACE
             # start push while the compressor stands: a higher setpoint only speeds up the degree
             # minutes, so the upward step limit does not apply (it would delay the start)
-            start_push = (c.get("hp") or {}).get("phase") == "waiting_for_start" and base is not None and raw > base
-            final = controller.finalize(raw, None if start_push else base, bounds)
-            if start_push:
-                final["steps"] = final["steps"] + ["start_push"]
+            phase = (c.get("hp") or {}).get("phase")
+            free = hpdrive.step_limit_free(phase, raw, base)
+            final = controller.finalize(raw, None if free else base, bounds)
+            if free:
+                final["steps"] = final["steps"] + ["start_push" if phase == "waiting_for_start" else "gm_direct"]
         outlet = float(final["outlet"])
         c.update(outlet=outlet, steps=final["steps"], source=source)
         row["C"] = c
@@ -619,7 +621,8 @@ class FloorTwin:
         if raw is None:
             return
         bounds = (float(config.CLAMP_MIN_ABS), float(config.CLAMP_MAX_ABS))
-        final = controller.finalize(raw, base, bounds)
+        free = phase == "off" and base is not None and raw < base     # shutting down: no step limit
+        final = controller.finalize(raw, None if free else base, bounds)
         outlet = float(final["outlet"])
         info = {"phase": phase, "demand_kw": rnd(demand, 3), "demand_source": src,
                 "raw": rnd(raw, 2), "outlet": outlet, "steps": final["steps"]}

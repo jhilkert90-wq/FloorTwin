@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.19.2)
+- Start deadline from the storage plan; step limit skipped where it only delays GM steering.
+
 ## Works (0.19.1)
 - Setpoint during DHW/defrost mirrors FloorTwin's intent (no GM drift); grace without hold.
 

@@ -1,6 +1,6 @@
 # Active context
 
-_Last updated: 2026-12-02 (0.19.1)_
+_Last updated: 2026-12-02 (0.19.2)_
 
 ## Current focus
 FloorTwin 0.4.0 is released (image built, CI green). Rollout to the user's Home Assistant is
@@ -28,6 +28,14 @@ starting.
   smoothing: higher = calmer plans, lower = chases smaller price differences.
 - Open: check the next shadow plans after the update (expected: smooth heat, `prices_known_hours`
   < 24 before 13:00).
+
+## 0.19.2 (2026-12-02) – restart with the storage plan
+- Owner asked whether the restart was set right (log until 09:23). Stopping 07:30–08:20 worked
+  (GM −273 → +57) but took 20 min longer due to the 2-K down step limit; soft off was throttled by
+  the 1-K up step limit → GM +100 in 20 min. Start at 08:43 planned with 402/144 min allowed (hour-0
+  demand 0.17–0.56 kW) although the plan wanted 2.1–2.5 kW from the next hour → start ~10:45.
+- Fixed: plan-based start deadline (first plan hour ≥ hp_min_heat_kw), `step_limit_free` for
+  start push / stopping / soft off. Replay 08:43: 30.5 °C → start in ~60 min.
 
 ## 0.19.1 (2026-12-02) – setpoint during DHW / defrost
 - Owner set storage_mode active at ~07:16 on 2026-12-02 (plan executed, load forecast from plan,

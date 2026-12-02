@@ -26,15 +26,16 @@ P = tn.TwoNodeParams()
 def test_switch_shadow_to_active_starts_from_sent_outlet():
     """No jump: the first active cycle is step-limited against the outlet in HA."""
     config.set_option("mode", "shadow")
-    ha = FakeHA(dict(BASE, **{"sensor.room": 23.5}))      # warm room: C wants a low outlet
+    ha = FakeHA(dict(BASE, **{"sensor.room": 21.6}))      # cold room, heat pump running: C wants more
     ft = cycle.FloorTwin(ha)
     for k in range(3):
         ft.run_cycle(T0 + k * 600)
-    assert ft.state["last_calc"] < 28.0 and "last_sent" not in ft.state
-    ha.written["sensor.ml_vorlauftemperatur"] = (32.0, {})   # legacy sent 32 °C
+    assert "last_sent" not in ft.state
+    ha.written["sensor.ml_vorlauftemperatur"] = (24.0, {})   # legacy sent 24 °C
     config.set_option("mode", "active")
     row = ft.run_cycle(T0 + 1800)
-    assert row["sent"] and row["C"]["outlet"] == 32.0 - config.MAX_STEP_DOWN_K
+    assert row["C"]["hp"]["phase"] == "running"
+    assert row["sent"] and row["C"]["outlet"] == 24.0 + config.MAX_STEP_UP_K    # step-limited upwards
     assert ft.state["last_sent"] == row["C"]["outlet"]
 
 

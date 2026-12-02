@@ -86,3 +86,31 @@ def test_cycle_uses_the_sensor_and_skips_the_step_limit_for_the_start():
     assert hp["sensor"] and hp["gm_now"] == 100 and hp["phase"] == "waiting_for_start"
     assert row["C"]["outlet"] > row["C"]["outlet_model"] + 1.0                 # pushed above the model outlet
     assert "start_push" in row["C"]["steps"] and row["C"]["outlet"] <= config.CLAMP_MAX_ABS
+
+
+def test_owner_morning_start_follows_the_storage_plan():
+    # 2026-12-02 08:43: GM +100, water 25.5 °C, plan 0.17 / 2.1 / 3.9 / 4.6 kW – heat needed from the next hour
+    est = _est(100.0, supply=25.5)
+    out, info = hpdrive.drive(24.55, 0.168, False, supply=25.5, est=est, delivered_kw=0.0, st={}, now=T0,
+                              plan_heat_kw=[0.168, 2.101, 3.925, 4.583])
+    assert info["plan_due_min"] == 60.0 and info["remaining_min"] == pytest.approx(60.0)
+    assert out == pytest.approx(25.5 + 300 / 60.0, abs=0.01) and info["minutes_to_start"] == pytest.approx(60.0, abs=0.5)
+    # without the plan: the small heat of this hour alone would allow ~400 min (the old behaviour)
+    _, old = hpdrive.drive(24.55, 0.168, False, supply=25.5, est=est, delivered_kw=0.0, st={}, now=T0)
+    assert old["allowed_delay_min"] > 300
+
+
+def test_plan_without_big_hours_keeps_the_normal_delay():
+    out, info = hpdrive.drive(24.9, 0.75, False, supply=24.2, est=_est(100.0), delivered_kw=0.0, st={}, now=T0,
+                              plan_heat_kw=[0.75, 0.8, 0.9, 1.0])
+    assert info["plan_due_min"] is None and info["remaining_min"] == pytest.approx(90.0)
+
+
+def test_step_limit_only_where_it_protects():
+    assert hpdrive.step_limit_free("waiting_for_start", 30.0, 26.0)
+    assert hpdrive.step_limit_free("stopping", 21.5, 24.8)         # shutting down at once
+    assert hpdrive.step_limit_free("off", 25.0, 22.5)              # soft off up towards the supply
+    assert not hpdrive.step_limit_free("running", 30.0, 26.0)      # running: step limit protects
+    assert not hpdrive.step_limit_free("stopping", 26.0, 24.8)
+    assert not hpdrive.step_limit_free("off", 22.0, 22.5)
+    assert not hpdrive.step_limit_free("waiting_for_start", 30.0, None)

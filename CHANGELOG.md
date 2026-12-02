@@ -8,6 +8,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.19.2] - 2026-12-02
+
+### Fixed
+- **Restart too late with the storage plan.** The allowed start delay only looked at the current
+  hour (owner, 2026-12-02 08:43: 0.17 kW now → up to 402 min), although the plan wanted 2.1 kW in
+  the next hour and 3.9 kW after it; the heat pump would have started around 10:45. The start is now
+  due at the first planned hour with at least `hp_min_heat_kw` – on that morning in 60 min
+  (requested supply 30.5 °C instead of 26.2 °C).
+- **Step limit slowed stopping and the soft off.** Stopping took 20 min (24.8 → 21.5 °C in 2-K
+  steps) while the heat pump kept running, and the soft off rose only 1 K per cycle, so the degree
+  minutes ran to +100. These moves now go directly (`gm_direct`); the step limit still protects
+  while the heat pump is running normally.
+
 ## [0.19.1] - 2026-12-02
 
 ### Fixed
@@ -540,7 +553,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.19.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.19.2...HEAD
+[0.19.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.19.1...v0.19.2
 [0.19.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.18.1...v0.19.0
 [0.18.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.18.0...v0.18.1

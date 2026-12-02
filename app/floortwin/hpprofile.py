@@ -384,3 +384,49 @@ def maybe_backfill(ha_client: Any) -> bool:
         _THREAD = threading.Thread(target=_run, name="hp-profile-backfill", daemon=True)
         _THREAD.start()
     return True
+
+
+# ---------------------------------------------------------------------------
+# Heat limits per hour for the storage planner (0.26.0)
+# ---------------------------------------------------------------------------
+LIMIT_MIN_BIN_MINUTES = 60.0
+F_HIGH_QUANTILE = 0.98
+
+
+def heat_limits(temps, st: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, List[float]]]:
+    """Smallest and largest continuous heat [kW] at each source temperature of ``temps``.
+
+    * smallest: the lowest steady frequency (P10) of the temperature bins, interpolated over the
+      temperature (held beyond the data – on the owner's NIBE it rises from 20 Hz above 3 °C to
+      31 Hz at −7 °C), turned into heat with the fit at that temperature;
+    * largest: the highest frequency the compressor ever held (P98 over all temperatures) at that
+      temperature – mild days never ask for the maximum, so the bin's own P90 would understate it.
+
+    None while the profile is not calibrated.
+    """
+    st = st if st is not None else load()
+    res = fit(st)
+    if not res.get("calibrated"):
+        return None
+    pts = []
+    total: Dict[int, float] = {}
+    for tk, h in (st.get("hist") or {}).items():
+        hh = {int(k): float(v) for k, v in h.items()}
+        for k, v in hh.items():
+            total[k] = total.get(k, 0.0) + v
+        if sum(hh.values()) >= LIMIT_MIN_BIN_MINUTES:
+            pts.append((float(tk) + TEMP_BIN_K / 2.0, _quantile(hh, 0.1)))
+    f_high = _quantile(total, F_HIGH_QUANTILE)
+    if not pts or f_high is None:
+        return None
+    pts.sort()
+    tx, fx = [t for t, _ in pts], [f for _, f in pts]
+    lo, hi = [], []
+    for t in temps:
+        t = float(t)
+        f_low = float(np.interp(t, tx, fx))
+        q_low = heat_kw(res, f_low, t) or 0.0
+        q_high = heat_kw(res, max(f_high, f_low), t) or 0.0
+        lo.append(round(q_low, 3))
+        hi.append(round(max(q_high, q_low), 3))
+    return {"min_kw": lo, "max_kw": hi, "f_high_hz": f_high}

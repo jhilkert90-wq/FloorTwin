@@ -66,6 +66,7 @@ DEFAULTS: Dict[str, Any] = {
     # --- compressor power profile (0.24.0) -------------------------------------------
     "hp_compressor_frequency_entity": "",   # e.g. sensor.nibe_eb101_ep14_actual_cpr_frequency_outdoor_unit
     "hp_source_temperature_entity": "",     # ground source: brine in; empty = outdoor temperature
+    "storage_heat_limits_from_profile": True,   # storage plan: min/max heat per hour from the profile
     "grace_minutes": 15,
     # --- two-node model ----------------------------------------------------
     # Defaults: nightly fit on the reference installation (2026-10-01..12-01,

@@ -105,12 +105,15 @@ def step_limit_free(phase: Optional[str], raw: float, base: Optional[float]) -> 
 
 def drive(raw: float, demand_kw: float, off: bool, *, supply: Optional[float],
           est: Optional[Dict[str, Any]], delivered_kw: Optional[float], st: Dict[str, Any],
-          now: float, frozen: bool = False, plan_heat_kw: Optional[list] = None) -> tuple:
+          now: float, frozen: bool = False, plan_heat_kw: Optional[list] = None,
+          plan_min_kw: Optional[list] = None) -> tuple:
     """(adapted outlet, info).  ``st`` is persisted (correction, waiting time).
 
     ``plan_heat_kw`` (storage plan executed, hourly blocks from now): the start is due at the
     latest at the first planned hour with at least ``hp_min_heat_kw`` (0.19.2) – not only after
-    the delay that the small heat of the current hour would allow.
+    the delay that the small heat of the current hour would allow.  ``plan_min_kw`` (0.26.0) is
+    the plan's minimum heat per hour (from the compressor profile); it replaces ``hp_min_heat_kw``
+    for that test.
     """
     last_t = st.get("t")
     dt_h = min(0.5, max(0.0, (now - float(last_t)) / 3600.0)) if last_t else 0.0
@@ -179,7 +182,12 @@ def drive(raw: float, demand_kw: float, off: bool, *, supply: Optional[float],
     remaining = max(MIN_REMAINING_MIN, allowed - waited)
     plan_due = None
     if plan_heat_kw:
-        hour = next((h for h, q in enumerate(plan_heat_kw) if float(q) >= p_min), None)
+        mins = list(plan_min_kw or [])
+
+        def due(h, q):
+            m = float(mins[h]) if h < len(mins) and mins[h] is not None else p_min
+            return float(q) >= max(0.1, m) - 1e-6
+        hour = next((h for h, q in enumerate(plan_heat_kw) if due(h, q)), None)
         if hour is not None and hour > 0:            # hour 0 ≥ p_min: the normal delay applies
             plan_due = 60.0 * hour
             remaining = max(MIN_REMAINING_MIN, min(remaining, plan_due))

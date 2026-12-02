@@ -86,7 +86,8 @@ and its own previous calculation in shadow.
 - Describes the compressor, not its control: heat = f(frequency, source temperature), kind
   (fixed speed / stepped / modulating), min/max continuous heat per temperature bin.
 - Learned from the HA history (like the fit), steady heating minutes only; persisted bins with a
-  45-day half-life in `two_node_data/hp_profile.json`. Read-only for the control so far.
+  45-day half-life in `two_node_data/hp_profile.json`. Since 0.26.0 it sets the storage plan's
+  per-hour min/max heat (and the drive's start deadline); `hp_min_heat_kw` is the fallback.
 
 ## Heating can only heat
 The power of controller C is clipped to 0…p_max. The planning model uses max(0, outlet − Ts),

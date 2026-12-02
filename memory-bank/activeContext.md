@@ -1,6 +1,16 @@
 # Active context
 
-_Last updated: 2026-12-02 (0.24.0)_
+_Last updated: 2026-12-02 (0.26.0)_
+
+## 0.26.0 (2026-12-02) – storage plan with the profile limits
+- Owner: implement point 1; the planner in storage mode should also take the forecast outdoor
+  temperature into account (higher AT → higher COP → lower cost). The latter was already the case
+  (hourly COP from the learned COP line at the forecast AT, since the storage planner's start) –
+  now shown on the storage page (outdoor temperature and COP chart).
+- Done: `hpprofile.heat_limits`, per-hour min/max in `storage.plan`, drive start deadline per hour,
+  replay, option `storage_heat_limits_from_profile` (default on).
+- Owner's plan for the coming days: very expensive days → storage mode fully used, afterwards
+  controller operation again.
 
 ## 0.25.1 (2026-12-02) – cleaner compressor profile
 - Owner's first full-history profile (216 h steady, 41 bins): heat = 0.17 + 0.083·f + 0.036·T +

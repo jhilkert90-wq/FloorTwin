@@ -101,6 +101,22 @@ class FloorTwin:
         except OSError:
             LOGGER.debug("Log write failed", exc_info=True)
 
+    def _heat_limits(self, outdoor_h, states: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """Per-hour min/max heat from the learned compressor profile (None = options)."""
+        if not config.STORAGE_HEAT_LIMITS_FROM_PROFILE or not hpprofile.configured():
+            return None
+        temps = [float(v) for v in outdoor_h]
+        if config.HP_SOURCE_TEMPERATURE_ENTITY:          # ground source: no brine forecast, keep it
+            brine = num(self.ha.get_state(config.HP_SOURCE_TEMPERATURE_ENTITY, states))
+            if brine is None:
+                return None
+            temps = [brine] * len(temps)
+        try:
+            return hpprofile.heat_limits(temps)
+        except Exception:
+            LOGGER.debug("Compressor profile limits failed", exc_info=True)
+            return None
+
     def _save(self) -> None:
         self.state["observer"] = self.observer.state
         self.state["controller"] = self.ctrl
@@ -359,7 +375,8 @@ class FloorTwin:
                                          supply=m.outlet, est=est, delivered_kw=delivered,
                                          st=self.ctrl.setdefault("hp", {}), now=now,
                                          frozen=bool(outside_hours),
-                                         plan_heat_kw=self.plan_now["heat_kw"] if use_plan and self.plan_now else None)
+                                         plan_heat_kw=self.plan_now["heat_kw"] if use_plan and self.plan_now else None,
+                                         plan_min_kw=self.plan_now.get("min_heat_kw_h") if use_plan and self.plan_now else None)
             hp_info["defrost"] = dfr
             hp_info["defrost_today"] = dict(self.ctrl.get("hp", {}).get("defrost_day") or {})
             c.update(outlet_raw=rnd(raw, 2), hp=hp_info)
@@ -557,15 +574,16 @@ class FloorTwin:
         running = hpdrive.is_running(hpdrive.read_start_estimate(self.ha, states), self._delivered)
         supply_fit = loadforecast.cop_supply_fit(self.load, now_dt)           # phase 6: learned COP vs supply
         loss = [loadforecast.supply_loss_per_k(supply_fit, c) for c in cop]
+        limits = self._heat_limits(storage.hourly_means(ta, hours), states)   # 0.26.0: compressor profile
         result = storage.plan(p, room=m.room, screed=x[1], ta=ta, gain=gain, target=target,
                               prices=prices, pv_surplus_kw=surplus, cop=cop, baseline_heat=base,
-                              running_now=running, cop_per_k=loss)
+                              running_now=running, cop_per_k=loss, heat_limits=limits)
         # inputs of this plan for the dashboard's what-if simulation (0.18.0)
         storage.save_inputs(dict(ts=now_dt.isoformat(timespec="seconds"), params=p.as_dict(), room=m.room,
                                  screed=float(x[1]), ta=[float(v) for v in ta], gain=[float(v) for v in gain],
                                  target=float(target), prices=list(prices), pv_surplus_kw=list(surplus),
                                  cop=[float(v) for v in cop], baseline_heat=[float(v) for v in base],
-                                 running_now=bool(running), cop_per_k=loss))
+                                 running_now=bool(running), cop_per_k=loss, heat_limits=limits))
         LOGGER.info(storage.summary_line(result))
         if result.get("status") not in ("ok", "band_violated"):
             row["storage"] = {"status": result.get("status")}
@@ -575,13 +593,14 @@ class FloorTwin:
         keys = ("status", "savings_eur", "savings_eur_per_day", "plan_cost_eur", "baseline_cost_eur",
                 "band_violation_kh", "prices_known_hours", "solve_ms", "solver", "plan_starts",
                 "plan_longest_run_h", "baseline_starts", "baseline_longest_run_h", "min_heat_kw",
-                "start_cost_eur", "min_run_hours")
+                "start_cost_eur", "min_run_hours", "heat_limits_source")
         row["storage"] = {k: result[k] for k in keys}
         row["storage"].update({k: result[k][:24] for k in ("heat_kw", "baseline_heat_kw", "heat_pv_kw", "price",
                                                            "pv_surplus_kw", "room_end_of_hour", "screed_end_of_hour",
                                                            "baseline_room_end_of_hour",
                                                            "baseline_screed_end_of_hour", "supply_expected",
-                                                           "baseline_supply_expected")})
+                                                           "baseline_supply_expected", "min_heat_kw_h",
+                                                           "max_heat_kw_h", "outdoor", "cop")})
         attrs = {k: v for k, v in result.items()}
         attrs.update(storage_mode=str(config.STORAGE_MODE), generated_at=now_dt.isoformat(timespec="seconds"),
                      starts=[(now_dt + timedelta(hours=h)).astimezone().isoformat(timespec="minutes")

@@ -213,6 +213,11 @@ def _storage_figures(x, plan: dict, sim: dict = None, target=None, band: dict = 
     fig.add_trace(go.Scatter(x=x, y=show["baseline_heat_kw"], name="ohne Speicher (kW)", line=dict(dash="dot")))
     fig.add_trace(go.Bar(x=x, y=show.get("pv_surplus_kw"), name="PV-Überschuss (kW el)", opacity=0.4))
     fig.add_trace(go.Scatter(x=x, y=[v * 10 for v in show.get("price", [])], name="Preis (×10 ct/kWh)"))
+    if show.get("min_heat_kw_h"):                      # 0.26.0: limits per hour (profile or options)
+        fig.add_trace(go.Scatter(x=x, y=show["min_heat_kw_h"], name="kleinste Dauerleistung (kW)",
+                                 line=dict(shape="hv", dash="dot", width=1, color="#7f7f7f")))
+        fig.add_trace(go.Scatter(x=x, y=show.get("max_heat_kw_h"), name="größte Leistung (kW)",
+                                 line=dict(shape="hv", dash="dot", width=1, color="#404040")))
     fig.update_layout(barmode="overlay", height=300, margin=dict(l=10, r=10, t=10, b=10),
                       legend=dict(orientation="h"), yaxis_title="kW")
     room_c, screed_c, supply_c = "#1f5fbf", "#c0504d", "#e08a1e"   # solid = plan/sim, dashed = current plan, dotted = without
@@ -256,7 +261,17 @@ def _storage_figures(x, plan: dict, sim: dict = None, target=None, band: dict = 
                                   line=dict(color=supply_c, dash="dot"), connectgaps=False))
     fig3.update_layout(height=320, margin=dict(l=10, r=10, t=30, b=10), title="Estrich und erwarteter Vorlauf",
                        yaxis_title="°C", yaxis=dict(tickformat=".1f"), legend=dict(orientation="h"))
-    return fig, fig2, fig3
+    fig4 = None
+    if show.get("outdoor") and show.get("cop"):        # forecast outdoor temperature and the COP it gives
+        n = min(len(x), len(show["outdoor"]), len(show["cop"]))
+        fig4 = go.Figure()
+        fig4.add_trace(go.Scatter(x=x[:n], y=show["outdoor"][:n], name="Außentemperatur (°C)",
+                                  line=dict(color="#1f77b4")))
+        fig4.add_trace(go.Scatter(x=x[:n], y=show["cop"][:n], name="COP", yaxis="y2", line=dict(color="#2ca02c")))
+        fig4.update_layout(height=260, margin=dict(l=10, r=10, t=30, b=10), title="Außentemperatur und COP",
+                           yaxis=dict(title="°C"), yaxis2=dict(title="COP", overlaying="y", side="right"),
+                           legend=dict(orientation="h"))
+    return fig, fig2, fig3, fig4
 
 
 def render_plan_vs_reality() -> None:
@@ -502,8 +517,15 @@ def render_storage() -> None:
     band = _band_from_widgets() if result else {"expensive_k": float(config.PRICE_EXPENSIVE_OFFSET_K),
                                                  "cheap_k": float(config.PRICE_CHEAP_OFFSET_K),
                                                  "pv_k": float(config.PV_OFFSET_K)}
-    fig, fig2, fig3 = _storage_figures(x, plan, result, row.get("target"), band)
+    fig, fig2, fig3, fig4 = _storage_figures(x, plan, result, row.get("target"), band)
     st.plotly_chart(fig, width="stretch")
+    if shown.get("heat_limits_source") == "profile":
+        st.caption("Kleinste und größte Leistung je Stunde aus dem Verdichterprofil bei der vorhergesagten "
+                   "Außentemperatur (Seite Wärmepumpe).")
+    if fig4 is not None:
+        st.plotly_chart(fig4, width="stretch")
+        st.caption("Der Plan rechnet jede Stunde mit dem COP bei der vorhergesagten Außentemperatur (gelernte "
+                   "COP-Linie) – wärmere Stunden sind billiger, dazu kommt der COP-Verlust durch höheren Vorlauf.")
     st.plotly_chart(fig2, width="stretch")
     st.plotly_chart(fig3, width="stretch")
     st.caption("Vorlauf: Stundenmittel des erwarteten Vorlaufs (Estrich + Wärme ÷ Wärmeübergang); Lücken = keine "
@@ -814,7 +836,11 @@ def render_hp_profile() -> None:
         hint = hpprofile.min_heat_hint(s, ta)
         if hint is not None and res.get("calibrated"):
             st.markdown(f"Kleinste Dauerleistung bei {_de(ta)} °C: **{_de(hint)} kW** – derzeit "
-                        f"`hp_min_heat_kw` = {_de(float(config.HP_MIN_HEAT_KW))} kW (Speicherplan und Startlogik).")
+                        f"`hp_min_heat_kw` = {_de(float(config.HP_MIN_HEAT_KW))} kW.")
+            if config.STORAGE_HEAT_LIMITS_FROM_PROFILE:
+                st.caption("Der Speicherplan nimmt kleinste und größte Leistung jeder Stunde aus diesem Profil "
+                           "(vorhergesagte Außentemperatur); `hp_min_heat_kw` gilt für Regler C ohne Plan und als "
+                           "Rückfall, solange das Profil nicht kalibriert ist.")
             if abs(hint - float(config.HP_MIN_HEAT_KW)) >= 0.1 and st.button(
                     f"hp_min_heat_kw = {_de(round(hint, 1))} übernehmen", key="hpp_apply"):
                 ok, msg = supervisor.save_options({"hp_min_heat_kw": round(hint, 1)})

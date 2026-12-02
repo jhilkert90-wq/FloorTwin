@@ -516,3 +516,41 @@ def test_lp_fallback_when_the_milp_fails(monkeypatch):
     monkeypatch.setattr(so, "milp", boom)
     r = _mild({"start_cost": 0.15, "min_run_hours": 3})
     assert r["solver"] == "lp_fallback" and r["status"] in ("ok", "band_violated")
+
+
+def test_profile_heat_limits_per_hour():
+    """0.26.0: min/max heat per hour from the compressor profile replace the options."""
+    lim = {"min_kw": [2.6] * 12 + [1.8] * 12, "max_kw": [3.0] * 12 + [8.0] * 12}
+    config.set_option("hp_min_heat_kw", 2.0)
+    ta = np.full(N, 8.0)
+    ss = tn.steady_state(P, 22.3, 8.0, P.q0)
+    base = lf.simulate_heat(P, 22.35, ss["slab"], ta, np.full(N, P.q0), 22.3)
+    prices = [0.30] * 12 + [0.50] * 12
+    r = storage.plan(P, room=22.35, screed=ss["slab"], ta=ta, gain=np.full(N, P.q0), target=22.3, prices=prices,
+                     pv_surplus_kw=[0.0] * H, cop=[4.6] * H, baseline_heat=base,
+                     band={"start_cost": 0.0, "min_run_hours": 0}, heat_limits=lim)
+    assert r["heat_limits_source"] == "profile" and r["min_heat_kw_h"][0] == 2.6
+    for h, q in enumerate(r["heat_kw"]):
+        assert q == 0.0 or q >= lim["min_kw"][h] - 1e-3
+        assert q <= max(lim["max_kw"][h], r["baseline_heat_kw"][h]) + 1e-3
+    # a what-if minimum still overrides the profile
+    r2 = storage.plan(P, room=22.35, screed=ss["slab"], ta=ta, gain=np.full(N, P.q0), target=22.3, prices=prices,
+                      pv_surplus_kw=[0.0] * H, cop=[4.6] * H, baseline_heat=base,
+                      band={"min_heat_kw": 1.0}, heat_limits=lim)
+    assert r2["heat_limits_source"] == "option" and r2["min_heat_kw_h"][0] == 1.0
+
+
+def test_warmer_hours_with_a_higher_cop_get_the_heat():
+    """Flat price, the forecast warms up in the afternoon: the COP from the forecast outdoor
+    temperature makes those hours cheaper, so the plan shifts heat there."""
+    ss = tn.steady_state(P, 22.3, 2.0, P.q0)
+    ta = np.repeat([0.0] * 8 + [8.0] * 8 + [0.0] * 8, storage.STEPS_PER_H)
+    cop = [3.6] * 8 + [5.0] * 8 + [3.6] * 8
+    base = lf.simulate_heat(P, 22.3, ss["slab"], ta, np.full(N, P.q0), 22.3)
+    r = storage.plan(P, room=22.3, screed=ss["slab"], ta=ta, gain=np.full(N, P.q0), target=22.3,
+                     prices=[0.35] * H, pv_surplus_kw=[0.0] * H, cop=cop, baseline_heat=base,
+                     band={"start_cost": 0.0, "min_run_hours": 0, "smoothing": 0.0})
+    warm = slice(8, 16)
+    assert sum(r["heat_kw"][warm]) > sum(r["baseline_heat_kw"][warm]) + 1.0
+    assert r["plan_cost_eur"] < r["baseline_cost_eur"]
+    assert r["outdoor"][9] == 8.0

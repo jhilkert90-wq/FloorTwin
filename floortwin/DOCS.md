@@ -152,6 +152,10 @@ outdoor temperatures: the storage plan with the current settings against control
 storage (cost per day, starts, mean run, time in band). The replay knows the future of the recorded
 data and assumes the planned heat arrives.
 
+**COP vs outdoor temperature:** every plan hour uses the COP of the learned COP line at the
+forecast outdoor temperature of that hour, so warmer hours are cheaper and the plan shifts heat
+into them when the price allows; the storage page shows "Außentemperatur und COP" per hour.
+
 **COP vs supply (0.22.0):** FloorTwin learns how much the COP drops per kelvin of supply. Every
 running heating interval books heat (net, with defrost), electricity, outdoor and the measured
 supply into bins of 2 K outdoor × 1 K supply; an energy-weighted fit COP = a + b·outdoor +
@@ -265,6 +269,14 @@ set `hp_source_temperature_entity` (brine in); otherwise the outdoor temperature
   steady frequency). The page shows the smallest continuous heat at the current outdoor
   temperature next to `hp_min_heat_kw` and can write it (*übernehmen*). Nothing is changed
   automatically yet.
+- **Used by the storage plan (0.26.0, `storage_heat_limits_from_profile`, default on):** once
+  the profile is calibrated, every plan hour gets its own smallest continuous heat (the lowest
+  steady frequency at that temperature, interpolated between the temperature bins) and largest
+  heat (the highest frequency ever held, at that temperature) at the forecast outdoor temperature
+  – instead of `hp_min_heat_kw` and the fixed maximum. The storage page draws both as dotted
+  lines; the start deadline of the heat pump drive uses the same per-hour minimum.
+  `hp_min_heat_kw` stays for controller C without a plan and as the fallback. Ground source: the
+  current brine temperature for all hours (there is no brine forecast).
 - Owner's NIBE (15 h of overlap, 2026-12-01, about 0 °C): stages at 25 / 48 / 74 Hz with
   2.2 / 4.3 / 6.5 kW, heat ≈ 0.19 + 0.085·f kW (±0.04 kW).
 - File: `two_node_data/hp_profile.json`.

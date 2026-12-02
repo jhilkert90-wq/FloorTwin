@@ -117,7 +117,8 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
          target: float, prices: Sequence[Optional[float]], pv_surplus_kw: Sequence[float],
          cop: Sequence[float], baseline_heat: np.ndarray,
          band: Optional[Dict[str, float]] = None, running_now: Optional[bool] = None,
-         cop_per_k: Optional[Sequence[Optional[float]]] = None) -> Dict[str, Any]:
+         cop_per_k: Optional[Sequence[Optional[float]]] = None,
+         heat_limits: Optional[Dict[str, Sequence[float]]] = None) -> Dict[str, Any]:
     """Solve the storage plan.  ``ta``/``gain``/``baseline_heat`` are per 10-min step.
 
     ``band`` overrides the options for a what-if simulation (dashboard): keys
@@ -128,7 +129,10 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     (the smallest stage really delivers that much); each start costs ``storage_start_cost_eur``
     and a started run lasts at least ``storage_min_run_hours``.  ``running_now`` (compressor
     running) means continuing costs no start.  ``cop_per_k`` (per hour, 0.22.0) is the learned
-    relative COP loss per K of supply; hours without a value use ``storage_cop_per_k``.  This makes the plan a MILP (HiGHS); if it finds no
+    relative COP loss per K of supply; hours without a value use ``storage_cop_per_k``.
+    ``heat_limits`` (0.26.0, from the learned compressor profile at the forecast temperature):
+    ``min_kw`` / ``max_kw`` per hour replace ``hp_min_heat_kw`` and the model's ``p_max`` (a
+    ``min_heat_kw`` in ``band`` still overrides the minimum for the what-if simulation).  This makes the plan a MILP (HiGHS); if it finds no
     solution in time, the continuous LP of before is used (``solver: lp_fallback``).
     """
     band = band or {}
@@ -173,7 +177,20 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     # baseline as hourly blocks (the planner's resolution) so it is exactly feasible for the LP
     trb, tsb = tn.simulate(p, room, screed, ta, gain, power=np.repeat(base_h, STEPS_PER_H))
     e_base_end = p.cr * trb[-1] + p.cs * tsb[-1]
-    segs = [_segments(base_h[h], cop0[h], kw, p.p_max, float(k_cop[h])) for h in range(H)]
+    lim = heat_limits or {}
+    lim_min, lim_max = list(lim.get("min_kw") or [])[:H], list(lim.get("max_kw") or [])[:H]
+    pmax_h = np.array([min(float(p.p_max), float(lim_max[h])) if h < len(lim_max) else float(p.p_max)
+                       for h in range(H)])
+    pmax_h = np.maximum(pmax_h, np.minimum(base_h, float(p.p_max)))   # never below what C needs
+    if band.get("min_heat_kw") is not None or not lim_min:
+        pmin_h = np.full(H, opt("min_heat_kw", config.HP_MIN_HEAT_KW))
+        limits_source = "option"
+    else:
+        pmin_h = np.array([float(lim_min[h]) if h < len(lim_min) else float(config.HP_MIN_HEAT_KW)
+                           for h in range(H)])
+        limits_source = "profile"
+    pmin_h = np.clip(pmin_h, 0.0, pmax_h)
+    segs = [_segments(base_h[h], cop0[h], kw, float(pmax_h[h]), float(k_cop[h])) for h in range(H)]
     seg_index = []                                       # (hour, width, marginal)
     for h in range(H):
         for w, m in segs[h]:
@@ -190,7 +207,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     iOn = iW + nW                                         # on/off per hour (binary)
     iSt = iOn + H                                         # start per hour (0..1)
     nv = iSt + H
-    p_min = max(0.0, min(float(p.p_max), opt("min_heat_kw", config.HP_MIN_HEAT_KW)))
+    p_min = float(pmin_h[0]) if H else 0.0
     start_cost = max(0.0, opt("start_cost", config.STORAGE_START_COST_EUR))
     min_run = max(0, int(round(opt("min_run_hours", config.STORAGE_MIN_RUN_HOURS))))
     on_before = 1.0 if running_now else 0.0
@@ -265,10 +282,10 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
             extra_A.append(r); extra_b.append(0.0)
     for h in range(H):                                    # on/off, minimum heat, starts, minimum run
         r = np.zeros(nv)                                  # Q ≤ p_max · on
-        r[iQg + h] = r[iQp + h] = 1.0; r[iOn + h] = -float(p.p_max)
+        r[iQg + h] = r[iQp + h] = 1.0; r[iOn + h] = -float(pmax_h[h])
         extra_A.append(r); extra_b.append(0.0)
         r = np.zeros(nv)                                  # Q ≥ p_min · on
-        r[iQg + h] = r[iQp + h] = -1.0; r[iOn + h] = p_min
+        r[iQg + h] = r[iQp + h] = -1.0; r[iOn + h] = float(pmin_h[h])
         extra_A.append(r); extra_b.append(0.0)
         r = np.zeros(nv)                                  # start_h ≥ on_h − on_h−1
         r[iOn + h] = 1.0; r[iSt + h] = -1.0
@@ -292,7 +309,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         A_eq[h, iY + j] = 1.0
     for h in range(H):
         A_eq[h, iQg + h] = -1.0; A_eq[h, iQp + h] = -1.0
-    bounds = ([(0.0, p.p_max)] * (2 * H) + [(0.0, w) for _, w, _ in seg_index]
+    bounds = ([(0.0, float(pmax_h[h])) for h in range(H)] * 2 + [(0.0, w) for _, w, _ in seg_index]
               + [(0.0, float(surplus[h])) for h in range(H)] + [(0.0, None)] * (5 * n + nW)
               + [(0.0, 1.0)] * (2 * H))
     solver = "milp"
@@ -363,7 +380,9 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         "baseline_heat_changes_kw": rnd(float(np.sum(np.abs(np.diff(base_h))))),
         "band": {"low": rnd(low, 2), "grid_high": rnd(up_grid, 2), "pv_high": rnd(up_pv, 2)},
         "cop_loss_per_k": [rnd(v, 4) for v in k_cop], "cop_loss_source": cop_loss_source,
-        "solver": solver, "min_heat_kw": rnd(p_min, 2), "start_cost_eur": rnd(start_cost, 3),
+        "solver": solver, "min_heat_kw": rnd(p_min, 2),
+        "min_heat_kw_h": [rnd(v, 2) for v in pmin_h], "max_heat_kw_h": [rnd(v, 2) for v in pmax_h],
+        "heat_limits_source": limits_source, "outdoor": [rnd(v, 1) for v in hourly_means(ta, H)], "start_cost_eur": rnd(start_cost, 3),
         "min_run_hours": min_run, "running_now": bool(running_now),
         **run_stats(q, running_now, "plan"), **run_stats(base_h, running_now, "baseline"),
         "prices_known_hours": len(known),
@@ -406,7 +425,8 @@ def simulate(inputs: Dict[str, Any], band: Dict[str, float]) -> Dict[str, Any]:
                 gain=np.asarray(inputs["gain"]), target=float(inputs["target"]), prices=inputs["prices"],
                 pv_surplus_kw=inputs["pv_surplus_kw"], cop=inputs["cop"],
                 baseline_heat=np.asarray(inputs["baseline_heat"]), band=band,
-                running_now=inputs.get("running_now"), cop_per_k=inputs.get("cop_per_k"))
+                running_now=inputs.get("running_now"), cop_per_k=inputs.get("cop_per_k"),
+                heat_limits=inputs.get("heat_limits"))
 
 
 def hourly_prices(now: datetime, hours: int) -> List[Optional[float]]:

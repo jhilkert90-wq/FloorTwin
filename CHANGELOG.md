@@ -8,6 +8,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-02
+
+### Added
+- **The storage plan uses the compressor profile:** every hour gets its own smallest and largest
+  heat output from the learned profile at the forecast outdoor temperature (when it is colder the
+  smallest stage delivers more, the largest less) instead of the fixed `hp_min_heat_kw` and maximum.
+  New option `storage_heat_limits_from_profile` (default on); the storage page shows both limits.
+- The storage page shows the forecast outdoor temperature and the COP the plan uses for every hour
+  (warmer hours have a higher COP and are cheaper – the plan already shifts heat into them).
+
 ## [0.25.1] - 2026-12-02
 
 ### Fixed
@@ -653,7 +663,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.25.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.26.0...HEAD
+[0.26.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.25.1...v0.26.0
 [0.25.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.25.0...v0.25.1
 [0.25.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.23.0...v0.24.0

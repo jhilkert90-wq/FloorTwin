@@ -143,6 +143,9 @@ configuration:
   hp_source_temperature_entity:
     name: '[WP] Entität Quellentemperatur (Erdwärme)'
     description: 'Sole-Eintrittstemperatur bei Erdwärmepumpen. Leer = die Außentemperatur ist die Quellentemperatur (Luft-WP).'
+  storage_heat_limits_from_profile:
+    name: '[Speicher] Leistungsgrenzen aus dem Verdichterprofil'
+    description: 'Mit kalibriertem Verdichterprofil (hp_compressor_frequency_entity) nimmt der Speicherplan die kleinste und größte Dauerleistung jeder Stunde aus dem Profil bei der vorhergesagten Außentemperatur statt hp_min_heat_kw und der festen Maximalleistung.'
   grace_minutes:
     name: '[Vorlauf] Haltezeit nach Sperre (min)'
     description: Nach Warmwasser/Enteisen wird der letzte Vorlauf so lange gehalten.

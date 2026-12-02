@@ -157,3 +157,50 @@ def test_dashboard_page_renders_profile(tmp_path, monkeypatch):
     assert not at.exception
     assert [m.value for m in at.metric][0] == "Stufen"
     assert any("Wärme [kW]" in s.value for s in at.success)
+
+
+def test_heat_limits_follow_the_temperature():
+    blocks = [(5, 0.0, 0.0, False, False)]
+    for temp in (-6.0, -2.0, 2.0, 6.0):
+        for stage in (1, 2, 3):
+            blocks += [(80, ("s", stage), temp, False, False), (5, 0.0, temp, False, False)]
+    ev, end = build_events(blocks)
+    st = hp.empty()
+    hp.add_samples(st, hp.steady(hp.minute_frame(ev, T0, end)))
+    lim = hp.heat_limits([-10.0, -5.0, 0.0, 5.0, 10.0], st)
+    assert lim is not None
+    # smallest stage frequency rises when colder; heat at that frequency follows the fit
+    f_cold, f_warm = stage_freq(1, -5.0), stage_freq(1, 7.0)
+    assert lim["min_kw"][1] == pytest.approx(true_heat(f_cold, -5.0), abs=0.4)
+    assert lim["min_kw"][4] == pytest.approx(true_heat(f_warm, 10.0), abs=0.5)
+    assert all(hi > lo + 2.0 for lo, hi in zip(lim["min_kw"], lim["max_kw"]))
+    assert lim["max_kw"][0] < lim["max_kw"][4]                     # less heat at the same Hz when cold
+    assert hp.heat_limits([0.0], hp.empty()) is None
+
+
+def test_cycle_plans_with_the_profile_limits():
+    from datetime import datetime, timezone
+
+    from floortwin import cycle
+
+    from .fake_ha import BASE, FakeHA
+    config.set_option("storage_mode", "shadow")
+    config.set_option("hp_compressor_frequency_entity", "sensor.cpr_hz")
+    blocks = [(5, 0.0, 0.0, False, False)]
+    for temp in (-6.0, -2.0, 2.0, 6.0):
+        for stage in (1, 2, 3):
+            blocks += [(80, ("s", stage), temp, False, False), (5, 0.0, temp, False, False)]
+    ev, end = build_events(blocks)
+    st = hp.empty()
+    hp.add_samples(st, hp.steady(hp.minute_frame(ev, T0, end)))
+    st["last_ts"] = end.isoformat()
+    hp.save(st)
+    t0 = datetime(2026, 12, 1, 9, 0, tzinfo=timezone.utc).timestamp()
+    ft = cycle.FloorTwin(FakeHA(BASE))
+    ft.run_cycle(t0)
+    row = ft.run_cycle(t0 + 600)
+    assert row["storage"]["heat_limits_source"] == "profile"
+    assert len(row["storage"]["min_heat_kw_h"]) == 24 and row["storage"]["min_heat_kw_h"][0] > 1.5
+    config.set_option("storage_heat_limits_from_profile", False)
+    row = ft.run_cycle(t0 + 1200)
+    assert row["storage"]["heat_limits_source"] == "option"

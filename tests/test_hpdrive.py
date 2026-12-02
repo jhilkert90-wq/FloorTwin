@@ -130,3 +130,14 @@ def test_running_with_heat_wanted_does_not_steer_to_the_stop():
     out, info = hpdrive.drive(21.5, 0.0, True, supply=27.5, est=_est(-30.0, "running"), delivered_kw=2.05,
                               st=st, now=T0 + 1800)
     assert info["phase"] == "stopping" and out == 21.5
+
+
+def test_plan_start_deadline_uses_the_plan_minimum_per_hour():
+    # profile minimum 1.7 kW in mild weather: a planned 1.8-kW hour is a real run (option says 2.0)
+    config.set_option("hp_min_heat_kw", 2.0)
+    _, info = hpdrive.drive(24.9, 0.3, False, supply=24.2, est=_est(100.0), delivered_kw=0.0, st={}, now=T0,
+                            plan_heat_kw=[0.3, 1.8, 1.8], plan_min_kw=[1.7, 1.7, 1.7])
+    assert info["plan_due_min"] == 60.0
+    _, old = hpdrive.drive(24.9, 0.3, False, supply=24.2, est=_est(100.0), delivered_kw=0.0, st={}, now=T0,
+                           plan_heat_kw=[0.3, 1.8, 1.8])
+    assert old["plan_due_min"] is None

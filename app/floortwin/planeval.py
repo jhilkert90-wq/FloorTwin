@@ -243,6 +243,7 @@ def hourly_inputs(rows: List[Dict[str, Any]], p: tn.TwoNodeParams) -> Optional[D
 def replay(rows: List[Dict[str, Any]], p: tn.TwoNodeParams, horizon_h: int = 24,
            cop: float = 4.6, progress=None) -> Optional[Dict[str, Any]]:
     """Storage plan vs controller C without storage over the recorded period (on the model)."""
+    from . import hpprofile
     from . import loadforecast as lf
     from . import storage
     data = hourly_inputs(rows, p)
@@ -265,9 +266,13 @@ def replay(rows: List[Dict[str, Any]], p: tn.TwoNodeParams, horizon_h: int = 24,
             target = data["target"][h]
             base = lf.simulate_heat(p, room, ts, ta, gain, target)
             if name == "storage":
+                limits = None
+                if config.STORAGE_HEAT_LIMITS_FROM_PROFILE and hpprofile.configured():
+                    limits = hpprofile.heat_limits(window("ta", h))      # 0.26.0, as in the control loop
                 r = storage.plan(p, room=room, screed=ts, ta=ta, gain=gain, target=target,
                                  prices=window("price", h), pv_surplus_kw=window("pv", h),
-                                 cop=[cop] * horizon_h, baseline_heat=base, running_now=running)
+                                 cop=[cop] * horizon_h, baseline_heat=base, running_now=running,
+                                 heat_limits=limits)
                 q = float(r["heat_kw"][0]) if r.get("heat_kw") else float(np.mean(base[:S6]))
                 power = np.full(S6, q)
             else:

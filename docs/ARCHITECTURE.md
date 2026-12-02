@@ -231,8 +231,13 @@ Generic description of the compressor, independent of the heat pump's control lo
 - `fit` (weighted least squares on the bin means), `kind` (fixed speed / stepped / modulating
   from the histogram peaks), `summary` (per temperature bin: P10/P90 frequency and heat, peaks)
   and `min_heat_hint` for the dashboard page *Wärmepumpe*.
-- Next: the planner's minimum heat and maximum power per hour from the profile, and an emulator
-  of the heat pump on top of it for the replay and the controller autotune.
+- `heat_limits(temps)` (0.26.0): per-hour `min_kw` (P10 frequency per temperature bin,
+  `np.interp` over the temperature, held beyond the data) and `max_kw` (P98 frequency over all
+  temperatures), both through the fit at the hour's temperature. `cycle._heat_limits` passes them
+  to `storage.plan(heat_limits=…)` (per-hour `pmin_h`/`pmax_h` in the on/off constraints, segments
+  and bounds; `pmax_h ≥ baseline`), they are saved with the plan inputs, used in the replay, and
+  `hpdrive.drive(plan_min_kw=…)` uses the per-hour minimum for the start deadline.
+- Deferred (owner): generic heat pump interface and emulator for the replay / autotune.
 
 ## Default parameters
 `config.DEFAULTS` (`two_node_*`), `floortwin/config.yaml` and the `TwoNodeParams` dataclass hold

@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.26.0)
+- Storage plan with per-hour min/max heat from the compressor profile; AT/COP chart on the storage
+  page.
+
 ## Works (0.25.1)
 - Compressor profile ignores start-up and defrost programmes (owner's NIBE: 40 Hz phases).
 

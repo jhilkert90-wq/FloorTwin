@@ -213,6 +213,26 @@ def set_option(key: str, value: Any) -> None:
     apply(opts)
 
 
+_OPTIONS_MTIME: Dict[str, float] = {}
+
+
+def reload_if_changed(path: str = "") -> bool:
+    """Reload the options when the options file changed since the last (re)load."""
+    path = path or OPTIONS_FILE
+    try:
+        mtime = os.path.getmtime(path)
+    except OSError:
+        return False
+    last = _OPTIONS_MTIME.get(path)
+    if last is None:
+        _OPTIONS_MTIME[path] = mtime
+        return False
+    if mtime <= last:
+        return False
+    load(path)
+    return True
+
+
 def load(path: str = "") -> Dict[str, Any]:
     path = path or OPTIONS_FILE
     options: Dict[str, Any] = {}
@@ -223,6 +243,10 @@ def load(path: str = "") -> Dict[str, Any]:
         LOGGER.info("No options file %s – using defaults", path)
     except (OSError, ValueError) as exc:
         LOGGER.warning("Options file %s unreadable (%s) – using defaults", path, exc)
+    try:
+        _OPTIONS_MTIME[path] = os.path.getmtime(path)
+    except OSError:
+        pass
     apply(options)
     return options
 

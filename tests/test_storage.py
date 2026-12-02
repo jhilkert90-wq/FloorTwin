@@ -377,3 +377,57 @@ def test_tibber_is_not_asked_every_cycle_while_tomorrow_is_missing(monkeypatch):
         opt.refresh_prices_if_needed(ha)
         opt.refresh_prices_if_needed(ha)
     assert 1 <= len(calls) <= 3
+
+
+def test_dashboard_storage_simulation_freeze_and_apply(tmp_path, monkeypatch):
+    pytest.importorskip("streamlit")
+    import json, os
+    from streamlit.testing.v1 import AppTest
+    config.set_option("storage_mode", "shadow")
+    ha = FakeHA(BASE)
+    t0 = datetime(2026, 12, 1, 9, 0, tzinfo=timezone.utc).timestamp()
+    ft = cycle.FloorTwin(ha)
+    ft.run_cycle(t0)
+    ft.run_cycle(t0 + 600)
+    assert storage.load_inputs() is not None                       # saved for the simulation
+    opts = tmp_path / "options.json"
+    opts.write_text(json.dumps(config.OPTIONS))
+    monkeypatch.setenv("FLOORTWIN_OPTIONS", str(opts))
+    monkeypatch.setattr(config, "OPTIONS_FILE", str(opts))
+    monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
+    path = os.path.join(os.path.dirname(cycle.__file__), "dashboard", "app.py")
+    at = AppTest.from_file(path, default_timeout=60)
+    at.session_state["page"] = "Speicher"
+    at.run()
+    assert not at.exception
+    at.number_input(key="sim_pv_k").set_value(0.2).run()
+    assert at.session_state["sim"] is not None                     # changing a value freezes the page
+    at.button(key="sim_run").click().run()
+    at.number_input(key="sim_pv_k").set_value(0.6).run()
+    at.button(key="sim_run").click().run()
+    assert not at.exception and len(at.session_state["sim"]["runs"]) == 2
+    assert any("Eingefroren" in w.value for w in at.warning)
+    at.button(key="sim_apply").click().run()
+    assert not at.exception and at.session_state["sim"] is None
+    assert json.loads(opts.read_text())["pv_offset_k"] == pytest.approx(0.6)
+    # leaving the page unfreezes it
+    at.number_input(key="sim_cheap_k").set_value(0.3).run()
+    assert at.session_state["sim"] is not None
+    at.session_state["page"] = "Status"
+    at.run()
+    assert at.session_state["sim"] is None
+    at.session_state["page"] = "Speicher"
+    at.run()
+    assert not at.exception
+
+
+def test_plan_reports_the_screed_without_storage_and_band_overrides():
+    r = _plan([0.30] * 6 + [0.50] * 6 + [0.40] * 12)
+    assert len(r["baseline_screed_end_of_hour"]) == H
+    wide = storage.plan(P, room=22.3, screed=tn.steady_state(P, 22.3, 0.0, P.q0)["slab"], ta=np.zeros(N),
+                        gain=np.full(N, P.q0), target=22.3, prices=[0.30] * 6 + [0.50] * 6 + [0.40] * 12,
+                        pv_surplus_kw=[0.0] * H, cop=[4.6] * H,
+                        baseline_heat=lf.simulate_heat(P, 22.3, tn.steady_state(P, 22.3, 0.0, P.q0)["slab"],
+                                                       np.zeros(N), np.full(N, P.q0), 22.3),
+                        band={"expensive_k": 0.3, "cheap_k": 0.3})
+    assert wide["band"]["low"] == pytest.approx(22.0) and wide["savings_eur"] > r["savings_eur"]

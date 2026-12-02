@@ -160,6 +160,73 @@ def render_trend() -> None:
     st.plotly_chart(fig2, width="stretch")
 
 
+SIM_KEYS = {"sim_expensive_k": ("expensive_k", "PRICE_EXPENSIVE_OFFSET_K", "price_expensive_offset_k"),
+            "sim_cheap_k": ("cheap_k", "PRICE_CHEAP_OFFSET_K", "price_cheap_offset_k"),
+            "sim_pv_k": ("pv_k", "PV_OFFSET_K", "pv_offset_k"),
+            "sim_comfort_weight": ("comfort_weight", "STORAGE_COMFORT_WEIGHT", "storage_comfort_weight"),
+            "sim_smoothing": ("smoothing", "STORAGE_SMOOTHING_EUR_PER_KW", "storage_smoothing_eur_per_kw")}
+
+
+def _freeze() -> None:
+    """Freeze the storage page on its current data (simulation in progress)."""
+    if st.session_state.get("sim") is None:
+        from floortwin import storage as _st
+        st.session_state["sim"] = {"inputs": _st.load_inputs(), "row": _last_cycle("storage"),
+                                   "frozen_at": datetime.now().astimezone().strftime("%H:%M"),
+                                   "runs": [], "result": None}
+
+
+def _unfreeze() -> None:
+    st.session_state["sim"] = None
+    for key, (_, attr, _) in SIM_KEYS.items():          # back to the configured values
+        st.session_state[key] = float(getattr(config, attr))
+
+
+def _band_from_widgets() -> dict:
+    return {band_key: float(st.session_state[key]) for key, (band_key, _, _) in SIM_KEYS.items()}
+
+
+def _storage_figures(x, plan: dict, sim: dict = None, target=None, band: dict = None):
+    show = sim or plan
+    fig = go.Figure()
+    fig.add_trace(go.Bar(x=x, y=show["heat_kw"], name="Wärme " + ("Simulation" if sim else "Plan") + " (kW)"))
+    if sim:
+        fig.add_trace(go.Scatter(x=x, y=plan["heat_kw"], name="Wärme aktueller Plan (kW)",
+                                 line=dict(dash="dash"), mode="lines"))
+    fig.add_trace(go.Scatter(x=x, y=show["baseline_heat_kw"], name="ohne Speicher (kW)", line=dict(dash="dot")))
+    fig.add_trace(go.Bar(x=x, y=show.get("pv_surplus_kw"), name="PV-Überschuss (kW el)", opacity=0.4))
+    fig.add_trace(go.Scatter(x=x, y=[v * 10 for v in show.get("price", [])], name="Preis (×10 €/kWh)"))
+    fig.update_layout(barmode="overlay", height=300, margin=dict(l=10, r=10, t=10, b=10),
+                      legend=dict(orientation="h"), yaxis_title="kW")
+    fig2 = go.Figure()
+    room_c, screed_c = "#1f5fbf", "#c0504d"           # room: blue, screed: red; solid / dashed / dotted
+    fig2.add_trace(go.Scatter(x=x, y=show.get("room_end_of_hour"), name="Raum " + ("Simulation" if sim else "Plan"),
+                              line=dict(color=room_c)))
+    if sim:
+        fig2.add_trace(go.Scatter(x=x, y=plan.get("room_end_of_hour"), name="Raum aktueller Plan",
+                                  line=dict(color=room_c, dash="dash", width=1)))
+    if show.get("baseline_room_end_of_hour"):
+        fig2.add_trace(go.Scatter(x=x, y=show["baseline_room_end_of_hour"], name="Raum ohne Speicher",
+                                  line=dict(color=room_c, dash="dot")))
+    fig2.add_trace(go.Scatter(x=x, y=show.get("screed_end_of_hour"), name="Estrich " + ("Simulation" if sim else "Plan"),
+                              yaxis="y2", line=dict(color=screed_c)))
+    if sim and plan.get("screed_end_of_hour"):
+        fig2.add_trace(go.Scatter(x=x, y=plan["screed_end_of_hour"], name="Estrich aktueller Plan",
+                                  yaxis="y2", line=dict(color=screed_c, dash="dash", width=1)))
+    if show.get("baseline_screed_end_of_hour"):
+        fig2.add_trace(go.Scatter(x=x, y=show["baseline_screed_end_of_hour"], name="Estrich ohne Speicher",
+                                  yaxis="y2", line=dict(color=screed_c, dash="dot")))
+    if target is not None and band:
+        for off, name in ((-band["expensive_k"], "Untergrenze"), (band["cheap_k"], "Netz-Laden bis"),
+                          (band["pv_k"], "PV-Laden bis")):
+            fig2.add_hline(y=target + off, line_dash="dot", annotation_text=name)
+    fig2.update_layout(height=320, margin=dict(l=10, r=10, t=10, b=10), yaxis_title="Raum °C",
+                       yaxis=dict(tickformat=".1f"),
+                       yaxis2=dict(title="Estrich °C", overlaying="y", side="right", showgrid=False, tickformat=".1f"),
+                       legend=dict(orientation="h"))
+    return fig, fig2
+
+
 def render_storage() -> None:
     st.subheader("Estrich als Speicher")
     if str(config.STORAGE_MODE) == "off":
@@ -167,8 +234,13 @@ def render_storage() -> None:
                 "plant FloorTwin, wann geheizt werden sollte, und zeigt die erwartete Ersparnis – ohne die Regelung "
                 "zu ändern; mit `active` regelt der Plan.")
         return
-    res, cyc = rep.load_log(_log_path(), pd.Timestamp(datetime.now(timezone.utc) - timedelta(days=3)))
-    row = _last_cycle("storage")
+    from floortwin import storage as _st
+    from floortwin import supervisor
+    for key, (_, attr, _) in SIM_KEYS.items():
+        st.session_state.setdefault(key, float(getattr(config, attr)))
+    sim = st.session_state.get("sim")
+    row = sim["row"] if sim else _last_cycle("storage")
+    inputs = sim["inputs"] if sim else _st.load_inputs()
     plan = (row or {}).get("storage") or {}
     if not plan.get("heat_kw"):
         last = _last_cycle() or {}
@@ -177,51 +249,93 @@ def render_storage() -> None:
         st.info(f"Noch kein Plan – {reason}. Der Planer rechnet in jedem Zyklus der Heizperiode "
                 "(auch während Warmwasser/Abtauen), sobald der Beobachter bereit ist.")
         return
-    st.caption(f"Plan von {rep._local(row.get('ts'))}")
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Ersparnis (Plan)", f"{rep._f(plan.get('savings_eur_per_day'))} €/Tag",
+
+    # --- what-if: band values, simulate, apply ----------------------------------------------
+    with st.container(border=True):
+        st.markdown("**Simulation** – Band ändern, simulieren, vergleichen; *Übernehmen* schreibt die Werte in "
+                    "die Konfiguration.")
+        c1, c2, c3 = st.columns(3)
+        c1.number_input("Ausrollen bis Ziel − (K)", 0.0, 2.0, step=0.05, key="sim_expensive_k", on_change=_freeze)
+        c2.number_input("Netz-Laden bis Ziel + (K)", 0.0, 2.0, step=0.05, key="sim_cheap_k", on_change=_freeze)
+        c3.number_input("PV-Laden bis Ziel + (K)", 0.0, 2.0, step=0.05, key="sim_pv_k", on_change=_freeze)
+        with st.expander("Erweitert"):
+            e1, e2 = st.columns(2)
+            e1.number_input("Komfortgewicht (€/K·h)", 0.0, 5.0, step=0.01, key="sim_comfort_weight",
+                            on_change=_freeze, help="Malus je Kelvin und Stunde unter dem Ziel.")
+            e2.number_input("Glättung (€/kW)", 0.0, 1.0, step=0.001, format="%.3f", key="sim_smoothing",
+                            on_change=_freeze, help="Kosten je kW Änderung der Wärme von Stunde zu Stunde.")
+        b1, b2, b3 = st.columns(3)
+        do_sim = b1.button("Simulieren", type="primary", disabled=inputs is None, key="sim_run")
+        do_apply = b2.button("Übernehmen", disabled=sim is None, key="sim_apply")
+        do_reset = b3.button("Zurücksetzen", disabled=sim is None, key="sim_reset")
+        if inputs is None:
+            st.caption("Für die Simulation fehlen noch die Planeingaben (ab 0.18.0 nach dem nächsten Zyklus).")
+    if do_reset:
+        _unfreeze()
+        st.rerun()
+    if do_apply:
+        band = _band_from_widgets()
+        ok, msg = supervisor.save_options({opt: band[bk] for _, (bk, _, opt) in SIM_KEYS.items()})
+        (st.success if ok else st.error)(msg)
+        if ok:
+            config.load()
+            st.session_state["sim"] = None
+            sim = None
+    if do_sim and inputs is not None:
+        _freeze()
+        sim = st.session_state["sim"]
+        band = _band_from_widgets()
+        res = _st.simulate(sim["inputs"], band)
+        if res.get("status") in ("ok", "band_violated"):
+            sim["result"] = res
+            room = res["room_end_of_hour"]
+            sim["runs"].append({"Lauf": len(sim["runs"]) + 1, "Ausrollen −K": band["expensive_k"],
+                                "Netz +K": band["cheap_k"], "PV +K": band["pv_k"],
+                                "Ersparnis €/Tag": res["savings_eur_per_day"],
+                                "Raum min °C": min(room), "Raum max °C": max(room),
+                                "Estrich max °C": max(res["screed_end_of_hour"]), "Status": res["status"]})
+        else:
+            st.error(f"Simulation fehlgeschlagen: {res.get('message', res.get('status'))}")
+    if sim:
+        st.warning(f"Eingefroren seit {sim['frozen_at']} – die Seite aktualisiert sich nicht, bis du sie verlässt, "
+                   "*Übernehmen* oder *Zurücksetzen* klickst.")
+
+    result = (sim or {}).get("result")
+    shown = result or plan
+    st.caption(f"Plan von {rep._local(row.get('ts'))}" + (" · Simulation" if result else ""))
+    m1, m2, m3 = st.columns(3)
+    m1.metric("Ersparnis " + ("(Simulation)" if result else "(Plan)"), f"{rep._f(shown.get('savings_eur_per_day'))} €/Tag",
+              delta=None if not result else f"{rep._f(result['savings_eur_per_day'] - plan.get('savings_eur_per_day', 0))} "
+              "gegenüber aktuellem Plan", delta_color="normal",
               help="Gegenüber Heizen ohne Speicher (Regler C hält das Ziel), gleiche Preise und PV.")
-    c2.metric("Kosten Plan", f"{rep._f(plan.get('plan_cost_eur'))} €")
-    c3.metric("Kosten ohne Speicher", f"{rep._f(plan.get('baseline_cost_eur'))} €")
-    hours = list(range(len(plan["heat_kw"])))
+    m2.metric("Kosten " + ("Simulation" if result else "Plan"), f"{rep._f(shown.get('plan_cost_eur'))} €")
+    m3.metric("Kosten ohne Speicher", f"{rep._f(shown.get('baseline_cost_eur'))} €")
     start = pd.Timestamp(row["ts"]).tz_convert("Europe/Berlin")
-    x = [start + pd.Timedelta(hours=h) for h in hours]
-    fig = go.Figure()
-    fig.add_trace(go.Bar(x=x, y=plan["heat_kw"], name="Wärme Plan (kW)"))
-    fig.add_trace(go.Scatter(x=x, y=plan["baseline_heat_kw"], name="ohne Speicher (kW)", line=dict(dash="dot")))
-    fig.add_trace(go.Bar(x=x, y=plan.get("pv_surplus_kw"), name="PV-Überschuss (kW el)", opacity=0.4))
-    fig.add_trace(go.Scatter(x=x, y=[v * 10 for v in plan.get("price", [])], name="Preis (×10 €/kWh)", yaxis="y"))
-    fig.update_layout(barmode="overlay", height=300, margin=dict(l=10, r=10, t=10, b=10),
-                      legend=dict(orientation="h"), yaxis_title="kW")
+    x = [start + pd.Timedelta(hours=h) for h in range(len(shown["heat_kw"]))]
+    band = _band_from_widgets() if result else {"expensive_k": float(config.PRICE_EXPENSIVE_OFFSET_K),
+                                                 "cheap_k": float(config.PRICE_CHEAP_OFFSET_K),
+                                                 "pv_k": float(config.PV_OFFSET_K)}
+    fig, fig2 = _storage_figures(x, plan, result, row.get("target"), band)
     st.plotly_chart(fig, width="stretch")
-    fig2 = go.Figure()
-    fig2.add_trace(go.Scatter(x=x, y=plan.get("room_end_of_hour"), name="Raum (Plan)"))
-    if plan.get("baseline_room_end_of_hour"):
-        fig2.add_trace(go.Scatter(x=x, y=plan["baseline_room_end_of_hour"], name="Raum ohne Speicher",
-                                  line=dict(dash="dot")))
-    target = row.get("target")
-    if target is not None:
-        for off, name in ((-float(config.PRICE_EXPENSIVE_OFFSET_K), "Untergrenze"),
-                          (float(config.PRICE_CHEAP_OFFSET_K), "Netz-Laden bis"), (float(config.PV_OFFSET_K), "PV-Laden bis")):
-            fig2.add_hline(y=target + off, line_dash="dot", annotation_text=name)
-    fig2.update_layout(height=260, margin=dict(l=10, r=10, t=10, b=10), yaxis_title="°C",
-                       legend=dict(orientation="h"))
     st.plotly_chart(fig2, width="stretch")
-    if len(cyc) and "storage_savings_day" in cyc and cyc.storage_savings_day.notna().any():
-        t = cyc.ts.dt.tz_convert("Europe/Berlin")
-        fig3 = go.Figure(go.Scatter(x=t, y=cyc.storage_savings_day, name="erwartete Ersparnis"))
-        fig3.update_layout(height=220, margin=dict(l=10, r=10, t=10, b=10), yaxis_title="€/Tag")
-        st.caption("Erwartete Ersparnis je Plan über die letzten 3 Tage")
-        st.plotly_chart(fig3, width="stretch")
+    if sim and sim["runs"]:
+        st.caption("Simulationsläufe")
+        st.dataframe(pd.DataFrame(sim["runs"]), hide_index=True, width="stretch")
+    if not sim:
+        res_log, cyc = rep.load_log(_log_path(), pd.Timestamp(datetime.now(timezone.utc) - timedelta(days=3)))
+        if len(cyc) and "storage_savings_day" in cyc and cyc.storage_savings_day.notna().any():
+            t = cyc.ts.dt.tz_convert("Europe/Berlin")
+            fig3 = go.Figure(go.Scatter(x=t, y=cyc.storage_savings_day, name="erwartete Ersparnis"))
+            fig3.update_layout(height=220, margin=dict(l=10, r=10, t=10, b=10), yaxis_title="€/Tag")
+            st.caption("Erwartete Ersparnis je Plan über die letzten 3 Tage")
+            st.plotly_chart(fig3, width="stretch")
     if str(config.STORAGE_MODE) == "active":
         st.caption("Aktiv: der Vorlauf folgt dem Plan" + ("" if config.MODE == "active" else
                    " (FloorTwin selbst ist im Shadow-Modus – nichts wird gesendet)") + ". Die Preis-/PV-Offsets "
-                   "verschieben das Ziel nicht mehr, sie sind das Band: Ziel − teuer-Offset … Ziel + günstig-Offset "
-                   "(Netz) bzw. + PV-Offset (PV). Ohne gültigen Plan hält Regler C das Ziel ohne Offsets.")
+                   "verschieben das Ziel nicht, sie sind das Band. Ohne gültigen Plan hält Regler C das Ziel ohne Offsets.")
     else:
         st.caption("Shadow: der Plan wird nur berechnet und angezeigt. Regler C hält das Ziel ohne Preis-/PV-Offsets; "
-                   "die Offsets sind nur das Band des Plans: Ziel − teuer-Offset … Ziel + günstig-Offset (Netz) "
-                   "bzw. + PV-Offset (PV).")
+                   "die Offsets sind nur das Band des Plans.")
 
 
 def render_fit() -> None:
@@ -315,22 +429,52 @@ def render_glossary() -> None:
 """)
 
 
+PAGES = ["Status", "Verlauf", "Speicher", "Nächtlicher Fit", "Log-Auswertung"]
+REFRESH_S = 60
+
+
+def _page_changed() -> None:
+    if st.session_state.get("page") != "Speicher" and st.session_state.get("sim") is not None:
+        _unfreeze()                                    # leaving the storage page ends the simulation
+
+
+@st.fragment(run_every=REFRESH_S)
+def _refresh_watch() -> None:
+    """Rerun the app when the control loop wrote a new cycle – except on a frozen storage page."""
+    try:
+        mtime = os.path.getmtime(_log_path())
+    except OSError:
+        return
+    seen = st.session_state.get("seen_log_mtime")
+    st.session_state["seen_log_mtime"] = mtime
+    if seen is None or mtime == seen:
+        return
+    if st.session_state.get("page") == "Speicher" and st.session_state.get("sim") is not None:
+        return
+    st.rerun(scope="app")
+
+
 def main() -> None:
     config.load()
     st.set_page_config(page_title="FloorTwin", page_icon="🧱", layout="centered")
     st.title("🧱 FloorTwin")
     st.caption(f"Version {__version__} · Fußbodenheizung mit Zwei-Knoten-Modell und Regler C")
-    tabs = st.tabs(["Status", "Verlauf", "Speicher", "Nächtlicher Fit", "Log-Auswertung"])
-    with tabs[0]:
+    st.session_state.setdefault("page", PAGES[0])
+    page = st.segmented_control("Seite", PAGES, key="page", on_change=_page_changed,
+                                label_visibility="collapsed") or PAGES[0]
+    if page != "Speicher" and st.session_state.get("sim") is not None:
+        _unfreeze()                                    # left the storage page: end the simulation
+    _refresh_watch()
+    if page == "Status":
         render_status()
         render_glossary()
-    with tabs[1]:
+    elif page == "Verlauf":
         render_trend()
-    with tabs[2]:
+    elif page == "Speicher":
         render_storage()
-    with tabs[3]:
+    elif page == "Nächtlicher Fit":
         render_fit()
-    with tabs[4]:
+    else:
         render_evaluation()
 
 

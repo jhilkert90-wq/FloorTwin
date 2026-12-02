@@ -8,6 +8,23 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-02
+
+### Added
+- **Interactive storage page.** Change the three band values (and comfort weight / smoothing
+  under "Erweitert"), click *Simulieren* and see heat, room and screed of the simulated plan against
+  the current one – as often as you like, with a table of the runs. *Übernehmen* writes the values
+  into the add-on configuration; FloorTwin uses them from the next cycle **without a restart**.
+- **Screed temperature with and without storage** in the lower storage chart (right axis); new plan
+  attribute `baseline_screed_end_of_hour`.
+- **The dashboard refreshes itself** after every control cycle. A storage page with a running
+  simulation stays frozen until you leave it, apply or reset.
+- Options changed on the configuration page or by the dashboard are reloaded at the next cycle.
+
+### Changed
+- The dashboard uses a page selector instead of tabs (needed to know which page is open).
+- Requires Streamlit ≥ 1.40 (installed with the image).
+
 ## [0.17.0] - 2026-12-01
 
 ### Added
@@ -479,7 +496,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.15.1...v0.16.0
 [0.15.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.15.0...v0.15.1

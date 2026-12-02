@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.18.0)
+- Interactive storage page (simulate, compare runs, apply to the configuration), auto refresh with
+  freeze, options reload without restart.
+
 ## Works (0.17.0)
 - Defrost booked as a ± energy balance (taken / returned kWh, deficit to the feedback, daily stats).
 

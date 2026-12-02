@@ -92,6 +92,17 @@ An hourly LP (scipy HiGHS, about 40 ms):
   stopped – `load_forecast_from_plan` in the log); C
   continues after the plan horizon. Without a valid plan: C on the plain target.
 
+## Dashboard what-if simulation (0.18.0)
+- `cycle._storage_plan` saves the plan inputs (`storage.save_inputs` → `plan_inputs.json`: params,
+  room, screed, ta/gain per step, target, prices, PV surplus, COP, baseline heat).
+- The dashboard re-runs `storage.simulate(inputs, band)`; `storage.plan(..., band=...)` takes
+  `expensive_k`, `cheap_k`, `pv_k`, `comfort_weight`, `smoothing` overrides (defaults = options).
+- *Übernehmen*: `supervisor.save_options` (POST `/addons/self/options` + options file);
+  `config.reload_if_changed` (options file mtime) reloads the options at the next cycle.
+- Navigation with `st.segmented_control` (the active page is known); `_refresh_watch` is a
+  fragment (`run_every` 60 s) that reruns the app after a new log line unless the storage page is
+  frozen (`session_state["sim"]`).
+
 ## Building heat load (`building.py`)
 `sensor.floortwin_building_load_kw` = U · (target − outdoor) (cooling: U · (outdoor − target)),
 U = fitted two-node heat-loss coefficient, no gains – the counterpart of the legacy

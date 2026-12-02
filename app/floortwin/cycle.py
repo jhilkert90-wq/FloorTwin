@@ -125,6 +125,8 @@ class FloorTwin:
     # -- main ------------------------------------------------------------------
     def run_cycle(self, now: Optional[float] = None) -> Dict[str, Any]:
         now = float(now if now is not None else time.time())
+        if config.reload_if_changed():          # options changed (e.g. "Übernehmen" in the dashboard)
+            LOGGER.info("Options file changed – options reloaded without restart")
         now_local = datetime.fromtimestamp(now).astimezone()
         want_active = str(config.MODE) == "active"
         # Outside active_hours FloorTwin keeps writing, but only the model's
@@ -520,10 +522,15 @@ class FloorTwin:
                                           (float(config.CLAMP_MIN_ABS), float(config.CLAMP_MAX_ABS)))
         curve = loadforecast.cop_curve(self.load, now_dt)
         cop = [loadforecast.cop_at(curve, t) for t in storage.hourly_means(ta, hours)]
+        prices = storage.hourly_prices(now_dt, hours)
+        surplus = storage.hourly_pv_surplus_kw(states, now_dt, hours, m.pv_kw)
         result = storage.plan(p, room=m.room, screed=x[1], ta=ta, gain=gain, target=target,
-                              prices=storage.hourly_prices(now_dt, hours),
-                              pv_surplus_kw=storage.hourly_pv_surplus_kw(states, now_dt, hours, m.pv_kw),
-                              cop=cop, baseline_heat=base)
+                              prices=prices, pv_surplus_kw=surplus, cop=cop, baseline_heat=base)
+        # inputs of this plan for the dashboard's what-if simulation (0.18.0)
+        storage.save_inputs(dict(ts=now_dt.isoformat(timespec="seconds"), params=p.as_dict(), room=m.room,
+                                 screed=float(x[1]), ta=[float(v) for v in ta], gain=[float(v) for v in gain],
+                                 target=float(target), prices=list(prices), pv_surplus_kw=list(surplus),
+                                 cop=[float(v) for v in cop], baseline_heat=[float(v) for v in base]))
         LOGGER.info(storage.summary_line(result))
         if result.get("status") not in ("ok", "band_violated"):
             row["storage"] = {"status": result.get("status")}
@@ -535,7 +542,8 @@ class FloorTwin:
         row["storage"] = {k: result[k] for k in keys}
         row["storage"].update({k: result[k][:24] for k in ("heat_kw", "baseline_heat_kw", "heat_pv_kw", "price",
                                                            "pv_surplus_kw", "room_end_of_hour", "screed_end_of_hour",
-                                                           "baseline_room_end_of_hour")})
+                                                           "baseline_room_end_of_hour",
+                                                           "baseline_screed_end_of_hour")})
         attrs = {k: v for k, v in result.items()}
         attrs.update(storage_mode=str(config.STORAGE_MODE), generated_at=now_dt.isoformat(timespec="seconds"),
                      starts=[(now_dt + timedelta(hours=h)).astimezone().isoformat(timespec="minutes")

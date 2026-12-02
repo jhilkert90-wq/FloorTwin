@@ -175,8 +175,14 @@ The plan is compared with heating without storage, i.e. controller C holding the
 same prices and PV. Where to see it:
 - `sensor.floortwin_storage_plan` (state: planned heat this hour; attributes: the plan per hour,
   costs, `savings_eur_per_day`);
-- the dashboard tab "Speicher": planned heat vs heat without storage, and the planned room
-  temperature vs the room without storage (`baseline_room_end_of_hour`) inside the band;
+- the dashboard page "Speicher": planned heat vs heat without storage; room (left axis) and
+  screed (right axis), each with and without storage (`baseline_room_end_of_hour`,
+  `baseline_screed_end_of_hour`), inside the band. **Simulation:** change the three band values
+  (and, under "Erweitert", the comfort weight and the smoothing), click *Simulieren* – the plan is
+  recomputed from the inputs of the last cycle (`plan_inputs.json`) and shown against the current
+  plan, as often as you like (table of runs). While you simulate the page is frozen; *Übernehmen*
+  writes the values into the add-on configuration (Supervisor API) and FloorTwin uses them from the
+  next cycle without a restart; *Zurücksetzen* or leaving the page ends the simulation;
 - a log line `Storage plan (24h …)`;
 - in the log evaluation.
 
@@ -269,6 +275,10 @@ Everything is in the add-on config folder under `floortwin/`:
 - `floortwin_state.json`: state;
 - `floortwin_log.jsonl`: log, one row per cycle;
 - `two_node_data/`: data store and nightly fit.
+
+## Dashboard: navigation and refresh
+The pages (Status, Verlauf, Speicher, Nächtlicher Fit, Log-Auswertung) refresh by themselves after
+every control cycle (checked every minute). A storage page with a running simulation stays frozen.
 
 ## Dashboard: the screed value
 "Estrich (Modell)" in the status tab is the observer's estimate of the mean temperature of the

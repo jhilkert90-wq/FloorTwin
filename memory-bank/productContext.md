@@ -51,3 +51,5 @@ Facts stated by the user unless marked otherwise.
   +100. Sensor `sensor.wp_minuten_bis_start_heizen` (minutes to start; attributes gm_now,
   gm_start, gm_stop, supply_actual_c = actual supply, required_supply_c = requested supply,
   expected_runtime_min). Airing at about 16:20 on 2026-12-01 dropped the room temperature sharply.
+- House (owner, 2026-12-02): 170 m² heated area, mostly parquet, timber frame construction, well
+  insulated; heat load 5 kW at NAT −12 °C (design indoor temperature 20 °C).

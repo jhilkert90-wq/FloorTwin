@@ -100,17 +100,31 @@ def _electricity(q: float, segs: List[tuple]) -> float:
 
 def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gain: np.ndarray,
          target: float, prices: Sequence[Optional[float]], pv_surplus_kw: Sequence[float],
-         cop: Sequence[float], baseline_heat: np.ndarray) -> Dict[str, Any]:
-    """Solve the storage LP.  ``ta``/``gain``/``baseline_heat`` are per 10-min step."""
+         cop: Sequence[float], baseline_heat: np.ndarray,
+         band: Optional[Dict[str, float]] = None) -> Dict[str, Any]:
+    """Solve the storage LP.  ``ta``/``gain``/``baseline_heat`` are per 10-min step.
+
+    ``band`` overrides the options for a what-if simulation (dashboard): keys
+    ``expensive_k``, ``cheap_k``, ``pv_k``, ``comfort_weight``, ``smoothing``.
+    """
+    band = band or {}
+
+    def opt(key: str, default: float) -> float:
+        v = band.get(key)
+        return float(default if v is None else v)
+
     from scipy.optimize import linprog
 
     t0 = time.time()
     H = int(len(cop))
     n = H * STEPS_PER_H
     ta, gain = np.asarray(ta[:n], float), np.asarray(gain[:n], float)
-    low = target - max(0.0, float(config.PRICE_EXPENSIVE_OFFSET_K))
-    up_grid = target + max(0.0, float(config.PRICE_CHEAP_OFFSET_K))
-    up_pv = target + max(float(config.PV_OFFSET_K), float(config.PRICE_CHEAP_OFFSET_K), 0.0)
+    exp_k = max(0.0, opt("expensive_k", config.PRICE_EXPENSIVE_OFFSET_K))
+    cheap_k = max(0.0, opt("cheap_k", config.PRICE_CHEAP_OFFSET_K))
+    pv_k = opt("pv_k", config.PV_OFFSET_K)
+    low = target - exp_k
+    up_grid = target + cheap_k
+    up_pv = target + max(pv_k, cheap_k, 0.0)
     feed_in = float(config.FEED_IN_TARIFF_EUR_KWH)
     known = [float(v) for v in prices if v is not None]
     fill = float(np.mean(known)) if known else FLAT_PRICE_EUR_KWH
@@ -146,13 +160,13 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     iW = iLo + 5 * n
     nW = max(0, H - 1)
     nv = iW + nW
-    smooth = max(0.0, float(config.STORAGE_SMOOTHING_EUR_PER_KW))
+    smooth = max(0.0, opt("smoothing", config.STORAGE_SMOOTHING_EUR_PER_KW))
     c = np.zeros(nv)
     for j, (h, w, m) in enumerate(seg_index):
         c[iY + j] = price[h] * m                          # all electricity at the grid price ...
     c[iE:iE + H] = feed_in - price                        # ... PV electricity replaces it by feed-in
     c[iLo:iLo + 4 * n] = VIOLATION_EUR_PER_KH * dt
-    c[iD:iD + n] = max(0.0, float(config.STORAGE_COMFORT_WEIGHT)) * dt
+    c[iD:iD + n] = max(0.0, opt("comfort_weight", config.STORAGE_COMFORT_WEIGHT)) * dt
     c[iW:iW + nW] = smooth
     # Screed above the baseline raises the supply of the ordinary heat as well (0.15.1):
     # extra el_h ≈ k · Qb_h / COP0_h · mean ΔTs over hour h, linear in the heat.
@@ -263,6 +277,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         "screed_end_of_hour": [rnd(ts_plan[i], 2) for i in end_idx],
         "baseline_heat_kw": [rnd(v) for v in base_h],
         "baseline_room_end_of_hour": [rnd(trb[i], 2) for i in end_idx],
+        "baseline_screed_end_of_hour": [rnd(tsb[i], 2) for i in end_idx],
         "plan_cost_eur": round(plan_cost, 3), "baseline_cost_eur": round(base_cost, 3),
         "savings_eur": round(base_cost - plan_cost, 3),
         "savings_eur_per_day": round((base_cost - plan_cost) * 24.0 / H, 3),
@@ -272,6 +287,44 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         "band": {"low": rnd(low, 2), "grid_high": rnd(up_grid, 2), "pv_high": rnd(up_pv, 2)},
         "prices_known_hours": len(known),
     }
+
+
+INPUTS_FILE = "plan_inputs.json"
+
+
+def save_inputs(data: Dict[str, Any]) -> None:
+    """Write the inputs of the current plan (atomic) for the dashboard simulation."""
+    import json
+    import os
+    path = os.path.join(str(config.DATA_DIR), INPUTS_FILE)
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path + ".tmp", "w", encoding="utf-8") as fh:
+            json.dump(data, fh)
+        os.replace(path + ".tmp", path)
+    except OSError:
+        LOGGER.debug("Plan inputs not saved", exc_info=True)
+
+
+def load_inputs() -> Optional[Dict[str, Any]]:
+    import json
+    import os
+    try:
+        with open(os.path.join(str(config.DATA_DIR), INPUTS_FILE), encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return None
+
+
+def simulate(inputs: Dict[str, Any], band: Dict[str, float]) -> Dict[str, Any]:
+    """Re-run the plan of ``inputs`` (saved by the control loop) with other band values."""
+    from dataclasses import fields
+    known = {f.name for f in fields(tn.TwoNodeParams)}
+    p = tn.TwoNodeParams(**{k: float(v) for k, v in (inputs.get("params") or {}).items() if k in known})
+    return plan(p, room=float(inputs["room"]), screed=float(inputs["screed"]), ta=np.asarray(inputs["ta"]),
+                gain=np.asarray(inputs["gain"]), target=float(inputs["target"]), prices=inputs["prices"],
+                pv_surplus_kw=inputs["pv_surplus_kw"], cop=inputs["cop"],
+                baseline_heat=np.asarray(inputs["baseline_heat"]), band=band)
 
 
 def hourly_prices(now: datetime, hours: int) -> List[Optional[float]]:

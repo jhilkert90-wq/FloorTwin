@@ -318,6 +318,12 @@ def test_dashboard_renders(tmp_path, monkeypatch):
     assert not at.exception
     screed = [m for m in at.metric if m.label == "Estrich (Modell)"]
     assert screed and "Rücklauf" in (screed[0].delta or "")
+    for page in ("Verlauf", "Speicher", "Nächtlicher Fit"):          # every page renders
+        at.session_state["page"] = page
+        at.run()
+        assert not at.exception, page
+    at.session_state["page"] = "Log-Auswertung"
+    at.run()
     at.button(key="ft_eval").click().run()
     assert not at.exception
     assert any("Bewertung" in md.value for md in at.markdown)

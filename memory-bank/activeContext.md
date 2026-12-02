@@ -1,6 +1,6 @@
 # Active context
 
-_Last updated: 2026-12-01 (0.17.0)_
+_Last updated: 2026-12-02 (0.18.0)_
 
 ## Current focus
 FloorTwin 0.4.0 is released (image built, CI green). Rollout to the user's Home Assistant is
@@ -28,6 +28,23 @@ starting.
   smoothing: higher = calmer plans, lower = chases smaller price differences.
 - Open: check the next shadow plans after the update (expected: smooth heat, `prices_known_hours`
   < 24 before 13:00).
+
+## 0.18.0 (2026-12-02) – interactive storage page
+- Owner's log 2026-12-01 19:09 – 12-02 05:37 (0.17.0): room − target +0.01 ± 0.01 K (0.00…+0.04);
+  owner happy. Night with 8 defrosts (~every 70 min).
+- Found: HP-drive correction climbed to +2.3 K (supply 29–30 °C vs model 27.8; GM −250…−350,
+  4–7 kW delivered vs 2.5–3.4 wanted). Cause: defrost events close with a "deficit" that is booked
+  into the outlet, while the observer already sees the defrost loss in the screed (C asks more) –
+  double counting; plus surplus at close was dropped and the feedback was frozen most of the night.
+  Replay: symmetric booking still +2.5 K; no booking max +0.2 K. Proposed: keep the ± balance for
+  the event end and statistics, do not book the rest into the outlet – **waiting for the owner**.
+- Owner's house: 170 m², mostly parquet, timber frame, well insulated, heat load 5 kW at NAT −12 °C
+  (design 20 °C). Formula check vs fit: Cs 0.556·A·d → 6.1 (fit 6.06, d ≈ 6.4 cm), R 1/(7·170) → 0.84
+  (fit 0.79), U 5/32 = 0.156 vs fit 0.128 (real ≈ 0.8 × design), Cr timber frame with screed
+  ≈ 0.17 kWh/(m²·K) (fit 28.7) – the "light 0.06" class was wrong.
+- Done in 0.18.0: simulation (3 band values + comfort weight + smoothing), apply via Supervisor,
+  options reload without restart, screed with/without storage, auto refresh with freeze.
+- Next: 0.19.0 installation assistant (agreed: stay an add-on, wizard in the dashboard).
 
 ## 0.17.0 (2026-12-01) – defrost ± energy balance
 - Owner: wants a clean ± balance (negative power as kWh, positive power at start/end of the

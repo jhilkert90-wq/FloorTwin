@@ -140,3 +140,9 @@
 - Owner's thermal power sensor (sensor.nibe_th_leistung) is negative in ~12 % of the samples
   (down to −12.5 kW): defrost takes heat from the floor loop. The observer, fit and COP learning
   already use it signed; only the HP-drive feedback needed the defrost balance (0.17.0).
+- Wizard formulas checked on the owner's house (2026-12-02): Cs = 0.556·A·d and R = 1/(h·A) with
+  h ≈ 7 W/(m²·K) for parquet hit the fit within 1–6 %; U from the design heat load is ~20 % higher
+  than the fit (safety margins, design air change, no gains); Cr of a timber-frame house with screed
+  floors ≈ 0.17 kWh/(m²·K) – far above "light construction" values.
+- Streamlit AppTest: setting session_state does not fire widget on_change callbacks – logic that
+  must run on navigation belongs in the script body, not only in the callback.

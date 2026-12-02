@@ -96,7 +96,10 @@ def test_without_caps_the_cold_rooms_get_more(owner):
 
 def test_pump_check(owner, rec):
     assert rec["pump"]["advise"] is False                          # balance works at 90 %
-    assert "faster" in rec["pump"]
+    assert "faster" in rec["pump"] and rec["pump"]["gain"] == pytest.approx(100 / 90)
+    assert rec["pump"]["gain_measured"] is False
+    by = {c["circuit"]: c for c in rec["circuits"]}
+    assert "Pumpendrehzahl" in by["k2"]["note"]
     setup, _, summary = owner
     no_speed = b.Setup.from_dict(setup.to_dict())
     no_speed.pump_speed_max_pct = None
@@ -156,3 +159,11 @@ def test_trend_helpers():
     assert b.trend_label(0.01) == "waagrecht"
     assert b.trend_label(-0.03) == "fällt" and b.trend_label(0.03) == "steigt"
     assert [b.trend_weight(s) for s in (0.0, 0.04, 0.2, None)] == [1.0, 0.5, 0.25, 0.0]
+
+
+def test_measured_pump_gain_is_used(owner):
+    setup, _, summary = owner
+    s = b.Setup.from_dict(setup.to_dict())
+    s.pump_flow_gain = 1.05
+    r = b.recommend(s, summary)
+    assert r["pump"]["gain"] == 1.05 and r["pump"]["gain_measured"] is True

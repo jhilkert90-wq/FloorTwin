@@ -17,6 +17,11 @@ _Last updated: 2026-12-02 (0.19.3)_
 - Phase 1 done (unreleased): `balance.py` + tests on the owner's four nights. With the caps the
   first step throttles the EG rooms, Flur OG, K3 and the bath (12.75 → 11.55 l/min), spread
   0.75 → 0.48 K predicted, supply +0.35 K; pump 100 % not worth it.
+- Pump curve checked (owner asked, 2026-12-02): GP1 of the VVM 500 (IHB DE 2321-1 p. 33) runs at
+  0.21 l/s on the flat part → constant-pressure distributor; throttling others does not help the
+  open circuits; 90 → 100 % gives ~+11 % on the open (turbulent) circuits, up to +23 % on the laminar
+  EG circuits. Code: `pump_flow_gain` (measured) + corrected note. Suggested owner test: 100 % for
+  ~10 min, read K1, K2, Bad Allg., Küche 1.
 - Next: phase 2 – daily data job in the loop + `balance.json` store; then the page "Heizkreise".
 
 ## Current focus

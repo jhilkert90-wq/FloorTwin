@@ -174,3 +174,9 @@
 - A low-priority room far below the target (Ankleide 18.6 °C) must not get a squared target term:
   even with weight 0.1 it dominated the optimum (WF 0.4 → 2.6 l/min). It now only wishes
   "up to +0.5 K warmer than now".
+- GP1 (VVM 500, IHB DE 2321-1 p. 33): max curve 88 kPa flat to 0.2 l/s, 77 at 0.4, 45 at 0.6,
+  24 at 0.71 l/s. At 12.75 l/min (0.21 l/s) the pump is on the flat part → the distributor is a
+  near-constant Δp source; throttling one circuit hardly changes the others. Circuit flows of
+  0.4–0.65 l/min in 16×2 pipe are laminar (Re 900–1400, Δp ∝ q), 1.2–1.5 l/min transitional
+  (Re 2600–3300): a speed increase (Δp ∝ n²) helps the low-flow EG circuits most (≤ +23 % at
+  90 → 100 %) and the fully open high-flow ones least (~+11 %).

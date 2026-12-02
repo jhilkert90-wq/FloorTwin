@@ -79,6 +79,9 @@ class Setup:
     distributors: List[Distributor] = field(default_factory=list)
     pump_speed_pct: Optional[float] = None       # current constant speed
     pump_speed_max_pct: Optional[float] = None   # last resort
+    # Measured flow gain of the fully open circuits at the max speed (e.g. 1.10 = +10 %).
+    # Without it the gain is estimated as max/now speed (turbulent circuits, flat pump curve).
+    pump_flow_gain: Optional[float] = None
     night_start: str = "00:00"
     night_end: str = "06:00"
 
@@ -372,7 +375,11 @@ def optimise(setup: Setup, summary: Dict[str, Any], *, coupling: float = 3.0,
              speed_factor: float = 1.0, caps: bool = True) -> Dict[str, Any]:
     """Flows that make the rooms equal relative to their targets (full step, unrounded).
 
-    ``speed_factor`` scales all flows, caps and the total (affinity law q ∝ pump speed).
+    ``speed_factor`` scales all flows, caps and the total.  NIBE VVM 500 GP1 runs on the flat
+    part of its curve here (0.21 l/s of 0.7; IHB DE 2321-1 p. 33), so the distributor acts
+    like a constant pressure source: Δp ∝ speed², a turbulent (fully open, ≥ 1.2 l/min)
+    circuit gains ∝ speed, a laminar low-flow circuit up to ∝ speed² – the latter are free
+    variables here and are throttled back by the optimiser anyway.
     """
     from scipy.optimize import minimize
 
@@ -460,8 +467,10 @@ def recommend(setup: Setup, summary: Dict[str, Any], *, coupling: float = 3.0,
     for c in setup.circuits:
         d = step[c.name] - now[c.name]
         note = ""
-        if c.fully_open and full["flows"][c.name] >= now[c.name] - 0.01 and c.room in [r for r in model.rooms]:
-            note = "voll offen – bekommt beim Drosseln der anderen von selbst etwas mehr"
+        if c.fully_open and full["flows"][c.name] >= now[c.name] - 0.01 and c.room in model.rooms:
+            # GP1 works on the flat part of its curve: throttling the others hardly raises
+            # the distributor pressure, so more flow only comes from a higher pump speed.
+            note = "voll offen – mehr nur über die Pumpendrehzahl"
         circuits.append({"circuit": c.name, "room": c.room, "now": now[c.name], "new": step[c.name],
                          "delta": round(float(d), 2), "optimum": round(float(full["flows"][c.name]), 3),
                          "fully_open": c.fully_open, "note": note})
@@ -496,7 +505,9 @@ def pump_check(setup: Setup, summary: Dict[str, Any], full: Dict[str, Any], pred
     if not s0 or not smax or smax <= s0:
         res["reason"] = "keine höhere Pumpenstufe angegeben"
         return res
-    faster = optimise(setup, summary, coupling=coupling, speed_factor=smax / s0)
+    gain = float(setup.pump_flow_gain) if setup.pump_flow_gain else smax / s0
+    res["gain"], res["gain_measured"] = gain, bool(setup.pump_flow_gain)
+    faster = optimise(setup, summary, coupling=coupling, speed_factor=gain)
     fast = _predict(faster["model"], faster["flows"], reg, target, mean_now)
     res["faster"] = {"speed_pct": smax, "spread": fast["spread"], "supply_change": fast["supply"] - pred_now["supply"]}
     gain_supply = res["capped"]["supply_change"] - res["faster"]["supply_change"]

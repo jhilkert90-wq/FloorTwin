@@ -7,7 +7,7 @@ analysis of the owner's data (2026-11-28 to 12-01) made in a chat session.
 | Topic | Decision |
 |---|---|
 | Fully open circuits | Bad OG (3 circuits), K1, K2 – but the owner **ticks them himself** on the dashboard (`fully_open`). |
-| Pump | Constant speed at **90 %**, can go to **100 %** (last resort). Modelled with the affinity law: all flows × 100/90. |
+| Pump | Constant speed at **90 %**, can go to **100 %** (last resort). The open circuits' gain at 100 % is measured by the owner (`pump_flow_gain`); until then estimated as 100/90 (turbulent circuits, flat curve). |
 | Notification | Dashboard only (no HA notification, no HA sensor needed). |
 | Night window | 00:00–06:00, but the **course** inside the window is watched (falls / rises / flat), e.g. AZ is warm until the PC is switched off at midnight and cools to its normal value afterwards. |
 | Bias | Show the deviation from the target **and** from the mean of the rooms. Balancing uses the latter: when the heat pump overheats, all rooms are high, which is the controller's job, not the valves'. |
@@ -53,9 +53,33 @@ It **only recommends**. Nothing is actuated; the valves are set by hand.
   optimum) predicts ~0.34 K; the result hardly depends on the assumed room coupling (2–5 W/m²K).
 - **Fully open circuits are not a dead end:** with K1, K2 and the bath circuits capped at today's
   flow, the optimum still reaches the same balance by throttling the others (total 12.75 →
-  ~10.2 l/min). The price is a higher supply (+0.8 K at −1.6 °C outside, ≈ 2 % COP). In reality
-  throttling the others raises the distributor pressure, so the open circuits even gain a little.
-  A higher pump speed is therefore only worth it when this supply penalty is large.
+  ~10.2 l/min). The price is a higher supply (+0.8 K at −1.6 °C outside, ≈ 2 % COP). The open
+  circuits do **not** gain from the throttling (flat pump curve, see above). A higher pump speed is
+  only worth it when the supply penalty is large.
+
+## Pump curve (NIBE VVM 500, GP1) – checked 2026-12-02
+Source: VVM 500 installer manual IHB DE 2321-1, p. 33, "Verfügbarer Druck Umwälzpumpe, GP1"
+(shaded area between minimum and maximum speed, available external pressure in kPa over l/s).
+Digitised maximum curve: 88 kPa flat up to 0.2 l/s, 85 at 0.3, 77 at 0.4, 65 at 0.5, 45 at 0.6,
+24 at 0.71 l/s. The manual does not give single curves per speed setting.
+
+- Our operating point: 12.75 l/min = **0.21 l/s – on the flat part** of the curve. The distributor
+  therefore behaves almost like a **constant pressure source** (~70 kPa at 90 % if the setting is
+  linear in speed). Consequence: **throttling other circuits does not raise the flow of the fully
+  open ones noticeably**; the total simply drops. (Corrects the first plan, which assumed a
+  constant total and a small gain for the open circuits.)
+- Speed 90 → 100 %: Δp ∝ speed² (+23 %). The flow gain depends on the circuit's flow regime
+  (16×2 pipe, 12 mm inside): 0.4–0.65 l/min is **laminar** (Re ≈ 900–1400, Δp ∝ q → up to +23 %),
+  1.2–1.5 l/min is transitional/turbulent (Re ≈ 2600–3300, Δp ∝ q² → about +11 %). The owner's
+  impression that the flow does not follow the speed linearly fits this. The cold rooms' fully open
+  circuits gain the least, the EG circuits the most – after a speed increase the EG circuits have
+  to be throttled again.
+- How the % setting maps to the speed between the minimum and maximum curve is not documented;
+  the real gain is measured instead (`pump_flow_gain`, see the experiment below).
+
+**Experiment (owner, 10 min, any time):** set GP1 from 90 % to 100 %, wait ~5 min, read K1, K2,
+Bad Allg. and one EG circuit (e.g. Küche 1), set back to 90 %. The ratio of the fully open
+circuits is `pump_flow_gain`; the EG ratio shows the laminar effect.
 
 ## Design
 
@@ -71,8 +95,8 @@ the list is empty.
 - **Circuits:** name, distributor, room, return sensor, length m (min/estimate/max optional),
   laying distance cm, current flow l/min, `fully_open` flag (+ max flow if known), min flow
   (default 0.3 l/min, meter limit).
-- **Pump:** constant speed (yes/no), current stage, nominal total flow; optional note on the
-  stages available.
+- **Pump:** current speed %, max speed %, optional measured flow gain of the fully open circuits
+  at the max speed (`pump_flow_gain`).
 - Help for filling in: entity suggestions from HA (`sensor.hv_rl_*`, `sensor.rt_*`), CSV import of
   the owner's list, plausibility (lengths vs area/laying distance, every circuit has a room).
 

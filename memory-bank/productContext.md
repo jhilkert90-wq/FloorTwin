@@ -65,3 +65,7 @@ Facts stated by the user unless marked otherwise.
   Flur EG has no circuit (heated by feed lines); SZ is ignored (warmed by occupants); Ankleide + WF
   are one zone next to the garage (18.6 °C plausible, warmer only if flow budget is left). Some
   circuits may be fully open (K1, K2, Bad OG?). Flow readings came from the THERMELYVO add-on.
+- **Indoor module / circulation pump** (owner, 2026-12-02): NIBE VVM 500; heating circuit pump GP1
+  at a constant 90 %, can be raised to 100 %. Fully open circuits: Bad OG (3), K1, K2 – the owner
+  wants to tick them himself on the dashboard. Dashboard only, no notifications. The owner thinks
+  the flow does not follow the pump speed linearly.

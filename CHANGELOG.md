@@ -14,7 +14,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
   distributors: heat per circuit, the course of each room in the window (falls / rises / flat,
   relative to the other rooms), the deviation from the target and from the mean of the rooms, and
   a damped flow recommendation per circuit that respects fully open circuits and the constant pump
-  speed (higher speed only as the last resort). The dashboard page follows.
+  speed (higher speed only as the last resort). The pump check uses the NIBE VVM 500 GP1 curve:
+  the distributor acts like a constant pressure source, so throttling other circuits does not give
+  the fully open ones more flow; their real gain at a higher speed can be entered after a short
+  test (`pump_flow_gain`). The dashboard page follows.
 
 ## [0.19.3] - 2026-12-02
 

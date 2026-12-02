@@ -176,9 +176,11 @@ def defrost_update(st: Dict[str, Any], now: float, defrost_on: bool, energies: O
     before/after, negative while the heat pump takes heat from the floor) against the heat that
     was wanted when the defrost began: balance = Σ delivered − wanted · t.  It closes once the
     signal is off and the recovery has repaid the defrost (balance ≥ 0), or at the latest
-    ``defrost_recovery_grace_minutes`` after the signal; a remaining deficit then goes once into
-    the running feedback (as outlet correction), so no energy is lost.  A new defrost while the
-    event is open continues the same balance.  Returns the event info for the log.
+    ``defrost_recovery_grace_minutes`` after the signal.  A remaining deficit is only reported
+    (statistics): it is NOT booked into the outlet (0.18.1), because the observer already sees
+    the heat taken from the screed and controller C asks for more on its own – booking it again
+    counted it twice and raised the supply by up to 2.3 K in a humid night.  A new defrost while
+    the event is open continues the same balance.  Returns the event info for the log.
     """
     ev = st.setdefault("defrost", {"open": False})
     stats = st.setdefault("defrost_day", {})
@@ -216,11 +218,9 @@ def defrost_update(st: Dict[str, Any], now: float, defrost_on: bool, energies: O
         over = (now - ev["flag_end"]) / 60.0 >= cap_min
         if ev["balance_kwh"] >= 0.0 or over:
             rest = max(0.0, -ev["balance_kwh"])
-            if rest > 0:                              # not repaid in time: book it as a shortfall
-                k = max(0.0, float(config.HP_HEAT_FEEDBACK_K_PER_KWH))
-                st["corr"] = min(CORR_MAX_K, max(CORR_MIN_K, float(st.get("corr") or 0.0) + k * rest))
+            if rest > 0:                              # not repaid in time: statistics only (C replaces it)
                 stats["rest_kwh"] = float(stats.get("rest_kwh") or 0.0) + rest
-            info.update(open=False, closed="repaid" if rest == 0 else "deficit_to_feedback", rest_kwh=round(rest, 3))
+            info.update(open=False, closed="repaid" if rest == 0 else "recovery_time_over", rest_kwh=round(rest, 3))
             ev.clear()
             ev["open"] = False
     return info

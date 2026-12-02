@@ -64,9 +64,14 @@ comfort band in which the storage planner may move the room:
 
 | Option | Band |
 |---|---|
-| `price_expensive_offset_k` | lower limit: target − this value (enter it positive), to coast through expensive hours |
-| `price_cheap_offset_k` | grid charging: up to target + this value |
-| `pv_offset_k` | PV charging: up to target + this value; only PV-funded heat may use it |
+| `price_expensive_offset_k` | "Absenken bis Ziel − K (teurer Strom)": lower limit, target − this value (enter it positive) |
+| `price_cheap_offset_k` | "Vorheizen bis Ziel + K (günstiger Strom)": pre-heating with grid power up to target + this value |
+| `pv_offset_k` | "Vorheizen bis Ziel + K (PV-Überschuss)": pre-heating with PV surplus up to target + this value; only PV-funded heat may use it |
+
+`storage_comfort_weight` (default 0.05 €/(K·h), max. 0.5) and `storage_smoothing_eur_per_kw`
+(default 0.002 €/kW, max. 0.02) fine-tune the plan: a higher comfort weight keeps the room closer
+to the target (less saving); a higher smoothing gives calmer plans with fewer compressor starts but
+skips small price advantages.
 
 They are coupled to `storage_mode`:
 - `off`: the offsets and the electricity prices have no effect (no prices are fetched);
@@ -107,7 +112,9 @@ FloorTwin adapts the outlet of controller C (or of the storage plan) to this (0.
   signed heat into the floor (positive before and after, negative while the heat pump takes heat
   from the floor) against the heat wanted when the defrost began. The event closes as soon as the
   recovery has repaid the defrost (balance ≥ 0), at the latest `defrost_recovery_grace_minutes`
-  (30 min) after the signal; a remaining deficit goes once into the delivered-heat feedback. A new
+  (30 min) after the signal. A remaining deficit is only reported (`hp.defrost_today.rest_kwh`):
+  the observer already sees the heat taken from the screed and controller C asks for more on its
+  own, so it is not booked into the outlet a second time. A new
   defrost before the balance is closed continues it. While the event is open the running feedback
   does not change (so defrost and recovery do not shift it one-sidedly), and the expected heat
   pump power takes no samples. Attribute `hp.defrost` (open event) and `hp.defrost_today`

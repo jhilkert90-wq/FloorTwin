@@ -1,6 +1,6 @@
 # Active context
 
-_Last updated: 2026-12-02 (0.18.0)_
+_Last updated: 2026-12-02 (0.18.1)_
 
 ## Current focus
 FloorTwin 0.4.0 is released (image built, CI green). Rollout to the user's Home Assistant is
@@ -29,6 +29,16 @@ starting.
 - Open: check the next shadow plans after the update (expected: smooth heat, `prices_known_hours`
   < 24 before 13:00).
 
+## 0.18.1 (2026-12-02)
+- Owner agreed: the defrost rest is no longer booked into the outlet (statistics only).
+- Owner asked: upper limits for comfort weight (0.5) and smoothing (0.02) with the default in
+  brackets; band names "Absenken bis Ziel − K (teurer Strom)", "Vorheizen bis Ziel + K (günstiger
+  Strom)", "Vorheizen bis Ziel + K (PV-Überschuss)" (owner proposed "Abkühlung zulässig / Überhitzen
+  / PV-Überschuss nutzen"; "Absenken/Vorheizen" chosen as heating terms – owner may still prefer
+  his wording); price legend "Preis (×10 ct/kWh)".
+- Next: 0.19.0 installation assistant (U = design heat load / (θ_design − NAT) × 0.8; Cr timber
+  frame with screed ≈ 0.17 kWh/(m²·K)).
+
 ## 0.18.0 (2026-12-02) – interactive storage page
 - Owner's log 2026-12-01 19:09 – 12-02 05:37 (0.17.0): room − target +0.01 ± 0.01 K (0.00…+0.04);
   owner happy. Night with 8 defrosts (~every 70 min).
@@ -36,8 +46,8 @@ starting.
   4–7 kW delivered vs 2.5–3.4 wanted). Cause: defrost events close with a "deficit" that is booked
   into the outlet, while the observer already sees the defrost loss in the screed (C asks more) –
   double counting; plus surplus at close was dropped and the feedback was frozen most of the night.
-  Replay: symmetric booking still +2.5 K; no booking max +0.2 K. Proposed: keep the ± balance for
-  the event end and statistics, do not book the rest into the outlet – **waiting for the owner**.
+  Replay: symmetric booking still +2.5 K; no booking max +0.2 K. Owner agreed: rest is statistics
+  only (0.18.1).
 - Owner's house: 170 m², mostly parquet, timber frame, well insulated, heat load 5 kW at NAT −12 °C
   (design 20 °C). Formula check vs fit: Cs 0.556·A·d → 6.1 (fit 6.06, d ≈ 6.4 cm), R 1/(7·170) → 0.84
   (fit 0.79), U 5/32 = 0.156 vs fit 0.128 (real ≈ 0.8 × design), Cr timber frame with screed

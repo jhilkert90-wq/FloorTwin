@@ -1,6 +1,6 @@
 # FloorTwin add-on. Options must match app/floortwin/config.py DEFAULTS (tests/test_addon_config.py).
 name: FloorTwin
-version: "0.18.0"
+version: "0.18.1"
 slug: floortwin
 image: ghcr.io/jhilkert90-wq/floortwin-{arch}
 description: Underfloor heating control with a two-node room + screed model (controller C). Runs next to or instead of ML
@@ -224,9 +224,9 @@ schema:
   storage_mode: list(off|shadow|active)
   storage_horizon_hours: int(6,48)
   storage_max_screed_c: float(24.0,35.0)
-  storage_comfort_weight: float(0.0,5.0)
+  storage_comfort_weight: float(0.0,0.5)
   storage_cop_per_k: float(0.0,0.1)
-  storage_smoothing_eur_per_kw: float(0.0,1.0)
+  storage_smoothing_eur_per_kw: float(0.0,0.02)
   cooling_mode: list(off|shadow)
   cooling_clamp_min_abs: float
   cooling_shutdown_margin_k: float

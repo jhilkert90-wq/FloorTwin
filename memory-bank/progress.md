@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.18.1)
+- Defrost rest no longer booked into the outlet; band names and limits in the dashboard.
+
 ## Works (0.18.0)
 - Interactive storage page (simulate, compare runs, apply to the configuration), auto refresh with
   freeze, options reload without restart.

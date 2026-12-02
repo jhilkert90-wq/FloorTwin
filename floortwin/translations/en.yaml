@@ -321,13 +321,13 @@ configuration:
     name: '[Forecast] DHW per day (kWh)'
     description: Electrical DHW energy per day until it is learned (spread over 8–13 h).
   price_cheap_offset_k:
-    name: '[Band] Grid charging up to target + (K)'
+    name: '[Band] Pre-heat up to target + K (cheap power)'
     description: 'Storage plan band: with grid power the room may be pre-charged up to target + this value. Does not shift the target directly.'
   price_expensive_offset_k:
-    name: '[Band] Coast down to target − (K)'
+    name: '[Band] Lower down to target − K (expensive power)'
     description: 'Storage plan band: in expensive hours the room may coast down to target − this value (enter it positive). Does not shift the target directly.'
   pv_offset_k:
-    name: '[Band] PV charging up to target + (K)'
+    name: '[Band] Pre-heat up to target + K (PV surplus)'
     description: 'Storage plan band: with PV surplus the room may be charged up to target + this value. Does not shift the target directly.'
   price_window_hours:
     name: '[Price] Comparison window (h)'
@@ -348,10 +348,10 @@ configuration:
     name: '[Storage] Max. screed temperature (°C)'
     description: Upper limit when charging the screed.
   storage_comfort_weight:
-    name: '[Storage] Comfort weight (EUR/K·h)'
+    name: '[Storage] Comfort weight EUR/(K·h) (default 0.05, max. 0.5)'
     description: Penalty per kelvin and hour below the target; larger = stays closer to the target.
   storage_smoothing_eur_per_kw:
-    name: '[Storage] Smoothing (EUR/kW)'
+    name: '[Storage] Smoothing EUR/kW (default 0.002, max. 0.02)'
     description: Cost per kW change of the planned heat from hour to hour; prevents zig-zag plans from small price differences (fewer compressor starts). 0 = off.
   storage_cop_per_k:
     name: '[Storage] COP loss per K of supply'

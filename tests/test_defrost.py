@@ -41,15 +41,17 @@ def test_back_to_back_defrosts_share_one_balance():
     assert info["taken_kwh"] == pytest.approx(1.1)
 
 
-def test_rest_goes_to_the_feedback_after_the_cap():
+def test_rest_is_reported_but_not_booked_into_the_outlet():
+    # the observer already sees the heat taken from the screed and C asks for more: booking the
+    # rest again would count it twice (owner's night 2026-12-01: correction up to +2.3 K)
     config.set_option("defrost_recovery_grace_minutes", 30)
     st = {"last_demand_kw": 4.0, "corr": 0.0}
     hpdrive.defrost_update(st, T0, True, _e(0.1, -0.8), DT, DAY)
     for k in range(1, 4):                                            # recovery only at the wanted 4 kW
         info = hpdrive.defrost_update(st, T0 + 600 * k, False, _e(4 * DT), DT, DAY)
     info = hpdrive.defrost_update(st, T0 + 600 * 4, False, _e(4 * DT), DT, DAY)
-    assert info["closed"] == "deficit_to_feedback" and info["rest_kwh"] > 0.5
-    assert st["corr"] == pytest.approx(config.HP_HEAT_FEEDBACK_K_PER_KWH * info["rest_kwh"], abs=1e-3)
+    assert info["closed"] == "recovery_time_over" and info["rest_kwh"] > 0.5
+    assert st["corr"] == 0.0 and st["defrost_day"]["rest_kwh"] == pytest.approx(info["rest_kwh"], abs=1e-3)
 
 
 def test_running_feedback_frozen_while_the_event_is_open():

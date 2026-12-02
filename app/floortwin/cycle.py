@@ -196,7 +196,7 @@ class FloorTwin:
                         "open (%.0f min, %d defrost(s))" % (dfr.get("minutes", 0), dfr.get("defrosts", 1))
                         if dfr.get("open") else dfr.get("closed"), dfr.get("taken_kwh", 0.0),
                         dfr.get("returned_kwh", 0.0), dfr.get("wanted_kw", 0.0), dfr.get("balance_kwh", 0.0),
-                        "; %.2f kWh deficit to the feedback" % dfr["rest_kwh"] if dfr.get("rest_kwh") else "")
+                        "; %.2f kWh not repaid in time (controller C replaces it via the screed)" % dfr["rest_kwh"] if dfr.get("rest_kwh") else "")
         obs_info = self.observer.observe(now, m, p, ip)
         if energies and last_t:
             loadforecast.learn(self.load, float(last_t), now, energies, m.outdoor, mode)

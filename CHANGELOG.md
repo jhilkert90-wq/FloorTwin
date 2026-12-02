@@ -8,6 +8,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.18.1] - 2026-12-02
+
+### Fixed
+- **Supply too high in humid nights with many defrosts** (up to +2.3 K, 29–30 °C instead of about
+  27.8 °C). A defrost deficit not repaid within the recovery time was booked into the requested
+  supply, although FloorTwin already sees the heat taken from the screed and controller C asks for
+  more on its own – it was counted twice. The deficit is now only shown in the statistics
+  (`hp.defrost_today.rest_kwh`). On the owner's night the correction would have stayed below
+  +0.2 K.
+- Price legend in the storage chart: "Preis (×10 ct/kWh)".
+
+### Changed
+- Clearer names for the band: "Absenken bis Ziel − K (teurer Strom)", "Vorheizen bis Ziel + K
+  (günstiger Strom)", "Vorheizen bis Ziel + K (PV-Überschuss)" (dashboard, chart lines and
+  configuration page).
+- Comfort weight and smoothing: sensible upper limits (0.5 €/(K·h) and 0.02 €/kW) and the default in
+  brackets (0.05 and 0.002) on the configuration page and in the simulation.
+
 ## [0.18.0] - 2026-12-02
 
 ### Added
@@ -496,7 +514,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.18.1...HEAD
+[0.18.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.18.0...v0.18.1
 [0.18.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.15.1...v0.16.0

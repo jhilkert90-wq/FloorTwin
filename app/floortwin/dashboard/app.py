@@ -167,6 +167,19 @@ SIM_KEYS = {"sim_expensive_k": ("expensive_k", "PRICE_EXPENSIVE_OFFSET_K", "pric
             "sim_smoothing": ("smoothing", "STORAGE_SMOOTHING_EUR_PER_KW", "storage_smoothing_eur_per_kw")}
 
 
+COMFORT_MAX = 0.5          # €/(K·h): above this the plan practically never goes below the target
+SMOOTHING_MAX = 0.02       # €/kW: 0.01 already suppressed real shifts worth a few cents
+
+
+def _de(v: float) -> str:
+    return f"{v:g}".replace(".", ",")
+
+
+def _limit(key: str, value: float) -> float:
+    return min(value, COMFORT_MAX) if key == "sim_comfort_weight" else (
+        min(value, SMOOTHING_MAX) if key == "sim_smoothing" else value)
+
+
 def _freeze() -> None:
     """Freeze the storage page on its current data (simulation in progress)."""
     if st.session_state.get("sim") is None:
@@ -179,7 +192,7 @@ def _freeze() -> None:
 def _unfreeze() -> None:
     st.session_state["sim"] = None
     for key, (_, attr, _) in SIM_KEYS.items():          # back to the configured values
-        st.session_state[key] = float(getattr(config, attr))
+        st.session_state[key] = _limit(key, float(getattr(config, attr)))
 
 
 def _band_from_widgets() -> dict:
@@ -195,7 +208,7 @@ def _storage_figures(x, plan: dict, sim: dict = None, target=None, band: dict = 
                                  line=dict(dash="dash"), mode="lines"))
     fig.add_trace(go.Scatter(x=x, y=show["baseline_heat_kw"], name="ohne Speicher (kW)", line=dict(dash="dot")))
     fig.add_trace(go.Bar(x=x, y=show.get("pv_surplus_kw"), name="PV-Überschuss (kW el)", opacity=0.4))
-    fig.add_trace(go.Scatter(x=x, y=[v * 10 for v in show.get("price", [])], name="Preis (×10 €/kWh)"))
+    fig.add_trace(go.Scatter(x=x, y=[v * 10 for v in show.get("price", [])], name="Preis (×10 ct/kWh)"))
     fig.update_layout(barmode="overlay", height=300, margin=dict(l=10, r=10, t=10, b=10),
                       legend=dict(orientation="h"), yaxis_title="kW")
     fig2 = go.Figure()
@@ -217,8 +230,9 @@ def _storage_figures(x, plan: dict, sim: dict = None, target=None, band: dict = 
         fig2.add_trace(go.Scatter(x=x, y=show["baseline_screed_end_of_hour"], name="Estrich ohne Speicher",
                                   yaxis="y2", line=dict(color=screed_c, dash="dot")))
     if target is not None and band:
-        for off, name in ((-band["expensive_k"], "Untergrenze"), (band["cheap_k"], "Netz-Laden bis"),
-                          (band["pv_k"], "PV-Laden bis")):
+        for off, name in ((-band["expensive_k"], "Absenken bis (teurer Strom)"),
+                          (band["cheap_k"], "Vorheizen bis (günstiger Strom)"),
+                          (band["pv_k"], "Vorheizen bis (PV-Überschuss)")):
             fig2.add_hline(y=target + off, line_dash="dot", annotation_text=name)
     fig2.update_layout(height=320, margin=dict(l=10, r=10, t=10, b=10), yaxis_title="Raum °C",
                        yaxis=dict(tickformat=".1f"),
@@ -237,7 +251,7 @@ def render_storage() -> None:
     from floortwin import storage as _st
     from floortwin import supervisor
     for key, (_, attr, _) in SIM_KEYS.items():
-        st.session_state.setdefault(key, float(getattr(config, attr)))
+        st.session_state.setdefault(key, _limit(key, float(getattr(config, attr))))
     sim = st.session_state.get("sim")
     row = sim["row"] if sim else _last_cycle("storage")
     inputs = sim["inputs"] if sim else _st.load_inputs()
@@ -255,15 +269,22 @@ def render_storage() -> None:
         st.markdown("**Simulation** – Band ändern, simulieren, vergleichen; *Übernehmen* schreibt die Werte in "
                     "die Konfiguration.")
         c1, c2, c3 = st.columns(3)
-        c1.number_input("Ausrollen bis Ziel − (K)", 0.0, 2.0, step=0.05, key="sim_expensive_k", on_change=_freeze)
-        c2.number_input("Netz-Laden bis Ziel + (K)", 0.0, 2.0, step=0.05, key="sim_cheap_k", on_change=_freeze)
-        c3.number_input("PV-Laden bis Ziel + (K)", 0.0, 2.0, step=0.05, key="sim_pv_k", on_change=_freeze)
+        c1.number_input("Absenken bis Ziel − K (teurer Strom)", 0.0, 2.0, step=0.05, key="sim_expensive_k",
+                        on_change=_freeze, help="So weit darf der Raum in teuren Stunden unter das Ziel fallen.")
+        c2.number_input("Vorheizen bis Ziel + K (günstiger Strom)", 0.0, 2.0, step=0.05, key="sim_cheap_k",
+                        on_change=_freeze, help="So weit darf der Raum mit günstigem Netzstrom über das Ziel geheizt werden.")
+        c3.number_input("Vorheizen bis Ziel + K (PV-Überschuss)", 0.0, 2.0, step=0.05, key="sim_pv_k",
+                        on_change=_freeze, help="So weit darf der Raum mit PV-Überschuss über das Ziel geheizt werden.")
         with st.expander("Erweitert"):
             e1, e2 = st.columns(2)
-            e1.number_input("Komfortgewicht (€/K·h)", 0.0, 5.0, step=0.01, key="sim_comfort_weight",
-                            on_change=_freeze, help="Malus je Kelvin und Stunde unter dem Ziel.")
-            e2.number_input("Glättung (€/kW)", 0.0, 1.0, step=0.001, format="%.3f", key="sim_smoothing",
-                            on_change=_freeze, help="Kosten je kW Änderung der Wärme von Stunde zu Stunde.")
+            e1.number_input(f"Komfortgewicht €/(K·h) (Standard {_de(config.DEFAULTS['storage_comfort_weight'])})",
+                            0.0, COMFORT_MAX, step=0.01, key="sim_comfort_weight", on_change=_freeze,
+                            help="Malus je Kelvin und Stunde unter dem Ziel. Höher = bleibt näher am Ziel, spart "
+                                 f"weniger; 0 = nutzt das ganze Band. Obergrenze {_de(COMFORT_MAX)}.")
+            e2.number_input(f"Glättung €/kW (Standard {_de(config.DEFAULTS['storage_smoothing_eur_per_kw'])})",
+                            0.0, SMOOTHING_MAX, step=0.001, format="%.3f", key="sim_smoothing", on_change=_freeze,
+                            help="Kosten je kW Änderung der Wärme von Stunde zu Stunde. Höher = ruhigere Pläne, "
+                                 f"kleine Preisvorteile entfallen; 0 = Zickzack möglich. Obergrenze {_de(SMOOTHING_MAX)}.")
         b1, b2, b3 = st.columns(3)
         do_sim = b1.button("Simulieren", type="primary", disabled=inputs is None, key="sim_run")
         do_apply = b2.button("Übernehmen", disabled=sim is None, key="sim_apply")

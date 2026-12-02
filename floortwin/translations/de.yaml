@@ -322,13 +322,13 @@ configuration:
     name: '[Prognose] Warmwasser je Tag (kWh)'
     description: Elektrische Warmwasser-Energie je Tag, bis sie gelernt ist (8–13 Uhr verteilt).
   price_cheap_offset_k:
-    name: '[Band] Netz-Laden bis Ziel + (K)'
+    name: '[Band] Vorheizen bis Ziel + K (günstiger Strom)'
     description: 'Band des Speicherplans: mit Netzstrom darf der Raum bis Ziel + diesen Wert vorgeladen werden. Verschiebt das Ziel nicht direkt.'
   price_expensive_offset_k:
-    name: '[Band] Ausrollen bis Ziel − (K)'
+    name: '[Band] Absenken bis Ziel − K (teurer Strom)'
     description: 'Band des Speicherplans: in teuren Stunden darf der Raum bis Ziel − diesen Wert (positiv eingeben) ausrollen. Verschiebt das Ziel nicht direkt.'
   pv_offset_k:
-    name: '[Band] PV-Laden bis Ziel + (K)'
+    name: '[Band] Vorheizen bis Ziel + K (PV-Überschuss)'
     description: 'Band des Speicherplans: mit PV-Überschuss darf der Raum bis Ziel + diesen Wert geladen werden. Verschiebt das Ziel nicht direkt.'
   price_window_hours:
     name: '[Preis] Vergleichsfenster (h)'
@@ -349,10 +349,10 @@ configuration:
     name: '[Speicher] Max. Estrichtemperatur (°C)'
     description: Obergrenze für das Laden des Estrichs.
   storage_comfort_weight:
-    name: '[Speicher] Komfortgewicht (€/K·h)'
+    name: '[Speicher] Komfortgewicht €/(K·h) (Standard 0,05, max. 0,5)'
     description: Malus je Kelvin und Stunde unter dem Ziel; größer = bleibt näher am Ziel.
   storage_smoothing_eur_per_kw:
-    name: '[Speicher] Glättung (€/kW)'
+    name: '[Speicher] Glättung €/kW (Standard 0,002, max. 0,02)'
     description: Kosten je kW Änderung der geplanten Wärme von Stunde zu Stunde; verhindert Zickzack-Pläne bei kleinen Preisunterschieden (weniger Verdichterstarts). 0 = aus.
   storage_cop_per_k:
     name: '[Speicher] COP-Verlust je K Vorlauf'

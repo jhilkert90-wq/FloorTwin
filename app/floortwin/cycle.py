@@ -89,6 +89,13 @@ class FloorTwin:
                 LOGGER.info("Controller C: integral %.2f K·h reset once (integral zone introduced)", old_i)
             self.ctrl["i"] = 0.0
             self.state["i_zone_reset"] = True
+        if not self.state.get("hp_corr_reset_0262"):
+            # one-time (0.26.2): drop a heat pump correction wound up by the run floor before 0.26.1
+            hp = self.ctrl.setdefault("hp", {})
+            if abs(float(hp.get("corr") or 0.0)) > 1e-9:
+                LOGGER.info("Heat pump: correction %.2f K reset once (run-floor wind-up fixed)", float(hp["corr"]))
+            hp["corr"] = 0.0
+            self.state["hp_corr_reset_0262"] = True
         self.log_path = os.path.join(str(config.DATA_DIR), LOG_FILE)
 
     # -- helpers --------------------------------------------------------------

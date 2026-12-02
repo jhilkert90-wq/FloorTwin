@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.26.2)
+- Drive feedback active 10 min after a defrost; wound-up correction reset once.
+
 ## Works (0.26.1)
 - Drive: correction no longer wound up by the run floor; high stages after a defrost come down fast.
 

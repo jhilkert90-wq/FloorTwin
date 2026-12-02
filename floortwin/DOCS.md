@@ -244,7 +244,9 @@ FloorTwin adapts the outlet of controller C (or of the storage plan) to this (0.
   the observer already sees the heat taken from the screed and controller C asks for more on its
   own, so it is not booked into the outlet a second time. A new
   defrost before the balance is closed continues it. While the event is open the running feedback
-  does not change (so defrost and recovery do not shift it one-sidedly), and the expected heat
+  does not change during the signal and the first 10 minutes after it (0.26.2; before, it stayed
+  frozen for the whole balance, up to `defrost_recovery_grace_minutes`, while the recovery ran in
+  stage 3) (so defrost and recovery do not shift it one-sidedly), and the expected heat
   pump power takes no samples. Attribute `hp.defrost` (open event) and `hp.defrost_today`
   (count, kWh taken / returned, deficit) of `sensor.floortwin_controller`, log line
   `Defrost balance: …`.

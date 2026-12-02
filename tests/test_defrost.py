@@ -61,6 +61,16 @@ def test_running_feedback_frozen_while_the_event_is_open():
     assert info["defrost_balance_open"] and st["corr"] == 0.5 and out == pytest.approx(27.5)
 
 
+def test_running_feedback_resumes_soon_after_the_defrost_signal():
+    # owner 2026-12-02 23:27: balance still open 30 min after the defrost, stage 3 delivered 6.6 kW
+    # for 4.4 kW wanted – the feedback must work again 10 min after the signal
+    st = {"defrost": {"open": True, "flag_end": T0 - 1200}, "corr": 2.45, "t": T0 - 600}
+    out, info = hpdrive.drive(29.6, 4.43, False, supply=32.1, est={"status": "running", "gm_now": -349.0},
+                              delivered_kw=6.6, st=st, now=T0)
+    assert "defrost_balance_open" not in info and st["corr"] < 2.45 and info["feedback_p_k"] < -1.0
+    assert out < 29.6 + 2.45 - 1.0
+
+
 def test_cycle_books_the_defrost_while_blocked():
     config.set_option("defrost_status_entity", "binary_sensor.defrost")
     ha = FakeHA(BASE)
@@ -70,3 +80,16 @@ def test_cycle_books_the_defrost_while_blocked():
     ha.values["binary_sensor.defrost"] = "on"
     row = ft.run_cycle(T0 + 600)
     assert row["status"] == 2 and row["defrost"]["open"] and row["defrost"]["wanted_kw"] == 3.0
+
+
+def test_wound_up_correction_is_reset_once():
+    from floortwin import state as state_store
+    ft = cycle.FloorTwin(FakeHA(BASE))
+    ft.ctrl.setdefault("hp", {})["corr"] = 2.455
+    ft.state.pop("hp_corr_reset_0262", None)
+    ft._save()
+    ft2 = cycle.FloorTwin(FakeHA(BASE))
+    assert ft2.ctrl["hp"]["corr"] == 0.0 and state_store.load().get("controller") is not None
+    ft2.ctrl["hp"]["corr"] = 1.0
+    ft2._save()
+    assert cycle.FloorTwin(FakeHA(BASE)).ctrl["hp"]["corr"] == 1.0          # only once

@@ -8,6 +8,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.26.2] - 2026-12-02
+
+### Fixed
+- **Supply still at 32 °C after the update:** the correction wound up before 0.26.1 was kept, and
+  the delivered-heat feedback stayed frozen as long as the defrost balance was open (up to
+  `defrost_recovery_grace_minutes` after the defrost), while the heat pump ran in stage 3. The
+  wound-up correction is reset once, and the feedback now works again 10 minutes after the defrost
+  signal.
+
 ## [0.26.1] - 2026-12-02
 
 ### Fixed
@@ -677,7 +686,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.26.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.26.2...HEAD
+[0.26.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.26.1...v0.26.2
 [0.26.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.26.0...v0.26.1
 [0.26.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.25.1...v0.26.0
 [0.25.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.25.0...v0.25.1

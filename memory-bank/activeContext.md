@@ -2,6 +2,12 @@
 
 _Last updated: 2026-12-02 (0.26.0)_
 
+## 0.26.2 (2026-12-02) – after installing 0.26.1 still 32.1 °C
+- Owner's log 23:27: corr 2.455 still stored (wound up before 0.26.1), defrost balance open for
+  30 min (grace 45 min) → feedback and P part frozen; stage 3 delivered 6.6 kW for 4.43 kW.
+- Fix: one-time reset of the stored drive correction (`hp_corr_reset_0262`); feedback frozen only
+  during the signal and 10 min after it.
+
 ## 0.26.1 (2026-12-02) – drive fix after the first active storage night
 - Owner: FloorTwin sends 32 °C while the plan shows ~29 °C, planned kW do not match the heat pump.
   Log 21:01–23:11: plan dipped to 2.0 kW → run floor (supply − 0.5) bound and the anti-windup set

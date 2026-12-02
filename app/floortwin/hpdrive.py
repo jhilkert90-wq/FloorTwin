@@ -45,6 +45,7 @@ RUN_NEAR_STOP_GM = -60.0    # ... and at the supply once the GM come this close 
 RUN_STOP_MARGIN_GM = 30.0   # 0.26.1: deep GM may rise faster – the stop (GM 0, less this margin) ...
 RUN_MIN_TO_STOP_MIN = 60.0  # ... must stay at least this many minutes away
 RUN_FLOOR_MAX_BELOW_K = 6.0
+DEFROST_FREEZE_AFTER_MIN = 10.0   # 0.26.2: feedback frozen only during and just after the defrost signal
 FEEDBACK_P_K_PER_KW = 0.7   # 0.26.1: proportional part of the delivered-heat feedback (stage changes)
 NO_SENSOR_BASE_K = 1.0      # without the sensor: start push above the supply ...
 NO_SENSOR_K_PER_KWH = 1.0   # ... plus this per kWh of heat not delivered
@@ -153,8 +154,13 @@ def drive(raw: float, demand_kw: float, off: bool, *, supply: Optional[float],
         st.update(wait_since=None, deficit_kwh=0.0)
         corr_prev = corr = float(st.get("corr") or 0.0)
         prop = 0.0
-        if (st.get("defrost") or {}).get("open"):
-            info["defrost_balance_open"] = True        # booked in the defrost balance instead
+        ev = st.get("defrost") or {}
+        fend = ev.get("flag_end")
+        if ev.get("open") and (fend is None or now - float(fend) < 60.0 * DEFROST_FREEZE_AFTER_MIN):
+            # the interval still holds the defrost's negative heat (or the fixed recovery programme);
+            # 0.26.2: no longer frozen for the whole balance (up to defrost_recovery_grace_minutes) –
+            # the recovery ran in stage 3 at 6.6 kW for a wanted 4.4 kW and nothing corrected it
+            info["defrost_balance_open"] = True
         elif delivered_kw is not None:
             k = max(0.0, float(config.HP_HEAT_FEEDBACK_K_PER_KWH))
             corr = min(CORR_MAX_K, max(CORR_MIN_K, corr + k * (demand_kw - delivered_kw) * dt_h))

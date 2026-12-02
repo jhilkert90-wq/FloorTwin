@@ -1,0 +1,306 @@
+"""Storage plan: plan vs reality (0.23.0) and the multi-day evaluation (storage phase 3).
+
+Both work on the cycle log (``floortwin_log.jsonl``):
+
+* :func:`evaluate` compares what the plans predicted with what happened – room after 1/3/6 h,
+  heat of the next hour, compressor starts and run times per day, time in the band and the
+  heating cost of a day (measured electricity × the hour's price) against the plan's cost.
+* :func:`replay` re-runs a past period on the model with the recorded prices, PV surplus,
+  outdoor temperatures and gains: the storage plan with the current settings against
+  controller C without storage (perfect foresight of the recorded inputs, hourly).
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional
+
+import numpy as np
+
+from . import config
+from . import model as tn
+
+LEADS_H = (1, 3, 6)
+RUNNING_KW = 0.3
+
+
+def _ts(row: Dict[str, Any]) -> Optional[float]:
+    try:
+        return datetime.fromisoformat(str(row["ts"])).timestamp()
+    except (KeyError, ValueError):
+        return None
+
+
+def read_rows(path: str, since: Optional[datetime] = None) -> List[Dict[str, Any]]:
+    """Cycle rows of the log (oldest first), from ``since`` on."""
+    t0 = since.timestamp() if since else None
+    out = []
+    try:
+        with open(path, encoding="utf-8") as fh:
+            for line in fh:
+                if '"cycle"' not in line:
+                    continue
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                t = _ts(row)
+                if t is None or (t0 is not None and t < t0):
+                    continue
+                row["_t"] = t
+                out.append(row)
+    except OSError:
+        return []
+    out.sort(key=lambda r: r["_t"])
+    return out
+
+
+def _delivered_kw(row: Dict[str, Any]) -> Optional[float]:
+    obs = row.get("observer") or {}
+    v = obs.get("power_kw")
+    if v is None:
+        v = (row.get("meas") or {}).get("power_kw")
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def runs_from_rows(rows: List[Dict[str, Any]]) -> List[Dict[str, float]]:
+    """Compressor runs from the delivered heat (blocked cycles keep the previous state)."""
+    runs, start, prev_t, on = [], None, None, False
+    for r in rows:
+        p = _delivered_kw(r)
+        if r.get("status") != 2 and p is not None:
+            on = p >= RUNNING_KW
+        if on and start is None:
+            start = r["_t"]
+        if not on and start is not None:
+            runs.append({"start": start, "end": r["_t"]})
+            start = None
+        prev_t = r["_t"]
+    if start is not None and prev_t is not None:
+        runs.append({"start": start, "end": prev_t, "open": True})
+    return runs
+
+
+def _nearest(rows: List[Dict[str, Any]], times: np.ndarray, t: float, tol_s: float = 660.0) -> Optional[Dict]:
+    i = int(np.searchsorted(times, t))
+    best = None
+    for j in (i - 1, i):
+        if 0 <= j < len(rows) and abs(times[j] - t) <= tol_s:
+            if best is None or abs(times[j] - t) < abs(best["_t"] - t):
+                best = rows[j]
+    return best
+
+
+def evaluate(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Plan vs reality over ``rows``."""
+    times = np.array([r["_t"] for r in rows], float)
+    out: Dict[str, Any] = {"cycles": len(rows)}
+    plans = [r for r in rows if (r.get("storage") or {}).get("room_end_of_hour")]
+    out["plans"] = len(plans)
+    # room after 1/3/6 h
+    room = {}
+    series = []
+    for lead in LEADS_H:
+        errs = []
+        for r in plans:
+            pred = r["storage"]["room_end_of_hour"]
+            if len(pred) < lead:
+                continue
+            hit = _nearest(rows, times, r["_t"] + 3600.0 * lead)
+            meas = (hit or {}).get("meas", {}).get("room")
+            if meas is None or pred[lead - 1] is None:
+                continue
+            errs.append(float(pred[lead - 1]) - float(meas))
+            if lead == 1:
+                series.append({"t": r["_t"] + 3600.0, "planned": float(pred[0]), "measured": float(meas)})
+        if errs:
+            e = np.array(errs)
+            room[f"{lead}h"] = {"n": len(e), "bias": round(float(e.mean()), 3), "mae": round(float(np.abs(e).mean()), 3)}
+    out["room"] = room
+    out["room_series"] = series
+    # heat of the next hour: one plan per clock hour
+    heat, seen = [], set()
+    for r in plans:
+        hour = int(r["_t"] // 3600)
+        if hour in seen or not r["storage"].get("heat_kw"):
+            continue
+        seen.add(hour)
+        win = [x for x in rows if r["_t"] < x["_t"] <= r["_t"] + 3600.0]
+        vals = [(x["_t"], _delivered_kw(x)) for x in win if _delivered_kw(x) is not None and x.get("status") != 2]
+        if len(vals) < 4:
+            continue
+        heat.append({"t": r["_t"], "planned": float(r["storage"]["heat_kw"][0]),
+                     "delivered": float(np.mean([v for _, v in vals]))})
+    if heat:
+        d = np.array([h["planned"] - h["delivered"] for h in heat])
+        out["heat"] = {"n": len(heat), "bias_kw": round(float(d.mean()), 3), "mae_kw": round(float(np.abs(d).mean()), 3)}
+    out["heat_series"] = heat
+    # starts and runs per local day
+    runs = runs_from_rows(rows)
+    days: Dict[str, Dict[str, Any]] = {}
+    for run in runs:
+        day = datetime.fromtimestamp(run["start"]).astimezone().date().isoformat()
+        d = days.setdefault(day, {"starts": 0, "runs_h": []})
+        d["starts"] += 1
+        d["runs_h"].append((run["end"] - run["start"]) / 3600.0)
+    # planned starts / cost: first plan of each day (its next 24 h); measured cost of the same 24 h
+    for r in plans:
+        day = datetime.fromtimestamp(r["_t"]).astimezone().date().isoformat()
+        d = days.setdefault(day, {"starts": 0, "runs_h": []})
+        if "planned_starts" in d:
+            continue
+        st = r["storage"]
+        if st.get("plan_starts") is not None:
+            d["planned_starts"] = st["plan_starts"]
+        if st.get("plan_cost_eur") is not None:
+            d["planned_cost_eur"] = st["plan_cost_eur"]
+            cost, el, covered = 0.0, 0.0, 0.0
+            for x in rows:
+                if r["_t"] < x["_t"] <= r["_t"] + 86400.0 and x.get("energy"):
+                    pr = ((x.get("storage") or {}).get("price") or [None])[0]
+                    e = float(x["energy"].get("el_heat_kwh") or 0.0)
+                    if pr is not None:
+                        cost += float(pr) * e
+                        el += e
+                        covered += float(x["energy"].get("hours") or 0.0)
+            if covered >= 20.0:
+                d["measured_cost_eur"] = round(cost, 3)
+                d["measured_el_kwh"] = round(el, 2)
+    out["days"] = {k: {**v, "runs_h": [round(x, 1) for x in v["runs_h"]],
+                       "mean_run_h": round(float(np.mean(v["runs_h"])), 1) if v["runs_h"] else None,
+                       "longest_run_h": round(float(max(v["runs_h"])), 1) if v["runs_h"] else None}
+                   for k, v in sorted(days.items())}
+    # comfort: time in the band
+    exp_k, cheap_k, pv_k = (float(config.PRICE_EXPENSIVE_OFFSET_K), float(config.PRICE_CHEAP_OFFSET_K),
+                            float(config.PV_OFFSET_K))
+    inside = total = 0
+    for r in rows:
+        rm, tg = (r.get("meas") or {}).get("room"), r.get("target")
+        if rm is None or tg is None:
+            continue
+        total += 1
+        inside += (tg - exp_k - 0.02) <= rm <= (tg + max(cheap_k, pv_k) + 0.02)
+    out["in_band_share"] = round(inside / total, 3) if total else None
+    out["runs"] = [{"start": r["start"], "hours": round((r["end"] - r["start"]) / 3600.0, 2),
+                    "open": bool(r.get("open"))} for r in runs]
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Multi-day evaluation (storage phase 3): replay on the model with recorded inputs
+# ---------------------------------------------------------------------------
+def hourly_inputs(rows: List[Dict[str, Any]], p: tn.TwoNodeParams) -> Optional[Dict[str, Any]]:
+    """Hourly outdoor, gain, price, PV surplus and target from the log (hour means)."""
+    if not rows:
+        return None
+    t0 = math.floor(rows[0]["_t"] / 3600.0) * 3600.0
+    n = int((rows[-1]["_t"] - t0) // 3600.0)
+    if n < 6:
+        return None
+    buckets: List[List[Dict[str, Any]]] = [[] for _ in range(n)]
+    for r in rows:
+        k = int((r["_t"] - t0) // 3600.0)
+        if 0 <= k < n:
+            buckets[k].append(r)
+    keys = ("ta", "gain", "price", "pv", "target")
+    out = {k: [] for k in keys}
+    last = {"ta": 5.0, "gain": p.q0, "price": None, "pv": 0.0, "target": 21.0}
+    for b in buckets:
+        vals = {k: [] for k in keys}
+        for r in b:
+            m, stt, sto = r.get("meas") or {}, r.get("state") or {}, r.get("storage") or {}
+            if m.get("outdoor") is not None:
+                vals["ta"].append(float(m["outdoor"]))
+            g = float(tn.gains_kw(p, float(m.get("pv_kw") or 0.0), float(m.get("sun") or 0.0),
+                                  float(m.get("fireplace") or 0.0), float(stt.get("dist_kw") or 0.0)))
+            vals["gain"].append(g)
+            if sto.get("price"):
+                vals["price"].append(float(sto["price"][0]))
+            if sto.get("pv_surplus_kw"):
+                vals["pv"].append(float(sto["pv_surplus_kw"][0]))
+            if r.get("target") is not None:
+                vals["target"].append(float(r["target"]))
+        for k in keys:
+            if vals[k]:
+                last[k] = float(np.mean(vals[k]))
+            out[k].append(last[k])
+    first = rows[0]
+    room = (first.get("meas") or {}).get("room")
+    screed = (first.get("state") or {}).get("screed")
+    if room is None or screed is None or not any(v is not None for v in out["price"]):
+        return None
+    known = [v for v in out["price"] if v is not None]
+    out["price"] = [v if v is not None else float(np.mean(known)) for v in out["price"]]
+    out.update(hours=n, room=float(room), screed=float(screed), start=t0)
+    return out
+
+
+def replay(rows: List[Dict[str, Any]], p: tn.TwoNodeParams, horizon_h: int = 24,
+           cop: float = 4.6, progress=None) -> Optional[Dict[str, Any]]:
+    """Storage plan vs controller C without storage over the recorded period (on the model)."""
+    from . import loadforecast as lf
+    from . import storage
+    data = hourly_inputs(rows, p)
+    if data is None:
+        return None
+    n, S6 = data["hours"], storage.STEPS_PER_H
+    feed_in = float(config.FEED_IN_TARIFF_EUR_KWH)
+
+    def window(key, h):
+        v = data[key][h:h + horizon_h]
+        return v + [v[-1]] * (horizon_h - len(v))
+
+    results = {}
+    for name in ("storage", "without_storage"):
+        room, ts, running = data["room"], data["screed"], False
+        cost, heat_hist, rooms, inside = 0.0, [], [], 0
+        for h in range(n):
+            ta = np.repeat(window("ta", h), S6)
+            gain = np.repeat(window("gain", h), S6)
+            target = data["target"][h]
+            base = lf.simulate_heat(p, room, ts, ta, gain, target)
+            if name == "storage":
+                r = storage.plan(p, room=room, screed=ts, ta=ta, gain=gain, target=target,
+                                 prices=window("price", h), pv_surplus_kw=window("pv", h),
+                                 cop=[cop] * horizon_h, baseline_heat=base, running_now=running)
+                q = float(r["heat_kw"][0]) if r.get("heat_kw") else float(np.mean(base[:S6]))
+                power = np.full(S6, q)
+            else:
+                power = np.asarray(base[:S6], float)
+                q = float(power.mean())
+            tr_, ts_ = tn.simulate(p, room, ts, ta[:S6], gain[:S6], power=power)
+            room, ts = float(tr_[-1]), float(ts_[-1])
+            el = q / cop
+            pv_used = min(float(data["pv"][h]), el)
+            cost += float(data["price"][h]) * (el - pv_used) + feed_in * pv_used
+            heat_hist.append(q)
+            running = q >= storage.HEAT_ON_KW
+            rooms.append(room)
+            inside += (target - float(config.PRICE_EXPENSIVE_OFFSET_K) - 0.02) <= room <= (
+                target + max(float(config.PRICE_CHEAP_OFFSET_K), float(config.PV_OFFSET_K)) + 0.02)
+            if progress:
+                progress((h + 1 + (n if name == "without_storage" else 0)) / (2 * n))
+        stats = storage.run_stats(heat_hist, True, "x")
+        runs, cur = [], 0
+        for q in heat_hist:
+            if q >= storage.HEAT_ON_KW:
+                cur += 1
+            elif cur:
+                runs.append(cur)
+                cur = 0
+        if cur:
+            runs.append(cur)
+        results[name] = {"cost_eur": round(cost, 2), "cost_eur_per_day": round(cost * 24.0 / n, 3),
+                         "starts": stats["x_starts"], "mean_run_h": round(float(np.mean(runs)), 1) if runs else 0.0,
+                         "room_min": round(min(rooms), 2), "room_max": round(max(rooms), 2),
+                         "in_band_share": round(inside / n, 3), "heat_kwh": round(sum(heat_hist), 1)}
+    s, b = results["storage"], results["without_storage"]
+    return {"hours": n, "start": data["start"], "storage": s, "without_storage": b,
+            "saving_eur": round(b["cost_eur"] - s["cost_eur"], 2),
+            "saving_eur_per_day": round((b["cost_eur"] - s["cost_eur"]) * 24.0 / n, 3),
+            "note": "model replay with the recorded prices, PV and outdoor temperatures (perfect foresight)"}

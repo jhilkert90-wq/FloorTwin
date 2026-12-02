@@ -1,0 +1,66 @@
+"""Plan vs reality and the multi-day replay (0.23.0)."""
+
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from floortwin import config, model as tn, planeval
+
+T0 = datetime(2026, 12, 2, 0, 0, tzinfo=timezone.utc)
+
+
+def _row(k, room, power, plan=None, status=0, price=0.4, el=None):
+    t = T0 + timedelta(minutes=10 * k)
+    r = {"type": "cycle", "ts": t.isoformat(), "_t": t.timestamp(), "status": status, "target": 22.3,
+         "meas": {"room": room, "outdoor": 2.0, "pv_kw": 0.0, "sun": 0.0, "fireplace": 0.0, "power_kw": power},
+         "observer": {"power_kw": power}, "state": {"screed": 24.5, "dist_kw": 0.0}}
+    if plan:
+        r["storage"] = plan
+    if el is not None:
+        r["energy"] = {"heat_kwh": power / 6, "el_heat_kwh": el, "el_kwh": el, "heat_hours": 1 / 6, "hours": 1 / 6}
+    return r
+
+
+def _plan(room_pred, heat0, price=0.4, starts=1):
+    return {"room_end_of_hour": room_pred, "heat_kw": [heat0] * 24, "price": [price] * 24,
+            "pv_surplus_kw": [0.0] * 24, "plan_starts": starts, "plan_cost_eur": 3.0}
+
+
+def test_runs_and_starts_from_the_delivered_heat():
+    powers = [0, 0, 2.1, 2.1, 2.2, 0, 0, 2.0, 2.0]
+    rows = [_row(k, 22.3, p) for k, p in enumerate(powers)]
+    rows.insert(4, dict(_row(4, 22.3, -5.0), status=2))           # a defrost does not end the run
+    for i, r in enumerate(rows):
+        r["_t"] = (T0 + timedelta(minutes=10 * i)).timestamp()
+    runs = planeval.runs_from_rows(rows)
+    assert len(runs) == 2 and runs[0]["end"] - runs[0]["start"] == pytest.approx(40 * 60)
+
+
+def test_evaluate_room_error_heat_and_days():
+    rows = []
+    for k in range(60):                                              # 10 h, room measured 22.30
+        rows.append(_row(k, 22.30, 2.0, plan=_plan([22.35] * 24, 2.5) if k % 6 == 0 else None, el=0.08))
+    ev = planeval.evaluate(rows)
+    assert ev["room"]["1h"]["bias"] == pytest.approx(0.05, abs=1e-3)       # plan 0.05 K too warm
+    assert ev["heat"]["bias_kw"] == pytest.approx(0.5, abs=1e-3)           # planned 2.5, delivered 2.0
+    day = ev["days"]["2026-12-02"]
+    assert day["planned_starts"] == 1 and day["planned_cost_eur"] == 3.0
+    assert ev["in_band_share"] == 1.0
+
+
+def test_replay_storage_vs_without(monkeypatch):
+    for k, v in (("price_cheap_offset_k", 0.1), ("price_expensive_offset_k", 0.1), ("pv_offset_k", 0.4)):
+        config.set_option(k, v)
+    rows = []
+    for k in range(6 * 12):                                          # 12 h, cheap then expensive
+        price = 0.30 if k < 36 else 0.50
+        rows.append(_row(k, 22.3, 2.5, plan={"price": [price], "pv_surplus_kw": [0.0]}))
+    res = planeval.replay(rows, tn.TwoNodeParams(), horizon_h=12)
+    assert res["hours"] == 11
+    assert res["storage"]["cost_eur"] <= res["without_storage"]["cost_eur"] + 0.05
+    assert {"starts", "mean_run_h", "in_band_share"} <= set(res["storage"])
+
+
+def test_replay_needs_prices():
+    rows = [_row(k, 22.3, 2.5) for k in range(60)]
+    assert planeval.replay(rows, tn.TwoNodeParams()) is None

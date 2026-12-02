@@ -8,6 +8,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-02
+
+### Added
+- **Plan vs reality** on the storage page: for the last 1–14 days how well the plans predicted the
+  room after 1, 3 and 6 hours (on the owner's data ±0.04 / ±0.07 / ±0.08 K, no bias), the heat of
+  the next hour planned vs delivered, time in the band, and per day the real compressor starts,
+  mean and longest run, the planned starts and the measured heating cost vs the plan's cost.
+- **Multi-day evaluation (storage phase 3):** *Nachspielen* replays the chosen period on the model
+  with the recorded prices, PV and outdoor temperatures – storage plan with the current settings
+  against controller C without storage (cost per day, starts, mean run, time in band).
+- The cycle log records the measured energy of every interval (`energy`).
+
 ## [0.22.0] - 2026-12-02
 
 ### Added
@@ -613,7 +625,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.22.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.23.0...HEAD
+[0.23.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.19.3...v0.20.0

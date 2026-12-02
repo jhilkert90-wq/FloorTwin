@@ -51,3 +51,4 @@
 - **Alternatives:** options list (unwieldy), THERMELYVO's suggestions (do not know the heating
   behaviour), balancing to the absolute target (would fight the controller).
 | 2026-12-02 | COP vs supply: 2-D bins (2 K × 1 K) and a linear fit a + b·T + c·S; planner uses −c/COP per hour, fixed option as fallback | simple, robust with few bins, same weighting and half-life as the COP line; the planner only needs the slope | full 2-D lookup table (needs much more data); importing history (no electrical history in the fit store) |
+| 2026-12-02 | Phase 3 as a model replay with recorded inputs (perfect foresight) on the storage page; autotune of C only as a proposal | reuses planner and simulator, fast enough on demand; a real autotuner needs a NIBE emulator first | replay with recorded forecasts (not logged); automatic tuning right away |

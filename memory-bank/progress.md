@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.23.0)
+- Plan vs reality and the multi-day replay on the storage page; interval energies in the log.
+
 ## Works (0.22.0)
 - COP vs supply learned (2-D bins, fit, planner uses the learned loss); load forecast from the
   plan's electricity; COP map on the storage page.

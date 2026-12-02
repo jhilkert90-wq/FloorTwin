@@ -1,6 +1,15 @@
 # Active context
 
-_Last updated: 2026-12-02 (0.22.0)_
+_Last updated: 2026-12-02 (0.23.0)_
+
+## 0.23.0 (2026-12-02) – plan vs reality, phase 3, autotune proposal
+- Owner: do 1 (plan vs reality) and 2 (phase 3 evaluation), think about whether tuning C could run
+  automatically like the fit. Done: `planeval.py` + storage-page section; replay button. Autotune:
+  proposal in `plans/CONTROLLER_AUTOTUNE.md` (feasible; needs a NIBE emulator in the replay; small
+  gain while the storage plan is active) – waiting for the owner.
+- On the owner's log (2026-12-01/02): room predicted ±0.042 / 0.072 / 0.084 K after 1/3/6 h, bias
+  ≈ 0; heat of the next hour ±1.1 kW (stages, before the on/off plan); in band 99.5–100 %; replay of
+  35 h: storage ≈ without (0.007 €/day) on those prices.
 
 ## 0.22.0 (2026-12-02) – storage phase 6: COP vs supply
 - Owner asked whether the planner uses the learned outdoor-dependent COP (yes: `cop_curve`, the

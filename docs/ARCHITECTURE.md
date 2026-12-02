@@ -86,6 +86,13 @@ An hourly LP (scipy HiGHS, about 40 ms):
   also raises (lowers) the supply of the ordinary heat: linear cost k · Qb/COP · ΔTs per hour
   (0.15.1). The supply limit is checked at the start and the end of every hour (never stricter
   than the baseline needs). The PV/grid heat split is reported from the PV electricity used.
+- **Plan vs reality / replay (`planeval.py`, 0.23.0):** reads the cycle log; `evaluate` pairs each
+  plan's `room_end_of_hour[0/2/5]` with the measured room 1/3/6 h later, the first plan per clock
+  hour with the mean delivered heat of the next hour, runs from the delivered heat (blocked cycles
+  keep the state), per local day starts/runs and the first plan's starts/cost vs the measured cost
+  (`row["energy"]` = interval energies, logged since 0.23.0). `replay` builds hourly inputs from
+  the log (outdoor, gains incl. the observer disturbance, price, PV surplus, target) and runs the
+  plan (MILP, current settings) and C (`simulate_heat`) hour by hour on the model.
 - **COP vs supply (0.22.0):** `loadforecast.learn(..., supply_c)` books running intervals into
   `cop_map` (2 K outdoor × 1 K supply; supply = mean of the interval start and end readings);
   `cop_supply_fit` = energy-weighted least squares a + b·T + c·S (half-life as the COP line);

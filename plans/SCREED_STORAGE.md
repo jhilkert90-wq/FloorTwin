@@ -1,6 +1,6 @@
 # Plan: the screed as a heat storage (price / PV planner)
 
-Status: **phases 1, 2, 4, 5 and 6 done (0.8.0 shadow, 0.10.0 active, 0.22.0 COP vs supply)**; phase 3 (offline replay) open; owner decisions of 2026-12-01 included. Replaces the flat target offsets of
+Status: **all phases done (0.8.0 shadow, 0.10.0 active, 0.22.0 COP vs supply, 0.23.0 plan vs reality + replay)**; owner decisions of 2026-12-01 included. Replaces the flat target offsets of
 0.7 once it is proven in shadow mode.
 
 ## Owner decisions (2026-12-01)

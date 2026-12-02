@@ -91,10 +91,11 @@ Steps:
 ## Open items besides cooling (checked 2026-12-02)
 1. ~~Storage phase 6 – COP vs supply and the load forecast from the plan's electricity~~ (done,
    0.22.0).
-2. Plan vs reality: planned vs measured room and planned vs real compressor starts on the storage
-   page (phase 2 item "record plan vs actual").
-3. Storage phase 3 – offline evaluation over real Tibber prices and logs (saving, comfort, starts).
-4. Tune controller C (Kp, Ti, screed charging time) from the active data (winter step 4).
+2. ~~Plan vs reality on the storage page~~ (done, 0.23.0).
+3. ~~Storage phase 3 – multi-day evaluation (model replay with recorded prices, PV, outdoor)~~
+   (done, 0.23.0; assumes the planned heat arrives – see the NIBE emulator below).
+4. Tune controller C automatically like the fit – proposal in
+   [`plans/CONTROLLER_AUTOTUNE.md`](CONTROLLER_AUTOTUNE.md) (needs a NIBE emulator in the replay).
 5. Hydraulic balancing phase 4 (coupling, adaptive damping) – owned by the hydraulic-balancing
    work (separate session).
 

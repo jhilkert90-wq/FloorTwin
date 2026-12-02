@@ -187,6 +187,9 @@ class FloorTwin:
         ip = energies["heat_mean_kw"] if energies else None
         delivered = ip if ip is not None else m.power_kw          # heat into the floor since the last cycle
         self._delivered = delivered
+        if energies:                                  # measured energy of the interval (plan vs reality)
+            row["energy"] = {k: rnd(float(energies.get(k) or 0.0), 4) for k in
+                             ("heat_kwh", "el_heat_kwh", "el_kwh", "heat_hours", "hours")}
         # defrost as a ± energy balance (every cycle, also while blocked)
         defrost_on = bool(config.DEFROST_STATUS_ENTITY and config.DEFROST_STATUS_ENTITY in (reasons or []))
         try:

@@ -187,3 +187,6 @@
   0.4–0.65 l/min in 16×2 pipe are laminar (Re 900–1400, Δp ∝ q), 1.2–1.5 l/min transitional
   (Re 2600–3300): a speed increase (Δp ∝ n²) helps the low-flow EG circuits most (≤ +23 % at
   90 → 100 %) and the fully open high-flow ones least (~+11 %).
+- Plan accuracy on the owner's house (2026-12-01/02): room after 1/3/6 h ±0.04 / 0.07 / 0.08 K with
+  no bias – the two-node model plus observer is good enough to plan on; the weak link is the heat
+  actually delivered per hour (NIBE stages, ±1.1 kW before the on/off plan).

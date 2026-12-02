@@ -143,6 +143,15 @@ comfort band in which the storage planner may move the room:
 | `price_cheap_offset_k` | "Vorheizen bis Ziel + K (günstiger Strom)": pre-heating with grid power up to target + this value |
 | `pv_offset_k` | "Vorheizen bis Ziel + K (PV-Überschuss)": pre-heating with PV surplus up to target + this value; only PV-funded heat may use it |
 
+**Plan vs reality (0.23.0):** the storage page has a section "Plan gegen Wirklichkeit" for the last
+1–14 days: room predicted vs measured after 1/3/6 h (mean error and bias), heat of the next hour
+planned vs delivered, time in the band, and per day the real compressor starts, mean and longest
+run, the planned starts and the heating cost measured (heating electricity × the hour's price) vs
+the plan's cost. *Nachspielen* replays the period on the model with the recorded prices, PV and
+outdoor temperatures: the storage plan with the current settings against controller C without
+storage (cost per day, starts, mean run, time in band). The replay knows the future of the recorded
+data and assumes the planned heat arrives.
+
 **COP vs supply (0.22.0):** FloorTwin learns how much the COP drops per kelvin of supply. Every
 running heating interval books heat (net, with defrost), electricity, outdoor and the measured
 supply into bins of 2 K outdoor × 1 K supply; an energy-weighted fit COP = a + b·outdoor +

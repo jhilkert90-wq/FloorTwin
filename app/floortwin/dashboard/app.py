@@ -259,6 +259,79 @@ def _storage_figures(x, plan: dict, sim: dict = None, target=None, band: dict = 
     return fig, fig2, fig3
 
 
+def render_plan_vs_reality() -> None:
+    """Plan vs reality and the multi-day replay (storage phase 3)."""
+    from floortwin import observer as obs_mod
+    from floortwin import planeval
+    with st.expander("Plan gegen Wirklichkeit"):
+        days = st.segmented_control("Zeitraum", [1, 3, 7, 14], default=3, key="pv_days",
+                                    format_func=lambda d: f"{d} Tag" + ("" if d == 1 else "e")) or 3
+        rows = planeval.read_rows(_log_path(), datetime.now(timezone.utc) - timedelta(days=days))
+        ev = planeval.evaluate(rows)
+        if not ev["plans"]:
+            st.info("Im Zeitraum gibt es noch keine Speicherpläne im Log.")
+            return
+        c1, c2, c3, c4 = st.columns(4)
+        for col, lead in zip((c1, c2, c3), ("1h", "3h", "6h")):
+            r = ev["room"].get(lead)
+            col.metric(f"Raum nach {lead[:-1]} h", "–" if not r else f"±{_de(round(r['mae'], 2))} K",
+                       help="Mittlere Abweichung geplanter gegen gemessenen Raum; Schieflage > 0 = Plan zu warm.")
+            if r:
+                col.caption(f"Schieflage {_de(round(r['bias'], 2))} K · {r['n']} Pläne")
+        c4.metric("Zeit im Band", "–" if ev["in_band_share"] is None else f"{_de(round(100 * ev['in_band_share']))} %")
+        if ev.get("heat"):
+            st.caption(f"Wärme der nächsten Stunde: geplant gegen geliefert ±{_de(round(ev['heat']['mae_kw'], 2))} kW "
+                       f"(Schieflage {_de(round(ev['heat']['bias_kw'], 2))} kW, {ev['heat']['n']} Stunden).")
+        if ev["room_series"]:
+            df = pd.DataFrame(ev["room_series"])
+            x = pd.to_datetime(df.t, unit="s", utc=True).dt.tz_convert("Europe/Berlin")
+            fig = go.Figure()
+            fig.add_trace(go.Scatter(x=x, y=df.measured, name="Raum gemessen"))
+            fig.add_trace(go.Scatter(x=x, y=df.planned, name="Raum geplant (1 h vorher)", line=dict(dash="dot")))
+            fig.update_layout(height=260, margin=dict(l=10, r=10, t=10, b=10), yaxis=dict(title="°C", tickformat=".2f"),
+                              legend=dict(orientation="h"))
+            st.plotly_chart(fig, width="stretch")
+        if ev["heat_series"]:
+            dh = pd.DataFrame(ev["heat_series"])
+            x = pd.to_datetime(dh.t, unit="s", utc=True).dt.tz_convert("Europe/Berlin")
+            fig = go.Figure()
+            fig.add_trace(go.Bar(x=x, y=dh.delivered, name="geliefert (kW)"))
+            fig.add_trace(go.Scatter(x=x, y=dh.planned, name="geplant (kW)", mode="markers+lines", line=dict(dash="dot")))
+            fig.update_layout(height=240, margin=dict(l=10, r=10, t=10, b=10), yaxis_title="kW", legend=dict(orientation="h"))
+            st.plotly_chart(fig, width="stretch")
+        rows_t = []
+        for day, d in ev["days"].items():
+            rows_t.append({"Tag": day, "Starts": d.get("starts"), "geplant (Plan des Tages)": d.get("planned_starts"),
+                           "Ø Lauf h": d.get("mean_run_h"), "längster Lauf h": d.get("longest_run_h"),
+                           "Kosten gemessen €": d.get("measured_cost_eur"), "Kosten geplant €": d.get("planned_cost_eur")})
+        st.dataframe(pd.DataFrame(rows_t).astype(object).where(pd.DataFrame(rows_t).notna(), "–"),
+                     hide_index=True, width="stretch")
+        st.caption("Starts aus der gelieferten Wärme (≥ 0,3 kW); Kosten gemessen = Heizstrom × Stundenpreis der "
+                   "24 h nach dem ersten Plan des Tages (ab 0.23.0 im Log).")
+
+        st.markdown("**Auswertung mehrerer Tage (Nachspielen)** – der Zeitraum wird auf dem Modell mit den "
+                    "aufgezeichneten Preisen, PV und Außentemperaturen nachgespielt: Speicherplan mit den aktuellen "
+                    "Einstellungen gegen Regler C ohne Speicher.")
+        if st.button("Nachspielen", key="pv_replay"):
+            bar = st.progress(0.0)
+            p, _src = obs_mod.active_params()
+            st.session_state["pv_replay_result"] = planeval.replay(rows, p, progress=lambda f: bar.progress(min(1.0, f)))
+            bar.empty()
+        rp = st.session_state.get("pv_replay_result")
+        if rp:
+            s, b = rp["storage"], rp["without_storage"]
+            st.dataframe(pd.DataFrame([
+                {"": "mit Speicher", "Kosten €/Tag": s["cost_eur_per_day"], "Starts": s["starts"], "Ø Lauf h": s["mean_run_h"],
+                 "Zeit im Band": f"{round(100 * s['in_band_share'])} %", "Raum min–max °C": f"{s['room_min']}–{s['room_max']}"},
+                {"": "ohne Speicher", "Kosten €/Tag": b["cost_eur_per_day"], "Starts": b["starts"], "Ø Lauf h": b["mean_run_h"],
+                 "Zeit im Band": f"{round(100 * b['in_band_share'])} %", "Raum min–max °C": f"{b['room_min']}–{b['room_max']}"},
+            ]), hide_index=True, width="stretch")
+            st.caption(f"{rp['hours']} Stunden · Ersparnis {_de(rp['saving_eur_per_day'])} €/Tag · "
+                       "Modellrechnung mit den echten Eingangsdaten (die Zukunft ist dabei bekannt).")
+        elif rp is None and "pv_replay_result" in st.session_state:
+            st.info("Für das Nachspielen fehlen Daten (Preise, Raum oder Estrich im Log).")
+
+
 def render_cop_map() -> None:
     """Learned COP vs outdoor and supply temperature (storage phase 6)."""
     from floortwin import loadforecast as lf
@@ -431,6 +504,7 @@ def render_storage() -> None:
             st.caption("Erwartete Ersparnis je Plan über die letzten 3 Tage")
             st.plotly_chart(fig3, width="stretch")
     render_cop_map()
+    render_plan_vs_reality()
     if str(config.STORAGE_MODE) == "active":
         st.caption("Aktiv: der Vorlauf folgt dem Plan" + ("" if config.MODE == "active" else
                    " (FloorTwin selbst ist im Shadow-Modus – nichts wird gesendet)") + ". Die Preis-/PV-Offsets "

@@ -47,7 +47,7 @@ def test_grace_holds_what_reached_the_heat_pump_within_bounds():
     ha.values["binary_sensor.dhw"] = "off"
     row = ft.run_cycle(T0 + 600)
     assert row["status"] == outputs.STATE_GRACE
-    assert row["C"]["outlet"] == config.CLAMP_MAX_ABS and "clamp" in row["C"]["steps"]
+    assert config.CLAMP_MIN_ABS <= row["C"]["outlet"] <= config.CLAMP_MAX_ABS
 
 
 def test_outside_active_hours_sends_heating_curve_and_freezes_integral():

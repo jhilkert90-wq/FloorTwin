@@ -338,18 +338,45 @@ def test_load_forecast_uses_the_plan_only_when_it_controls(mode, hours, expected
     assert (attrs["heat_source"] == "storage_plan") is expected
 
 
-def test_grace_shows_held_not_executed():
+def test_defrost_with_heat_wanted_keeps_the_setpoint(monkeypatch):
+    # the supply falls towards clamp_min while defrosting: do not follow it (owner, 2026-12-02)
+    config.set_option("storage_mode", "active")
+    config.set_option("defrost_status_entity", "binary_sensor.defrost")
+    ha = FakeHA(BASE)
+    t0 = datetime(2026, 12, 2, 5, 0, tzinfo=timezone.utc).timestamp()
+    ft = cycle.FloorTwin(ha)
+    monkeypatch.setattr(storage, "plan", lambda *a, **k: _fake_plan(2.5))
+    ft.run_cycle(t0)
+    before = ft.state["last_calc"]
+    ha.values.update({"binary_sensor.defrost": "on", "sensor.supply": 18.5})
+    row = ft.run_cycle(t0 + 600)
+    bs = row["blocking_setpoint"]
+    assert bs["phase"] == "hold_defrost" and bs["outlet"] == pytest.approx(before)
+
+
+def test_blocking_without_heat_wanted_sends_off(monkeypatch):
     config.set_option("storage_mode", "active")
     ha = FakeHA(BASE)
-    t0 = datetime(2026, 12, 1, 9, 0, tzinfo=timezone.utc).timestamp()
+    t0 = datetime(2026, 12, 2, 5, 0, tzinfo=timezone.utc).timestamp()
     ft = cycle.FloorTwin(ha)
     ft.run_cycle(t0)
-    ha.values["binary_sensor.dhw"] = "on"
-    ft.run_cycle(t0 + 600)
-    ha.values["binary_sensor.dhw"] = "off"
-    ft.run_cycle(t0 + 1200)
-    _, attrs = ha.written["sensor.floortwin_status"]
-    assert attrs["storage_plan"] == "held (grace)"
+    monkeypatch.setattr(storage, "plan", lambda *a, **k: _fake_plan(0.0))
+    ha.values.update({"binary_sensor.dhw": "on", "sensor.supply": 23.0})
+    row = ft.run_cycle(t0 + 600)
+    bs = row["blocking_setpoint"]
+    assert bs["phase"] == "off" and bs["demand_source"] == "storage"
+    assert bs["raw"] == pytest.approx(ft.observer.x[1] - config.OFF_MARGIN_K, abs=0.05)
+    assert ha.written["sensor.floortwin_outlet"][1]["blocking"] is True
+    monkeypatch.setattr(storage, "plan", lambda *a, **k: _fake_plan(2.5))
+    row = ft.run_cycle(t0 + 1200)
+    assert row["blocking_setpoint"]["phase"] == "gm_neutral" and row["blocking_setpoint"]["raw"] == pytest.approx(23.0)
+
+
+def test_blocking_reasons_are_listed_once():
+    from floortwin import blocking
+    config.set_option("disinfection_status_entity", "binary_sensor.dhw")
+    ha = FakeHA(dict(BASE, **{"binary_sensor.dhw": "on"}))
+    assert blocking.blocking_reasons(ha, ha.get_all_states()) == ["binary_sensor.dhw"]
 
 
 def test_tibber_is_not_asked_every_cycle_while_tomorrow_is_missing(monkeypatch):

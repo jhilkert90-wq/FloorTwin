@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.19.1)
+- Setpoint during DHW/defrost mirrors FloorTwin's intent (no GM drift); grace without hold.
+
 ## Works (0.19.0)
 - Installation assistant (dashboard page "Einrichtung") with plausibility checks and charts.
 

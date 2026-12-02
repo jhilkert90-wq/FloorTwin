@@ -260,7 +260,12 @@ class FloorTwin:
         if mode == "cooling":
             return self._cooling(row, pub, p, m, states)
         if is_blocking:
-            return self._finish(row, pub, outputs.STATE_BLOCKING, {"blocking_reasons": reasons})
+            extra = {"blocking_reasons": reasons}
+            try:
+                self._blocking_setpoint(pub, row, states, m, x, extra)
+            except Exception:
+                LOGGER.warning("Setpoint during blocking failed", exc_info=True)
+            return self._finish(row, pub, outputs.STATE_BLOCKING, extra)
 
         target = num(self.ha.get_state(config.TARGET_INDOOR_TEMP_ENTITY, states))
         if target is None or m.room is None:
@@ -330,7 +335,7 @@ class FloorTwin:
             raw, hp_info = hpdrive.drive(raw, float(c.get("power_kw") or 0.0), bool(c.get("off")),
                                          supply=m.outlet, est=est, delivered_kw=delivered,
                                          st=self.ctrl.setdefault("hp", {}), now=now,
-                                         frozen=bool(grace or outside_hours))
+                                         frozen=bool(outside_hours))
             hp_info["defrost"] = dfr
             hp_info["defrost_today"] = dict(self.ctrl.get("hp", {}).get("defrost_day") or {})
             c.update(outlet_raw=rnd(raw, 2), hp=hp_info)
@@ -369,10 +374,11 @@ class FloorTwin:
             c.update(outlet_c=c.get("outlet_raw"), outlet_raw=rnd(raw, 2))
             source = "curve_outside_hours" if outside_hours else "fallback"
             code = outputs.STATE_FALLBACK
-        if grace and base is not None:
-            final = controller.hold(base, bounds)
-            code = outputs.STATE_GRACE
-        else:
+        if True:
+            # 0.19.1: the grace period after DHW/defrost no longer holds the old setpoint – the heat
+            # pump drive decides (stop at once when no heat is wanted, normal drive otherwise)
+            if grace:
+                code = outputs.STATE_GRACE
             # start push while the compressor stands: a higher setpoint only speeds up the degree
             # minutes, so the upward step limit does not apply (it would delay the start)
             start_push = (c.get("hp") or {}).get("phase") == "waiting_for_start" and base is not None and raw > base
@@ -424,8 +430,7 @@ class FloorTwin:
         extra = {"outlet": outlet, "target": rnd(target_eff, 2), "controller": source,
                  "legacy_lock": row.get("legacy_lock", False)}
         if self.storage_active():
-            extra["storage_plan"] = ("held (grace)" if code == outputs.STATE_GRACE and source == "storage" else
-                                     "executed" if source == "storage" else
+            extra["storage_plan"] = ("executed" if source == "storage" else
                                      f"not executed: {row['storage_fallback']}" if row.get("storage_fallback")
                                      else f"not executed: {source}")
         return self._finish(row, pub, code, extra)
@@ -577,6 +582,62 @@ class FloorTwin:
         # Always FloorTwin's own sensor, in shadow and in active mode (the legacy
         # sensor.ml_heating_wp_load_forecast is never written).
         pub.own(outputs.LOAD_FORECAST_ENTITY, value, attrs, digits=4)
+
+    def _blocking_setpoint(self, pub, row, states, m, x, extra: Dict[str, Any]) -> None:
+        """During DHW / defrost: show the heat pump what FloorTwin wants (0.19.1).
+
+        The NIBE keeps counting degree minutes against the last requested supply while it makes hot
+        water; the heating water cools, so a held setpoint drove the GM from −157 to −300 in 80 min
+        and the heat pump then heated hard although nobody wanted heat.  Now:
+        * no heat wanted (plan or controller C): screed − ``off_margin_k`` – the GM rise above 0 and
+          the heat pump does not go on heating the floor afterwards;
+        * heat wanted, DHW (supply ≈ return, stable): the measured heating supply – GM-neutral;
+        * heat wanted, defrost only: the setpoint from before the defrost stays – the supply falls
+          fast (down towards clamp_min) and recovers right after; following it would leave a low
+          setpoint behind and let the GM rise after the defrost.
+        """
+        hp = self.ctrl.setdefault("hp", {})
+        if self.storage_active() and self.plan_now:
+            demand, src = max(0.0, float(self.plan_now["heat_kw"][0])), "storage"
+        else:
+            demand, src = float(hp.get("last_demand_kw") or 0.0), "C"
+        off = demand < PLAN_OFF_KW
+        defrost_only = bool(config.DEFROST_STATUS_ENTITY) and \
+            set(extra.get("blocking_reasons") or []) <= {config.DEFROST_STATUS_ENTITY}
+        if pub.active and outputs.legacy_active(self.ha, states):
+            pub.active = False
+            row["legacy_lock"] = True
+        base = num(row.get("published_outlet")) if pub.active else num(self.state.get("last_calc"))
+        if off:
+            phase = "off"
+            raw = (float(x[1]) - float(config.OFF_MARGIN_K)) if x else (
+                m.outlet - float(config.OFF_MARGIN_K) if m.outlet is not None else None)
+        elif defrost_only:
+            phase, raw = "hold_defrost", base
+        else:
+            phase, raw = "gm_neutral", m.outlet
+        if raw is None:
+            return
+        bounds = (float(config.CLAMP_MIN_ABS), float(config.CLAMP_MAX_ABS))
+        final = controller.finalize(raw, base, bounds)
+        outlet = float(final["outlet"])
+        info = {"phase": phase, "demand_kw": rnd(demand, 3), "demand_source": src,
+                "raw": rnd(raw, 2), "outlet": outlet, "steps": final["steps"]}
+        row["blocking_setpoint"] = info
+        extra["blocking_setpoint"] = info["phase"]
+        extra["outlet"] = outlet
+        self.state["last_calc"] = outlet
+        if pub.active:
+            self.state["last_sent"] = outlet
+        row["sent"] = bool(pub.active)
+        pub.own("sensor.floortwin_outlet", outlet, {"sent": pub.active, "blocking": True,
+                                                    "blocking_setpoint": info["phase"]},
+                digits=int(config.OUTLET_ROUND_DIGITS))
+        pub.shared(config.TARGET_OUTLET_TEMP_ENTITY, outlet, digits=int(config.OUTLET_ROUND_DIGITS))
+        LOGGER.info("Blocking (%s): %s – wanted %.2f kW (%s) → outlet %.1f °C (%s)", ", ".join(extra["blocking_reasons"]),
+                    {"off": "no heat: let the GM rise above 0", "hold_defrost": "defrost: setpoint kept",
+                     "gm_neutral": "GM-neutral (actual supply)"}[phase], demand, src,
+                    outlet, "sent" if pub.active else "not sent")
 
     def _plan_outlet(self, p, screed: float, c: Dict[str, Any]) -> float:
         """Outlet for the planned heat of the current hour (re-planned every cycle = feedback)."""

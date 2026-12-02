@@ -158,21 +158,23 @@ def test_legacy_lock_prevents_sending():
     assert ha.written["sensor.floortwin_status"][1]["legacy_lock"]
 
 
-def test_blocking_cycle_sends_nothing_then_grace_holds():
+def test_blocking_mirrors_floortwin_then_grace_uses_the_drive():
+    # 0.19.1 (owner): during DHW/defrost FloorTwin shows the heat pump what it wants
     ha = FakeHA(BASE)
     ft = cycle.FloorTwin(ha)
     ft.run_cycle(T0)
     sent = ha.written["sensor.ml_vorlauftemperatur"][0]
     ha.values["binary_sensor.dhw"] = "on"
-    ha.values["sensor.supply"] = 50.0
-    ha.written.pop("sensor.ml_vorlauftemperatur")
     row = ft.run_cycle(T0 + 600)
-    assert row["status"] == outputs.STATE_BLOCKING and "sensor.ml_vorlauftemperatur" not in ha.written
+    assert row["status"] == outputs.STATE_BLOCKING and row["blocking_setpoint"]["phase"] == "gm_neutral"
+    held = row["blocking_setpoint"]["outlet"]
+    assert ha.written["sensor.ml_vorlauftemperatur"][0] == held and sent is not None
     ha.values["binary_sensor.dhw"] = "off"
     ha.values["sensor.room"] = 21.5            # would demand a big jump
     row = ft.run_cycle(T0 + 1200)
-    assert row["status"] == outputs.STATE_GRACE
-    assert ha.written["sensor.ml_vorlauftemperatur"][0] == sent
+    assert row["status"] == outputs.STATE_GRACE and row["C"]["hp"]["phase"] != "frozen"   # drive decides
+    limit = config.CLAMP_MAX_ABS if "start_push" in row["C"]["steps"] else held + config.MAX_STEP_UP_K
+    assert row["C"]["outlet"] <= limit + 1e-9
 
 
 def test_off_cooling_and_missing_sensor_routes():

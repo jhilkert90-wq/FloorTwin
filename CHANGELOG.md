@@ -8,6 +8,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.19.1] - 2026-12-02
+
+### Fixed
+- **Heat pump heated hard after hot water although no heat was wanted.** During DHW nothing was sent,
+  the NIBE kept counting degree minutes against the old setpoint while the heating water cooled
+  (owner, 2026-12-02: −157 → −300 in 80 min) and then delivered 3–4.5 kW that neither the storage
+  plan nor controller C wanted. FloorTwin now keeps sending during DHW and defrost what it wants:
+  no heat → screed − `off_margin_k` (the degree minutes rise above 0; on that morning +57 instead of
+  −321); heat wanted → GM-neutral (DHW: actual supply; defrost: the setpoint from before, because
+  the supply falls towards `clamp_min_abs` while defrosting).
+- The grace period after a block no longer holds the old setpoint; the heat pump drive decides.
+- Blocking reasons are listed once even when the same entity is configured more than once.
+
 ## [0.19.0] - 2026-12-02
 
 ### Added
@@ -527,7 +540,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.19.1...HEAD
+[0.19.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.18.1...v0.19.0
 [0.18.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.18.0...v0.18.1
 [0.18.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.17.0...v0.18.0

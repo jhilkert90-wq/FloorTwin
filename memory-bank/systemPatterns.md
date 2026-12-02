@@ -93,3 +93,5 @@ above the target. A steady screed below the room only means "gains exceed losses
 - Prediction accuracy is tracked for the outlet that really reached the heat pump.
 - Every option exists in `config.py` DEFAULTS, in `floortwin/config.yaml` (options + schema) and
   in both translations (enforced by tests).
+- Blocking (DHW/defrost) is not "send nothing" any more (0.19.1): FloorTwin sends its intent so the
+  NIBE's degree minutes do not drift; the legacy lock still forbids sending.

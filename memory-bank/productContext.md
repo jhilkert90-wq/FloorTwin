@@ -53,3 +53,6 @@ Facts stated by the user unless marked otherwise.
   expected_runtime_min). Airing at about 16:20 on 2026-12-01 dropped the room temperature sharply.
 - House (owner, 2026-12-02): 170 m² heated area, mostly parquet, timber frame construction, well
   insulated; heat load 5 kW at NAT −12 °C (design indoor temperature 20 °C).
+- During DHW the supply sensor (`outlet_temp_entity`) shows the heating circuit (≈ return); during a
+  defrost the supply can fall towards clamp_min (owner, 2026-12-02). DHW, disinfection and boost
+  heater may all point at `binary_sensor.warmwassermodus`. Storage mode set to active on 2026-12-02.

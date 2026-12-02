@@ -41,7 +41,10 @@ knowledge: `memory-bank/`.
    statistics only (0.18.1 – the observer/C already replace it; booking it into `corr` double
    counted). Running feedback frozen and HP-power samples skipped while open.
 6. Safety chain: clamp → step limit (`max_step_up_k` / `max_step_down_k`) →
-   dead band → rounding.  Grace after blocking holds the last outlet.
+   dead band → rounding.  During blocking (DHW/defrost, 0.19.1) `_blocking_setpoint` sends: no
+   heat wanted (plan / C's last demand) → screed − `off_margin_k`; heat wanted → DHW: actual supply
+   (GM-neutral), defrost only: the previous setpoint. Grace after blocking: status 5 only, the heat
+   pump drive decides (no hold).
 7. Model heating curve (steady state) when the observer is not ready and,
    in `active` mode, outside `active_hours` (C's integral frozen).
    Step limit and grace use the setpoint currently in HA as baseline when

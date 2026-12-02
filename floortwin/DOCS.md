@@ -16,6 +16,16 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
   30 minutes while it is on. If the entity switches off for less than 60 minutes (the flue
   temperature hovering around the threshold), the fire counts as continued. The log shows
   `Fireplace: burning for … h, assumed … h more`.
+- **During hot water and defrost** FloorTwin keeps sending what it wants, because the NIBE goes on
+  counting degree minutes against the requested supply (on 2026-12-02 a held setpoint drove them
+  from −157 to −300 during 80 min of DHW, and the heat pump then heated hard although nobody
+  wanted heat):
+  - no heat wanted (storage plan or controller C): screed − `off_margin_k`, so the degree minutes
+    rise above 0 and the heat pump does not go on heating the floor afterwards;
+  - heat wanted, hot water: the measured heating supply (degree minutes stay where they are);
+  - heat wanted, defrost only: the setpoint from before the defrost (the supply falls towards
+    `clamp_min_abs` and recovers right after – it is not followed).
+  After the block the heat pump drive decides at once (no fixed hold any more).
 - **Hot water:** if `heating_control_entity` shows another state during DHW, FloorTwin still
   treats the time as heating with a DHW block (status 2), and the load forecast keeps the
   heating.

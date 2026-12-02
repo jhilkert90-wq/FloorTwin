@@ -1,6 +1,6 @@
 # Active context
 
-_Last updated: 2026-12-02 (0.19.0)_
+_Last updated: 2026-12-02 (0.19.1)_
 
 ## Current focus
 FloorTwin 0.4.0 is released (image built, CI green). Rollout to the user's Home Assistant is
@@ -28,6 +28,18 @@ starting.
   smoothing: higher = calmer plans, lower = chases smaller price differences.
 - Open: check the next shadow plans after the update (expected: smooth heat, `prices_known_hours`
   < 24 before 13:00).
+
+## 0.19.1 (2026-12-02) – setpoint during DHW / defrost
+- Owner set storage_mode active at ~07:16 on 2026-12-02 (plan executed, load forecast from plan,
+  plan 0 kW for 1–2 h then 3.6–5.8 kW; ~1.4 €/day).
+- Found: DHW 05:17–06:37 (80 min, with a defrost inside) with the setpoint held at 26.8 °C while
+  the heating supply cooled to 21–25 °C → GM −157 → −300 → after DHW 3–4.5 kW for ~50 min although
+  plan/C wanted 0 (room 22.36 → 22.41).
+- Owner: FloorTwin may send during DHW/defrost to mirror its current intent incl. shutting down;
+  the supply sensor shows the heating circuit during DHW; during defrost the supply can fall
+  towards clamp_min → defrost keeps the previous setpoint instead of following the supply.
+- Done: `_blocking_setpoint` (off / gm_neutral / hold_defrost), grace without hold, deduplicated
+  blocking reasons. Replay of the morning: GM +57 (stop) instead of −321.
 
 ## 0.19.0 (2026-12-02) – installation assistant
 - `wizard.py` + dashboard page "Einrichtung" (first-start default). Factors: U × 0.8 on the design

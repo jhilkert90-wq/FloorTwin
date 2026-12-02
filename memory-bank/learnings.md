@@ -148,3 +148,6 @@
   must run on navigation belongs in the script body, not only in the callback.
 - Streamlit `st.segmented_control`: clicking the selected option deselects it (value None) – restore
   the previous page explicitly, otherwise the app falls back to the first page.
+- The NIBE keeps integrating degree minutes during DHW against the requested heating supply:
+  a held setpoint above the cooling heating water digs the GM (−143 in 80 min) and causes
+  unwanted heating afterwards. Mirror the intent instead (off / GM-neutral).

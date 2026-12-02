@@ -124,6 +124,13 @@ class FloorTwin:
             LOGGER.debug("Compressor profile limits failed", exc_info=True)
             return None
 
+    def _min_heat_now(self, outdoor: Optional[float], states: Dict[str, Any]) -> Optional[float]:
+        """Smallest continuous heat now from the compressor profile (None = hp_min_heat_kw), 0.26.3."""
+        if outdoor is None:
+            return None
+        lim = self._heat_limits([float(outdoor)], states)
+        return float(lim["min_kw"][0]) if lim and lim.get("min_kw") else None
+
     def _save(self) -> None:
         self.state["observer"] = self.observer.state
         self.state["controller"] = self.ctrl
@@ -383,7 +390,8 @@ class FloorTwin:
                                          st=self.ctrl.setdefault("hp", {}), now=now,
                                          frozen=bool(outside_hours),
                                          plan_heat_kw=self.plan_now["heat_kw"] if use_plan and self.plan_now else None,
-                                         plan_min_kw=self.plan_now.get("min_heat_kw_h") if use_plan and self.plan_now else None)
+                                         plan_min_kw=self.plan_now.get("min_heat_kw_h") if use_plan and self.plan_now else None,
+                                         min_heat_kw=self._min_heat_now(m.outdoor, states))
             hp_info["defrost"] = dfr
             hp_info["defrost_today"] = dict(self.ctrl.get("hp", {}).get("defrost_day") or {})
             c.update(outlet_raw=rnd(raw, 2), hp=hp_info)
@@ -430,10 +438,12 @@ class FloorTwin:
             # start push while the compressor stands: a higher setpoint only speeds up the degree
             # minutes, so the upward step limit does not apply (it would delay the start)
             phase = (c.get("hp") or {}).get("phase")
-            free = hpdrive.step_limit_free(phase, raw, base)
+            surplus = hpdrive.too_much(c.get("hp") or {})
+            free = hpdrive.step_limit_free(phase, raw, base, surplus=surplus)
             final = controller.finalize(raw, None if free else base, bounds)
             if free:
-                final["steps"] = final["steps"] + ["start_push" if phase == "waiting_for_start" else "gm_direct"]
+                final["steps"] = final["steps"] + ["start_push" if phase == "waiting_for_start" else
+                                                   "stage_down" if phase == "running" else "gm_direct"]
         outlet = float(final["outlet"])
         c.update(outlet=outlet, steps=final["steps"], source=source)
         row["C"] = c

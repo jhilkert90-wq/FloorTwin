@@ -2,6 +2,11 @@
 
 _Last updated: 2026-12-02 (0.26.0)_
 
+## 0.26.3 (2026-12-02)
+- Owner 23:49: plan 29.7 °C but 30.3 °C sent – the downward step limit from the 32.3 °C held during
+  the defrost. Owner: build the step-limit exemption for "delivers too much" and let C use the
+  profile minimum too. Done (`stage_down` step, `min_heat_kw` from `_min_heat_now`).
+
 ## Open after 0.26.2 (checked 2026-12-02, owner asked)
 - Besides cooling and the deferred emulator / generic interface / autotune of C: hydraulic
   balancing phase 4 (other session) and the GM-neutral defrost setpoint (roadmap item 7, wait for

@@ -200,6 +200,10 @@ def test_cycle_plans_with_the_profile_limits():
     ft.run_cycle(t0)
     row = ft.run_cycle(t0 + 600)
     assert row["storage"]["heat_limits_source"] == "profile"
+    hp_info = row["C"].get("hp") or {}
+    if hp_info.get("phase") == "waiting_for_start":
+        assert hp_info["min_heat_kw"] != config.HP_MIN_HEAT_KW               # C's start delay from the profile
+    assert ft._min_heat_now(0.0, {}) == pytest.approx(hp.heat_limits([0.0])["min_kw"][0])
     assert len(row["storage"]["min_heat_kw_h"]) == 24 and row["storage"]["min_heat_kw_h"][0] > 1.5
     config.set_option("storage_heat_limits_from_profile", False)
     row = ft.run_cycle(t0 + 1200)

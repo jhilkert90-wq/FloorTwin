@@ -228,7 +228,9 @@ FloorTwin adapts the outlet of controller C (or of the storage plan) to this (0.
   2026-12-02: GM −349 = stage 3, 6.5 kW for a wanted 4 kW). The floor never raises the stored
   correction (0.26.1; before, it left +3 K behind and the setpoint rose to 32 °C when the planned
   heat rose again). On the storage page the diamond marks the setpoint sent now next to the
-  plan's expected supply.
+  plan's expected supply. While the compressor delivers more than 0.3 kW above the wanted heat,
+  a lower setpoint is sent without the downward step limit (0.26.3, `stage_down` in the safety
+  chain) – it only brings the stage down, the run floor keeps it from stopping.
   Too little heat raises the requested supply (deeper GM, higher stage), too much lowers it. The
   heat pump is not steered towards GM 0 – it gets the energy the house needs.
 - **No heat wanted:** while the compressor runs, screed − `off_margin_k` so it stops soon; once it
@@ -286,7 +288,8 @@ set `hp_source_temperature_entity` (brine in); otherwise the outdoor temperature
   heat (the highest frequency ever held, at that temperature) at the forecast outdoor temperature
   – instead of `hp_min_heat_kw` and the fixed maximum. The storage page draws both as dotted
   lines; the start deadline of the heat pump drive uses the same per-hour minimum.
-  `hp_min_heat_kw` stays for controller C without a plan and as the fallback. Ground source: the
+  Controller C without a plan uses the profile's smallest heat at the current outdoor
+  temperature for its start delay as well (0.26.3); `hp_min_heat_kw` is only the fallback. Ground source: the
   current brine temperature for all hours (there is no brine forecast).
 - Owner's NIBE (15 h of overlap, 2026-12-01, about 0 °C): stages at 25 / 48 / 74 Hz with
   2.2 / 4.3 / 6.5 kW, heat ≈ 0.19 + 0.085·f kW (±0.04 kW).

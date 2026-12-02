@@ -194,3 +194,21 @@ def test_high_stage_after_a_defrost_comes_down(want):
         if k == 3:
             assert hp.stage < 3                                  # out of stage 3 within 40 min
     assert total == pytest.approx(6 * want, rel=0.1) and hp.stops == 0
+
+
+def test_no_step_limit_down_while_delivering_too_much():
+    # owner 2026-12-02 23:49: model 29.7 °C, held 32.3 °C from the defrost, 6.05 kW for 4.49 kW wanted
+    assert hpdrive.too_much({"phase": "running", "delivered_kw": 6.05, "demand_kw": 4.49})
+    assert not hpdrive.too_much({"phase": "running", "delivered_kw": 4.6, "demand_kw": 4.49})
+    assert hpdrive.step_limit_free("running", 29.7, 32.3, surplus=True)
+    assert not hpdrive.step_limit_free("running", 29.7, 32.3, surplus=False)
+    assert not hpdrive.step_limit_free("running", 33.0, 32.3, surplus=True)      # up stays limited
+
+
+def test_min_heat_from_the_profile_sets_the_start_delay():
+    config.set_option("hp_min_heat_kw", 2.1)
+    _, info = hpdrive.drive(25.0, 1.0, False, supply=24.2, est=_est(100.0), delivered_kw=0.0, st={}, now=T0,
+                            min_heat_kw=2.4)
+    assert info["min_heat_kw"] == 2.4 and info["allowed_delay_min"] == pytest.approx(45.0 * 2.4)
+    _, info = hpdrive.drive(25.0, 1.0, False, supply=24.2, est=_est(100.0), delivered_kw=0.0, st={}, now=T0)
+    assert info["min_heat_kw"] == 2.1

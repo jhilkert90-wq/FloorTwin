@@ -144,7 +144,7 @@ configuration:
     description: 'Brine inlet temperature for ground source heat pumps. Empty = the outdoor temperature is the source temperature (air source).'
   storage_heat_limits_from_profile:
     name: '[Storage] Heat limits from the compressor profile'
-    description: 'With a calibrated compressor profile (hp_compressor_frequency_entity) the storage plan takes the smallest and the largest continuous heat of every hour from the profile at the forecast outdoor temperature instead of hp_min_heat_kw and the fixed maximum.'
+    description: 'With a calibrated compressor profile (hp_compressor_frequency_entity) the storage plan takes the smallest and the largest continuous heat of every hour from the profile at the forecast outdoor temperature instead of hp_min_heat_kw and the fixed maximum; the start delay of controller C uses the smallest heat at the current outdoor temperature.'
   grace_minutes:
     name: '[Outlet] Hold after blocking (min)'
     description: After DHW/defrost the last outlet is held this long.

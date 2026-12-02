@@ -8,6 +8,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.26.3] - 2026-12-02
+
+### Changed
+- While the heat pump delivers clearly more than wanted, a lower setpoint is sent at once (no
+  downward step limit) – after a defrost the setpoint dropped only 2 K per cycle from the held value.
+- Controller C without the storage plan also takes the smallest continuous heat from the
+  compressor profile (at the current outdoor temperature) for the start delay;
+  `hp_min_heat_kw` is only the fallback while the profile is not calibrated.
+
 ## [0.26.2] - 2026-12-02
 
 ### Fixed
@@ -686,7 +695,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.26.2...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.26.3...HEAD
+[0.26.3]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.26.2...v0.26.3
 [0.26.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.26.1...v0.26.2
 [0.26.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.26.0...v0.26.1
 [0.26.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.25.1...v0.26.0

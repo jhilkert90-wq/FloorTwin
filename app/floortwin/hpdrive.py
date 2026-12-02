@@ -98,27 +98,39 @@ def minutes_to_start(est: Optional[Dict[str, Any]], supply: Optional[float], set
     return gap / rate if rate > 1e-6 else math.inf
 
 
-def step_limit_free(phase: Optional[str], raw: float, base: Optional[float]) -> bool:
+SURPLUS_KW = 0.3            # running: delivered this much above the wanted heat = "too much"
+
+
+def step_limit_free(phase: Optional[str], raw: float, base: Optional[float], surplus: bool = False) -> bool:
     """The step limit is not applied where the new setpoint only steers the degree minutes the
     wanted way (0.19.2): start push up while waiting, stopping down while the compressor runs,
-    soft off up towards the supply while it stands."""
+    soft off up towards the supply while it stands, and (0.26.3) down while the compressor runs
+    and delivers too much – a lower setpoint only brings the stage down; the run floor still
+    keeps it from stopping."""
     if base is None:
         return False
     return ((phase == "waiting_for_start" and raw > base) or (phase == "stopping" and raw < base)
-            or (phase == "off" and raw > base))
+            or (phase == "off" and raw > base) or (phase == "running" and surplus and raw < base))
+
+
+def too_much(info: Dict[str, Any]) -> bool:
+    """Drive info: running and delivering clearly more than wanted."""
+    d, w = info.get("delivered_kw"), info.get("demand_kw")
+    return info.get("phase") == "running" and d is not None and w is not None and d > w + SURPLUS_KW
 
 
 def drive(raw: float, demand_kw: float, off: bool, *, supply: Optional[float],
           est: Optional[Dict[str, Any]], delivered_kw: Optional[float], st: Dict[str, Any],
           now: float, frozen: bool = False, plan_heat_kw: Optional[list] = None,
-          plan_min_kw: Optional[list] = None) -> tuple:
+          plan_min_kw: Optional[list] = None, min_heat_kw: Optional[float] = None) -> tuple:
     """(adapted outlet, info).  ``st`` is persisted (correction, waiting time).
 
     ``plan_heat_kw`` (storage plan executed, hourly blocks from now): the start is due at the
     latest at the first planned hour with at least ``hp_min_heat_kw`` (0.19.2) – not only after
     the delay that the small heat of the current hour would allow.  ``plan_min_kw`` (0.26.0) is
     the plan's minimum heat per hour (from the compressor profile); it replaces ``hp_min_heat_kw``
-    for that test.
+    for that test.  ``min_heat_kw`` (0.26.3) is the smallest continuous heat now (from the
+    compressor profile at the current outdoor temperature); it replaces ``hp_min_heat_kw``.
     """
     last_t = st.get("t")
     dt_h = min(0.5, max(0.0, (now - float(last_t)) / 3600.0)) if last_t else 0.0
@@ -201,7 +213,8 @@ def drive(raw: float, demand_kw: float, off: bool, *, supply: Optional[float],
         st["deficit_kwh"] = 0.0
     st["deficit_kwh"] = float(st.get("deficit_kwh") or 0.0) + demand_kw * dt_h
     waited = (now - float(st["wait_since"])) / 60.0
-    p_min = max(0.1, float(config.HP_MIN_HEAT_KW))
+    p_min = max(0.1, float(min_heat_kw if min_heat_kw is not None else config.HP_MIN_HEAT_KW))
+    info["min_heat_kw"] = round(p_min, 2)
     allowed = max(0.0, float(config.HP_START_MAX_DELAY_MIN)) * max(1.0, p_min / max(demand_kw, 1e-3))
     remaining = max(MIN_REMAINING_MIN, allowed - waited)
     plan_due = None

@@ -145,7 +145,7 @@ configuration:
     description: 'Sole-Eintrittstemperatur bei Erdwärmepumpen. Leer = die Außentemperatur ist die Quellentemperatur (Luft-WP).'
   storage_heat_limits_from_profile:
     name: '[Speicher] Leistungsgrenzen aus dem Verdichterprofil'
-    description: 'Mit kalibriertem Verdichterprofil (hp_compressor_frequency_entity) nimmt der Speicherplan die kleinste und größte Dauerleistung jeder Stunde aus dem Profil bei der vorhergesagten Außentemperatur statt hp_min_heat_kw und der festen Maximalleistung.'
+    description: 'Mit kalibriertem Verdichterprofil (hp_compressor_frequency_entity) nimmt der Speicherplan die kleinste und größte Dauerleistung jeder Stunde aus dem Profil bei der vorhergesagten Außentemperatur statt hp_min_heat_kw und der festen Maximalleistung; die Startverzögerung von Regler C nutzt die kleinste Leistung bei der aktuellen Außentemperatur.'
   grace_minutes:
     name: '[Vorlauf] Haltezeit nach Sperre (min)'
     description: Nach Warmwasser/Enteisen wird der letzte Vorlauf so lange gehalten.

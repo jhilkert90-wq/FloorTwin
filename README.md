@@ -20,7 +20,9 @@ the same entity ids in both add-ons, so you can switch between them in either di
    `https://github.com/jhilkert90-wq/FloorTwin`.
 2. Install **FloorTwin** and start it in `mode: shadow` (default). It then only computes and writes
    `sensor.floortwin_*`.
-3. Follow the step-by-step introduction in the add-on's **Documentation** tab
+3. Open the dashboard: on the first start the page **Einrichtung** computes the model's start
+   values from your house data (heat load, areas, screed, floor covering, construction).
+4. Follow the step-by-step introduction in the add-on's **Documentation** tab
    ([floortwin/DOCS.md](floortwin/DOCS.md)).
 
 ## Repository layout

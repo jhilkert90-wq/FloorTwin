@@ -315,6 +315,9 @@ def test_dashboard_renders(tmp_path, monkeypatch):
     path = os.path.join(os.path.dirname(cycle.__file__), "dashboard", "app.py")
     at = AppTest.from_file(path, default_timeout=60)
     at.run()
+    assert not at.exception and at.session_state["page"] == "Einrichtung"      # first start: assistant
+    at.session_state["page"] = "Status"
+    at.run()
     assert not at.exception
     screed = [m for m in at.metric if m.label == "Estrich (Modell)"]
     assert screed and "Rücklauf" in (screed[0].delta or "")

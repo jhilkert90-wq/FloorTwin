@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.19.0)
+- Installation assistant (dashboard page "Einrichtung") with plausibility checks and charts.
+
 ## Works (0.18.1)
 - Defrost rest no longer booked into the outlet; band names and limits in the dashboard.
 

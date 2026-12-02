@@ -34,6 +34,26 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
     heat on average.
   - As a check, the mean unexplained heat on the held-out days must stay within ±0.5 kW.
 
+## Installation assistant (dashboard page "Einrichtung")
+On the first start (no fitted parameters yet, model values still at their defaults) the dashboard
+opens the page **Einrichtung**. From a few house data it computes the first model parameters; the
+nightly fit refines them from the measurements:
+
+| Input | Parameter |
+|---|---|
+| heat load at NAT, NAT, indoor temperature of the heat load calculation (usually 20 °C) | U = heat load / (design temperature − NAT) × 0.8 (real houses lose about 20 % less than the design heat load) |
+| floor area with underfloor heating, screed thickness | Cs = 0.556 kWh/(m³·K) × area × thickness |
+| floor covering (tiles 10.8, vinyl/laminate 8, parquet 7, carpet 5 W/(m²·K)) | R = 1 / (h × area) |
+| heated area, construction (timber frame with screed 0.17, mixed 0.20, solid 0.24 kWh/(m²·K)) | Cr = area × factor |
+| fireplace output, glazing towards the sun | gfp = 0.7 × output; gpv 0.3 / 0.6 / 1.0 |
+| heat pump nominal output, flow | p_max, flow |
+
+The page shows the new values next to the current and the fitted ones, plausibility checks
+(time constants, W/m², supply at NAT, heat pump vs heat load), the heating curve and heat load at
+the current room target, and the step response (+2 K supply → room). *Übernehmen* writes the
+values into the configuration; FloorTwin uses them from the next cycle. With
+`two_node_params_source: auto` and an existing fit, the fit stays in charge.
+
 ## Introduction, step by step
 1. **Install and start in shadow** (`mode: shadow`, the default). FloorTwin only computes and
    writes `sensor.floortwin_*`, so it can run **next to the legacy add-on**. On the first start it

@@ -8,6 +8,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-02
+
+### Added
+- **Installation assistant** (dashboard page "Einrichtung"): computes the first model parameters
+  from house data – heat load at NAT, areas, screed thickness, floor covering, construction, heat
+  pump output, flow, fireplace and glazing – with plausibility checks, heating curve, heat load
+  and step response compared with the current values. *Übernehmen* writes them into the
+  configuration. Opens by itself on the first start (no fit yet, model values at their defaults).
+  On the owner's house the formulas land within 1–7 % of the nightly fit.
+
+### Fixed
+- Dashboard: clicking the page that is already open no longer jumps back to "Status".
+
 ## [0.18.1] - 2026-12-02
 
 ### Fixed
@@ -514,7 +527,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.18.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.18.1...v0.19.0
 [0.18.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.18.0...v0.18.1
 [0.18.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.16.0...v0.17.0

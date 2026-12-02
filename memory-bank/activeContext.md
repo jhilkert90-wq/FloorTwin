@@ -1,6 +1,6 @@
 # Active context
 
-_Last updated: 2026-12-02 (0.18.1)_
+_Last updated: 2026-12-02 (0.19.0)_
 
 ## Current focus
 FloorTwin 0.4.0 is released (image built, CI green). Rollout to the user's Home Assistant is
@@ -29,6 +29,14 @@ starting.
 - Open: check the next shadow plans after the update (expected: smooth heat, `prices_known_hours`
   < 24 before 13:00).
 
+## 0.19.0 (2026-12-02) – installation assistant
+- `wizard.py` + dashboard page "Einrichtung" (first-start default). Factors: U × 0.8 on the design
+  heat load (owner confirmed: heat load at 20 °C design, 5 kW at NAT −12 °C), Cs 0.556·A·d,
+  R 1/(h·A) with h tiles 10.8 / vinyl 8 / parquet 7 / carpet 5, Cr 0.17 / 0.20 / 0.24 kWh/(m²·K),
+  gfp 0.7 × output, gpv 0.3 / 0.6 / 1.0. Owner's house: Cr +1 %, Cs +1 %, R +7 %, U −2 % vs fit.
+- Found while checking in the browser: a click on the already selected page deselected the
+  segmented control and jumped to "Status" – fixed (page restored).
+
 ## 0.18.1 (2026-12-02)
 - Owner agreed: the defrost rest is no longer booked into the outlet (statistics only).
 - Owner asked: upper limits for comfort weight (0.5) and smoothing (0.02) with the default in
@@ -36,8 +44,6 @@ starting.
   Strom)", "Vorheizen bis Ziel + K (PV-Überschuss)" (owner proposed "Abkühlung zulässig / Überhitzen
   / PV-Überschuss nutzen"; "Absenken/Vorheizen" chosen as heating terms – owner may still prefer
   his wording); price legend "Preis (×10 ct/kWh)".
-- Next: 0.19.0 installation assistant (U = design heat load / (θ_design − NAT) × 0.8; Cr timber
-  frame with screed ≈ 0.17 kWh/(m²·K)).
 
 ## 0.18.0 (2026-12-02) – interactive storage page
 - Owner's log 2026-12-01 19:09 – 12-02 05:37 (0.17.0): room − target +0.01 ± 0.01 K (0.00…+0.04);

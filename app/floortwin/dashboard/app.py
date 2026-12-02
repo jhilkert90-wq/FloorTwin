@@ -450,11 +450,120 @@ def render_glossary() -> None:
 """)
 
 
-PAGES = ["Status", "Verlauf", "Speicher", "Nächtlicher Fit", "Log-Auswertung"]
+WZ_FIELDS = [  # key, label, kind, extra
+    ("heat_load_kw", "Heizlast bei NAT (kW)", "num", dict(min_value=1.0, max_value=40.0, step=0.5,
+     help="Aus der Heizlastberechnung (Heizlast des ganzen Hauses).")),
+    ("nat_c", "Norm-Außentemperatur NAT (°C)", "num", dict(min_value=-25.0, max_value=0.0, step=1.0,
+     help="Auslegungstemperatur des Standorts, z. B. −12 °C.")),
+    ("design_indoor_c", "Raumtemperatur der Heizlastberechnung (°C)", "num", dict(min_value=16.0, max_value=24.0,
+     step=0.5, help="Meist 20 °C – nicht die heutige Soll-Raumtemperatur.")),
+    ("heated_area_m2", "Beheizte Wohnfläche (m²)", "num", dict(min_value=20.0, max_value=1000.0, step=5.0)),
+    ("floor_area_m2", "Fläche mit Fußbodenheizung (m²)", "num", dict(min_value=10.0, max_value=1000.0, step=5.0)),
+    ("screed_cm", "Estrichdicke (cm)", "num", dict(min_value=2.0, max_value=12.0, step=0.5,
+     help="Zementestrich über den Rohren, üblich 4,5–7 cm.")),
+    ("covering", "Bodenbelag (überwiegend)", "sel", None),
+    ("construction", "Bauweise", "sel", None),
+    ("hp_kw", "Nennwärmeleistung der Wärmepumpe (kW)", "num", dict(min_value=1.0, max_value=40.0, step=0.5)),
+    ("flow_lpm", "Durchfluss Heizkreis (l/min)", "num", dict(min_value=2.0, max_value=60.0, step=0.5)),
+    ("fireplace_kw", "Kamin-Nennleistung (kW, 0 = keiner)", "num", dict(min_value=0.0, max_value=20.0, step=0.5)),
+    ("glazing", "Fensterflächen Richtung Sonne", "sel", None),
+]
+
+
+def first_start() -> bool:
+    """No fitted parameters yet and the model options still at their defaults."""
+    if _auto_params():
+        return False
+    return all(abs(float(getattr(config, f"TWO_NODE_{k.upper()}")) - float(config.DEFAULTS[f"two_node_{k}"])) < 1e-9
+               for k in ("cr", "cs", "r", "u"))
+
+
+def render_setup() -> None:
+    from floortwin import model as tn
+    from floortwin import supervisor
+    from floortwin import wizard
+    st.subheader("Einrichtung – Startwerte aus den Hausdaten")
+    st.markdown("Aus wenigen Hausdaten errechnet FloorTwin die ersten Modellparameter. Der **nächtliche Fit** "
+                "verbessert sie danach aus den Messwerten – die Startwerte müssen nur ungefähr stimmen.")
+    defaults = wizard.house_defaults()
+    options = {"covering": list(wizard.COVERINGS), "construction": list(wizard.CONSTRUCTION),
+               "glazing": list(wizard.GLAZING)}
+    cols = st.columns(2)
+    for i, (key, label, kind, extra) in enumerate(WZ_FIELDS):
+        st.session_state.setdefault(f"wz_{key}", defaults[key])
+        with cols[i % 2]:
+            if kind == "num":
+                st.number_input(label, key=f"wz_{key}", **extra)
+            else:
+                st.selectbox(label, options[key], key=f"wz_{key}",
+                             help="Holzständerhäuser mit Estrichböden sind thermisch schwerer, als man denkt."
+                             if key == "construction" else None)
+    house = wizard.HouseData(**{k: st.session_state[f"wz_{k}"] for k, *_ in WZ_FIELDS})
+    new = wizard.estimate(house)
+    p_new = wizard.to_model(new)
+    p_cur = tn.TwoNodeParams(**{k: v for k, v in _config_params().items()
+                                if k in ("cr", "cs", "r", "u", "gpv", "bl", "gfp", "q0", "s0", "eta")},
+                             flow_lpm=float(config.TWO_NODE_FLOW_LPM), p_max=float(config.TWO_NODE_P_MAX_KW))
+    auto = _auto_params() or {}
+
+    rows = []
+    for k in ("u", "cs", "r", "cr", "gpv", "gfp", "q0", "s0", "eta", "flow_lpm", "p_max_kw"):
+        info = rep.PARAM_INFO.get(k, ({"flow_lpm": "Durchfluss", "p_max_kw": "WP-Leistung max."}.get(k, k),
+                                      {"flow_lpm": "l/min", "p_max_kw": "kW"}.get(k, ""), ""))
+        cur = float(getattr(config, f"TWO_NODE_{k.upper()}"))
+        row_ = {"Parameter": info[0], "Einheit": info[1], "neu (Hausdaten)": new[k],
+                "aktuell (Konfiguration)": round(cur, 4)}
+        if auto:
+            row_["Fit (nächtlich)"] = round(float(auto[k]), 4) if k in auto else "–"
+        rows.append(row_)
+    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch", height=35 * (len(rows) + 1) + 3)
+    st.caption("Plausibilität der neuen Werte")
+    st.dataframe(pd.DataFrame(wizard.checks(p_new, house)), hide_index=True, width="stretch")
+
+    last = _last_cycle() or {}
+    target = float(last.get("target") or 21.0)          # heating curve at the current room target
+    c_new, c_cur = wizard.heating_curve(p_new, target), wizard.heating_curve(p_cur, target)
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=c_new["outdoor"], y=c_new["supply"], name="Vorlauf neu (°C)"))
+    fig.add_trace(go.Scatter(x=c_cur["outdoor"], y=c_cur["supply"], name="Vorlauf aktuell (°C)", line=dict(dash="dash")))
+    fig.add_trace(go.Scatter(x=c_new["outdoor"], y=c_new["load_kw"], name="Heizlast neu (kW)", yaxis="y2",
+                             line=dict(color="#c0504d")))
+    fig.add_trace(go.Scatter(x=c_cur["outdoor"], y=c_cur["load_kw"], name="Heizlast aktuell (kW)", yaxis="y2",
+                             line=dict(color="#c0504d", dash="dash")))
+    fig.update_layout(height=340, margin=dict(l=10, r=10, t=30, b=10),
+                      title=f"Heizkurve und Heizlast bei {_de(round(target, 1))} °C Raumziel",
+                      xaxis_title="Außentemperatur °C", yaxis=dict(title="Vorlauf °C", tickformat=".0f"),
+                      yaxis2=dict(title="Heizlast kW", overlaying="y", side="right", showgrid=False, tickformat=".1f"),
+                      legend=dict(orientation="h", y=-0.3))
+    st.plotly_chart(fig, width="stretch")
+    s_new, s_cur = wizard.step_room(p_new), wizard.step_room(p_cur)
+    fig2 = go.Figure()
+    fig2.add_trace(go.Scatter(x=s_new["hours"], y=s_new["room_k"], name="neu"))
+    fig2.add_trace(go.Scatter(x=s_cur["hours"], y=s_cur["room_k"], name="aktuell", line=dict(dash="dash")))
+    fig2.update_layout(height=300, margin=dict(l=10, r=10, t=30, b=10),
+                       title="Sprungantwort: +2 K Vorlauf → Raumtemperatur",
+                       xaxis_title="Stunden", yaxis=dict(title="K", tickformat=".1f"),
+                       legend=dict(orientation="h", y=-0.3))
+    st.plotly_chart(fig2, width="stretch")
+
+    if auto and str(config.TWO_NODE_PARAMS_SOURCE) == "auto":
+        st.info("Es gibt bereits gefittete Werte, und `two_node_params_source` steht auf `auto`: FloorTwin rechnet "
+                "mit dem Fit. Die Startwerte werden in die Konfiguration geschrieben, wirken aber erst, wenn du auf "
+                "`config` umstellst oder der Fit zurückgesetzt wird.")
+    if st.button("Übernehmen", type="primary", key="wz_apply"):
+        ok, msg = supervisor.save_options(wizard.to_options(new))
+        (st.success if ok else st.error)(msg)
+        if ok:
+            config.load()
+
+
+PAGES = ["Status", "Verlauf", "Speicher", "Nächtlicher Fit", "Log-Auswertung", "Einrichtung"]
 REFRESH_S = 60
 
 
 def _page_changed() -> None:
+    if st.session_state.get("page") is None:           # re-click on the active page: stays (see main)
+        return
     if st.session_state.get("page") != "Speicher" and st.session_state.get("sim") is not None:
         _unfreeze()                                    # leaving the storage page ends the simulation
 
@@ -480,13 +589,22 @@ def main() -> None:
     st.set_page_config(page_title="FloorTwin", page_icon="🧱", layout="centered")
     st.title("🧱 FloorTwin")
     st.caption(f"Version {__version__} · Fußbodenheizung mit Zwei-Knoten-Modell und Regler C")
-    st.session_state.setdefault("page", PAGES[0])
+    st.session_state.setdefault("page", "Einrichtung" if first_start() else PAGES[0])
+    if "_restore_page" in st.session_state:            # a click on the active page deselected it
+        st.session_state["page"] = st.session_state.pop("_restore_page")
     page = st.segmented_control("Seite", PAGES, key="page", on_change=_page_changed,
-                                label_visibility="collapsed") or PAGES[0]
+                                label_visibility="collapsed")
+    if page is None:
+        st.session_state["_restore_page"] = st.session_state.get("_last_page", PAGES[0])
+        st.rerun()
+    st.session_state["_last_page"] = page
     if page != "Speicher" and st.session_state.get("sim") is not None:
         _unfreeze()                                    # left the storage page: end the simulation
     _refresh_watch()
     if page == "Status":
+        if first_start():
+            st.info("Noch keine gefitteten Parameter und die Modellwerte stehen auf Standard – die Seite "
+                    "**Einrichtung** errechnet passende Startwerte aus deinen Hausdaten.")
         render_status()
         render_glossary()
     elif page == "Verlauf":
@@ -495,6 +613,8 @@ def main() -> None:
         render_storage()
     elif page == "Nächtlicher Fit":
         render_fit()
+    elif page == "Einrichtung":
+        render_setup()
     else:
         render_evaluation()
 

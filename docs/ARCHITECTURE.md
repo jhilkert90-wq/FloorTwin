@@ -93,6 +93,13 @@ An hourly LP (scipy HiGHS, about 40 ms):
   stopped – `load_forecast_from_plan` in the log); C
   continues after the plan horizon. Without a valid plan: C on the plain target.
 
+## Installation assistant (`wizard.py`, 0.19.0)
+Pure functions: `HouseData` → `estimate()` (U = heat load / (θ_design − NAT) × 0.8, Cs = 0.556·A·d,
+R = 1/(h·A), Cr = area × construction factor, gfp, gpv, q0 = s0 = 0, η = 1), `checks()`,
+`heating_curve()`, `step_room()`. Dashboard page "Einrichtung" (default page while `first_start()`:
+no fit and model options at their defaults); *Übernehmen* via `supervisor.save_options`.
+Checked on the owner's house: Cr +1 %, Cs +1 %, R +7 %, U −2 % vs the fit.
+
 ## Dashboard what-if simulation (0.18.0)
 - `cycle._storage_plan` saves the plan inputs (`storage.save_inputs` → `plan_inputs.json`: params,
   room, screed, ta/gain per step, target, prices, PV surplus, COP, baseline heat).

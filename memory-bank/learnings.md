@@ -146,3 +146,5 @@
   floors ≈ 0.17 kWh/(m²·K) – far above "light construction" values.
 - Streamlit AppTest: setting session_state does not fire widget on_change callbacks – logic that
   must run on navigation belongs in the script body, not only in the callback.
+- Streamlit `st.segmented_control`: clicking the selected option deselects it (value None) – restore
+  the previous page explicitly, otherwise the app falls back to the first page.

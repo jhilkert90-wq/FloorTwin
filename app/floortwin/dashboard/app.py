@@ -211,34 +211,48 @@ def _storage_figures(x, plan: dict, sim: dict = None, target=None, band: dict = 
     fig.add_trace(go.Scatter(x=x, y=[v * 10 for v in show.get("price", [])], name="Preis (×10 ct/kWh)"))
     fig.update_layout(barmode="overlay", height=300, margin=dict(l=10, r=10, t=10, b=10),
                       legend=dict(orientation="h"), yaxis_title="kW")
+    room_c, screed_c, supply_c = "#1f5fbf", "#c0504d", "#e08a1e"   # solid = plan/sim, dashed = current plan, dotted = without
+    lbl = "Simulation" if sim else "Plan"
     fig2 = go.Figure()
-    room_c, screed_c = "#1f5fbf", "#c0504d"           # room: blue, screed: red; solid / dashed / dotted
-    fig2.add_trace(go.Scatter(x=x, y=show.get("room_end_of_hour"), name="Raum " + ("Simulation" if sim else "Plan"),
-                              line=dict(color=room_c)))
+    fig2.add_trace(go.Scatter(x=x, y=show.get("room_end_of_hour"), name="Raum " + lbl, line=dict(color=room_c)))
     if sim:
         fig2.add_trace(go.Scatter(x=x, y=plan.get("room_end_of_hour"), name="Raum aktueller Plan",
                                   line=dict(color=room_c, dash="dash", width=1)))
     if show.get("baseline_room_end_of_hour"):
         fig2.add_trace(go.Scatter(x=x, y=show["baseline_room_end_of_hour"], name="Raum ohne Speicher",
                                   line=dict(color=room_c, dash="dot")))
-    fig2.add_trace(go.Scatter(x=x, y=show.get("screed_end_of_hour"), name="Estrich " + ("Simulation" if sim else "Plan"),
-                              yaxis="y2", line=dict(color=screed_c)))
-    if sim and plan.get("screed_end_of_hour"):
-        fig2.add_trace(go.Scatter(x=x, y=plan["screed_end_of_hour"], name="Estrich aktueller Plan",
-                                  yaxis="y2", line=dict(color=screed_c, dash="dash", width=1)))
-    if show.get("baseline_screed_end_of_hour"):
-        fig2.add_trace(go.Scatter(x=x, y=show["baseline_screed_end_of_hour"], name="Estrich ohne Speicher",
-                                  yaxis="y2", line=dict(color=screed_c, dash="dot")))
+    yr = [v for key in ("room_end_of_hour", "baseline_room_end_of_hour") for src in (show, plan)
+          for v in (src.get(key) or []) if v is not None]
     if target is not None and band:
-        for off, name in ((-band["expensive_k"], "Absenken bis (teurer Strom)"),
-                          (band["cheap_k"], "Vorheizen bis (günstiger Strom)"),
-                          (band["pv_k"], "Vorheizen bis (PV-Überschuss)")):
+        lines = ((-band["expensive_k"], "Absenken bis (teurer Strom)"),
+                 (band["cheap_k"], "Vorheizen bis (günstiger Strom)"),
+                 (band["pv_k"], "Vorheizen bis (PV-Überschuss)"))
+        for off, name in lines:
             fig2.add_hline(y=target + off, line_dash="dot", annotation_text=name)
-    fig2.update_layout(height=320, margin=dict(l=10, r=10, t=10, b=10), yaxis_title="Raum °C",
-                       yaxis=dict(tickformat=".1f"),
-                       yaxis2=dict(title="Estrich °C", overlaying="y", side="right", showgrid=False, tickformat=".1f"),
+        yr += [target + off for off, _ in lines]            # the axis shows every band line
+    fig2.update_layout(height=300, margin=dict(l=10, r=10, t=30, b=10), title="Raum", yaxis_title="°C",
+                       yaxis=dict(tickformat=".1f", range=[min(yr) - 0.05, max(yr) + 0.05] if yr else None),
                        legend=dict(orientation="h"))
-    return fig, fig2
+    fig3 = go.Figure()
+    fig3.add_trace(go.Scatter(x=x, y=show.get("screed_end_of_hour"), name="Estrich " + lbl, line=dict(color=screed_c)))
+    if sim and plan.get("screed_end_of_hour"):
+        fig3.add_trace(go.Scatter(x=x, y=plan["screed_end_of_hour"], name="Estrich aktueller Plan",
+                                  line=dict(color=screed_c, dash="dash", width=1)))
+    if show.get("baseline_screed_end_of_hour"):
+        fig3.add_trace(go.Scatter(x=x, y=show["baseline_screed_end_of_hour"], name="Estrich ohne Speicher",
+                                  line=dict(color=screed_c, dash="dot")))
+    if show.get("supply_expected"):
+        fig3.add_trace(go.Scatter(x=x, y=show["supply_expected"], name="Vorlauf " + lbl, mode="lines+markers",
+                                  line=dict(color=supply_c), marker=dict(size=4), connectgaps=False))
+    if sim and plan.get("supply_expected"):
+        fig3.add_trace(go.Scatter(x=x, y=plan["supply_expected"], name="Vorlauf aktueller Plan",
+                                  line=dict(color=supply_c, dash="dash", width=1), connectgaps=False))
+    if show.get("baseline_supply_expected"):
+        fig3.add_trace(go.Scatter(x=x, y=show["baseline_supply_expected"], name="Vorlauf ohne Speicher",
+                                  line=dict(color=supply_c, dash="dot"), connectgaps=False))
+    fig3.update_layout(height=320, margin=dict(l=10, r=10, t=30, b=10), title="Estrich und erwarteter Vorlauf",
+                       yaxis_title="°C", yaxis=dict(tickformat=".1f"), legend=dict(orientation="h"))
+    return fig, fig2, fig3
 
 
 def render_storage() -> None:
@@ -336,9 +350,12 @@ def render_storage() -> None:
     band = _band_from_widgets() if result else {"expensive_k": float(config.PRICE_EXPENSIVE_OFFSET_K),
                                                  "cheap_k": float(config.PRICE_CHEAP_OFFSET_K),
                                                  "pv_k": float(config.PV_OFFSET_K)}
-    fig, fig2 = _storage_figures(x, plan, result, row.get("target"), band)
+    fig, fig2, fig3 = _storage_figures(x, plan, result, row.get("target"), band)
     st.plotly_chart(fig, width="stretch")
     st.plotly_chart(fig2, width="stretch")
+    st.plotly_chart(fig3, width="stretch")
+    st.caption("Vorlauf: Stundenmittel des erwarteten Vorlaufs (Estrich + Wärme ÷ Wärmeübergang); Lücken = keine "
+               "Wärme geplant (Wärmepumpe aus).")
     if sim and sim["runs"]:
         st.caption("Simulationsläufe")
         st.dataframe(pd.DataFrame(sim["runs"]), hide_index=True, width="stretch")

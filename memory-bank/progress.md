@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.19.3)
+- Storage page: separate room chart and screed + expected supply chart.
+
 ## Works (0.19.2)
 - Start deadline from the storage plan; step limit skipped where it only delays GM steering.
 

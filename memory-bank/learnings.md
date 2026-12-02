@@ -151,3 +151,5 @@
 - The NIBE keeps integrating degree minutes during DHW against the requested heating supply:
   a held setpoint above the cooling heating water digs the GM (−143 in 80 min) and causes
   unwanted heating afterwards. Mirror the intent instead (off / GM-neutral).
+- Plotly `add_hline` does not extend the autorange: band lines above or below the data disappear –
+  set the axis range from data and band lines.

@@ -8,6 +8,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.19.3] - 2026-12-02
+
+### Changed
+- **Storage page: room and screed in separate charts.** The room chart keeps the band lines (the
+  axis now always shows all three). A new chart "Estrich und erwarteter Vorlauf" shows the screed
+  and the **expected supply** with and without storage (hourly mean; gaps where no heat is
+  planned). New plan attributes `supply_expected` and `baseline_supply_expected`.
+
 ## [0.19.2] - 2026-12-02
 
 ### Fixed
@@ -553,7 +561,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.19.2...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.19.3...HEAD
+[0.19.3]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.19.2...v0.19.3
 [0.19.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.19.1...v0.19.2
 [0.19.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.18.1...v0.19.0

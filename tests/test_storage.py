@@ -458,3 +458,16 @@ def test_plan_reports_the_screed_without_storage_and_band_overrides():
                                                        np.zeros(N), np.full(N, P.q0), 22.3),
                         band={"expensive_k": 0.3, "cheap_k": 0.3})
     assert wide["band"]["low"] == pytest.approx(22.0) and wide["savings_eur"] > r["savings_eur"]
+
+
+def test_plan_reports_the_expected_supply_with_and_without_storage():
+    r = _plan([0.30] * 6 + [0.50] * 6 + [0.40] * 12)
+    p = tn.TwoNodeParams()
+    for key, heat in (("supply_expected", r["heat_kw"]), ("baseline_supply_expected", r["baseline_heat_kw"])):
+        assert len(r[key]) == H
+        for s, q, ts in zip(r[key], heat, r["screed_end_of_hour"] if key == "supply_expected"
+                             else r["baseline_screed_end_of_hour"]):
+            if q < storage.HEAT_ON_KW:
+                assert s is None                                   # heat pump off: no supply
+            else:
+                assert s > ts - 0.5 and s == pytest.approx(ts + q / p.kw, abs=0.6)

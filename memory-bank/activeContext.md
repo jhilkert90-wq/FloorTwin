@@ -1,6 +1,6 @@
 # Active context
 
-_Last updated: 2026-12-02 (0.19.2)_
+_Last updated: 2026-12-02 (0.19.3)_
 
 ## Current focus
 FloorTwin 0.4.0 is released (image built, CI green). Rollout to the user's Home Assistant is
@@ -28,6 +28,11 @@ starting.
   smoothing: higher = calmer plans, lower = chases smaller price differences.
 - Open: check the next shadow plans after the update (expected: smooth heat, `prices_known_hours`
   < 24 before 13:00).
+
+## 0.19.3 (2026-12-02)
+- Owner: split the storage chart – room alone, new chart with screed and expected supply, each
+  with and without storage. Done; supply = hourly mean screed + heat/kw, None when heat < 0.05 kW.
+  Room axis range now includes all band lines (the PV line was cut off when the room stayed low).
 
 ## 0.19.2 (2026-12-02) – restart with the storage plan
 - Owner asked whether the restart was set right (log until 09:23). Stopping 07:30–08:20 worked

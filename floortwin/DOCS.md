@@ -217,9 +217,11 @@ The plan is compared with heating without storage, i.e. controller C holding the
 same prices and PV. Where to see it:
 - `sensor.floortwin_storage_plan` (state: planned heat this hour; attributes: the plan per hour,
   costs, `savings_eur_per_day`);
-- the dashboard page "Speicher": planned heat vs heat without storage; room (left axis) and
-  screed (right axis), each with and without storage (`baseline_room_end_of_hour`,
-  `baseline_screed_end_of_hour`), inside the band. **Simulation:** change the three band values
+- the dashboard page "Speicher": planned heat vs heat without storage; a room chart with the
+  band lines (room with and without storage); a chart "Estrich und erwarteter Vorlauf" with the
+  screed and the expected supply (hourly mean, gaps = heat pump off), each with and without
+  storage (`baseline_room_end_of_hour`, `baseline_screed_end_of_hour`, `supply_expected`,
+  `baseline_supply_expected`). **Simulation:** change the three band values
   (and, under "Erweitert", the comfort weight and the smoothing), click *Simulieren* – the plan is
   recomputed from the inputs of the last cycle (`plan_inputs.json`) and shown against the current
   plan, as often as you like (table of runs). While you simulate the page is frozen; *Übernehmen*

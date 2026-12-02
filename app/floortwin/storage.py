@@ -49,7 +49,8 @@ LOGGER = logging.getLogger(__name__)
 STEPS_PER_H = int(round(1.0 / tn.STEP_H))
 VIOLATION_EUR_PER_KH = 5.0       # soft-constraint penalty (keeps the LP feasible)
 FLAT_PRICE_EUR_KWH = 0.30        # used for the grid when no prices are known
-VIOLATION_REPORT_KH = 0.01       # band violations below this (K·h) are numerical noise
+VIOLATION_REPORT_KH = 0.01
+HEAT_ON_KW = 0.05                # below this planned heat the heat pump is off (no supply to show)       # band violations below this (K·h) are numerical noise
 
 
 def _responses(p: tn.TwoNodeParams, hours: int) -> tuple:
@@ -278,6 +279,11 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         "baseline_heat_kw": [rnd(v) for v in base_h],
         "baseline_room_end_of_hour": [rnd(trb[i], 2) for i in end_idx],
         "baseline_screed_end_of_hour": [rnd(tsb[i], 2) for i in end_idx],
+        # expected supply per hour (mean screed of the hour + heat / kw); None = no heat (heat pump off)
+        "supply_expected": [rnd(v, 1) if qq >= HEAT_ON_KW else None for v, qq in
+                            zip(ts_plan.reshape(H, STEPS_PER_H).mean(axis=1) + q / kw, q)],
+        "baseline_supply_expected": [rnd(v, 1) if qq >= HEAT_ON_KW else None for v, qq in
+                                     zip(tsb.reshape(H, STEPS_PER_H).mean(axis=1) + base_h / kw, base_h)],
         "plan_cost_eur": round(plan_cost, 3), "baseline_cost_eur": round(base_cost, 3),
         "savings_eur": round(base_cost - plan_cost, 3),
         "savings_eur_per_day": round((base_cost - plan_cost) * 24.0 / H, 3),

@@ -219,7 +219,16 @@ FloorTwin adapts the outlet of controller C (or of the storage plan) to this (0.
   step limit does not apply to this start push (`start_push` in the safety chain);
   `clamp_max_abs` does.
 - **Compressor running:** the delivered heat (interval mean) is compared with the wanted heat; the
-  difference is integrated into an outlet correction (`hp_heat_feedback_k_per_kwh`, K per kWh).
+  difference is integrated into an outlet correction (`hp_heat_feedback_k_per_kwh`, K per kWh),
+  plus a proportional part of 0.7 K per kW of difference (0.26.1) so a stage that delivers far too
+  much or too little is corrected at once. While heat is wanted the setpoint stays above a run
+  floor so the compressor does not stop: at the supply once the GM are within 60 of the stop,
+  otherwise supply − 0.5 K – or more when the GM are deep (supply − (−GM − 30)/60, at most 6 K), so
+  a high stage after a defrost or DHW comes down within minutes instead of hours (owner,
+  2026-12-02: GM −349 = stage 3, 6.5 kW for a wanted 4 kW). The floor never raises the stored
+  correction (0.26.1; before, it left +3 K behind and the setpoint rose to 32 °C when the planned
+  heat rose again). On the storage page the diamond marks the setpoint sent now next to the
+  plan's expected supply.
   Too little heat raises the requested supply (deeper GM, higher stage), too much lowers it. The
   heat pump is not steered towards GM 0 – it gets the energy the house needs.
 - **No heat wanted:** while the compressor runs, screed − `off_margin_k` so it stops soon; once it

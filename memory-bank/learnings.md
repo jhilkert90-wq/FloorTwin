@@ -200,3 +200,7 @@
   40 Hz (after a long pause briefly 60 Hz), then the ramp to the chosen frequency; before a defrost
   a ramp to ~60 Hz for ~5 min, after it ~7 min at 40 Hz, then down again. With only 10/15 min
   exclusions these 40/60-Hz phases showed up as extra "stages" in the profile.
+- Owner's active storage night 2026-12-02: each defrost with the held setpoint deepened the GM by
+  ~55 (−240 → −296, −295 → −349; −349 looks like the sensor's lower limit) and left the NIBE in stage
+  3 (6.5–6.9 kW). An anti-windup that sets the correction to "floor − model outlet" stores the floor
+  offset: it must only stop the correction from falling further.

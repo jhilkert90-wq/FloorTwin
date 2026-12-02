@@ -8,6 +8,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.26.1] - 2026-12-02
+
+### Fixed
+- **Supply setpoint too high while the storage plan runs:** when the plan briefly wanted little
+  heat, the run floor raised the heat pump correction (to +3 K) and kept it, so the setpoint went
+  up to 32 °C instead of the planned 29.6 °C. The floor now only freezes the correction.
+- **High compressor stage after a defrost:** with deep degree minutes (e.g. −349 = stage 3) the
+  setpoint may now go further below the supply, and a proportional part of the delivered-heat
+  feedback reacts at once – the stage comes down within about half an hour instead of 2–3 hours, and
+  the delivered heat matches the plan (simulated: ±4 % instead of +60 %).
+
+### Added
+- The storage page marks the setpoint sent now in the screed/supply chart.
+
 ## [0.26.0] - 2026-12-02
 
 ### Added
@@ -663,7 +677,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.26.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.26.1...HEAD
+[0.26.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.26.0...v0.26.1
 [0.26.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.25.1...v0.26.0
 [0.25.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.25.0...v0.25.1
 [0.25.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.24.0...v0.25.0

@@ -231,6 +231,10 @@ Generic description of the compressor, independent of the heat pump's control lo
 - `fit` (weighted least squares on the bin means), `kind` (fixed speed / stepped / modulating
   from the histogram peaks), `summary` (per temperature bin: P10/P90 frequency and heat, peaks)
   and `min_heat_hint` for the dashboard page *Wärmepumpe*.
+- Drive (0.26.1): running feedback = integral (`hp_heat_feedback_k_per_kwh`) + P
+  (`FEEDBACK_P_K_PER_KW`); run floor GM-aware (`RUN_STOP_MARGIN_GM`, `RUN_MIN_TO_STOP_MIN`,
+  `RUN_FLOOR_MAX_BELOW_K`); anti-windup `corr = min(corr_prev, max(corr, floor − raw − P))`.
+  `tests/test_hpdrive.py::Nibe` is a minimal NIBE emulator (GM, stage rule DM_add 150, stage heat).
 - `heat_limits(temps)` (0.26.0): per-hour `min_kw` (P10 frequency per temperature bin,
   `np.interp` over the temperature, held beyond the data) and `max_kw` (P98 frequency over all
   temperatures), both through the fit at the hour's temperature. `cycle._heat_limits` passes them

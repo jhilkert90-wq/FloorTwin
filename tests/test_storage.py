@@ -252,7 +252,7 @@ def test_active_storage_executes_the_planned_heat():
     p = tn.TwoNodeParams()
     screed = ft.observer.x[1]
     expected = screed - float(config.OFF_MARGIN_K) if q < cycle.PLAN_OFF_KW else screed + q / p.kw
-    assert c["outlet_raw"] == pytest.approx(expected, abs=0.3)
+    assert c["outlet_model"] == pytest.approx(expected, abs=0.3)          # before the heat pump drive
     assert c["power_kw"] == pytest.approx(q) and "outlet_c" in c
     _, attrs = ha.written["sensor.floortwin_wp_load_forecast"]
     assert attrs["heat_source"] == "storage_plan"

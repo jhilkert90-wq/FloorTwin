@@ -48,7 +48,8 @@ def test_running_shortfall_raises_the_outlet_and_surplus_lowers_it():
     for k in range(7):                                   # 1 h, wanted 3 kW, delivered 1 kW
         out, info = hpdrive.drive(27.0, 3.0, False, supply=27.0, est=_est(-210.0, "running"), delivered_kw=1.0,
                                   st=st, now=T0 + 600 * k)
-    assert info["phase"] == "running" and info["correction_k"] == pytest.approx(2.0, abs=0.01) and out == pytest.approx(29.0, abs=0.01)
+    assert info["phase"] == "running" and info["correction_k"] == pytest.approx(2.0, abs=0.01)
+    assert info["feedback_p_k"] == pytest.approx(2.0 * hpdrive.FEEDBACK_P_K_PER_KW) and out == pytest.approx(29.0 + info["feedback_p_k"], abs=0.01)
     for k in range(7, 13):                               # then 1 h with 2 kW too much
         out, info = hpdrive.drive(27.0, 3.0, False, supply=26.5, est=_est(-300.0, "running"), delivered_kw=5.0,
                                   st=st, now=T0 + 600 * k)
@@ -121,8 +122,9 @@ def test_running_with_heat_wanted_does_not_steer_to_the_stop():
     st = {"corr": -1.0, "t": T0}
     out, info = hpdrive.drive(25.5, 1.4, False, supply=27.4, est=_est(-197.0, "running"), delivered_kw=2.05,
                               st=st, now=T0 + 600)
-    assert out == pytest.approx(27.4 - hpdrive.RUN_FLOOR_BELOW_K) and info["run_floor"] == "below_supply"
-    assert st["corr"] == pytest.approx(out - 25.5)               # anti-windup
+    below = (197.0 - hpdrive.RUN_STOP_MARGIN_GM) / hpdrive.RUN_MIN_TO_STOP_MIN    # GM deep: may rise faster
+    assert out == pytest.approx(27.4 - below) and info["run_floor"] == "below_supply"
+    assert st["corr"] == pytest.approx(-1.0)                     # anti-windup: frozen, never raised by the floor
     out, info = hpdrive.drive(25.5, 1.4, False, supply=27.5, est=_est(-30.0, "running"), delivered_kw=2.05,
                               st=st, now=T0 + 1200)
     assert out == pytest.approx(27.5) and info["run_floor"] == "at_supply"   # GM stay below 0: keeps running
@@ -141,3 +143,54 @@ def test_plan_start_deadline_uses_the_plan_minimum_per_hour():
     _, old = hpdrive.drive(24.9, 0.3, False, supply=24.2, est=_est(100.0), delivered_kw=0.0, st={}, now=T0,
                            plan_heat_kw=[0.3, 1.8, 1.8])
     assert old["plan_due_min"] is None
+
+
+class Nibe:
+    """Minimal NIBE (owner 2026-12-02): GM += supply − setpoint per minute (−349…+100), start at
+    −200, stages by "Startdifferenz Zusatzheizung" 150, stage heat 2.2 / 4.3 / 6.5 kW."""
+    GS, DM, KW = -200.0, 150.0, 0.92
+    STAGE_KW = {0: 0.0, 1: 2.2, 2: 4.3, 3: 6.5}
+
+    def __init__(self, gm, stage, supply, screed=24.6):
+        self.gm, self.stage, self.supply, self.screed, self.stops = gm, stage, supply, screed, 0
+
+    def minute(self, setpoint):
+        self.gm = min(100.0, max(-349.0, self.gm + self.supply - setpoint))
+        s, g, gs, dm = self.stage, self.gm, self.GS, self.DM
+        if s == 0 and g <= gs:
+            s = 1
+        if s > 0 and g > 0:
+            s, self.stops = 0, self.stops + 1
+        if s == 1 and g < gs - dm / 2:
+            s = 2
+        if s == 2 and g < gs - dm * 3 / 4:
+            s = 3
+        if s == 3 and g > gs - dm / 2:
+            s = 2
+        if s == 2 and g > gs - dm / 4:
+            s = 1
+        self.stage = s
+        q = self.STAGE_KW[s]
+        self.supply += (self.screed + (q / self.KW if q else 0.3) - self.supply) / 5.0
+        return q
+
+    def est(self):
+        return {"status": "running" if self.stage else "waiting", "gm_now": self.gm, "gm_start": self.GS,
+                "gm_stop": 0.0, "supply": self.supply, "minutes_to_start": None}
+
+
+@pytest.mark.parametrize("want", [3.0, 4.0])
+def test_high_stage_after_a_defrost_comes_down(want):
+    """Owner 2026-12-02 21:27: after a defrost GM −349 (stage 3, 6.5 kW) for a wanted ~4 kW; the
+    setpoint stayed at supply − 0.5 K and the corrections piled up to 32 °C. Now the delivered heat
+    over 6 h matches the wanted heat within 10 % and the compressor keeps running."""
+    hp, st, delivered, total = Nibe(-349.0, 3, 31.7), {"corr": 0.0}, None, 0.0
+    for k in range(36):
+        raw = hp.screed + want / hp.KW
+        out, info = hpdrive.drive(raw, want, False, supply=hp.supply, est=hp.est(), delivered_kw=delivered,
+                                  st=st, now=T0 + 600 * k)
+        delivered = sum(hp.minute(out) for _ in range(10)) / 10.0
+        total += delivered / 6.0
+        if k == 3:
+            assert hp.stage < 3                                  # out of stage 3 within 40 min
+    assert total == pytest.approx(6 * want, rel=0.1) and hp.stops == 0

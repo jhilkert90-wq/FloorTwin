@@ -203,7 +203,7 @@ def _band_from_widgets() -> dict:
     return out
 
 
-def _storage_figures(x, plan: dict, sim: dict = None, target=None, band: dict = None):
+def _storage_figures(x, plan: dict, sim: dict = None, target=None, band: dict = None, sent=None):
     show = sim or plan
     fig = go.Figure()
     fig.add_trace(go.Bar(x=x, y=show["heat_kw"], name="Wärme " + ("Simulation" if sim else "Plan") + " (kW)"))
@@ -259,6 +259,9 @@ def _storage_figures(x, plan: dict, sim: dict = None, target=None, band: dict = 
     if show.get("baseline_supply_expected"):
         fig3.add_trace(go.Scatter(x=x, y=show["baseline_supply_expected"], name="Vorlauf ohne Speicher",
                                   line=dict(color=supply_c, dash="dot"), connectgaps=False))
+    if sent is not None and x:                         # 0.26.1: what is sent now (plan + heat pump drive)
+        fig3.add_trace(go.Scatter(x=[x[0]], y=[sent], name="gesendet jetzt", mode="markers",
+                                  marker=dict(color=supply_c, size=11, symbol="diamond")))
     fig3.update_layout(height=320, margin=dict(l=10, r=10, t=30, b=10), title="Estrich und erwarteter Vorlauf",
                        yaxis_title="°C", yaxis=dict(tickformat=".1f"), legend=dict(orientation="h"))
     fig4 = None
@@ -517,7 +520,8 @@ def render_storage() -> None:
     band = _band_from_widgets() if result else {"expensive_k": float(config.PRICE_EXPENSIVE_OFFSET_K),
                                                  "cheap_k": float(config.PRICE_CHEAP_OFFSET_K),
                                                  "pv_k": float(config.PV_OFFSET_K)}
-    fig, fig2, fig3, fig4 = _storage_figures(x, plan, result, row.get("target"), band)
+    fig, fig2, fig3, fig4 = _storage_figures(x, plan, result, row.get("target"), band,
+                                             sent=(row.get("C") or {}).get("outlet"))
     st.plotly_chart(fig, width="stretch")
     if shown.get("heat_limits_source") == "profile":
         st.caption("Kleinste und größte Leistung je Stunde aus dem Verdichterprofil bei der vorhergesagten "
@@ -529,7 +533,8 @@ def render_storage() -> None:
     st.plotly_chart(fig2, width="stretch")
     st.plotly_chart(fig3, width="stretch")
     st.caption("Vorlauf: Stundenmittel des erwarteten Vorlaufs (Estrich + Wärme ÷ Wärmeübergang); Lücken = keine "
-               "Wärme geplant (Wärmepumpe aus).")
+               "Wärme geplant (Wärmepumpe aus). Gesendet wird zusätzlich die Anpassung an die Wärmepumpe "
+               "(Startvorschub, Rückführung der gelieferten Wärme, Laufuntergrenze) – die Raute zeigt den Wert jetzt.")
     if sim and sim["runs"]:
         st.caption("Simulationsläufe")
         st.dataframe(pd.DataFrame(sim["runs"]), hide_index=True, width="stretch")

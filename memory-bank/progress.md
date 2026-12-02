@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.26.1)
+- Drive: correction no longer wound up by the run floor; high stages after a defrost come down fast.
+
 ## Works (0.26.0)
 - Storage plan with per-hour min/max heat from the compressor profile; AT/COP chart on the storage
   page.

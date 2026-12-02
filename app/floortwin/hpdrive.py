@@ -40,8 +40,12 @@ from . import config
 RUNNING_KW = 0.3            # measured heat above this = compressor running (without the sensor)
 MIN_REMAINING_MIN = 10.0    # never plan a start sooner than this (one cycle)
 CORR_MIN_K, CORR_MAX_K = -4.0, 6.0
-RUN_FLOOR_BELOW_K = 0.5     # running and heat wanted: setpoint at least supply − this (GM rise slowly)
+RUN_FLOOR_BELOW_K = 0.5     # running and heat wanted: setpoint at least supply − this (GM rise slowly) ...
 RUN_NEAR_STOP_GM = -60.0    # ... and at the supply once the GM come this close to the stop (0)
+RUN_STOP_MARGIN_GM = 30.0   # 0.26.1: deep GM may rise faster – the stop (GM 0, less this margin) ...
+RUN_MIN_TO_STOP_MIN = 60.0  # ... must stay at least this many minutes away
+RUN_FLOOR_MAX_BELOW_K = 6.0
+FEEDBACK_P_K_PER_KW = 0.7   # 0.26.1: proportional part of the delivered-heat feedback (stage changes)
 NO_SENSOR_BASE_K = 1.0      # without the sensor: start push above the supply ...
 NO_SENSOR_K_PER_KWH = 1.0   # ... plus this per kWh of heat not delivered
 
@@ -147,13 +151,19 @@ def drive(raw: float, demand_kw: float, off: bool, *, supply: Optional[float],
     st["last_demand_kw"] = float(demand_kw)
     if running:
         st.update(wait_since=None, deficit_kwh=0.0)
-        corr = float(st.get("corr") or 0.0)
+        corr_prev = corr = float(st.get("corr") or 0.0)
+        prop = 0.0
         if (st.get("defrost") or {}).get("open"):
             info["defrost_balance_open"] = True        # booked in the defrost balance instead
         elif delivered_kw is not None:
             k = max(0.0, float(config.HP_HEAT_FEEDBACK_K_PER_KWH))
             corr = min(CORR_MAX_K, max(CORR_MIN_K, corr + k * (demand_kw - delivered_kw) * dt_h))
-        out = raw + corr
+            if k > 0:
+                # 0.26.1: a proportional part reacts at once to a stage that delivers far too much
+                # or too little (owner 2026-12-02: after a defrost the GM stood at −349 = stage 3,
+                # 6.5 kW for a wanted 3.8 kW, and the integral alone needed hours)
+                prop = min(CORR_MAX_K, max(CORR_MIN_K, FEEDBACK_P_K_PER_KW * (demand_kw - delivered_kw)))
+        out = raw + corr + prop
         # 0.20.0: while heat is wanted, never steer the GM up to the stop (owner, 2026-12-02: the
         # smallest stage delivered 2.05 kW for a wanted 1.4 kW, the feedback lowered the setpoint
         # to 24.7 °C at 27.5 °C supply and the compressor stopped – and restarted 50 min later).
@@ -161,13 +171,21 @@ def drive(raw: float, demand_kw: float, off: bool, *, supply: Optional[float],
         if supply is not None and demand_kw > 0.0:
             gm = (est or {}).get("gm_now")
             near_stop = gm is not None and gm > RUN_NEAR_STOP_GM
-            floor = supply if near_stop else supply - RUN_FLOOR_BELOW_K
+            below = RUN_FLOOR_BELOW_K
+            if gm is not None and not near_stop:
+                # deep GM (a high stage after a defrost or DHW): the GM may rise faster, as long as the
+                # stop stays RUN_MIN_TO_STOP_MIN away – the stage comes down instead of in hours
+                below = min(RUN_FLOOR_MAX_BELOW_K, max(below, (-gm - RUN_STOP_MARGIN_GM) / RUN_MIN_TO_STOP_MIN))
+            floor = supply if near_stop else supply - below
             if out < floor:
                 out = floor
-                corr = max(CORR_MIN_K, floor - raw)       # anti-windup: the correction stops here
+                # anti-windup: the correction stops here – it is never raised by the floor (0.26.1:
+                # raising it to floor − model outlet left +3 K behind when the planned heat rose again)
+                corr = min(corr_prev, max(corr, floor - raw - prop))
                 info["run_floor"] = "at_supply" if near_stop else "below_supply"
+                info["run_floor_below_k"] = 0.0 if near_stop else round(below, 2)
         st["corr"] = corr
-        info.update(phase="running", correction_k=round(corr, 3))
+        info.update(phase="running", correction_k=round(corr, 3), feedback_p_k=round(prop, 3))
         return out, info
 
     # compressor off, heat wanted: plan the start

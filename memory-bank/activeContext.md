@@ -2,6 +2,18 @@
 
 _Last updated: 2026-12-02 (0.26.0)_
 
+## 0.26.1 (2026-12-02) – drive fix after the first active storage night
+- Owner: FloorTwin sends 32 °C while the plan shows ~29 °C, planned kW do not match the heat pump.
+  Log 21:01–23:11: plan dipped to 2.0 kW → run floor (supply − 0.5) bound and the anti-windup set
+  the correction to floor − model (+1.0 → +3.1 K); the plan rose again → model 29.6 + 2.5 = 32 °C.
+  Defrosts with the held setpoint dug the GM to −349 (stage 3, 6.5–6.9 kW for 3.8–4.5 kW wanted);
+  the fixed 0.5-K floor would have needed > 2 h to leave stage 3.
+- Fix: anti-windup never raises the correction; GM-aware floor (supply − (−GM−30)/60, ≤ 6 K);
+  proportional feedback 0.7 K/kW. Checked with a NIBE emulator (owner's stage rule, 2.2/4.3/6.5 kW):
+  from GM −349, 6 h at 3–4 kW wanted → delivered within ±4 %, no stop (before: +60 % for 2.5 h).
+- Open: the held setpoint during defrost costs ~50 GM per defrost (−240 → −296, −295 → −349);
+  the new floor works it off; a GM-neutral defrost setpoint could avoid it (not done).
+
 ## 0.26.0 (2026-12-02) – storage plan with the profile limits
 - Owner: implement point 1; the planner in storage mode should also take the forecast outdoor
   temperature into account (higher AT → higher COP → lower cost). The latter was already the case

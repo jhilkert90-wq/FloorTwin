@@ -56,3 +56,12 @@ Facts stated by the user unless marked otherwise.
 - During DHW the supply sensor (`outlet_temp_entity`) shows the heating circuit (≈ return); during a
   defrost the supply can fall towards clamp_min (owner, 2026-12-02). DHW, disinfection and boost
   heater may all point at `binary_sensor.warmwassermodus`. Storage mode set to active on 2026-12-02.
+- **Floor-heating circuits** (owner, 2026-12-01/02): 18 circuits on two distributors (EG/OG),
+  total ≈ 12.75 l/min, pump at constant speed (higher speed only as the last resort). Return
+  sensors `sensor.hv_rl_<circuit>`, supply `sensor.hv_vl_eg` / `sensor.hv_vl_og`; room sensors
+  `sensor.rt_*`; `sensor.rt_mittel` (the controlled mean) = Flur OG ×2, Flur EG, WZ, AZ, K1–K3;
+  `sensor.rt_mittel_og` = mean of the two Flur OG sensors. Lengths, areas and flows are in the
+  owner's spreadsheet. Baths and Ankleide tiled, the rest parquet, rugs/mattresses in K1/K2.
+  Flur EG has no circuit (heated by feed lines); SZ is ignored (warmed by occupants); Ankleide + WF
+  are one zone next to the garage (18.6 °C plausible, warmer only if flow budget is left). Some
+  circuits may be fully open (K1, K2, Bad OG?). Flow readings came from the THERMELYVO add-on.

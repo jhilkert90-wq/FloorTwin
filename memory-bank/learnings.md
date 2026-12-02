@@ -153,3 +153,15 @@
   unwanted heating afterwards. Mirror the intent instead (off / GM-neutral).
 - Plotly `add_hline` does not extend the autorange: band lines above or below the data disappear –
   set the axis range from data and band lines.
+
+## Per-room heat from the distributor sensors (owner data 2026-11-28…12-01)
+- Q_circuit = c_p·q·(VL − RL); the 18 circuits summed to 2.26 kW at night vs 2.25 kW Pth (DHW
+  excluded) – flows and sensors are consistent; use this balance as the data-quality check.
+- Heat is **not** proportional to flow for high-flow circuits: water side and floor side are in
+  series, 1/G = 1/(c_p·q) + 1/K_floor. Bad OG had 22 % of the flow but ~14 % of the heat.
+- Floor → room conductance per m²: tiles 5–8 W/m²K, EG parquet 4.4–7.6, OG parquet 2.4–3.5
+  (K1/K2 with rugs). In K1/K2 +10 % flow gives only ~+3 % heat; throttling the EG rooms and a
+  slightly higher supply is the stronger lever.
+- Night spread 0.70 K (K2 21.89 … Küche 22.59); a damped half step predicts ~0.34 K, nearly
+  independent of the assumed room coupling (2–5 W/m²K). With K1/K2/bath capped at today's flow
+  the optimum still balances by throttling the others (total ~10.2 l/min, supply +0.8 K).

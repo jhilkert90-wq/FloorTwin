@@ -2,6 +2,17 @@
 
 _Last updated: 2026-12-02 (0.19.3)_
 
+## Hydraulic balancing assistant – plan (2026-12-02)
+- Owner: the mean is on target, but each room has a bias; wants a dashboard add-on that balances
+  the 18 floor-heating circuits from the flows, lengths and room sensors, takes the new state over
+  after each valve change and keeps analysing; fully open circuits (K1, K2, Bad OG?) and the
+  constant pump speed are constraints, a higher speed is the last resort.
+- Offline analysis of the owner's export 2026-11-28…12-01 done in chat (see learnings.md); a half
+  step was recommended, the owner has **not changed any valve yet**.
+- Plan written: `plans/HYDRAULIC_BALANCING.md` (config in `balance.json` edited in the dashboard,
+  nightly records, optimiser with caps and damping, revision workflow, page "Heizkreise").
+- Next: owner answers the open points in the plan, then phase 1 (`balance.py` core).
+
 ## Current focus
 FloorTwin 0.4.0 is released (image built, CI green). Rollout to the user's Home Assistant is
 starting.

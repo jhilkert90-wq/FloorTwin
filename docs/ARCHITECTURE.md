@@ -98,7 +98,10 @@ An hourly LP (scipy HiGHS, about 40 ms):
   `cop_supply_fit` = energy-weighted least squares a + b·T + c·S (half-life as the COP line);
   calibrated with ≥ 4 bins, supply range ≥ 3 K, −0.4 ≤ c < 0. `supply_loss_per_k` = −c / COP,
   clipped 0.5–8 %/K, goes per hour into `storage.plan(cop_per_k=...)` (segments and screed term);
-  unset hours use `storage_cop_per_k`. `loadforecast.build(el_plan_kwh=...)` takes the plan's
+  unset hours use `storage_cop_per_k`. `copmap_job.py` (0.25.0) rebuilds `cop_map` from the HA
+  history in a background thread (once while `cop_map_history` is unset, or on the dashboard's
+  flag file `two_node_data/cop_map_relearn`); the result file `cop_map_history.json` is taken
+  over by the control loop in the next cycle (`merge`, replaces the map). `loadforecast.build(el_plan_kwh=...)` takes the plan's
   electricity for the planned steps.
 - **On/off (0.20.0):** binary `on_h` with `p_min·on_h ≤ Q_h ≤ p_max·on_h` (`hp_min_heat_kw`),
   `start_h ≥ on_h − on_h−1` (`on_−1` = compressor running now), cost `storage_start_cost_eur` per

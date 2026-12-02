@@ -347,6 +347,22 @@ def render_cop_map() -> None:
             st.info(f"Noch nicht kalibriert ({fit.get('bins', 0)} Klassen mit genug Daten; nötig: "
                     f"{lf.MAP_MIN_BINS} Klassen über mindestens {_de(lf.MAP_MIN_SUPPLY_RANGE_K)} K Vorlauf). Bis "
                     f"dahin gilt `storage_cop_per_k` = {_de(round(100 * float(config.STORAGE_COP_PER_K), 1))} %/K.")
+        from floortwin import copmap_job
+        hist = lstate.get("cop_map_history")
+        if hist:
+            st.caption(f"Aus dem Verlauf gelernt: {_de(hist.get('intervals') or 0)} Heizintervalle "
+                       f"({str(hist.get('from'))[:10]} bis {str(hist.get('until'))[:10]}), seitdem laufend ergänzt.")
+        if copmap_job.configured():
+            pending = os.path.exists(os.path.join(tf.data_dir(), copmap_job.FLAG_FILE))
+            if pending:
+                st.caption("Neu lernen aus dem Verlauf ist angefordert – läuft im nächsten Zyklus im Hintergrund.")
+            elif st.button("Aus dem Verlauf neu lernen", key="cop_relearn",
+                           help="Baut das Kennfeld aus dem HA-Verlauf (Fit-Fenster) neu auf: Wärme, Strom, "
+                                "Außentemperatur und Vorlauf je 10 min, nur Heizbetrieb."):
+                copmap_job.request_relearn()
+                st.success("Angefordert – FloorTwin lernt im nächsten Zyklus aus dem Verlauf (dauert ein paar Minuten).")
+        else:
+            st.caption("Zum Lernen aus dem Verlauf werden Wärme-, Strom-, Außen- und Vorlauf-Entität benötigt.")
         bins = lstate.get("cop_map") or {}
         if not bins:
             st.caption("Es werden Laufzeiten mit Vorlauf, Wärme und Strom gesammelt (je 2 K außen × 1 K Vorlauf).")

@@ -2,6 +2,13 @@
 
 _Last updated: 2026-12-02 (0.24.0)_
 
+## 0.25.0 (2026-12-02) – COP map from the history
+- Owner: the COP map must be recalibratable too. Done: `copmap_job.py` – backfill once from the HA
+  history (fit window), button "Aus dem Verlauf neu lernen" (rebuild, replaces the map);
+  intervals booked like the online learning. Needs `power_consumption_entity` (add-on default:
+  `sensor.nibe_el_leistung`).
+- Next: as in 0.24.0 below.
+
 ## 0.24.0 (2026-12-02) – compressor power profile
 - Owner asked what the "NIBE emulator" would be and how to describe heat pumps more generally
   (sensor "minutes to start" + run time). Agreed design: a generic interface (minutes to start,

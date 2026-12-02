@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.25.0)
+- COP map filled from the HA history on first start and rebuildable from the dashboard.
+
 ## Works (0.24.0)
 - Compressor power profile from frequency, source temperature and heat, learned from the HA history
   (backfill at start-up, nightly update); page "Wärmepumpe" with curve, kind, stages, min/max heat

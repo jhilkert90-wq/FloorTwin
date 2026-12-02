@@ -23,6 +23,9 @@
   `hours`, `predictions`, `legacy_imported`).
 - **Compressor profile store:** `two_node_data/hp_profile.json` (bins, 1-Hz histogram per
   temperature bin, `last_ts`); filled from the HA history by `hpprofile.update` (0.24.0).
+- **COP map history job:** `two_node_data/cop_map_relearn` (flag from the dashboard),
+  `cop_map_history.json` (result, removed after the merge); `load_forecast.cop_map_history`
+  records the period (0.25.0).
 - **Home Assistant API:** Supervisor proxy `http://supervisor/core` with `SUPERVISOR_TOKEN`.
   Endpoints: REST states, history period, services (`tibber.get_prices`,
   `weather.get_forecasts`).

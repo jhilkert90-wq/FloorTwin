@@ -8,6 +8,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-02
+
+### Added
+- **The COP map learns from the history:** on the first start the COP map (outdoor × supply) is
+  filled right away from the Home Assistant history of the fit window instead of starting empty,
+  and the storage page has a button *Aus dem Verlauf neu lernen* to rebuild it at any time.
+
 ## [0.24.0] - 2026-12-02
 
 ### Added
@@ -638,7 +645,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.24.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.25.0...HEAD
+[0.25.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.21.0...v0.22.0

@@ -159,7 +159,12 @@ c·supply gives the loss per K. Once at least 4 bins spread over at least 3 K of
 storage plan uses the learned loss for each hour (attribute `cop_loss_per_k`,
 `cop_loss_source: learned`) instead of the fixed `storage_cop_per_k`, which stays the fallback.
 The fit is shown on the storage page ("COP-Kennfeld") and as the attribute `cop_supply` of
-`sensor.floortwin_wp_load_forecast`. With the plan executed, the load forecast uses the plan's own
+`sensor.floortwin_wp_load_forecast`. **From the history (0.25.0):** on the first start the map is
+filled from the Home Assistant history of the last `two_node_fit_window_days` (thermal and
+electrical power, outdoor, supply, DHW; 10-min intervals booked like the online learning, only
+heating: heat > 0 and outdoor < 18 °C); the button *Aus dem Verlauf neu lernen* rebuilds it at any
+time (it replaces the map, nothing is counted twice). This needs `power_consumption_entity`.
+With the plan executed, the load forecast uses the plan's own
 electricity for the planned hours (`electricity_source: storage_plan`), so EOS Connect sees the
 extra electricity of charging with a higher supply.
 

@@ -78,6 +78,10 @@ and its own previous calculation in shadow.
   - plus bounds, curve ≤ 1 K, time constants, step ≤ 15 %, validation disturbance within ±0.5 kW.
 - Status: `accepted` | `s0_updated` (dynamics kept, s0 corrected) | `rejected` | `error`.
 
+## Background history jobs (0.24.0/0.25.0)
+- Long HA-history reads run in daemon threads started from the cycle, retried hourly on errors;
+  results the control state needs go through a file the loop merges (single writer of the state).
+
 ## Compressor power profile (0.24.0, `hpprofile.py`)
 - Describes the compressor, not its control: heat = f(frequency, source temperature), kind
   (fixed speed / stepped / modulating), min/max continuous heat per temperature bin.

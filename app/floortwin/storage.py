@@ -148,7 +148,9 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     hour taken by a running / announced charge) and ``candidates`` (start, occupancy, electricity).
     Exactly one candidate is chosen (binary, a hard constraint: the charge is always planned); in an
     hour taken by DHW the floor gets only the rest of the hour (``Q ≤ p_max · (1 − occ)``) and a run
-    may continue across it without a new start (``Q ≥ p_min · (on − occ)``).
+    may continue across it without a new start (``Q ≥ p_min · (on − occ)``).  0.34.0: a charge
+    from standstill costs a compressor start (``U_j ≥ Z_j − on_before``), and a floor run that
+    starts in or right after a DHW hour is no new start (the compressor already runs).
     """
     band = band or {}
 
@@ -240,12 +242,17 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     occ_c = np.array([(list(cd["occ"]) + [0.0] * H)[:H] for cd in cands], float).reshape(len(cands), H)
     iZ, nZ = nv, len(cands)                               # Z[nZ]: chosen DHW start (binary)
     nv += nZ
+    iU = nv                                               # U[nZ]: DHW charge from standstill (start)
+    nv += nZ
+    dhw_in = (occ_c > 1e-9).astype(float)                 # DHW touches hour h
+    fixed_in = (fixed_occ > 1e-9).astype(float)
     c = np.zeros(nv)
     c[iV:iV + H] = w_change
     if nZ:
         from .dhw import candidate_cost
         for j, cd in enumerate(cands):
             c[iZ + j] = candidate_cost(cd, price, surplus, feed_in)
+    c[iU:iU + nZ] = max(0.0, opt("start_cost", config.STORAGE_START_COST_EUR))
     for j, (h, w, m) in enumerate(seg_index):
         c[iY + j] = price[h] * m                          # all electricity at the grid price ...
     c[iE:iE + H] = feed_in - price                        # ... PV electricity replaces it by feed-in
@@ -326,17 +333,30 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
             r[iQg + h] = r[iQp + h] = 1.0
             r[iZ:iZ + nZ] = float(pmax_h[h]) * occ_c[:, h]
             extra_A.append(r); extra_b.append(float(pmax_h[h]) * max(0.0, 1.0 - fixed_occ[h]))
-        r = np.zeros(nv)                                  # start_h ≥ on_h − on_h−1
+        r = np.zeros(nv)                                  # start_h ≥ on_h − on_h−1 − DHW in h−1 / h
         r[iOn + h] = 1.0; r[iSt + h] = -1.0
+        r[iZ:iZ + nZ] -= dhw_in[:, h]
         if h > 0:
             r[iOn + h - 1] = -1.0
-            extra_A.append(r); extra_b.append(0.0)
+            r[iZ:iZ + nZ] -= dhw_in[:, h - 1]
+            extra_A.append(r); extra_b.append(min(1.0, fixed_in[h] + fixed_in[h - 1]))
         else:
-            extra_A.append(r); extra_b.append(on_before)
+            extra_A.append(r); extra_b.append(min(1.0, on_before + fixed_in[0]))
         for k in range(h + 1, min(H, h + min_run)):       # a run started at h lasts min_run hours
             r = np.zeros(nv)
             r[iSt + h] = 1.0; r[iOn + k] = -1.0
             extra_A.append(r); extra_b.append(0.0)
+    for j, cd in enumerate(cands):                        # U_j ≥ Z_j − on(before the charge)
+        s0 = float(cd["start_h"])
+        k0 = int(np.floor(s0 + 1e-9))
+        prev_k = k0 if s0 - k0 > 1e-6 else k0 - 1         # the floor in the part of the hour before it
+        r = np.zeros(nv)
+        r[iZ + j] = 1.0; r[iU + j] = -1.0
+        if prev_k >= 0:
+            r[iOn + prev_k] = -1.0
+            extra_A.append(r); extra_b.append(0.0)
+        else:
+            extra_A.append(r); extra_b.append(on_before)
     for h in range(H):                                    # V_h ≥ ±(Q_h − prev_h)
         if w_change[h] <= 0:
             continue
@@ -366,7 +386,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         A_eq[h, iQg + h] = -1.0; A_eq[h, iQp + h] = -1.0
     bounds = ([(0.0, float(pmax_h[h])) for h in range(H)] * 2 + [(0.0, w) for _, w, _ in seg_index]
               + [(0.0, float(surplus[h])) for h in range(H)] + [(0.0, None)] * (5 * n + nW)
-              + [(0.0, 1.0)] * (2 * H) + [(0.0, None)] * H + [(0.0, 1.0)] * nZ)
+              + [(0.0, 1.0)] * (2 * H) + [(0.0, None)] * H + [(0.0, 1.0)] * (2 * nZ))
     b_eq = np.zeros(H)
     if nZ:                                                # exactly one DHW start
         zrow = np.zeros((1, nv))
@@ -391,7 +411,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         LOGGER.debug("Storage MILP failed", exc_info=True)
     if x is None:                                         # continuous plan without on/off (as before 0.20)
         solver = "lp_fallback"
-        lp_bounds = bounds[:iOn] + [(0.0, 1.0)] * (2 * H) + [(0.0, None)] * H + [(0.0, 1.0)] * nZ
+        lp_bounds = bounds[:iOn] + [(0.0, 1.0)] * (2 * H) + [(0.0, None)] * H + [(0.0, 1.0)] * (2 * nZ)
         res = linprog(c, A_ub=A, b_ub=b, A_eq=A_eq, b_eq=b_eq, bounds=lp_bounds, method="highs")
         if res.status != 0:
             return {"status": "failed", "message": str(res.message)}
@@ -428,6 +448,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
             el_dhw = el_dhw + np.array((list(cands[j]["el_kwh"]) + [0.0] * H)[:H], float)
             dhw_cost = float(c[iZ + j])
         dhw_out = {"dhw_index": j, "dhw_start_h": cands[j]["start_h"] if j is not None else None,
+                   "dhw_from_standstill": bool(j is not None and x[iU + j] > 0.5),
                    "dhw_duration_h": cands[j]["duration_h"] if j is not None else None,
                    "dhw_occ": [rnd(v, 3) for v in occ_tot], "dhw_el_kwh": [rnd(v, 3) for v in el_dhw],
                    "dhw_cost_eur": rnd(dhw_cost, 3)}

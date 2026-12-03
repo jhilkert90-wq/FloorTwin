@@ -288,3 +288,9 @@
 - The storage MILP legitimately puts the floor heat into the single cheapest hour and the DHW
   charge next to it when pre-charging the screed is worth more than the DHW price difference; tests
   check the total cost against each fixed start, not "DHW in the cheapest hour".
+- (0.34.0) The extra-charge crossing uses "strictly below" the threshold in 15-min steps: a top
+  sensor that reaches exactly 43.0 °C is not yet a crossing. `learn_drop` must also skip the
+  interval after a sample taken while charging (`last_temps.dhw`), else the hot sensor's flat
+  phase is learned as zero cooling. The MILP rationally runs the floor right before a planned DHW
+  charge to avoid the start cost, so a "from standstill" test needs a candidate at hour 0 with the
+  heat pump off.

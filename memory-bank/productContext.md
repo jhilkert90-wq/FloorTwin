@@ -54,6 +54,10 @@ Facts stated by the user unless marked otherwise.
   over heating); charges are sometimes started by hand, earlier or after the planned one. Until
   0.33.0 an HA template sent `{total_wh, deadline_hours, ttl_minutes}` to EOS Connect (COP 3.5,
   deadline 18:00) with a counter `input_number.warmwasser_ladungen_heute`.
+  Owner rules (2026-12-03, 0.34.0): mandatory and extra charges may only be planned and executed
+  inside the start–end window; manual starts are allowed at any time and must be counted; a DHW
+  charge from standstill is a compressor start; everything DHW must be calibratable with one
+  button, afterwards nightly or by button.
 - **EOS Connect load forecast:** DHW is excluded (`heat_forecast_include_dhw: false`). The owner
   passes DHW to EOS Connect separately (2026-12-01).
 - **Electricity:** Tibber prices; a small price offset combined with a raised offset on PV

@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
-from . import balance_job, blocking, copmap_job, building, config, dfprofile, hpdrive, hpprofile, controller, cooling, fit, forecast, legacy_import, loadforecast, outputs, dhw, pricefill, pricing, storage
+from . import balance_job, blocking, copmap_job, building, config, dfprofile, hpdrive, hpprofile, controller, cooling, fit, forecast, legacy_import, loadforecast, outputs, dhw, dhw_calib, pricefill, pricing, storage
 from . import model as tn
 from . import state as state_store
 from .observer import LEADS_H, MAX_GAP_S, Observer, active_params, iso, num, read_measurement, rnd
@@ -727,10 +727,18 @@ class FloorTwin:
         if not dhw.enabled():
             return
         st = self.state.setdefault("dhw", {})
+        try:                                          # 0.34.0: calibration from the history
+            info = dhw_calib.merge(st)
+            if info:
+                LOGGER.info("DHW calibration taken over: %s", info)
+            dhw_calib.maybe_start(self.ha, st, datetime.fromtimestamp(now, tz=timezone.utc).astimezone())
+        except Exception:
+            LOGGER.warning("DHW calibration failed", exc_info=True)
         dhw_on = bool(self.ha.get_state(config.DHW_STATUS_ENTITY, states, is_binary=True))
         load_t = num(self.ha.get_state(config.DHW_LOAD_TEMP_ENTITY, states)) if config.DHW_LOAD_TEMP_ENTITY else None
         top_t = num(self.ha.get_state(config.DHW_TOP_TEMP_ENTITY, states)) if config.DHW_TOP_TEMP_ENTITY else None
         dhw.track(st, now, dhw_on, load_t, m.outdoor, ha=self.ha)
+        dhw.learn_drop(st, now, load_t, top_t, dhw_on)
         dhw.go_step(st, now, dhw_on, False, {}, False)          # hold / end a go issued before
         dem = dhw.demand(st, now, load_t, top_t)
         H = self._dhw_hours()
@@ -795,6 +803,12 @@ class FloorTwin:
                  "charges_today": dem.get("charges_today"), "load_temp": prep.get("load_temp"),
                  "top_temp": prep.get("top_temp"), "go_since": iso(st["go"]["since"]) if st.get("go") else None,
                  "total_wh": int(round(sum(el) * 1000.0)), "deadline_hours": deadline_h, "ttl_minutes": 30,
+                 "extra_from_h": dem.get("extra_from_h"),
+                 "from_standstill": plan.get("dhw_from_standstill") if source == "storage_plan" else None,
+                 "calibrated_at": (st.get("calib") or {}).get("at"),
+                 "calibration_running": dhw_calib.running(),
+                 "cooling_k_per_h": {k: [None if v is None else round(float(v), 2) for v in prof]
+                                     for k, prof in (st.get("drop") or {}).items() if isinstance(prof, list)},
                  "el_kwh_per_hour": [round(v, 3) for v in el[:24]], **lr}
         row["dhw"] = {k: v for k, v in attrs.items() if k != "el_kwh_per_hour"}
         if event:

@@ -100,6 +100,10 @@ and its own previous calculation in shadow.
   `cycle._dhw_prepare` before the storage plan, `_dhw_decide` after it (go published every cycle,
   before any early return); `dhw_prep` feeds the MILP, `dhw_el` the load forecast, `dhw_choice`
   the C pre-charge. The go is only issued with `mode: active` and the legacy add-on stopped.
+- DHW 0.34.0: `st["dhw"]` also holds `drop` (24-value K/h profiles `load` / `top`), `last_temps`,
+  `calib` (`at`, `charges`, `samples`, `last_error`). `dhw_calib` follows the copmap_job pattern:
+  background thread writes `dhw_calibration.json`, the cycle takes it over with `merge` (never the
+  thread writing the state). MILP: binaries Z plus continuous U (start from standstill).
 - Plan output `gross_max_heat_kw_h` (0.32.1): compressor maximum before defrosts, drawn next to
   `max_heat_kw_h` (net, the planner's limit).
 - Prices beyond Tibber (0.31.0): `pricefill.plan_prices` fills `None` hours (forecast with the

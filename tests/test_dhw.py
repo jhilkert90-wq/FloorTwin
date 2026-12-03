@@ -112,14 +112,14 @@ def test_go_value_formats():
 P = tn.TwoNodeParams()
 
 
-def _plan(prices, dhw_in, outdoor=0.0):
+def _plan(prices, dhw_in, outdoor=0.0, **kw):
     H = len(prices)
     n = H * 6
     ss = tn.steady_state(P, 22.3, outdoor, P.q0)
     ta, gain = np.full(n, outdoor), np.full(n, P.q0)
     base = lf.simulate_heat(P, 22.3, ss["slab"], ta, gain, 22.3)
     return storage.plan(P, room=22.3, screed=ss["slab"], ta=ta, gain=gain, target=22.3, prices=prices,
-                        pv_surplus_kw=[0.0] * H, cop=[3.5] * H, baseline_heat=base, dhw=dhw_in)
+                        pv_surplus_kw=[0.0] * H, cop=[3.5] * H, baseline_heat=base, dhw=dhw_in, **kw)
 
 
 def _cands(H, starts, dur=1.0):

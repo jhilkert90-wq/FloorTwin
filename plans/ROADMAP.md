@@ -147,9 +147,11 @@ Steps:
     (template with a fixed COP 3.5 and deadline 18:00) sometimes left the charge unplanned because
     it was expensive, and the floor plan did not know the heat pump was busy. Now: mandatory charge
     in one window, learned duration / COP / volume, go output with a configurable format, held
-    45 min, charges outside the plan re-planned within 15 s. Next: model the compressor start of a
-    DHW charge from standstill (now not counted as a start), learn the tank's cooling to plan the
-    extra charge before the top sensor falls below the threshold.
+    45 min, charges outside the plan re-planned within 15 s. 0.34.0: the compressor start of a
+    charge from standstill is part of the plan, the tank's cooling per hour is learned and predicts
+    the extra charge, one button (and nightly 03:40) calibrates everything from 30 days of history;
+    planned charges only inside the window, manual ones counted at any time. Next: check the
+    predicted vs the real crossing of the threshold over a few weeks.
 
 ## Open points
 - Summer data export (cooling operation 2026) for the cooling phase.

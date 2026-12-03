@@ -62,7 +62,7 @@ knowledge: `memory-bank/`.
 Prediction accuracy is tracked for the outlet that really reaches the heat
 pump: FloorTwin's own when active, the legacy outlet in shadow.
 
-## Hot water planning (`dhw.py`, 0.33.0)
+## Hot water planning (`dhw.py`, `dhw_calib.py`, 0.33.0 / 0.34.0)
 - Every cycle (any climate mode, also while blocked): `track` follows `dhw_status_entity` (start /
   end; a run ≥ 5 min is a charge; heat and electricity integrated from the HA history at the end),
   `go_step` holds / ends a go, `demand` decides mandatory / extra / none for the next window,
@@ -79,6 +79,17 @@ pump: FloorTwin's own when active, the legacy outlet in shadow.
 - `__main__` polls every 15 s; `blocking_changed` reads only the blocking entities
   (`HAClient.get_entity`) and also fires when the DHW status differs from the tracked run.
 - `loadforecast.build(dhw_el_kwh=…)` replaces the learned DHW profile by the planned blocks.
+- 0.34.0: `learn_drop` keeps an EWMA cooling profile [K/h per local hour] for the load and the top
+  sensor (not while charging, nor within `busy_until`); `predict` / `cross_h` use it. `demand`
+  plans an extra charge when the top sensor crosses the threshold before the window ends
+  (`extra_from_h`); `prepare` starts candidates there and sizes each with the predicted load
+  temperature. The MILP gets `U_j ≥ Z_j − on(hour before the start)` (cost = start cost), and the
+  floor start rows are relaxed by the DHW share of the hour and the hour before, so a floor run
+  continuing after a charge is no new start.
+- `dhw_calib.py`: background job (like `copmap_job`) that rebuilds the charges and the cooling
+  profiles from 30 days of history (day chunks); triggered by the dashboard flag file
+  `two_node_data/dhw_calibrate`, at first start and nightly at 03:40; the result file is taken over
+  by `merge` in the next cycle (charges booked meanwhile are kept).
 
 ## Screed storage planner (`storage.py`, shadow / active)
 An hourly LP (scipy HiGHS, about 40 ms):

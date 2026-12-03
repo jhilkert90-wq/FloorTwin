@@ -161,6 +161,7 @@ def render_status() -> None:
 DHW_STATUS = {"running": "Warmwasser läuft", "go": "Go aktiv – wartet auf den Start",
               "planned": "geplant", "no_demand": "kein Bedarf"}
 DHW_REASON = {"mandatory_open": "Pflichtladung offen", "extra_top_low": "Extra-Ladung (oben unter "
+              "{below} °C)", "extra_predicted": "Extra-Ladung absehbar (oben fällt in etwa {cross} h unter "
               "{below} °C)", "tank_warm": "Speicher warm genug", "done": "erledigt"}
 
 
@@ -171,7 +172,7 @@ def dhw_text(d: dict) -> list:
     when = d.get("planned_start")
     when = pd.Timestamp(when).strftime("%H:%M") if when else None
     reason = DHW_REASON.get(d.get("reason"), d.get("reason") or "–").format(
-        below=rep._f(config.DHW_EXTRA_CHARGE_BELOW_C, 0))
+        below=rep._f(config.DHW_EXTRA_CHARGE_BELOW_C, 0), cross=rep._f(d.get("extra_from_h"), 1))
     src = {"storage_plan": "Speicherplan", "cheapest": "günstigste Zeit für Regler C"}.get(d.get("source"), "")
     lines = [f"**{DHW_STATUS.get(d.get('status'), d.get('status'))}** – {reason}"
              + (f", Start {when}" if when and d.get("status") == "planned" else "")
@@ -185,6 +186,17 @@ def dhw_text(d: dict) -> list:
                  f"Ladung(en). {'Gelernt' if d.get('from_data') else 'Startwerte'}: {rep._f(d.get('rate_kw'), 1)} kW, "
                  f"COP {rep._f(d.get('cop'), 1)}, {rep._f(d.get('volume_l'), 0)} l "
                  f"({d.get('charges_learned', 0)} Ladungen gelernt).")
+    if d.get("from_standstill"):
+        lines.append("Die Ladung startet die Wärmepumpe aus dem Stillstand – im Plan als Verdichterstart gerechnet.")
+    cool = d.get("cooling_k_per_h") or {}
+    if cool:
+        parts = []
+        for key, name in (("top", "oben"), ("load", "Ladefühler")):
+            vals = [v for v in cool.get(key) or [] if v is not None]
+            if vals:
+                parts.append(f"{name} im Mittel {rep._f(sum(vals) / len(vals), 2)} K/h (max. {rep._f(max(vals), 2)})")
+        if parts:
+            lines.append("Abkühlung gelernt: " + ", ".join(parts) + ".")
     return lines
 
 
@@ -198,7 +210,20 @@ def render_dhw() -> None:
     st.subheader("Warmwasser")
     st.markdown("\n".join(f"- {line}" for line in dhw_text(d)))
     st.caption(f"Ausgang {config.DHW_GO_ENTITY}: Go bleibt mindestens {config.DHW_GO_MINUTES} min an; startet das "
-               "Warmwasser in der Zeit, bis zu dessen Ende. Im Shadow-Modus bleibt er aus.")
+               "Warmwasser in der Zeit, bis zu dessen Ende. Im Shadow-Modus bleibt er aus. Geplant wird nur im "
+               "Fenster; Ladungen von Hand oder durch die Wärmepumpe zählen jederzeit mit.")
+    from floortwin import dhw_calib
+    at = d.get("calibrated_at")
+    c1, c2 = st.columns([1, 2])
+    if c1.button("Warmwasser kalibrieren", key="dhw_calibrate",
+                 help="Lernt Ladungen (Dauer, Wärme, Strom, COP, Volumen) und die Abkühlung des Speichers je "
+                      f"Tagesstunde aus den letzten {dhw_calib.CALIB_DAYS} Tagen neu. Danach jede Nacht um "
+                      f"{dhw_calib.NIGHT_TIME[0]:02d}:{dhw_calib.NIGHT_TIME[1]:02d} automatisch."):
+        dhw_calib.request()
+        st.success("Kalibrierung angefordert – sie läuft im nächsten Zyklus im Hintergrund.")
+    c2.caption(("Kalibrierung läuft …" if d.get("calibration_running") else
+                f"Zuletzt kalibriert: {rep._local(at)}" if at else "Noch nicht kalibriert.")
+               + f" Nachkalibrierung jede Nacht um {dhw_calib.NIGHT_TIME[0]:02d}:{dhw_calib.NIGHT_TIME[1]:02d}.")
 
 
 def render_trend() -> None:

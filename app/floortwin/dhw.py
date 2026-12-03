@@ -50,6 +50,9 @@ DUR_RANGE_H = (0.1, 4.0)
 PRECHARGE_LEAD_H = 3.0         # controller C pre-charges the screed in the hours before a charge
 PRECHARGE_MAX_K = 1.0
 KEEP_DAYS = 10
+SETTLE_H = 1.0                 # the tank sensors settle this long after a charge (not used for cooling)
+DROP_DAYS = 5.0                # online cooling: EWMA over about 5 days of the same hour
+DROP_RANGE = (-1.0, 6.0)       # K/h
 
 FORMATS = {"on_off": ("on", "off"), "true_false": ("true", "false"), "1_0": ("1", "0")}
 
@@ -114,6 +117,73 @@ def learned(st: Dict[str, Any], ta: Optional[float]) -> Dict[str, Any]:
             "volume_l": round(volume_l(st)), "from_data": n >= LEARN_MIN}
 
 
+# -- cooling of the tank (0.34.0) ---------------------------------------------------------------
+def learn_drop(st: Dict[str, Any], now: float, load: Optional[float], top: Optional[float], dhw_on: bool) -> None:
+    """Online cooling per hour of the day [K/h] for the load and the top sensor (between charges)."""
+    last = st.get("last_temps") or {}
+    st["last_temps"] = {"t": now, "load": load, "top": top, "dhw": bool(dhw_on)}
+    busy = float(st.get("busy_until") or 0.0)
+    if dhw_on or last.get("dhw") or st.get("run") or not last.get("t") or float(last["t"]) < busy:
+        return
+    dt = (now - float(last["t"])) / 3600.0
+    if not 1.0 / 30.0 <= dt <= 0.75:
+        return
+    h = _local(now - dt * 1800.0).hour
+    a = min(1.0, dt / DROP_DAYS)
+    drop = st.setdefault("drop", {})
+    for key, v_now, v_last in (("load", load, last.get("load")), ("top", top, last.get("top"))):
+        if v_now is None or v_last is None:
+            continue
+        rate = float(np.clip((float(v_last) - float(v_now)) / dt, *DROP_RANGE))
+        prof = drop.get(key)
+        if not isinstance(prof, list) or len(prof) != 24:
+            prof = [None] * 24
+        prof[h] = rate if prof[h] is None else (1.0 - a) * float(prof[h]) + a * rate
+        drop[key] = prof
+
+
+def _profile(st: Dict[str, Any], key: str) -> Optional[List[float]]:
+    prof = (st.get("drop") or {}).get(key)
+    if not isinstance(prof, list) or len(prof) != 24:
+        return None
+    known = [float(v) for v in prof if v is not None]
+    if not known:
+        return None
+    fill = float(np.median(known))
+    return [float(v) if v is not None else fill for v in prof]
+
+
+def predict(st: Dict[str, Any], key: str, value: Optional[float], now: float, hours: float) -> Optional[float]:
+    """Sensor value ``hours`` ahead from the learned cooling (unchanged without a profile)."""
+    if value is None:
+        return None
+    prof = _profile(st, key)
+    if prof is None or hours <= 0:
+        return float(value)
+    t, v, step = 0.0, float(value), 0.25
+    while t < hours - 1e-9:
+        d = min(step, hours - t)
+        v -= max(0.0, prof[_local(now + t * 3600.0).hour]) * d
+        t += d
+    return v
+
+
+def cross_h(st: Dict[str, Any], value: Optional[float], now: float, threshold: float,
+            max_h: float) -> Optional[float]:
+    """Hours until the top sensor falls below ``threshold`` (0 = already), None if not within ``max_h``."""
+    if value is None:
+        return None
+    if float(value) < threshold:
+        return 0.0
+    t = 0.25
+    while t <= max_h + 1e-9:
+        v = predict(st, "top", value, now, t)
+        if v is not None and v < threshold:
+            return round(t, 2)
+        t += 0.25
+    return None
+
+
 # -- days and window ---------------------------------------------------------------------
 def _hm(spec: str, default: str):
     try:
@@ -155,15 +225,21 @@ def demand(st: Dict[str, Any], now: float, load_temp: Optional[float], top_temp:
         ws, we = window(day, local.tzinfo)
     ds = day_state(st, day.isoformat())
     heat = heat_needed(st, load_temp)
-    kind, reason = None, "done"
+    kind, reason, extra_from = None, "done", None
     if not ds["mandatory_done"]:
         kind, reason = ("mandatory", "mandatory_open") if heat >= MIN_HEAT_KWH else (None, "tank_warm")
-    elif (ds["charges"] < int(config.DHW_MAX_CHARGES_PER_DAY) and not ds["extra_done"] and day == local.date()
-          and top_temp is not None and float(top_temp) < float(config.DHW_EXTRA_CHARGE_BELOW_C)
-          and heat >= MIN_HEAT_KWH):
-        kind, reason = "extra", "extra_top_low"
+    elif ds["charges"] < int(config.DHW_MAX_CHARGES_PER_DAY) and not ds["extra_done"] and day == local.date():
+        # 0.34.0: the top sensor's learned cooling says when it falls below the threshold
+        left_h = (we - local).total_seconds() / 3600.0
+        extra_from = cross_h(st, top_temp, now, float(config.DHW_EXTRA_CHARGE_BELOW_C), left_h)
+        if extra_from is not None:
+            heat_then = heat_needed(st, predict(st, "load", load_temp, now, extra_from))
+            if heat_then >= MIN_HEAT_KWH:
+                kind = "extra"
+                reason = "extra_top_low" if extra_from <= 0 else "extra_predicted"
     return {"kind": kind, "reason": reason, "day": day.isoformat(), "window_start": ws, "window_end": we,
-            "heat_kwh": round(heat, 3), "charges_today": int(day_state(st, local.date().isoformat())["charges"])}
+            "heat_kwh": round(heat, 3), "extra_from_h": extra_from,
+            "charges_today": int(day_state(st, local.date().isoformat())["charges"])}
 
 
 # -- charges (start / end from the status sensor) -------------------------------------------
@@ -173,6 +249,7 @@ def track(st: Dict[str, Any], now: float, dhw_on: bool, load_temp: Optional[floa
     run = st.get("run")
     if dhw_on and not run:
         heat = heat_needed(st, load_temp)
+        st["busy_until"] = None
         st["run"] = {"start": now, "load_start": load_temp, "ta": outdoor,
                      "planned": bool(st.get("go")), "expected_h": round(heat / rate_at(st, outdoor), 3)}
         LOGGER.info("DHW started (%s): load sensor %s °C, expected %.2f kWh, about %.0f min",
@@ -181,6 +258,7 @@ def track(st: Dict[str, Any], now: float, dhw_on: bool, load_temp: Optional[floa
         return "start"
     if not dhw_on and run:
         st["run"] = None
+        st["busy_until"] = now + SETTLE_H * 3600.0
         minutes = (now - float(run["start"])) / 60.0
         if minutes < CHARGE_MIN_MINUTES:
             LOGGER.info("DHW ended after %.1f min – too short to count as a charge", minutes)
@@ -302,18 +380,22 @@ def prepare(st: Dict[str, Any], now: float, dem: Dict[str, Any], ta_hourly: Sequ
     ws_h = (dem["window_start"] - now_dt).total_seconds() / 3600.0
     we_h = (dem["window_end"] - now_dt).total_seconds() / 3600.0
     first = max(0.0, ws_h)
-    if first >= H:
+    if dem.get("kind") == "extra" and dem.get("extra_from_h"):
+        first = max(first, float(dem["extra_from_h"]))   # not before the top sensor is below the threshold
+    if first >= H or first >= we_h:
         return out
     cands = []
     s = first
     while s < H:
         rate = rate_at(st, t_at(s))
-        dur = float(np.clip(dem["heat_kwh"] / rate, *DUR_RANGE_H))
+        # 0.34.0: heat at the start, from the learned cooling of the load sensor
+        heat = heat_needed(st, predict(st, "load", load_temp, now, s)) if load_temp is not None else dem["heat_kwh"]
+        dur = float(np.clip(heat / rate, *DUR_RANGE_H))
         if s > first and s + dur > we_h + 1e-6:
             break
         occ = occupancy(s, dur, H)
         cands.append({"start_h": round(s, 4), "duration_h": round(dur, 3), "occ": occ,
-                      "el_kwh": el_of(occ, rate), "heat_kwh": dem["heat_kwh"]})
+                      "el_kwh": el_of(occ, rate), "heat_kwh": round(heat, 3)})
         if s + dur >= we_h - 1e-6:                  # no later start fits: this one is the last
             break
         s += 1.0

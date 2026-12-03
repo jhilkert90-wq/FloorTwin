@@ -487,7 +487,8 @@ when to start it. It needs `dhw_status_entity` (on while the heat pump makes hot
 - `dhw_target_c` (45 °C), `dhw_load_temp_entity` (NIBE: BT6), `dhw_top_temp_entity` (BT7),
   `dhw_volume_l` (start value, e.g. the data-sheet volume).
 - `dhw_max_charges_per_day` (2) and `dhw_extra_charge_below_c` (43 °C): the first charge of a day
-  is mandatory; another one is planned while the top sensor is below 43 °C.
+  is mandatory; another one is planned when the top sensor is below 43 °C or – from its learned
+  cooling – will fall below it before the window ends (0.34.0).
 - `dhw_go_entity` (`sensor.floortwin_dhw_go`), `dhw_go_format` (`on_off`, `true_false`, `1_0`),
   `dhw_go_minutes` (45).
 
@@ -500,10 +501,33 @@ when to start it. It needs `dhw_status_entity` (on while the heat pump makes hot
 Until three charges are learned: 5 kW, COP 2.9 + 0.1 × outdoor, `dhw_volume_l`. Heat and
 electricity of a charge come from `thermal_power_entity` and `power_consumption_entity`.
 
+**Window and charges outside it (0.34.0):**
+- FloorTwin plans and starts charges (the mandatory one and extra ones) **only inside the
+  window**. An extra charge is planned no earlier than the predicted crossing of the threshold and
+  must end by the window end; if the top sensor will only fall below the threshold after the
+  window, nothing is planned that day.
+- Charges started by hand or by the heat pump are allowed **at any time** and always counted: a
+  charge on a calendar day (also before the window, e.g. at 04:00) counts as that day's mandatory
+  charge and towards `dhw_max_charges_per_day`.
+
+**Learned tank cooling and calibration (0.34.0):**
+- From the tank sensors FloorTwin learns how fast the load and the top sensor cool per hour of the
+  day (losses and tapping, e.g. showers in the evening); hours with or within 1 h after a charge
+  are left out. It uses it to predict when the top sensor falls below the threshold and how much
+  heat a charge needs at each possible start (the later the start, the colder the tank).
+- **One button for everything:** *Warmwasser kalibrieren* on the Status page learns the charges
+  (duration, heat, electricity, COP, volume) and the cooling profiles anew from the last 30 days of
+  the Home Assistant history. It runs in the background; the result is taken over in the next
+  cycle. It runs once on its own when nothing is calibrated yet, and then every night at 03:40;
+  between calibrations every new charge and every cycle keep learning.
+
 **When:**
 - with the storage plan in control (`storage_mode: active`), the charge is part of the plan: the
   plan picks the start with the lowest total cost and moves the floor heat around it (the floor
-  gets nothing during the charge; a run may continue across it). `storage_mode: shadow` shows it;
+  gets nothing during the charge; a run may continue across it). A charge that starts the heat pump
+  from standstill costs a compressor start (`storage_start_cost_eur`), and the floor running on
+  after the charge is no new start – so the plan prefers to put the charge next to a floor run.
+  `storage_mode: shadow` shows it;
 - otherwise FloorTwin picks the cheapest start in the window (price ÷ DHW COP, PV surplus at the
   feed-in tariff), and controller C raises its screed target in the 3 hours before the charge by
   the heat the floor misses (at most 1 K), so the room rides through it; afterwards C catches up
@@ -517,7 +541,8 @@ electricity of a charge come from `thermal_power_entity` and `power_consumption_
 - only when FloorTwin controls (`mode: active`, legacy add-on stopped); in shadow it stays off
   (attribute `would_go` shows what it would do).
 Attributes: status, kind, reason, planned start, duration, heat, electricity, window, charges
-today, the learned values and – for a transition – `total_wh`, `deadline_hours`, `ttl_minutes`
+today, the learned values, `extra_from_h` (hours until the top sensor is below the threshold),
+`from_standstill`, `calibrated_at`, `calibration_running`, `cooling_k_per_h` and – for a transition – `total_wh`, `deadline_hours`, `ttl_minutes`
 in the format of an EOS Connect DHW request.
 
 **Charges outside the plan** (by hand, or by the heat pump itself) are seen within 15 s: FloorTwin

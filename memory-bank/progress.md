@@ -1,5 +1,10 @@
 # Progress
 
+## Works (0.34.0)
+- DHW: charge from standstill costs a start in the plan; tank cooling learned per hour; extra
+  charge predicted; one-button / nightly calibration from 30 days; planned charges only in the
+  window, manual charges counted at any time.
+
 ## Works (0.33.0)
 - Hot water planned in a window (storage MILP or cheapest start for C), go output, learned
   duration/COP/volume, charges outside the plan detected within 15 s.

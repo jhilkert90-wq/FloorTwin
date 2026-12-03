@@ -1,6 +1,20 @@
 # Active context
 
-_Last updated: 2026-12-03 (0.33.0)_
+_Last updated: 2026-12-03 (0.34.0)_
+
+## 0.34.0 (2026-12-03) – DHW start, learned tank cooling, calibration, window rules
+- Owner: (1) a DHW charge from standstill is a compressor start; (2) plan the extra charge from the
+  tank's cooling, calibratable like everything DHW with one button, afterwards nightly or by
+  button; window rule: mandatory and extra charges are planned/executed only inside start–end;
+  manual starts are allowed at any time and must be counted.
+- Done: MILP `U` variables (start cost) and start rows relaxed by DHW, `dhw.learn_drop` /
+  `predict` / `cross_h`, extra demand `extra_predicted` with candidates from the crossing,
+  `dhw_calib.py` (30 days, first start, nightly 03:40, flag from the button), dashboard button and
+  texts, go attributes `extra_from_h`, `from_standstill`, `calibrated_at`, `cooling_k_per_h`.
+- Interpretation told to the owner: a manual charge on a calendar day (also at 04:00 before the
+  window) satisfies that day's mandatory charge and counts towards the maximum.
+- Next: compare predicted vs real crossing of 43 °C over a few weeks; check that the first
+  calibration on the owner's history gives 20+ charges and plausible evening tapping in the profile.
 
 ## 0.33.0 (2026-12-03) – hot water in the plan
 - Owner: plan DHW together with the heating; replace the EOS Connect DHW template automation.
@@ -18,7 +32,7 @@ _Last updated: 2026-12-03 (0.33.0)_
   `dhw_go_format` (1_0 for Node-RED), `power_consumption_entity` (for the DHW COP), and point the
   Node-RED flow at `sensor.floortwin_dhw_go`; then retire the EOS template automation.
 - Next: watch the first days (go → start, learned rate/COP/volume, duration of frost charges);
-  open: start cost of a DHW charge from standstill, plan the extra charge from the tank's cooling.
+  the two open points were done in 0.34.0.
 
 ## 0.32.1 (2026-12-03) – net vs gross maximum in the charts
 - Owner's screenshot: the "größte Leistung" line (~4.2 kW) looked like the P90 and not the planner

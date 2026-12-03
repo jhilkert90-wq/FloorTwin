@@ -8,6 +8,23 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-03
+
+### Added
+- **Hot water calibration:** button *Warmwasser kalibrieren* on the Status page learns everything
+  the hot water planning uses (charges: duration, heat, electricity, COP, volume; tank cooling per
+  hour of the day) from the last 30 days of history. Runs once at the first start and every night
+  at 03:40.
+- **Extra charge from the learned cooling:** FloorTwin predicts when the top sensor falls below
+  `dhw_extra_charge_below_c` and plans the extra charge from then on, sized for the colder tank.
+
+### Changed
+- A hot water charge that starts the heat pump from standstill now counts as a compressor start
+  in the storage plan; a floor run continuing after the charge does not.
+- Charges are planned and started only inside the window `dhw_window_start` – `dhw_window_end`;
+  charges by hand or by the heat pump are counted at any time (one on a day counts as its
+  mandatory charge).
+
 ## [0.33.0] - 2026-12-03
 
 ### Added
@@ -832,7 +849,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.33.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.34.0...HEAD
+[0.34.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.33.0...v0.34.0
 [0.33.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.32.1...v0.33.0
 [0.32.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.32.0...v0.32.1
 [0.32.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.31.0...v0.32.0

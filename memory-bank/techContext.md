@@ -23,6 +23,9 @@
   `hours`, `predictions`, `legacy_imported`).
 - **Compressor profile store:** `two_node_data/hp_profile.json` (bins, 1-Hz histogram per
   temperature bin, `last_ts`); filled from the HA history by `hpprofile.update` (0.24.0).
+- **Hot water calibration (0.34.0):** `two_node_data/dhw_calibrate` (flag from the dashboard
+  button), `two_node_data/dhw_calibration.json` (result of `dhw_calib.calibrate`, removed when the
+  cycle takes it over); learned DHW values live in `floortwin_state.json` → `dhw`.
 - **Dashboard modules:** `dashboard/app.py` (pages), `balance_page.py`, `charts.py` (common chart
   output); analysis export in `floortwin/export.py` (0.29.0).
 - **Developer tool:** `scripts/plan_stability_sim.py` (closed-loop stability test on exported plan

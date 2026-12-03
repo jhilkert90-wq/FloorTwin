@@ -89,6 +89,14 @@ and its own previous calculation in shadow.
   45-day half-life in `two_node_data/hp_profile.json`. Since 0.26.0 it sets the storage plan's
   per-hour min/max heat (and the drive's start deadline); `hp_min_heat_kw` is the fallback.
 
+## Dashboard follows the executed controller (0.29.0)
+- While `C.source == "storage"`, the status tiles show the plan (`plan_room_end_of_hour`,
+  `plan_screed_end_of_hour`), not the HA setpoint or C's `slab_target` (kept as `slab_target_c`).
+- Plan series named `*_end_of_hour` are drawn at the hour end with the measured start in front;
+  hour values (heat, price, supply) at the middle of the hour.
+- All dashboard charts go through `dashboard/charts.show` (no zoom/pan, legend below, HH:MM axis).
+- `export.py` is read-only and builds the analysis ZIP on demand (button), never on render.
+
 ## Defrost profile (0.28.0, `dfprofile.py`)
 - Whole defrost cycles (defrost end to defrost end, running throughout) give the net heat and net
   COP per frequency × outdoor temperature × humidity class. The plan works in net heat (what the

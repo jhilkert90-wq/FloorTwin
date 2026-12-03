@@ -23,6 +23,8 @@
   `hours`, `predictions`, `legacy_imported`).
 - **Compressor profile store:** `two_node_data/hp_profile.json` (bins, 1-Hz histogram per
   temperature bin, `last_ts`); filled from the HA history by `hpprofile.update` (0.24.0).
+- **Dashboard modules:** `dashboard/app.py` (pages), `balance_page.py`, `charts.py` (common chart
+  output); analysis export in `floortwin/export.py` (0.29.0).
 - **COP map history job:** `two_node_data/cop_map_relearn` (flag from the dashboard),
   `cop_map_history.json` (result, removed after the merge); `load_forecast.cop_map_history`
   records the period (0.25.0).

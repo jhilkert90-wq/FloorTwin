@@ -322,7 +322,7 @@ def test_dashboard_renders(tmp_path, monkeypatch):
     at.run()
     assert not at.exception
     screed = [m for m in at.metric if m.label == "Estrich (Modell)"]
-    assert screed and "Rücklauf" in (screed[0].delta or "")
+    assert screed and "Rücklauf jetzt" in (screed[0].help or "")        # 0.29.0: moved out of the cut-off delta
     for page in ("Verlauf", "Speicher", "Nächtlicher Fit"):          # every page renders
         at.session_state["page"] = page
         at.run()

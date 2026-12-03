@@ -510,4 +510,15 @@ every control cycle (checked every minute). A storage page with a running simula
 whole screed mass, not a sensor. While heating it is about return + s0 (s0 from the fit, e.g.
 −0.4 K). Without heating the model keeps computing, while the return sensor only measures the
 standing water in the pipe, so the two can differ by some tenths. The measured return
-(`inlet_temp_entity`) is shown next to it.
+(`inlet_temp_entity`) is shown in its help text.
+While the storage plan runs, "Ziel (Plan in 1 h)" and the screed target are the plan's room and
+screed at the end of the current hour (the same curves as on the storage page); the HA setpoint
+is shown below. Controller C's slab target is only shown when C controls.
+
+## Dashboard: export for analysis
+The expander "Export für die Analyse" (pages Status and Log-Auswertung) builds one ZIP:
+`state/` (the raw files above plus the 10-min grid `grid.csv.gz`), `options.json` (effective
+options), `log/cycles.jsonl` and `log/cycles_flat.csv` (cycle log of the chosen period),
+`tables/` (current storage plan per hour, compressor profile, planner min/max heat per outdoor
+temperature, defrost profile bins, COP line, COP map) and `README.txt` (what each file is and where
+FloorTwin uses it). It holds no tokens or passwords.

@@ -7,12 +7,16 @@ evaluation itself runs in the control loop (daily, or after "Jetzt auswerten").
 from __future__ import annotations
 
 import io
+import os
+import sys
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import charts  # noqa: E402  (dashboard/charts.py)
 
 from floortwin import balance
 from floortwin import balance_job as bj
@@ -340,7 +344,7 @@ def render() -> None:
                "vom Mittel.")
     fig = trend_figure(data, setup)
     if fig is not None:
-        st.plotly_chart(fig, width="stretch")
+        charts.show(fig)
     for d in setup.distributors:
         st.subheader(f"Verteiler {d.name}")
         st.dataframe(circuit_table(data, setup, d.name), hide_index=True, width="stretch")

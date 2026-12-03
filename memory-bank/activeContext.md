@@ -1,6 +1,18 @@
 # Active context
 
-_Last updated: 2026-12-03 (0.26.4)_
+_Last updated: 2026-12-03 (0.29.0)_
+
+## 0.29.0 (2026-12-03) – status follows the plan; analysis export
+- Owner's screenshots (09:28): status "Ziel" 22.30 / screed "Soll 23,0" did not match the storage
+  plan (room up to 22.7, screed 24.6…25.1). Causes: the tiles showed the HA setpoint and C's slab
+  target although the plan controls, and the plan charts drew end-of-hour values one hour early
+  without the measured start. Fixed; also the "Verlauf" page.
+- Export ZIP built (`export.py`): state files, grid, options, log JSONL/CSV, derived tables, README.
+- Open (owner): dashboard design. Proposed: (a) keep Streamlit, fix layout (wide layout, fewer
+  columns per row, fixed chart sizes, `staticPlot`/no zoom, shorter labels); (b) native Home
+  Assistant Lovelace cards (ApexCharts card / Plotly card) fed by FloorTwin sensors; (c) own
+  small web app (FastAPI + one static page with ECharts/uPlot) in the ingress. Waiting for the
+  owner's choice.
 
 ## 0.28.0 (2026-12-03) – defrost profile in the plan
 - Owner: "alles so umbauen/einbauen" (item 8 as proposed, humidity from weather.home, learn the

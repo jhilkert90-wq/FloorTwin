@@ -227,3 +227,9 @@
   ~55 (−240 → −296, −295 → −349; −349 looks like the sensor's lower limit) and left the NIBE in stage
   3 (6.5–6.9 kW). An anti-windup that sets the correction to "floor − model outlet" stores the floor
   offset: it must only stop the correction from falling further.
+- Storage plan series `room_end_of_hour`/`screed_end_of_hour` are the state one hour after each hour
+  start; the dashboard had drawn them at the hour start, so every plan curve looked one hour early
+  and its first point never matched the measured room/screed (owner's screenshot 2026-12-03: plan
+  screed 24.6 at "now" vs measured 24.9). `heat_kw`, `price`, `supply_expected` are hour values.
+- State files are split: `floortwin_state.json`, the log and `balance.json` in the data folder;
+  fit, grid, `hp_profile.json`, `defrost_profile.json`, `outdoor_bias.json` in `two_node_data/`.

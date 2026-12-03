@@ -117,6 +117,8 @@ def load_log(path: str, since: Optional[pd.Timestamp] = None) -> Tuple[pd.DataFr
         "legacy_lock": r.get("legacy_lock"),
         "mode": r.get("mode"),
         "slab_target": (r.get("C") or {}).get("slab_target"),
+        "plan_room": (r.get("C") or {}).get("plan_room_end_of_hour"),
+        "plan_screed": (r.get("C") or {}).get("plan_screed_end_of_hour"),
         "target_eff": r.get("target_eff"),
         "screed": (r.get("state") or {}).get("screed"),
         "dist_kw": (r.get("state") or {}).get("dist_kw"),

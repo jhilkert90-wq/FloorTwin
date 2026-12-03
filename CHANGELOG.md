@@ -8,6 +8,29 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-03
+
+### Added
+- **Export for analysis** (expander on the pages "Status" and "Log-Auswertung"): one ZIP with
+  everything FloorTwin learned and shows: compressor profile, defrost profile, COP line and COP
+  map, model parameters and fit history, outdoor forecast bias, the measured 10-min grid, the
+  current storage plan per hour, the effective options and the cycle log (1–14 days or all) as
+  JSON and CSV. A README in the ZIP says what each file is and where FloorTwin uses it.
+
+### Fixed
+- Status page while the storage plan runs: "Ziel" now shows the plan's room at the end of the
+  hour (with the HA setpoint below it) and the screed target is the plan's screed. Before, the
+  tiles showed the HA setpoint and controller C's slab target, which the plan does not use.
+- Storage page charts: room and screed values belong to the end of their hour but were drawn one
+  hour early; they now start at the measured value and are drawn at the hour end (heat, price
+  and supply at the middle of the hour).
+- Charts no longer zoom or pan on touch (hover stays), legends sit below the plot, the time axis
+  shows "HH:MM / dd.mm." without the clipped second date line, and a plan without PV forecast no
+  longer draws the heat chart as horizontal bars.
+- "Verlauf" page: the planned room and screed (one hour ahead) are drawn while the plan runs;
+  controller C's slab target only when it is used. The return temperature moved from the cut-off
+  line under "Estrich (Modell)" into its help text.
+
 ## [0.28.0] - 2026-12-03
 
 ### Added
@@ -736,7 +759,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.28.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.29.0...HEAD
+[0.29.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.26.5...v0.27.0
 [0.26.5]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.26.4...v0.26.5

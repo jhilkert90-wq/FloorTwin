@@ -22,6 +22,8 @@ from floortwin import cycle as ft_cycle  # noqa: E402
 from floortwin import fit as tf  # noqa: E402
 from floortwin import outputs  # noqa: E402
 from floortwin import report as rep  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import charts  # noqa: E402  (dashboard/charts.py)
 
 PERIODS = {"letzte 24 Stunden": timedelta(hours=24), "letzte 3 Tage": timedelta(days=3),
            "letzte 7 Tage": timedelta(days=7), "letzte 14 Tage": timedelta(days=14), "alles": None}
@@ -74,6 +76,8 @@ def render_status() -> None:
     text = outputs.STATE_TEXT.get(code, str(code))
     if code == 0 and config.MODE != "active":
         text = "Shadow – Regler C rechnet mit (nichts gesendet)"
+    elif code == 0 and (row.get("C") or {}).get("source") == "storage":
+        text = "OK – Speicherplan aktiv"                # 0.29.0: the plan controls, not C
     level = "success" if code == 0 else ("info" if code in (2, 5, 6, 9) else "warning")
     getattr(st, level)(f"**{text}** · Betriebsart: {mode_txt} · letzter Zyklus {rep._local(row.get('ts'))}")
     if row.get("legacy_lock"):
@@ -87,20 +91,36 @@ def render_status() -> None:
         st.warning(f"**Speicherplan nicht ausgeführt** ({why}). In diesem Zyklus hält Regler C das Ziel ohne "
                    "Preis-/PV-Offsets.")
     c1, c2, c3, c4 = st.columns(4)
+    plan_run = c.get("source") == "storage" and c.get("plan_room_end_of_hour") is not None
+    # 0.29.0: while the storage plan runs, the target of this hour is the plan's room, not the HA setpoint,
+    # and the screed target is the plan's screed – controller C's slab target is not used then.
+    goal = c.get("plan_room_end_of_hour") if plan_run else row.get("target_eff")
     c1.metric("Raum", f"{rep._f(meas.get('room'), 2)} °C",
-              delta=None if row.get("target_eff") is None or meas.get("room") is None
-              else f"{rep._f(meas['room'] - row['target_eff'], 2)} K zum Ziel", delta_color="off")
-    c2.metric("Ziel", f"{rep._f(row.get('target_eff'), 2)} °C",
-              help="Raum-Sollwert aus Home Assistant. Preis-/PV-Offsets verschieben ihn nicht; sie sind nur das "
-                   "Komfortband des Speicherplans.")
-    soll = None if c.get("slab_target") is None else f"Soll {rep._f(c['slab_target'], 1)} °C"
+              delta=None if goal is None or meas.get("room") is None
+              else f"{rep._f(meas['room'] - goal, 2)} K zum {'Plan' if plan_run else 'Ziel'}", delta_color="off")
+    if plan_run:
+        c2.metric("Ziel (Plan in 1 h)", f"{rep._f(goal, 2)} °C",
+                  delta=f"Sollwert HA {rep._f(row.get('target_eff'), 2)} °C", delta_color="off",
+                  help="Der Speicherplan führt den Raum innerhalb des Komfortbands um den HA-Sollwert (vorheizen "
+                       "bei günstigem Strom/PV, absenken bei teurem). Angezeigt ist der geplante Raum am Ende der "
+                       "laufenden Stunde – dieselbe Kurve wie auf der Seite Speicher.")
+        soll = None if c.get("plan_screed_end_of_hour") is None else \
+            f"Plan in 1 h {rep._f(c['plan_screed_end_of_hour'], 1)} °C"
+    else:
+        c2.metric("Ziel", f"{rep._f(row.get('target_eff'), 2)} °C",
+                  help="Raum-Sollwert aus Home Assistant. Preis-/PV-Offsets verschieben ihn nicht; sie sind nur das "
+                       "Komfortband des Speicherplans.")
+        soll = None if c.get("slab_target") is None else f"Soll {rep._f(c['slab_target'], 1)} °C"
     ret = None if meas.get("inlet") is None else f"Rücklauf {rep._f(meas['inlet'], 1)} °C"
     c3.metric("Estrich (Modell)", f"{rep._f(stt.get('screed'), 1)} °C",
-              delta=" · ".join(v for v in (soll, ret) if v) or None, delta_color="off",
+              delta=soll, delta_color="off",
               help="Modellwert: mittlere Temperatur der ganzen Speichermasse (Estrich), vom Beobachter geschätzt – "
                    "kein Fühler. Beim Heizen liegt er etwa bei Rücklauf + s0 "
                    f"(s0 = {rep._f(float(((_auto_params() or {}).get('s0', config.TWO_NODE_S0))), 2)} K); ohne Heizen rechnet das Modell weiter, "
-                   "während der Rücklauf nur das stehende Wasser im Rohr misst.")
+                   "während der Rücklauf nur das stehende Wasser im Rohr misst."
+                   + (f" Rücklauf jetzt: {ret.split(' ', 1)[1]}." if ret else "")
+                   + (" Mit Speicherplan ist das Soll der geplante Estrich am Ende der Stunde; Regler C allein "
+                      f"hätte {rep._f(c.get('slab_target_c'), 1)} °C gewählt." if plan_run else ""))
     c4.metric("Vorlauf", f"{rep._f(c.get('outlet'), 1)} °C",
               help="gesendet" if config.MODE == "active" else "berechnet, nicht gesendet")
     with st.expander("Was der Regler gerade rechnet"):
@@ -111,7 +131,8 @@ def render_status() -> None:
             lines.append(f"**Speicherplan aktiv:** für diese Stunde sind {rep._f(c.get('power_kw'), 2)} kW Wärme geplant "
                          f"→ Vorlauf {rep._f(c.get('outlet_raw'), 1)} °C" + (" (keine Wärme: Vorlauf unter dem Estrich)"
                                                                             if c.get("off") else "") + ".")
-            lines.append(f"Geplanter Raum am Ende der Stunde {rep._f(c.get('plan_room_end_of_hour'), 2)} °C. Der Plan "
+            lines.append(f"Geplanter Raum am Ende der Stunde {rep._f(c.get('plan_room_end_of_hour'), 2)} °C, Estrich "
+                         f"{rep._f(c.get('plan_screed_end_of_hour'), 1)} °C. Der Plan "
                          "wird alle 10 Minuten mit dem aktuellen Zustand neu gerechnet; die Preis-/PV-Offsets sind nur "
                          "noch das Komfortband.")
             lines.append(f"Regler C allein würde {rep._f(c.get('power_c_kw'), 2)} kW bzw. Vorlauf "
@@ -147,17 +168,25 @@ def render_trend() -> None:
     t = cyc.ts.dt.tz_convert("Europe/Berlin")
     fig = go.Figure()
     fig.add_trace(go.Scatter(x=t, y=cyc.room, name="Raum", line=dict(width=2)))
-    fig.add_trace(go.Scatter(x=t, y=cyc.target, name="Ziel", line=dict(dash="dot")))
+    fig.add_trace(go.Scatter(x=t, y=cyc.target, name="Ziel (HA)", line=dict(dash="dot")))
+    t1 = t + pd.Timedelta(hours=1)                     # 0.29.0: plan values belong to the end of the hour
+    if "plan_room" in cyc and cyc.plan_room.notna().any():
+        fig.add_trace(go.Scatter(x=t1, y=cyc.plan_room, name="Raum Plan (für 1 h später)", line=dict(dash="dash")))
     fig.update_layout(height=260, yaxis_title="°C", margin=dict(l=10, r=10, t=10, b=10), legend=dict(orientation="h"))
-    st.plotly_chart(fig, width="stretch")
+    charts.show(fig)
     fig2 = go.Figure()
     fig2.add_trace(go.Scatter(x=t, y=cyc.C, name="Vorlauf FloorTwin"))
     if config.MODE != "active":
         fig2.add_trace(go.Scatter(x=t, y=cyc.published, name="Vorlauf Legacy (gesendet)", line=dict(dash="dot")))
     fig2.add_trace(go.Scatter(x=t, y=cyc.screed, name="Estrich"))
-    fig2.add_trace(go.Scatter(x=t, y=cyc.slab_target, name="Estrich-Soll", line=dict(dash="dash")))
+    plan_on = cyc.plan_screed.notna() if "plan_screed" in cyc else pd.Series(False, index=cyc.index)
+    fig2.add_trace(go.Scatter(x=t, y=cyc.slab_target.where(~plan_on), name="Estrich-Soll (Regler C)",
+                              line=dict(dash="dash")))
+    if plan_on.any():
+        fig2.add_trace(go.Scatter(x=t1, y=cyc.plan_screed, name="Estrich Plan (für 1 h später)",
+                                  line=dict(dash="dash")))
     fig2.update_layout(height=280, yaxis_title="°C", margin=dict(l=10, r=10, t=10, b=10), legend=dict(orientation="h"))
-    st.plotly_chart(fig2, width="stretch")
+    charts.show(fig2)
 
 
 SIM_KEYS = {"sim_expensive_k": ("expensive_k", "PRICE_EXPENSIVE_OFFSET_K", "price_expensive_offset_k"),
@@ -203,35 +232,50 @@ def _band_from_widgets() -> dict:
     return out
 
 
-def _storage_figures(x, plan: dict, sim: dict = None, target=None, band: dict = None, sent=None):
+def _storage_figures(x, plan: dict, sim: dict = None, target=None, band: dict = None, sent=None, now=None):
+    """Plan charts.  ``x`` are the hour starts; values named *_end_of_hour are drawn at the end of their
+    hour (0.29.0: they were drawn one hour early), hourly means and bars at the middle of the hour, and
+    ``now`` = (room, screed) puts the measured start in front of the plan curves."""
     show = sim or plan
+    step = (x[1] - x[0]) if len(x) > 1 else pd.Timedelta(hours=1)
+    xm = [t + step / 2 for t in x]                      # hourly values (heat, price, supply mean)
+    xe = [t + step for t in x]                          # end-of-hour values (room, screed)
+    room_now, screed_now = now if now else (None, None)
+
+    def _e(vals, start):
+        """End-of-hour series with the measured start in front."""
+        vals = list(vals or [])
+        if start is None or not x:
+            return {"x": xe[:len(vals)], "y": vals}
+        return {"x": [x[0]] + xe[:len(vals)], "y": [start] + vals}
     fig = go.Figure()
-    fig.add_trace(go.Bar(x=x, y=show["heat_kw"], name="Wärme " + ("Simulation" if sim else "Plan") + " (kW)"))
+    fig.add_trace(go.Bar(x=xm, y=show["heat_kw"], name="Wärme " + ("Simulation" if sim else "Plan") + " (kW)"))
     if sim:
-        fig.add_trace(go.Scatter(x=x, y=plan["heat_kw"], name="Wärme aktueller Plan (kW)",
+        fig.add_trace(go.Scatter(x=xm, y=plan["heat_kw"], name="Wärme aktueller Plan (kW)",
                                  line=dict(dash="dash"), mode="lines"))
-    fig.add_trace(go.Scatter(x=x, y=show["baseline_heat_kw"], name="ohne Speicher (kW)", line=dict(dash="dot")))
-    fig.add_trace(go.Bar(x=x, y=show.get("pv_surplus_kw"), name="PV-Überschuss (kW el)", opacity=0.4))
-    fig.add_trace(go.Scatter(x=x, y=[v * 10 for v in show.get("price", [])], name="Preis (×10 ct/kWh)"))
+    fig.add_trace(go.Scatter(x=xm, y=show["baseline_heat_kw"], name="ohne Speicher (kW)", line=dict(dash="dot")))
+    if show.get("pv_surplus_kw"):                      # without y plotly would draw x as horizontal bars
+        fig.add_trace(go.Bar(x=xm, y=show["pv_surplus_kw"], name="PV-Überschuss (kW el)", opacity=0.4))
+    fig.add_trace(go.Scatter(x=xm, y=[v * 10 for v in show.get("price", [])], name="Preis (×10 ct/kWh)"))
     if show.get("min_heat_kw_h"):                      # 0.26.0: limits per hour (profile or options)
-        fig.add_trace(go.Scatter(x=x, y=show["min_heat_kw_h"], name="kleinste Dauerleistung (kW)",
+        fig.add_trace(go.Scatter(x=xm, y=show["min_heat_kw_h"], name="kleinste Dauerleistung (kW)",
                                  line=dict(shape="hv", dash="dot", width=1, color="#7f7f7f")))
-        fig.add_trace(go.Scatter(x=x, y=show.get("max_heat_kw_h"), name="größte Leistung (kW)",
+        fig.add_trace(go.Scatter(x=xm, y=show.get("max_heat_kw_h"), name="größte Leistung (kW)",
                                  line=dict(shape="hv", dash="dot", width=1, color="#404040")))
     fig.update_layout(barmode="overlay", height=300, margin=dict(l=10, r=10, t=10, b=10),
                       legend=dict(orientation="h"), yaxis_title="kW")
     room_c, screed_c, supply_c = "#1f5fbf", "#c0504d", "#e08a1e"   # solid = plan/sim, dashed = current plan, dotted = without
     lbl = "Simulation" if sim else "Plan"
     fig2 = go.Figure()
-    fig2.add_trace(go.Scatter(x=x, y=show.get("room_end_of_hour"), name="Raum " + lbl, line=dict(color=room_c)))
+    fig2.add_trace(go.Scatter(**_e(show.get("room_end_of_hour"), room_now), name="Raum " + lbl, line=dict(color=room_c)))
     if sim:
-        fig2.add_trace(go.Scatter(x=x, y=plan.get("room_end_of_hour"), name="Raum aktueller Plan",
+        fig2.add_trace(go.Scatter(**_e(plan.get("room_end_of_hour"), room_now), name="Raum aktueller Plan",
                                   line=dict(color=room_c, dash="dash", width=1)))
     if show.get("baseline_room_end_of_hour"):
-        fig2.add_trace(go.Scatter(x=x, y=show["baseline_room_end_of_hour"], name="Raum ohne Speicher",
+        fig2.add_trace(go.Scatter(**_e(show["baseline_room_end_of_hour"], room_now), name="Raum ohne Speicher",
                                   line=dict(color=room_c, dash="dot")))
     yr = [v for key in ("room_end_of_hour", "baseline_room_end_of_hour") for src in (show, plan)
-          for v in (src.get(key) or []) if v is not None]
+          for v in (src.get(key) or []) if v is not None] + ([room_now] if room_now is not None else [])
     if target is not None and band:
         lines = ((-band["expensive_k"], "Absenken bis (teurer Strom)"),
                  (band["cheap_k"], "Vorheizen bis (günstiger Strom)"),
@@ -243,21 +287,21 @@ def _storage_figures(x, plan: dict, sim: dict = None, target=None, band: dict = 
                        yaxis=dict(tickformat=".1f", range=[min(yr) - 0.05, max(yr) + 0.05] if yr else None),
                        legend=dict(orientation="h"))
     fig3 = go.Figure()
-    fig3.add_trace(go.Scatter(x=x, y=show.get("screed_end_of_hour"), name="Estrich " + lbl, line=dict(color=screed_c)))
+    fig3.add_trace(go.Scatter(**_e(show.get("screed_end_of_hour"), screed_now), name="Estrich " + lbl, line=dict(color=screed_c)))
     if sim and plan.get("screed_end_of_hour"):
-        fig3.add_trace(go.Scatter(x=x, y=plan["screed_end_of_hour"], name="Estrich aktueller Plan",
+        fig3.add_trace(go.Scatter(**_e(plan["screed_end_of_hour"], screed_now), name="Estrich aktueller Plan",
                                   line=dict(color=screed_c, dash="dash", width=1)))
     if show.get("baseline_screed_end_of_hour"):
-        fig3.add_trace(go.Scatter(x=x, y=show["baseline_screed_end_of_hour"], name="Estrich ohne Speicher",
+        fig3.add_trace(go.Scatter(**_e(show["baseline_screed_end_of_hour"], screed_now), name="Estrich ohne Speicher",
                                   line=dict(color=screed_c, dash="dot")))
     if show.get("supply_expected"):
-        fig3.add_trace(go.Scatter(x=x, y=show["supply_expected"], name="Vorlauf " + lbl, mode="lines+markers",
+        fig3.add_trace(go.Scatter(x=xm, y=show["supply_expected"], name="Vorlauf " + lbl, mode="lines+markers",
                                   line=dict(color=supply_c), marker=dict(size=4), connectgaps=False))
     if sim and plan.get("supply_expected"):
-        fig3.add_trace(go.Scatter(x=x, y=plan["supply_expected"], name="Vorlauf aktueller Plan",
+        fig3.add_trace(go.Scatter(x=xm, y=plan["supply_expected"], name="Vorlauf aktueller Plan",
                                   line=dict(color=supply_c, dash="dash", width=1), connectgaps=False))
     if show.get("baseline_supply_expected"):
-        fig3.add_trace(go.Scatter(x=x, y=show["baseline_supply_expected"], name="Vorlauf ohne Speicher",
+        fig3.add_trace(go.Scatter(x=xm, y=show["baseline_supply_expected"], name="Vorlauf ohne Speicher",
                                   line=dict(color=supply_c, dash="dot"), connectgaps=False))
     if sent is not None and x:                         # 0.26.1: what is sent now (plan + heat pump drive)
         fig3.add_trace(go.Scatter(x=[x[0]], y=[sent], name="gesendet jetzt", mode="markers",
@@ -268,9 +312,9 @@ def _storage_figures(x, plan: dict, sim: dict = None, target=None, band: dict = 
     if show.get("outdoor") and show.get("cop"):        # forecast outdoor temperature and the COP it gives
         n = min(len(x), len(show["outdoor"]), len(show["cop"]))
         fig4 = go.Figure()
-        fig4.add_trace(go.Scatter(x=x[:n], y=show["outdoor"][:n], name="Außentemperatur (°C)",
+        fig4.add_trace(go.Scatter(x=xm[:n], y=show["outdoor"][:n], name="Außentemperatur (°C)",
                                   line=dict(color="#1f77b4")))
-        fig4.add_trace(go.Scatter(x=x[:n], y=show["cop"][:n], name="COP", yaxis="y2", line=dict(color="#2ca02c")))
+        fig4.add_trace(go.Scatter(x=xm[:n], y=show["cop"][:n], name="COP", yaxis="y2", line=dict(color="#2ca02c")))
         fig4.update_layout(height=260, margin=dict(l=10, r=10, t=30, b=10), title="Außentemperatur und COP",
                            yaxis=dict(title="°C"), yaxis2=dict(title="COP", overlaying="y", side="right"),
                            legend=dict(orientation="h"))
@@ -308,7 +352,7 @@ def render_plan_vs_reality() -> None:
             fig.add_trace(go.Scatter(x=x, y=df.planned, name="Raum geplant (1 h vorher)", line=dict(dash="dot")))
             fig.update_layout(height=260, margin=dict(l=10, r=10, t=10, b=10), yaxis=dict(title="°C", tickformat=".2f"),
                               legend=dict(orientation="h"))
-            st.plotly_chart(fig, width="stretch")
+            charts.show(fig)
         if ev["heat_series"]:
             dh = pd.DataFrame(ev["heat_series"])
             x = pd.to_datetime(dh.t, unit="s", utc=True).dt.tz_convert("Europe/Berlin")
@@ -316,7 +360,7 @@ def render_plan_vs_reality() -> None:
             fig.add_trace(go.Bar(x=x, y=dh.delivered, name="geliefert (kW)"))
             fig.add_trace(go.Scatter(x=x, y=dh.planned, name="geplant (kW)", mode="markers+lines", line=dict(dash="dot")))
             fig.update_layout(height=240, margin=dict(l=10, r=10, t=10, b=10), yaxis_title="kW", legend=dict(orientation="h"))
-            st.plotly_chart(fig, width="stretch")
+            charts.show(fig)
         rows_t = []
         for day, d in ev["days"].items():
             rows_t.append({"Tag": day, "Starts": d.get("starts"), "geplant (Plan des Tages)": d.get("planned_starts"),
@@ -402,7 +446,7 @@ def render_cop_map() -> None:
                                                    colorbar=dict(title="COP"))))
             fig.update_layout(height=320, margin=dict(l=10, r=10, t=10, b=10), xaxis_title="Außentemperatur °C",
                               yaxis_title="Vorlauf °C")
-            st.plotly_chart(fig, width="stretch")
+            charts.show(fig)
             st.caption("Punktgröße = Stunden mit Daten; Werte mit Abtauverlusten (netto).")
 
 
@@ -521,17 +565,19 @@ def render_storage() -> None:
                                                  "cheap_k": float(config.PRICE_CHEAP_OFFSET_K),
                                                  "pv_k": float(config.PV_OFFSET_K)}
     fig, fig2, fig3, fig4 = _storage_figures(x, plan, result, row.get("target"), band,
-                                             sent=(row.get("C") or {}).get("outlet"))
-    st.plotly_chart(fig, width="stretch")
+                                             sent=(row.get("C") or {}).get("outlet"),
+                                             now=((row.get("meas") or {}).get("room"),
+                                                  (row.get("state") or {}).get("screed")))
+    charts.show(fig)
     if shown.get("heat_limits_source") == "profile":
         st.caption("Kleinste und größte Leistung je Stunde aus dem Verdichterprofil bei der vorhergesagten "
                    "Außentemperatur (Seite Wärmepumpe).")
     if fig4 is not None:
-        st.plotly_chart(fig4, width="stretch")
+        charts.show(fig4)
         st.caption("Der Plan rechnet jede Stunde mit dem COP bei der vorhergesagten Außentemperatur (gelernte "
                    "COP-Linie) – wärmere Stunden sind billiger, dazu kommt der COP-Verlust durch höheren Vorlauf.")
-    st.plotly_chart(fig2, width="stretch")
-    st.plotly_chart(fig3, width="stretch")
+    charts.show(fig2)
+    charts.show(fig3)
     st.caption("Vorlauf: Stundenmittel des erwarteten Vorlaufs (Estrich + Wärme ÷ Wärmeübergang); Lücken = keine "
                "Wärme geplant (Wärmepumpe aus). Gesendet wird zusätzlich die Anpassung an die Wärmepumpe "
                "(Startvorschub, Rückführung der gelieferten Wärme, Laufuntergrenze) – die Raute zeigt den Wert jetzt.")
@@ -545,7 +591,7 @@ def render_storage() -> None:
             fig3 = go.Figure(go.Scatter(x=t, y=cyc.storage_savings_day, name="erwartete Ersparnis"))
             fig3.update_layout(height=220, margin=dict(l=10, r=10, t=10, b=10), yaxis_title="€/Tag")
             st.caption("Erwartete Ersparnis je Plan über die letzten 3 Tage")
-            st.plotly_chart(fig3, width="stretch")
+            charts.show(fig3)
     render_cop_map()
     render_plan_vs_reality()
     if str(config.STORAGE_MODE) == "active":
@@ -628,6 +674,26 @@ def render_evaluation() -> None:
         if not table.empty:
             with st.expander("Alle Zahlen"):
                 st.dataframe(table, hide_index=True, width="stretch")
+
+
+def render_export() -> None:
+    """0.29.0: one ZIP with everything the dashboard shows and learns, for an offline analysis."""
+    from floortwin import export
+    with st.expander("Export für die Analyse"):
+        st.caption("Ein ZIP mit allen gelernten Daten und Kurven (Verdichterprofil, Abtau-Profil, COP-Linie und "
+                   "COP-Kennfeld, Modellparameter, Fit-Verlauf, Prognose-Bias), dem aktuellen Speicherplan je "
+                   "Stunde, den Optionen und dem Regel-Log als JSON und CSV. Die README im ZIP sagt zu jeder Datei, "
+                   "was sie ist und wo FloorTwin sie verwendet. Enthält keine Passwörter oder Tokens.")
+        days = st.segmented_control("Log-Zeitraum", [1, 3, 7, 14, 0], default=7, key="export_days",
+                                    format_func=lambda d: "alles" if d == 0 else f"{d} Tag" + ("" if d == 1 else "e"))
+        if st.button("Export erstellen", key="export_build"):
+            with st.spinner("Export wird erstellt …"):
+                st.session_state["export_zip"] = (export.build_zip(None if not days else float(days)),
+                                                  export.file_name())
+        if st.session_state.get("export_zip"):
+            data, name = st.session_state["export_zip"]
+            st.download_button(f"{name} herunterladen ({len(data) // 1024} kB)", data, file_name=name,
+                               mime="application/zip", key="export_download")
 
 
 def render_glossary() -> None:
@@ -733,7 +799,7 @@ def render_setup() -> None:
                       xaxis_title="Außentemperatur °C", yaxis=dict(title="Vorlauf °C", tickformat=".0f"),
                       yaxis2=dict(title="Heizlast kW", overlaying="y", side="right", showgrid=False, tickformat=".1f"),
                       legend=dict(orientation="h", y=-0.3))
-    st.plotly_chart(fig, width="stretch")
+    charts.show(fig)
     s_new, s_cur = wizard.step_room(p_new), wizard.step_room(p_cur)
     fig2 = go.Figure()
     fig2.add_trace(go.Scatter(x=s_new["hours"], y=s_new["room_k"], name="neu"))
@@ -742,7 +808,7 @@ def render_setup() -> None:
                        title="Sprungantwort: +2 K Vorlauf → Raumtemperatur",
                        xaxis_title="Stunden", yaxis=dict(title="K", tickformat=".1f"),
                        legend=dict(orientation="h", y=-0.3))
-    st.plotly_chart(fig2, width="stretch")
+    charts.show(fig2)
 
     if auto and str(config.TWO_NODE_PARAMS_SOURCE) == "auto":
         st.info("Es gibt bereits gefittete Werte, und `two_node_params_source` steht auf `auto`: FloorTwin rechnet "
@@ -815,7 +881,7 @@ def render_hp_profile() -> None:
                                          line=dict(width=1.5, dash="dot")))
         fig.update_layout(height=340, margin=dict(l=10, r=10, t=10, b=10), xaxis_title="Verdichterfrequenz Hz",
                           yaxis_title="Wärmeleistung kW", legend=dict(orientation="h"))
-        st.plotly_chart(fig, width="stretch")
+        charts.show(fig)
         st.caption("Punkte = Klassen (5 Hz × 2 K), Größe = Minuten, Farbe = Quellentemperatur. Nur stationäre "
                    "Heizminuten: Verdichter ≥ 20 min an (Anlauf), Frequenz 5 min ruhig, kein Warmwasser, nicht 10 min "
                    "vor bis 20 min nach dem Abtauen.")
@@ -829,7 +895,7 @@ def render_hp_profile() -> None:
                                          name=f"Stufe {i + 1}"))
             fig.update_layout(height=260, margin=dict(l=10, r=10, t=10, b=10), xaxis_title=f"{src} °C",
                               yaxis_title="Frequenz Hz", legend=dict(orientation="h"))
-            st.plotly_chart(fig, width="stretch")
+            charts.show(fig)
             st.caption("Häufigste Frequenzen je Temperaturklasse – die Stufen der Wärmepumpe.")
         lim = hpprofile.heat_limits([r["temp_c"] for r in pt])
         st.dataframe(pd.DataFrame([{f"{src} °C": _de(r["temp_c"]), "kleinste Frequenz Hz": r["f_min_hz"],
@@ -916,7 +982,7 @@ def render_defrost_profile() -> None:
                                  name=f"{_de(t)}…{_de(t + 2)} °C", marker=dict(size=[6 + min(14, c) for c in g["cycles"]])))
     fig.update_layout(height=280, margin=dict(l=10, r=10, t=10, b=10), xaxis_title="Verdichterfrequenz Hz",
                       yaxis_title="Netto / stationär", legend=dict(orientation="h"))
-    st.plotly_chart(fig, width="stretch")
+    charts.show(fig)
     st.caption("Anteil der stationären Verdichterwärme, der über ganze Abtauzyklen (Abtauende bis Abtauende, "
                "Abtauung und Erholung eingeschlossen) netto im Estrich ankommt. Punktgröße = Zyklen.")
     st.dataframe(pd.DataFrame([{"Frequenz Hz": f"{r['freq_hz']}–{r['freq_hz'] + 10}",
@@ -992,6 +1058,7 @@ def main() -> None:
                     "**Einrichtung** errechnet passende Startwerte aus deinen Hausdaten.")
         render_status()
         render_glossary()
+        render_export()
     elif page == "Verlauf":
         render_trend()
     elif page == "Speicher":
@@ -1009,6 +1076,7 @@ def main() -> None:
         render_setup()
     else:
         render_evaluation()
+        render_export()
 
 
 main()

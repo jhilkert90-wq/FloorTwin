@@ -1,5 +1,10 @@
 # Progress
 
+## Works (0.29.0)
+- Analysis export ZIP (`export.py`, dashboard expander on Status and Log-Auswertung).
+- Status tiles and charts follow the storage plan (plan room/screed instead of HA setpoint and C's
+  slab target); plan charts drawn at the hour end with the measured start.
+
 ## Works (0.28.0)
 - Defrost profile (net heat / net COP per frequency × outdoor × humidity), countdown thresholds,
   plan limits net of defrosts, drive gross conversion, frequency-distribution reset.

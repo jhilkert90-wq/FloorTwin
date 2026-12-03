@@ -169,6 +169,13 @@ sun protection, fireplace, q0 and the observer disturbance), `load_with_base_gai
 balance outdoor temperatures and the linear curve in the legacy attribute layout
 (`<mode>_outdoor_temps`, `<mode>_values`, `<mode>_poly_coeffs` a4..a0, `<mode>_coef_x1/x0`).
 
+## Analysis export (`export.py`, 0.29.0)
+`export.build_zip(days)` collects the state files (data folder and `two_node_data/`), the effective
+options, the cycle log of the last `days` (JSONL plus a flat CSV of scalars), derived tables
+(`plan_table` of the newest plan with `hour_start`/`hour_end`, `hpprofile.summary`/`bin_means`,
+`heat_limits` per outdoor °C (net via `dfprofile.net_limits` when calibrated), `dfprofile.summary`,
+`loadforecast.cop_curve`, COP map) and a README. Read-only; the dashboard offers it as a download.
+
 ## Defrost profile (`dfprofile.py`, 0.28.0)
 History (same chunks as `hpprofile.update`, 13 h look-back) → minute frame (freq, heat, el,
 outdoor, humidity from `HAClient.get_attribute_history(weather, "humidity")`, DHW, defrost,

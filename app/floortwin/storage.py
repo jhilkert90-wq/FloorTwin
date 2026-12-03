@@ -120,7 +120,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
          cop_per_k: Optional[Sequence[Optional[float]]] = None,
          heat_limits: Optional[Dict[str, Sequence[float]]] = None,
          prev_heat: Optional[Sequence[Optional[float]]] = None,
-         run_hours_left: float = 0.0) -> Dict[str, Any]:
+         run_hours_left: float = 0.0, dhw: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Solve the storage plan.  ``ta``/``gain``/``baseline_heat`` are per 10-min step.
 
     ``band`` overrides the options for a what-if simulation (dashboard): keys
@@ -143,6 +143,12 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     cheaper to replace the old one.  ``run_hours_left`` (compressor running for less than the
     minimum run) keeps the heat pump on for those hours – a not-yet-started start can still be
     withdrawn.
+
+    Hot water (0.33.0): ``dhw`` from :func:`floortwin.dhw.prepare` – ``fixed_occ`` (share of each
+    hour taken by a running / announced charge) and ``candidates`` (start, occupancy, electricity).
+    Exactly one candidate is chosen (binary, a hard constraint: the charge is always planned); in an
+    hour taken by DHW the floor gets only the rest of the hour (``Q ≤ p_max · (1 − occ)``) and a run
+    may continue across it without a new start (``Q ≥ p_min · (on − occ)``).
     """
     band = band or {}
 
@@ -228,8 +234,18 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     prev_h = np.nan_to_num(prev_h)
     iV = nv                                               # V[H] ≥ |Q_h − prev_h| (plan change)
     nv += H
+    dhw = dhw or {}
+    fixed_occ = np.array((list(dhw.get("fixed_occ") or []) + [0.0] * H)[:H], float)
+    cands = list(dhw.get("candidates") or [])
+    occ_c = np.array([(list(cd["occ"]) + [0.0] * H)[:H] for cd in cands], float).reshape(len(cands), H)
+    iZ, nZ = nv, len(cands)                               # Z[nZ]: chosen DHW start (binary)
+    nv += nZ
     c = np.zeros(nv)
     c[iV:iV + H] = w_change
+    if nZ:
+        from .dhw import candidate_cost
+        for j, cd in enumerate(cands):
+            c[iZ + j] = candidate_cost(cd, price, surplus, feed_in)
     for j, (h, w, m) in enumerate(seg_index):
         c[iY + j] = price[h] * m                          # all electricity at the grid price ...
     c[iE:iE + H] = feed_in - price                        # ... PV electricity replaces it by feed-in
@@ -301,9 +317,15 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         r = np.zeros(nv)                                  # Q ≤ p_max · on
         r[iQg + h] = r[iQp + h] = 1.0; r[iOn + h] = -float(pmax_h[h])
         extra_A.append(r); extra_b.append(0.0)
-        r = np.zeros(nv)                                  # Q ≥ p_min · on
+        r = np.zeros(nv)                                  # Q ≥ p_min · (on − DHW share)
         r[iQg + h] = r[iQp + h] = -1.0; r[iOn + h] = float(pmin_h[h])
-        extra_A.append(r); extra_b.append(0.0)
+        r[iZ:iZ + nZ] = -float(pmin_h[h]) * occ_c[:, h]
+        extra_A.append(r); extra_b.append(float(pmin_h[h]) * fixed_occ[h])
+        if nZ or fixed_occ[h] > 0:                        # Q ≤ p_max · (1 − DHW share)
+            r = np.zeros(nv)
+            r[iQg + h] = r[iQp + h] = 1.0
+            r[iZ:iZ + nZ] = float(pmax_h[h]) * occ_c[:, h]
+            extra_A.append(r); extra_b.append(float(pmax_h[h]) * max(0.0, 1.0 - fixed_occ[h]))
         r = np.zeros(nv)                                  # start_h ≥ on_h − on_h−1
         r[iOn + h] = 1.0; r[iSt + h] = -1.0
         if h > 0:
@@ -331,7 +353,10 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     r = np.zeros(nv)                                      # stored heat at the end ≥ baseline
     end = p.cr * R[:, -1] + p.cs * S[:, -1]
     r[iQg:iQg + H] = -end; r[iQp:iQp + H] = -end
-    extra_A.append(r); extra_b.append(p.cr * tr_free[-1] + p.cs * ts_free[-1] - e_base_end + 1e-6)
+    # the baseline does not know the DHW hours: the plan may end lower by the floor heat they take
+    dhw_lost = float(np.sum(base_h * np.clip(fixed_occ, 0, 1))) + (
+        float(np.max(occ_c @ base_h)) if nZ else 0.0)
+    extra_A.append(r); extra_b.append(p.cr * tr_free[-1] + p.cs * ts_free[-1] - e_base_end + 1e-6 + dhw_lost)
     A = np.vstack(A_ub + [np.array(extra_A)])
     b = np.concatenate(b_ub + [np.array(extra_b)])
     A_eq = np.zeros((H, nv))                              # Σ segments = Qg + Qp
@@ -341,17 +366,24 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         A_eq[h, iQg + h] = -1.0; A_eq[h, iQp + h] = -1.0
     bounds = ([(0.0, float(pmax_h[h])) for h in range(H)] * 2 + [(0.0, w) for _, w, _ in seg_index]
               + [(0.0, float(surplus[h])) for h in range(H)] + [(0.0, None)] * (5 * n + nW)
-              + [(0.0, 1.0)] * (2 * H) + [(0.0, None)] * H)
+              + [(0.0, 1.0)] * (2 * H) + [(0.0, None)] * H + [(0.0, 1.0)] * nZ)
+    b_eq = np.zeros(H)
+    if nZ:                                                # exactly one DHW start
+        zrow = np.zeros((1, nv))
+        zrow[0, iZ:iZ + nZ] = 1.0
+        A_eq = np.vstack([A_eq, zrow])
+        b_eq = np.concatenate([b_eq, [1.0]])
     solver = "milp"
     x = None
     try:
         from scipy.optimize import Bounds, LinearConstraint, milp
         integrality = np.zeros(nv)
         integrality[iOn:iOn + H] = 1
+        integrality[iZ:iZ + nZ] = 1
         lo, hi = np.array([bd[0] for bd in bounds], float), np.array([np.inf if bd[1] is None else bd[1]
                                                                        for bd in bounds], float)
         mres = milp(c, integrality=integrality, bounds=Bounds(lo, hi),
-                    constraints=[LinearConstraint(A, -np.inf, b), LinearConstraint(A_eq, 0.0, 0.0)],
+                    constraints=[LinearConstraint(A, -np.inf, b), LinearConstraint(A_eq, b_eq, b_eq)],
                     options={"time_limit": MILP_TIME_LIMIT_S, "mip_rel_gap": 1e-3})
         if mres.x is not None and mres.status in (0, 1):
             x = mres.x
@@ -359,8 +391,8 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         LOGGER.debug("Storage MILP failed", exc_info=True)
     if x is None:                                         # continuous plan without on/off (as before 0.20)
         solver = "lp_fallback"
-        lp_bounds = bounds[:iOn] + [(0.0, 1.0)] * (2 * H) + [(0.0, None)] * H
-        res = linprog(c, A_ub=A, b_ub=b, A_eq=A_eq, b_eq=np.zeros(H), bounds=lp_bounds, method="highs")
+        lp_bounds = bounds[:iOn] + [(0.0, 1.0)] * (2 * H) + [(0.0, None)] * H + [(0.0, 1.0)] * nZ
+        res = linprog(c, A_ub=A, b_ub=b, A_eq=A_eq, b_eq=b_eq, bounds=lp_bounds, method="highs")
         if res.status != 0:
             return {"status": "failed", "message": str(res.message)}
         x = res.x
@@ -384,7 +416,23 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     viol = float(np.sum(x[iLo:iLo + 4 * n]) * dt)
     ts_start = np.concatenate([[screed], ts_plan[STEPS_PER_H - 1::STEPS_PER_H][:H - 1]])
     end_idx = np.arange(STEPS_PER_H - 1, n, STEPS_PER_H)
+    dhw_out: Dict[str, Any] = {}
+    if nZ or np.any(fixed_occ > 0):
+        occ_tot = fixed_occ.copy()
+        el_dhw = np.array((list(dhw.get("fixed_el_kwh") or []) + [0.0] * H)[:H], float)
+        dhw_cost = 0.0
+        j = None
+        if nZ:
+            j = int(np.argmax(x[iZ:iZ + nZ]))
+            occ_tot = occ_tot + occ_c[j]
+            el_dhw = el_dhw + np.array((list(cands[j]["el_kwh"]) + [0.0] * H)[:H], float)
+            dhw_cost = float(c[iZ + j])
+        dhw_out = {"dhw_index": j, "dhw_start_h": cands[j]["start_h"] if j is not None else None,
+                   "dhw_duration_h": cands[j]["duration_h"] if j is not None else None,
+                   "dhw_occ": [rnd(v, 3) for v in occ_tot], "dhw_el_kwh": [rnd(v, 3) for v in el_dhw],
+                   "dhw_cost_eur": rnd(dhw_cost, 3)}
     return {
+        **dhw_out,
         "status": "ok" if viol < VIOLATION_REPORT_KH else "band_violated",
         "hours": H, "solve_ms": round((time.time() - t0) * 1000, 1),
         "heat_kw": [rnd(max(0.0, v)) for v in q], "heat_grid_kw": [rnd(max(0.0, v)) for v in qg],
@@ -502,7 +550,7 @@ def simulate(inputs: Dict[str, Any], band: Dict[str, float]) -> Dict[str, Any]:
                 baseline_heat=np.asarray(inputs["baseline_heat"]), band=band,
                 running_now=inputs.get("running_now"), cop_per_k=inputs.get("cop_per_k"),
                 heat_limits=inputs.get("heat_limits"), prev_heat=inputs.get("prev_heat"),
-                run_hours_left=float(inputs.get("run_hours_left") or 0.0))
+                run_hours_left=float(inputs.get("run_hours_left") or 0.0), dhw=inputs.get("dhw"))
 
 
 def hourly_prices(now: datetime, hours: int) -> List[Optional[float]]:

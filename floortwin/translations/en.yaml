@@ -347,6 +347,42 @@ configuration:
   dhw_default_daily_kwh:
     name: '[Forecast] DHW per day (kWh)'
     description: Electrical DHW energy per day until it is learned (spread over 8–13 h).
+  dhw_plan_enabled:
+    name: "[DHW] Plan hot water"
+    description: "Plans one hot water charge per day inside the window at the cheapest time (storage plan or, without it, the cheapest hours for controller C) and announces it with the go output. Needs dhw_status_entity. Off = as before."
+  dhw_window_start:
+    name: "[DHW] Window start (HH:MM)"
+    description: "The daily charge is always planned inside this window, however expensive; the price only decides when."
+  dhw_window_end:
+    name: "[DHW] Window end (HH:MM)"
+    description: "The charge has to be finished by then. After it, the next day's charge is planned."
+  dhw_target_c:
+    name: "[DHW] Tank target °C"
+    description: "Temperature the charge brings the load sensor to (heat = volume × 1.163 Wh/(l·K) × (target − load sensor))."
+  dhw_load_temp_entity:
+    name: "[DHW] Tank load sensor"
+    description: "Temperature sensor in the charging zone of the tank (NIBE: BT6). Empty = learned heat per charge."
+  dhw_top_temp_entity:
+    name: "[DHW] Tank top sensor"
+    description: "Temperature sensor at the top of the tank (NIBE: BT7); decides the extra charge."
+  dhw_volume_l:
+    name: "[DHW] Tank volume l (start value)"
+    description: "Used until FloorTwin has learned the volume from three charges (heat ÷ rise of the load sensor)."
+  dhw_max_charges_per_day:
+    name: "[DHW] Charges per day (max.)"
+    description: "The first charge is mandatory; further charges only while the top sensor is below dhw_extra_charge_below_c."
+  dhw_extra_charge_below_c:
+    name: "[DHW] Extra charge below °C (top)"
+    description: "An extra charge is planned when the top sensor is below this temperature."
+  dhw_go_entity:
+    name: "[DHW] Go output entity"
+    description: "FloorTwin writes the go signal to this entity; your own automation starts the hot water from it (relay, Node-RED, service call)."
+  dhw_go_format:
+    name: "[DHW] Go format"
+    description: "State of the go output: on/off, true/false or 1/0."
+  dhw_go_minutes:
+    name: "[DHW] Go minutes"
+    description: "Go stays on at least this long. If the hot water starts in that time, go stays on until it ends; otherwise go ends and the charge counts as not needed."
   price_cheap_offset_k:
     name: '[Band] Pre-heat up to target + K (cheap power)'
     description: 'Storage plan band: with grid power the room may be pre-charged up to target + this value. Does not shift the target directly.'

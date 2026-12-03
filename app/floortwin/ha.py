@@ -41,6 +41,17 @@ class HAClient:
         resp.raise_for_status()
         return {e["entity_id"]: e for e in resp.json()}
 
+    def get_entity(self, entity_id: str) -> Optional[Dict[str, Any]]:
+        """One state object (cheap poll between cycles, 0.33.0); None if unknown or unreachable."""
+        try:
+            resp = requests.get(f"{self.url}/api/states/{entity_id}", headers=self.headers, timeout=self.timeout)
+            if resp.status_code == 404:
+                return None
+            resp.raise_for_status()
+            return resp.json()
+        except (requests.RequestException, ValueError):
+            return None
+
     @staticmethod
     def get_state(entity_id: str, states: Optional[Dict[str, Any]], is_binary: bool = False) -> Any:
         if not entity_id or not states:

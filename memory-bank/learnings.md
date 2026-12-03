@@ -277,3 +277,14 @@
   6.2–6.9 kW gross but only 4.0–4.3 kW net below +5 °C (factor 0.63–0.67), so the net line lies
   close to the bins' P90 heat (4.4–4.9 kW) and is easily mistaken for it. Above `FROST_MAX_C` the
   factor is 1 and the line jumps to the gross value.
+
+## Hot water (owner history 2026-11-14…12-03, `binary_sensor.warmwassermodus`)
+- 21 charges in 19 days; median 56 min (22–100), 4.7 kWh heat (1.9–7.6), 1.4 kWh electricity,
+  COP 3.2 (2.3–2.6 below 0 °C, up to ~4 at +7 °C), mean heat rate 5.5 kW.
+- Most starts 09–12 local (the EOS Connect requests), four at night 02–06 (the heat pump's own
+  start below its start temperature) – these happen whatever FloorTwin plans.
+- The old EOS template assumed COP 3.5 and 450 l (data sheet: 400 l) and, after 18:00, a deadline
+  of 1 h (`max(…, 1)`), so a late extra charge landed in the evening peak.
+- The storage MILP legitimately puts the floor heat into the single cheapest hour and the DHW
+  charge next to it when pre-charging the screed is worth more than the DHW price difference; tests
+  check the total cost against each fixed start, not "DHW in the cheapest hour".

@@ -96,6 +96,10 @@ and its own previous calculation in shadow.
   hour values (heat, price, supply) at the middle of the hour.
 - Plan stability (0.30.0): the previous plan lives in the state (`plan_prev`: t, heat_kw,
   start_announced); `run_since` / `run_seen_off` track the compressor run for `run_hours_left`.
+- Hot water (0.33.0): state `dhw` in `floortwin_state.json` (`run`, `go`, `days`, `charges`);
+  `cycle._dhw_prepare` before the storage plan, `_dhw_decide` after it (go published every cycle,
+  before any early return); `dhw_prep` feeds the MILP, `dhw_el` the load forecast, `dhw_choice`
+  the C pre-charge. The go is only issued with `mode: active` and the legacy add-on stopped.
 - Plan output `gross_max_heat_kw_h` (0.32.1): compressor maximum before defrosts, drawn next to
   `max_heat_kw_h` (net, the planner's limit).
 - Prices beyond Tibber (0.31.0): `pricefill.plan_prices` fills `None` hours (forecast with the

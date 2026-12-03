@@ -15,11 +15,11 @@ import logging
 import os
 import time
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 
-from . import balance_job, blocking, copmap_job, building, config, dfprofile, hpdrive, hpprofile, controller, cooling, fit, forecast, legacy_import, loadforecast, outputs, pricefill, pricing, storage
+from . import balance_job, blocking, copmap_job, building, config, dfprofile, hpdrive, hpprofile, controller, cooling, fit, forecast, legacy_import, loadforecast, outputs, dhw, pricefill, pricing, storage
 from . import model as tn
 from . import state as state_store
 from .observer import LEADS_H, MAX_GAP_S, Observer, active_params, iso, num, read_measurement, rnd
@@ -71,6 +71,9 @@ class FloorTwin:
         self.plan_now: Optional[Dict[str, Any]] = None     # valid storage plan of this cycle
         self.plan_missing: Optional[str] = None              # why there is none (storage_mode active)
         self._delivered: Optional[float] = None
+        self.dhw_prep: Optional[Dict[str, Any]] = None       # hot water this cycle (0.33.0)
+        self.dhw_el: Optional[List[float]] = None
+        self.dhw_choice: Optional[Dict[str, Any]] = None
         self._defrost_on = False
         # expected heat pump power survives restarts (PV offset does not jump to the fallback)
         saved = self.state.get("hp_power_samples")
@@ -319,6 +322,11 @@ class FloorTwin:
                 row["outdoor_bias"] = dict(ob, applied_h1_k=rnd(forecast.bias_k(1.0), 2))
         except Exception:
             LOGGER.debug("Outdoor bias failed", exc_info=True)
+        try:                                          # hot water: charges, demand, candidates (0.33.0)
+            self._dhw_prepare(now, states, m)
+        except Exception:
+            self.dhw_prep = None
+            LOGGER.warning("DHW planning failed", exc_info=True)
         # Storage plan in every heating-season cycle (also during DHW/defrost and grace):
         # it only needs the observer state, the target and the forecasts.
         if (str(config.STORAGE_MODE) != "off" and mode == "heating" and x is not None and m.room is not None
@@ -338,6 +346,11 @@ class FloorTwin:
         plan_controls = bool(self.storage_active() and self.plan_now is not None and want_active
                              and not outside_hours and not outputs.legacy_active(self.ha, states))
         row["load_forecast_from_plan"] = plan_controls
+        try:
+            self._dhw_decide(pub, now, states, m, row,
+                             allowed=want_active and not outputs.legacy_active(self.ha, states))
+        except Exception:
+            LOGGER.warning("DHW decision failed", exc_info=True)
         if config.HEAT_FORECAST_ENABLED:
             try:
                 self._load_forecast(pub, now, states, mode, p, m, x, row, plan_controls)
@@ -412,9 +425,16 @@ class FloorTwin:
             ta, gain = forecast.horizon_inputs(p, m, self.ha, states, horizon_h, disturbance_kw=x[2],
                                                now=datetime.fromtimestamp(now, tz=timezone.utc))
             n_ff = max(1, min(len(ta), int(round(2 * float(config.CASCADE_SLAB_HOURS) / tn.STEP_H))))
+            boost = 0.0 if use_plan else self._dhw_precharge(p)
             c = controller.cascade(p, self.ctrl, now, m.room, target_eff, x[1],
                                    float(np.mean(ta[:n_ff])), float(np.mean(gain[:n_ff])),
-                                   freeze=bool(grace or m.fireplace or outside_hours or use_plan), bounds=bounds)
+                                   freeze=bool(grace or m.fireplace or outside_hours or use_plan or boost > 0),
+                                   bounds=bounds, slab_boost=boost)
+            if boost > 0:
+                c["dhw_precharge_k"] = rnd(boost, 2)
+                LOGGER.info("Controller C: screed target +%.2f K before the planned hot water charge", boost)
+            else:
+                self.ctrl["power_kw_last"] = c.get("power_kw")
             raw, source, code = float(c["outlet_raw"]), "C", outputs.STATE_OK
             if use_plan:
                 raw, source = self._plan_outlet(p, x[1], c), "storage"
@@ -649,7 +669,7 @@ class FloorTwin:
         result = storage.plan(p, room=room, screed=x[1], ta=ta, gain=gain, target=target,
                               prices=prices, pv_surplus_kw=surplus, cop=cop, baseline_heat=base,
                               running_now=running, cop_per_k=loss, heat_limits=limits,
-                              prev_heat=prev_heat, run_hours_left=run_left)
+                              prev_heat=prev_heat, run_hours_left=run_left, dhw=self.dhw_prep)
         # inputs of this plan for the dashboard's what-if simulation (0.18.0)
         storage.save_inputs(dict(ts=now_dt.isoformat(timespec="seconds"), params=p.as_dict(), room=room,
                                  screed=float(x[1]), ta=[float(v) for v in ta], gain=[float(v) for v in gain],
@@ -657,7 +677,9 @@ class FloorTwin:
                                  cop=[float(v) for v in cop], baseline_heat=[float(v) for v in base],
                                  running_now=bool(running), cop_per_k=loss, heat_limits=limits,
                                  prev_heat=prev_heat, run_hours_left=run_left,
-                                 price_source=filled["source"] if filled else None))
+                                 price_source=filled["source"] if filled else None,
+                                 dhw={k: (self.dhw_prep or {}).get(k) for k in ("fixed_occ", "fixed_el_kwh", "candidates")}
+                                 if self.dhw_prep else None))
         if filled and result.get("status") in ("ok", "band_violated"):
             result["prices_known_hours"] = filled["tibber_hours"]
             result["price_source"] = filled["source"]
@@ -696,6 +718,100 @@ class FloorTwin:
                              for h in range(result["hours"])])
         pub.own(outputs.STORAGE_PLAN_ENTITY, result["heat_kw"][0], attrs, digits=2)
 
+    # -- hot water (0.33.0) -------------------------------------------------------
+    def _dhw_hours(self) -> int:
+        return max(6, int(config.STORAGE_HORIZON_HOURS))
+
+    def _dhw_prepare(self, now: float, states: Dict[str, Any], m) -> None:
+        self.dhw_prep = self.dhw_el = self.dhw_choice = None
+        if not dhw.enabled():
+            return
+        st = self.state.setdefault("dhw", {})
+        dhw_on = bool(self.ha.get_state(config.DHW_STATUS_ENTITY, states, is_binary=True))
+        load_t = num(self.ha.get_state(config.DHW_LOAD_TEMP_ENTITY, states)) if config.DHW_LOAD_TEMP_ENTITY else None
+        top_t = num(self.ha.get_state(config.DHW_TOP_TEMP_ENTITY, states)) if config.DHW_TOP_TEMP_ENTITY else None
+        dhw.track(st, now, dhw_on, load_t, m.outdoor, ha=self.ha)
+        dhw.go_step(st, now, dhw_on, False, {}, False)          # hold / end a go issued before
+        dem = dhw.demand(st, now, load_t, top_t)
+        H = self._dhw_hours()
+        now_dt = datetime.fromtimestamp(now, tz=timezone.utc)
+        ta_h = forecast.outdoor_hourly(self.ha, H, m.outdoor, now_dt)
+        prep = dhw.prepare(st, now, dem, ta_h, H, dhw_on, load_t)
+        prep.update(dhw_on=dhw_on, load_temp=load_t, top_temp=top_t, demand=dem, outdoor=m.outdoor)
+        self.dhw_prep = prep
+
+    def _dhw_decide(self, pub, now: float, states: Dict[str, Any], m, row: Dict[str, Any], allowed: bool) -> None:
+        prep = self.dhw_prep
+        if not prep:
+            return
+        st = self.state.setdefault("dhw", {})
+        dem = prep["demand"]
+        H = self._dhw_hours()
+        now_dt = datetime.fromtimestamp(now, tz=timezone.utc)
+        cands = prep.get("candidates") or []
+        idx, source = None, None
+        plan = self.plan_now or {}
+        if cands and self.storage_active() and plan.get("dhw_index") is not None:
+            idx, source = int(plan["dhw_index"]), "storage_plan"
+        elif cands:
+            if plan.get("price"):
+                prices, surplus = plan["price"], plan.get("pv_surplus_kw") or [0.0] * H
+            else:
+                prices = [None] * H
+                if config.ELECTRICITY_PRICE_ENABLED:
+                    try:
+                        prices = pricefill.plan_prices(now_dt, H, states, self.state)["prices"]
+                    except Exception:
+                        LOGGER.debug("DHW prices failed", exc_info=True)
+                surplus = storage.hourly_pv_surplus_kw(states, now_dt, H, m.pv_kw)
+            idx, source = dhw.cheapest(prep, prices, surplus), "cheapest"
+        choice = cands[idx] if idx is not None else None
+        start_now = bool(choice and choice["start_h"] <= 1e-6)
+        event = dhw.go_step(st, now, bool(prep["dhw_on"]), start_now, dem, allowed)
+        if event == "go":                                # the plan below still shows it as the chosen start
+            LOGGER.info("DHW go issued (%s)", source)
+        go_on = bool(st.get("go")) and allowed
+        if prep.get("fixed_el_kwh") and any(prep["fixed_el_kwh"]):
+            el = list(prep["fixed_el_kwh"])
+        elif choice:
+            el = list(choice["el_kwh"])
+        else:
+            el = [0.0] * H
+        self.dhw_el = el
+        self.dhw_choice = dict(choice or {}, source=source)
+        ta0 = m.outdoor
+        lr = dhw.learned(st, ta0)
+        start_iso = (now_dt + timedelta(hours=float(choice["start_h"]))).astimezone().isoformat(timespec="minutes") \
+            if choice else None
+        deadline_h = max(1, int(round((dem["window_end"] - now_dt).total_seconds() / 3600.0)))
+        status = ("running" if prep["dhw_on"] else "go" if st.get("go") else
+                  "planned" if choice else "no_demand")
+        attrs = {"status": status, "kind": dem.get("kind"), "reason": dem.get("reason"),
+                 "planned_start": start_iso, "duration_h": choice.get("duration_h") if choice else
+                 prep.get("remaining_h", prep.get("duration_h")), "heat_kwh": dem.get("heat_kwh"),
+                 "el_kwh": round(sum(el), 3), "source": source, "would_go": bool(st.get("go")) or start_now,
+                 "window_start": dem["window_start"].isoformat(timespec="minutes"),
+                 "window_end": dem["window_end"].isoformat(timespec="minutes"),
+                 "charges_today": dem.get("charges_today"), "load_temp": prep.get("load_temp"),
+                 "top_temp": prep.get("top_temp"), "go_since": iso(st["go"]["since"]) if st.get("go") else None,
+                 "total_wh": int(round(sum(el) * 1000.0)), "deadline_hours": deadline_h, "ttl_minutes": 30,
+                 "el_kwh_per_hour": [round(v, 3) for v in el[:24]], **lr}
+        row["dhw"] = {k: v for k, v in attrs.items() if k != "el_kwh_per_hour"}
+        if event:
+            row["dhw"]["event"] = event
+        try:
+            pub.own(str(config.DHW_GO_ENTITY), dhw.go_value(go_on), attrs, digits=None)
+        except Exception:
+            LOGGER.debug("DHW go publish failed", exc_info=True)
+
+    def _dhw_precharge(self, p) -> float:
+        ch = self.dhw_choice or {}
+        prep = self.dhw_prep or {}
+        if not ch.get("start_h") or prep.get("dhw_on") or (self.state.get("dhw") or {}).get("go"):
+            return 0.0
+        return dhw.precharge_k(float(ch["start_h"]), float(ch.get("duration_h") or 0.0),
+                               float(self.ctrl.get("power_kw_last") or 0.0), float(p.cs))
+
     # -- heat pump load forecast (EOS Connect) ---------------------------------
     def _load_forecast(self, pub, now, states, mode, p, m, x, row, plan_controls: bool = False) -> None:
         horizon = int(config.HEAT_FORECAST_HORIZON_HOURS)
@@ -712,7 +828,8 @@ class FloorTwin:
             integral_kh=float(self.ctrl.get("i") or 0.0), climate_mode=mode, outdoor_hourly=outdoor,
             heat_plan_kw=self.plan_now["heat_kw"] if plan_controls and self.plan_now else None,
             el_plan_kwh=[g + v for g, v in zip(self.plan_now["el_grid_kwh"], self.plan_now["el_pv_kwh"])]
-            if plan_controls and self.plan_now else None)
+            if plan_controls and self.plan_now else None,
+            dhw_el_kwh=self.dhw_el)
         row["load_forecast"] = {"slot0": value, "next24h": round(sum(attrs["forecast_total_el_kwh"][:24]), 3),
                                 "cop_calibrated": attrs["cop_calibrated"]}
         cop = attrs["cop_curve"]
@@ -860,10 +977,22 @@ class FloorTwin:
 
     # -- between cycles ----------------------------------------------------------
     def blocking_changed(self) -> bool:
-        """True when blocking started or ended since the last cycle."""
+        """True when blocking started or ended since the last cycle, or hot water started / ended
+        (0.33.0: a charge outside the plan is re-planned and published at once).  Reads only the
+        blocking entities when the client can (polled every 15 s)."""
+        ents = list(config.blocking_entities())
         try:
-            states = self.ha.get_all_states()
+            if hasattr(self.ha, "get_entity"):
+                states = {e: s for e in ents for s in [self.ha.get_entity(e)] if s}
+            else:
+                states = self.ha.get_all_states()
         except Exception:
             return False
         now_blocking = bool(blocking.blocking_reasons(self.ha, states))
-        return now_blocking != bool(self.state.get("blocking"))
+        if now_blocking != bool(self.state.get("blocking")):
+            return True
+        if dhw.enabled():
+            dhw_on = bool(self.ha.get_state(config.DHW_STATUS_ENTITY, states, is_binary=True))
+            if dhw_on != bool((self.state.get("dhw") or {}).get("run")):
+                return True
+        return False

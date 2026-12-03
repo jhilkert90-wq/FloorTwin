@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.33.0)
+- Hot water planned in a window (storage MILP or cheapest start for C), go output, learned
+  duration/COP/volume, charges outside the plan detected within 15 s.
+
 ## Works (0.32.1)
 - Storage chart and heat pump table show the planner's net maximum and the gross maximum.
 

@@ -62,6 +62,24 @@ knowledge: `memory-bank/`.
 Prediction accuracy is tracked for the outlet that really reaches the heat
 pump: FloorTwin's own when active, the legacy outlet in shadow.
 
+## Hot water planning (`dhw.py`, 0.33.0)
+- Every cycle (any climate mode, also while blocked): `track` follows `dhw_status_entity` (start /
+  end; a run ≥ 5 min is a charge; heat and electricity integrated from the HA history at the end),
+  `go_step` holds / ends a go, `demand` decides mandatory / extra / none for the next window,
+  `prepare` returns `fixed_occ` / `fixed_el_kwh` (running charge or issued go) and start candidates
+  (window start + whole hours, occupancy per plan hour, electricity per hour).
+- The storage MILP gets the candidates as binaries `Z` with Σ Z = 1 (hard), cost per candidate
+  (`candidate_cost`), `Q ≤ p_max·(1 − occ)` and `Q ≥ p_min·(on − occ)`; the end-energy row is
+  relaxed by the baseline heat of the DHW hours. Outputs `dhw_index`, `dhw_start_h`, `dhw_occ`,
+  `dhw_el_kwh`, `dhw_cost_eur`.
+- `cycle._dhw_decide` uses the plan's choice when `storage_mode: active`, else `dhw.cheapest`;
+  start offset 0 → `go_step` issues go (only `mode: active`, legacy stopped). The go entity is
+  published every cycle; `row["dhw"]` is logged. Controller C gets `slab_boost` =
+  `precharge_k` (≤ 1 K, lead 3 h) when it controls; the integral is frozen meanwhile.
+- `__main__` polls every 15 s; `blocking_changed` reads only the blocking entities
+  (`HAClient.get_entity`) and also fires when the DHW status differs from the tracked run.
+- `loadforecast.build(dhw_el_kwh=…)` replaces the learned DHW profile by the planned blocks.
+
 ## Screed storage planner (`storage.py`, shadow / active)
 An hourly LP (scipy HiGHS, about 40 ms):
 - **Variables per hour:** heat from the grid Qg, heat from PV Qp, convex electricity segments,

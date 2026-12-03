@@ -476,6 +476,55 @@ A slightly negative saving means the plan spends a little to stay closer to the 
 baseline does (`storage_comfort_weight`). Details: `plans/SCREED_STORAGE.md`.
 
 
+## Hot water in the plan (0.33.0)
+With `dhw_plan_enabled` FloorTwin plans the hot water charge itself and tells your own automation
+when to start it. It needs `dhw_status_entity` (on while the heat pump makes hot water).
+
+**Options:**
+- `dhw_window_start` / `dhw_window_end` (e.g. 06:00 / 18:00): the daily charge is **always**
+  planned inside this window, however expensive the hours are – the price only decides *when*.
+  After the window the next day's charge is planned.
+- `dhw_target_c` (45 °C), `dhw_load_temp_entity` (NIBE: BT6), `dhw_top_temp_entity` (BT7),
+  `dhw_volume_l` (start value, e.g. the data-sheet volume).
+- `dhw_max_charges_per_day` (2) and `dhw_extra_charge_below_c` (43 °C): the first charge of a day
+  is mandatory; another one is planned while the top sensor is below 43 °C.
+- `dhw_go_entity` (`sensor.floortwin_dhw_go`), `dhw_go_format` (`on_off`, `true_false`, `1_0`),
+  `dhw_go_minutes` (45).
+
+**What FloorTwin computes:**
+- heat = volume × 1.163 Wh/(l·K) × (target − load sensor);
+- duration = heat ÷ the mean heat rate learned from earlier charges (defrosts and tapping during
+  the charge included, per outdoor temperature) – a charge in the frost may take two hours;
+- electricity = heat ÷ the DHW COP learned per outdoor temperature;
+- the volume is learned from heat ÷ rise of the load sensor (from three charges on).
+Until three charges are learned: 5 kW, COP 2.9 + 0.1 × outdoor, `dhw_volume_l`. Heat and
+electricity of a charge come from `thermal_power_entity` and `power_consumption_entity`.
+
+**When:**
+- with the storage plan in control (`storage_mode: active`), the charge is part of the plan: the
+  plan picks the start with the lowest total cost and moves the floor heat around it (the floor
+  gets nothing during the charge; a run may continue across it). `storage_mode: shadow` shows it;
+- otherwise FloorTwin picks the cheapest start in the window (price ÷ DHW COP, PV surplus at the
+  feed-in tariff), and controller C raises its screed target in the 3 hours before the charge by
+  the heat the floor misses (at most 1 K), so the room rides through it; afterwards C catches up
+  as usual.
+
+**The go output:**
+- on at the planned start, at least `dhw_go_minutes`; a new plan never takes it back;
+- if the hot water starts in that time, go stays on until it ends;
+- otherwise go ends and the charge counts as "not needed" (the heat pump had nothing to do); an
+  extra charge may still follow;
+- only when FloorTwin controls (`mode: active`, legacy add-on stopped); in shadow it stays off
+  (attribute `would_go` shows what it would do).
+Attributes: status, kind, reason, planned start, duration, heat, electricity, window, charges
+today, the learned values and – for a transition – `total_wh`, `deadline_hours`, `ttl_minutes`
+in the format of an EOS Connect DHW request.
+
+**Charges outside the plan** (by hand, or by the heat pump itself) are seen within 15 s: FloorTwin
+re-plans at once, counts the charge, and publishes the load forecast with the running charge, so
+EOS Connect gets it with its next planning. With the option on, the load forecast's DHW part is the
+planned / running charge instead of the learned daily profile.
+
 ## Heat pump load forecast (EOS Connect)
 FloorTwin publishes the heat pump's electrical load forecast as
 **`sensor.floortwin_wp_load_forecast`**, in shadow and in active mode. The format is the same as
@@ -492,7 +541,8 @@ How the forecast is built:
 - **Electricity:** heat ÷ COP. The COP line over the outdoor temperature is learned from the
   thermal power and `power_consumption_entity` (`cop_*` options, same as legacy).
 - **DHW and standby:** learned profiles; until enough data exists, `dhw_default_daily_kwh` and
-  `standby_default_kw` apply.
+  `standby_default_kw` apply. With `dhw_plan_enabled` the DHW part is the planned or running
+  charge (attribute `dhw_source: plan`).
 - **Learning from legacy:** the legacy learned COP data and DHW/standby days are imported once.
 
 The attributes also contain:

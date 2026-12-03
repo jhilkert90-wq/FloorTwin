@@ -8,6 +8,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-03
+
+### Added
+- **Hot water in the plan** (`dhw_plan_enabled`, off by default): FloorTwin plans the daily hot
+  water charge inside a window (`dhw_window_start` / `dhw_window_end`) at the cheapest time – it is
+  always planned, however expensive – and announces it on a **go output** (`dhw_go_entity`, format
+  `on_off`, `true_false` or `1_0`) for your own automation. Go stays on at least
+  `dhw_go_minutes` (45) and until the charge ends; without a start it ends and counts as "not
+  needed", an extra charge (top sensor below `dhw_extra_charge_below_c`) may still follow.
+- Charge heat from the tank sensors (`dhw_load_temp_entity`, `dhw_top_temp_entity`,
+  `dhw_target_c`); duration, DHW COP and tank volume (`dhw_volume_l` as start value) are learned
+  from the charges.
+- The storage plan moves the floor heat around the charge; with controller C alone the screed is
+  pre-charged before it. A charge started by hand or by the heat pump is seen within 15 s, re-planned
+  and published in the load forecast for EOS Connect at once.
+- Status page: block "Warmwasser"; storage chart: the planned charge is shaded.
+
+### Changed
+- Blocking entities are polled every 15 s (was 60 s), one entity at a time instead of all states.
+
 ## [0.32.1] - 2026-12-03
 
 ### Fixed
@@ -812,7 +832,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.32.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.33.0...HEAD
+[0.33.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.32.1...v0.33.0
 [0.32.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.32.0...v0.32.1
 [0.32.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.30.0...v0.31.0

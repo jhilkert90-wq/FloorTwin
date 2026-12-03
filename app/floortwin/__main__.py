@@ -1,8 +1,9 @@
 """FloorTwin main loop: ``python -m floortwin``.
 
-A cycle runs every ``cycle_interval_minutes``.  In between, blocking
-entities are polled every minute so that the start and the end of DHW /
-defrost trigger a cycle right away.
+A cycle runs every ``cycle_interval_minutes``.  In between, the blocking
+entities are polled every 15 s so that the start and the end of DHW /
+defrost trigger a cycle right away (0.33.0: a hot water charge outside the
+plan is re-planned and published within seconds).
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from . import config
 from .cycle import FloorTwin
 from .ha import create_ha_client
 
-POLL_S = 60
+POLL_S = 15
 LOG = logging.getLogger("floortwin")
 
 

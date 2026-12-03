@@ -137,6 +137,19 @@ DEFAULTS: Dict[str, Any] = {
     "cop_max_bin_weight_share": 0.4,
     "standby_default_kw": 0.05,
     "dhw_default_daily_kwh": 1.1,
+    # --- hot water in the plan (0.33.0) ----------------------------------------
+    "dhw_plan_enabled": False,
+    "dhw_window_start": "06:00",
+    "dhw_window_end": "18:00",
+    "dhw_target_c": 45.0,
+    "dhw_load_temp_entity": "",
+    "dhw_top_temp_entity": "",
+    "dhw_volume_l": 400.0,
+    "dhw_max_charges_per_day": 2,
+    "dhw_extra_charge_below_c": 43.0,
+    "dhw_go_entity": "sensor.floortwin_dhw_go",
+    "dhw_go_format": "on_off",
+    "dhw_go_minutes": 45,
     # --- screed as storage (plans/SCREED_STORAGE.md) ---------------------------
     "storage_mode": "off",                  # off | shadow | active (C executes the plan)
     "storage_horizon_hours": 24,

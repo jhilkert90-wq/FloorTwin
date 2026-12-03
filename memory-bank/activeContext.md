@@ -1,6 +1,24 @@
 # Active context
 
-_Last updated: 2026-12-03 (0.32.1)_
+_Last updated: 2026-12-03 (0.33.0)_
+
+## 0.33.0 (2026-12-03) – hot water in the plan
+- Owner: plan DHW together with the heating; replace the EOS Connect DHW template automation.
+  Answers: tank 400 l per data sheet but learn it; DHW is started by a relay driven from Node-RED,
+  output must stay generic ("go" as true or 1, configurable); one window with a start and an end in
+  which the charge MUST be planned (priority over heating; EOS sometimes skipped it as too
+  expensive); go off in shadow; go held 45 min, off without a start = no demand but the extra charge
+  stays possible, on until DHW ends otherwise, never withdrawn by a new plan; learn the duration
+  (a charge today took about 2 h with tapping and a defrost); also plan DHW at the cheapest time in
+  controller-C mode and let C make up the deficit before/after; charges started from outside must
+  be seen at once and published for EOS Connect.
+- Done: `dhw.py`, 12 `dhw_*` options (off by default), MILP candidates, C pre-charge, go output,
+  15-s poll, load forecast from the planned charge, status block, chart shading.
+- Owner has to set: `dhw_plan_enabled`, window, BT6/BT7 entities, `dhw_volume_l` 400,
+  `dhw_go_format` (1_0 for Node-RED), `power_consumption_entity` (for the DHW COP), and point the
+  Node-RED flow at `sensor.floortwin_dhw_go`; then retire the EOS template automation.
+- Next: watch the first days (go → start, learned rate/COP/volume, duration of frost charges);
+  open: start cost of a DHW charge from standstill, plan the extra charge from the tank's cooling.
 
 ## 0.32.1 (2026-12-03) – net vs gross maximum in the charts
 - Owner's screenshot: the "größte Leistung" line (~4.2 kW) looked like the P90 and not the planner

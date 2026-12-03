@@ -1,0 +1,250 @@
+"""Hot water in the plan (0.33.0): demand, learning, candidates, go output, storage plan, cycle."""
+
+from datetime import datetime, timedelta, timezone
+
+import numpy as np
+import pytest
+
+from floortwin import config, cycle, dhw, storage
+from floortwin import loadforecast as lf
+from floortwin import model as tn
+
+from .fake_ha import BASE, FakeHA
+
+
+@pytest.fixture(autouse=True)
+def dhw_options():
+    config.set_option("dhw_plan_enabled", True)
+    config.set_option("dhw_load_temp_entity", "sensor.bt6")
+    config.set_option("dhw_top_temp_entity", "sensor.bt7")
+    config.set_option("dhw_window_start", "06:00")
+    config.set_option("dhw_window_end", "18:00")
+
+
+def _t(h, m=0, day=3):
+    """Epoch of 2026-12-<day> h:m local time."""
+    return datetime(2026, 12, day, h, m).astimezone().timestamp()
+
+
+def test_demand_mandatory_warm_extra_and_tomorrow():
+    st = {}
+    d = dhw.demand(st, _t(9), 36.0, 50.0)
+    assert d["kind"] == "mandatory" and d["heat_kwh"] == pytest.approx(400 * 1.163 * 9 / 1000, abs=0.01)
+    assert dhw.demand({}, _t(9), 44.8, 50.0)["kind"] is None                   # tank warm: nothing due
+    st["days"] = {"2026-12-03": {"charges": 1, "mandatory_done": True, "extra_done": False}}
+    assert dhw.demand(st, _t(15), 38.0, 44.0)["kind"] is None                   # top still warm
+    assert dhw.demand(st, _t(15), 38.0, 41.0)["kind"] == "extra"
+    late = dhw.demand(st, _t(19), 38.0, 41.0)                                  # after the window
+    assert late["kind"] == "mandatory" and late["day"] == "2026-12-04"
+
+
+def test_track_counts_charges_and_learns_rate_cop_volume():
+    st = {}
+
+    class HA:
+        def __init__(self, heat_w, el_w):
+            self.heat_w, self.el_w = heat_w, el_w
+
+        def get_history_bulk(self, ids, start, end, timeout=0):
+            s = start.isoformat()
+            return [[{"entity_id": "sensor.pth", "state": str(self.heat_w), "last_changed": s}],
+                    [{"entity_id": "sensor.pel", "state": str(self.el_w), "last_changed": s}]]
+
+    config.set_option("power_consumption_entity", "sensor.pel")
+    for k, (ta, rise) in enumerate(((0.0, 10.0), (1.0, 9.0), (-1.0, 11.0))):
+        t0 = _t(9, day=10 + k)
+        assert dhw.track(st, t0, True, 35.0, ta) == "start"
+        assert dhw.track(st, t0 + 3600, False, 35.0 + rise, ta, ha=HA(4000.0, 1600.0)) == "end"
+    assert dhw.rate_at(st, 0.0) == pytest.approx(4.0, abs=0.01)
+    assert dhw.cop_at(st, 0.0) == pytest.approx(2.5, abs=0.01)
+    assert dhw.volume_l(st) == pytest.approx(4000 / (1.163 * 10), rel=0.02)          # 344 l from the data
+    assert st["days"]["2026-12-10"] == {"charges": 1, "mandatory_done": True, "extra_done": False}
+    t0 = _t(9, day=20)
+    dhw.track(st, t0, True, 40.0, 0.0)
+    dhw.track(st, t0 + 120, False, 40.5, 0.0)                                     # 2 min: no charge
+    assert dhw.day_state(st, "2026-12-20")["charges"] == 0
+
+
+def test_candidates_inside_the_window_and_forced_when_time_is_short():
+    st = {}
+    dem = dhw.demand(st, _t(5, 30), 36.0, 50.0)
+    prep = dhw.prepare(st, _t(5, 30), dem, [0.0] * 24, 24, False, 36.0)
+    starts = [c["start_h"] for c in prep["candidates"]]
+    assert starts[0] == pytest.approx(0.5) and starts[-1] + prep["candidates"][-1]["duration_h"] <= 12.5 + 1e-6
+    c0 = prep["candidates"][0]
+    assert c0["duration_h"] == pytest.approx(dem["heat_kwh"] / dhw.DEFAULT_RATE_KW, abs=0.01)
+    assert sum(c0["occ"]) == pytest.approx(c0["duration_h"], abs=1e-3)
+    assert sum(c0["el_kwh"]) == pytest.approx(dem["heat_kwh"] / dhw.cop_at(st, 0.0), abs=0.01)
+    dem = dhw.demand(st, _t(17, 30), 36.0, 50.0)                                   # 30 min left
+    prep = dhw.prepare(st, _t(17, 30), dem, [0.0] * 24, 24, False, 36.0)
+    assert [c["start_h"] for c in prep["candidates"]] == [0.0]                     # go now
+
+
+def test_go_holds_45_min_then_no_demand_but_extra_still_possible():
+    st = {}
+    dem = dhw.demand(st, _t(10), 36.0, 41.0)
+    assert dhw.go_step(st, _t(10), False, True, dem, True) == "go"
+    assert dhw.go_step(st, _t(10, 20), False, False, dem, True) is None           # a new plan cannot take it back
+    assert st["go"]
+    assert dhw.go_step(st, _t(10, 46), False, False, dem, True) == "no_demand"
+    ds = st["days"]["2026-12-03"]
+    assert ds["mandatory_done"] and not ds["extra_done"]
+    assert dhw.demand(st, _t(11), 36.0, 41.0)["kind"] == "extra"                 # extra charge still allowed
+
+
+def test_go_stays_on_until_the_charge_ends():
+    st = {}
+    dem = dhw.demand(st, _t(10), 36.0, 50.0)
+    dhw.go_step(st, _t(10), False, True, dem, True)
+    assert dhw.go_step(st, _t(10, 10), True, False, dem, True) is None
+    assert dhw.go_step(st, _t(11, 30), True, False, dem, True) is None            # past 45 min, still charging
+    assert st["go"]
+    assert dhw.go_step(st, _t(11, 40), False, False, dem, True) == "done"
+    assert dhw.go_step(st, _t(12), False, True, dem, False) is None and not st.get("go")   # not allowed: no go
+
+
+def test_go_value_formats():
+    for fmt, on, off in (("on_off", "on", "off"), ("true_false", "true", "false"), ("1_0", "1", "0")):
+        config.set_option("dhw_go_format", fmt)
+        assert (dhw.go_value(True), dhw.go_value(False)) == (on, off)
+
+
+P = tn.TwoNodeParams()
+
+
+def _plan(prices, dhw_in, outdoor=0.0):
+    H = len(prices)
+    n = H * 6
+    ss = tn.steady_state(P, 22.3, outdoor, P.q0)
+    ta, gain = np.full(n, outdoor), np.full(n, P.q0)
+    base = lf.simulate_heat(P, 22.3, ss["slab"], ta, gain, 22.3)
+    return storage.plan(P, room=22.3, screed=ss["slab"], ta=ta, gain=gain, target=22.3, prices=prices,
+                        pv_surplus_kw=[0.0] * H, cop=[3.5] * H, baseline_heat=base, dhw=dhw_in)
+
+
+def _cands(H, starts, dur=1.0):
+    return {"fixed_occ": [0.0] * H, "candidates": [
+        {"start_h": s, "duration_h": dur, "occ": dhw.occupancy(s, dur, H),
+         "el_kwh": [o * 1.6 for o in dhw.occupancy(s, dur, H)], "heat_kwh": 5.0} for s in starts]}
+
+
+def test_storage_plan_chooses_the_start_with_the_lowest_total_cost():
+    H = 24
+    prices = [0.40] * H
+    prices[5] = 0.20
+    r = _plan(prices, _cands(H, [2, 3, 4, 5, 6, 7]))
+    s = r["dhw_start_h"]
+    assert r["status"] in ("ok", "band_violated") and s in (2, 3, 4, 5, 6, 7)
+    assert r["heat_kw"][s] <= 0.05 and r["dhw_occ"][s] == pytest.approx(1.0)   # the floor gets none of that hour
+    total = r["plan_cost_eur"] + r["dhw_cost_eur"]
+    alone = [(lambda q: q["plan_cost_eur"] + q["dhw_cost_eur"])(_plan(prices, _cands(H, [k]))) for k in (2, 3, 4, 5, 6, 7)]
+    assert total <= min(alone) + 0.02                     # the floor and the charge are planned together
+
+
+def test_storage_plan_always_plans_the_charge_even_when_expensive():
+    H = 24
+    prices = [0.20] * H
+    for h in range(8, 12):
+        prices[h] = 2.0                                                            # only expensive hours allowed
+    r = _plan(prices, _cands(H, [8, 9, 10]))
+    assert r["dhw_start_h"] in (8, 9, 10) and sum(r["dhw_el_kwh"]) == pytest.approx(1.6, abs=1e-3)
+
+
+def test_running_charge_is_fixed_in_the_plan():
+    H = 24
+    r = _plan([0.30] * H, {"fixed_occ": dhw.occupancy(0.0, 0.5, H), "fixed_el_kwh": [0.8] + [0.0] * 23,
+                           "candidates": []})
+    assert r["dhw_start_h"] is None and r["dhw_occ"][0] == pytest.approx(0.5)
+    assert r["heat_kw"][0] <= max(r["max_heat_kw_h"][0] * 0.5, 0.0) + 1e-6
+
+
+def test_load_forecast_uses_the_planned_charge():
+    st = {}
+    now = datetime(2026, 12, 3, 9, 30, tzinfo=timezone.utc)
+    _, attrs = lf.build(st, now, p=None, room=None, screed=None, ta=None, gain=None, target=None,
+                        integral_kh=0.0, climate_mode="heating", outdoor_hourly=[0.0] * 48,
+                        dhw_el_kwh=[0.0, 0.0, 1.6] + [0.0] * 21)
+    dhw_el = attrs["forecast_dhw_el_kwh"]
+    assert attrs["dhw_source"] == "plan"
+    assert dhw_el[2] == pytest.approx(0.8) and dhw_el[3] == pytest.approx(0.8) and sum(dhw_el) == pytest.approx(1.6)
+
+
+def _ft(t0, values=None):
+    ha = FakeHA(dict(BASE, **{"sensor.bt6": 36.0, "sensor.bt7": 44.0}, **(values or {})))
+    ft = cycle.FloorTwin(ha)
+    ft.observer.state.update(t=t0 - 600, x=[22.3, 24.5, 0.0], P=[[4e-4, 0, 0], [0, 0.05, 0], [0, 0, 1e-4]])
+    return ha, ft
+
+
+def test_cycle_go_in_the_window_shadow_off_and_manual_charge_detected():
+    config.set_option("dhw_go_format", "1_0")
+    config.set_option("dhw_window_start", "00:00")
+    config.set_option("dhw_window_end", "01:30")                                 # tight window: start now
+    t0 = _t(0, 10)
+    ha, ft = _ft(t0)
+    row = ft.run_cycle(t0)
+    go = ha.written["sensor.floortwin_dhw_go"]
+    assert go[0] == "1" and go[1]["status"] == "go" and row["dhw"]["event"] == "go"
+    assert go[1]["total_wh"] > 0 and go[1]["deadline_hours"] >= 1
+    # the heat pump switches to hot water: detected between cycles, go stays on
+    ha.values["binary_sensor.dhw"] = "on"
+    assert ft.blocking_changed()
+    row = ft.run_cycle(t0 + 120)
+    assert ha.written["sensor.floortwin_dhw_go"][0] == "1" and row["dhw"]["status"] == "running"
+    assert row["dhw"]["el_kwh"] > 0
+    ha.values["binary_sensor.dhw"] = "off"
+    ha.values["sensor.bt6"] = 45.0
+    row = ft.run_cycle(t0 + 3600)
+    assert ha.written["sensor.floortwin_dhw_go"][0] == "0"
+    assert ft.state["dhw"]["days"]["2026-12-03"]["charges"] == 1
+    # shadow: never on, but shows what it would do
+    config.set_option("mode", "shadow")
+    config.set_option("dhw_window_start", "02:00")
+    config.set_option("dhw_window_end", "03:00")
+    ha2, ft2 = _ft(_t(2, 5, day=4))
+    ft2.run_cycle(_t(2, 5, day=4))
+    go = ha2.written["sensor.floortwin_dhw_go"]
+    assert go[0] == "0" and go[1]["would_go"] is True and not ft2.state["dhw"].get("go")
+
+
+def test_manual_charge_outside_the_plan_is_counted_and_forecast():
+    config.set_option("storage_mode", "active")
+    t0 = _t(9)
+    ha, ft = _ft(t0, {"binary_sensor.dhw": "on"})
+    row = ft.run_cycle(t0)
+    assert row["dhw"]["status"] == "running" and ft.state["dhw"]["run"]["planned"] is False
+    assert ft.plan_now["dhw_occ"][0] > 0                                   # the plan leaves the floor out
+    lf_attrs = ha.written["sensor.floortwin_wp_load_forecast"][1]           # EOS Connect sees it at once
+    assert lf_attrs["dhw_source"] == "plan" and lf_attrs["forecast_dhw_el_kwh"][0] > 0
+    ha.values["binary_sensor.dhw"] = "off"
+    ft.run_cycle(t0 + 1800)
+    assert ft.state["dhw"]["days"]["2026-12-03"]["mandatory_done"]
+
+
+def test_controller_c_precharges_the_screed_before_the_charge():
+    config.set_option("storage_mode", "off")
+    t0 = _t(4)                                                                    # window 06:00: start in 2 h
+    ha, ft = _ft(t0)
+    ft.ctrl["power_kw_last"] = 3.0
+    row = ft.run_cycle(t0)
+    assert row["dhw"]["status"] == "planned" and row["dhw"]["source"] == "cheapest"
+    assert row["C"]["dhw_precharge_k"] > 0
+    assert row["C"]["dhw_precharge_k"] <= dhw.PRECHARGE_MAX_K
+
+
+def test_dashboard_dhw_text_and_plan_shading():
+    pytest.importorskip("streamlit")
+    import pandas as pd
+
+    from floortwin.dashboard.app import _storage_figures, dhw_text
+    d = {"status": "planned", "reason": "mandatory_open", "planned_start": "2026-12-03T10:00+01:00",
+         "source": "storage_plan", "heat_kwh": 4.7, "duration_h": 0.9, "el_kwh": 1.5, "load_temp": 36.0,
+         "top_temp": 44.0, "window_start": "2026-12-03T06:00+01:00", "window_end": "2026-12-03T18:00+01:00",
+         "charges_today": 0, "rate_kw": 5.0, "cop": 3.1, "volume_l": 400, "charges_learned": 0, "from_data": False}
+    txt = " ".join(dhw_text(d))
+    assert "Pflichtladung offen" in txt and "Start 10:00" in txt and "Speicherplan" in txt and "Startwerte" in txt
+    x = [pd.Timestamp("2026-12-03 09:00", tz="Europe/Berlin") + pd.Timedelta(hours=h) for h in range(4)]
+    plan = dict(heat_kw=[1, 0, 2, 2], baseline_heat_kw=[1] * 4, price=[0.3] * 4, room_end_of_hour=[22] * 4,
+                screed_end_of_hour=[24] * 4, dhw_occ=[0, 1.0, 0.2, 0], dhw_start_h=1.0)
+    fig = _storage_figures(x, plan)[0]
+    assert any(getattr(s, "type", None) == "rect" for s in fig.layout.shapes)

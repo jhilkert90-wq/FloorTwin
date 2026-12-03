@@ -1,6 +1,6 @@
 # FloorTwin add-on. Options must match app/floortwin/config.py DEFAULTS (tests/test_addon_config.py).
 name: FloorTwin
-version: "0.32.1"
+version: "0.33.0"
 slug: floortwin
 image: ghcr.io/jhilkert90-wq/floortwin-{arch}
 description: Underfloor heating control with a two-node room + screed model (controller C). Runs next to or instead of ML
@@ -124,6 +124,18 @@ options:
   cop_max_bin_weight_share: 0.4
   standby_default_kw: 0.05
   dhw_default_daily_kwh: 1.1
+  dhw_plan_enabled: false
+  dhw_window_start: "06:00"
+  dhw_window_end: "18:00"
+  dhw_target_c: 45.0
+  dhw_load_temp_entity: ""
+  dhw_top_temp_entity: ""
+  dhw_volume_l: 400.0
+  dhw_max_charges_per_day: 2
+  dhw_extra_charge_below_c: 43.0
+  dhw_go_entity: sensor.floortwin_dhw_go
+  dhw_go_format: on_off
+  dhw_go_minutes: 45
   storage_mode: off
   storage_horizon_hours: 24
   storage_max_screed_c: 29.0
@@ -242,6 +254,18 @@ schema:
   cop_max_bin_weight_share: float(0.1,1.0)
   standby_default_kw: float(0.0,1.0)
   dhw_default_daily_kwh: float(0.0,20.0)
+  dhw_plan_enabled: bool
+  dhw_window_start: match(^([01]?[0-9]|2[0-3]):[0-5][0-9]$)
+  dhw_window_end: match(^([01]?[0-9]|2[0-3]):[0-5][0-9]$)
+  dhw_target_c: float(30.0,70.0)
+  dhw_load_temp_entity: str?
+  dhw_top_temp_entity: str?
+  dhw_volume_l: float(50.0,2000.0)
+  dhw_max_charges_per_day: int(1,4)
+  dhw_extra_charge_below_c: float(20.0,70.0)
+  dhw_go_entity: str
+  dhw_go_format: list(on_off|true_false|1_0)
+  dhw_go_minutes: int(10,180)
   storage_mode: list(off|shadow|active)
   storage_horizon_hours: int(6,48)
   storage_max_screed_c: float(24.0,35.0)

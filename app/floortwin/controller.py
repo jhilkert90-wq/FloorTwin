@@ -30,8 +30,10 @@ from .observer import rnd
 
 def cascade(p: tn.TwoNodeParams, state: Dict[str, Any], now: float, room: float, target: float,
             screed: float, ta_ff: float, gain_ff: float, *, freeze: bool = False,
-            bounds: tuple = (18.0, 35.0)) -> Dict[str, Any]:
-    """One step of controller C.  ``state`` holds ``i`` [K·h] and ``t``."""
+            bounds: tuple = (18.0, 35.0), slab_boost: float = 0.0) -> Dict[str, Any]:
+    """One step of controller C.  ``state`` holds ``i`` [K·h] and ``t``.
+
+    ``slab_boost`` [K] raises the screed target (0.33.0: before a planned hot water charge)."""
     lo, hi = float(bounds[0]), float(bounds[1])
     slab_h = max(0.5, float(config.CASCADE_SLAB_HOURS))
     kp = max(0.0, float(config.CASCADE_KP))
@@ -46,7 +48,7 @@ def cascade(p: tn.TwoNodeParams, state: Dict[str, Any], now: float, room: float,
 
     def evaluate(integ: float) -> Dict[str, Any]:
         i_part = integ / ti if ti > 0 else 0.0
-        slab_target = ss["slab"] + kp * (err + i_part)
+        slab_target = ss["slab"] + kp * (err + i_part) + float(slab_boost)
         power = p.cs * (slab_target - screed) / slab_h + (screed - room) / p.r
         power_c = float(np.clip(power, 0.0, p.p_max))
         off = power_c <= 0.0

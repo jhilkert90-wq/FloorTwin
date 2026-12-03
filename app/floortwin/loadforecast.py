@@ -466,13 +466,16 @@ def build(state: dict, now: datetime, *, p: Optional[tn.TwoNodeParams], room: Op
           target: Optional[float], integral_kh: float, climate_mode: str,
           outdoor_hourly: Sequence[float],
           heat_plan_kw: Optional[Sequence[float]] = None,
-          el_plan_kwh: Optional[Sequence[float]] = None) -> Tuple[float, Dict[str, Any]]:
+          el_plan_kwh: Optional[Sequence[float]] = None,
+          dhw_el_kwh: Optional[Sequence[float]] = None) -> Tuple[float, Dict[str, Any]]:
     """(state value, attributes) of the load-forecast sensor.
 
     ``heat_plan_kw`` (hourly blocks from now, storage_mode active) replaces the
     controller-C heat for the planned hours; C continues after the plan horizon.
     ``el_plan_kwh`` (same blocks, 0.22.0): the plan's own electricity – it includes the
     COP loss of a higher supply – is used for those hours instead of heat / COP line.
+    ``dhw_el_kwh`` (hourly blocks from now, 0.33.0): the planned / running hot water charge replaces
+    the learned DHW profile (planned hot water).
     """
     horizon = int(config.HEAT_FORECAST_HORIZON_HOURS)
     starts = hour_starts(now, horizon)
@@ -503,9 +506,18 @@ def build(state: dict, now: datetime, *, p: Optional[tn.TwoNodeParams], room: Op
     outdoor = list(outdoor_hourly[:horizon]) + [outdoor_hourly[-1] if outdoor_hourly else 5.0] * horizon
     heat_el = [plan_el[i] + (h - plan_heat[i]) / cop_at(curve, outdoor[i]) for i, h in enumerate(heat_th)]
     dhw, standby, prof = dhw_standby_profiles(state, starts)
+    if dhw_el_kwh is not None:                      # planned hot water: blocks [now+h, now+h+1) → clock hours
+        dhw = [0.0] * horizon
+        for h, v in enumerate(dhw_el_kwh):
+            for slot, share in ((int(elapsed + h), 1.0 - (elapsed % 1.0)), (int(elapsed + h) + 1, elapsed % 1.0)):
+                if 0 <= slot < horizon and share > 0:
+                    dhw[slot] += float(v) * share
+        prof["dhw_source"] = "plan"
+    else:
+        dhw[0] *= remaining_first
+        prof["dhw_source"] = "profile"
     if not config.HEAT_FORECAST_INCLUDE_DHW:
         dhw = [0.0] * horizon
-    dhw[0] *= remaining_first
     standby[0] *= remaining_first
     measured = (state.get("hours") or {}).get(_hour_key(starts[0]), {}).get("el", 0.0)
     total = [heat_el[i] + dhw[i] + standby[i] for i in range(horizon)]

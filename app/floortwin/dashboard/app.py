@@ -158,6 +158,49 @@ def render_status() -> None:
         st.markdown("\n".join(f"- {line}" for line in lines))
 
 
+DHW_STATUS = {"running": "Warmwasser läuft", "go": "Go aktiv – wartet auf den Start",
+              "planned": "geplant", "no_demand": "kein Bedarf"}
+DHW_REASON = {"mandatory_open": "Pflichtladung offen", "extra_top_low": "Extra-Ladung (oben unter "
+              "{below} °C)", "tank_warm": "Speicher warm genug", "done": "erledigt"}
+
+
+def dhw_text(d: dict) -> list:
+    """Lines of the hot water block (0.33.0); ``d`` is the log row's ``dhw``."""
+    if not d:
+        return []
+    when = d.get("planned_start")
+    when = pd.Timestamp(when).strftime("%H:%M") if when else None
+    reason = DHW_REASON.get(d.get("reason"), d.get("reason") or "–").format(
+        below=rep._f(config.DHW_EXTRA_CHARGE_BELOW_C, 0))
+    src = {"storage_plan": "Speicherplan", "cheapest": "günstigste Zeit für Regler C"}.get(d.get("source"), "")
+    lines = [f"**{DHW_STATUS.get(d.get('status'), d.get('status'))}** – {reason}"
+             + (f", Start {when}" if when and d.get("status") == "planned" else "")
+             + (f" ({src})" if src and d.get("status") == "planned" else "") + "."]
+    if d.get("heat_kwh"):
+        lines.append(f"Bedarf {rep._f(d.get('heat_kwh'), 1)} kWh Wärme, etwa "
+                     f"{rep._f(60 * float(d.get('duration_h') or 0), 0)} min, {rep._f(d.get('el_kwh'), 2)} kWh Strom "
+                     f"(Ladefühler {rep._f(d.get('load_temp'), 1)} °C, oben {rep._f(d.get('top_temp'), 1)} °C).")
+    lines.append(f"Fenster {pd.Timestamp(d['window_start']).strftime('%H:%M')}–"
+                 f"{pd.Timestamp(d['window_end']).strftime('%H:%M')}, heute {d.get('charges_today', 0)} "
+                 f"Ladung(en). {'Gelernt' if d.get('from_data') else 'Startwerte'}: {rep._f(d.get('rate_kw'), 1)} kW, "
+                 f"COP {rep._f(d.get('cop'), 1)}, {rep._f(d.get('volume_l'), 0)} l "
+                 f"({d.get('charges_learned', 0)} Ladungen gelernt).")
+    return lines
+
+
+def render_dhw() -> None:
+    if not config.DHW_PLAN_ENABLED:
+        return
+    row = _last_cycle()
+    d = (row or {}).get("dhw") or {}
+    if not d:
+        return
+    st.subheader("Warmwasser")
+    st.markdown("\n".join(f"- {line}" for line in dhw_text(d)))
+    st.caption(f"Ausgang {config.DHW_GO_ENTITY}: Go bleibt mindestens {config.DHW_GO_MINUTES} min an; startet das "
+               "Warmwasser in der Zeit, bis zu dessen Ende. Im Shadow-Modus bleibt er aus.")
+
+
 def render_trend() -> None:
     st.subheader("Verlauf")
     hours = st.select_slider("Zeitraum", options=[12, 24, 48, 96, 168], value=48, format_func=lambda h: f"{h} h")
@@ -302,6 +345,14 @@ def _storage_figures(x, plan: dict, sim: dict = None, target=None, band: dict = 
         fig.add_trace(go.Scatter(x=xm, y=show.get("max_heat_kw_h"),
                                  name="größte Leistung netto (Planer, kW)" if net else "größte Leistung (kW)",
                                  line=dict(shape="hv", dash="dot", width=1, color="#404040")))
+    occ = show.get("dhw_occ") or []
+    if any(v and v > 0 for v in occ) and x:          # 0.33.0: the hot water charge in the plan
+        s = show.get("dhw_start_h")
+        s = float(s) if s is not None else float(next(i for i, v in enumerate(occ) if v and v > 0))
+        a = x[0] + pd.Timedelta(hours=s)
+        b = a + pd.Timedelta(hours=float(sum(v or 0 for v in occ)))
+        fig.add_vrect(x0=a, x1=b, fillcolor="#9467bd", opacity=0.18, line_width=0,
+                      annotation_text="Warmwasser", annotation_position="top left")
     fig.update_layout(barmode="overlay", height=300, margin=dict(l=10, r=10, t=10, b=10),
                       legend=dict(orientation="h"), yaxis_title="kW")
     room_c, screed_c, supply_c = "#1f5fbf", "#c0504d", "#e08a1e"   # solid = plan/sim, dashed = current plan, dotted = without
@@ -1132,6 +1183,7 @@ def main() -> None:
             st.info("Noch keine gefitteten Parameter und die Modellwerte stehen auf Standard – die Seite "
                     "**Einrichtung** errechnet passende Startwerte aus deinen Hausdaten.")
         render_status()
+        render_dhw()
         render_glossary()
         render_export()
     elif page == "Verlauf":

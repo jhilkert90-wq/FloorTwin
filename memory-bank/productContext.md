@@ -48,6 +48,12 @@ Facts stated by the user unless marked otherwise.
 - **Energy Price Forecast EU** integration installed (2026-12-03); price sensor
   `sensor.energy_price_forecast_eu_de_current_retail_price` (market DE). Owner: Tibber prices
   reach only to 24:00 at noon.
+- **Hot water (2026-12-03):** tank 400 l per data sheet (the old template used 450); sensors BT6
+  (load) and BT7 (top); target 45 °C; second charge only while BT7 < 43 °C; DHW is started by a
+  relay at the heat pump driven by Node-RED; one window, the charge must be planned in it (priority
+  over heating); charges are sometimes started by hand, earlier or after the planned one. Until
+  0.33.0 an HA template sent `{total_wh, deadline_hours, ttl_minutes}` to EOS Connect (COP 3.5,
+  deadline 18:00) with a counter `input_number.warmwasser_ladungen_heute`.
 - **EOS Connect load forecast:** DHW is excluded (`heat_forecast_include_dhw: false`). The owner
   passes DHW to EOS Connect separately (2026-12-01).
 - **Electricity:** Tibber prices; a small price offset combined with a raised offset on PV

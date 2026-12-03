@@ -143,6 +143,14 @@ Steps:
     Tibber retried every 5 min after 13:00. Next: record the forecast error vs Tibber per hour
     (the pairs hold it for published hours; the forecast hours would need a snapshot at noon).
 
+11. ~~Hot water in the plan~~ (done, 0.33.0). Owner 2026-12-03: the EOS Connect DHW request
+    (template with a fixed COP 3.5 and deadline 18:00) sometimes left the charge unplanned because
+    it was expensive, and the floor plan did not know the heat pump was busy. Now: mandatory charge
+    in one window, learned duration / COP / volume, go output with a configurable format, held
+    45 min, charges outside the plan re-planned within 15 s. Next: model the compressor start of a
+    DHW charge from standstill (now not counted as a start), learn the tank's cooling to plan the
+    extra charge before the top sensor falls below the threshold.
+
 ## Open points
 - Summer data export (cooling operation 2026) for the cooling phase.
 - Dew point: is 17/18 °C the NIBE limit or a dew-point protection? Is a humidity sensor available?

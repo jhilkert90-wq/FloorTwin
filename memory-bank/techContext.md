@@ -32,7 +32,8 @@
   records the period (0.25.0).
 - **Home Assistant API:** Supervisor proxy `http://supervisor/core` with `SUPERVISOR_TOKEN`.
   Endpoints: REST states, history period, services (`tibber.get_prices`,
-  `weather.get_forecasts`). The Energy Price Forecast EU attributes are read from the states
+  `weather.get_forecasts`), single state `GET /api/states/<id>` (`get_entity`, the 15-s poll of
+  the blocking entities, 0.33.0). The Energy Price Forecast EU attributes are read from the states
   (not recorded in history).
 - **Tests:** `python -m pytest -q`. `pyproject.toml` puts `app/` on the path. They include a
   closed loop against a simulated house (`tests/fake_ha.py`) and a dashboard smoke test

@@ -348,6 +348,42 @@ configuration:
   dhw_default_daily_kwh:
     name: '[Prognose] Warmwasser je Tag (kWh)'
     description: Elektrische Warmwasser-Energie je Tag, bis sie gelernt ist (8–13 Uhr verteilt).
+  dhw_plan_enabled:
+    name: "[Warmwasser] Warmwasser planen"
+    description: "Plant täglich eine Warmwasserladung im Zeitfenster zur günstigsten Zeit (Speicherplan oder, ohne ihn, die günstigsten Stunden für Regler C) und meldet sie über den Go-Ausgang. Braucht dhw_status_entity. Aus = wie bisher."
+  dhw_window_start:
+    name: "[Warmwasser] Fensterbeginn (HH:MM)"
+    description: "Die tägliche Ladung wird immer in diesem Fenster eingeplant, egal wie teuer; der Preis bestimmt nur den Zeitpunkt."
+  dhw_window_end:
+    name: "[Warmwasser] Fensterende (HH:MM)"
+    description: "Bis dahin muss die Ladung fertig sein. Danach wird die Ladung des nächsten Tages geplant."
+  dhw_target_c:
+    name: "[Warmwasser] Speicher-Ziel °C"
+    description: "Auf diese Temperatur bringt die Ladung den Ladefühler (Wärme = Volumen × 1,163 Wh/(l·K) × (Ziel − Ladefühler))."
+  dhw_load_temp_entity:
+    name: "[Warmwasser] Ladefühler Speicher"
+    description: "Temperatursensor in der Ladezone des Speichers (NIBE: BT6). Leer = gelernte Wärme je Ladung."
+  dhw_top_temp_entity:
+    name: "[Warmwasser] Fühler oben im Speicher"
+    description: "Temperatursensor oben im Speicher (NIBE: BT7); entscheidet über die Extra-Ladung."
+  dhw_volume_l:
+    name: "[Warmwasser] Speichervolumen l (Startwert)"
+    description: "Gilt, bis FloorTwin das Volumen aus drei Ladungen gelernt hat (Wärme ÷ Anstieg am Ladefühler)."
+  dhw_max_charges_per_day:
+    name: "[Warmwasser] Ladungen pro Tag (max.)"
+    description: "Die erste Ladung ist Pflicht; weitere nur, solange der obere Fühler unter dhw_extra_charge_below_c liegt."
+  dhw_extra_charge_below_c:
+    name: "[Warmwasser] Extra-Ladung unter °C (oben)"
+    description: "Liegt der obere Fühler darunter, wird eine Extra-Ladung eingeplant."
+  dhw_go_entity:
+    name: "[Warmwasser] Go-Ausgang (Entität)"
+    description: "Hierhin schreibt FloorTwin das Go-Signal; deine eigene Automation startet damit das Warmwasser (Relais, Node-RED, Dienst)."
+  dhw_go_format:
+    name: "[Warmwasser] Go-Format"
+    description: "Zustand des Go-Ausgangs: on/off, true/false oder 1/0."
+  dhw_go_minutes:
+    name: "[Warmwasser] Go-Minuten"
+    description: "So lange bleibt Go mindestens an. Startet das Warmwasser in dieser Zeit, bleibt Go bis zu dessen Ende an; sonst endet Go und die Ladung gilt als nicht nötig."
   price_cheap_offset_k:
     name: '[Band] Vorheizen bis Ziel + K (günstiger Strom)'
     description: 'Band des Speicherplans: mit Netzstrom darf der Raum bis Ziel + diesen Wert vorgeladen werden. Verschiebt das Ziel nicht direkt.'

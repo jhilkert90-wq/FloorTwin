@@ -1,0 +1,48 @@
+﻿[Räume]
+Raum;Fühler;Rolle;Fläche m²;Ziel-Offset K;Gewicht
+Bad EG;sensor.rt_bad_eg;regeln;7,9;0;1
+Ankleide/WF;sensor.rt_ankleide;niedrige Priorität;16;0;0,1
+Küche;sensor.rt_kueche;regeln;15,1;0;1
+WZ;sensor.rt_wz;regeln;33,8;0;1
+AZ;sensor.rt_az;regeln;14;0;1
+K1;sensor.rt_k1;regeln;14,3;0;1
+K2;sensor.rt_k2;regeln;13,7;0;1
+K3;sensor.rt_k3;regeln;14;0;1
+SZ;sensor.rt_sz;ignorieren;16,9;0;1
+Bad OG;sensor.rt_bad_og;regeln;12,4;0;1
+Flur OG;sensor.rt_mittel_og;regeln;12,8;0;1
+Flur EG;sensor.rt_flur_eg;passiv;14,3;0;1
+
+[Verteiler]
+Verteiler;Vorlauffühler
+EG;sensor.hv_vl_eg
+OG;sensor.hv_vl_og
+
+[Heizkreise]
+Kreis;Raum;Verteiler;Rücklauffühler;Länge m;Durchfluss l/min;voll offen;min l/min;max l/min
+ankleide_1;Ankleide/WF;EG;sensor.hv_rl_ankleide_1;35;0,4;;0,3;3
+ankleide_2;Ankleide/WF;EG;sensor.hv_rl_ankleide_2;35;0,4;;0,3;3
+az;AZ;EG;sensor.hv_rl_az;108;0,65;;0,3;3
+bad_allg;Bad OG;OG;sensor.hv_rl_bad_allg;67;1,5;ja;0,3;3
+bad_dusche;Bad OG;OG;sensor.hv_rl_bad_dusche;34;0,65;ja;0,3;3
+bad_eg;Bad EG;EG;sensor.hv_rl_bad_eg;87;0,4;;0,3;3
+bad_wc;Bad OG;OG;sensor.hv_rl_bad_wc;30;0,7;ja;0,3;3
+essen;WZ;EG;sensor.hv_rl_essen;86;0,6;;0,3;3
+flur_og;Flur OG;OG;sensor.hv_rl_flur_og;61;0,7;;0,3;3
+k1;K1;OG;sensor.hv_rl_k1;110;1,2;ja;0,3;3
+k2;K2;OG;sensor.hv_rl_k2;98;1,25;ja;0,3;3
+k3;K3;OG;sensor.hv_rl_k3;90;1,1;;0,3;3
+kueche_1;Küche;EG;sensor.hv_rl_kueche_1;59;0,55;;0,3;3
+kueche_2;Küche;EG;sensor.hv_rl_kueche_2;59;0,55;;0,3;3
+sz;SZ;OG;sensor.hv_rl_sz;126;0,55;;0,3;3
+wf;Ankleide/WF;EG;sensor.hv_rl_wf;63;0,4;;0,3;3
+wohnen_1;WZ;EG;sensor.hv_rl_wohnen_1;82;0,6;;0,3;3
+wohnen_2;WZ;EG;sensor.hv_rl_wohnen_2;82;0,55;;0,3;3
+
+[Einstellungen]
+Pumpe jetzt %;90
+Pumpe max. %;100
+Pumpenzuwachs;
+Nacht von;00:00
+Nacht bis;06:00
+Gilt seit;2026-11-27

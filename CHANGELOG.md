@@ -8,6 +8,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-03
+
+### Added
+- Page "Heizkreise": the **whole setup** (rooms, distributors, circuits, pump and night window,
+  "gilt seit") can be loaded from one CSV with sections `[Räume]`, `[Verteiler]`, `[Heizkreise]`,
+  `[Einstellungen]`, and downloaded in the same format ("Einrichtung als CSV herunterladen"). A
+  plain circuit list still works. See the add-on documentation for the format.
+
+### Fixed
+- Page "Heizkreise": circuits loaded from a CSV disappeared again when "Einrichtung speichern" was
+  pressed; entries in the setup tables now stay until they are saved.
+
 ## [0.31.0] - 2026-12-03
 
 ### Added
@@ -793,7 +805,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.31.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.32.0...HEAD
+[0.32.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.29.1...v0.30.0
 [0.29.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.29.0...v0.29.1

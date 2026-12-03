@@ -1,6 +1,17 @@
 # Active context
 
-_Last updated: 2026-12-03 (0.31.0)_
+_Last updated: 2026-12-03 (0.32.0)_
+
+## 0.32.0 (2026-12-03) – Heizkreise: full CSV setup, import bug fixed
+- Owner had entered rooms and distributors by hand, loaded the circuits CSV, pressed "Einrichtung
+  speichern" → the circuits were gone (nothing saved). Asked for a fix and for the whole setup to be
+  loadable from CSV.
+- Done: sectioned CSV import/export (`parse_setup_csv`, `setup_to_csv`), working copy of the
+  tables in the session (`bal_work`, editor keys versioned), owner's complete setup as
+  `tests/fixtures/balance_owner_setup.csv` (also sent to the owner).
+- Owner next: install 0.32.0, load the CSV, check, save (since 2026-11-27 → 7 nights at once).
+- Open (phase 4) unchanged: learn coupling g after the first valve change, adaptive damping,
+  drift detection.
 
 ## 0.31.0 (2026-12-03) – prices beyond Tibber
 - Owner: at noon Tibber reaches only to 24:00; wanted the rest of the plan from exchange prices

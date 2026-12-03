@@ -1,5 +1,11 @@
 # Progress
 
+## Works (0.32.0)
+- Page "Heizkreise": whole setup from one CSV (and download); CSV-loaded circuits survive saving.
+
+## Known issues (0.31.0, fixed in 0.32.0)
+- Page "Heizkreise": circuits loaded from CSV were lost on "Einrichtung speichern".
+
 ## Works (0.31.0)
 - Plan hours beyond Tibber from the Energy Price Forecast EU forecast (learned line) or yesterday's
   profile; Tibber retried every 5 min after 13:00.

@@ -189,3 +189,76 @@ def test_page_without_setup_and_csv_import(tmp_path, monkeypatch):
     at.run()
     assert not at.exception
     assert any("Trage Räume" in i.value for i in at.info)
+
+
+def _page_module():
+    import sys
+    sys.path.insert(0, os.path.join(os.path.dirname(bj.__file__), "dashboard"))
+    import balance_page as bp
+    return bp
+
+
+SETUP_CSV = os.path.join(os.path.dirname(__file__), "fixtures", "balance_owner_setup.csv")
+
+
+def test_full_setup_csv_roundtrip():
+    pytest.importorskip("streamlit")
+    bp = _page_module()
+    with open(SETUP_CSV, "rb") as fh:
+        imp = bp.parse_setup_csv(fh.read())
+    assert len(imp["rooms"]) == 12 and len(imp["dists"]) == 2 and len(imp["circuits"]) == 18
+    assert imp["settings"]["since"].isoformat() == "2026-11-27"
+    extra = {k: v for k, v in imp["settings"].items() if k != "since"}
+    setup = bp.setup_from_frames(imp["rooms"], imp["circuits"], imp["dists"], extra)
+    assert setup.validate() == []
+    assert setup.room("Ankleide/WF").role == "low_priority" and setup.room("Ankleide/WF").weight == 0.1
+    assert setup.room("Flur EG").role == "passive" and setup.room("SZ").role == "ignore"
+    assert {c.name for c in setup.circuits if c.fully_open} == {"k1", "k2", "bad_allg", "bad_dusche", "bad_wc"}
+    assert setup.pump_speed_pct == 90 and setup.pump_speed_max_pct == 100 and setup.total_flow() == pytest.approx(12.75)
+    with open(FIX, encoding="utf-8") as fh:
+        owner = b.Setup.from_dict(json.load(fh)["setup"])
+    assert setup.to_dict()["circuits"] == owner.to_dict()["circuits"]
+    again = bp.parse_setup_csv(bp.setup_to_csv(setup, imp["settings"]["since"]).encode())
+    assert bp.setup_from_frames(again["rooms"], again["circuits"], again["dists"], extra).to_dict() == setup.to_dict()
+
+
+def test_setup_csv_spreadsheet_padding_and_english_names():
+    pytest.importorskip("streamlit")
+    bp = _page_module()
+    raw = ("[Rooms];;;;\nname;entity;role;area_m2;target_offset_k;weight\nA;sensor.a;regulate;10;;\n"
+           "Hall;;passive;5;;\n;;;;\n[Distributors];;;;\nname;supply_entity;;;\nD;sensor.vl;;;\n"
+           "[Circuits];;;;\ncircuit;room;distributor;return_entity;length_m;flow_lpm;fully_open\n"
+           "ca;A;D;sensor.ra;60;0,5;x\n[Settings];;\nnight_start;23:30;\nPumpe jetzt %;85;\n").encode("utf-8-sig")
+    imp = bp.parse_setup_csv(raw)
+    setup = bp.setup_from_frames(imp["rooms"], imp["circuits"], imp["dists"], imp["settings"])
+    assert [r.role for r in setup.rooms] == ["regulate", "passive"] and setup.rooms[0].weight == 1.0
+    assert setup.circuits[0].fully_open and setup.circuits[0].min_flow_lpm == 0.3
+    assert setup.night_start == "23:30" and setup.pump_speed_pct == 85 and setup.validate() == []
+
+
+def test_page_csv_import_survives_save(tmp_path, monkeypatch):
+    """Regression: imported tables were lost on the rerun triggered by "Einrichtung speichern"."""
+    pytest.importorskip("streamlit")
+    from streamlit.testing.v1 import AppTest
+    opts_file = tmp_path / "options.json"
+    opts_file.write_text(json.dumps(config.OPTIONS))
+    monkeypatch.setenv("FLOORTWIN_OPTIONS", str(opts_file))
+    monkeypatch.setattr(config, "OPTIONS_FILE", str(opts_file))
+    monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
+    at = AppTest.from_file(os.path.join(os.path.dirname(bj.__file__), "dashboard", "app.py"), default_timeout=60)
+    at.session_state["page"] = "Heizkreise"
+    at.run()
+    with open(SETUP_CSV, "rb") as fh:
+        at.session_state["bal_pending_csv"] = fh.read()   # what "CSV übernehmen" stores
+    at.run()
+    assert not at.exception
+    assert any("12 Räume, 2 Verteiler, 18 Heizkreise" in s.value for s in at.success)
+    assert not at.warning                                  # complete and valid
+    at.run()                                               # any other interaction keeps the tables
+    at.button(key="bal_save").click().run()
+    assert not at.exception
+    data = bj.load()
+    setup = bj.setup_of(data)
+    assert len(setup.rooms) == 12 and len(setup.circuits) == 18 and setup.pump_speed_pct == 90
+    assert data["revisions"][0]["since"].startswith("2026-11-2")   # local midnight of 27.11. in UTC
+    assert data["revisions"][0]["flows"]["k1"] == pytest.approx(1.2)

@@ -87,10 +87,39 @@ used as well.
   **ignorieren** (flow stays, e.g. a bedroom warmed by its occupants), **passiv** (no circuit of its
   own, only watched, e.g. a hall heated by the feed lines).
 - *Heizkreise*: room, distributor, return sensor, length, current flow, **voll offen** (tick the
-  circuits whose valve is fully open – they are never raised), min/max flow. A CSV can be loaded.
+  circuits whose valve is fully open – they are never raised), min/max flow.
 - *Verteiler*: supply sensor. *Pumpe*: current and max speed in %, optionally the measured flow
   gain of the fully open circuits at max speed. *Nacht*: window (default 00:00–06:00). For the
   first save: since when the current flows are set (earlier nights are evaluated at once).
+- *CSV*: the whole setup can be loaded from one file (*Einrichtung aus CSV laden* → *CSV
+  übernehmen*, check the tables, then *Einrichtung speichern*) and downloaded in the same format
+  (*Einrichtung als CSV herunterladen*). Separator `;` (or `,`), decimal comma allowed, empty cells
+  a spreadsheet adds are ignored; sections that are missing leave their table as it is; a file
+  without sections is read as a plain circuit list:
+
+  ```
+  [Räume]
+  Raum;Fühler;Rolle;Fläche m²;Ziel-Offset K;Gewicht
+  WZ;sensor.rt_wz;regeln;33,8;0;1
+  Flur EG;sensor.rt_flur_eg;passiv;14,3;0;1
+  [Verteiler]
+  Verteiler;Vorlauffühler
+  EG;sensor.hv_vl_eg
+  [Heizkreise]
+  Kreis;Raum;Verteiler;Rücklauffühler;Länge m;Durchfluss l/min;voll offen;min l/min;max l/min
+  wohnen_1;WZ;EG;sensor.hv_rl_wohnen_1;82;0,6;;0,3;3
+  [Einstellungen]
+  Pumpe jetzt %;90
+  Pumpe max. %;100
+  Pumpenzuwachs;
+  Nacht von;00:00
+  Nacht bis;06:00
+  Gilt seit;2026-11-27
+  ```
+
+  Roles may also be written in English (`regulate`, `low_priority`, `ignore`, `passive`), "voll
+  offen" as `ja`/`x`/`1`; *Ziel-Offset K* = how much warmer (+) or cooler (−) than the target the
+  room should be, *Gewicht* = how much the room counts (1 normal, 0.1 hardly).
 
 **Each morning** (15 min after the night window, or at once with *Jetzt auswerten*):
 - Per circuit the heat = flow × (supply − return); the sum is compared with the heat pump's thermal

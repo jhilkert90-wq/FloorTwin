@@ -152,6 +152,9 @@ recommendation. A new revision (owner's readings) settles for 36 h.
   the supply is solved so the regulated mean stays (the controller's job).
 - `recommend`: SLSQP optimum of the flows (caps for fully open circuits, total ≤ today's flow),
   damped half step rounded to 0.05 l/min, order of work, pump check (affinity law).
+- Page setup: the tables are edited on a session working copy (`bal_work`, editor keys carry a
+  version) that is only replaced on save, a changed store or a CSV import; `parse_setup_csv` /
+  `setup_to_csv` read and write the whole setup as one sectioned CSV (0.32.0).
 
 ## Installation assistant (`wizard.py`, 0.19.0)
 Pure functions: `HouseData` → `estimate()` (U = heat load / (θ_design − NAT) × 0.8, Cs = 0.556·A·d,

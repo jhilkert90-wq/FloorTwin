@@ -1,6 +1,19 @@
 # Active context
 
-_Last updated: 2026-12-03 (0.30.0)_
+_Last updated: 2026-12-03 (0.31.0)_
+
+## 0.31.0 (2026-12-03) – prices beyond Tibber
+- Owner: at noon Tibber reaches only to 24:00; wanted the rest of the plan from exchange prices
+  until tomorrow's Tibber prices arrive, and liked asking Tibber every 5 min around 13:00. Owner
+  installed the Energy Price Forecast EU integration and sent a snapshot of its sensors; said go.
+- Done: `pricefill.py`, option `price_forecast_entity` (default empty), learned line forecast →
+  Tibber (pairs in the state, 7 days), fallback yesterday's profile, then mean; Tibber retried
+  every 5 min after 13:00; price source on the storage page, in the log and export.
+- Owner has to set `price_forecast_entity` to
+  `sensor.energy_price_forecast_eu_de_current_retail_price`.
+- Next: owner checks tomorrow morning's storage page (estimated hours dashed, line about
+  factor 1 / offset −0.064 after the first day); later the forecast error vs Tibber per hour.
+  Then dashboard option A.
 
 ## 0.30.0 (2026-12-03) – plan stability
 - Owner: Tibber prices are right (0.9–1.3 €/kWh mornings are real). Withdrawing an announced start

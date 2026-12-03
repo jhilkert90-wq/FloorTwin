@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 
 RETRY_MINUTES = 30          # tomorrow's prices still missing: ask Tibber at most this often
 EMPTY_RETRY_MINUTES = 5     # empty cache / new day: retry this often
+FAST_RETRY_MINUTES = 5      # 0.31.0: after 13:00 local without tomorrow's prices (auction just published)
 
 class PriceOptimizer:
     """Hourly grid prices from Tibber (cached)."""
@@ -75,12 +76,15 @@ class PriceOptimizer:
         if not needs_refresh:
             return
         # Throttle (0.15.1): the storage planner and the price sensors both ask in every cycle.
-        # While tomorrow's prices are missing (or Tibber fails), ask at most every
-        # RETRY_MINUTES; an empty cache or a new day is retried after EMPTY_RETRY_MINUTES.
+        # After 13:00 local without tomorrow's prices ask every FAST_RETRY_MINUTES (0.31.0: the
+        # plan switches from the forecast to Tibber soon after publication); otherwise (Tibber
+        # failing) at most every RETRY_MINUTES; an empty cache or a new day after EMPTY_RETRY_MINUTES.
         if self._last_attempt is not None:
             since = (now - self._last_attempt).total_seconds() / 60.0
             urgent = not self._price_entries or self._cache_date != now_local.date()
-            if since < (EMPTY_RETRY_MINUTES if urgent else RETRY_MINUTES):
+            waiting = now_local.hour >= 13 and not self._has_tomorrow
+            limit = EMPTY_RETRY_MINUTES if urgent else FAST_RETRY_MINUTES if waiting else RETRY_MINUTES
+            if since < limit:
                 return
         self._last_attempt = now
 
@@ -219,6 +223,10 @@ class PriceOptimizer:
             else:
                 break  # entries are sorted
         return best
+
+    def hourly_entries(self) -> List[Tuple[datetime, float]]:
+        """Cached (start, price) entries, hourly after the quarter-hour merge."""
+        return list(self._price_entries)
 
     def data_end(self) -> Optional[datetime]:
         """End of the cached price data: the last entry's start plus its interval."""

@@ -5,7 +5,8 @@ estimates the screed temperature, and **controller C** (screed cascade) sets the
 The model parameters are refitted every night from the Home Assistant history.
 
 With `storage_mode: active` it uses the screed as a heat storage: an hourly plan charges it in
-cheap and PV hours and coasts through expensive ones, inside the band set by the price and PV
+cheap and PV hours and coasts through expensive ones (hours beyond the published Tibber prices from
+an exchange price forecast), inside the band set by the price and PV
 offsets.
 
 The dashboard page **Heizkreise** balances the floor-heating circuits room by room: every night it

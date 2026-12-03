@@ -110,7 +110,7 @@ def plan_table(row: Dict[str, Any]) -> pd.DataFrame:
     cols: Dict[str, Any] = {"hour_start": [start + pd.Timedelta(hours=h) for h in range(n)],
                             "hour_end": [start + pd.Timedelta(hours=h + 1) for h in range(n)]}
     for k, v in plan.items():
-        if isinstance(v, list) and len(v) >= n and all(x is None or isinstance(x, (int, float)) for x in v[:n]):
+        if isinstance(v, list) and len(v) >= n and all(x is None or isinstance(x, (int, float, str)) for x in v[:n]):
             cols[k] = v[:n]
     return pd.DataFrame(cols)
 

@@ -233,6 +233,29 @@ def _band_from_widgets() -> dict:
     return out
 
 
+def price_source_text(source: list, line: dict = None) -> str:
+    """Where the plan's prices come from (0.31.0)."""
+    def _de(v, digits):
+        return f"{round(float(v or 0.0), digits):g}".replace(".", ",")
+    n = {k: list(source).count(k) for k in ("tibber", "forecast", "pattern", "mean")}
+    parts = [f"{n['tibber']} h Tibber"]
+    if n["forecast"]:
+        line = line or {}
+        how = {"linear": f"umgerechnet mit {_de(line.get('factor'), 3)} × Prognose "
+                         f"{'+' if float(line.get('offset') or 0) >= 0 else '−'} "
+                         f"{_de(abs(float(line.get('offset') or 0)) * 100, 1)} ct",
+               "offset": f"Prognose {'+' if float(line.get('offset') or 0) >= 0 else '−'} "
+                         f"{_de(abs(float(line.get('offset') or 0)) * 100, 1)} ct"}.get(
+            line.get("method"), "Prognose ohne Umrechnung (noch zu wenig gemeinsame Stunden)")
+        parts.append(f"{n['forecast']} h Börsenprognose ({how}, gelernt aus {line.get('pairs', 0)} h)")
+    if n["pattern"]:
+        parts.append(f"{n['pattern']} h Preisverlauf vom Vortag")
+    if n["mean"]:
+        parts.append(f"{n['mean']} h Mittelwert der bekannten Preise")
+    return "Preise: " + ", ".join(parts) + ". Gestrichelt = geschätzt, bis Tibber die Preise für morgen " \
+        "liefert (ab 13 Uhr alle 5 Minuten abgefragt)."
+
+
 def _storage_figures(x, plan: dict, sim: dict = None, target=None, band: dict = None, sent=None, now=None):
     """Plan charts.  ``x`` are the hour starts; values named *_end_of_hour are drawn at the end of their
     hour (0.29.0: they were drawn one hour early), hourly means and bars at the middle of the hour, and
@@ -257,7 +280,18 @@ def _storage_figures(x, plan: dict, sim: dict = None, target=None, band: dict = 
     fig.add_trace(go.Scatter(x=xm, y=show["baseline_heat_kw"], name="ohne Speicher (kW)", line=dict(dash="dot")))
     if show.get("pv_surplus_kw"):                      # without y plotly would draw x as horizontal bars
         fig.add_trace(go.Bar(x=xm, y=show["pv_surplus_kw"], name="PV-Überschuss (kW el)", opacity=0.4))
-    fig.add_trace(go.Scatter(x=xm, y=[v * 10 for v in show.get("price", [])], name="Preis (×10 ct/kWh)"))
+    price10 = [v * 10 for v in show.get("price", [])]
+    src = plan.get("price_source") or []
+    if src and any(s != "tibber" for s in src[:len(price10)]):
+        # 0.31.0: hours beyond Tibber's prices (forecast / yesterday's profile) dashed
+        tib = [v if i < len(src) and src[i] == "tibber" else None for i, v in enumerate(price10)]
+        est = [v if i >= len(src) or src[i] != "tibber" or (i + 1 < len(src) and src[i + 1] != "tibber") else None
+               for i, v in enumerate(price10)]
+        fig.add_trace(go.Scatter(x=xm, y=tib, name="Preis Tibber (×10 ct/kWh)", line=dict(color="#2ca02c")))
+        fig.add_trace(go.Scatter(x=xm, y=est, name="Preis geschätzt (×10 ct/kWh)",
+                                 line=dict(color="#2ca02c", dash="dash")))
+    else:
+        fig.add_trace(go.Scatter(x=xm, y=price10, name="Preis (×10 ct/kWh)"))
     if show.get("min_heat_kw_h"):                      # 0.26.0: limits per hour (profile or options)
         fig.add_trace(go.Scatter(x=xm, y=show["min_heat_kw_h"], name="kleinste Dauerleistung (kW)",
                                  line=dict(shape="hv", dash="dot", width=1, color="#7f7f7f")))
@@ -588,6 +622,8 @@ def render_storage() -> None:
                                              now=((row.get("meas") or {}).get("room"),
                                                   (row.get("state") or {}).get("screed")))
     charts.show(fig)
+    if plan.get("price_source"):
+        st.caption(price_source_text(plan["price_source"], plan.get("price_fit")))
     if shown.get("heat_limits_source") == "profile":
         st.caption("Kleinste und größte Leistung je Stunde aus dem Verdichterprofil bei der vorhergesagten "
                    "Außentemperatur (Seite Wärmepumpe).")

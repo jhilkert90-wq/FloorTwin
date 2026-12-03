@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.31.0)
+- Plan hours beyond Tibber from the Energy Price Forecast EU forecast (learned line) or yesterday's
+  profile; Tibber retried every 5 min after 13:00.
+
 ## Works (0.30.0)
 - Calmer storage plan: observer room, plan-change cost, young runs keep running, stability metrics.
 

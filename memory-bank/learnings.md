@@ -253,3 +253,17 @@
   0.03 €: 0.29 / 2.1 / 10.31 €; 0.05 €: 0.21 / 1.6 / 10.32 €. The simulation's noise gives less
   change than the real log (median 1.8 kWh), so the real gain is probably larger.
 
+## Exchange price forecast (owner snapshot 2026-12-03 12:00Z)
+- Energy Price Forecast EU sensors carry `raw_today`, `raw_tomorrow`, `raw_forecast` (and
+  `raw_forecast_reference`) as `{start, end, value}` quarter hours in UTC; the attributes are
+  excluded from the HA recorder, so only live reads work. `raw_tomorrow` stays empty until the
+  auction; `raw_forecast` reached 2026-12-05 12:00Z; `spike_possible` flags per slot.
+- The retail sensor was the integration's estimate (`retail_source: estimate`): Tibber =
+  0.999 × estimate − 0.064 over 13–23 local, residual < 0.1 ct.
+- Accuracy sensor: median abs error 1.45 ct, P90 5.17 ct, 83 % within 4 ct, r 0.888 (719 samples,
+  2026-11-02…12-02).
+- Tibber's prices for tomorrow came at 13:56 local on 2026-12-02 (auction results ~12:57 CET);
+  the old 30-min retry could add up to 30 min.
+- Replay 2026-12-03 09:57: the mean fill (0.97 €) made the night look expensive, so the plan
+  pre-heated in the expensive morning and evening; forecast or yesterday's profile moved ~6 kWh
+  into the night.

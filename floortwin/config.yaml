@@ -1,6 +1,6 @@
 # FloorTwin add-on. Options must match app/floortwin/config.py DEFAULTS (tests/test_addon_config.py).
 name: FloorTwin
-version: "0.30.0"
+version: "0.31.0"
 slug: floortwin
 image: ghcr.io/jhilkert90-wq/floortwin-{arch}
 description: Underfloor heating control with a two-node room + screed model (controller C). Runs next to or instead of ML
@@ -100,6 +100,7 @@ options:
   price_expensive_offset_k: 0.2
   pv_offset_k: 0.5
   price_window_hours: 24
+  price_forecast_entity: ""
   household_power_offset_kw: 0.7
   price_cache_refresh_minutes: 60
   feed_in_tariff_eur_kwh: 0.079
@@ -216,6 +217,7 @@ schema:
   price_cheap_offset_k: float(0.0,2.0)
   price_expensive_offset_k: float(0.0,2.0)
   pv_offset_k: float(0.0,2.0)
+  price_forecast_entity: str?
   price_window_hours: int(6,48)
   household_power_offset_kw: float(0.0,5.0)
   price_cache_refresh_minutes: int

@@ -114,6 +114,7 @@ DEFAULTS: Dict[str, Any] = {
     "price_window_hours": 24,
     "household_power_offset_kw": 0.7,
     "price_cache_refresh_minutes": 60,
+    "price_forecast_entity": "",           # Energy Price Forecast EU sensor: hours beyond Tibber (0.31.0)
     "feed_in_tariff_eur_kwh": 0.079,
     "hp_expected_power_fallback_kw": 1.5,
     "hp_power_min_samples": 1,

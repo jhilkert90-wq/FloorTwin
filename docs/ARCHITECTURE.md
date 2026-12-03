@@ -119,8 +119,12 @@ An hourly LP (scipy HiGHS, about 40 ms):
   saving and the room without storage (`baseline_room_end_of_hour`).
 - **Prices:** the planner refreshes the Tibber cache itself before planning, so the first plan
   after a restart is not flat-priced. `PriceOptimizer.get_current_price` returns None after the
-  published data (`data_end()` = last entry + its interval); unknown hours take the mean of the
-  known ones.
+  published data (`data_end()` = last entry + its interval). `pricefill.plan_prices` (0.31.0) fills
+  those hours: block mean of the Energy Price Forecast EU slots (`price_forecast_entity`, attributes
+  read live) converted with a learned line (pairs of published forecast-integration price and Tibber
+  per clock hour, 7 days in `floortwin_state.json` → `price_fit_pairs`), else the Tibber price 24 h
+  (48 h) earlier, else the mean in `storage.plan`. Logged: `price_source`, `price_fit`. After 13:00
+  local without tomorrow's prices the Tibber cache retries every 5 min (`FAST_RETRY_MINUTES`).
 - **Active (`storage_mode: active`):** the plan runs before the load forecast; `cycle._plan_outlet`
   turns the planned heat of the current hour into the outlet (screed + Q/kw, or screed −
   `OFF_MARGIN_K` below `PLAN_OFF_KW` 0.05 kW). Controller C is still evaluated (integrator frozen)

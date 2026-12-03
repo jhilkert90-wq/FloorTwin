@@ -422,9 +422,22 @@ same prices and PV. Where to see it:
 - a log line `Storage plan (24h …)`;
 - in the log evaluation.
 
-Hours after the published Tibber prices (tomorrow's prices come at about 13:00) count as unknown
-and are planned at the mean of the known prices; `prices_known_hours` says how many hours were
-known.
+Hours after the published Tibber prices (tomorrow's prices come at about 13:00) are filled
+(0.31.0), in this order:
+1. with the exchange price forecast of the **Energy Price Forecast EU** integration, if
+   `price_forecast_entity` names its price sensor (e.g.
+   `sensor.energy_price_forecast_eu_de_current_retail_price`). FloorTwin reads its `raw_today`,
+   `raw_tomorrow` and `raw_forecast` attributes live (Home Assistant does not record them), takes
+   the mean over each plan hour and converts it to the Tibber price with a line
+   `Tibber = factor × forecast + offset` that it learns from the hours where both prices exist
+   (last 7 days; at least 6 hours, factor 0.5–5, offset at most 0.50 €; otherwise only an offset);
+2. otherwise with the Tibber price of the same time yesterday (the day's price profile);
+3. otherwise with the mean of the known prices.
+
+After 13:00 FloorTwin asks Tibber every 5 minutes until tomorrow's prices are there; then they
+replace the estimate. `prices_known_hours` says how many hours came from Tibber, `price_source`
+in the log says where each hour's price came from, and the storage page draws the estimated hours
+dashed and names the learned line.
 
 A slightly negative saving means the plan spends a little to stay closer to the target than the
 baseline does (`storage_comfort_weight`). Details: `plans/SCREED_STORAGE.md`.

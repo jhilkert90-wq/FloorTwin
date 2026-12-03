@@ -8,6 +8,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-03
+
+### Added
+- **Prices beyond Tibber:** new option `price_forecast_entity` for the Energy Price Forecast EU
+  integration. Until Tibber publishes tomorrow's prices, the storage plan uses the exchange price
+  forecast for the missing hours, converted to the Tibber price by a line FloorTwin learns from the
+  overlapping hours. Without the option it uses yesterday's price profile instead of the mean of
+  the known prices, so the cheap night is no longer planned as expensive as the day.
+- Storage page: estimated price hours are drawn dashed, with a note where the prices come from;
+  `price_source` and the learned line in the log and the export.
+
+### Changed
+- After 13:00 Tibber is asked every 5 minutes (was 30) until tomorrow's prices are there.
+
 ## [0.30.0] - 2026-12-03
 
 ### Added
@@ -779,7 +793,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.30.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.31.0...HEAD
+[0.31.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.29.1...v0.30.0
 [0.29.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.29.0...v0.29.1
 [0.29.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.28.0...v0.29.0

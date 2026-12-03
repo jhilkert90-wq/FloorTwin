@@ -379,7 +379,7 @@ def test_blocking_reasons_are_listed_once():
     assert blocking.blocking_reasons(ha, ha.get_all_states()) == ["binary_sensor.dhw"]
 
 
-def test_tibber_is_not_asked_every_cycle_while_tomorrow_is_missing(monkeypatch):
+def test_tibber_is_asked_every_5_min_after_13_while_tomorrow_is_missing(monkeypatch):
     from floortwin import price as pmod
     opt = pmod.PriceOptimizer()
     calls = []
@@ -399,11 +399,11 @@ def test_tibber_is_not_asked_every_cycle_while_tomorrow_is_missing(monkeypatch):
 
     monkeypatch.setattr(pmod, "datetime", DT)
     ha = HA()
-    for k in range(6):                                   # one hour, every 10 minutes, twice per cycle
-        fake_now[0] = fake_now[0] + timedelta(minutes=10)
+    for k in range(12):                                  # one hour, 5-min cycles, asked twice per cycle
+        fake_now[0] = fake_now[0] + timedelta(minutes=5)
         opt.refresh_prices_if_needed(ha)
         opt.refresh_prices_if_needed(ha)
-    assert 1 <= len(calls) <= 3
+    assert len(calls) == 12                              # 0.31.0: every 5 min, never twice per cycle
 
 
 def test_dashboard_storage_simulation_freeze_and_apply(tmp_path, monkeypatch):

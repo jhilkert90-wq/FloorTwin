@@ -248,6 +248,9 @@ configuration:
   electricity_price_enabled:
     name: '[Preis] Tibber-Preise für den Speicherplan'
     description: Der Speicherplan nutzt die Tibber-Preise (nur mit storage_mode shadow oder active; bei off werden keine Preise abgefragt). Aus = der Plan nutzt nur PV.
+  price_forecast_entity:
+    name: '[Preis] Sensor Börsenpreis-Prognose (optional)'
+    description: 'Sensor der Integration Energy Price Forecast EU (z. B. sensor.energy_price_forecast_eu_de_current_retail_price). Füllt die Planstunden, die Tibber noch nicht abdeckt (bevor gegen 13 Uhr die Preise für morgen kommen), mit der Prognose – umgerechnet auf den Tibber-Preis über eine Gerade, die FloorTwin aus den überlappenden Stunden lernt. Leer = diese Stunden nutzen den Preisverlauf vom Vortag.'
   price_cache_refresh_minutes:
     name: '[Erweitert] Preis Cache Refresh Interval (minutes)'
     description: 'How often (minutes) prices are re-fetched from the Tibber service. Also refreshes after

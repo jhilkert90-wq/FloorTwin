@@ -19,7 +19,7 @@ from typing import Any, Dict, Optional
 
 import numpy as np
 
-from . import balance_job, blocking, copmap_job, building, config, dfprofile, hpdrive, hpprofile, controller, cooling, fit, forecast, legacy_import, loadforecast, outputs, pricing, storage
+from . import balance_job, blocking, copmap_job, building, config, dfprofile, hpdrive, hpprofile, controller, cooling, fit, forecast, legacy_import, loadforecast, outputs, pricefill, pricing, storage
 from . import model as tn
 from . import state as state_store
 from .observer import LEADS_H, MAX_GAP_S, Observer, active_params, iso, num, read_measurement, rnd
@@ -625,7 +625,15 @@ class FloorTwin:
                                           (float(config.CLAMP_MIN_ABS), float(config.CLAMP_MAX_ABS)))
         curve = loadforecast.cop_curve(self.load, now_dt)
         cop = [loadforecast.cop_at(curve, t) for t in storage.hourly_means(ta, hours)]
-        prices = storage.hourly_prices(now_dt, hours)
+        filled = None
+        if config.ELECTRICITY_PRICE_ENABLED:
+            # 0.31.0: hours beyond Tibber's prices from the exchange forecast (learned line) or the
+            # pattern 24 h earlier instead of the mean of the known prices
+            try:
+                filled = pricefill.plan_prices(now_dt, hours, states, self.state)
+            except Exception:
+                LOGGER.warning("Price fill failed; missing hours use the mean", exc_info=True)
+        prices = filled["prices"] if filled else storage.hourly_prices(now_dt, hours)
         surplus = storage.hourly_pv_surplus_kw(states, now_dt, hours, m.pv_kw)
         running = hpdrive.is_running(hpdrive.read_start_estimate(self.ha, states), self._delivered,
                                      defrost=self._defrost_on)
@@ -648,7 +656,12 @@ class FloorTwin:
                                  target=float(target), prices=list(prices), pv_surplus_kw=list(surplus),
                                  cop=[float(v) for v in cop], baseline_heat=[float(v) for v in base],
                                  running_now=bool(running), cop_per_k=loss, heat_limits=limits,
-                                 prev_heat=prev_heat, run_hours_left=run_left))
+                                 prev_heat=prev_heat, run_hours_left=run_left,
+                                 price_source=filled["source"] if filled else None))
+        if filled and result.get("status") in ("ok", "band_violated"):
+            result["prices_known_hours"] = filled["tibber_hours"]
+            result["price_source"] = filled["source"]
+            result["price_fit"] = filled["line"]
         LOGGER.info(storage.summary_line(result))
         if result.get("status") not in ("ok", "band_violated"):
             row["storage"] = {"status": result.get("status")}
@@ -665,6 +678,9 @@ class FloorTwin:
                 "plan_change_kwh", "plan_change_eur_per_kwh", "run_hours_left")
         row["storage"] = {k: result[k] for k in keys}
         row["storage"]["start_withdrawn"] = withdrawn
+        if result.get("price_source"):
+            row["storage"]["price_source"] = result["price_source"][:24]
+            row["storage"]["price_fit"] = result["price_fit"]
         row["storage"].update({k: result[k][:24] for k in ("heat_kw", "baseline_heat_kw", "heat_pv_kw", "price",
                                                            "pv_surplus_kw", "room_end_of_hour", "screed_end_of_hour",
                                                            "baseline_room_end_of_hour",

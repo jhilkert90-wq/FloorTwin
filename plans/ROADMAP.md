@@ -137,6 +137,12 @@ Steps:
    (5) metrics in the log and on the storage page (plan change kWh, withdrawn starts), checked by a
    closed-loop test with noisy room and PV.
 
+10. ~~Prices beyond Tibber~~ (done, 0.31.0). Owner 2026-12-03: at noon Tibber reaches only to
+    24:00, so the night was planned at the day's mean. Now the Energy Price Forecast EU forecast
+    (learned line to Tibber, like EOS Connect's adaptive fallback), else yesterday's profile;
+    Tibber retried every 5 min after 13:00. Next: record the forecast error vs Tibber per hour
+    (the pairs hold it for published hours; the forecast hours would need a snapshot at noon).
+
 ## Open points
 - Summer data export (cooling operation 2026) for the cooling phase.
 - Dew point: is 17/18 °C the NIBE limit or a dew-point protection? Is a humidity sensor available?

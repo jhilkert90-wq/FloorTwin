@@ -8,6 +8,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.29.1] - 2026-12-03
+
+### Fixed
+- Storage page: "Zurücksetzen" in the simulation raised a Streamlit error
+  (`StreamlitWidgetAlreadyInstantiatedError`); it now resets the values through a button callback.
+
 ## [0.29.0] - 2026-12-03
 
 ### Added
@@ -759,7 +765,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.29.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.29.1...HEAD
+[0.29.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.29.0...v0.29.1
 [0.29.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.26.5...v0.27.0

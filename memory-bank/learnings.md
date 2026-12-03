@@ -233,3 +233,13 @@
   screed 24.6 at "now" vs measured 24.9). `heat_kw`, `price`, `supply_expected` are hour values.
 - State files are split: `floortwin_state.json`, the log and `balance.json` in the data folder;
   fit, grid, `hp_profile.json`, `defrost_profile.json`, `outdoor_bias.json` in `two_node_data/`.
+- Plan stability (owner's export, 2026-12-02/03, 5-min cycles since 07:04): hour 0 on/off flipped
+  only 5 times in 153 plans, but the next 6 h changed by a median 1.8 kWh per cycle (P90 4.9);
+  withdrawn starts at 18:47 and 09:33. Re-solving the 09:57 inputs: room −0.06/−0.03/+0.03 K gives
+  first hours 0 2.9 4.2 / 0 1.6 4.2 / 0 0 3.1 1.5 kW; PV surplus ×0.8/×1.2 shifts heat between
+  hours 2 and 3. The plan uses the raw room sensor (`m.room`), while the observer room is smooth
+  (22.443 → 22.517 over the last hour without steps). With the sun up, the baseline room already
+  reaches the PV band (22.69 vs 22.7 °C): the PV-funded hours are interchangeable, so the MILP
+  picks almost at random between them.
+- Streamlit: a widget's session-state value can only be changed before the widget is created –
+  reset values in an `on_click`/`on_change` callback, never after the button returns True.

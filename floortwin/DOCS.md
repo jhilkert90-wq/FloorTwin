@@ -404,7 +404,7 @@ same prices and PV. Where to see it:
   recomputed from the inputs of the last cycle (`plan_inputs.json`) and shown against the current
   plan, as often as you like (table of runs). While you simulate the page is frozen; *Übernehmen*
   writes the values into the add-on configuration (Supervisor API) and FloorTwin uses them from the
-  next cycle without a restart; *Zurücksetzen* or leaving the page ends the simulation;
+  next cycle without a restart; *Zurücksetzen* (back to the configured values) or leaving the page ends the simulation;
 - a log line `Storage plan (24h …)`;
 - in the log evaluation.
 
@@ -414,6 +414,11 @@ known.
 
 A slightly negative saving means the plan spends a little to stay closer to the target than the
 baseline does (`storage_comfort_weight`). Details: `plans/SCREED_STORAGE.md`.
+
+Known limitation (0.29.1): the plan is re-solved every cycle from the current state and can shift
+heat between hours from one cycle to the next, and a start it announced can be withdrawn before
+the compressor runs. A fix (filtered room, cost for changing the previous plan, start commitment)
+is planned – `plans/ROADMAP.md` item 9.
 
 ## Heat pump load forecast (EOS Connect)
 FloorTwin publishes the heat pump's electrical load forecast as

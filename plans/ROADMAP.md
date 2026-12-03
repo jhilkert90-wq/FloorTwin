@@ -116,6 +116,24 @@ Steps:
    net of the average defrost); a per-frequency net COP in the cost could follow.
 5. Hydraulic balancing phase 4 (coupling, adaptive damping) – owned by the hydraulic-balancing
    work (separate session).
+9. **Plan stability (next, owner 2026-12-03):** the re-planned schedule jumps from cycle to cycle.
+   Owner's export 2026-12-02 10:03 – 12-03 09:58 local: 153 executed plans, the heat of the next
+   6 h changes by a median 1.8 kWh (P90 4.9 kWh) between two cycles; two announced starts were
+   withdrawn (18:47, 09:33 – outlet 32 °C for 30 min, compressor never started). Causes:
+   (a) the objective is nearly flat (PV-funded hours cost ~0, start cost 0.15 €, smoothing
+   0.002 €/kW), so many schedules are within cents of each other; (b) the plan starts from the raw
+   room sensor (0.01 K steps, jumps of up to 0.06 K); re-solving the 09:57 inputs with room ±0.03 K
+   moves the first hours between 0, 1.6 and 2.9 kW; (c) nothing ties a plan to the previous one, and
+   a commanded start that has not happened yet (GM building up) still counts as "off", so it can be
+   postponed at no cost; (d) re-planning every 5 min doubles the chances to flip.
+   Fix plan: (1) plan from the observer's filtered room (`x[0]`) instead of the raw sensor;
+   (2) move suppression: cost per kW of deviation from the previous plan (shifted to the current
+   time), strongest in the next hours, so a new schedule must be clearly better; (3) start
+   commitment: once a start has been commanded, treat it as running (no new start cost, minimum run
+   applies) until the compressor runs or ~45 min have passed; withdraw only if the room would leave
+   the band; (4) on/off of the current hour changes at most every 30 min unless the band is at risk;
+   (5) metrics in the log and on the storage page (plan change kWh, withdrawn starts), checked by a
+   closed-loop test with noisy room and PV.
 
 ## Open points
 - Summer data export (cooling operation 2026) for the cooling phase.

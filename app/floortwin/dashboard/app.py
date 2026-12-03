@@ -505,12 +505,10 @@ def render_storage() -> None:
         b1, b2, b3 = st.columns(3)
         do_sim = b1.button("Simulieren", type="primary", disabled=inputs is None, key="sim_run")
         do_apply = b2.button("Übernehmen", disabled=sim is None, key="sim_apply")
-        do_reset = b3.button("Zurücksetzen", disabled=sim is None, key="sim_reset")
+        b3.button("Zurücksetzen", disabled=sim is None, key="sim_reset",
+                  on_click=_unfreeze)                  # 0.29.1: a callback runs before the inputs exist
         if inputs is None:
             st.caption("Für die Simulation fehlen noch die Planeingaben (ab 0.18.0 nach dem nächsten Zyklus).")
-    if do_reset:
-        _unfreeze()
-        st.rerun()
     if do_apply:
         band = _band_from_widgets()
         ok, msg = supervisor.save_options({opt: band[bk] for _, (bk, _, opt) in SIM_KEYS.items()})

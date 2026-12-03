@@ -1,6 +1,21 @@
 # Active context
 
-_Last updated: 2026-12-03 (0.29.0)_
+_Last updated: 2026-12-03 (0.29.1)_
+
+## 0.29.1 (2026-12-03) – reset button; plan stability analysed
+- Owner: dashboard redesign on hold until the next fix; they stay with option A (clean up the
+  Streamlit dashboard) for later.
+- Fixed "Zurücksetzen" (session state set after the widgets existed → `on_click` callback). No
+  documentation change: the button behaves as documented, only the error is gone.
+- Owner asked why the planner is so jumpy (start withdrawn at 09:33 after 4 kW was planned, heat
+  pushed to about 11:00). Analysed the owner's export (log 2026-12-02 10:03 – 12-03 09:58 local):
+  numbers and causes in `plans/ROADMAP.md` item 9 and `learnings.md`. The 09:33 withdrawal itself
+  was reasonable (sun lifted the room 22.40 → 22.54 °C, the PV band 22.7 °C was reached even
+  without heat), but the plan had announced the start for 30 min and then dropped it.
+- Next: owner's go for the fix plan (item 9: observer room, move suppression, start commitment,
+  30-min hold of the on/off decision, stability metrics).
+- Observation to confirm with the owner: the Tibber prices in the log are 0.9–1.3 €/kWh in the
+  morning and ~0.5 €/kWh in the evening of 2026-12-02/03 – unusually high.
 
 ## 0.29.0 (2026-12-03) – status follows the plan; analysis export
 - Owner's screenshots (09:28): status "Ziel" 22.30 / screed "Soll 23,0" did not match the storage
@@ -8,7 +23,7 @@ _Last updated: 2026-12-03 (0.29.0)_
   target although the plan controls, and the plan charts drew end-of-hour values one hour early
   without the measured start. Fixed; also the "Verlauf" page.
 - Export ZIP built (`export.py`): state files, grid, options, log JSONL/CSV, derived tables, README.
-- Open (owner): dashboard design. Proposed: (a) keep Streamlit, fix layout (wide layout, fewer
+- Dashboard design (owner chose A, on hold until after the plan-stability fix). Proposed: (a) keep Streamlit, fix layout (wide layout, fewer
   columns per row, fixed chart sizes, `staticPlot`/no zoom, shorter labels); (b) native Home
   Assistant Lovelace cards (ApexCharts card / Plotly card) fed by FloorTwin sensors; (c) own
   small web app (FastAPI + one static page with ECharts/uPlot) in the ingress. Waiting for the

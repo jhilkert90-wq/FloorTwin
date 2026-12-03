@@ -446,6 +446,12 @@ def test_dashboard_storage_simulation_freeze_and_apply(tmp_path, monkeypatch):
     at.session_state["page"] = "Speicher"
     at.run()
     assert not at.exception
+    # 0.29.1: "Zurücksetzen" brings the configured values back without a widget-state error
+    at.number_input(key="sim_cheap_k").set_value(0.35).run()
+    assert at.session_state["sim"] is not None
+    at.button(key="sim_reset").click().run()
+    assert not at.exception and at.session_state["sim"] is None
+    assert at.session_state["sim_cheap_k"] == pytest.approx(float(config.PRICE_CHEAP_OFFSET_K))
 
 
 def test_plan_reports_the_screed_without_storage_and_band_overrides():

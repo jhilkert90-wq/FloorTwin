@@ -1,5 +1,12 @@
 # Progress
 
+## Works (0.29.1)
+- Simulation "Zurücksetzen" without a Streamlit error.
+
+## Known issues (0.29.1)
+- Storage plan jumps between cycles (median 1.8 kWh change in the next 6 h, withdrawn starts) –
+  fix planned as roadmap item 9.
+
 ## Works (0.29.0)
 - Analysis export ZIP (`export.py`, dashboard expander on Status and Log-Auswertung).
 - Status tiles and charts follow the storage plan (plan room/screed instead of HA setpoint and C's

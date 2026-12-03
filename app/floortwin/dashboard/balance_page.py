@@ -6,10 +6,12 @@ evaluation itself runs in the control loop (daily, or after "Jetzt auswerten").
 
 from __future__ import annotations
 
+import csv
 import io
+import json
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 import pandas as pd
@@ -34,7 +36,27 @@ CSV_ALIASES = {"kreis": "Kreis", "heizkreis": "Kreis", "name": "Kreis", "circuit
                "return_entity": "Rücklauffühler", "länge": "Länge m", "länge m": "Länge m",
                "länge geschätzt [m]": "Länge m", "length_m": "Länge m", "durchfluss": "Durchfluss l/min",
                "durchfluss [l/min]": "Durchfluss l/min", "durchfluss l/min": "Durchfluss l/min",
-               "flow_lpm": "Durchfluss l/min", "voll offen": "voll offen", "fully_open": "voll offen"}
+               "flow_lpm": "Durchfluss l/min", "voll offen": "voll offen", "fully_open": "voll offen",
+               "min l/min": "min l/min", "min_flow_lpm": "min l/min", "max l/min": "max l/min",
+               "max_flow_lpm": "max l/min"}
+ROOM_ALIASES = {"raum": "Raum", "room": "Raum", "name": "Raum", "fühler": "Fühler", "fuehler": "Fühler",
+                "sensor": "Fühler", "entity": "Fühler", "raumfühler": "Fühler", "rolle": "Rolle", "role": "Rolle",
+                "fläche": "Fläche m²", "fläche m²": "Fläche m²", "fläche m2": "Fläche m²", "area_m2": "Fläche m²",
+                "ziel-offset": "Ziel-Offset K", "ziel-offset k": "Ziel-Offset K", "offset": "Ziel-Offset K",
+                "target_offset_k": "Ziel-Offset K", "gewicht": "Gewicht", "weight": "Gewicht"}
+DIST_ALIASES = {"verteiler": "Verteiler", "name": "Verteiler", "distributor": "Verteiler",
+                "vorlauffühler": "Vorlauffühler", "vorlauffuehler": "Vorlauffühler", "vorlauf": "Vorlauffühler",
+                "supply_entity": "Vorlauffühler"}
+SETTING_KEYS = {"pumpe jetzt %": "pump_speed_pct", "pumpe jetzt": "pump_speed_pct", "pump_speed_pct": "pump_speed_pct",
+                "pumpe max. %": "pump_speed_max_pct", "pumpe max %": "pump_speed_max_pct",
+                "pumpe max.": "pump_speed_max_pct", "pump_speed_max_pct": "pump_speed_max_pct",
+                "pumpenzuwachs": "pump_flow_gain", "zuwachs": "pump_flow_gain", "pump_flow_gain": "pump_flow_gain",
+                "nacht von": "night_start", "night_start": "night_start",
+                "nacht bis": "night_end", "night_end": "night_end",
+                "gilt seit": "since", "durchflüsse gelten seit": "since", "since": "since"}
+SECTIONS = {"räume": "rooms", "raeume": "rooms", "rooms": "rooms", "verteiler": "dists", "distributors": "dists",
+            "heizkreise": "circuits", "kreise": "circuits", "circuits": "circuits",
+            "einstellungen": "settings", "settings": "settings"}
 
 
 def _f(v: Any, digits: int = 2) -> str:
@@ -71,6 +93,14 @@ def _num(v: Any, default: float = 0.0) -> float:
     return default if f != f else f
 
 
+def _flag(v: Any) -> bool:
+    if isinstance(v, str):
+        return _truthy(v)
+    if v is None or (isinstance(v, float) and v != v):
+        return False
+    return bool(v)
+
+
 def setup_from_frames(rooms: pd.DataFrame, circuits: pd.DataFrame, dists: pd.DataFrame,
                       extra: Dict[str, Any]) -> balance.Setup:
     def text(v):
@@ -81,7 +111,7 @@ def setup_from_frames(rooms: pd.DataFrame, circuits: pd.DataFrame, dists: pd.Dat
                             _num(r["Fläche m²"]), _num(r["Ziel-Offset K"]), _num(r["Gewicht"], 1.0))
                for _, r in rooms.iterrows() if text(r["Raum"])],
         circuits=[balance.Circuit(text(c["Kreis"]), text(c["Raum"]), text(c["Verteiler"]), text(c["Rücklauffühler"]),
-                                  _num(c["Länge m"]), _num(c["Durchfluss l/min"]), bool(c["voll offen"] is True),
+                                  _num(c["Länge m"]), _num(c["Durchfluss l/min"]), _flag(c["voll offen"]),
                                   _num(c["min l/min"], 0.3), _num(c["max l/min"], 3.0))
                   for _, c in circuits.iterrows() if text(c["Kreis"])],
         distributors=[balance.Distributor(text(d["Verteiler"]), text(d["Vorlauffühler"]))
@@ -89,21 +119,160 @@ def setup_from_frames(rooms: pd.DataFrame, circuits: pd.DataFrame, dists: pd.Dat
         **extra)
 
 
-def import_circuits_csv(raw: bytes) -> pd.DataFrame:
-    """Circuit list from a CSV (``;`` or ``,``, German decimal comma allowed)."""
-    text = raw.decode("utf-8-sig", "ignore")
-    sep = ";" if text.count(";") >= text.count(",") else ","
-    df = pd.read_csv(io.StringIO(text), sep=sep, dtype=str)
-    df = df.rename(columns={c: CSV_ALIASES.get(c.strip().lower(), c.strip()) for c in df.columns})
-    out = pd.DataFrame(columns=CIRCUIT_COLS)
-    for col in CIRCUIT_COLS:
-        if col in df:
-            out[col] = df[col]
-    out["voll offen"] = out["voll offen"].map(lambda v: str(v).strip().lower() in ("1", "ja", "true", "x", "yes")) \
-        if "voll offen" in df else False
-    for col, default in (("Länge m", 0.0), ("Durchfluss l/min", 0.0), ("min l/min", 0.3), ("max l/min", 3.0)):
-        out[col] = out[col].map(lambda v, d=default: _num(v, d))
+def _truthy(v: Any) -> bool:
+    return str(v).strip().lower() in ("1", "ja", "true", "x", "yes", "wahr")
+
+
+def _frame(header: List[str], rows: List[List[str]], cols: List[str], aliases: Dict[str, str]) -> pd.DataFrame:
+    """Table from CSV rows: header names mapped through ``aliases``, unknown columns dropped."""
+    names = [aliases.get(h.strip().lower(), h.strip()) for h in header]
+    recs = [{n: (r[i].strip() if i < len(r) else "") for i, n in enumerate(names) if n in cols} for r in rows]
+    out = pd.DataFrame(recs, columns=cols)
     return out.fillna("")
+
+
+def _rooms_table(header: List[str], rows: List[List[str]]) -> pd.DataFrame:
+    out = _frame(header, rows, ROOM_COLS, ROOM_ALIASES)
+    out = out[out["Raum"].astype(str).str.strip() != ""].reset_index(drop=True)
+
+    def role(v: Any) -> str:
+        v = str(v).strip().lower()
+        for de in ROLE_EN:
+            if v == de.lower():
+                return de
+        if v in ROLE_DE:
+            return ROLE_DE[v]
+        return {"niedrig": "niedrige Priorität", "low": "niedrige Priorität",
+                "ignoriert": "ignorieren"}.get(v, "regeln")
+
+    out["Rolle"] = out["Rolle"].map(role)
+    for col, default in (("Fläche m²", 0.0), ("Ziel-Offset K", 0.0), ("Gewicht", 1.0)):
+        out[col] = out[col].map(lambda v, d=default: _num(v, d) if str(v).strip() else d)
+    return out
+
+
+def _dists_table(header: List[str], rows: List[List[str]]) -> pd.DataFrame:
+    out = _frame(header, rows, DIST_COLS, DIST_ALIASES)
+    return out[out["Verteiler"].astype(str).str.strip() != ""].reset_index(drop=True)
+
+
+def _circuits_table(header: List[str], rows: List[List[str]]) -> pd.DataFrame:
+    out = _frame(header, rows, CIRCUIT_COLS, CSV_ALIASES)
+    out = out[out["Kreis"].astype(str).str.strip() != ""].reset_index(drop=True)
+    out["voll offen"] = out["voll offen"].map(_truthy).astype(bool)
+    for col, default in (("Länge m", 0.0), ("Durchfluss l/min", 0.0), ("min l/min", 0.3), ("max l/min", 3.0)):
+        out[col] = out[col].map(lambda v, d=default: _num(v, d) if str(v).strip() else d)
+    return out
+
+
+def _time(v: str, default: str) -> str:
+    try:
+        h, _, m = str(v).strip().partition(":")
+        return f"{int(h):02d}:{int(m or 0):02d}"
+    except ValueError:
+        return default
+
+
+def _date(v: str) -> Optional[date]:
+    v = str(v).strip()
+    for fmt in ("%Y-%m-%d", "%d.%m.%Y", "%d.%m.%y"):
+        try:
+            return datetime.strptime(v, fmt).date()
+        except ValueError:
+            pass
+    return None
+
+
+def _settings(rows: List[List[str]]) -> Dict[str, Any]:
+    out: Dict[str, Any] = {}
+    for r in rows:
+        key = SETTING_KEYS.get(r[0].strip().lower()) if r else None
+        val = r[1].strip() if len(r) > 1 else ""
+        if not key or not val:
+            continue
+        if key in ("night_start", "night_end"):
+            out[key] = _time(val, "00:00" if key == "night_start" else "06:00")
+        elif key == "since":
+            d = _date(val)
+            if d:
+                out[key] = d
+        else:
+            out[key] = _num(val, 0.0)
+    return out
+
+
+def parse_setup_csv(raw: bytes) -> Dict[str, Any]:
+    """Complete setup from one CSV with sections ``[Räume]``, ``[Verteiler]``, ``[Heizkreise]``
+    and ``[Einstellungen]`` (``;`` or ``,``, German decimal comma allowed; empty cells that a
+    spreadsheet adds are ignored). A CSV without sections is a plain circuit list.
+
+    Returns ``rooms``, ``dists``, ``circuits`` (tables or ``None`` when the section is missing)
+    and ``settings`` (pump, gain, night window, ``since`` as a date).
+    """
+    text = raw.decode("utf-8-sig", "ignore").replace("\r\n", "\n")
+    sep = ";" if text.count(";") >= text.count(",") else ","
+    lines = [[c for c in row] for row in csv.reader(io.StringIO(text), delimiter=sep)]
+    lines = [r for r in lines if any(c.strip() for c in r)]
+    sections: Dict[str, List[List[str]]] = {}
+    current = None
+    for r in lines:
+        first = r[0].strip()
+        if first.startswith("[") and first.endswith("]"):
+            current = SECTIONS.get(first[1:-1].strip().lower())
+            if current:
+                sections[current] = []
+            continue
+        if current:
+            sections[current].append(r)
+    if not sections:                                       # plain circuit list
+        sections = {"circuits": lines}
+    out: Dict[str, Any] = {"rooms": None, "dists": None, "circuits": None,
+                           "settings": _settings(sections.get("settings", []))}
+    for key, build in (("rooms", _rooms_table), ("dists", _dists_table), ("circuits", _circuits_table)):
+        rows = sections.get(key)
+        if rows:
+            out[key] = build(rows[0], rows[1:])
+    return out
+
+
+def import_circuits_csv(raw: bytes) -> pd.DataFrame:
+    """Circuit list from a CSV (plain list or the ``[Heizkreise]`` section of a full setup)."""
+    circuits = parse_setup_csv(raw)["circuits"]
+    return circuits if circuits is not None else pd.DataFrame(columns=CIRCUIT_COLS)
+
+
+def setup_to_csv(setup: balance.Setup, since: Optional[date] = None) -> str:
+    """The setup as one CSV in the import format (``;``, decimal comma)."""
+    def n(v: Any) -> str:
+        return ("" if v is None else f"{float(v):g}".replace(".", ","))
+
+    buf = io.StringIO()
+    w = csv.writer(buf, delimiter=";", lineterminator="\n")
+    w.writerow(["[Räume]"])
+    w.writerow(ROOM_COLS)
+    for r in setup.rooms:
+        w.writerow([r.name, r.entity, ROLE_DE.get(r.role, r.role), n(r.area_m2), n(r.target_offset_k), n(r.weight)])
+    w.writerow([])
+    w.writerow(["[Verteiler]"])
+    w.writerow(DIST_COLS)
+    for d in setup.distributors:
+        w.writerow([d.name, d.supply_entity])
+    w.writerow([])
+    w.writerow(["[Heizkreise]"])
+    w.writerow(CIRCUIT_COLS)
+    for c in setup.circuits:
+        w.writerow([c.name, c.room, c.distributor, c.return_entity, n(c.length_m), n(c.flow_lpm),
+                    "ja" if c.fully_open else "", n(c.min_flow_lpm), n(c.max_flow_lpm)])
+    w.writerow([])
+    w.writerow(["[Einstellungen]"])
+    w.writerow(["Pumpe jetzt %", n(setup.pump_speed_pct)])
+    w.writerow(["Pumpe max. %", n(setup.pump_speed_max_pct)])
+    w.writerow(["Pumpenzuwachs", n(setup.pump_flow_gain)])
+    w.writerow(["Nacht von", setup.night_start])
+    w.writerow(["Nacht bis", setup.night_end])
+    if since:
+        w.writerow(["Gilt seit", since.isoformat()])
+    return buf.getvalue()
 
 
 # ---------------------------------------------------------------------------
@@ -195,64 +364,126 @@ def _ha_entities() -> List[str]:
         return []
 
 
+def _signature(data: Dict[str, Any]) -> str:
+    return json.dumps([data.get("setup"), len(data.get("revisions") or [])], sort_keys=True, default=str)
+
+
+def _working_copy(data: Dict[str, Any], setup: Optional[balance.Setup]) -> Dict[str, Any]:
+    """The tables being edited, kept in the session until saved.
+
+    The editors start from these tables; they are only replaced when the stored setup
+    changes (saved here or in another tab, new revision) or a CSV is imported. Replacing
+    them bumps ``ver`` so the editors start fresh from the new tables.
+    """
+    ss = st.session_state
+    sig = _signature(data)
+    work = ss.get("bal_work")
+    if work is None or work["sig"] != sig:
+        ver = (work["ver"] + 1) if work else 0
+        work = {"sig": sig, "ver": ver, "rooms": rooms_frame(setup), "dists": dists_frame(setup),
+                "circuits": circuits_frame(setup)}
+        ss["bal_work"] = work
+        first = not data.get("revisions")
+        ss["bal_speed"] = float(setup.pump_speed_pct or 0) if setup else 0.0
+        ss["bal_speed_max"] = float(setup.pump_speed_max_pct or 0) if setup else 0.0
+        ss["bal_gain"] = float(setup.pump_flow_gain or 0) if setup else 0.0
+        ss["bal_n0"] = setup.night_start if setup else "00:00"
+        ss["bal_n1"] = setup.night_end if setup else "06:00"
+        if first and "bal_since_d" not in ss:
+            ss["bal_since_d"] = (datetime.now() - timedelta(days=bj.BACKFILL_DAYS)).date()
+    return work
+
+
+def apply_import(work: Dict[str, Any], imp: Dict[str, Any]) -> List[str]:
+    """Put an imported CSV into the working copy and the setting widgets; returns what was read."""
+    ss = st.session_state
+    done = []
+    for key, label in (("rooms", "Räume"), ("dists", "Verteiler"), ("circuits", "Heizkreise")):
+        if imp.get(key) is not None:
+            work[key] = imp[key]
+            done.append(f"{len(imp[key])} {label}")
+    widgets = {"pump_speed_pct": "bal_speed", "pump_speed_max_pct": "bal_speed_max", "pump_flow_gain": "bal_gain",
+               "night_start": "bal_n0", "night_end": "bal_n1", "since": "bal_since_d"}
+    for key, value in imp.get("settings", {}).items():
+        ss[widgets[key]] = value
+    if imp.get("settings"):
+        done.append("Einstellungen")
+    work["ver"] += 1
+    return done
+
+
 def render_setup_editor(data: Dict[str, Any]) -> None:
+    ss = st.session_state
     setup = bj.setup_of(data)
     first = not data.get("revisions")
+    work = _working_copy(data, setup)
+    pending = ss.pop("bal_pending_csv", None)
+    if pending is not None:
+        try:
+            imp = parse_setup_csv(pending)
+        except Exception as exc:                            # malformed file: say so, keep the tables
+            st.error(f"CSV konnte nicht gelesen werden: {exc}")
+        else:
+            done = apply_import(work, imp)
+            ss["bal_import_msg"] = ("Aus der CSV übernommen: " + ", ".join(done) + ". Prüfen und dann "
+                                    "„Einrichtung speichern“.") if done else "In der CSV wurde nichts gefunden."
     with st.expander("Einrichtung: Räume, Heizkreise, Verteiler, Pumpe", expanded=setup is None):
         st.markdown("Rollen: **regeln** = auf Ziel abgleichen · **niedrige Priorität** = nur etwas wärmer, wenn "
                     "Durchfluss übrig ist · **ignorieren** = Durchfluss bleibt · **passiv** = kein eigener Kreis, "
                     "nur beobachten. **voll offen** hakst du selbst an – diese Kreise werden nie erhöht.")
+        up = st.file_uploader("Einrichtung aus CSV laden (Abschnitte [Räume], [Verteiler], [Heizkreise], "
+                              "[Einstellungen] – oder nur eine Heizkreisliste)", type=["csv", "txt"], key="bal_csv")
+        if up is not None and st.button("CSV übernehmen", key="bal_csv_load"):
+            ss["bal_pending_csv"] = up.getvalue()
+            st.rerun()
+        msg = ss.pop("bal_import_msg", None)
+        if msg:
+            st.success(msg)
         entities = _ha_entities()
         if entities:
             st.caption("Vorschläge aus Home Assistant: " + ", ".join(
                 e for e in entities if e.startswith(("sensor.hv_", "sensor.rt_")))[:600])
-        if "bal_circuits_import" in st.session_state:
-            circ_df = st.session_state.pop("bal_circuits_import")
-        else:
-            circ_df = circuits_frame(setup)
-        rooms = st.data_editor(rooms_frame(setup), num_rows="dynamic", key="bal_rooms", width="stretch",
+        ver = work["ver"]
+        st.markdown("**Räume**")
+        rooms = st.data_editor(work["rooms"], num_rows="dynamic", key=f"bal_rooms_{ver}", width="stretch",
                                column_config={"Rolle": st.column_config.SelectboxColumn(options=list(ROLE_DE.values()),
                                                                                          default="regeln")})
-        room_names = [str(x) for x in rooms["Raum"].dropna() if str(x).strip()]
-        dists = st.data_editor(dists_frame(setup), num_rows="dynamic", key="bal_dists", width="stretch")
-        dist_names = [str(x) for x in dists["Verteiler"].dropna() if str(x).strip()]
-        circuits = st.data_editor(
-            circ_df, num_rows="dynamic", key="bal_circuits", width="stretch",
-            column_config={"Raum": st.column_config.SelectboxColumn(options=room_names),
-                           "Verteiler": st.column_config.SelectboxColumn(options=dist_names),
-                           "voll offen": st.column_config.CheckboxColumn(default=False)})
-        up = st.file_uploader("Heizkreise aus CSV übernehmen (Kreis; Raum; Verteiler; Rücklauffühler; Länge; "
-                              "Durchfluss; voll offen)", type=["csv"], key="bal_csv")
-        if up is not None and st.button("CSV in die Tabelle laden", key="bal_csv_load"):
-            st.session_state["bal_circuits_import"] = import_circuits_csv(up.getvalue())
-            st.rerun()
+        st.markdown("**Verteiler**")
+        dists = st.data_editor(work["dists"], num_rows="dynamic", key=f"bal_dists_{ver}", width="stretch")
+        st.markdown("**Heizkreise** (Raum und Verteiler genau wie oben geschrieben)")
+        circuits = st.data_editor(work["circuits"], num_rows="dynamic", key=f"bal_circuits_{ver}", width="stretch",
+                                  column_config={"voll offen": st.column_config.CheckboxColumn(default=False)})
         c1, c2, c3 = st.columns(3)
-        speed = c1.number_input("Pumpe jetzt %", 0.0, 100.0, float(setup.pump_speed_pct or 0) if setup else 0.0,
-                                step=5.0, key="bal_speed")
-        speed_max = c2.number_input("Pumpe max. %", 0.0, 100.0, float(setup.pump_speed_max_pct or 0) if setup else 0.0,
-                                    step=5.0, key="bal_speed_max")
-        gain = c3.number_input("gemessener Zuwachs bei max. (z. B. 1,10)", 0.0, 2.0,
-                               float(setup.pump_flow_gain or 0) if setup else 0.0, step=0.01, key="bal_gain",
+        speed = c1.number_input("Pumpe jetzt %", 0.0, 100.0, step=5.0, key="bal_speed")
+        speed_max = c2.number_input("Pumpe max. %", 0.0, 100.0, step=5.0, key="bal_speed_max")
+        gain = c3.number_input("gemessener Zuwachs bei max. (z. B. 1,10)", 0.0, 2.0, step=0.01, key="bal_gain",
                                help="Test: Pumpe kurz auf max., die voll offenen Kreise ablesen; neu ÷ alt. "
                                     "0 = schätzen (max ÷ jetzt).")
         c4, c5 = st.columns(2)
-        n_start = c4.text_input("Nacht von", setup.night_start if setup else "00:00", key="bal_n0")
-        n_end = c5.text_input("Nacht bis", setup.night_end if setup else "06:00", key="bal_n1")
+        n_start = c4.text_input("Nacht von", key="bal_n0")
+        n_end = c5.text_input("Nacht bis", key="bal_n1")
         since = None
+        since_day = None
         if first:
-            d = st.date_input("Diese Durchflüsse gelten seit", key="bal_since_d")
-            since = datetime.combine(d, datetime.min.time()).astimezone(timezone.utc)
+            since_day = st.date_input("Diese Durchflüsse gelten seit", key="bal_since_d")
+            since = datetime.combine(since_day, datetime.min.time()).astimezone(timezone.utc)
         extra = {"pump_speed_pct": speed or None, "pump_speed_max_pct": speed_max or None,
                  "pump_flow_gain": gain or None, "night_start": n_start, "night_end": n_end}
         new = setup_from_frames(rooms, circuits, dists, extra)
         problems = new.validate()
         for msg in problems:
             st.warning(msg)
-        if st.button("Einrichtung speichern", type="primary", key="bal_save", disabled=bool(problems)):
+        b1, b2 = st.columns(2)
+        if b1.button("Einrichtung speichern", type="primary", key="bal_save", disabled=bool(problems)):
             bj.save_setup(data, new, since)
             bj.save(data)
             bj.request_run()
+            # the saved tables are what the editors show: keep them, only note the new signature
+            work.update(sig=_signature(data), rooms=rooms_frame(new), dists=dists_frame(new),
+                        circuits=circuits_frame(new), ver=work["ver"] + 1)
             st.success("Gespeichert. Die Nächte werden im nächsten Regelzyklus ausgewertet (≤ 10 min).")
+        b2.download_button("Einrichtung als CSV herunterladen", setup_to_csv(new, since_day).encode("utf-8-sig"),
+                           file_name="floortwin_heizkreise.csv", mime="text/csv", key="bal_csv_export")
 
 
 def render_recommendation(data: Dict[str, Any], setup: balance.Setup) -> None:

@@ -267,3 +267,9 @@
 - Replay 2026-12-03 09:57: the mean fill (0.97 €) made the night look expensive, so the plan
   pre-heated in the expensive morning and evening; forecast or yesterday's profile moved ~6 kWh
   into the night.
+- Streamlit `st.data_editor`: when the DataFrame passed in changes between reruns, the editor starts
+  again from the new data and drops its edits. Feeding an imported table for one run only (popped
+  from session state) therefore lost the CSV circuits on the next click ("Einrichtung speichern").
+  Pattern: keep the base tables in session state until saved and change the editor key (version
+  counter) whenever the base is replaced; keep column options static (they are part of the
+  widget's identity).

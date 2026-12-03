@@ -162,7 +162,8 @@ Mobile-first (the owner uses the phone), German like the rest of the UI.
 - **Distributors:** per circuit flow, return, heat; fully open marked.
 - **Recommendation:** table + predicted temperatures + buttons "Übernommen" / "Später".
 - **Trend:** spread per night across revisions.
-- **Setup (expander):** the editors above, CSV import, plausibility messages.
+- **Setup (expander):** the editors above, plausibility messages, CSV import and download of the
+  whole setup (sections `[Räume]`, `[Verteiler]`, `[Heizkreise]`, `[Einstellungen]`; 0.32.0).
 
 ### Home Assistant outputs
 None (owner: the dashboard is enough).

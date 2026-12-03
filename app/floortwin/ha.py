@@ -140,6 +140,51 @@ class HAClient:
             out.append((ts, float(e["temperature"])))
         return out
 
+    def get_hourly_forecast_humidity(self, weather_entity: str, n: int) -> List[tuple]:
+        """Hourly relative humidity forecast as ``(epoch seconds, %)`` pairs (0.28.0)."""
+        if not weather_entity:
+            return []
+        try:
+            svc = self._service("weather", "get_forecasts",
+                                {"entity_id": [weather_entity], "type": "hourly"}, timeout=10.0)
+            entries = svc[weather_entity]["forecast"]
+        except Exception as exc:
+            LOGGER.debug("Weather forecast unavailable: %s", exc)
+            return []
+        out = []
+        for e in entries[:n]:
+            if not isinstance(e, dict) or not isinstance(e.get("humidity"), (int, float)):
+                continue
+            try:
+                ts = datetime.fromisoformat(str(e.get("datetime")).replace("Z", "+00:00")).timestamp()
+            except (TypeError, ValueError):
+                continue
+            out.append((ts, float(e["humidity"])))
+        return out
+
+    def get_attribute_history(self, entity_id: str, attribute: str, start_time: datetime,
+                              end_time: Optional[datetime] = None, timeout: float = 120) -> Optional[List[tuple]]:
+        """History of one attribute (e.g. the weather entity's ``humidity``) as ``(timestamp, value)``."""
+        params = {"filter_entity_id": entity_id, "significant_changes_only": "false"}
+        if end_time is not None:
+            params["end_time"] = end_time.isoformat()
+        try:
+            resp = requests.get(f"{self.url}/api/history/period/{start_time.isoformat()}",
+                                headers=self.headers, params=params, timeout=timeout)
+            resp.raise_for_status()
+            data = resp.json()
+        except (requests.RequestException, ValueError) as exc:
+            LOGGER.warning("HA attribute history request failed: %s", exc)
+            return None
+        out = []
+        for history in data if isinstance(data, list) else []:
+            for rec in history or []:
+                v = (rec.get("attributes") or {}).get(attribute)
+                ts = rec.get("last_updated") or rec.get("last_changed")
+                if isinstance(v, (int, float)) and ts:
+                    out.append((ts, float(v)))
+        return out
+
     # -- history ------------------------------------------------------------
     def get_history_bulk(self, entity_ids: List[str], start_time: datetime,
                          end_time: Optional[datetime] = None,

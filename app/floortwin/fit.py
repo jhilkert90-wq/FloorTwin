@@ -524,6 +524,13 @@ def run(do_ingest: bool = True, do_fit: bool = True, ha_client: Any = None) -> D
         except Exception as exc:  # pragma: no cover - logged, never fatal
             LOGGER.exception("Compressor profile update failed")
             summary["hp_profile"] = {"status": "error", "reason": str(exc)}
+        try:                                    # defrost cycles from the same history (0.28.0)
+            from . import dfprofile
+            if dfprofile.configured():
+                summary["defrost_profile"] = dfprofile.update(ha_client)
+        except Exception as exc:  # pragma: no cover - logged, never fatal
+            LOGGER.exception("Defrost profile update failed")
+            summary["defrost_profile"] = {"status": "error", "reason": str(exc)}
     if do_fit:
         try:
             summary["fit"] = fit_once(store)

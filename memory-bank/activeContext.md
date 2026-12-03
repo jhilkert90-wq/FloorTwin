@@ -2,6 +2,18 @@
 
 _Last updated: 2026-12-03 (0.26.4)_
 
+## 0.28.0 (2026-12-03) – defrost profile in the plan
+- Owner: "alles so umbauen/einbauen" (item 8 as proposed, humidity from weather.home, learn the
+  countdown/evaporator behaviour generically, fallback without sensors, profile reset after a
+  frequency-curve change).
+- Done: `dfprofile.py`, options `hp_evaporator_temperature_entity`, `hp_time_to_defrost_entity`,
+  `storage_defrost_net_heat`; offline on the owner's CSV: 135 cycles, net max at −2.5 °C 4.3 kW
+  (gross 6.3), net min 1.8 kW (gross 2.2); countdown below −3.2 °C, early defrosts at −17.4 °C /
+  72 Hz.
+- Owner has to set the two new sensor options (BT16, time to defrost) – defaults are empty.
+- Next: watch the first frost nights with 0.28.0 (plan vs delivered, gross drive); decide on a
+  per-frequency net COP in the plan cost; owner's stage-1 curve decision (min-power AT).
+
 ## 0.27.0 (2026-12-03) – outdoor forecast bias; defrost analysis offline
 - Owner asked whether the legacy AT bias calibration exists in FloorTwin: it did not (raw forecast,
   hour 0 = measurement). Legacy: full current offset on all hours. Built: lasting EWMA (48 h) +

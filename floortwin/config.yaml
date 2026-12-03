@@ -1,6 +1,6 @@
 # FloorTwin add-on. Options must match app/floortwin/config.py DEFAULTS (tests/test_addon_config.py).
 name: FloorTwin
-version: "0.27.0"
+version: "0.28.0"
 slug: floortwin
 image: ghcr.io/jhilkert90-wq/floortwin-{arch}
 description: Underfloor heating control with a two-node room + screed model (controller C). Runs next to or instead of ML
@@ -64,6 +64,9 @@ options:
   hp_heat_feedback_k_per_kwh: 1.0
   hp_compressor_frequency_entity: ""
   hp_source_temperature_entity: ""
+  hp_evaporator_temperature_entity: ""
+  hp_time_to_defrost_entity: ""
+  storage_defrost_net_heat: true
   storage_heat_limits_from_profile: true
   grace_minutes: 15
   two_node_cr: 28.7465
@@ -177,6 +180,9 @@ schema:
   hp_heat_feedback_k_per_kwh: float(0.0,5.0)
   hp_compressor_frequency_entity: str?
   hp_source_temperature_entity: str?
+  hp_evaporator_temperature_entity: str?
+  hp_time_to_defrost_entity: str?
+  storage_defrost_net_heat: bool
   storage_heat_limits_from_profile: bool
   grace_minutes: int
   two_node_cr: float

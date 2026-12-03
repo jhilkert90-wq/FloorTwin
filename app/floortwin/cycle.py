@@ -19,7 +19,7 @@ from typing import Any, Dict, Optional
 
 import numpy as np
 
-from . import balance_job, blocking, copmap_job, building, config, hpdrive, hpprofile, controller, cooling, fit, forecast, legacy_import, loadforecast, outputs, pricing, storage
+from . import balance_job, blocking, copmap_job, building, config, dfprofile, hpdrive, hpprofile, controller, cooling, fit, forecast, legacy_import, loadforecast, outputs, pricing, storage
 from . import model as tn
 from . import state as state_store
 from .observer import LEADS_H, MAX_GAP_S, Observer, active_params, iso, num, read_measurement, rnd
@@ -109,8 +109,12 @@ class FloorTwin:
         except OSError:
             LOGGER.debug("Log write failed", exc_info=True)
 
-    def _heat_limits(self, outdoor_h, states: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-        """Per-hour min/max heat from the learned compressor profile (None = options)."""
+    def _heat_limits(self, outdoor_h, states: Dict[str, Any], net: bool = True,
+                     humidity=None) -> Optional[Dict[str, Any]]:
+        """Per-hour min/max heat from the learned compressor profile (None = options).
+
+        ``net`` (0.28.0): with ``storage_defrost_net_heat`` and a learned defrost profile the
+        limits are what arrives over whole defrost cycles (``humidity`` per hour)."""
         if not config.STORAGE_HEAT_LIMITS_FROM_PROFILE or not hpprofile.configured():
             return None
         temps = [float(v) for v in outdoor_h]
@@ -120,16 +124,28 @@ class FloorTwin:
                 return None
             temps = [brine] * len(temps)
         try:
-            return hpprofile.heat_limits(temps)
+            lim = hpprofile.heat_limits(temps)
         except Exception:
             LOGGER.debug("Compressor profile limits failed", exc_info=True)
             return None
+        if lim and net and self._defrost_net():
+            try:
+                hum = list(humidity) if humidity is not None else [None] * len(temps)
+                lim = dfprofile.net_limits(temps, hum, lim)
+                lim["humidity"] = [None if v is None else round(float(v)) for v in hum]
+            except Exception:
+                LOGGER.debug("Defrost net limits failed", exc_info=True)
+        return lim
+
+    @staticmethod
+    def _defrost_net() -> bool:
+        return bool(config.STORAGE_DEFROST_NET_HEAT) and dfprofile.configured() and dfprofile.calibrated()
 
     def _min_heat_now(self, outdoor: Optional[float], states: Dict[str, Any]) -> Optional[float]:
         """Smallest continuous heat now from the compressor profile (None = hp_min_heat_kw), 0.26.3."""
         if outdoor is None:
             return None
-        lim = self._heat_limits([float(outdoor)], states)
+        lim = self._heat_limits([float(outdoor)], states, net=False)     # the compressor's own minimum
         return float(lim["min_kw"][0]) if lim and lim.get("min_kw") else None
 
     def _save(self) -> None:
@@ -193,6 +209,11 @@ class FloorTwin:
             hpprofile.maybe_backfill(self.ha)
         except Exception:
             LOGGER.debug("Compressor profile backfill not started", exc_info=True)
+        try:                                     # defrost profile: learn the old history once (0.28.0)
+            if not hpprofile.running_backfill():
+                dfprofile.maybe_backfill(self.ha)
+        except Exception:
+            LOGGER.debug("Defrost profile backfill not started", exc_info=True)
         try:                                     # hydraulic balancing: once a day after the night
             balance_job.maybe_run(self.ha, now_local)
         except Exception:
@@ -285,6 +306,12 @@ class FloorTwin:
         self.plan_now = None
         self.plan_missing = "observer not ready" if x is None or (self.observer.age_s(now) or 0) > MAX_GAP_S \
             else ("indoor temperature missing" if m.room is None else None)
+        try:                                          # evaporator / countdown (0.28.0)
+            dl = dfprofile.live(self.ha, states)
+            if dl:
+                row["defrost_live"] = dl
+        except Exception:
+            LOGGER.debug("Defrost live values failed", exc_info=True)
         try:                                          # outdoor forecast bias (0.27.0)
             ob = forecast.update_bias(m.outdoor, datetime.fromtimestamp(now, tz=timezone.utc))
             if ob:
@@ -397,8 +424,8 @@ class FloorTwin:
                                          supply=m.outlet, est=est, delivered_kw=delivered,
                                          st=self.ctrl.setdefault("hp", {}), now=now,
                                          frozen=bool(outside_hours),
-                                         plan_heat_kw=self.plan_now["heat_kw"] if use_plan and self.plan_now else None,
-                                         plan_min_kw=self.plan_now.get("min_heat_kw_h") if use_plan and self.plan_now else None,
+                                         plan_heat_kw=self._plan_for_drive("heat_kw") if use_plan and self.plan_now else None,
+                                         plan_min_kw=self._plan_for_drive("min_heat_kw_h") if use_plan and self.plan_now else None,
                                          min_heat_kw=self._min_heat_now(m.outdoor, states))
             hp_info["defrost"] = dfr
             hp_info["defrost_today"] = dict(self.ctrl.get("hp", {}).get("defrost_day") or {})
@@ -600,7 +627,8 @@ class FloorTwin:
                                      defrost=self._defrost_on)
         supply_fit = loadforecast.cop_supply_fit(self.load, now_dt)           # phase 6: learned COP vs supply
         loss = [loadforecast.supply_loss_per_k(supply_fit, c) for c in cop]
-        limits = self._heat_limits(storage.hourly_means(ta, hours), states)   # 0.26.0: compressor profile
+        hum = forecast.humidity_hourly(hours, now_dt)[:hours]                  # 0.28.0: defrost profile
+        limits = self._heat_limits(storage.hourly_means(ta, hours), states, humidity=hum)   # 0.26.0
         result = storage.plan(p, room=m.room, screed=x[1], ta=ta, gain=gain, target=target,
                               prices=prices, pv_surplus_kw=surplus, cop=cop, baseline_heat=base,
                               running_now=running, cop_per_k=loss, heat_limits=limits)
@@ -627,6 +655,9 @@ class FloorTwin:
                                                            "baseline_screed_end_of_hour", "supply_expected",
                                                            "baseline_supply_expected", "min_heat_kw_h",
                                                            "max_heat_kw_h", "outdoor", "cop")})
+        for k in ("defrost_factor_min_h", "defrost_factor_max_h", "humidity"):
+            if result.get(k):
+                row["storage"][k] = result[k][:24]
         attrs = {k: v for k, v in result.items()}
         attrs.update(storage_mode=str(config.STORAGE_MODE), generated_at=now_dt.isoformat(timespec="seconds"),
                      starts=[(now_dt + timedelta(hours=h)).astimezone().isoformat(timespec="minutes")
@@ -725,15 +756,39 @@ class FloorTwin:
         plan = self.plan_now or {}
         q = max(0.0, float(plan["heat_kw"][0]))
         off = q < PLAN_OFF_KW
-        raw = screed - float(config.OFF_MARGIN_K) if off or p.kw <= 0 else screed + q / p.kw
+        q_run = q
+        if not off and self._defrost_net():            # 0.28.0: the plan is net of defrosts
+            g = self._gross(q, 0)
+            q_run = g["gross_kw"]
+            c.update(plan_net_kw=rnd(q), defrost_factor=g.get("factor"))
+        raw = screed - float(config.OFF_MARGIN_K) if off or p.kw <= 0 else screed + q_run / p.kw
         c.update(outlet_c=c.get("outlet_raw"), slab_target_c=c.get("slab_target"), power_c_kw=c.get("power_kw"),
-                 outlet_raw=rnd(raw, 2), power_kw=rnd(q), off=off, plan_status=plan.get("status"),
+                 outlet_raw=rnd(raw, 2), power_kw=rnd(q_run), off=off, plan_status=plan.get("status"),
                  plan_room_end_of_hour=plan["room_end_of_hour"][0], plan_screed_end_of_hour=plan["screed_end_of_hour"][0])
         LOGGER.info("Storage plan executed: heat %.2f kW this hour → outlet %.1f °C%s (controller C alone: %.2f kW, "
                     "outlet %.1f °C); planned room at the end of the hour %.2f °C", q, raw,
                     " (no heat)" if off else "", c.get("power_c_kw") or 0.0, c.get("outlet_c") or 0.0,
                     plan["room_end_of_hour"][0])
         return raw
+
+    def _gross(self, q_net: float, h: int) -> Dict[str, Any]:
+        """Heat the compressor must give while running for the plan's net heat of hour ``h``."""
+        plan = self.plan_now or {}
+        temps, hum = plan.get("outdoor") or [], plan.get("humidity") or []
+        t = temps[h] if h < len(temps) else None
+        rh = hum[h] if h < len(hum) else None
+        try:
+            return dfprofile.gross_for_net(float(q_net), t, rh)
+        except Exception:
+            LOGGER.debug("Defrost gross heat failed", exc_info=True)
+            return {"gross_kw": float(q_net), "factor": None}
+
+    def _plan_for_drive(self, key: str) -> Optional[list]:
+        """Plan heat (or minimum) per hour as the compressor has to deliver it while running."""
+        vals = (self.plan_now or {}).get(key)
+        if not vals or not self._defrost_net():
+            return vals
+        return [self._gross(v, h)["gross_kw"] if v and v > 0 else v for h, v in enumerate(vals[:12])] + list(vals[12:])
 
     @staticmethod
     def storage_active() -> bool:

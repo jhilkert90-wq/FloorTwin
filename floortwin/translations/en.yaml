@@ -148,6 +148,15 @@ configuration:
   hp_source_temperature_entity:
     name: '[HP] Source temperature entity (ground source)'
     description: 'Brine inlet temperature for ground source heat pumps. Empty = the outdoor temperature is the source temperature (air source).'
+  hp_evaporator_temperature_entity:
+    name: '[HP] Evaporator temperature (optional)'
+    description: 'Evaporator sensor of the air source heat pump (e.g. NIBE BT16). FloorTwin learns below which evaporator temperature the defrost countdown runs and at which an early defrost comes (page Wärmepumpe).'
+  hp_time_to_defrost_entity:
+    name: '[HP] Time to defrost (optional)'
+    description: 'Sensor with the minutes to the next defrost, if the heat pump reports it (NIBE: a high value = not counting).'
+  storage_defrost_net_heat:
+    name: '[Storage] Plan the net heat including defrosts'
+    description: 'With a learned defrost profile the storage plan uses per hour the heat that arrives net over whole defrost cycles (frequency, forecast outdoor temperature and humidity), and the outlet is set for the heat the compressor has to give while running.'
   storage_heat_limits_from_profile:
     name: '[Storage] Heat limits from the compressor profile'
     description: 'With a calibrated compressor profile (hp_compressor_frequency_entity) the storage plan takes the smallest and the largest continuous heat of every hour from the profile at the forecast outdoor temperature instead of hp_min_heat_kw and the fixed maximum; the start delay of controller C uses the smallest heat at the current outdoor temperature.'

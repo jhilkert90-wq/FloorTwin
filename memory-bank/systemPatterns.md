@@ -89,6 +89,16 @@ and its own previous calculation in shadow.
   45-day half-life in `two_node_data/hp_profile.json`. Since 0.26.0 it sets the storage plan's
   per-hour min/max heat (and the drive's start deadline); `hp_min_heat_kw` is the fallback.
 
+## Defrost profile (0.28.0, `dfprofile.py`)
+- Whole defrost cycles (defrost end to defrost end, running throughout) give the net heat and net
+  COP per frequency × outdoor temperature × humidity class. The plan works in net heat (what the
+  floor gets, as the observer measures it); outlet and drive work in gross heat (what the
+  compressor gives while running) – `gross_for_net` converts the executed hour.
+- Brand-neutral: evaporator/countdown sensors are optional and only learned statistically.
+
+## Outdoor forecast bias (0.27.0, `forecast.py`)
+- One place (`outdoor_hourly`) for C, the plan and the load forecast: lasting EWMA + fading part.
+
 ## Heating can only heat
 The power of controller C is clipped to 0…p_max. The planning model uses max(0, outlet − Ts),
 and the load-forecast heat is ≥ 0. The integral is frozen while "no heat needed" and the room is

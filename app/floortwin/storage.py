@@ -188,7 +188,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     else:
         pmin_h = np.array([float(lim_min[h]) if h < len(lim_min) else float(config.HP_MIN_HEAT_KW)
                            for h in range(H)])
-        limits_source = "profile"
+        limits_source = "profile+defrost" if lim.get("defrost_factor_max") else "profile"
     pmin_h = np.clip(pmin_h, 0.0, pmax_h)
     segs = [_segments(base_h[h], cop0[h], kw, float(pmax_h[h]), float(k_cop[h])) for h in range(H)]
     seg_index = []                                       # (hour, width, marginal)
@@ -382,7 +382,10 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         "cop_loss_per_k": [rnd(v, 4) for v in k_cop], "cop_loss_source": cop_loss_source,
         "solver": solver, "min_heat_kw": rnd(p_min, 2),
         "min_heat_kw_h": [rnd(v, 2) for v in pmin_h], "max_heat_kw_h": [rnd(v, 2) for v in pmax_h],
-        "heat_limits_source": limits_source, "outdoor": [rnd(v, 1) for v in hourly_means(ta, H)], "start_cost_eur": rnd(start_cost, 3),
+        "heat_limits_source": limits_source,
+        "defrost_factor_min_h": list(lim.get("defrost_factor_min") or [])[:H],
+        "defrost_factor_max_h": list(lim.get("defrost_factor_max") or [])[:H],
+        "humidity": list(lim.get("humidity") or [])[:H], "outdoor": [rnd(v, 1) for v in hourly_means(ta, H)], "start_cost_eur": rnd(start_cost, 3),
         "min_run_hours": min_run, "running_now": bool(running_now),
         **run_stats(q, running_now, "plan"), **run_stats(base_h, running_now, "baseline"),
         "prices_known_hours": len(known),

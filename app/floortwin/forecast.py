@@ -17,7 +17,7 @@ from . import model as tn
 from .observer import Measurement, disturbance_profile
 
 LOGGER = logging.getLogger(__name__)
-_WEATHER_CACHE: Dict[str, Any] = {"t": 0.0, "values": [], "points": []}
+_WEATHER_CACHE: Dict[str, Any] = {"t": 0.0, "values": [], "points": [], "humidity": []}
 WEATHER_CACHE_S = 30 * 60
 WEATHER_HOURS = 48          # always fetch the longest horizon (load forecast)
 
@@ -121,8 +121,15 @@ def outdoor_hourly(ha: Any, n: int, now_value: Optional[float],
                 points = []
         except Exception:
             LOGGER.debug("Weather forecast failed", exc_info=True)
+        humidity = []
+        try:                                          # 0.28.0: humidity for the defrost profile
+            if hasattr(ha, "get_hourly_forecast_humidity"):
+                humidity = ha.get_hourly_forecast_humidity(config.OPENWEATHERMAP_TEMP_ENTITY,
+                                                           max(n, WEATHER_HOURS) + 2) or []
+        except Exception:
+            LOGGER.debug("Humidity forecast failed", exc_info=True)
         if points or values:
-            _WEATHER_CACHE.update(t=time.time(), values=values, points=points)
+            _WEATHER_CACHE.update(t=time.time(), values=values, points=points, humidity=humidity)
     now_ts = (now or datetime.now(timezone.utc)).timestamp()
     points = _WEATHER_CACHE.get("points") or []
     if points:
@@ -138,6 +145,18 @@ def outdoor_hourly(ha: Any, n: int, now_value: Optional[float],
     while len(out) < n + 1:
         out.append(out[-1])
     return out
+
+
+def humidity_hourly(n: int, now: Optional[datetime] = None) -> List[Optional[float]]:
+    """[now, +1 h, ..., +n h] relative humidity from the cached weather forecast (None = unknown)."""
+    pts = _WEATHER_CACHE.get("humidity") or []
+    if not pts:
+        return [None] * (n + 1)
+    xs = np.array([t for t, _ in pts], dtype=float)
+    ys = np.array([v for _, v in pts], dtype=float)
+    order = np.argsort(xs)
+    now_ts = (now or datetime.now(timezone.utc)).timestamp()
+    return [float(np.interp(now_ts + h * 3600.0, xs[order], ys[order])) for h in range(n + 1)]
 
 
 def _pv_series(states: Dict[str, Any]) -> Dict[datetime, float]:

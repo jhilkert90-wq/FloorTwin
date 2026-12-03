@@ -8,6 +8,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-03
+
+### Added
+- **Defrost profile** (page "Wärmepumpe", section "Abtauung"): learns from the HA history how much
+  heat really arrives over whole defrost cycles per compressor frequency, outdoor temperature and
+  humidity (from the weather entity), with the net COP; with the optional sensors
+  `hp_evaporator_temperature_entity` and `hp_time_to_defrost_entity` also the countdown threshold,
+  early defrosts and the minutes to the next defrost. Without a defrost sensor, defrosts are found by
+  negative heat.
+- **Storage plan with net heat** (`storage_defrost_net_heat`, default on): the per-hour heat limits
+  include the defrost losses at the forecast outdoor temperature and humidity, and the executed
+  hour is sent as the heat the compressor must give while running – in frost the plan no longer
+  expects 6.3 kW from stage 3 when 4.0–4.5 kW arrive.
+- Button "Frequenzverteilung ab jetzt neu lernen" after changing the heat pump's frequency curve
+  (keeps the heat-per-frequency curve).
+
 ## [0.27.0] - 2026-12-03
 
 ### Added
@@ -720,7 +736,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.27.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.28.0...HEAD
+[0.28.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.26.5...v0.27.0
 [0.26.5]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.26.4...v0.26.5
 [0.26.4]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.26.3...v0.26.4

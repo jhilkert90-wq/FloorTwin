@@ -68,6 +68,9 @@ DEFAULTS: Dict[str, Any] = {
     # --- compressor power profile (0.24.0) -------------------------------------------
     "hp_compressor_frequency_entity": "",   # e.g. sensor.nibe_eb101_ep14_actual_cpr_frequency_outdoor_unit
     "hp_source_temperature_entity": "",     # ground source: brine in; empty = outdoor temperature
+    "hp_evaporator_temperature_entity": "",  # e.g. NIBE BT16 (0.28.0, defrost thresholds)
+    "hp_time_to_defrost_entity": "",         # minutes to the next defrost, if the heat pump reports it
+    "storage_defrost_net_heat": True,        # plan with the net heat of whole defrost cycles (0.28.0)
     "storage_heat_limits_from_profile": True,   # storage plan: min/max heat per hour from the profile
     "grace_minutes": 15,
     # --- two-node model ----------------------------------------------------

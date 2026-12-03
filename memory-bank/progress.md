@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.28.0)
+- Defrost profile (net heat / net COP per frequency × outdoor × humidity), countdown thresholds,
+  plan limits net of defrosts, drive gross conversion, frequency-distribution reset.
+
 ## Works (0.27.0)
 - Outdoor forecast bias correction (lasting + fading part) for C, the storage plan and the load
   forecast.

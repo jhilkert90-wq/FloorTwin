@@ -103,7 +103,8 @@ Steps:
    the autotune (item 4). A minimal emulator exists as a test helper (`tests/test_hpdrive.py::Nibe`).
 7. GM-neutral setpoint during a defrost: holding the setpoint costs ~50 GM per defrost and leaves a
    high stage behind (0.26.1/0.26.2 work it off quickly afterwards) – check the next nights first.
-8. Defrost losses in the plan: on the night of 2026-12-02/03 (−2 °C) the NIBE defrosted every
+8. ~~Defrost losses in the plan~~ (done, 0.28.0: defrost profile, net heat limits, gross drive).
+   Background: on the night of 2026-12-02/03 (−2 °C) the NIBE defrosted every
    35–40 min at stage 3; 39 % of the time was defrost/recovery, net heat 3.4 kW instead of the
    planned 6.3 kW, COP 2.3 instead of ~4. The planner books neither: the screed did not charge as
    planned and the stops moved away. Idea: learn the defrost share per frequency × outdoor
@@ -111,7 +112,8 @@ Steps:
    weather get more expensive). Offline analysis of the history 2026-11-14…12-03 (173 defrosts):
    see `memory-bank/learnings.md`. Inputs for the add-on: frequency, BT16, time to defrost,
    defrost status, outdoor, thermal/electric power, DHW; humidity from the weather entity
-   (forecast and current attribute). Implementation waits for the owner's go.
+   (forecast and current attribute). Open: COP per hour still from the learned COP line (already
+   net of the average defrost); a per-frequency net COP in the cost could follow.
 5. Hydraulic balancing phase 4 (coupling, adaptive damping) – owned by the hydraulic-balancing
    work (separate session).
 

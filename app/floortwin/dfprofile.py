@@ -1,0 +1,554 @@
+"""Defrost profile: net heat and net COP of whole defrost cycles (0.28.0).
+
+An air source heat pump in frost weather does not deliver what its compressor profile says:
+every defrost takes heat back from the floor and stops the heating for 10–25 minutes, and the
+higher the compressor frequency, the faster the evaporator ices up (owner's NIBE,
+2026-11-14…12-03: ~75 min between defrosts up to ~65 Hz, 30–40 min above; at 75 Hz and −2 °C
+4.0–4.5 kW net instead of 6.4 kW).
+
+A **defrost cycle** runs from the end of one defrost to the end of the next, with the compressor
+running throughout and no hot water in between.  Per cycle: minutes, heat and electricity
+(net, defrost included), the mean frequency, outdoor temperature and humidity (weather entity),
+and the steady heat the compressor profile would have given at those frequencies.  The cycles
+are collected in bins (``FREQ_BIN_HZ`` × ``TEMP_BIN_K`` × humidity class) and fade with
+``HALF_LIFE_DAYS``.  This gives per frequency, outdoor temperature and humidity
+
+* ``net_factor`` = net heat / steady heat of the profile (1.0 above ``FROST_MAX_C``),
+* ``net_cop`` = heat / electricity of the whole cycle.
+
+The storage plan multiplies its per-hour min/max heat with the factor at the smallest and the
+largest frequency (``storage_defrost_net_heat``); the drive turns the planned net heat into the
+heat the compressor has to deliver while it runs (:func:`gross_for_net`).
+
+Optional sensors (any brand that has them): the evaporator temperature
+(``hp_evaporator_temperature_entity``) and the time to the next defrost
+(``hp_time_to_defrost_entity``).  From them the profile learns, without brand rules, below which
+evaporator temperature the countdown runs, how fast it counts, the start values, and at which
+evaporator temperature defrosts start early (countdown not yet expired).  Without a defrost
+sensor, defrosts are recognised by negative thermal power.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import math
+import os
+import threading
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional, Sequence
+
+import numpy as np
+import pandas as pd
+
+from . import config
+from . import data as tdd
+from . import hpprofile
+
+LOGGER = logging.getLogger(__name__)
+
+PROFILE_FILE = "defrost_profile.json"
+VERSION = 1
+FREQ_BIN_HZ = 10.0
+TEMP_BIN_K = 2.0
+RH_CLASSES = ((85.0, "dry"), (93.0, "humid"), (101.0, "wet"))      # upper bounds [%]
+HALF_LIFE_DAYS = 45.0
+MAX_CYCLE_H = 12.0          # longer gaps between defrosts are no cycle
+MIN_CYCLE_MIN = 15.0
+MAX_DEFROST_MIN = 45.0      # a longer "defrost" is a stuck sensor or a gap in the data
+FROST_MAX_C = 7.0           # above this outdoor temperature no defrost loss is assumed
+NEG_KW = -0.3               # without a defrost sensor: heat below this ...
+NEG_MIN = 2                 # ... for this many minutes while the compressor runs = defrost
+COUNTDOWN_IDLE = 10000.0    # time-to-defrost values above this mean "not counting" (NIBE: 65535)
+EARLY_CD_MIN = 5.0          # countdown still ≥ this at the defrost start = early (safety) defrost
+FACTOR_RANGE = (0.3, 1.1)
+MIN_BIN_WEIGHT = 1.5        # cycles (faded) a bin needs to count on its own
+MAX_EVENTS = 400
+LOOKBACK_H = MAX_CYCLE_H + 1.0
+
+
+# ---------------------------------------------------------------------------
+# Store
+# ---------------------------------------------------------------------------
+def _path() -> str:
+    from . import fit
+    return os.path.join(fit.data_dir(), PROFILE_FILE)
+
+
+def empty() -> Dict[str, Any]:
+    return {"version": VERSION, "last_ts": None, "bins": {}, "events": [], "cd_starts": [],
+            "cycles": 0.0, "updated_at": None}
+
+
+def load() -> Dict[str, Any]:
+    try:
+        with open(_path(), encoding="utf-8") as fh:
+            st = json.load(fh) or {}
+    except (OSError, ValueError):
+        return empty()
+    return st if st.get("version") == VERSION else empty()
+
+
+def save(st: Dict[str, Any]) -> None:
+    path = _path()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".tmp", "w", encoding="utf-8") as fh:
+        json.dump(st, fh, indent=1, default=float)
+    os.replace(path + ".tmp", path)
+
+
+def entities() -> Dict[str, str]:
+    m = {"freq": str(config.HP_COMPRESSOR_FREQUENCY_ENTITY or ""),
+         "power_w": str(config.THERMAL_POWER_ENTITY_ID or ""),
+         "el_w": str(config.POWER_CONSUMPTION_ENTITY or ""),
+         "outdoor": str(config.OUTDOOR_TEMP_ENTITY_ID or ""),
+         "dhw": str(config.DHW_STATUS_ENTITY or ""),
+         "defrost": str(config.DEFROST_STATUS_ENTITY or ""),
+         "bt16": str(config.HP_EVAPORATOR_TEMPERATURE_ENTITY or ""),
+         "cd": str(config.HP_TIME_TO_DEFROST_ENTITY or "")}
+    return {k: v for k, v in m.items() if v}
+
+
+def configured() -> bool:
+    """Air source heat pump with frequency, thermal power and outdoor temperature."""
+    e = entities()
+    return all(k in e for k in ("freq", "power_w", "outdoor")) and not config.HP_SOURCE_TEMPERATURE_ENTITY
+
+
+def rh_class(rh: Optional[float]) -> str:
+    if rh is None or not math.isfinite(rh):
+        return "na"
+    for hi, name in RH_CLASSES:
+        if rh < hi:
+            return name
+    return "wet"
+
+
+def _fbin(f: float) -> int:
+    return int(math.floor(f / FREQ_BIN_HZ) * FREQ_BIN_HZ)
+
+
+def _tbin(t: float) -> int:
+    return int(math.floor(t / TEMP_BIN_K) * TEMP_BIN_K)
+
+
+# ---------------------------------------------------------------------------
+# Minutes -> defrosts -> cycles
+# ---------------------------------------------------------------------------
+def minute_frame(events: Dict[str, list], start, end, humidity: Optional[list] = None) -> pd.DataFrame:
+    m = {k: tdd.events_to_minutes(v, start, end) for k, v in events.items()}
+    df = pd.DataFrame(index=m["freq"].index)
+    df["freq"] = m["freq"]
+    df["heat_kw"] = m["power_w"] / 1000.0
+    df["el_kw"] = m["el_w"] / 1000.0 if "el_w" in m else np.nan
+    df["at"] = m["outdoor"]
+    for k in ("dhw", "defrost"):
+        df[k] = m[k] if k in m else np.nan
+    for k in ("bt16", "cd"):
+        df[k] = m[k] if k in m else np.nan
+    df["rh"] = tdd.events_to_minutes(humidity, start, end) if humidity else np.nan
+    return df
+
+
+def defrost_flags(df: pd.DataFrame) -> pd.Series:
+    """Defrost per minute: the sensor if it has data, otherwise negative heat while running."""
+    if df["defrost"].notna().any():
+        return df["defrost"].fillna(0.0) > 0.5
+    neg = (df["heat_kw"] < NEG_KW) & (df["freq"].fillna(0.0) > hpprofile.RUNNING_HZ)
+    lengths = neg.groupby((~neg).cumsum()).transform("sum")       # length of each negative run
+    return neg & (lengths >= NEG_MIN)
+
+
+def _events(flag: pd.Series) -> List[tuple]:
+    f = flag.astype(int)
+    d = f.diff().fillna(f.iloc[0] if len(f) else 0)
+    starts = list(flag.index[d == 1])
+    ends = list(flag.index[d == -1])
+    out = []
+    for s in starts:
+        e = next((x for x in ends if x > s), None)
+        if e is not None:
+            out.append((s, e))
+    return out
+
+
+def cycles(df: pd.DataFrame, lo, hi) -> Dict[str, list]:
+    """Defrost cycles ending in [lo, hi) plus defrost and countdown events (for the thresholds)."""
+    lo, hi = pd.Timestamp(lo), pd.Timestamp(hi)
+    flag = defrost_flags(df)
+    evs = _events(flag)
+    one = pd.Timedelta(minutes=1)
+    out_cycles, out_events, cd_starts = [], [], []
+    for i, (s, e) in enumerate(evs):
+        if not (lo <= e < hi) or (e - s) > pd.Timedelta(minutes=MAX_DEFROST_MIN):
+            continue
+        pre = df.loc[s - pd.Timedelta(minutes=12):s - one]
+        cd_before = df["cd"].loc[:s - one].dropna()
+        cdv = float(cd_before.iloc[-1]) if len(cd_before) else None
+        ev = {"t": s.isoformat(), "dur_min": (e - s).total_seconds() / 60.0,
+              "at": _f(df["at"].loc[s]), "bt16_min": _f(pre["bt16"].min()) if len(pre) else None,
+              "cd_before": cdv, "f": _f(pre["freq"].mean()) if len(pre) else None,
+              "early": cdv is not None and EARLY_CD_MIN <= cdv < COUNTDOWN_IDLE}
+        out_events.append(ev)
+        if i == 0:
+            continue
+        ps, pe = evs[i - 1]
+        if (s - pe) > pd.Timedelta(hours=MAX_CYCLE_H) or (pe - ps) > pd.Timedelta(minutes=MAX_DEFROST_MIN):
+            continue
+        w = df.loc[pe:e - one]
+        between = df.loc[pe:s - one]
+        if len(w) < MIN_CYCLE_MIN or len(between) == 0:
+            continue
+        if (between["freq"].fillna(0.0) <= hpprofile.RUNNING_HZ).any() or (between["dhw"].fillna(0.0) > 0.5).any():
+            continue                                  # a stop or hot water: no clean cycle
+        if w["heat_kw"].isna().mean() > 0.1:
+            continue
+        run = between[between["freq"] > hpprofile.RUNNING_HZ]
+        el_known = w["el_kw"].notna().mean() >= 0.9
+        out_cycles.append({
+            "end": e.isoformat(), "minutes": float(len(w)), "run_min": float(len(between)),
+            "dfr_min": (e - s).total_seconds() / 60.0,
+            "heat_kwh": float(w["heat_kw"].fillna(0.0).sum() / 60.0),
+            "el_kwh": float(w["el_kw"].fillna(0.0).sum() / 60.0) if el_known else None,
+            "f": float(run["freq"].mean()), "at": float(w["at"].mean()),
+            "rh": _f(w["rh"].mean()), "bt16": _f(run["bt16"].mean()),
+            "n": float(len(run)), "sf": float(run["freq"].sum()), "st": float(run["at"].sum()),
+            "sft": float((run["freq"] * run["at"]).sum())})
+    cd = df["cd"]
+    if cd.notna().any():
+        prev = cd.shift()
+        mask = (cd < COUNTDOWN_IDLE) & (prev >= COUNTDOWN_IDLE) & (df.index >= lo) & (df.index < hi)
+        for t in df.index[mask.fillna(False)]:
+            cd_starts.append({"t": t.isoformat(), "bt16": _f(df["bt16"].loc[t]), "value": _f(cd.loc[t])})
+        restart = (cd < COUNTDOWN_IDLE) & (cd > 0) & (prev == 0) & (df.index >= lo) & (df.index < hi)
+        for t in df.index[restart.fillna(False)]:
+            cd_starts.append({"t": t.isoformat(), "bt16": _f(df["bt16"].loc[t]), "value": _f(cd.loc[t]),
+                              "after_defrost": True})
+    return {"cycles": out_cycles, "events": out_events, "cd_starts": cd_starts}
+
+
+def _f(v) -> Optional[float]:
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return None
+    return v if math.isfinite(v) else None
+
+
+# ---------------------------------------------------------------------------
+# Bins
+# ---------------------------------------------------------------------------
+SUMS = ("w", "minutes", "run_min", "dfr_min", "heat_kwh", "el_kwh", "el_minutes", "n", "sf", "st", "sft")
+
+
+def add_cycles(st: Dict[str, Any], cyc: Sequence[Dict[str, Any]]) -> int:
+    for c in cyc:
+        key = f"{_fbin(c['f'])}|{_tbin(c['at'])}|{rh_class(c.get('rh'))}"
+        b = st["bins"].setdefault(key, {k: 0.0 for k in SUMS})
+        b["w"] += 1.0
+        for k in ("minutes", "run_min", "dfr_min", "heat_kwh", "n", "sf", "st", "sft"):
+            b[k] += float(c[k])
+        if c.get("el_kwh") is not None:
+            b["el_kwh"] += float(c["el_kwh"])
+            b["el_minutes"] += float(c["minutes"])
+        st["cycles"] = float(st.get("cycles") or 0.0) + 1.0
+    return len(cyc)
+
+
+def fade(st: Dict[str, Any], days: float) -> None:
+    if days <= 0:
+        return
+    k = 0.5 ** (days / HALF_LIFE_DAYS)
+    for b in st["bins"].values():
+        for key in SUMS:
+            b[key] *= k
+    st["cycles"] = float(st.get("cycles") or 0.0) * k
+
+
+def _steady_kwh(b: Dict[str, Any], res: Dict[str, Any]) -> Optional[float]:
+    """Steady heat the compressor profile gives over the bin's cycle minutes."""
+    coef = res.get("coef") if res else None
+    if not coef or b["n"] <= 0:
+        return None
+    a, bf, ct, d = (float(coef.get(k, 0.0)) for k in ("a", "b", "c", "d"))
+    rate_sum = a * b["n"] + bf * b["sf"] + ct * b["st"] + d * b["sft"]     # Σ kW over running minutes
+    return rate_sum / b["n"] * b["minutes"] / 60.0
+
+
+def _agg(bins: List[Dict[str, Any]]) -> Dict[str, float]:
+    out = {k: 0.0 for k in SUMS}
+    for b in bins:
+        for k in SUMS:
+            out[k] += b[k]
+    return out
+
+
+def _select(st: Dict[str, Any], f: float, t: float, rh: Optional[float]) -> Optional[Dict[str, float]]:
+    """Bins for (f, t, rh): same humidity class first, then any class; neighbours if thin."""
+    fb, tb, rc = _fbin(f), _tbin(t), rh_class(rh)
+    parsed = []
+    for key, b in st.get("bins", {}).items():
+        try:
+            kf, kt, kr = key.split("|")
+            parsed.append((int(kf), int(kt), kr, b))
+        except ValueError:
+            continue
+    tiers = []
+    if rc != "na":
+        tiers.append(lambda kf, kt, kr: kf == fb and kt == tb and kr == rc)
+    tiers += [lambda kf, kt, kr: kf == fb and kt == tb,
+              lambda kf, kt, kr: kf == fb and abs(kt - tb) <= TEMP_BIN_K,
+              lambda kf, kt, kr: abs(kf - fb) <= FREQ_BIN_HZ and abs(kt - tb) <= TEMP_BIN_K,
+              lambda kf, kt, kr: abs(kf - fb) <= FREQ_BIN_HZ and abs(kt - tb) <= 2 * TEMP_BIN_K]
+    for tier in tiers:
+        sel = [b for kf, kt, kr, b in parsed if tier(kf, kt, kr)]
+        agg = _agg(sel)
+        if agg["w"] >= MIN_BIN_WEIGHT:
+            return agg
+    return None
+
+
+def net_factor(f: float, t: float, rh: Optional[float] = None, st: Optional[Dict[str, Any]] = None,
+               res: Optional[Dict[str, Any]] = None) -> Optional[float]:
+    """Net heat of whole defrost cycles / steady heat of the profile (None = unknown)."""
+    if t is None or f is None:
+        return None
+    if t > FROST_MAX_C:
+        return 1.0
+    st = st if st is not None else load()
+    res = res if res is not None else hpprofile.fit(hpprofile.load())
+    if not res.get("calibrated"):
+        return None
+    agg = _select(st, f, t, rh)
+    if agg is None:
+        return None
+    steady_kwh = _steady_kwh(agg, res)
+    if not steady_kwh or steady_kwh <= 0:
+        return None
+    return float(min(FACTOR_RANGE[1], max(FACTOR_RANGE[0], agg["heat_kwh"] / steady_kwh)))
+
+
+def net_cop(f: float, t: float, rh: Optional[float] = None, st: Optional[Dict[str, Any]] = None) -> Optional[float]:
+    st = st if st is not None else load()
+    agg = _select(st, f, t, rh)
+    if agg is None or agg["el_kwh"] <= 0 or agg["el_minutes"] <= 0:
+        return None
+    heat = agg["heat_kwh"] * agg["el_minutes"] / max(agg["minutes"], 1e-9)
+    return float(heat / agg["el_kwh"])
+
+
+def calibrated(st: Optional[Dict[str, Any]] = None) -> bool:
+    st = st if st is not None else load()
+    return any(b["w"] >= MIN_BIN_WEIGHT for b in st.get("bins", {}).values())
+
+
+def net_limits(temps: Sequence[float], humidity: Sequence[Optional[float]],
+               gross: Dict[str, Any]) -> Dict[str, Any]:
+    """Per-hour min/max heat of the compressor profile turned into net heat (defrost included)."""
+    st, res = load(), hpprofile.fit(hpprofile.load())
+    f_high = float(gross.get("f_high_hz") or 0.0)
+    f_lows = list(gross.get("f_min_hz") or [])
+    lo, hi, fl, fh = [], [], [], []
+    for h, t in enumerate(temps):
+        rh = humidity[h] if h < len(humidity) else None
+        f_low = float(f_lows[h]) if h < len(f_lows) else f_high
+        k_lo = net_factor(f_low, float(t), rh, st, res)
+        k_hi = net_factor(max(f_high, f_low), float(t), rh, st, res)
+        k_lo = 1.0 if k_lo is None else k_lo
+        k_hi = 1.0 if k_hi is None else k_hi
+        lo.append(round(float(gross["min_kw"][h]) * k_lo, 3))
+        hi.append(round(max(float(gross["max_kw"][h]) * k_hi, float(gross["min_kw"][h]) * k_lo), 3))
+        fl.append(round(k_lo, 3))
+        fh.append(round(k_hi, 3))
+    out = dict(gross)
+    out.update(min_kw=lo, max_kw=hi, gross_min_kw=list(gross["min_kw"]), gross_max_kw=list(gross["max_kw"]),
+               defrost_factor_min=fl, defrost_factor_max=fh)
+    return out
+
+
+def gross_for_net(q_net: float, t: Optional[float], rh: Optional[float] = None,
+                  st: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Heat the compressor must deliver while it runs so that ``q_net`` arrives over whole
+    defrost cycles; unchanged when the profiles do not know the conditions."""
+    out = {"gross_kw": float(q_net), "factor": None}
+    if q_net <= 0 or t is None or t > FROST_MAX_C:
+        return out
+    st = st if st is not None else load()
+    res = hpprofile.fit(hpprofile.load())
+    if not res.get("calibrated") or not calibrated(st):
+        return out
+    best = None
+    for f in np.arange(15.0, 101.0, 1.0):
+        g = hpprofile.heat_kw(res, float(f), float(t))
+        k = net_factor(float(f), float(t), rh, st, res)
+        if g is None or k is None:
+            continue
+        best = (g, k, float(f))
+        if g * k >= q_net:
+            break
+    if best is None:
+        return out
+    g, k, f = best
+    return {"gross_kw": round(float(q_net) / k, 3), "factor": round(k, 3), "freq_hz": f}
+
+
+# ---------------------------------------------------------------------------
+# Thresholds from the evaporator / countdown sensors (brand independent)
+# ---------------------------------------------------------------------------
+def _median(v: List[float]) -> Optional[float]:
+    v = [x for x in v if x is not None]
+    return round(float(np.median(v)), 1) if v else None
+
+
+def thresholds(st: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    st = st if st is not None else load()
+    ev = st.get("events") or []
+    cds = [c for c in st.get("cd_starts") or [] if not c.get("after_defrost")]
+    early = [e for e in ev if e.get("early")]
+    timer = [e for e in ev if e.get("cd_before") is not None and not e.get("early")]
+    starts = [c.get("value") for c in st.get("cd_starts") or []]
+    return {
+        "defrosts": len(ev),
+        "countdown_below_c": _median([c.get("bt16") for c in cds]),
+        "countdown_starts": len(cds),
+        "countdown_start_min": _median(starts),
+        "countdown_start_range": [min(starts), max(starts)] if starts else None,
+        "early_defrosts": len(early),
+        "early_evaporator_c": _median([e.get("bt16_min") for e in early]),
+        "early_freq_hz": _median([e.get("f") for e in early]),
+        "timer_evaporator_c": _median([e.get("bt16_min") for e in timer]),
+        "defrost_minutes": _median([e.get("dur_min") for e in ev]),
+    }
+
+
+def live(ha_client: Any, states: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Current evaporator temperature and minutes to the next defrost (if the sensors exist)."""
+    out = {}
+    for key, ent in (("evaporator_c", config.HP_EVAPORATOR_TEMPERATURE_ENTITY),
+                     ("countdown", config.HP_TIME_TO_DEFROST_ENTITY)):
+        if ent:
+            try:
+                out[key] = _f((states.get(ent) or {}).get("state"))
+            except AttributeError:
+                out[key] = None
+    if not out:
+        return None
+    cd = out.pop("countdown", None)
+    out["countdown_running"] = cd is not None and cd < COUNTDOWN_IDLE
+    out["minutes_to_defrost"] = cd if out["countdown_running"] else None
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Summary (dashboard, log)
+# ---------------------------------------------------------------------------
+def summary(st: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    st = st if st is not None else load()
+    res = hpprofile.fit(hpprofile.load())
+    rows = []
+    for key, b in sorted(st.get("bins", {}).items(), key=lambda kv: tuple(kv[0].split("|"))):
+        if b["w"] < 0.5:
+            continue
+        kf, kt, kr = key.split("|")
+        steady = _steady_kwh(b, res) if res.get("calibrated") else None
+        hours = b["minutes"] / 60.0
+        el_heat = b["heat_kwh"] * b["el_minutes"] / max(b["minutes"], 1e-9)
+        rows.append({"freq_hz": int(kf), "temp_c": int(kt), "humidity": kr, "cycles": round(b["w"], 1),
+                     "run_min": round(b["run_min"] / b["w"]), "defrost_min": round(b["dfr_min"] / b["w"], 1),
+                     "net_kw": round(b["heat_kwh"] / hours, 2) if hours > 0 else None,
+                     "steady_kw": round(steady / hours, 2) if steady and hours > 0 else None,
+                     "net_factor": round(b["heat_kwh"] / steady, 2) if steady else None,
+                     "net_cop": round(el_heat / b["el_kwh"], 2) if b["el_kwh"] > 0 else None})
+    return {"rows": rows, "cycles": round(float(st.get("cycles") or 0.0), 1), "calibrated": calibrated(st),
+            "thresholds": thresholds(st), "last_ts": st.get("last_ts"), "updated_at": st.get("updated_at"),
+            "last_run": st.get("last_run")}
+
+
+# ---------------------------------------------------------------------------
+# Learning from the Home Assistant history
+# ---------------------------------------------------------------------------
+def _humidity(ha_client: Any, start, end) -> Optional[list]:
+    ent = str(config.OPENWEATHERMAP_TEMP_ENTITY or "")
+    if not ent or not hasattr(ha_client, "get_attribute_history"):
+        return None
+    raw = ha_client.get_attribute_history(ent, "humidity", start.to_pydatetime(), end.to_pydatetime(), timeout=300)
+    if not raw:
+        return None
+    return [(pd.Timestamp(t).tz_convert("UTC") if pd.Timestamp(t).tzinfo else pd.Timestamp(t).tz_localize("UTC"), v)
+            for t, v in raw]
+
+
+def update(ha_client: Any, now: Optional[datetime] = None) -> Dict[str, Any]:
+    """Fetch the history since the last run (first run: the fit window) and learn the cycles."""
+    if not configured():
+        return {"status": "skipped", "reason": "air source heat pump with frequency, thermal power and "
+                                               "outdoor temperature needed"}
+    ents = entities()
+    now = now or datetime.now(timezone.utc)
+    st = load()
+    end = pd.Timestamp(now).tz_convert("UTC") if pd.Timestamp(now).tzinfo else pd.Timestamp(now, tz="UTC")
+    end = end.floor("min") - pd.Timedelta(minutes=5)
+    window = pd.Timedelta(days=int(config.TWO_NODE_FIT_WINDOW_DAYS))
+    start = pd.Timestamp(st["last_ts"]) if st.get("last_ts") else end - window
+    start = max(start, end - window)
+    if st.get("last_ts"):
+        fade(st, (end - pd.Timestamp(st["last_ts"])).total_seconds() / 86400.0)
+    from .fit import parse_history
+    added, chunks, t = 0, 0, start
+    back = pd.Timedelta(hours=LOOKBACK_H)
+    while t < end:
+        t_end = min(end, t + pd.Timedelta(days=1))
+        raw = ha_client.get_history_bulk(list(ents.values()), (t - back).to_pydatetime(), t_end.to_pydatetime(),
+                                         timeout=300)
+        if raw is None:
+            break
+        events = parse_history(raw, ents)
+        if events.get("freq") and events.get("power_w") and events.get("outdoor"):
+            hum = _humidity(ha_client, t - back, t_end)
+            df = minute_frame(events, t - back, t_end, hum)
+            res = cycles(df, t, t_end)
+            added += add_cycles(st, res["cycles"])
+            st["events"] = (st.get("events") or []) + res["events"]
+            st["cd_starts"] = (st.get("cd_starts") or []) + res["cd_starts"]
+        chunks += 1
+        st["last_ts"] = t_end.isoformat()
+        t = t_end
+    st["events"] = st["events"][-MAX_EVENTS:]
+    st["cd_starts"] = st["cd_starts"][-MAX_EVENTS:]
+    st["updated_at"] = datetime.now(timezone.utc).isoformat()
+    info = {"status": "ok" if t >= end else "error", "from": start.isoformat(), "to": t.isoformat(),
+            "chunks": chunks, "cycles_added": added}
+    st["last_run"] = info
+    save(st)
+    LOGGER.info("Defrost profile: %s", info)
+    return info
+
+
+_LOCK = threading.Lock()
+_THREAD: Optional[threading.Thread] = None
+_LAST_TRY: Optional[float] = None
+RETRY_S = 3600.0
+
+
+def maybe_backfill(ha_client: Any) -> bool:
+    """First start: learn the defrost cycles of the old history right away (background)."""
+    global _THREAD, _LAST_TRY
+    if not configured() or load().get("last_ts") or (_THREAD is not None and _THREAD.is_alive()):
+        return False
+    now = datetime.now(timezone.utc).timestamp()
+    if _LAST_TRY is not None and now - _LAST_TRY < RETRY_S:
+        return False
+    with _LOCK:
+        if _THREAD is not None and _THREAD.is_alive():
+            return False
+        _LAST_TRY = now
+
+        def _run():
+            try:
+                update(ha_client)
+            except Exception:                    # pragma: no cover - logged, never fatal
+                LOGGER.exception("Defrost profile backfill failed")
+
+        _THREAD = threading.Thread(target=_run, name="defrost-profile-backfill", daemon=True)
+        _THREAD.start()
+    return True

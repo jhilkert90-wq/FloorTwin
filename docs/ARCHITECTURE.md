@@ -169,6 +169,21 @@ sun protection, fireplace, q0 and the observer disturbance), `load_with_base_gai
 balance outdoor temperatures and the linear curve in the legacy attribute layout
 (`<mode>_outdoor_temps`, `<mode>_values`, `<mode>_poly_coeffs` a4..a0, `<mode>_coef_x1/x0`).
 
+## Defrost profile (`dfprofile.py`, 0.28.0)
+History (same chunks as `hpprofile.update`, 13 h look-back) → minute frame (freq, heat, el,
+outdoor, humidity from `HAClient.get_attribute_history(weather, "humidity")`, DHW, defrost,
+evaporator, countdown) → `defrost_flags` (sensor, else negative heat ≥ 2 min) → `cycles`: end of
+defrost i−1 … end of defrost i, compressor running and no DHW between, defrosts ≤ 45 min, gap
+≤ 12 h. Bins `f|T|rh` hold sums (w, minutes, heat, el, Σf, ΣT, ΣfT over running minutes) so the
+steady heat is recomputed with the current compressor fit: factor = heat / steady.
+`net_factor` searches the bin, then any humidity class, then neighbouring bins (≥ 1.5 faded
+cycles). `net_limits` scales `hpprofile.heat_limits` (which now also returns `f_min_hz`);
+`cycle._heat_limits(net=True)` uses it for the plan (`heat_limits_source: profile+defrost`, factors
+and humidity in the plan output); `_min_heat_now` keeps the gross minimum. `_plan_outlet` and
+`_plan_for_drive` convert the net plan to gross with `gross_for_net`. Thresholds from the
+evaporator/countdown events: `thresholds()`; live values: `row["defrost_live"]`.
+`hpprofile.reset_frequencies()` clears `hist` only.
+
 ## Outdoor forecast bias (`forecast.py`, 0.27.0)
 `update_bias(measured, now)` (once per cycle, before the plan) books e = measured − forecast(now)
 (interpolated from the cached hourly points): `now_k` = EWMA of e (20 min), `long_k` = EWMA of

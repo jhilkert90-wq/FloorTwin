@@ -149,6 +149,15 @@ configuration:
   hp_source_temperature_entity:
     name: '[WP] Entität Quellentemperatur (Erdwärme)'
     description: 'Sole-Eintrittstemperatur bei Erdwärmepumpen. Leer = die Außentemperatur ist die Quellentemperatur (Luft-WP).'
+  hp_evaporator_temperature_entity:
+    name: '[WP] Verdampfer-Temperatur (optional)'
+    description: 'Verdampfer-Fühler der Luft-Wärmepumpe (z. B. NIBE BT16). Daraus lernt FloorTwin, ab welcher Verdampfer-Temperatur der Abtau-Countdown läuft und bei welcher eine vorzeitige Abtauung kommt (Seite Wärmepumpe).'
+  hp_time_to_defrost_entity:
+    name: '[WP] Zeit bis zur Abtauung (optional)'
+    description: 'Sensor mit den Minuten bis zur nächsten Abtauung, falls die Wärmepumpe ihn liefert (NIBE: hoher Wert = zählt nicht).'
+  storage_defrost_net_heat:
+    name: '[Speicher] Netto-Wärme mit Abtauungen planen'
+    description: 'Mit gelerntem Abtau-Profil plant der Speicherplan je Stunde die Wärme, die über ganze Abtauzyklen netto ankommt (Frequenz, vorhergesagte Außentemperatur und Luftfeuchte), und der Vorlauf wird für die dafür nötige Laufleistung gesetzt.'
   storage_heat_limits_from_profile:
     name: '[Speicher] Leistungsgrenzen aus dem Verdichterprofil'
     description: 'Mit kalibriertem Verdichterprofil (hp_compressor_frequency_entity) nimmt der Speicherplan die kleinste und größte Dauerleistung jeder Stunde aus dem Profil bei der vorhergesagten Außentemperatur statt hp_min_heat_kw und der festen Maximalleistung; die Startverzögerung von Regler C nutzt die kleinste Leistung bei der aktuellen Außentemperatur.'

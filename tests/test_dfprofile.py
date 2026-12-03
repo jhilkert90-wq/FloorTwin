@@ -1,0 +1,257 @@
+"""Defrost profile: net heat and net COP of whole defrost cycles (0.28.0)."""
+
+import pandas as pd
+import pytest
+
+from floortwin import config, dfprofile as dp, forecast, hpprofile as hp
+
+T0 = pd.Timestamp("2026-12-01T00:00:00Z")
+DFR_MIN, DFR_KW = 12, -1.0
+
+
+def true_heat(f, t):
+    return 0.2 + 0.085 * f + 0.004 * f * t
+
+
+def calibrate_compressor():
+    """Compressor profile from long steady runs (no defrost) at two temperatures."""
+    from .test_hpprofile import build_events
+    blocks = [(5, 0.0, 0.0, False, False)]
+    for temp in (-4.0, -2.0, 2.0):
+        for f in (25.0, 50.0, 75.0):
+            blocks += [(80, f, temp, False, False), (5, 0.0, temp, False, False)]
+    ev, end = build_events(blocks)
+    st = hp.empty()
+    hp.add_samples(st, hp.steady(hp.minute_frame(ev, pd.Timestamp("2026-11-27T00:00:00Z"), end)))
+    st["last_ts"] = end.isoformat()
+    hp.save(st)
+    assert hp.fit(st)["calibrated"]
+
+
+def defrost_events(blocks, t0=T0, sensor=True, rh=None):
+    """``blocks``: (freq, temp, minutes between defrosts, cycles).  Heat per minute, a defrost of
+    DFR_MIN minutes at DFR_KW, evaporator and countdown like the owner's NIBE."""
+    ev = {k: [] for k in ("freq", "power_w", "el_w", "outdoor", "dhw", "defrost", "bt16", "cd")}
+    t = t0
+    for f, temp, between, n in blocks:
+        for _ in range(n):
+            for k in range(between):
+                q = true_heat(f, temp)
+                bt16 = temp + 1.0 - 0.15 * f * k / between
+                ev["freq"].append((t, f)); ev["power_w"].append((t, 1000 * q)); ev["el_w"].append((t, 250 * q))
+                ev["outdoor"].append((t, temp)); ev["dhw"].append((t, 0.0)); ev["defrost"].append((t, 0.0))
+                ev["bt16"].append((t, bt16))
+                ev["cd"].append((t, 65535.0 if bt16 > -3.0 else max(0.0, between - k)))
+                t += pd.Timedelta(minutes=1)
+            for k in range(DFR_MIN):
+                ev["freq"].append((t, 60.0)); ev["power_w"].append((t, 1000 * DFR_KW)); ev["el_w"].append((t, 500.0))
+                ev["outdoor"].append((t, temp)); ev["dhw"].append((t, 0.0)); ev["defrost"].append((t, 1.0))
+                ev["bt16"].append((t, 5.0)); ev["cd"].append((t, 0.0))
+                t += pd.Timedelta(minutes=1)
+    if not sensor:
+        ev.pop("defrost")
+    return ev, t
+
+
+def expected_factor(f, temp, between):
+    q = true_heat(f, temp)
+    return (between * q + DFR_MIN * DFR_KW) / ((between + DFR_MIN) * q)
+
+
+def learn(blocks, sensor=True, humidity=None):
+    ev, end = defrost_events(blocks, sensor=sensor)
+    df = dp.minute_frame(ev, T0, end, humidity)
+    res = dp.cycles(df, T0, end)
+    st = dp.empty()
+    dp.add_cycles(st, res["cycles"])
+    st["events"], st["cd_starts"] = res["events"], res["cd_starts"]
+    st["last_ts"] = end.isoformat()
+    dp.save(st)
+    return st, res
+
+
+def test_net_factor_and_cop_per_frequency():
+    calibrate_compressor()
+    st, res = learn([(25.0, -2.0, 75, 6), (75.0, -2.0, 30, 6)])
+    assert len(res["cycles"]) == 10       # the first defrost opens the first cycle, the last has no end yet
+    assert dp.net_factor(25.0, -2.0, None, st) == pytest.approx(expected_factor(25.0, -2.0, 75), abs=0.03)
+    assert dp.net_factor(75.0, -2.0, None, st) == pytest.approx(expected_factor(75.0, -2.0, 30), abs=0.03)
+    assert dp.net_factor(25.0, 9.0, None, st) == 1.0                    # no frost
+    cop_lo, cop_hi = dp.net_cop(25.0, -2.0, None, st), dp.net_cop(75.0, -2.0, None, st)
+    assert cop_lo < 3.4 and cop_hi < 3.4                                # COP 4 while running, defrosts counted
+    rows = dp.summary(st)["rows"]
+    assert {r["freq_hz"] for r in rows} == {20, 70} and all(r["net_factor"] < 1 for r in rows)
+
+
+def test_net_limits_and_gross_for_net():
+    calibrate_compressor()
+    st, _ = learn([(25.0, -2.0, 75, 6), (75.0, -2.0, 30, 6)])
+    gross = {"min_kw": [true_heat(25.0, -2.0), true_heat(25.0, 9.0)],
+             "max_kw": [true_heat(77.0, -2.0), true_heat(77.0, 9.0)], "f_high_hz": 77.0, "f_min_hz": [25.0, 25.0]}
+    lim = dp.net_limits([-2.0, 9.0], [None, None], gross)
+    assert lim["max_kw"][0] == pytest.approx(gross["max_kw"][0] * expected_factor(75.0, -2.0, 30), rel=0.06)
+    assert lim["min_kw"][0] < gross["min_kw"][0] and lim["max_kw"][1] == pytest.approx(gross["max_kw"][1])
+    g = dp.gross_for_net(3.5, -2.0, None, st)
+    assert g["factor"] is not None and g["gross_kw"] > 3.5 * 1.2
+    assert dp.gross_for_net(3.5, 9.0, None, st)["gross_kw"] == 3.5          # no frost: unchanged
+
+
+def test_humidity_class_is_preferred():
+    calibrate_compressor()
+    T1 = T0
+    hum = [(T1, 97.0)]
+    ev_wet, end = defrost_events([(25.0, -2.0, 40, 6)])
+    ev_dry, end2 = defrost_events([(25.0, -2.0, 90, 6)], t0=end + pd.Timedelta(hours=13))
+    hum.append((end + pd.Timedelta(hours=12), 70.0))
+    ev = {k: ev_wet[k] + ev_dry[k] for k in ev_wet}
+    df = dp.minute_frame(ev, T0, end2, hum)
+    res = dp.cycles(df, T0, end2)
+    st = dp.empty()
+    dp.add_cycles(st, res["cycles"])
+    wet, dry = dp.net_factor(25.0, -2.0, 97.0, st), dp.net_factor(25.0, -2.0, 70.0, st)
+    assert wet == pytest.approx(expected_factor(25.0, -2.0, 40), abs=0.03)
+    assert dry == pytest.approx(expected_factor(25.0, -2.0, 90), abs=0.03)
+    assert dp.net_factor(25.0, -2.0, None, st) is not None              # unknown humidity: all classes
+
+
+def test_defrost_found_without_a_sensor():
+    calibrate_compressor()
+    st, res = learn([(50.0, -2.0, 60, 5)], sensor=False)
+    assert len(res["cycles"]) == 3
+    assert dp.net_factor(50.0, -2.0, None, st) == pytest.approx(expected_factor(50.0, -2.0, 60), abs=0.04)
+
+
+def test_thresholds_from_evaporator_and_countdown():
+    st, res = learn([(25.0, -2.0, 75, 4), (75.0, -2.0, 30, 4)])
+    th = dp.thresholds(st)
+    assert th["defrosts"] == 7 and th["countdown_starts"] >= 6           # the last defrost has no end yet
+    assert -3.5 < th["countdown_below_c"] <= -3.0
+    assert th["early_defrosts"] == 0 and th["defrost_minutes"] == DFR_MIN
+    # an early defrost: countdown still at 20 when it starts
+    ev, end = defrost_events([(75.0, -2.0, 30, 3)])
+    ev["cd"] = [(t, 20.0 if v == 1.0 else v) for (t, v) in ev["cd"]]
+    res = dp.cycles(dp.minute_frame(ev, T0, end), T0, end)
+    assert any(e["early"] for e in res["events"])
+
+
+def test_live_countdown():
+    config.set_option("hp_time_to_defrost_entity", "sensor.cd")
+    config.set_option("hp_evaporator_temperature_entity", "sensor.bt16")
+    live = dp.live(None, {"sensor.cd": {"state": "25"}, "sensor.bt16": {"state": "-7.5"}})
+    assert live == {"evaporator_c": -7.5, "countdown_running": True, "minutes_to_defrost": 25.0}
+    live = dp.live(None, {"sensor.cd": {"state": "65535"}, "sensor.bt16": {"state": "1.0"}})
+    assert not live["countdown_running"] and live["minutes_to_defrost"] is None
+
+
+class HistoryHA:
+    def __init__(self, ev, ids, humidity=None):
+        self.ev, self.ids, self.humidity, self.calls = ev, ids, humidity or [], 0
+
+    def get_history_bulk(self, entity_ids, start, end=None, timeout=120):
+        self.calls += 1
+        s, e = pd.Timestamp(start), pd.Timestamp(end)
+        return [[{"entity_id": eid, "state": str(v), "last_changed": t.isoformat()}
+                 for t, v in self.ev[key] if s <= t <= e] for key, eid in self.ids.items() if eid in entity_ids]
+
+    def get_attribute_history(self, entity_id, attribute, start, end=None, timeout=120):
+        return [(t.isoformat(), v) for t, v in self.humidity]
+
+
+def test_update_from_history_once_then_incrementally():
+    calibrate_compressor()
+    ids = {"freq": "sensor.cpr_hz", "power_w": "sensor.pth", "el_w": "sensor.el", "outdoor": "sensor.outdoor",
+           "dhw": "binary_sensor.dhw", "defrost": "binary_sensor.defrost", "bt16": "sensor.bt16", "cd": "sensor.cd"}
+    for opt, eid in (("hp_compressor_frequency_entity", "sensor.cpr_hz"), ("power_consumption_entity", "sensor.el"),
+                     ("hp_evaporator_temperature_entity", "sensor.bt16"), ("hp_time_to_defrost_entity", "sensor.cd"),
+                     ("openweathermap_temp_entity", "weather.home"), ("two_node_fit_window_days", 3)):
+        config.set_option(opt, eid)
+    ev, end = defrost_events([(25.0, -2.0, 75, 8), (75.0, -2.0, 30, 8)], t0=end_minus(3))
+    ha = HistoryHA(ev, ids, humidity=[(end_minus(3), 96.0)])
+    info = dp.update(ha, now=(end + pd.Timedelta(minutes=10)).to_pydatetime())
+    assert info["status"] == "ok" and info["cycles_added"] >= 14
+    st = dp.load()
+    assert all(k.endswith("|wet") for k in st["bins"])                 # humidity from the weather entity
+    info2 = dp.update(ha, now=(end + pd.Timedelta(minutes=40)).to_pydatetime())
+    assert info2["cycles_added"] == 0
+    assert dp.summary()["calibrated"]
+
+
+def end_minus(hours):
+    return pd.Timestamp("2026-12-03T00:00:00Z") - pd.Timedelta(hours=hours * 24 / 3 * 0.5)
+
+
+def test_not_configured_for_ground_source():
+    config.set_option("hp_compressor_frequency_entity", "sensor.cpr_hz")
+    assert dp.configured()
+    config.set_option("hp_source_temperature_entity", "sensor.brine")
+    assert not dp.configured()
+    assert dp.update(object())["status"] == "skipped"
+
+
+def test_reset_frequencies_keeps_the_fit():
+    calibrate_compressor()
+    before = hp.load()
+    assert before["hist"] and hp.heat_limits([0.0]) is not None
+    hp.reset_frequencies()
+    st = hp.load()
+    assert st["hist"] == {} and st["bins"] == before["bins"] and st["freq_reset_at"]
+    assert hp.fit(st)["calibrated"] and hp.heat_limits([0.0]) is None   # options until new data
+
+
+def test_humidity_forecast_is_cached():
+    from datetime import datetime, timezone
+
+    from .fake_ha import FakeHA
+    now = datetime(2026, 12, 3, 5, 0, tzinfo=timezone.utc)
+    ha = FakeHA()
+    ha.get_hourly_forecast_points = lambda e, n: [(now.timestamp() + 3600 * k, -2.0) for k in range(30)]
+    ha.get_hourly_forecast_humidity = lambda e, n: [(now.timestamp() + 3600 * k, 90.0 + k) for k in range(30)]
+    config.set_option("openweathermap_temp_entity", "weather.home")
+    forecast.outdoor_hourly(ha, 3, -2.0, now)
+    assert forecast.humidity_hourly(2, now) == pytest.approx([90.0, 91.0, 92.0])
+
+
+def test_cycle_plans_net_heat_and_drives_the_gross_heat():
+    from datetime import datetime, timezone
+
+    from floortwin import cycle
+
+    from .fake_ha import BASE, FakeHA
+    calibrate_compressor()
+    learn([(25.0, 0.0, 75, 6), (50.0, 0.0, 60, 6), (75.0, 0.0, 30, 6)])
+    config.set_option("storage_mode", "active")
+    config.set_option("hp_compressor_frequency_entity", "sensor.cpr_hz")
+    t0 = datetime(2026, 12, 1, 9, 0, tzinfo=timezone.utc).timestamp()
+    ft = cycle.FloorTwin(FakeHA(BASE))
+    ft.run_cycle(t0)
+    row = ft.run_cycle(t0 + 600)
+    s = row["storage"]
+    assert s["heat_limits_source"] == "profile+defrost"
+    assert s["defrost_factor_max_h"][0] < 0.9
+    c = row["C"] or {}
+    assert c["source"] == "storage" and not c["off"]
+    assert c["power_kw"] > c["plan_net_kw"] and c["defrost_factor"] < 1     # more heat while running
+    config.set_option("storage_defrost_net_heat", False)
+    row = ft.run_cycle(t0 + 1200)
+    assert row["storage"]["heat_limits_source"] == "profile"
+
+
+def test_dashboard_shows_the_defrost_section(tmp_path, monkeypatch):
+    import json
+    import os
+
+    from streamlit.testing.v1 import AppTest
+    calibrate_compressor()
+    learn([(25.0, -2.0, 75, 6), (75.0, -2.0, 30, 6)])
+    config.set_option("hp_compressor_frequency_entity", "sensor.cpr_hz")
+    opts_file = tmp_path / "options.json"
+    opts_file.write_text(json.dumps(config.OPTIONS))
+    monkeypatch.setenv("FLOORTWIN_OPTIONS", str(opts_file))
+    monkeypatch.setattr(config, "OPTIONS_FILE", str(opts_file))
+    monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
+    at = AppTest.from_file(os.path.join(os.path.dirname(dp.__file__), "dashboard", "app.py"), default_timeout=60)
+    at.session_state["page"] = "Wärmepumpe"
+    at.run()
+    assert not at.exception
+    assert any(s.value.startswith("Abtauung") for s in at.subheader)
+    assert "Netto-COP" in list(at.dataframe[-1].value.columns)

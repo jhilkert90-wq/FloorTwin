@@ -362,6 +362,10 @@ _LAST_TRY: Optional[float] = None
 RETRY_S = 3600.0
 
 
+def running_backfill() -> bool:
+    return _THREAD is not None and _THREAD.is_alive()
+
+
 def maybe_backfill(ha_client: Any) -> bool:
     """First start with the frequency sensor: learn from the old history right away (background)."""
     global _THREAD, _LAST_TRY
@@ -421,7 +425,7 @@ def heat_limits(temps, st: Optional[Dict[str, Any]] = None) -> Optional[Dict[str
         return None
     pts.sort()
     tx, fx = [t for t, _ in pts], [f for _, f in pts]
-    lo, hi = [], []
+    lo, hi, flo = [], [], []
     for t in temps:
         t = float(t)
         f_low = float(np.interp(t, tx, fx))
@@ -429,4 +433,18 @@ def heat_limits(temps, st: Optional[Dict[str, Any]] = None) -> Optional[Dict[str
         q_high = heat_kw(res, max(f_high, f_low), t) or 0.0
         lo.append(round(q_low, 3))
         hi.append(round(max(q_high, q_low), 3))
-    return {"min_kw": lo, "max_kw": hi, "f_high_hz": f_high}
+        flo.append(round(f_low, 1))
+    return {"min_kw": lo, "max_kw": hi, "f_high_hz": f_high, "f_min_hz": flo}
+
+
+def reset_frequencies(now: Optional[datetime] = None) -> Dict[str, Any]:
+    """Forget the frequency distribution (stages, smallest/largest frequency per temperature) and
+    learn it anew from now on – after changing the heat pump's frequency curve (0.28.0).  The
+    heat-vs-frequency fit (``bins``) stays: the physics of a frequency does not change."""
+    st = load()
+    st["hist"] = {}
+    st["freq_reset_at"] = (now or datetime.now(timezone.utc)).isoformat()
+    if not st.get("last_ts"):
+        st["last_ts"] = st["freq_reset_at"]           # no backfill of the old distribution
+    save(st)
+    return st

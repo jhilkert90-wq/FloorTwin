@@ -303,6 +303,40 @@ set `hp_source_temperature_entity` (brine in); otherwise the outdoor temperature
   2.2 / 4.3 / 6.5 kW, heat ≈ 0.19 + 0.085·f kW (±0.04 kW).
 - File: `two_node_data/hp_profile.json`.
 
+## Defrost profile (dashboard page "Wärmepumpe", 0.28.0)
+An air source heat pump in frost weather delivers less than its compressor profile says: every
+defrost takes heat back from the floor and stops heating for 10–25 minutes, and a high frequency
+ices the evaporator faster. FloorTwin learns this from the Home Assistant history (first start:
+the whole fit window in the background, then every night with the fit; button *Abtau-Profil aus
+dem Verlauf lernen*):
+
+- A **defrost cycle** runs from the end of one defrost to the end of the next, with the compressor
+  running throughout and no hot water. Per cycle: heat and electricity (defrost included), mean
+  frequency, outdoor temperature and humidity (the `humidity` attribute of the weather entity
+  `openweathermap_temp_entity`), and the steady heat the compressor profile gives at those
+  frequencies. Bins of 10 Hz × 2 K × humidity class (dry < 85 %, humid 85–93 %, wet ≥ 93 %), half-life
+  45 days.
+- Per bin the page shows the runtime to the defrost, the defrost duration, net and steady heat,
+  the **factor** net / steady and the **net COP**. On the owner's installation at −2 °C: factor
+  about 0.8 at 20–30 Hz and 0.65–0.7 above 65 Hz (4.0–4.5 kW net instead of 6.4 kW).
+- **Storage plan (`storage_defrost_net_heat`, default on):** the per-hour smallest and largest
+  heat of the compressor profile are multiplied with the factor at the smallest and the largest
+  frequency, at the forecast outdoor temperature and humidity – the plan no longer counts on heat
+  that the defrosts take back. The executed hour is turned back into the heat the compressor has to
+  give while it runs (outlet and heat pump drive), e.g. 3.1 kW net → 3.9 kW while running.
+  Above 7 °C or without data the factor is 1.
+- **Optional sensors** `hp_evaporator_temperature_entity` (e.g. NIBE BT16) and
+  `hp_time_to_defrost_entity`: the page shows below which evaporator temperature the countdown
+  starts, its start values, early defrosts (countdown not yet expired) with their evaporator
+  temperature and frequency, and the minutes to the next defrost. Nothing brand-specific is coded;
+  a countdown value above 10000 counts as "not counting".
+- Without a defrost sensor, defrosts are recognised by negative thermal power (≥ 2 min below
+  −0.3 kW while the compressor runs). Ground source heat pumps (`hp_source_temperature_entity`)
+  skip the profile.
+- **Frequency curve changed?** The expander on the page forgets only the learned frequency
+  distribution (stages, smallest/largest frequency per temperature) and learns it anew; the
+  heat-per-frequency curve stays. Until there is enough new data, `hp_min_heat_kw` applies.
+
 ## Screed as storage (shadow / active)
 `storage_mode`:
 - `off`: no plan; offsets and prices have no effect.
@@ -462,7 +496,8 @@ heat, so FloorTwin sends "no heat needed" (an outlet below the screed), never a 
 Everything is in the add-on config folder under `floortwin/`:
 - `floortwin_state.json`: state;
 - `floortwin_log.jsonl`: log, one row per cycle;
-- `two_node_data/`: data store and nightly fit, compressor profile (`hp_profile.json`);
+- `two_node_data/`: data store and nightly fit, compressor profile (`hp_profile.json`), defrost
+  profile (`defrost_profile.json`), outdoor forecast bias (`outdoor_bias.json`);
 - `balance.json`: hydraulic balancing (circuit list, valve states, one record per night,
   recommendation).
 

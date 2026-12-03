@@ -216,6 +216,9 @@
     −1.4 kWh heat (normal 12 min, −0.13 kWh).
   - Fitting log(runtime) on frequency and outdoor temperature explains only ~50 %: the adaptive
     timer start value dominates; humidity (BT16 depression) adds little in this data.
+- Defrost profile on the owner's CSV (0.28.0 code): net factor per bin 0.78–0.85 at 20 Hz,
+  0.73–0.79 at 30–40 Hz, 0.63–0.71 at 70 Hz (−4…0 °C); a HA defrost signal held across a data gap
+  makes a 13-h "defrost" – cycles with defrosts > 45 min are dropped.
 - Night 2026-12-02/03 (−1 … −2.7 °C, active storage plan at 6.3 kW): defrost every 35–40 min, each
   blocking 12–24 min; 2.97 h of 7.6 h were defrost/recovery with −2.7 kWh net heat and 3.7 kWh
   electricity. Heating cycles alone: 6.0–6.35 kW at COP 3.7–4.0; overall 3.4 kW at COP 2.3. The

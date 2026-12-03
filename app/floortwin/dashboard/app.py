@@ -862,6 +862,86 @@ def render_hp_profile() -> None:
                     config.load()
 
 
+HUM_DE = {"dry": "trocken (< 85 %)", "humid": "feucht (85–93 %)", "wet": "nass (≥ 93 %)", "na": "unbekannt"}
+
+
+def render_defrost_profile() -> None:
+    """Defrost cycles: net heat and net COP per frequency, outdoor temperature and humidity (0.28.0)."""
+    from floortwin import dfprofile, hpprofile
+    if not config.HP_COMPRESSOR_FREQUENCY_ENTITY:
+        return
+    st.subheader("Abtauung: was netto ankommt")
+    if config.HP_SOURCE_TEMPERATURE_ENTITY:
+        st.caption("Erdwärmepumpe: keine Abtauung.")
+        return
+    if st.button("Abtau-Profil aus dem Verlauf lernen", key="dfp_learn"):
+        from floortwin.ha import create_ha_client
+        with st.spinner("Lese den Verlauf aus Home Assistant …"):
+            info = dfprofile.update(create_ha_client())
+        (st.success if info.get("status") == "ok" else st.warning)(
+            f"{info.get('cycles_added', 0)} Abtauzyklen neu gelernt ({info.get('chunks', 0)} Tage abgefragt)."
+            if info.get("status") != "skipped" else info.get("reason"))
+    s = dfprofile.summary()
+    th = s["thresholds"]
+    last = _last_cycle() or {}
+    live = last.get("defrost_live") or {}
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Abtauzyklen", _de(s["cycles"]))
+    c2.metric("Abtauungen", th.get("defrosts") or 0)
+    c3.metric("Dauer einer Abtauung", f"{_de(th['defrost_minutes'])} min" if th.get("defrost_minutes") else "–")
+    if live.get("countdown_running"):
+        c4.metric("Nächste Abtauung in", f"{_de(live['minutes_to_defrost'])} min")
+    elif live:
+        c4.metric("Abtau-Countdown", "läuft nicht")
+    if th.get("countdown_below_c") is not None or th.get("early_defrosts"):
+        parts = []
+        if th.get("countdown_below_c") is not None:
+            parts.append(f"Der Countdown startet, wenn der Verdampfer unter **{_de(th['countdown_below_c'])} °C** fällt "
+                         f"({th['countdown_starts']} Starts); Startwert im Median {_de(th.get('countdown_start_min'))} min")
+        if th.get("early_defrosts"):
+            parts.append(f"**{th['early_defrosts']} vorzeitige Abtauungen** (Countdown noch nicht abgelaufen) bei "
+                         f"Verdampfer {_de(th['early_evaporator_c'])} °C, Verdichter {_de(th['early_freq_hz'])} Hz")
+        if th.get("timer_evaporator_c") is not None:
+            parts.append(f"reguläre Abtauungen bei Verdampfer {_de(th['timer_evaporator_c'])} °C (Median)")
+        st.markdown("; ".join(parts) + ".")
+    if not s["rows"]:
+        st.caption("Noch keine Abtauzyklen – das erste Lernen aus dem Verlauf läuft im Hintergrund oder per Knopf. "
+                   "Ein Zyklus zählt von Abtauende zu Abtauende, wenn der Verdichter dazwischen durchläuft.")
+        return
+    df = pd.DataFrame(s["rows"])
+    fig = go.Figure()
+    for t, g in df.groupby("temp_c"):
+        g = g.groupby("freq_hz", as_index=False).agg(net_factor=("net_factor", "mean"), cycles=("cycles", "sum"))
+        fig.add_trace(go.Scatter(x=g["freq_hz"] + 5, y=g["net_factor"], mode="lines+markers",
+                                 name=f"{_de(t)}…{_de(t + 2)} °C", marker=dict(size=[6 + min(14, c) for c in g["cycles"]])))
+    fig.update_layout(height=280, margin=dict(l=10, r=10, t=10, b=10), xaxis_title="Verdichterfrequenz Hz",
+                      yaxis_title="Netto / stationär", legend=dict(orientation="h"))
+    st.plotly_chart(fig, width="stretch")
+    st.caption("Anteil der stationären Verdichterwärme, der über ganze Abtauzyklen (Abtauende bis Abtauende, "
+               "Abtauung und Erholung eingeschlossen) netto im Estrich ankommt. Punktgröße = Zyklen.")
+    st.dataframe(pd.DataFrame([{"Frequenz Hz": f"{r['freq_hz']}–{r['freq_hz'] + 10}",
+                                "Außentemperatur °C": f"{_de(r['temp_c'])}…{_de(r['temp_c'] + 2)}",
+                                "Luftfeuchte": HUM_DE.get(r["humidity"], r["humidity"]), "Zyklen": r["cycles"],
+                                "Laufzeit bis Abtauung min": r["run_min"], "Abtauung min": r["defrost_min"],
+                                "netto kW": r["net_kw"], "stationär kW": r["steady_kw"],
+                                "Faktor": r["net_factor"], "Netto-COP": r["net_cop"]} for r in s["rows"]]),
+                 hide_index=True, width="stretch")
+    if config.STORAGE_DEFROST_NET_HEAT:
+        st.caption("Der Speicherplan rechnet je Stunde mit der Netto-Wärme bei vorhergesagter Außentemperatur und "
+                   "Luftfeuchte (`storage_defrost_net_heat`); der Vorlauf wird für die dafür nötige Laufleistung gesetzt.")
+    if hpprofile.load().get("freq_reset_at"):
+        st.caption(f"Frequenzverteilung neu gelernt seit {str(hpprofile.load()['freq_reset_at'])[:16].replace('T', ' ')}.")
+    with st.expander("Frequenzkurve der Wärmepumpe geändert?"):
+        st.markdown("Nach einer geänderten Stufen- oder Frequenzkurve passen die gelernten Frequenzen je Temperatur "
+                    "(Stufen, kleinste und größte Frequenz) nicht mehr. Der Knopf vergisst nur diese Verteilung und "
+                    "lernt sie ab jetzt neu; die Leistungskurve (Wärme je Frequenz) bleibt. Bis genug neue Daten da "
+                    "sind (je Temperaturklasse 60 min), gilt `hp_min_heat_kw`.")
+        ok = st.checkbox("Ja, die Kurve wurde geändert", key="hpp_reset_ok")
+        if st.button("Frequenzverteilung ab jetzt neu lernen", key="hpp_reset", disabled=not ok):
+            hpprofile.reset_frequencies()
+            st.success("Frequenzverteilung zurückgesetzt – sie wird ab jetzt neu gelernt.")
+
+
 PAGES = ["Status", "Verlauf", "Speicher", "Heizkreise", "Wärmepumpe", "Nächtlicher Fit", "Log-Auswertung", "Einrichtung"]
 REFRESH_S = 60
 
@@ -922,6 +1002,7 @@ def main() -> None:
         balance_page.render()
     elif page == "Wärmepumpe":
         render_hp_profile()
+        render_defrost_profile()
     elif page == "Nächtlicher Fit":
         render_fit()
     elif page == "Einrichtung":

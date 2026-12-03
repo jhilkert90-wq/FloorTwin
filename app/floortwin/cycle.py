@@ -285,6 +285,12 @@ class FloorTwin:
         self.plan_now = None
         self.plan_missing = "observer not ready" if x is None or (self.observer.age_s(now) or 0) > MAX_GAP_S \
             else ("indoor temperature missing" if m.room is None else None)
+        try:                                          # outdoor forecast bias (0.27.0)
+            ob = forecast.update_bias(m.outdoor, datetime.fromtimestamp(now, tz=timezone.utc))
+            if ob:
+                row["outdoor_bias"] = dict(ob, applied_h1_k=rnd(forecast.bias_k(1.0), 2))
+        except Exception:
+            LOGGER.debug("Outdoor bias failed", exc_info=True)
         # Storage plan in every heating-season cycle (also during DHW/defrost and grace):
         # it only needs the observer state, the target and the forecasts.
         if (str(config.STORAGE_MODE) != "off" and mode == "heating" and x is not None and m.room is not None

@@ -70,6 +70,12 @@ configuration:
     name: '[Kern] PV-Prognosesensor'
     description: HA sensor that provides today's PV power forecast with 'watts' attributes in 15-minute
       steps (e.g. from Forecast.Solar integration). Used for solar-aware trajectory planning.
+  outdoor_forecast_bias_correction:
+    name: '[Kern] Vorhersage an gemessene Außentemperatur anpassen'
+    description: 'Verschiebt die Außentemperatur-Vorhersage um den gemessenen Fehler: eine dauerhafte Abweichung (Standort des Fühlers, über ~2 Tage gelernt) für alle Stunden, die aktuelle Abweichung klingt mit outdoor_forecast_bias_decay_hours ab.'
+  outdoor_forecast_bias_decay_hours:
+    name: '[Kern] Abklingzeit der aktuellen Vorhersage-Abweichung (h)'
+    description: 'Zeitkonstante, mit der die aktuelle Abweichung zwischen gemessener und vorhergesagter Außentemperatur über die Vorhersagestunden abklingt.'
   openweathermap_temp_entity:
     name: '[Kern] Wettervorhersage-Entität'
     description: An HA weather entity (e.g. weather.home) or temperature forecast sensor. Used for trajectory

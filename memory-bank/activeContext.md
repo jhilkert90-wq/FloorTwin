@@ -2,6 +2,15 @@
 
 _Last updated: 2026-12-03 (0.26.4)_
 
+## 0.27.0 (2026-12-03) – outdoor forecast bias; defrost analysis offline
+- Owner asked whether the legacy AT bias calibration exists in FloorTwin: it did not (raw forecast,
+  hour 0 = measurement). Legacy: full current offset on all hours. Built: lasting EWMA (48 h) +
+  fading current part (τ 3 h), ±5 K.
+- Owner sent the history CSV 2026-11-14…12-03 (frequency, BT16, time to defrost, defrost, BT1,
+  supply/return, GM, thermal/electric power, DHW). Analysed offline (learnings.md); results and a
+  design for item 8 reported. Owner: no auxiliary heater in use; humidity only from weather.home
+  (forecast `humidity`, already the AT forecast entity). Next: owner's go for item 8.
+
 ## 0.26.5 (2026-12-03)
 - Owner asked why −1 °C lists a 77-Hz stage but "größte Frequenz" 55 Hz: that column was the P90 of
   the bin; the planner uses the P98 over all bins (~74–78 Hz). Relabelled, planner max added.

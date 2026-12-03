@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.27.0)
+- Outdoor forecast bias correction (lasting + fading part) for C, the storage plan and the load
+  forecast.
+
 ## Works (0.26.5)
 - Compressor profile table: P90 labelled, planner maximum per temperature shown.
 

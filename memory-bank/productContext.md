@@ -30,6 +30,8 @@ Facts stated by the user unless marked otherwise.
 - **Cooling:** the minimum supply is limited to 17/18 °C. Below the limit the compressor stops,
   so the compressor mostly runs at minimum power. Pre-cooling the screed is the only lever.
   Whether 17/18 °C is the NIBE limit or a dew-point protection is still open.
+- **Auxiliary heater:** off (owner, 2026-12-03). No outdoor humidity sensor; `weather.home`
+  (also the outdoor forecast entity) provides an hourly humidity forecast.
 - **Defrost sensors (owner, 2026-12-03):** the NIBE has an evaporator sensor BT16 and a "time to
   defrost" sensor in HA; no outdoor humidity sensor. The countdown starts only when BT16 falls
   below about −3 °C (above it shows a very high value); at BT16 about −13…−15 °C a safety defrost

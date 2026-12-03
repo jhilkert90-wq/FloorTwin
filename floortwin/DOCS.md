@@ -11,6 +11,13 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
 - **Controller C:** works out how warm the screed has to be for the room to hold its target,
   and the outlet that brings the screed there in about 2.5 h. It uses the outdoor-temperature
   and PV forecasts, the fireplace and the sun protection.
+- **Outdoor forecast adjusted to the measurement (0.27.0, `outdoor_forecast_bias_correction`,
+  default on):** every cycle FloorTwin compares the measured outdoor temperature with the forecast
+  for now. A lasting difference (where the sensor sits, learned over about two days) shifts all
+  forecast hours; the rest of the current difference fades with
+  `outdoor_forecast_bias_decay_hours` (default 3 h). The shift is limited to ±5 K and used by
+  controller C, the storage plan and the load forecast. The log row shows it as `outdoor_bias`.
+  The legacy add-on shifted all hours by the full current difference.
 - **Fireplace:** while it burns, the expected fireplace heat counts for the remaining burn time:
   `fireplace_duration_hours` minus the time since the fireplace entity turned on, but at least
   30 minutes while it is on. If the entity switches off for less than 60 minutes (the flue

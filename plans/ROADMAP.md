@@ -108,7 +108,10 @@ Steps:
    planned 6.3 kW, COP 2.3 instead of ~4. The planner books neither: the screed did not charge as
    planned and the stops moved away. Idea: learn the defrost share per frequency × outdoor
    temperature in the compressor profile and plan with the net heat and COP (high stages in frost
-   weather get more expensive). Wait for more nights.
+   weather get more expensive). Offline analysis of the history 2026-11-14…12-03 (173 defrosts):
+   see `memory-bank/learnings.md`. Inputs for the add-on: frequency, BT16, time to defrost,
+   defrost status, outdoor, thermal/electric power, DHW; humidity from the weather entity
+   (forecast and current attribute). Implementation waits for the owner's go.
 5. Hydraulic balancing phase 4 (coupling, adaptive damping) – owned by the hydraulic-balancing
    work (separate session).
 

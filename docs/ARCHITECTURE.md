@@ -169,6 +169,13 @@ sun protection, fireplace, q0 and the observer disturbance), `load_with_base_gai
 balance outdoor temperatures and the linear curve in the legacy attribute layout
 (`<mode>_outdoor_temps`, `<mode>_values`, `<mode>_poly_coeffs` a4..a0, `<mode>_coef_x1/x0`).
 
+## Outdoor forecast bias (`forecast.py`, 0.27.0)
+`update_bias(measured, now)` (once per cycle, before the plan) books e = measured − forecast(now)
+(interpolated from the cached hourly points): `now_k` = EWMA of e (20 min), `long_k` = EWMA of
+`now_k` (48 h); persisted in `two_node_data/outdoor_bias.json`. `outdoor_hourly` adds
+`bias_k(h) = long_k + (now_k − long_k)·exp(−h/τ)` (τ = `outdoor_forecast_bias_decay_hours`,
+clamped ±5 K) to hours 1…n; hour 0 stays the measurement. Without forecast timestamps no shift.
+
 ## Heat pump load forecast (`loadforecast.py`)
 Output: `sensor.floortwin_wp_load_forecast` in every mode (never the legacy sensor), in the
 format of the legacy `sensor.ml_heating_wp_load_forecast`:

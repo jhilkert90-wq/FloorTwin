@@ -69,6 +69,12 @@ configuration:
     name: '[Core] PV Forecast Sensor'
     description: HA sensor that provides today's PV power forecast with 'watts' attributes in 15-minute
       steps (e.g. from Forecast.Solar integration). Used for solar-aware trajectory planning.
+  outdoor_forecast_bias_correction:
+    name: '[Core] Adjust the forecast to the measured outdoor temperature'
+    description: 'Shifts the outdoor forecast by the measured error: a lasting offset (sensor location, learned over ~2 days) for all hours, the current offset fades with outdoor_forecast_bias_decay_hours.'
+  outdoor_forecast_bias_decay_hours:
+    name: '[Core] Fade time of the current forecast error (h)'
+    description: 'Time constant with which the current difference between measured and forecast outdoor temperature fades over the forecast hours.'
   openweathermap_temp_entity:
     name: '[Core] Weather Forecast Entity'
     description: An HA weather entity (e.g. weather.home) or temperature forecast sensor. Used for trajectory

@@ -42,6 +42,8 @@ DEFAULTS: Dict[str, Any] = {
     "pv_power_entity": "",
     "pv_forecast_entity": "",
     "openweathermap_temp_entity": "weather.home",
+    "outdoor_forecast_bias_correction": True,   # forecast shifted by the measured outdoor error (0.27.0)
+    "outdoor_forecast_bias_decay_hours": 3.0,   # the current error fades with this time constant
     "fireplace_status_entity": "",
     "sun_protection_entity": "",
     "dhw_status_entity": "",

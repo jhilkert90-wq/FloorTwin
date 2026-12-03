@@ -30,6 +30,7 @@ def floortwin_config(tmp_path, monkeypatch):
     # read at call time by legacy_import.addon_configs_root(): never the real /addon_configs
     monkeypatch.setenv("FLOORTWIN_ADDON_CONFIGS", str(tmp_path / "addon_configs"))
     forecast._WEATHER_CACHE.update(t=0.0, values=[], points=[])
+    forecast._BIAS.clear()
     forecast.FIRE_STATE.clear()
     price._optimizer = None
     price._hp_tracker = None

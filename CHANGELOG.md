@@ -8,6 +8,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-03
+
+### Added
+- **Outdoor forecast adjusted to the measured outdoor temperature** (options
+  `outdoor_forecast_bias_correction`, default on, and `outdoor_forecast_bias_decay_hours`, 3 h): a
+  lasting offset of the sensor is learned over about two days and applied to all hours; the
+  current difference fades over the next hours. Before, the forecast was used unchanged (the
+  owner's forecast was 0.45 K too warm at +1…+3 h).
+
 ## [0.26.5] - 2026-12-03
 
 ### Changed
@@ -711,7 +720,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.26.5...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.27.0...HEAD
+[0.27.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.26.5...v0.27.0
 [0.26.5]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.26.4...v0.26.5
 [0.26.4]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.26.3...v0.26.4
 [0.26.3]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.26.2...v0.26.3

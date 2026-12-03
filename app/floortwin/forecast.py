@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import logging
+import math
+import os
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
@@ -17,6 +20,85 @@ LOGGER = logging.getLogger(__name__)
 _WEATHER_CACHE: Dict[str, Any] = {"t": 0.0, "values": [], "points": []}
 WEATHER_CACHE_S = 30 * 60
 WEATHER_HOURS = 48          # always fetch the longest horizon (load forecast)
+
+# Outdoor forecast bias (0.27.0).  The legacy add-on shifted every forecast hour by the full
+# current difference "measured − forecast now".  Here the difference is split: a lasting part
+# (sensor location, slow EWMA) applies to all hours, the rest fades with
+# ``outdoor_forecast_bias_decay_hours`` (owner's log 2026-12-02/03: forecast 0.45 K too warm
+# at +1…+3 h, gone at +6 h).
+BIAS_FILE = "outdoor_bias.json"
+BIAS_LONG_TAU_H = 48.0       # lasting offset learned over about two days
+BIAS_NOW_TAU_H = 20.0 / 60   # the current error smoothed over ~20 min (sensor noise)
+BIAS_MAX_K = 5.0             # never shift more than this
+BIAS_MAX_GAP_H = 1.0         # longer gaps count as one hour
+_BIAS: Dict[str, Any] = {}
+
+
+def _bias_path() -> str:
+    from . import fit
+    return os.path.join(fit.data_dir(), BIAS_FILE)
+
+
+def bias_state() -> Dict[str, Any]:
+    if not _BIAS:
+        try:
+            with open(_bias_path(), encoding="utf-8") as fh:
+                _BIAS.update(json.load(fh))
+        except (OSError, ValueError):
+            pass
+        _BIAS.setdefault("long_k", 0.0)
+        _BIAS.setdefault("now_k", 0.0)
+    return _BIAS
+
+
+def _forecast_at(ts: float) -> Optional[float]:
+    points = _WEATHER_CACHE.get("points") or []
+    if not points:
+        return None
+    xs = np.array([t for t, _ in points], dtype=float)
+    ys = np.array([v for _, v in points], dtype=float)
+    order = np.argsort(xs)
+    return float(np.interp(ts, xs[order], ys[order]))
+
+
+def update_bias(measured: Optional[float], now: Optional[datetime] = None) -> Optional[Dict[str, Any]]:
+    """Book the current error "measured − forecast now" (once per control cycle)."""
+    ts = (now or datetime.now(timezone.utc)).timestamp()
+    fc = _forecast_at(ts)
+    if measured is None or fc is None:
+        return None
+    st = bias_state()
+    err = float(measured) - fc
+    last = st.get("t")
+    dt = BIAS_MAX_GAP_H if last is None else min(BIAS_MAX_GAP_H, max(0.0, (ts - float(last)) / 3600.0))
+    if last is None:
+        st["now_k"] = err
+        st["long_k"] = 0.0
+    else:
+        st["now_k"] += (err - st["now_k"]) * (1.0 - math.exp(-dt / BIAS_NOW_TAU_H))
+        st["long_k"] += (st["now_k"] - st["long_k"]) * (1.0 - math.exp(-dt / BIAS_LONG_TAU_H))
+    st.update(t=ts, err_k=round(err, 3), forecast_now=round(fc, 2), measured=float(measured))
+    try:
+        os.makedirs(os.path.dirname(_bias_path()), exist_ok=True)
+        with open(_bias_path() + ".tmp", "w", encoding="utf-8") as fh:
+            json.dump(st, fh)
+        os.replace(_bias_path() + ".tmp", _bias_path())
+    except OSError:
+        LOGGER.debug("Outdoor bias not saved", exc_info=True)
+    return {"error_k": round(err, 2), "now_k": round(st["now_k"], 2), "lasting_k": round(st["long_k"], 2)}
+
+
+def bias_k(h: float) -> float:
+    """Correction for forecast hour ``h`` (0 when switched off or unknown)."""
+    if not config.OUTDOOR_FORECAST_BIAS_CORRECTION:
+        return 0.0
+    st = bias_state()
+    if st.get("t") is None:
+        return 0.0
+    tau = max(0.1, float(config.OUTDOOR_FORECAST_BIAS_DECAY_HOURS))
+    lasting = float(st["long_k"])
+    corr = lasting + (float(st["now_k"]) - lasting) * math.exp(-h / tau)
+    return max(-BIAS_MAX_K, min(BIAS_MAX_K, corr))
 
 
 def outdoor_hourly(ha: Any, n: int, now_value: Optional[float],
@@ -48,7 +130,7 @@ def outdoor_hourly(ha: Any, n: int, now_value: Optional[float],
         ys = np.array([v for _, v in points], dtype=float)
         order = np.argsort(xs)
         xs, ys = xs[order], ys[order]
-        fc = [float(np.interp(now_ts + h * 3600.0, xs, ys)) for h in range(1, n + 1)]
+        fc = [float(np.interp(now_ts + h * 3600.0, xs, ys)) + bias_k(h) for h in range(1, n + 1)]
     else:
         fc = list(_WEATHER_CACHE["values"][:n])
     first = now_value if now_value is not None else (fc[0] if fc else 5.0)

@@ -200,6 +200,22 @@
   40 Hz (after a long pause briefly 60 Hz), then the ramp to the chosen frequency; before a defrost
   a ramp to ~60 Hz for ~5 min, after it ~7 min at 40 Hz, then down again. With only 10/15 min
   exclusions these 40/60-Hz phases showed up as extra "stages" in the profile.
+- Defrost history 2026-11-14…12-03 (owner's CSV, 173 defrosts):
+  - Steady COP without defrost falls with frequency at the same outdoor temperature: at −3 °C
+    20 Hz 4.61, 30 Hz 4.43, 40 Hz 4.32, 50 Hz 4.16, 70 Hz 3.84; at 0 °C 20 Hz 4.84, 40 Hz 4.56,
+    70 Hz 4.17 (supply rises 28 → 32 °C with the stage, part of it).
+  - Runtime between defrosts is ~70–80 min up to ~65 Hz (the NIBE timer), ~30–40 min above 65 Hz.
+    Net COP of whole defrost cycles at −4…0 °C: 3.0–3.4 up to 65 Hz, 2.7–3.0 above; net heat
+    1.8–1.9 kW at ≤ 30 Hz (steady 2.26) and 4.0–4.5 kW at > 65 Hz (steady 6.4). A defrost costs
+    about as much at low as at high frequency, so it weighs more per kWh at low frequency, yet low
+    frequency stays the cheapest.
+  - Time-to-defrost sensor: 65535 while BT16 > about −3 °C, counts down 1 per minute from an
+    adaptive start value (25…109 min) once BT16 < −3 °C (median BT16 at the start −3.2 °C). Early
+    defrosts with the countdown still running: 4 of 173, all at 60–76 Hz with BT16 −16…−19 °C;
+    timer defrosts started at BT16 median −9 °C (−3…−19). 8 of 173 defrosts lasted 18–24 min with
+    −1.4 kWh heat (normal 12 min, −0.13 kWh).
+  - Fitting log(runtime) on frequency and outdoor temperature explains only ~50 %: the adaptive
+    timer start value dominates; humidity (BT16 depression) adds little in this data.
 - Night 2026-12-02/03 (−1 … −2.7 °C, active storage plan at 6.3 kW): defrost every 35–40 min, each
   blocking 12–24 min; 2.97 h of 7.6 h were defrost/recovery with −2.7 kWh net heat and 3.7 kWh
   electricity. Heating cycles alone: 6.0–6.35 kW at COP 3.7–4.0; overall 3.4 kW at COP 2.3. The

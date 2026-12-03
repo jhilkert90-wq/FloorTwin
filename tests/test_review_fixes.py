@@ -2,6 +2,7 @@
 
 import json
 import os
+import time
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
@@ -522,3 +523,36 @@ def test_fire_memory_survives_restart():
     ft2 = cycle.FloorTwin(ha)                                   # ... and restored from the state
     row = ft2.run_cycle(T0 + 600)
     assert row["C"]["fireplace_elapsed_h"] == pytest.approx(2 + 1 / 6, abs=0.01)
+
+
+def test_outdoor_forecast_bias_fades_and_learns_the_lasting_part():
+    """0.27.0: measured − forecast now shifts the forecast; the current part fades, a lasting
+    part (sensor location) is learned slowly and applies to all hours."""
+    import math
+    now = datetime(2026, 12, 3, 5, 0, tzinfo=timezone.utc)
+    start = now.timestamp()
+    ha = FakeHA()
+    ha.get_hourly_forecast_points = lambda e, n: [(start + 3600 * k, -2.0) for k in range(30)]
+    forecast.outdoor_hourly(ha, 3, -2.5, now)                    # fills the cache
+    info = forecast.update_bias(-2.5, now)
+    assert info["error_k"] == pytest.approx(-0.5)
+    out = forecast.outdoor_hourly(ha, 12, -2.5, now)
+    tau = config.OUTDOOR_FORECAST_BIAS_DECAY_HOURS
+    assert out[1] == pytest.approx(-2.0 - 0.5 * math.exp(-1 / tau), abs=1e-6)
+    assert out[12] == pytest.approx(-2.0, abs=0.01)              # faded
+    for k in range(1, 6 * 48):                                   # the error stays for 2 days
+        forecast.update_bias(-2.5, now + timedelta(minutes=10 * k))
+    assert -0.5 < forecast.bias_k(24.0) < -0.25                   # lasting part learned
+    config.set_option("outdoor_forecast_bias_correction", False)
+    assert forecast.bias_k(1.0) == 0.0
+    forecast._BIAS.clear()                                       # persisted
+    config.set_option("outdoor_forecast_bias_correction", True)
+    assert forecast.bias_k(24.0) < -0.25
+
+
+def test_outdoor_bias_needs_a_forecast_and_is_capped():
+    assert forecast.update_bias(1.0) is None                     # no forecast cached
+    now = datetime(2026, 12, 3, 5, 0, tzinfo=timezone.utc)
+    forecast._WEATHER_CACHE.update(t=time.time(), points=[(now.timestamp(), 0.0), (now.timestamp() + 7200, 0.0)])
+    forecast.update_bias(20.0, now)
+    assert forecast.bias_k(0.0) == forecast.BIAS_MAX_K

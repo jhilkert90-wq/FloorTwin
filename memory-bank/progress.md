@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.32.1)
+- Storage chart and heat pump table show the planner's net maximum and the gross maximum.
+
 ## Works (0.32.0)
 - Page "Heizkreise": whole setup from one CSV (and download); CSV-loaded circuits survive saving.
 

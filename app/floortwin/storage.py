@@ -415,6 +415,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         "heat_limits_source": limits_source,
         "defrost_factor_min_h": list(lim.get("defrost_factor_min") or [])[:H],
         "defrost_factor_max_h": list(lim.get("defrost_factor_max") or [])[:H],
+        "gross_max_heat_kw_h": [rnd(min(float(p.p_max), float(v)), 2) for v in (lim.get("gross_max_kw") or [])[:H]],
         "humidity": list(lim.get("humidity") or [])[:H], "outdoor": [rnd(v, 1) for v in hourly_means(ta, H)], "start_cost_eur": rnd(start_cost, 3),
         "min_run_hours": min_run, "running_now": bool(running_now),
         "plan_change_eur_per_kwh": rnd(change, 4), "run_hours_left": rnd(float(run_hours_left) if running_now else 0.0, 2),

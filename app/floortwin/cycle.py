@@ -687,7 +687,7 @@ class FloorTwin:
                                                            "baseline_screed_end_of_hour", "supply_expected",
                                                            "baseline_supply_expected", "min_heat_kw_h",
                                                            "max_heat_kw_h", "outdoor", "cop")})
-        for k in ("defrost_factor_min_h", "defrost_factor_max_h", "humidity"):
+        for k in ("defrost_factor_min_h", "defrost_factor_max_h", "gross_max_heat_kw_h", "humidity"):
             if result.get(k):
                 row["storage"][k] = result[k][:24]
         attrs = {k: v for k, v in result.items()}

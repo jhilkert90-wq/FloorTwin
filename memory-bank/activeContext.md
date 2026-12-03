@@ -1,6 +1,14 @@
 # Active context
 
-_Last updated: 2026-12-03 (0.32.0)_
+_Last updated: 2026-12-03 (0.32.1)_
+
+## 0.32.1 (2026-12-03) – net vs gross maximum in the charts
+- Owner's screenshot: the "größte Leistung" line (~4.2 kW) looked like the P90 and not the planner
+  maximum. Checked on the owner's export: the line is the planner's limit net of defrosts
+  (77 Hz P98 → 6.2–6.9 kW gross × defrost factor 0.63–0.67 below +5 °C ≈ 4.0–4.3 kW), and it
+  happens to lie near the P90 heat of the bins (4.4–4.9 kW). The plan calculation was right;
+  labels were ambiguous. Now: net line labelled "(Planer)", gross line added, "Wärmepumpe" table
+  shows "Planer max. brutto / netto". Caption for `profile+defrost` was missing (only `profile`).
 
 ## 0.32.0 (2026-12-03) – Heizkreise: full CSV setup, import bug fixed
 - Owner had entered rooms and distributors by hand, loaded the circuits CSV, pressed "Einrichtung

@@ -273,3 +273,7 @@
   Pattern: keep the base tables in session state until saved and change the editor key (version
   counter) whenever the base is replaced; keep column options static (they are part of the
   widget's identity).
+- (0.32.1) The planner's per-hour maximum is net of defrosts: on the owner's profile 77 Hz gives
+  6.2–6.9 kW gross but only 4.0–4.3 kW net below +5 °C (factor 0.63–0.67), so the net line lies
+  close to the bins' P90 heat (4.4–4.9 kW) and is easily mistaken for it. Above `FROST_MAX_C` the
+  factor is 1 and the line jumps to the gross value.

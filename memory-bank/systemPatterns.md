@@ -96,6 +96,8 @@ and its own previous calculation in shadow.
   hour values (heat, price, supply) at the middle of the hour.
 - Plan stability (0.30.0): the previous plan lives in the state (`plan_prev`: t, heat_kw,
   start_announced); `run_since` / `run_seen_off` track the compressor run for `run_hours_left`.
+- Plan output `gross_max_heat_kw_h` (0.32.1): compressor maximum before defrosts, drawn next to
+  `max_heat_kw_h` (net, the planner's limit).
 - Prices beyond Tibber (0.31.0): `pricefill.plan_prices` fills `None` hours (forecast with the
   learned line → Tibber 24 h earlier → mean in `storage.plan`); fit pairs live in the state
   (`price_fit_pairs`); `prices_known_hours` counts Tibber hours only, `price_source` per hour.

@@ -8,6 +8,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.32.1] - 2026-12-03
+
+### Fixed
+- Storage page: the "größte Leistung" line is the planner's limit **net of defrosts**; it is now
+  labelled so, and the compressor's gross maximum (highest held frequency) is drawn next to it.
+  The page "Wärmepumpe" shows both ("Planer max. brutto / netto"). The plan itself is unchanged.
+
 ## [0.32.0] - 2026-12-03
 
 ### Added
@@ -805,7 +812,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.32.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.32.1...HEAD
+[0.32.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.32.0...v0.32.1
 [0.32.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.29.1...v0.30.0

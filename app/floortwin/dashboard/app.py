@@ -295,7 +295,12 @@ def _storage_figures(x, plan: dict, sim: dict = None, target=None, band: dict = 
     if show.get("min_heat_kw_h"):                      # 0.26.0: limits per hour (profile or options)
         fig.add_trace(go.Scatter(x=xm, y=show["min_heat_kw_h"], name="kleinste Dauerleistung (kW)",
                                  line=dict(shape="hv", dash="dot", width=1, color="#7f7f7f")))
-        fig.add_trace(go.Scatter(x=xm, y=show.get("max_heat_kw_h"), name="größte Leistung (kW)",
+        net = bool(show.get("defrost_factor_max_h"))
+        if net and show.get("gross_max_heat_kw_h"):     # 0.32.1: the compressor maximum before defrosts
+            fig.add_trace(go.Scatter(x=xm, y=show["gross_max_heat_kw_h"], name="größte Leistung brutto (kW)",
+                                     line=dict(shape="hv", dash="dot", width=1, color="#b0b0b0")))
+        fig.add_trace(go.Scatter(x=xm, y=show.get("max_heat_kw_h"),
+                                 name="größte Leistung netto (Planer, kW)" if net else "größte Leistung (kW)",
                                  line=dict(shape="hv", dash="dot", width=1, color="#404040")))
     fig.update_layout(barmode="overlay", height=300, margin=dict(l=10, r=10, t=10, b=10),
                       legend=dict(orientation="h"), yaxis_title="kW")
@@ -627,6 +632,11 @@ def render_storage() -> None:
     if shown.get("heat_limits_source") == "profile":
         st.caption("Kleinste und größte Leistung je Stunde aus dem Verdichterprofil bei der vorhergesagten "
                    "Außentemperatur (Seite Wärmepumpe).")
+    elif shown.get("heat_limits_source") == "profile+defrost":
+        st.caption("Kleinste und größte Leistung je Stunde aus dem Verdichterprofil bei der vorhergesagten "
+                   "Außentemperatur, **netto nach Abtauen** (Abtauprofil, Seite Wärmepumpe): damit rechnet der "
+                   "Planer. „Brutto“ ist die höchste gehaltene Frequenz ohne Abtauverluste – so viel liefert der "
+                   "Verdichter, während er heizt; im Mittel über die Abtauzyklen kommt nur „netto“ an.")
     if fig4 is not None:
         charts.show(fig4)
         st.caption("Der Plan rechnet jede Stunde mit dem COP bei der vorhergesagten Außentemperatur (gelernte "
@@ -953,17 +963,27 @@ def render_hp_profile() -> None:
             charts.show(fig)
             st.caption("Häufigste Frequenzen je Temperaturklasse – die Stufen der Wärmepumpe.")
         lim = hpprofile.heat_limits([r["temp_c"] for r in pt])
+        net = None
+        try:
+            from floortwin import dfprofile
+            if lim and dfprofile.calibrated():                    # 0.32.1: what the plan really uses
+                net = dfprofile.net_limits([r["temp_c"] for r in pt], [None] * len(pt), lim)["max_kw"]
+        except Exception:
+            net = None
         st.dataframe(pd.DataFrame([{f"{src} °C": _de(r["temp_c"]), "kleinste Frequenz Hz": r["f_min_hz"],
                                     "kleinste Wärme kW": r["heat_min_kw"], "übliche Frequenz Hz (P90)": r["f_max_hz"],
                                     "übliche Wärme kW (P90)": r["heat_max_kw"],
-                                    "Planer max. kW": lim["max_kw"][i] if lim else None,
+                                    "Planer max. brutto kW": lim["max_kw"][i] if lim else None,
+                                    "Planer max. netto kW": net[i] if net else None,
                                     "Stufen Hz": ", ".join(str(x) for x in r["peaks_hz"]),
                                     "Minuten": r["minutes"]} for i, r in enumerate(pt)]), hide_index=True, width="stretch")
         st.caption("„Übliche Frequenz“: 90 % der Heizminuten dieser Klasse lagen darunter – seltene hohe Stufen "
                    "erscheinen nur unter „Stufen“. Der Speicherplan rechnet als größte Leistung mit der höchsten "
                    "je gehaltenen Frequenz"
                    + (f" ({_de(lim['f_high_hz'])} Hz, über alle Temperaturen)" if lim else "")
-                   + " bei der jeweiligen Temperatur („Planer max.“). Die Frequenz wählt die Wärmepumpe selbst: "
+                   + " bei der jeweiligen Temperatur („Planer max. brutto“); mit dem Abtauprofil davon nur der Teil, "
+                   "der über die Abtauzyklen im Mittel ankommt („Planer max. netto“ – diese Grenze nutzt der Plan). "
+                   "Die Frequenz wählt die Wärmepumpe selbst: "
                    "braucht es mehr Wärme, fallen die Gradminuten und sie schaltet höher.")
         last = _last_cycle()
         ta = ((last or {}).get("meas") or {}).get("outdoor")

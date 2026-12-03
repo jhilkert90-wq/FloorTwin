@@ -228,12 +228,20 @@ def test_cycle_plans_net_heat_and_drives_the_gross_heat():
     s = row["storage"]
     assert s["heat_limits_source"] == "profile+defrost"
     assert s["defrost_factor_max_h"][0] < 0.9
+    # 0.32.1: the chart shows the planner's net maximum next to the compressor's gross maximum
+    assert s["max_heat_kw_h"][0] < s["gross_max_heat_kw_h"][0]
     c = row["C"] or {}
     assert c["source"] == "storage" and not c["off"]
     assert c["power_kw"] > c["plan_net_kw"] and c["defrost_factor"] < 1     # more heat while running
     config.set_option("storage_defrost_net_heat", False)
     row = ft.run_cycle(t0 + 1200)
     assert row["storage"]["heat_limits_source"] == "profile"
+    import pandas as pd
+
+    from floortwin.dashboard.app import _storage_figures
+    x = [pd.Timestamp(row["ts"]) + pd.Timedelta(hours=h) for h in range(len(s["heat_kw"]))]
+    names = [t.name for t in _storage_figures(x, s)[0].data]
+    assert "größte Leistung netto (Planer, kW)" in names and "größte Leistung brutto (kW)" in names
 
 
 def test_dashboard_shows_the_defrost_section(tmp_path, monkeypatch):

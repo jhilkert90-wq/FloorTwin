@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.26.5)
+- Compressor profile table: P90 labelled, planner maximum per temperature shown.
+
 ## Works (0.26.4)
 - A defrost counts as "running" for the storage plan: no fresh minimum run after each defrost.
 

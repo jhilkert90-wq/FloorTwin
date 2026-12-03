@@ -157,6 +157,8 @@ def test_dashboard_page_renders_profile(tmp_path, monkeypatch):
     assert not at.exception
     assert [m.value for m in at.metric][0] == "Stufen"
     assert any("Wärme [kW]" in s.value for s in at.success)
+    cols = list(at.dataframe[0].value.columns)                  # P90 is labelled as such (0.26.5)
+    assert "übliche Frequenz Hz (P90)" in cols and "Planer max. kW" in cols
 
 
 def test_heat_limits_follow_the_temperature():

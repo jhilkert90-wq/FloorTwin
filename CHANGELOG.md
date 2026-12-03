@@ -8,6 +8,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.26.5] - 2026-12-03
+
+### Changed
+- Page "Wärmepumpe": the per-temperature table labels the 90th percentile as such ("übliche
+  Frequenz/Wärme (P90)") and adds the largest heat the storage plan allows ("Planer max. kW") –
+  before, "größte Frequenz" looked smaller than a stage listed in the same row.
+
 ## [0.26.4] - 2026-12-03
 
 ### Fixed
@@ -704,7 +711,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.26.4...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.26.5...HEAD
+[0.26.5]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.26.4...v0.26.5
 [0.26.4]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.26.3...v0.26.4
 [0.26.3]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.26.2...v0.26.3
 [0.26.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.26.1...v0.26.2

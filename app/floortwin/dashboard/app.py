@@ -831,11 +831,19 @@ def render_hp_profile() -> None:
                               yaxis_title="Frequenz Hz", legend=dict(orientation="h"))
             st.plotly_chart(fig, width="stretch")
             st.caption("Häufigste Frequenzen je Temperaturklasse – die Stufen der Wärmepumpe.")
+        lim = hpprofile.heat_limits([r["temp_c"] for r in pt])
         st.dataframe(pd.DataFrame([{f"{src} °C": _de(r["temp_c"]), "kleinste Frequenz Hz": r["f_min_hz"],
-                                    "kleinste Wärme kW": r["heat_min_kw"], "größte Frequenz Hz": r["f_max_hz"],
-                                    "größte Wärme kW": r["heat_max_kw"],
+                                    "kleinste Wärme kW": r["heat_min_kw"], "übliche Frequenz Hz (P90)": r["f_max_hz"],
+                                    "übliche Wärme kW (P90)": r["heat_max_kw"],
+                                    "Planer max. kW": lim["max_kw"][i] if lim else None,
                                     "Stufen Hz": ", ".join(str(x) for x in r["peaks_hz"]),
-                                    "Minuten": r["minutes"]} for r in pt]), hide_index=True, width="stretch")
+                                    "Minuten": r["minutes"]} for i, r in enumerate(pt)]), hide_index=True, width="stretch")
+        st.caption("„Übliche Frequenz“: 90 % der Heizminuten dieser Klasse lagen darunter – seltene hohe Stufen "
+                   "erscheinen nur unter „Stufen“. Der Speicherplan rechnet als größte Leistung mit der höchsten "
+                   "je gehaltenen Frequenz"
+                   + (f" ({_de(lim['f_high_hz'])} Hz, über alle Temperaturen)" if lim else "")
+                   + " bei der jeweiligen Temperatur („Planer max.“). Die Frequenz wählt die Wärmepumpe selbst: "
+                   "braucht es mehr Wärme, fallen die Gradminuten und sie schaltet höher.")
         last = _last_cycle()
         ta = ((last or {}).get("meas") or {}).get("outdoor")
         hint = hpprofile.min_heat_hint(s, ta)

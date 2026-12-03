@@ -278,8 +278,9 @@ set `hp_source_temperature_entity` (brine in); otherwise the outdoor temperature
 - **Kind of compressor** from the histogram of steady frequencies: fixed speed (on/off), stepped
   (≤ 4 frequencies hold ≥ 70 % of the time; the stage frequencies per temperature are shown – on a
   NIBE they rise when it gets colder) or modulating.
-- **Smallest and largest continuous heat** per temperature bin (10th / 90th percentile of the
-  steady frequency). The page shows the smallest continuous heat at the current outdoor
+- **Smallest and usual largest continuous heat** per temperature bin (10th / 90th percentile of
+  the steady frequency; rare high stages show only under *Stufen Hz*). The column *Planer max. kW*
+  is the largest heat the storage plan allows at that temperature (see below). The page shows the smallest continuous heat at the current outdoor
   temperature next to `hp_min_heat_kw` and can write it (*übernehmen*). Nothing is changed
   automatically yet.
 - **Used by the storage plan (0.26.0, `storage_heat_limits_from_profile`, default on):** once

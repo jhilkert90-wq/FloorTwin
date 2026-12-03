@@ -30,6 +30,11 @@ Facts stated by the user unless marked otherwise.
 - **Cooling:** the minimum supply is limited to 17/18 °C. Below the limit the compressor stops,
   so the compressor mostly runs at minimum power. Pre-cooling the screed is the only lever.
   Whether 17/18 °C is the NIBE limit or a dew-point protection is still open.
+- **Defrost sensors (owner, 2026-12-03):** the NIBE has an evaporator sensor BT16 and a "time to
+  defrost" sensor in HA; no outdoor humidity sensor. The countdown starts only when BT16 falls
+  below about −3 °C (above it shows a very high value); at BT16 about −13…−15 °C a safety defrost
+  starts early without the countdown. BT16 falls faster in humid air at the same outdoor
+  temperature. Stage-1 frequency curve: minimum power at AT −1 °C, maximum at −12 °C.
 - **Home Assistant history:** outdoor data since 2026-11-14; recorder retention raised to
   10 years. CSV exports from 2026-10-01 exist (used for the seed grid).
 - **Home battery:** exists and is managed by EOS Connect, which also charges it from the grid. EOS

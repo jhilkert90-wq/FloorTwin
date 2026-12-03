@@ -2,6 +2,17 @@
 
 _Last updated: 2026-12-03 (0.26.4)_
 
+## 0.26.5 (2026-12-03)
+- Owner asked why −1 °C lists a 77-Hz stage but "größte Frequenz" 55 Hz: that column was the P90 of
+  the bin; the planner uses the P98 over all bins (~74–78 Hz). Relabelled, planner max added.
+- Next (owner): CSV export for roadmap item 8 – frequency, BT16 evaporator, time to defrost,
+  defrost status, outdoor, thermal and electric power, DHW, supply/return; no humidity sensor.
+  Owner's NIBE: the countdown runs only while BT16 < about −3 °C ("very high value" above);
+  a safety defrost starts at BT16 −13…−15 °C without the countdown. Learn these generically;
+  without the sensors fall back to defrost status (+ humidity if available).
+- Owner's question on the stage-1 curve (min/max power at AT −1 / −12 °C): suggested raising the
+  min-power AT to about +5 °C, decide after the COP-per-frequency analysis of item 8.
+
 ## 0.26.4 (2026-12-03) – plan never let the heat pump stop
 - Owner: the plan always reckons with the 6-h minimum run, the heat pump never really goes off
   (yesterday's plan had stops 06–10 and 13–19 local). Log 2026-12-02 22:07 – 12-03 05:44 (UTC):

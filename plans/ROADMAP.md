@@ -116,7 +116,9 @@ Steps:
    net of the average defrost); a per-frequency net COP in the cost could follow.
 5. Hydraulic balancing phase 4 (coupling, adaptive damping) – owned by the hydraulic-balancing
    work (separate session).
-9. **Plan stability (next, owner 2026-12-03):** the re-planned schedule jumps from cycle to cycle.
+9. ~~Plan stability~~ (done, 0.30.0: filtered room, plan-change cost, young runs keep running;
+   owner: withdrawing a not-yet-started start is fine, so no start commitment and no 30-min hold).
+   Background (owner 2026-12-03): the re-planned schedule jumps from cycle to cycle.
    Owner's export 2026-12-02 10:03 – 12-03 09:58 local: 153 executed plans, the heat of the next
    6 h changes by a median 1.8 kWh (P90 4.9 kWh) between two cycles; two announced starts were
    withdrawn (18:47, 09:33 – outlet 32 °C for 30 min, compressor never started). Causes:

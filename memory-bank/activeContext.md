@@ -1,6 +1,16 @@
 # Active context
 
-_Last updated: 2026-12-03 (0.29.1)_
+_Last updated: 2026-12-03 (0.30.0)_
+
+## 0.30.0 (2026-12-03) – plan stability
+- Owner: Tibber prices are right (0.9–1.3 €/kWh mornings are real). Withdrawing an announced start
+  before the compressor runs is fine; a recently started heat pump must not be stopped for a cent.
+  Asked to implement and test a sensible plan-change setting.
+- Done: plan from the observer room, `storage_plan_change_eur_per_kwh` (default 0.03), young runs
+  keep running for the rest of `storage_min_run_hours`, metrics on the storage page, simulation
+  input, `scripts/plan_stability_sim.py`. No start commitment and no 30-min hold (owner).
+- Next: owner checks the storage page metrics after a day (median plan change, withdrawn starts);
+  if still jumpy, try 0.05. Then dashboard option A (on hold until now).
 
 ## 0.29.1 (2026-12-03) – reset button; plan stability analysed
 - Owner: dashboard redesign on hold until the next fix; they stay with option A (clean up the
@@ -14,8 +24,7 @@ _Last updated: 2026-12-03 (0.29.1)_
   without heat), but the plan had announced the start for 30 min and then dropped it.
 - Next: owner's go for the fix plan (item 9: observer room, move suppression, start commitment,
   30-min hold of the on/off decision, stability metrics).
-- Observation to confirm with the owner: the Tibber prices in the log are 0.9–1.3 €/kWh in the
-  morning and ~0.5 €/kWh in the evening of 2026-12-02/03 – unusually high.
+- Tibber prices of 0.9–1.3 €/kWh in the morning (2026-12-03) confirmed by the owner as real.
 
 ## 0.29.0 (2026-12-03) – status follows the plan; analysis export
 - Owner's screenshots (09:28): status "Ziel" 22.30 / screed "Soll 23,0" did not match the storage

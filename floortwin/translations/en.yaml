@@ -383,6 +383,9 @@ configuration:
   storage_min_run_hours:
     name: '[Storage] Minimum run per start h (default 3, max. 8)'
     description: 'When the plan starts the heat pump, it runs for at least this many hours. 0 = no minimum.'
+  storage_plan_change_eur_per_kwh:
+    name: '[Storage] Cost per kWh of plan change EUR (default 0.03, max. 0.2)'
+    description: 'Every kWh the new plan deviates from the previous one in the next hours costs this much in the plan (full in the next 3 h, fading to 0 at 12 h). A new schedule must be clearly cheaper to replace the old one, so the plan no longer jumps for cents. 0 = off.'
   storage_cop_per_k:
     name: '[Storage] COP loss per K of supply'
     description: How much the COP drops per kelvin of higher supply (cost of charging).

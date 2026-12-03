@@ -1,11 +1,13 @@
 # Progress
 
+## Works (0.30.0)
+- Calmer storage plan: observer room, plan-change cost, young runs keep running, stability metrics.
+
 ## Works (0.29.1)
 - Simulation "Zurücksetzen" without a Streamlit error.
 
-## Known issues (0.29.1)
-- Storage plan jumps between cycles (median 1.8 kWh change in the next 6 h, withdrawn starts) –
-  fix planned as roadmap item 9.
+## Known issues (0.29.1, addressed in 0.30.0 – to be confirmed on the owner's data)
+- Storage plan jumped between cycles (median 1.8 kWh change in the next 6 h, withdrawn starts).
 
 ## Works (0.29.0)
 - Analysis export ZIP (`export.py`, dashboard expander on Status and Log-Auswertung).

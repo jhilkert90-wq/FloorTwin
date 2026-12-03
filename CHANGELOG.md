@@ -8,6 +8,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-03
+
+### Added
+- **Calmer storage plan:** new option `storage_plan_change_eur_per_kwh` (default 0.03 €): every kWh
+  the new plan deviates from the previous one in the next hours costs this much, so the plan no
+  longer reshuffles the schedule for cents. A compressor run that started less than
+  `storage_min_run_hours` ago keeps running for the rest of it; an announced start that has not
+  happened yet may still be withdrawn. Also in the simulation ("Erweitert").
+- Storage page: plan change of the current cycle, its median over 24 h and the withdrawn starts.
+
+### Changed
+- The storage plan starts from the observer's filtered room temperature instead of the raw room
+  sensor (its 0.01-K steps moved the next hours by kilowatts).
+
 ## [0.29.1] - 2026-12-03
 
 ### Fixed
@@ -765,7 +779,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.29.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.30.0...HEAD
+[0.30.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.29.1...v0.30.0
 [0.29.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.29.0...v0.29.1
 [0.29.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.27.0...v0.28.0

@@ -144,7 +144,8 @@ DEFAULTS: Dict[str, Any] = {
     "storage_cop_per_k": 0.025,             # COP loss per K of extra supply temperature
     "storage_smoothing_eur_per_kw": 0.002,
     "storage_start_cost_eur": 0.15,         # € per compressor start in the plan (fewer starts)
-    "storage_min_run_hours": 3,             # a run started by the plan lasts at least this long   # € per kW change of planned heat between hours
+    "storage_min_run_hours": 3,             # a run started by the plan lasts at least this long
+    "storage_plan_change_eur_per_kwh": 0.03,  # € per kWh the new plan deviates from the previous one (0.30.0)
     # --- cooling (prepared, 0.4.0 logs only) ---------------------------------
     "cooling_mode": "shadow",               # off | shadow
     "cooling_clamp_min_abs": 18.0,

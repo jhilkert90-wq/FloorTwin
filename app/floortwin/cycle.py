@@ -26,6 +26,7 @@ from .observer import LEADS_H, MAX_GAP_S, Observer, active_params, iso, num, rea
 from .price import get_hp_power_tracker
 
 PLAN_OFF_KW = 0.05               # planned heat below this = no heat (outlet below the screed)
+PLAN_PREV_MAX_H = 2.0            # an older previous plan is not used for the plan-change cost
 LOGGER = logging.getLogger(__name__)
 LOG_FILE = "floortwin_log.jsonl"
 LOG_MAX_BYTES = 20 * 1024 * 1024
@@ -617,7 +618,10 @@ class FloorTwin:
             except Exception:
                 LOGGER.debug("Price refresh for the storage plan failed", exc_info=True)
         ta, gain = forecast.horizon_inputs(p, m, self.ha, states, hours, disturbance_kw=x[2], now=now_dt)
-        base = loadforecast.simulate_heat(p, m.room, x[1], ta, gain, target, float(self.ctrl.get("i") or 0.0),
+        # 0.30.0: the plan starts from the observer's filtered room – the raw sensor's 0.01-K steps and
+        # jumps of up to 0.06 K moved the next hours by kilowatts from one cycle to the next
+        room = float(x[0]) if x is not None and x[0] is not None else m.room
+        base = loadforecast.simulate_heat(p, room, x[1], ta, gain, target, float(self.ctrl.get("i") or 0.0),
                                           (float(config.CLAMP_MIN_ABS), float(config.CLAMP_MAX_ABS)))
         curve = loadforecast.cop_curve(self.load, now_dt)
         cop = [loadforecast.cop_at(curve, t) for t in storage.hourly_means(ta, hours)]
@@ -625,30 +629,42 @@ class FloorTwin:
         surplus = storage.hourly_pv_surplus_kw(states, now_dt, hours, m.pv_kw)
         running = hpdrive.is_running(hpdrive.read_start_estimate(self.ha, states), self._delivered,
                                      defrost=self._defrost_on)
+        run_left = self._run_hours_left(now, running)
+        prev = self.state.get("plan_prev") or {}
+        elapsed = (now - float(prev.get("t") or 0.0)) / 3600.0
+        prev_heat = storage.shift_plan(prev["heat_kw"], elapsed, hours) \
+            if prev.get("heat_kw") and 0.0 <= elapsed <= PLAN_PREV_MAX_H else None
         supply_fit = loadforecast.cop_supply_fit(self.load, now_dt)           # phase 6: learned COP vs supply
         loss = [loadforecast.supply_loss_per_k(supply_fit, c) for c in cop]
         hum = forecast.humidity_hourly(hours, now_dt)[:hours]                  # 0.28.0: defrost profile
         limits = self._heat_limits(storage.hourly_means(ta, hours), states, humidity=hum)   # 0.26.0
-        result = storage.plan(p, room=m.room, screed=x[1], ta=ta, gain=gain, target=target,
+        result = storage.plan(p, room=room, screed=x[1], ta=ta, gain=gain, target=target,
                               prices=prices, pv_surplus_kw=surplus, cop=cop, baseline_heat=base,
-                              running_now=running, cop_per_k=loss, heat_limits=limits)
+                              running_now=running, cop_per_k=loss, heat_limits=limits,
+                              prev_heat=prev_heat, run_hours_left=run_left)
         # inputs of this plan for the dashboard's what-if simulation (0.18.0)
-        storage.save_inputs(dict(ts=now_dt.isoformat(timespec="seconds"), params=p.as_dict(), room=m.room,
+        storage.save_inputs(dict(ts=now_dt.isoformat(timespec="seconds"), params=p.as_dict(), room=room,
                                  screed=float(x[1]), ta=[float(v) for v in ta], gain=[float(v) for v in gain],
                                  target=float(target), prices=list(prices), pv_surplus_kw=list(surplus),
                                  cop=[float(v) for v in cop], baseline_heat=[float(v) for v in base],
-                                 running_now=bool(running), cop_per_k=loss, heat_limits=limits))
+                                 running_now=bool(running), cop_per_k=loss, heat_limits=limits,
+                                 prev_heat=prev_heat, run_hours_left=run_left))
         LOGGER.info(storage.summary_line(result))
         if result.get("status") not in ("ok", "band_violated"):
             row["storage"] = {"status": result.get("status")}
             self.plan_missing = f"solver: {result.get('status')} ({result.get('message', '')})"
             return
         self.plan_now = result
+        withdrawn = bool(prev.get("start_announced") and not running and result["heat_kw"][0] < PLAN_OFF_KW)
+        self.state["plan_prev"] = {"t": now, "heat_kw": result["heat_kw"],
+                                   "start_announced": (not running) and result["heat_kw"][0] >= PLAN_OFF_KW}
         keys = ("status", "savings_eur", "savings_eur_per_day", "plan_cost_eur", "baseline_cost_eur",
                 "band_violation_kh", "prices_known_hours", "solve_ms", "solver", "plan_starts",
                 "plan_longest_run_h", "baseline_starts", "baseline_longest_run_h", "min_heat_kw",
-                "start_cost_eur", "min_run_hours", "heat_limits_source", "running_now")
+                "start_cost_eur", "min_run_hours", "heat_limits_source", "running_now",
+                "plan_change_kwh", "plan_change_eur_per_kwh", "run_hours_left")
         row["storage"] = {k: result[k] for k in keys}
+        row["storage"]["start_withdrawn"] = withdrawn
         row["storage"].update({k: result[k][:24] for k in ("heat_kw", "baseline_heat_kw", "heat_pv_kw", "price",
                                                            "pv_surplus_kw", "room_end_of_hour", "screed_end_of_hour",
                                                            "baseline_room_end_of_hour",
@@ -770,6 +786,21 @@ class FloorTwin:
                     " (no heat)" if off else "", c.get("power_c_kw") or 0.0, c.get("outlet_c") or 0.0,
                     plan["room_end_of_hour"][0])
         return raw
+
+    def _run_hours_left(self, now: float, running: bool) -> float:
+        """Hours the current compressor run still needs to reach ``storage_min_run_hours`` (0.30.0).
+
+        The run start is the first cycle that saw the compressor running; a run already going when
+        FloorTwin started is not protected (its start is unknown)."""
+        if not running:
+            self.state["run_since"] = None
+            self.state["run_seen_off"] = True
+            return 0.0
+        since = self.state.get("run_since")
+        if since is None:
+            since = now if self.state.get("run_seen_off") else now - 1e6
+            self.state["run_since"] = since
+        return max(0.0, float(config.STORAGE_MIN_RUN_HOURS) - (now - float(since)) / 3600.0)
 
     def _gross(self, q_net: float, h: int) -> Dict[str, Any]:
         """Heat the compressor must give while running for the plan's net heat of hour ``h``."""

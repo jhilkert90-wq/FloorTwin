@@ -108,6 +108,13 @@ An hourly LP (scipy HiGHS, about 40 ms):
   start, minimum run `start_h ≤ on_k` for k = h … h+L−1 (`storage_min_run_hours`). Solved with
   `scipy.optimize.milp` (HiGHS, 8 s limit); otherwise the LP with on relaxed (`lp_fallback`).
   `run_stats` reports starts / longest run for the plan and the baseline.
+- **Plan stability (0.30.0):** `prev_heat` = previous plan shifted to the current hours
+  (`shift_plan`, overlap-weighted; stored in the state as `plan_prev`, used up to 2 h old);
+  variables `V_h ≥ |Q_h − prev_h|` cost `storage_plan_change_eur_per_kwh · change_weights(h)`
+  (1 for h < 3, linear to 0 at h = 12). `run_hours_left` (from `state.run_since`, the first cycle
+  with the compressor running; unknown at start-up → 0) forces `on_h = 1` for the remaining hours of
+  `storage_min_run_hours` while running. The plan starts from the observer room `x[0]`. Logged:
+  `plan_change_kwh` (next 6 h), `start_withdrawn`. Offline tool: `scripts/plan_stability_sim.py`.
 - **Baseline:** controller C (closed-loop simulation) as hourly blocks; it gives the expected
   saving and the room without storage (`baseline_room_end_of_hour`).
 - **Prices:** the planner refreshes the Tibber cache itself before planning, so the first plan

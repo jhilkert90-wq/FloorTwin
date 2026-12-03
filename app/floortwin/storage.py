@@ -118,7 +118,9 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
          cop: Sequence[float], baseline_heat: np.ndarray,
          band: Optional[Dict[str, float]] = None, running_now: Optional[bool] = None,
          cop_per_k: Optional[Sequence[Optional[float]]] = None,
-         heat_limits: Optional[Dict[str, Sequence[float]]] = None) -> Dict[str, Any]:
+         heat_limits: Optional[Dict[str, Sequence[float]]] = None,
+         prev_heat: Optional[Sequence[Optional[float]]] = None,
+         run_hours_left: float = 0.0) -> Dict[str, Any]:
     """Solve the storage plan.  ``ta``/``gain``/``baseline_heat`` are per 10-min step.
 
     ``band`` overrides the options for a what-if simulation (dashboard): keys
@@ -134,6 +136,13 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     ``min_kw`` / ``max_kw`` per hour replace ``hp_min_heat_kw`` and the model's ``p_max`` (a
     ``min_heat_kw`` in ``band`` still overrides the minimum for the what-if simulation).  This makes the plan a MILP (HiGHS); if it finds no
     solution in time, the continuous LP of before is used (``solver: lp_fallback``).
+
+    Plan stability (0.30.0): ``prev_heat`` is the previous plan shifted to this plan's hours; every
+    kWh of deviation from it costs ``storage_plan_change_eur_per_kwh`` (full in the next
+    ``CHANGE_FULL_H`` hours, fading to zero at ``CHANGE_ZERO_H``), so a new schedule must be clearly
+    cheaper to replace the old one.  ``run_hours_left`` (compressor running for less than the
+    minimum run) keeps the heat pump on for those hours – a not-yet-started start can still be
+    withdrawn.
     """
     band = band or {}
 
@@ -212,7 +221,15 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     min_run = max(0, int(round(opt("min_run_hours", config.STORAGE_MIN_RUN_HOURS))))
     on_before = 1.0 if running_now else 0.0
     smooth = max(0.0, opt("smoothing", config.STORAGE_SMOOTHING_EUR_PER_KW))
+    change = max(0.0, opt("plan_change", config.STORAGE_PLAN_CHANGE_EUR_PER_KWH))
+    prev = list(prev_heat or [])[:H]
+    prev_h = np.array([float(prev[h]) if h < len(prev) and prev[h] is not None else np.nan for h in range(H)])
+    w_change = np.where(np.isnan(prev_h), 0.0, change * change_weights(H))
+    prev_h = np.nan_to_num(prev_h)
+    iV = nv                                               # V[H] ≥ |Q_h − prev_h| (plan change)
+    nv += H
     c = np.zeros(nv)
+    c[iV:iV + H] = w_change
     for j, (h, w, m) in enumerate(seg_index):
         c[iY + j] = price[h] * m                          # all electricity at the grid price ...
     c[iE:iE + H] = feed_in - price                        # ... PV electricity replaces it by feed-in
@@ -298,6 +315,19 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
             r = np.zeros(nv)
             r[iSt + h] = 1.0; r[iOn + k] = -1.0
             extra_A.append(r); extra_b.append(0.0)
+    for h in range(H):                                    # V_h ≥ ±(Q_h − prev_h)
+        if w_change[h] <= 0:
+            continue
+        for sign in (1.0, -1.0):
+            r = np.zeros(nv)
+            r[iQg + h] = r[iQp + h] = sign
+            r[iV + h] = -1.0
+            extra_A.append(r); extra_b.append(sign * prev_h[h])
+    keep_on = int(np.ceil(max(0.0, float(run_hours_left)) - 1e-6)) if running_now else 0
+    for h in range(min(H, keep_on)):                      # a young run lasts its minimum run (on_h ≥ 1)
+        r = np.zeros(nv)
+        r[iOn + h] = -1.0
+        extra_A.append(r); extra_b.append(-1.0)
     r = np.zeros(nv)                                      # stored heat at the end ≥ baseline
     end = p.cr * R[:, -1] + p.cs * S[:, -1]
     r[iQg:iQg + H] = -end; r[iQp:iQp + H] = -end
@@ -311,7 +341,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         A_eq[h, iQg + h] = -1.0; A_eq[h, iQp + h] = -1.0
     bounds = ([(0.0, float(pmax_h[h])) for h in range(H)] * 2 + [(0.0, w) for _, w, _ in seg_index]
               + [(0.0, float(surplus[h])) for h in range(H)] + [(0.0, None)] * (5 * n + nW)
-              + [(0.0, 1.0)] * (2 * H))
+              + [(0.0, 1.0)] * (2 * H) + [(0.0, None)] * H)
     solver = "milp"
     x = None
     try:
@@ -329,7 +359,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         LOGGER.debug("Storage MILP failed", exc_info=True)
     if x is None:                                         # continuous plan without on/off (as before 0.20)
         solver = "lp_fallback"
-        lp_bounds = bounds[:iOn] + [(0.0, 1.0)] * (2 * H)
+        lp_bounds = bounds[:iOn] + [(0.0, 1.0)] * (2 * H) + [(0.0, None)] * H
         res = linprog(c, A_ub=A, b_ub=b, A_eq=A_eq, b_eq=np.zeros(H), bounds=lp_bounds, method="highs")
         if res.status != 0:
             return {"status": "failed", "message": str(res.message)}
@@ -387,9 +417,50 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         "defrost_factor_max_h": list(lim.get("defrost_factor_max") or [])[:H],
         "humidity": list(lim.get("humidity") or [])[:H], "outdoor": [rnd(v, 1) for v in hourly_means(ta, H)], "start_cost_eur": rnd(start_cost, 3),
         "min_run_hours": min_run, "running_now": bool(running_now),
+        "plan_change_eur_per_kwh": rnd(change, 4), "run_hours_left": rnd(float(run_hours_left) if running_now else 0.0, 2),
+        "plan_change_kwh": None if not prev else rnd(plan_change_kwh(q, prev, CHANGE_REPORT_H), 2),
         **run_stats(q, running_now, "plan"), **run_stats(base_h, running_now, "baseline"),
         "prices_known_hours": len(known),
     }
+
+
+CHANGE_FULL_H = 3          # plan-change cost in full for the next hours ...
+CHANGE_ZERO_H = 12         # ... fading to zero here: far hours follow new forecasts freely
+CHANGE_REPORT_H = 6        # plan change reported over the next 6 h
+
+
+def change_weights(H: int) -> np.ndarray:
+    """Weight of the plan-change cost per hour (1 near, 0 far)."""
+    h = np.arange(H, dtype=float)
+    return np.clip((CHANGE_ZERO_H - h) / float(CHANGE_ZERO_H - CHANGE_FULL_H), 0.0, 1.0)
+
+
+def shift_plan(prev_heat: Sequence[float], hours_elapsed: float, H: int) -> List[Optional[float]]:
+    """The previous plan's hourly heat on this plan's hours (block h = [now+h, now+h+1)).
+
+    Each new block takes the overlap-weighted mean of the old blocks; hours beyond the old plan are
+    None (no cost there).
+    """
+    prev = [float(v or 0.0) for v in prev_heat]
+    out: List[Optional[float]] = []
+    for h in range(H):
+        a, b = h + hours_elapsed, h + 1 + hours_elapsed
+        if b > len(prev) + 1e-9 or a < -1e-9:
+            out.append(None)
+            continue
+        tot = 0.0
+        k = int(np.floor(a))
+        while k < b - 1e-9 and k < len(prev):
+            tot += prev[k] * (min(b, k + 1) - max(a, k))
+            k += 1
+        out.append(tot)
+    return out
+
+
+def plan_change_kwh(q: Sequence[float], prev: Sequence[Optional[float]], hours: int) -> float:
+    """Σ |Q_h − prev_h| over the first ``hours`` hours that have a previous value."""
+    return float(sum(abs(float(q[h]) - float(prev[h])) for h in range(min(hours, len(q), len(prev)))
+                     if prev[h] is not None))
 
 
 INPUTS_FILE = "plan_inputs.json"
@@ -429,7 +500,8 @@ def simulate(inputs: Dict[str, Any], band: Dict[str, float]) -> Dict[str, Any]:
                 pv_surplus_kw=inputs["pv_surplus_kw"], cop=inputs["cop"],
                 baseline_heat=np.asarray(inputs["baseline_heat"]), band=band,
                 running_now=inputs.get("running_now"), cop_per_k=inputs.get("cop_per_k"),
-                heat_limits=inputs.get("heat_limits"))
+                heat_limits=inputs.get("heat_limits"), prev_heat=inputs.get("prev_heat"),
+                run_hours_left=float(inputs.get("run_hours_left") or 0.0))
 
 
 def hourly_prices(now: datetime, hours: int) -> List[Optional[float]]:

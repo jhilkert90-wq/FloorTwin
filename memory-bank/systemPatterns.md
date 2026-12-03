@@ -94,6 +94,8 @@ and its own previous calculation in shadow.
   `plan_screed_end_of_hour`), not the HA setpoint or C's `slab_target` (kept as `slab_target_c`).
 - Plan series named `*_end_of_hour` are drawn at the hour end with the measured start in front;
   hour values (heat, price, supply) at the middle of the hour.
+- Plan stability (0.30.0): the previous plan lives in the state (`plan_prev`: t, heat_kw,
+  start_announced); `run_since` / `run_seen_off` track the compressor run for `run_hours_left`.
 - All dashboard charts go through `dashboard/charts.show` (no zoom/pan, legend below, HH:MM axis).
 - `export.py` is read-only and builds the analysis ZIP on demand (button), never on render.
 

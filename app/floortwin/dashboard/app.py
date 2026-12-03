@@ -195,7 +195,8 @@ SIM_KEYS = {"sim_expensive_k": ("expensive_k", "PRICE_EXPENSIVE_OFFSET_K", "pric
             "sim_comfort_weight": ("comfort_weight", "STORAGE_COMFORT_WEIGHT", "storage_comfort_weight"),
             "sim_smoothing": ("smoothing", "STORAGE_SMOOTHING_EUR_PER_KW", "storage_smoothing_eur_per_kw"),
             "sim_start_cost": ("start_cost", "STORAGE_START_COST_EUR", "storage_start_cost_eur"),
-            "sim_min_run": ("min_run_hours", "STORAGE_MIN_RUN_HOURS", "storage_min_run_hours")}
+            "sim_min_run": ("min_run_hours", "STORAGE_MIN_RUN_HOURS", "storage_min_run_hours"),
+            "sim_plan_change": ("plan_change", "STORAGE_PLAN_CHANGE_EUR_PER_KWH", "storage_plan_change_eur_per_kwh")}
 
 
 COMFORT_MAX = 0.5          # €/(K·h): above this the plan practically never goes below the target
@@ -502,6 +503,12 @@ def render_storage() -> None:
             e4.number_input(f"Mindestlaufzeit h (Standard {config.DEFAULTS['storage_min_run_hours']})",
                             0.0, 8.0, step=1.0, format="%.0f", key="sim_min_run", on_change=_freeze,
                             help="Startet der Plan die Wärmepumpe, läuft sie mindestens so lange. Obergrenze 8.")
+            e5, _ = st.columns(2)
+            e5.number_input("Kosten je kWh Planänderung € (Standard "
+                            f"{_de(config.DEFAULTS['storage_plan_change_eur_per_kwh'])})",
+                            0.0, 0.2, step=0.01, key="sim_plan_change", on_change=_freeze,
+                            help="Jede kWh Abweichung vom vorherigen Plan (nächste Stunden) kostet diesen Betrag. "
+                                 "Höher = ruhigere Pläne, kleine Vorteile entfallen. Obergrenze 0,2.")
         b1, b2, b3 = st.columns(3)
         do_sim = b1.button("Simulieren", type="primary", disabled=inputs is None, key="sim_run")
         do_apply = b2.button("Übernehmen", disabled=sim is None, key="sim_apply")
@@ -557,6 +564,20 @@ def render_storage() -> None:
             shown.get("solver"), shown.get("solver") or "–"),
             help=f"Mindestleistung {rep._f(shown.get('min_heat_kw'))} kW, "
                  f"{rep._f(shown.get('start_cost_eur'))} € je Start, Mindestlauf {shown.get('min_run_hours')} h.")
+    if not result:                                     # 0.30.0: how calm the plan is
+        _, cyc24 = rep.load_log(_log_path(), pd.Timestamp(datetime.now(timezone.utc) - timedelta(hours=24)))
+        ch = cyc24["plan_change_kwh"].dropna() if "plan_change_kwh" in cyc24 else pd.Series(dtype=float)
+        wd = int(cyc24["start_withdrawn"].fillna(False).astype(bool).sum()) if "start_withdrawn" in cyc24 else 0
+        q1, q2, q3 = st.columns(3)
+        q1.metric("Planänderung jetzt", "–" if shown.get("plan_change_kwh") is None
+                  else f"{rep._f(shown['plan_change_kwh'], 1)} kWh",
+                  help="Wie viel Wärme der neue Plan in den nächsten 6 h anders verteilt als der vorherige. "
+                       f"Jede kWh kostet im Plan {rep._f(shown.get('plan_change_eur_per_kwh'), 2)} €.")
+        q2.metric("Planänderung Median 24 h", "–" if ch.empty else f"{rep._f(float(ch.median()), 1)} kWh")
+        q3.metric("Zurückgezogene Starts 24 h", wd,
+                  help="Angekündigte Starts, die der Plan vor dem Anlaufen des Verdichters wieder abgesagt hat. "
+                       "Ein laufender Verdichter hält seine Mindestlaufzeit"
+                       + (f" (noch {rep._f(shown['run_hours_left'], 1)} h)." if shown.get("run_hours_left") else "."))
     start = pd.Timestamp(row["ts"]).tz_convert("Europe/Berlin")
     x = [start + pd.Timedelta(hours=h) for h in range(len(shown["heat_kw"]))]
     band = _band_from_widgets() if result else {"expensive_k": float(config.PRICE_EXPENSIVE_OFFSET_K),

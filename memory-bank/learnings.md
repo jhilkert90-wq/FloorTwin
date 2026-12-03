@@ -243,3 +243,13 @@
   picks almost at random between them.
 - Streamlit: a widget's session-state value can only be changed before the widget is created –
   reset values in an `on_click`/`on_change` callback, never after the button returns True.
+- Plan-change cost, closed-loop test (`scripts/plan_stability_sim.py`, owner's plan inputs of
+  2026-12-03 09:57, 24 h, 5-min cycles, 3 seeds; cost adjusted for the stored heat at the end):
+  normal noise (gain σ 0.08, PV 20 %): old 0.75 kWh median change / P90 2.9 / 1.3 withdrawn /
+  1 young stop / 10.38 €; filtered room + protection 0.67 / 2.4 / 0.3 / 0 / 10.28 €; 0.01 €: 0.41 /
+  1.85 / 10.26 €; 0.02 €: 0.31 / 1.54 / 10.25 €; 0.03 €: 0.26 / 1.48 / 10.33 €; 0.05 €: 0.22 / 1.21 /
+  10.39 €; 0.08 €: 0.14 / 0.98 / 10.59 €; 0.12 €: 0.04 / 0.62 / 11.42 € (heat skipped).
+  Strong noise (gain σ 0.18, PV 40 %): old 1.12 / 3.7 / 10.45 €; 0.02 €: 0.35 / 2.5 / 10.28 €;
+  0.03 €: 0.29 / 2.1 / 10.31 €; 0.05 €: 0.21 / 1.6 / 10.32 €. The simulation's noise gives less
+  change than the real log (median 1.8 kWh), so the real gain is probably larger.
+

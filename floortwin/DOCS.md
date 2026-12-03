@@ -184,7 +184,21 @@ extra electricity of charging with a higher supply.
 `storage_start_cost_eur` (default 0.15 €) in the plan, and a run it starts lasts at least
 `storage_min_run_hours` (default 3 h); continuing a running heat pump costs no start (also during a defrost, when the measured heat is negative). The plan
 therefore prefers long runs at a low stage and long pauses, the screed buffers the difference.
-The storage page shows the planned starts and the longest run. If the on/off plan cannot be
+The storage page shows the planned starts and the longest run.
+
+**Plan stability (0.30.0):** the plan is re-solved every cycle, but it no longer jumps for cents:
+- it starts from the observer's filtered room temperature, not from the raw sensor;
+- every kWh the new plan deviates from the previous one costs `storage_plan_change_eur_per_kwh`
+  (default 0.03 €, max. 0.2; full in the next 3 h, fading to 0 at 12 h, so far hours still follow
+  new forecasts). A new schedule must be clearly cheaper to replace the old one;
+- a compressor run that started less than `storage_min_run_hours` ago keeps running for the rest of
+  it (the run start is the first cycle that saw the compressor running). A start that was announced
+  but has not happened yet (degree minutes still building up) may still be withdrawn.
+
+The storage page shows the plan change of the current cycle, the median over 24 h and the
+withdrawn starts. Closed-loop tests on the owner's data (5-min cycles, noisy room, PV and gain
+forecasts): 0.02–0.03 € cut the plan change in the next 6 h by 60–75 % at the same or lower cost;
+0.05 € and more is calmer still but costs more (0.12 € skipped useful heat). If the on/off plan cannot be
 solved within a few seconds, the plan of before (without on/off) is used (`solver: lp_fallback`).
 While heat is wanted, the heat pump drive does not steer the degree minutes to the stop any more
 (setpoint at least supply − 0.5 K, at the supply close to GM 0), also without the storage plan.
@@ -415,10 +429,6 @@ known.
 A slightly negative saving means the plan spends a little to stay closer to the target than the
 baseline does (`storage_comfort_weight`). Details: `plans/SCREED_STORAGE.md`.
 
-Known limitation (0.29.1): the plan is re-solved every cycle from the current state and can shift
-heat between hours from one cycle to the next, and a start it announced can be withdrawn before
-the compressor runs. A fix (filtered room, cost for changing the previous plan, start commitment)
-is planned – `plans/ROADMAP.md` item 9.
 
 ## Heat pump load forecast (EOS Connect)
 FloorTwin publishes the heat pump's electrical load forecast as

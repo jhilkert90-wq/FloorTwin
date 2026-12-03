@@ -17,7 +17,9 @@ Facts stated by the user unless marked otherwise.
 - **Fireplace:** `binary_sensor.kamin_an` = flue temperature BT53 ≥ 55 °C (on and off). This
   threshold fitted best: about 5 kW into the room, about 15 kWh per evening, and no after-glow
   term needed. Around 2 h after lighting, the flue hovers around 55 °C and the entity flaps
-  (off 11:31, on 11:35 on 2026-12-01).
+  (off 11:31, on 11:35 on 2026-12-01). The temperature sensor at the fireplace is
+  `sensor.solarwarme_solarkollektor_bt53_40043` (BT53); the owner finds on/off too inaccurate and
+  wants it only as an optional backup (2026-12-03).
 - **Sun protection:** the FloorTwin options use `binary_sensor.sonnenschutz_aktiv` (2026-12-01;
   earlier `binary_sensor.sonnenschutz_sensor` was mentioned). It is on while the blinds are down,
   is used in the model and must not be disabled.

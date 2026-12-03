@@ -26,6 +26,10 @@
 - **Hot water calibration (0.34.0):** `two_node_data/dhw_calibrate` (flag from the dashboard
   button), `two_node_data/dhw_calibration.json` (result of `dhw_calib.calibrate`, removed when the
   cycle takes it over); learned DHW values live in `floortwin_state.json` → `dhw`.
+- **Fireplace (0.35.0):** `two_node_data/fireplace_temp.csv` (10-min means of
+  `fireplace_temp_entity`, fit window + 7 days) and `two_node_data/fireplace.json` (t0, k, fires
+  with curves, mean curve, energy, start hours); runtime fire in `floortwin_state.json` →
+  `fire_run`.
 - **Dashboard modules:** `dashboard/app.py` (pages), `balance_page.py`, `charts.py` (common chart
   output); analysis export in `floortwin/export.py` (0.29.0).
 - **Developer tool:** `scripts/plan_stability_sim.py` (closed-loop stability test on exported plan

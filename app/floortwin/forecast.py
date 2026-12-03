@@ -197,6 +197,8 @@ MIN_FIRE_REMAINING_H = 0.5
 FIRE_GAP_S = 3600.0          # off for less than this: the same fire (flue temperature around the threshold)
 # fire start / last seen on (epoch s); loaded from and saved to the FloorTwin state by the cycle
 FIRE_STATE: Dict[str, Any] = {}
+# 0.35.0: the fire followed by the fireplace temperature (start, last interval above t0, peak)
+FIRE_RUN: Dict[str, Any] = {}
 
 
 def fireplace_times(states: Dict[str, Any], now: Optional[datetime] = None) -> Optional[Dict[str, float]]:
@@ -239,7 +241,11 @@ def horizon_inputs(p: tn.TwoNodeParams, m: Measurement, ha: Any, states: Dict[st
     ta = tn.hourly_to_steps(ta_h, n)
     pv = tn.hourly_to_steps([max(0.0, v) for v in pv_h], n) / 1000.0
     fire = np.zeros(n)
-    if m.fireplace:
+    if getattr(m, "fire_temp", None) is not None:      # 0.35.0: learned course of the burning fire
+        from . import fireplace
+        now_s = (now or datetime.now(timezone.utc)).timestamp()
+        fire = np.concatenate([[m.fireplace], fireplace.forecast_share(FIRE_RUN, now_s, m.fire_temp, n - 1)])[:n]
+    elif m.fireplace:
         times = fireplace_times(states, now)
         remaining = times["remaining_h"] if times else float(config.FIREPLACE_DURATION_HOURS)
         fire[: int(round(remaining / tn.STEP_H))] = 1.0

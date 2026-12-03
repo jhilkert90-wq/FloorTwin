@@ -200,6 +200,70 @@ def dhw_text(d: dict) -> list:
     return lines
 
 
+def fire_text(now: dict, learned: dict) -> list:
+    """Kamin block (German): the fire now and what was learned from the fireplace temperature."""
+    from floortwin import fireplace
+    lines = []
+    if now.get("burning"):
+        lines.append(f"Kamin brennt seit {rep._f(now.get('age_h'), 1)} h: {rep._f(now.get('temp'), 1)} °C → "
+                     f"{rep._f(now.get('kw'), 1)} kW in den Raum; erwartet noch etwa "
+                     f"{rep._f(now.get('remaining_kwh'), 1)} kWh in {rep._f(now.get('remaining_h'), 1)} h "
+                     "(gelernter Verlauf, im Plan berücksichtigt).")
+    elif now.get("temp") is not None:
+        lines.append(f"Kamin aus ({rep._f(now.get('temp'), 1)} °C).")
+    t0 = fireplace.t0_of(learned)
+    if learned.get("k") is not None:
+        lines.append(f"Gelernt: Wärme ab {rep._f(t0, 0)} °C, {rep._f(learned['k'], 1)} kW bei "
+                     f"{rep._f(fireplace.TREF_C, 0)} °C.")
+    else:
+        lines.append(f"Noch nicht gelernt – Startwerte (ab {rep._f(t0, 0)} °C); der nächtliche Fit lernt es.")
+    n = int(learned.get("fires_learned") or 0)
+    if n >= fireplace.MIN_FIRES:
+        lines.append(f"{n} Feuer ausgewertet: im Mittel {rep._f(learned.get('energy_median_kwh'), 1)} kWh über "
+                     f"{rep._f(learned.get('hours_median'), 1)} h, Spitze {rep._f(learned.get('peak_median_kw'), 1)} kW.")
+        hint = fireplace.due_start_hours_text(learned)
+        if hint:
+            lines.append(f"Meist angezündet: {hint}.")
+    else:
+        lines.append(f"{n} von {fireplace.MIN_FIRES} Feuern ausgewertet – bis dahin ein Standardverlauf.")
+    return lines
+
+
+def render_fire() -> None:
+    from floortwin import fireplace
+    if not fireplace.configured():
+        return
+    row = _last_cycle() or {}
+    learned = fireplace.load()
+    st.subheader("Kamin")
+    now = dict(row.get("fire") or {})
+    if not now and (row.get("meas") or {}).get("fire_temp") is not None:
+        now = {"temp": row["meas"]["fire_temp"]}
+    st.markdown("\n".join(f"- {line}" for line in fire_text(now, learned)))
+    k = learned.get("k")
+    if k is not None:
+        c = fireplace.curve(learned)
+        fig = go.Figure(go.Scatter(x=[i * fireplace.STEP_H for i in range(len(c))], y=[v * k for v in c],
+                                   mode="lines", name="typischer Verlauf"))
+        fig.update_layout(height=220, margin=dict(l=10, r=10, t=30, b=10), title="Typischer Verlauf eines Feuers",
+                          xaxis_title="Stunden ab Anzünden", yaxis_title="kW in den Raum")
+        st.plotly_chart(fig, use_container_width=True)
+    st.caption("Ohne Temperatur (Sensor nicht verfügbar) gilt der Kaminstatus an/aus als Rückfallebene. "
+               "Ein Feuer, das noch nicht brennt, wird nicht vorhergesagt.")
+    c1, c2 = st.columns([1, 2])
+    if c1.button("Kamin neu lernen", key="fire_relearn",
+                 help="Startet den nächtlichen Fit jetzt: holt den Temperaturverlauf, lernt Wärme, Schwelle und "
+                      "Verlauf der Feuer neu und passt danach das Raummodell an."):
+        os.makedirs(os.path.dirname(tf.flag_file()), exist_ok=True)
+        with open(tf.flag_file(), "w", encoding="utf-8") as fh:
+            fh.write(datetime.now(timezone.utc).isoformat())
+        st.success("Angefordert – läuft im nächsten Zyklus im Hintergrund (einige Minuten).")
+    at = learned.get("learned_at")
+    c2.caption((f"Zuletzt gelernt: {rep._local(at)}." if at else "Noch nicht gelernt.")
+               + f" Automatisch jede Nacht mit dem Fit ({config.TWO_NODE_FIT_TIME} Uhr)."
+               + ("" if config.TWO_NODE_FIT_ENABLED else " Der nächtliche Fit ist aus (two_node_fit_enabled)."))
+
+
 def render_dhw() -> None:
     if not config.DHW_PLAN_ENABLED:
         return
@@ -1209,6 +1273,7 @@ def main() -> None:
                     "**Einrichtung** errechnet passende Startwerte aus deinen Hausdaten.")
         render_status()
         render_dhw()
+        render_fire()
         render_glossary()
         render_export()
     elif page == "Verlauf":

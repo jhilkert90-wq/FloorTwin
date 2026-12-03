@@ -8,6 +8,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-03
+
+### Added
+- **Fireplace learned from its temperature** (`fireplace_temp_entity`, e.g. the NIBE BT53 at the
+  fireplace): the heat into the room follows the temperature instead of a fixed value while the
+  fire is on. Every night FloorTwin learns how much heat the fire gives and from which temperature
+  on, and the course of a fire (energy, duration, peak, usual start times). While a fire burns,
+  controller C, the storage plan and the load forecast use the predicted rest of the fire.
+  Status page: block "Kamin" with the fire now, the typical course and a button *Kamin neu
+  lernen*; otherwise relearned every night with the fit.
+
+### Changed
+- `fireplace_status_entity` (on/off) is only the backup while the fireplace temperature is
+  unavailable.
+
 ## [0.34.0] - 2026-12-03
 
 ### Added
@@ -849,7 +864,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.34.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.35.0...HEAD
+[0.35.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.34.0...v0.35.0
 [0.34.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.33.0...v0.34.0
 [0.33.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.32.1...v0.33.0
 [0.32.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.32.0...v0.32.1

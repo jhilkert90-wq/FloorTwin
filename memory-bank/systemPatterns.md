@@ -20,7 +20,12 @@ the screed while the floor is heated (supply − return ≥ 1 K). The disturbanc
   first start after an import), the disturbance is reset to 0 with variance 0.3², keeping room and
   screed (`Observer.rebase`).
 
-- Fireplace in forecasts / feed-forward: remaining burn time = `fireplace_duration_hours` −
+- Fireplace from its temperature (0.35.0): `Measurement.fireplace` is the heat share
+  (T − t0)/(60 − t0) and `active_params` sets gfp = learned k, so `gains_kw` is unchanged;
+  `forecast.FIRE_RUN` follows the fire, `horizon_inputs` uses `fireplace.forecast_share`; k / t0
+  are fitted in `fireplace.learn` (nightly, before `fit_once`, which then keeps gfp fixed).
+  The on/off logic below is the backup while the temperature is missing.
+- Fireplace in forecasts / feed-forward (on/off backup): remaining burn time = `fireplace_duration_hours` −
   (now − `last_changed` of the fireplace entity), at least 0.5 h while on
   (`forecast.fireplace_times`).
 

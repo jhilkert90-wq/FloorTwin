@@ -372,8 +372,17 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None) -> Dict[str, A
     window_days = int(config.TWO_NODE_FIT_WINDOW_DAYS)
     val_days = int(config.TWO_NODE_FIT_VALIDATION_DAYS)
     g = store[store.index >= now - pd.Timedelta(days=window_days)]
+    fire_temp = False
+    try:                                  # 0.35.0: fireplace heat share from the temperature
+        from . import fireplace
+        if fireplace.configured():
+            g2 = fireplace.apply(g)
+            fire_temp = g2 is not g
+            g = g2
+    except Exception:  # pragma: no cover - logged, never fatal
+        LOGGER.warning("Fireplace temperature not applied to the fit", exc_info=True)
     result: Dict[str, Any] = {"ts": now.isoformat(), "status": "rejected", "reasons": [],
-                              "reason_codes": []}
+                              "reason_codes": [], "fireplace_from_temp": fire_temp}
     codes = result["reason_codes"]
     if len(g) < tdd.HORIZON + tdd.WARMUP + 50:
         result["reasons"].append("not enough data in store")
@@ -396,9 +405,14 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None) -> Dict[str, A
     current = load_auto_params()
     result["current_source"] = "auto" if current is not None else "config"
     current = current or config_params()
+    if fire_temp:                         # gfp is the fireplace module's learned heat (fitted there)
+        from . import fireplace
+        current = fireplace.params(current)
     at_values = train.ta.ravel()
     at_range = float(np.percentile(at_values, 95) - np.percentile(at_values, 5))
     fixed = {"u"} if at_range < MIN_AT_RANGE_K else set()
+    if fire_temp:
+        fixed.add("gfp")
     result.update(at_range_k=round(at_range, 2), fixed=sorted(fixed))
 
     raw = tdd.fit(train, current, fire, prior=current, prior_weight=PRIOR_WEIGHT,
@@ -406,7 +420,7 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None) -> Dict[str, A
     names = [n for n in tdd.FIT_NAMES if n not in fixed]
     # eta = 1 is the physical limit (water leaves at screed temperature) and
     # is reached by every fit so far; it is not a sign of a bad fit.
-    hits = tdd.at_bounds(raw, [n for n in names if n != "eta"] + (["gfp"] if len(fire) else []))
+    hits = tdd.at_bounds(raw, [n for n in names if n != "eta"] + (["gfp"] if len(fire) and "gfp" not in fixed else []))
     limited, clipped = limit_step(raw, current, float(config.TWO_NODE_FIT_MAX_STEP))
 
     mae_cur = tdd.metrics(tdd.predict(current, val), val.obs)
@@ -532,6 +546,16 @@ def run(do_ingest: bool = True, do_fit: bool = True, ha_client: Any = None) -> D
             LOGGER.exception("Defrost profile update failed")
             summary["defrost_profile"] = {"status": "error", "reason": str(exc)}
     if do_fit:
+        try:                                    # fireplace heat and course from its temperature (0.35.0)
+            from . import fireplace
+            if fireplace.configured():
+                if do_ingest:
+                    summary["fireplace_history"] = fireplace.fetch(ha_client)
+                p_now = load_auto_params() or config_params()
+                summary["fireplace"] = fireplace.learn(store, p_now)
+        except Exception as exc:  # pragma: no cover - logged, never fatal
+            LOGGER.exception("Fireplace learning failed")
+            summary["fireplace"] = {"status": "error", "reason": str(exc)}
         try:
             summary["fit"] = fit_once(store)
         except Exception as exc:  # pragma: no cover - logged, never fatal

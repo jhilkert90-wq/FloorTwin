@@ -2,7 +2,9 @@
 
 Home Assistant add-on for underfloor heating with a heat pump. A **two-node model** (room + screed)
 estimates the screed temperature, and **controller C** (screed cascade) sets the supply temperature.
-The model parameters are refitted every night from the Home Assistant history.
+The model parameters are refitted every night from the Home Assistant history. With a temperature
+sensor at the fireplace it also learns the fireplace's heat and the course of a fire and plans
+with it (the on/off status stays as a backup).
 
 With `storage_mode: active` it uses the screed as a heat storage: an hourly plan charges it in
 cheap and PV hours and coasts through expensive ones (hours beyond the published Tibber prices from

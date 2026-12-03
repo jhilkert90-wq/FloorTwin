@@ -18,7 +18,21 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
   `outdoor_forecast_bias_decay_hours` (default 3 h). The shift is limited to ±5 K and used by
   controller C, the storage plan and the load forecast. The log row shows it as `outdoor_bias`.
   The legacy add-on shifted all hours by the full current difference.
-- **Fireplace:** while it burns, the expected fireplace heat counts for the remaining burn time:
+- **Fireplace from its temperature (0.35.0):** with `fireplace_temp_entity` (a temperature at the
+  fireplace / flue, NIBE: BT53) the heat into the room follows the temperature:
+  heat = k × (T − t0) / (60 °C − t0). Every night (with the fit, also by the fit button) FloorTwin
+  fits k and t0 (36–52 °C) on the fire periods of the history, with the room model as it is, and
+  learns every fire's course from its start (energy, duration, peak, usual start hours). While a
+  fire burns, the rest is predicted from the mean course of the learned fires, scaled to the
+  temperature now; controller C, the storage plan and the load forecast use it. Until three fires
+  are learned a built-in course is used (from the reference installation: t0 48 °C, k 5.7 kW,
+  about 15 kWh in 4 h per fire). A fire that has not started is not predicted. While the
+  temperature is unavailable, the on/off entity below is the backup. Status page: block "Kamin"
+  with the button *Kamin neu lernen* (starts the nightly fit now, which relearns the fireplace
+  first); otherwise it relearns every night at `two_node_fit_time`.
+  On the reference data the temperature model predicted the room better than BT53 ≥ 55 °C
+  (0.086 vs 0.094 K mean error over 0–8 h) and the rest of a fire to about ±3 kWh after one hour.
+- **Fireplace on/off (backup):** while it burns, the expected fireplace heat counts for the remaining burn time:
   `fireplace_duration_hours` minus the time since the fireplace entity turned on, but at least
   30 minutes while it is on. If the entity switches off for less than 60 minutes (the flue
   temperature hovering around the threshold), the fire counts as continued. The log shows

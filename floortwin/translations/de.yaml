@@ -82,8 +82,12 @@ configuration:
       prediction so the model anticipates upcoming cold or warm periods.
   fireplace_status_entity:
     name: '[Solar] Kaminstatus-Entität'
-    description: A binary_sensor that is 'on' when the fireplace or wood stove is active. ML Heating applies
-      an alternative indoor temperature reference and fireplace heat channel when this is active.
+    description: Binärsensor, an solange der Kamin brennt. Mit fireplace_temp_entity nur noch Rückfallebene,
+      wenn die Temperatur nicht verfügbar ist.
+  fireplace_temp_entity:
+    name: '[Solar] Kamin-Temperaturfühler'
+    description: Temperatur am Kamin bzw. Abgas (NIBE BT53). FloorTwin lernt daraus jede Nacht die Wärme in den
+      Raum und den Verlauf eines Feuers und plant damit. Leer = nur der Kaminstatus (an/aus).
   sun_protection_entity:
     name: '[Kern] Sonnenschutz'
     description: Binärsensor, an während die Beschattung unten ist (optional).

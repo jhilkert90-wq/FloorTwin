@@ -91,6 +91,21 @@ pump: FloorTwin's own when active, the legacy outlet in shadow.
   `two_node_data/dhw_calibrate`, at first start and nightly at 03:40; the result file is taken over
   by `merge` in the next cycle (charges booked meanwhile are kept).
 
+## Fireplace from its temperature (`fireplace.py`, 0.35.0)
+- `read_measurement`: `fireplace` = share = clip((T − t0)/(60 − t0), 0, 2) from
+  `fireplace_temp_entity`; the binary entity only when the temperature is missing.
+  `active_params` replaces `gfp` by the learned `k` (`fireplace.params`), so `gains_kw` stays
+  `gfp · fireplace`.
+- Runtime: `forecast.FIRE_RUN` (start = first interval above t0, gaps < 1 h join; saved in the
+  state as `fire_run`); `horizon_inputs` puts the share now in step 0 and
+  `fireplace.forecast_share` after it (learned mean curve scaled to the share now, tail decay
+  1.5 h beyond it). `row["fire"]` holds temperature, kW, age, remaining kWh / hours.
+- Nightly (`fit.run`): `fireplace.fetch` keeps the temperature history as 10-min means
+  (`two_node_data/fireplace_temp.csv`, fit window + 7 days); `fireplace.learn` fits k for each t0
+  of `T0_GRID` on the common fire windows (current room model) and keeps the best, then finds the
+  fires and stores curves, energy, start hours (`two_node_data/fireplace.json`). `fit_once` then
+  uses the temperature share in the grid and keeps `gfp` fixed at k.
+
 ## Screed storage planner (`storage.py`, shadow / active)
 An hourly LP (scipy HiGHS, about 40 ms):
 - **Variables per hour:** heat from the grid Qg, heat from PV Qp, convex electricity segments,
@@ -272,7 +287,8 @@ The legacy `heat_forecast_state.json` (`cop_bins` at half weight, `daily_energy`
 1. **Ingest:** HA history → 10-min grid (P in kW, interval mean, DHW = 0; PV in W) → persistent
    store; seeds (CSV export or the legacy store) are merged and existing rows win.
 2. **Least squares** on multi-step room predictions (planning model) for cr, cs, r, u, gpv, bl,
-   q0, eta, and gfp on the fireplace windows. Warm start and a weak prior; U is fixed when the
+   q0, eta, and gfp on the fireplace windows (with `fireplace_temp_entity`: gfp fixed, learned by
+   `fireplace.learn`). Warm start and a weak prior; U is fixed when the
    outdoor range is < 5 K.
 3. **Acceptance:**
    - the first auto set may be up to 2 % worse than the options;

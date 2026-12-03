@@ -1,6 +1,22 @@
 # Active context
 
-_Last updated: 2026-12-03 (0.34.0)_
+_Last updated: 2026-12-03 (0.35.0)_
+
+## 0.35.0 (2026-12-03) – fireplace learned from its temperature
+- Owner: make the fireplace behaviour learnable and part of the heat planning, from the fireplace
+  temperature sensor `sensor.solarwarme_solarkollektor_bt53_40043`; learn the heat energy and its
+  distribution over time; on/off is too coarse and only an optional backup.
+- Analysis on the 2026-09-01…11-30 export (16 fires): heat ∝ (BT53 − t0) beats the 55 °C step,
+  lag and age-only profiles are worse; learned t0 48 °C, k 5.7 kW at 60 °C, 15.3 kWh / 4.2 h per
+  fire (details in learnings.md).
+- Done: `fireplace.py` (share, nightly k/t0 fit, fire detection, mean course, forecast of a
+  burning fire, start-hour statistics), option `fireplace_temp_entity` (owner's sensor as the
+  add-on default), observer/forecast/cycle/fit integration, Status block "Kamin" with a
+  "Kamin neu lernen" button (owner asked mid-task whether it recalibrates automatically and by
+  button: nightly with the fit, and the button sets the fit flag).
+- Not done (told to the owner): predicting fires before they are lit.
+- Next: check the first nightly learning on the owner's installation (t0/k near 48 °C / 5.7 kW,
+  fires found) and the remaining-energy forecast on the next fires.
 
 ## 0.34.0 (2026-12-03) – DHW start, learned tank cooling, calibration, window rules
 - Owner: (1) a DHW charge from standstill is a compressor start; (2) plan the extra charge from the

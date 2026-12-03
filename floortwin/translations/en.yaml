@@ -79,10 +79,14 @@ configuration:
     name: '[Core] Weather Forecast Entity'
     description: An HA weather entity (e.g. weather.home) or temperature forecast sensor. Used for trajectory
       prediction so the model anticipates upcoming cold or warm periods.
+  fireplace_temp_entity:
+    name: '[Solar] Fireplace temperature sensor'
+    description: Temperature at the fireplace / flue (NIBE BT53). FloorTwin learns from it every night the heat
+      into the room and the course of a fire and plans with it. Empty = only the on/off status.
   fireplace_status_entity:
     name: '[Solar] Fireplace Status Entity'
-    description: A binary_sensor that is 'on' when the fireplace or wood stove is active. ML Heating applies
-      an alternative indoor temperature reference and fireplace heat channel when this is active.
+    description: A binary_sensor that is 'on' while the fireplace burns. With fireplace_temp_entity only the backup
+      while the temperature is unavailable.
   sun_protection_entity:
     name: '[Core] Sun protection'
     description: Binary sensor, on while the blinds are down (optional).

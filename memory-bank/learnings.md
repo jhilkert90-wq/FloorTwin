@@ -294,3 +294,18 @@
   phase is learned as zero cooling. The MILP rationally runs the floor right before a planned DHW
   charge to avoid the start cost, so a "from standstill" test needs a candidate at hour 0 with the
   heat pump off.
+
+## Fireplace (owner export 2026-09-01…11-30, BT53 at the fireplace, 16 fires)
+- BT53 rests at 22–24 °C, peaks 60–67 °C about 0.5–1 h after lighting, stays above 55 °C for
+  1.5–3.5 h (5.8 h on a double fire) and falls back over 7–11 h. Fires mostly 17–21 h local,
+  some mornings 07–11 h; weekdays and weekends alike.
+- Room prediction on fire windows (gfp only, room model fixed; MAE over 1–8 h): step ≥ 55 °C
+  0.094 K; linear above 40/44/48 °C 0.090 / 0.087 / 0.086 K; any first-order lag of the
+  temperature worse (0.5 h: +0.006 K, 3 h: +0.04 K); a 30-min profile by fire age alone 0.114 K.
+  So the heat follows the temperature without delay; most of the temperature's tail below ~45 °C
+  carries no room heat.
+- Learned t0 48 °C, k 5.7 kW at 60 °C (44 °C: 5.1 kW, nearly as good); energy per fire 9–20 kWh,
+  median 15.3 kWh above t0 in 4.2 h, peak 6–8.6 kW.
+- Rest of a burning fire, leave-one-out: mean course scaled to the share now: MAE 4.6 / 3.4 / 3.0
+  / 1.9 kWh at 0.5 / 1 / 2 / 3 h, bias about −1 kWh; the median course cut the long (refuelled)
+  fires (bias −2 kWh). Refuelling cannot be foreseen.

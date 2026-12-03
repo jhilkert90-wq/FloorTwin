@@ -153,6 +153,12 @@ Steps:
     planned charges only inside the window, manual ones counted at any time. Next: check the
     predicted vs the real crossing of the threshold over a few weeks.
 
+12. ~~Fireplace from its temperature~~ (done, 0.35.0). Owner 2026-12-03: on/off is too coarse;
+    learn the heat and its course from the BT53 temperature, on/off only as backup. Learned:
+    k·(T − t0)/(60 − t0) with t0 and k fitted nightly, mean course of the fires for the rest of a
+    burning fire. Next: watch the remaining-energy forecast on new fires; maybe a fire probability
+    by weekday / hour for the plan (not done: a wrong guess would leave the room cold).
+
 ## Open points
 - Summer data export (cooling operation 2026) for the cooling phase.
 - Dew point: is 17/18 °C the NIBE limit or a dew-point protection? Is a humidity sensor available?

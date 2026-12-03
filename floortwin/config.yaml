@@ -1,6 +1,6 @@
 # FloorTwin add-on. Options must match app/floortwin/config.py DEFAULTS (tests/test_addon_config.py).
 name: FloorTwin
-version: "0.34.0"
+version: "0.35.0"
 slug: floortwin
 image: ghcr.io/jhilkert90-wq/floortwin-{arch}
 description: Underfloor heating control with a two-node room + screed model (controller C). Runs next to or instead of ML
@@ -44,6 +44,7 @@ options:
   outdoor_forecast_bias_correction: true
   outdoor_forecast_bias_decay_hours: 3.0
   fireplace_status_entity: binary_sensor.kamin_an
+  fireplace_temp_entity: sensor.solarwarme_solarkollektor_bt53_40043
   sun_protection_entity: ""
   dhw_status_entity: binary_sensor.warmwassermodus
   defrost_status_entity: binary_sensor.defrost_wp
@@ -174,6 +175,7 @@ schema:
   outdoor_forecast_bias_correction: bool
   outdoor_forecast_bias_decay_hours: float(0.5,24)
   fireplace_status_entity: str?
+  fireplace_temp_entity: str?
   sun_protection_entity: str?
   dhw_status_entity: str?
   defrost_status_entity: str?

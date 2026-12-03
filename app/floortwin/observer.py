@@ -74,8 +74,17 @@ def active_params(flow_lpm: Optional[float] = None) -> tuple:
 
         auto = fit.load_auto_params()
         if auto is not None:
-            return auto.with_flow(flow_lpm), "auto"
-    return params_from_config(flow_lpm), "config"
+            return _fire(auto.with_flow(flow_lpm)), "auto"
+    return _fire(params_from_config(flow_lpm)), "config"
+
+
+def _fire(p):
+    """0.35.0: with a fireplace temperature sensor the learned heat replaces gfp."""
+    from . import fireplace
+    try:
+        return fireplace.params(p)
+    except Exception:            # pragma: no cover - never block the cycle
+        return p
 
 
 # ---------------------------------------------------------------------------
@@ -93,6 +102,7 @@ class Measurement:
     sun: float
     fireplace: float
     dhw: bool
+    fire_temp: Optional[float] = None   # fireplace temperature (0.35.0); fireplace = its heat share
 
     @property
     def heating_floor(self) -> bool:
@@ -102,7 +112,8 @@ class Measurement:
     def as_log(self) -> Dict[str, Any]:
         return {"room": rnd(self.room), "outdoor": rnd(self.outdoor, 2), "outlet": rnd(self.outlet, 2),
                 "inlet": rnd(self.inlet, 2), "power_kw": rnd(self.power_kw), "pv_kw": rnd(self.pv_kw),
-                "sun": self.sun, "fireplace": self.fireplace, "dhw": self.dhw}
+                "sun": self.sun, "fireplace": rnd(self.fireplace, 3), "dhw": self.dhw,
+                "fire_temp": rnd(self.fire_temp, 1)}
 
 
 def read_measurement(ha: Any, states: Dict[str, Any]) -> Measurement:
@@ -125,13 +136,19 @@ def read_measurement(ha: Any, states: Dict[str, Any]) -> Measurement:
     if dhw and power is not None:
         power = 0.0
     pv = val(config.PV_POWER_ENTITY)
+    fire_temp = val(config.FIREPLACE_TEMP_ENTITY)
+    if fire_temp is not None:            # 0.35.0: heat share from the temperature, on/off only as backup
+        from . import fireplace
+        fire = float(fireplace.share(fire_temp, fireplace.t0_of()))
+    else:
+        fire = 1.0 if flag(config.FIREPLACE_STATUS_ENTITY) else 0.0
     return Measurement(
         room=val(config.INDOOR_TEMP_ENTITY), outdoor=val(config.OUTDOOR_TEMP_ENTITY),
         outlet=outlet, inlet=inlet, power_kw=power, flow_lpm=flow,
         pv_kw=max(0.0, pv) / 1000.0 if pv is not None else 0.0,
         sun=1.0 if flag(config.SUN_PROTECTION_ENTITY) else 0.0,
-        fireplace=1.0 if flag(config.FIREPLACE_STATUS_ENTITY) else 0.0,
-        dhw=dhw,
+        fireplace=fire,
+        dhw=dhw, fire_temp=fire_temp,
     )
 
 

@@ -45,6 +45,7 @@ DEFAULTS: Dict[str, Any] = {
     "outdoor_forecast_bias_correction": True,   # forecast shifted by the measured outdoor error (0.27.0)
     "outdoor_forecast_bias_decay_hours": 3.0,   # the current error fades with this time constant
     "fireplace_status_entity": "",
+    "fireplace_temp_entity": "",
     "sun_protection_entity": "",
     "dhw_status_entity": "",
     "defrost_status_entity": "",

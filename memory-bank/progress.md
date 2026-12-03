@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.35.0)
+- Fireplace heat from the BT53 temperature (k, t0 learned nightly), course of a burning fire
+  predicted and used by C, storage plan and load forecast; on/off as backup.
+
 ## Works (0.34.0)
 - DHW: charge from standstill costs a start in the plan; tank cooling learned per hour; extra
   charge predicted; one-button / nightly calibration from 30 days; planned charges only in the

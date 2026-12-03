@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
-from . import balance_job, blocking, copmap_job, building, config, dfprofile, hpdrive, hpprofile, controller, cooling, fit, forecast, legacy_import, loadforecast, outputs, dhw, dhw_calib, pricefill, pricing, storage
+from . import balance_job, blocking, copmap_job, building, config, dfprofile, hpdrive, hpprofile, controller, cooling, fit, fireplace, forecast, legacy_import, loadforecast, outputs, dhw, dhw_calib, pricefill, pricing, storage
 from . import model as tn
 from . import state as state_store
 from .observer import LEADS_H, MAX_GAP_S, Observer, active_params, iso, num, read_measurement, rnd
@@ -80,6 +80,8 @@ class FloorTwin:
         restored = get_hp_power_tracker().load(saved) if saved else 0
         forecast.FIRE_STATE.clear()
         forecast.FIRE_STATE.update(self.state.get("fire") or {})
+        forecast.FIRE_RUN.clear()
+        forecast.FIRE_RUN.update(self.state.get("fire_run") or {})
         if restored:
             LOGGER.info("Expected heat pump power: %d samples restored", restored)
         try:
@@ -158,6 +160,7 @@ class FloorTwin:
         self.state["load_forecast"] = self.load
         self.state["hp_power_samples"] = get_hp_power_tracker().dump()
         self.state["fire"] = dict(forecast.FIRE_STATE)
+        self.state["fire_run"] = dict(forecast.FIRE_RUN)
         try:
             state_store.save(self.state)
         except OSError:
@@ -229,6 +232,13 @@ class FloorTwin:
             self.state["last_active_mode"] = mode
         m = read_measurement(self.ha, states)
         p, p_source = active_params(m.flow_lpm)
+        fire_info = None
+        if m.fire_temp is not None:                    # 0.35.0: follow the fire by its temperature
+            try:
+                fireplace.track(forecast.FIRE_RUN, now, m.fire_temp)
+                fire_info = fireplace.summary(forecast.FIRE_RUN, now, m.fire_temp)
+            except Exception:
+                LOGGER.warning("Fireplace tracking failed", exc_info=True)
         signature = [p_source] + [round(getattr(p, k), 4) for k in ("cr", "cs", "r", "u", "gpv", "bl", "gfp", "q0", "s0", "eta")]
         if self.state.get("params_signature") != signature:
             reason = ("first start / legacy import" if self.state.get("params_signature") is None
@@ -283,6 +293,8 @@ class FloorTwin:
         for res in self.observer.resolve(now):
             self._log(res)
         x = self.observer.x if self.observer.ready else None
+        if fire_info:
+            row["fire"] = fire_info
         row.update(climate=mode, params_source=p_source, meas=m.as_log(), observer=obs_info,
                    state={"room": rnd(x[0]), "screed": rnd(x[1]), "dist_kw": rnd(x[2], 4),
                           "sd_screed": rnd(self.observer.screed_sd(), 3)} if x else None,
@@ -459,7 +471,14 @@ class FloorTwin:
                                                                                      est.get("minutes_to_start"))),
                             raw, c["outlet_model"])
             pv_fc = forecast.pv_hourly_w(states, 6, datetime.fromtimestamp(now, tz=timezone.utc))
-            fire_t = forecast.fireplace_times(states, datetime.fromtimestamp(now, tz=timezone.utc))
+            fire_t = None if m.fire_temp is not None else forecast.fireplace_times(
+                states, datetime.fromtimestamp(now, tz=timezone.utc))
+            if fire_info and fire_info.get("burning"):
+                c.update(fireplace_elapsed_h=fire_info.get("age_h"), fireplace_remaining_h=fire_info.get("remaining_h"),
+                         fireplace_kw=fire_info.get("kw"), fireplace_remaining_kwh=fire_info.get("remaining_kwh"))
+                LOGGER.info("Fireplace: %.1f °C → %s kW, burning for %s h, about %s kWh in %s h more (learned course)",
+                            m.fire_temp, fire_info.get("kw"), fire_info.get("age_h"),
+                            fire_info.get("remaining_kwh"), fire_info.get("remaining_h"))
             if fire_t:
                 c.update(fireplace_elapsed_h=rnd(fire_t["elapsed_h"], 2), fireplace_remaining_h=rnd(fire_t["remaining_h"], 2))
                 LOGGER.info("Fireplace: burning for %.1f h, assumed %.1f h more (fireplace_duration_hours %.1f h)",

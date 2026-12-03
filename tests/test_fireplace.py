@@ -191,3 +191,26 @@ def test_cycle_follows_the_fire_and_keeps_it_across_restarts():
     ft2 = cycle.FloorTwin(ha)                                                   # restart
     assert forecast.FIRE_RUN["start"] == t0
     assert ft2.run_cycle(t0 + 1200)["fire"]["age_h"] == pytest.approx(0.33, abs=0.01)
+
+
+def test_plan_row_and_chart_carry_fireplace_and_hot_water_heat():
+    pytest.importorskip("streamlit")
+    from floortwin import cycle
+    from floortwin.dashboard.app import _storage_figures
+    config.set_option("storage_mode", "shadow")
+    fireplace.save({"k": 5.0, "t0": 48.0})
+    ha = FakeHA(dict(BASE, **{"sensor.bt53": 62.0}))
+    t0 = END.timestamp()
+    ft = cycle.FloorTwin(ha)
+    ft.observer.state.update(t=t0 - 600, x=[22.3, 24.5, 0.0], P=[[4e-4, 0, 0], [0, 0.05, 0], [0, 0, 1e-4]])
+    st = ft.run_cycle(t0)["storage"]
+    assert st["fire_kw"][0] > 3.0 and st["fire_kw"][1] > 1.0 and st["fire_kw"][-1] == 0.0
+    x = [pd.Timestamp(END) + pd.Timedelta(hours=h) for h in range(4)]
+    plan = dict(heat_kw=[1, 0, 2, 2], baseline_heat_kw=[1] * 4, price=[0.3] * 4, room_end_of_hour=[22] * 4,
+                screed_end_of_hour=[24] * 4, fire_kw=[4.0, 2.0, 0.5, 0.0], dhw_occ=[0, 1.0, 0, 0],
+                dhw_heat_kw=[0, 5.0, 0, 0], dhw_start_h=1.0)
+    fig = _storage_figures(x, plan)[0]
+    names = {t.name: t for t in fig.data}
+    assert list(names["Warmwasser geplant (kW Wärme)"].y) == [0, 5.0, 0, 0]
+    fire = names["Kamin erwartet (kW in den Raum)"]
+    assert list(fire.y) == [4.0, 2.0, 0.5, 0.0] and list(fire.base) == [1, 0, 2, 2]     # on top of the floor heat

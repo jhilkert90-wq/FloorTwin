@@ -697,8 +697,12 @@ class FloorTwin:
                                  running_now=bool(running), cop_per_k=loss, heat_limits=limits,
                                  prev_heat=prev_heat, run_hours_left=run_left,
                                  price_source=filled["source"] if filled else None,
-                                 dhw={k: (self.dhw_prep or {}).get(k) for k in ("fixed_occ", "fixed_el_kwh", "candidates")}
+                                 dhw={k: (self.dhw_prep or {}).get(k) for k in ("fixed_occ", "fixed_el_kwh", "fixed_rate_kw",
+                                                                                "candidates")}
                                  if self.dhw_prep else None))
+        if result.get("status") in ("ok", "band_violated"):         # 0.36.0: planned fireplace heat
+            fire_kw = forecast.fire_steps(m, states, len(ta), now_dt) * float(p.gfp)
+            result["fire_kw"] = [round(float(v), 2) for v in storage.hourly_means(fire_kw, hours)]
         if filled and result.get("status") in ("ok", "band_violated"):
             result["prices_known_hours"] = filled["tibber_hours"]
             result["price_source"] = filled["source"]
@@ -728,9 +732,12 @@ class FloorTwin:
                                                            "baseline_screed_end_of_hour", "supply_expected",
                                                            "baseline_supply_expected", "min_heat_kw_h",
                                                            "max_heat_kw_h", "outdoor", "cop")})
-        for k in ("defrost_factor_min_h", "defrost_factor_max_h", "gross_max_heat_kw_h", "humidity"):
+        for k in ("defrost_factor_min_h", "defrost_factor_max_h", "gross_max_heat_kw_h", "humidity",
+                  "fire_kw", "dhw_heat_kw", "dhw_occ"):
             if result.get(k):
                 row["storage"][k] = result[k][:24]
+        if result.get("dhw_start_h") is not None:      # 0.36.0: the dashboard shades the charge from here
+            row["storage"]["dhw_start_h"] = result["dhw_start_h"]
         attrs = {k: v for k, v in result.items()}
         attrs.update(storage_mode=str(config.STORAGE_MODE), generated_at=now_dt.isoformat(timespec="seconds"),
                      starts=[(now_dt + timedelta(hours=h)).astimezone().isoformat(timespec="minutes")

@@ -8,6 +8,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-03
+
+### Added
+- Storage chart ("Speicher"): the planned hot water charge (heat in kW) and the expected fireplace
+  heat of a burning fire are drawn in the heat chart.
+
+### Fixed
+- The hot water shading in the storage chart did not appear on the live dashboard (the plan row
+  lacked the charge).
+
 ## [0.35.0] - 2026-12-03
 
 ### Added
@@ -864,7 +874,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.35.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.36.0...HEAD
+[0.36.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.35.0...v0.36.0
 [0.35.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.34.0...v0.35.0
 [0.34.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.33.0...v0.34.0
 [0.33.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.32.1...v0.33.0

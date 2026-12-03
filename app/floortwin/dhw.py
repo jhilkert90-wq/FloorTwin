@@ -366,12 +366,14 @@ def prepare(st: Dict[str, Any], now: float, dem: Dict[str, Any], ta_hourly: Sequ
         rest = float(np.clip(rest, 5.0 / 60.0, DUR_RANGE_H[1]))
         occ = occupancy(0.0, rest, H)
         out.update(fixed_occ=occ, fixed_el_kwh=el_of(occ, rate_at(st, t_at(0))), running=True,
+                   fixed_rate_kw=round(rate_at(st, t_at(0)), 3),
                    remaining_h=round(rest, 3))
         return out
     if go:                                          # go issued, the heat pump has not switched yet
         dur = float(np.clip(dem["heat_kwh"] / rate_at(st, t_at(0)), *DUR_RANGE_H))
         occ = occupancy(0.0, dur, H)
         out.update(fixed_occ=occ, fixed_el_kwh=el_of(occ, rate_at(st, t_at(0))), go=True,
+                   fixed_rate_kw=round(rate_at(st, t_at(0)), 3),
                    duration_h=round(dur, 3))
         return out
     if not dem.get("kind"):

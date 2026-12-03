@@ -456,7 +456,10 @@ The plan is compared with heating without storage, i.e. controller C holding the
 same prices and PV. Where to see it:
 - `sensor.floortwin_storage_plan` (state: planned heat this hour; attributes: the plan per hour,
   costs, `savings_eur_per_day`);
-- the dashboard page "Speicher": planned heat vs heat without storage; a room chart with the
+- the dashboard page "Speicher": planned heat vs heat without storage, with the planned hot water
+  charge (heat into the tank, purple, plan output `dhw_heat_kw`) and the expected fireplace heat
+  (orange, stacked on the floor heat, `fire_kw` – the learned course of a burning fire) (0.36.0);
+  a room chart with the
   band lines (room with and without storage); a chart "Estrich und erwarteter Vorlauf" with the
   screed and the expected supply (hourly mean, gaps = heat pump off), each with and without
   storage (`baseline_room_end_of_hour`, `baseline_screed_end_of_hour`, `supply_expected`,

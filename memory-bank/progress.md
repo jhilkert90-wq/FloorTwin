@@ -1,5 +1,11 @@
 # Progress
 
+## Works (0.36.0)
+- Speicher chart shows the planned DHW heat and the expected fireplace heat.
+
+## Known issues (0.33.0–0.35.0, fixed in 0.36.0)
+- DHW shading in the Speicher chart missing on the live dashboard (row lacked `dhw_occ`).
+
 ## Works (0.35.0)
 - Fireplace heat from the BT53 temperature (k, t0 learned nightly), course of a burning fire
   predicted and used by C, storage plan and load forecast; on/off as backup.

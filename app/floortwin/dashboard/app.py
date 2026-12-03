@@ -409,6 +409,18 @@ def _storage_figures(x, plan: dict, sim: dict = None, target=None, band: dict = 
     if sim:
         fig.add_trace(go.Scatter(x=xm, y=plan["heat_kw"], name="Wärme aktueller Plan (kW)",
                                  line=dict(dash="dash"), mode="lines"))
+    # 0.36.0: the planned hot water charge (heat into the tank) and the fireplace heat (stacked on the
+    # floor heat: both warm the room) in the same chart
+    dhw_heat = show.get("dhw_heat_kw") or plan.get("dhw_heat_kw") or []
+    if any(v and v > 0.01 for v in dhw_heat):
+        fig.add_trace(go.Bar(x=xm, y=dhw_heat, name="Warmwasser geplant (kW Wärme)", marker_color="#9467bd",
+                             opacity=0.75))
+    fire_kw = plan.get("fire_kw") or []
+    if any(v and v > 0.01 for v in fire_kw):
+        heat = list(show["heat_kw"])
+        fig.add_trace(go.Bar(x=xm[:len(fire_kw)], y=fire_kw, base=[(heat[i] if i < len(heat) else 0) or 0
+                                                                     for i in range(len(fire_kw))],
+                             name="Kamin erwartet (kW in den Raum)", marker_color="#ff7f0e", opacity=0.75))
     fig.add_trace(go.Scatter(x=xm, y=show["baseline_heat_kw"], name="ohne Speicher (kW)", line=dict(dash="dot")))
     if show.get("pv_surplus_kw"):                      # without y plotly would draw x as horizontal bars
         fig.add_trace(go.Bar(x=xm, y=show["pv_surplus_kw"], name="PV-Überschuss (kW el)", opacity=0.4))

@@ -309,3 +309,6 @@
 - Rest of a burning fire, leave-one-out: mean course scaled to the share now: MAE 4.6 / 3.4 / 3.0
   / 1.9 kWh at 0.5 / 1 / 2 / 3 h, bias about −1 kWh; the median course cut the long (refuelled)
   fires (bias −2 kWh). Refuelling cannot be foreseen.
+- (0.36.0) The dashboard's Speicher chart reads the plan from the last log row (`row["storage"]`),
+  not from the plan entity: every plan key the chart uses must be copied there explicitly; the
+  0.33.0 DHW shading was tested only with a hand-made plan dict and never showed live.

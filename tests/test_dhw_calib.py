@@ -160,3 +160,12 @@ def test_dashboard_text_extra_predicted_cooling_and_standstill():
     txt = " ".join(dhw_text(d))
     assert "Extra-Ladung absehbar" in txt and "2,5 h" in txt and "43 °C" in txt
     assert "Verdichterstart" in txt and "oben im Mittel 0,23 K/h (max. 0,8" in txt
+
+
+def test_plan_reports_the_heat_of_the_charge():
+    H = 24
+    r = _plan([0.30] * H, _cands(H, [6], dur=1.0))
+    assert r["dhw_heat_kw"][6] == pytest.approx(5.0) and sum(r["dhw_heat_kw"]) == pytest.approx(5.0)
+    run = _plan([0.30] * H, {"fixed_occ": dhw.occupancy(0.0, 0.5, H), "fixed_el_kwh": [0.8] + [0.0] * 23,
+                             "fixed_rate_kw": 5.5, "candidates": []})
+    assert run["dhw_heat_kw"][0] == pytest.approx(2.75)

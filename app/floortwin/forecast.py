@@ -231,6 +231,21 @@ def fireplace_times(states: Dict[str, Any], now: Optional[datetime] = None) -> O
             "continued": bool(continued)}
 
 
+def fire_steps(m: Measurement, states: Dict[str, Any], n: int, now: Optional[datetime] = None) -> np.ndarray:
+    """Fireplace input (× gfp = kW) per 10-min step: the learned course of the burning fire (0.35.0)
+    or, without the temperature, on for the assumed remaining burn time."""
+    fire = np.zeros(n)
+    if getattr(m, "fire_temp", None) is not None:
+        from . import fireplace
+        now_s = (now or datetime.now(timezone.utc)).timestamp()
+        fire = np.concatenate([[m.fireplace], fireplace.forecast_share(FIRE_RUN, now_s, m.fire_temp, n - 1)])[:n]
+    elif m.fireplace:
+        times = fireplace_times(states, now)
+        remaining = times["remaining_h"] if times else float(config.FIREPLACE_DURATION_HOURS)
+        fire[: int(round(remaining / tn.STEP_H))] = 1.0
+    return fire
+
+
 def horizon_inputs(p: tn.TwoNodeParams, m: Measurement, ha: Any, states: Dict[str, Any],
                    horizon_h: int, disturbance_kw: float = 0.0, now: Optional[datetime] = None):
     """Outdoor temperature and room gains per 10-min step over the horizon."""
@@ -240,14 +255,6 @@ def horizon_inputs(p: tn.TwoNodeParams, m: Measurement, ha: Any, states: Dict[st
     pv_h = [m.pv_kw * 1000.0] + (pv_fc + [0.0] * horizon_h)[:horizon_h]
     ta = tn.hourly_to_steps(ta_h, n)
     pv = tn.hourly_to_steps([max(0.0, v) for v in pv_h], n) / 1000.0
-    fire = np.zeros(n)
-    if getattr(m, "fire_temp", None) is not None:      # 0.35.0: learned course of the burning fire
-        from . import fireplace
-        now_s = (now or datetime.now(timezone.utc)).timestamp()
-        fire = np.concatenate([[m.fireplace], fireplace.forecast_share(FIRE_RUN, now_s, m.fire_temp, n - 1)])[:n]
-    elif m.fireplace:
-        times = fireplace_times(states, now)
-        remaining = times["remaining_h"] if times else float(config.FIREPLACE_DURATION_HOURS)
-        fire[: int(round(remaining / tn.STEP_H))] = 1.0
+    fire = fire_steps(m, states, n, now)
     gain = tn.gains_kw(p, pv, m.sun, fire) + disturbance_kw * disturbance_profile(n)
     return ta, gain

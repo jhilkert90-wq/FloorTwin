@@ -1,6 +1,14 @@
 # Active context
 
-_Last updated: 2026-12-03 (0.35.0)_
+_Last updated: 2026-12-03 (0.36.0)_
+
+## 0.36.0 (2026-12-03) – fireplace and hot water in the heat chart
+- Owner: 0.35.0 works; the planned fireplace energy and the planned DHW run must appear in the
+  heat ("Wärme") chart of the Speicher page.
+- Done: plan outputs `fire_kw` (hourly, from `forecast.fire_steps` × gfp) and `dhw_heat_kw`; both in
+  `row["storage"]`; chart: purple DHW bars, orange fireplace bars stacked on the floor heat. Found:
+  `dhw_occ` / `dhw_start_h` never reached `row["storage"]`, so the 0.33.0 shading only worked in tests.
+- Next: owner checks the chart during the next fire / charge.
 
 ## 0.35.0 (2026-12-03) – fireplace learned from its temperature
 - Owner: make the fireplace behaviour learnable and part of the heat planning, from the fireplace

@@ -100,6 +100,10 @@ pump: FloorTwin's own when active, the legacy outlet in shadow.
   state as `fire_run`); `horizon_inputs` puts the share now in step 0 and
   `fireplace.forecast_share` after it (learned mean curve scaled to the share now, tail decay
   1.5 h beyond it). `row["fire"]` holds temperature, kW, age, remaining kWh / hours.
+- 0.36.0: `forecast.fire_steps` is the fire input on its own; the cycle adds its hourly mean × gfp
+  to the plan as `fire_kw`. `storage.plan` reports `dhw_heat_kw` (candidate heat ÷ duration × occupancy
+  plus `fixed_rate_kw` × fixed occupancy); `row["storage"]` carries `fire_kw`, `dhw_heat_kw`,
+  `dhw_occ`, `dhw_start_h` for the "Speicher" chart.
 - Nightly (`fit.run`): `fireplace.fetch` keeps the temperature history as 10-min means
   (`two_node_data/fireplace_temp.csv`, fit window + 7 days); `fireplace.learn` fits k for each t0
   of `T0_GRID` on the common fire windows (current room model) and keeps the best, then finds the

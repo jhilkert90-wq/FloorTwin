@@ -442,15 +442,19 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         el_dhw = np.array((list(dhw.get("fixed_el_kwh") or []) + [0.0] * H)[:H], float)
         dhw_cost = 0.0
         j = None
+        heat_dhw = fixed_occ * float(dhw.get("fixed_rate_kw") or 0.0)      # 0.36.0: heat into the tank
         if nZ:
             j = int(np.argmax(x[iZ:iZ + nZ]))
             occ_tot = occ_tot + occ_c[j]
+            dur = float(cands[j].get("duration_h") or 0.0)
+            if dur > 0 and cands[j].get("heat_kwh") is not None:
+                heat_dhw = heat_dhw + occ_c[j] * float(cands[j]["heat_kwh"]) / dur
             el_dhw = el_dhw + np.array((list(cands[j]["el_kwh"]) + [0.0] * H)[:H], float)
             dhw_cost = float(c[iZ + j])
         dhw_out = {"dhw_index": j, "dhw_start_h": cands[j]["start_h"] if j is not None else None,
                    "dhw_from_standstill": bool(j is not None and x[iU + j] > 0.5),
                    "dhw_duration_h": cands[j]["duration_h"] if j is not None else None,
-                   "dhw_occ": [rnd(v, 3) for v in occ_tot], "dhw_el_kwh": [rnd(v, 3) for v in el_dhw],
+                   "dhw_occ": [rnd(v, 3) for v in occ_tot], "dhw_heat_kw": [rnd(v, 2) for v in heat_dhw], "dhw_el_kwh": [rnd(v, 3) for v in el_dhw],
                    "dhw_cost_eur": rnd(dhw_cost, 3)}
     return {
         **dhw_out,

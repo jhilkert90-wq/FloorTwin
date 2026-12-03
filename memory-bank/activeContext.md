@@ -1,6 +1,17 @@
 # Active context
 
-_Last updated: 2026-12-02 (0.26.0)_
+_Last updated: 2026-12-03 (0.26.4)_
+
+## 0.26.4 (2026-12-03) – plan never let the heat pump stop
+- Owner: the plan always reckons with the 6-h minimum run, the heat pump never really goes off
+  (yesterday's plan had stops 06–10 and 13–19 local). Log 2026-12-02 22:07 – 12-03 05:44 (UTC):
+  in every defrost cycle the plan showed a continuous run with 2.2 kW hours (running_now False →
+  fresh 6-h run); in the cycles between, the stop came back. Fixed: defrost counts as running.
+- Second cause, not fixed: the planned charge did not arrive. Net 26 kWh in 7.6 h (3.4 kW, COP 2.3)
+  instead of 6.3 kW; the screed stayed at ~25.5 °C (planned 26.3), so the plan had no stored heat to
+  stop on. Re-solving 05:34 with `storage_min_run_hours` 2/3/6 gave the same plan – the 6 h was not
+  the cause there. Roadmap item 8 (defrost losses in the plan).
+- Told the owner: 6 h is their setting (default 3) and makes every restart expensive.
 
 ## 0.26.3 (2026-12-02)
 - Owner 23:49: plan 29.7 °C but 30.3 °C sent – the downward step limit from the 32.3 °C held during

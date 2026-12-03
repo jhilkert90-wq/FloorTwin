@@ -175,7 +175,7 @@ extra electricity of charging with a higher supply.
 **Starts and run time (0.20.0):** every hour the plan heats either not at all or with at least
 `hp_min_heat_kw` (the smallest stage really delivers that much). Each compressor start costs
 `storage_start_cost_eur` (default 0.15 €) in the plan, and a run it starts lasts at least
-`storage_min_run_hours` (default 3 h); continuing a running heat pump costs no start. The plan
+`storage_min_run_hours` (default 3 h); continuing a running heat pump costs no start (also during a defrost, when the measured heat is negative). The plan
 therefore prefers long runs at a low stage and long pauses, the screed buffers the difference.
 The storage page shows the planned starts and the longest run. If the on/off plan cannot be
 solved within a few seconds, the plan of before (without on/off) is used (`solver: lp_fallback`).

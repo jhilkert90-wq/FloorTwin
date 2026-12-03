@@ -103,6 +103,12 @@ Steps:
    the autotune (item 4). A minimal emulator exists as a test helper (`tests/test_hpdrive.py::Nibe`).
 7. GM-neutral setpoint during a defrost: holding the setpoint costs ~50 GM per defrost and leaves a
    high stage behind (0.26.1/0.26.2 work it off quickly afterwards) – check the next nights first.
+8. Defrost losses in the plan: on the night of 2026-12-02/03 (−2 °C) the NIBE defrosted every
+   35–40 min at stage 3; 39 % of the time was defrost/recovery, net heat 3.4 kW instead of the
+   planned 6.3 kW, COP 2.3 instead of ~4. The planner books neither: the screed did not charge as
+   planned and the stops moved away. Idea: learn the defrost share per frequency × outdoor
+   temperature in the compressor profile and plan with the net heat and COP (high stages in frost
+   weather get more expensive). Wait for more nights.
 5. Hydraulic balancing phase 4 (coupling, adaptive damping) – owned by the hydraulic-balancing
    work (separate session).
 

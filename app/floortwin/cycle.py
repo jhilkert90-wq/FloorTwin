@@ -70,6 +70,7 @@ class FloorTwin:
         self.plan_now: Optional[Dict[str, Any]] = None     # valid storage plan of this cycle
         self.plan_missing: Optional[str] = None              # why there is none (storage_mode active)
         self._delivered: Optional[float] = None
+        self._defrost_on = False
         # expected heat pump power survives restarts (PV offset does not jump to the fallback)
         saved = self.state.get("hp_power_samples")
         restored = get_hp_power_tracker().load(saved) if saved else 0
@@ -233,6 +234,7 @@ class FloorTwin:
                              ("heat_kwh", "el_heat_kwh", "el_kwh", "heat_hours", "hours")}
         # defrost as a ± energy balance (every cycle, also while blocked)
         defrost_on = bool(config.DEFROST_STATUS_ENTITY and config.DEFROST_STATUS_ENTITY in (reasons or []))
+        self._defrost_on = defrost_on
         try:
             dfr = hpdrive.defrost_update(self.ctrl.setdefault("hp", {}), now, defrost_on, energies,
                                          (now - float(last_t)) / 3600.0 if last_t else 0.0,
@@ -588,7 +590,8 @@ class FloorTwin:
         cop = [loadforecast.cop_at(curve, t) for t in storage.hourly_means(ta, hours)]
         prices = storage.hourly_prices(now_dt, hours)
         surplus = storage.hourly_pv_surplus_kw(states, now_dt, hours, m.pv_kw)
-        running = hpdrive.is_running(hpdrive.read_start_estimate(self.ha, states), self._delivered)
+        running = hpdrive.is_running(hpdrive.read_start_estimate(self.ha, states), self._delivered,
+                                     defrost=self._defrost_on)
         supply_fit = loadforecast.cop_supply_fit(self.load, now_dt)           # phase 6: learned COP vs supply
         loss = [loadforecast.supply_loss_per_k(supply_fit, c) for c in cop]
         limits = self._heat_limits(storage.hourly_means(ta, hours), states)   # 0.26.0: compressor profile
@@ -610,7 +613,7 @@ class FloorTwin:
         keys = ("status", "savings_eur", "savings_eur_per_day", "plan_cost_eur", "baseline_cost_eur",
                 "band_violation_kh", "prices_known_hours", "solve_ms", "solver", "plan_starts",
                 "plan_longest_run_h", "baseline_starts", "baseline_longest_run_h", "min_heat_kw",
-                "start_cost_eur", "min_run_hours", "heat_limits_source")
+                "start_cost_eur", "min_run_hours", "heat_limits_source", "running_now")
         row["storage"] = {k: result[k] for k in keys}
         row["storage"].update({k: result[k][:24] for k in ("heat_kw", "baseline_heat_kw", "heat_pv_kw", "price",
                                                            "pv_surplus_kw", "room_end_of_hour", "screed_end_of_hour",

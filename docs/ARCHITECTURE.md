@@ -104,7 +104,7 @@ An hourly LP (scipy HiGHS, about 40 ms):
   over by the control loop in the next cycle (`merge`, replaces the map). `loadforecast.build(el_plan_kwh=...)` takes the plan's
   electricity for the planned steps.
 - **On/off (0.20.0):** binary `on_h` with `p_min·on_h ≤ Q_h ≤ p_max·on_h` (`hp_min_heat_kw`),
-  `start_h ≥ on_h − on_h−1` (`on_−1` = compressor running now), cost `storage_start_cost_eur` per
+  `start_h ≥ on_h − on_h−1` (`on_−1` = compressor running now; a defrost counts as running), cost `storage_start_cost_eur` per
   start, minimum run `start_h ≤ on_k` for k = h … h+L−1 (`storage_min_run_hours`). Solved with
   `scipy.optimize.milp` (HiGHS, 8 s limit); otherwise the LP with on relaxed (`lp_fallback`).
   `run_stats` reports starts / longest run for the plan and the baseline.

@@ -93,3 +93,25 @@ def test_wound_up_correction_is_reset_once():
     ft2.ctrl["hp"]["corr"] = 1.0
     ft2._save()
     assert cycle.FloorTwin(FakeHA(BASE)).ctrl["hp"]["corr"] == 1.0          # only once
+
+
+def test_defrost_counts_as_running():
+    """0.26.4: negative heat during a defrost is no stop – the run continues without a start."""
+    assert hpdrive.is_running(None, -4.0, defrost=True)
+    assert not hpdrive.is_running(None, -4.0)
+    assert not hpdrive.is_running({"status": "off"}, -4.0, defrost=True)      # explicit status wins
+
+
+def test_plan_during_a_defrost_starts_no_new_run():
+    """Owner's log 2026-12-03: every plan made during a defrost started a fresh 6-h run, so the
+    planned stop vanished and came back with each defrost.  The plan now continues the run."""
+    config.set_option("defrost_status_entity", "binary_sensor.defrost")
+    config.set_option("storage_mode", "shadow")
+    ha = FakeHA(BASE)
+    ft = cycle.FloorTwin(ha)
+    ft.run_cycle(T0)
+    ha.values["binary_sensor.defrost"] = "on"
+    ha.values["sensor.pth"] = -4000.0                       # heat taken from the floor
+    row = ft.run_cycle(T0 + 600)
+    assert row["status"] == 2
+    assert row["storage"]["running_now"] is True

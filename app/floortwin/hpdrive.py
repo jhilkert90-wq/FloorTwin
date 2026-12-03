@@ -79,11 +79,17 @@ def read_start_estimate(ha: Any, states: Dict[str, Any]) -> Optional[Dict[str, A
     return out if any(v is not None for v in out.values()) else None
 
 
-def is_running(est: Optional[Dict[str, Any]], delivered_kw: Optional[float]) -> bool:
+def is_running(est: Optional[Dict[str, Any]], delivered_kw: Optional[float], defrost: bool = False) -> bool:
+    """Compressor running?  An explicit status of the start-estimate sensor wins; otherwise the
+    measured heat.  During a defrost (0.26.4) the heat is negative while the compressor runs in
+    reverse: the run goes on afterwards without a start, so it counts as running – before, every
+    plan made during a defrost started a fresh run lasting ``storage_min_run_hours``."""
     if est and est.get("status") in ("running", "heating", "on"):
         return True
     if est and est.get("status") in ("waiting", "off", "idle", "stopped"):
         return False
+    if defrost:
+        return True
     return delivered_kw is not None and delivered_kw >= RUNNING_KW
 
 

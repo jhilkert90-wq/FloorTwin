@@ -8,6 +8,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.26.4] - 2026-12-03
+
+### Fixed
+- **The storage plan kept the heat pump running all night:** during a defrost the heat is negative,
+  so the planner took the heat pump for "off" and planned a fresh start with the full
+  `storage_min_run_hours` (6 h on the owner's installation). With a defrost every 35–40 min the
+  planned stop disappeared again and again. A defrost now counts as running (the run goes on
+  without a start); the storage sensor log shows `running_now`.
+
 ## [0.26.3] - 2026-12-02
 
 ### Changed
@@ -695,7 +704,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.26.3...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.26.4...HEAD
+[0.26.4]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.26.3...v0.26.4
 [0.26.3]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.26.2...v0.26.3
 [0.26.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.26.1...v0.26.2
 [0.26.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.26.0...v0.26.1

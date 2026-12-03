@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.26.4)
+- A defrost counts as "running" for the storage plan: no fresh minimum run after each defrost.
+
 ## Works (0.26.3)
 - No downward step limit while the heat pump delivers too much; C's start delay from the profile.
 

@@ -200,6 +200,10 @@
   40 Hz (after a long pause briefly 60 Hz), then the ramp to the chosen frequency; before a defrost
   a ramp to ~60 Hz for ~5 min, after it ~7 min at 40 Hz, then down again. With only 10/15 min
   exclusions these 40/60-Hz phases showed up as extra "stages" in the profile.
+- Night 2026-12-02/03 (−1 … −2.7 °C, active storage plan at 6.3 kW): defrost every 35–40 min, each
+  blocking 12–24 min; 2.97 h of 7.6 h were defrost/recovery with −2.7 kWh net heat and 3.7 kWh
+  electricity. Heating cycles alone: 6.0–6.35 kW at COP 3.7–4.0; overall 3.4 kW at COP 2.3. The
+  measured heat during a defrost is negative, so "delivered ≥ 0.3 kW" is no running signal there.
 - Owner's active storage night 2026-12-02: each defrost with the held setpoint deepened the GM by
   ~55 (−240 → −296, −295 → −349; −349 looks like the sensor's lower limit) and left the NIBE in stage
   3 (6.5–6.9 kW). An anti-windup that sets the correction to "floor − model outlet" stores the floor

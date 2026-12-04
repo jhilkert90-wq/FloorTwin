@@ -1,0 +1,280 @@
+"""0.37.0: degree minutes steered during hot water, compressor preheat, stable start, comfort check."""
+
+from collections import defaultdict
+from datetime import datetime
+
+import numpy as np
+import pytest
+
+from floortwin import config, cycle, dhw, dhw_calib, fireplace, storage
+from floortwin import loadforecast as lf
+from floortwin import model as tn
+
+from .fake_ha import BASE, FakeHA
+
+
+@pytest.fixture(autouse=True)
+def dhw_options():
+    config.set_option("dhw_plan_enabled", True)
+    config.set_option("dhw_load_temp_entity", "sensor.bt6")
+    config.set_option("dhw_top_temp_entity", "sensor.bt7")
+    config.set_option("dhw_window_start", "06:00")
+    config.set_option("dhw_window_end", "18:00")
+
+
+def _t(h, m=0, day=3):
+    return datetime(2026, 12, day, h, m).astimezone().timestamp()
+
+
+def _fake_plan(heat):
+    heat = list(heat) + [heat[-1]] * (24 - len(heat))
+    base = {"status": "ok", "hours": 24, "solve_ms": 1.0, "heat_kw": heat, "heat_grid_kw": heat,
+            "heat_pv_kw": [0.0] * 24, "el_grid_kwh": [0.4] * 24, "el_pv_kwh": [0.0] * 24, "price": [0.3] * 24,
+            "pv_surplus_kw": [0.0] * 24, "cop": [4.6] * 24, "supply": [26.0] * 24,
+            "room_end_of_hour": [22.3] * 24, "screed_end_of_hour": [24.5] * 24, "baseline_heat_kw": [2.0] * 24,
+            "baseline_room_end_of_hour": [22.3] * 24, "baseline_screed_end_of_hour": [24.5] * 24,
+            "supply_expected": [26.0] * 24, "baseline_supply_expected": [26.0] * 24,
+            "min_heat_kw_h": [1.5] * 24, "max_heat_kw_h": [6.0] * 24, "outdoor": [0.0] * 24,
+            "plan_cost_eur": 1.0, "baseline_cost_eur": 1.0, "savings_eur": 0.0, "savings_eur_per_day": 0.0,
+            "band_violation_kh": 0.0, "heat_changes_kw": 0.0, "baseline_heat_changes_kw": 0.0, "band": {},
+            "prices_known_hours": 24}
+    return defaultdict(lambda: None, base)
+
+
+def _gm_ha(t0, gm):
+    config.set_option("hp_start_estimate_entity", "sensor.wp_start")
+    config.set_option("storage_mode", "active")
+    ha = FakeHA(dict(BASE, **{"sensor.bt6": 40.0, "sensor.bt7": 46.0, "binary_sensor.dhw": "on",
+                              "sensor.supply": 23.0}))
+    orig = ha.get_all_states
+
+    def states():
+        s = orig()
+        s["sensor.wp_start"] = {"state": "0", "attributes": {"status": "waiting", "gm_now": gm[0], "gm_start": -200,
+                                                             "supply_actual_c": 23.0}}
+        return s
+    ha.get_all_states = states
+    ft = cycle.FloorTwin(ha)
+    ft.observer.state.update(t=t0 - 600, x=[22.3, 24.5, 0.0], P=[[4e-4, 0, 0], [0, 0.05, 0], [0, 0, 1e-4]])
+    return ha, ft
+
+
+def test_gm_target_is_just_below_gm_start_and_above_the_floor():
+    assert cycle.FloorTwin.gm_target(-200) == {"target": -220.0, "floor": -350.0}
+    config.set_option("hp_gm_aux_start_difference", 60)
+    assert cycle.FloorTwin.gm_target(-200)["target"] == -210.0        # floor −260 + 50
+
+
+def test_gm_is_steered_during_hot_water_and_the_heat_pump_goes_on_heating(monkeypatch):
+    """NIBE-like: the GM integrate (setpoint − supply) per minute, capped at +100 and the floor."""
+    gm = [100.0]
+    t0 = _t(10)
+    ha, ft = _gm_ha(t0, gm)
+    monkeypatch.setattr(storage, "plan", lambda *a, **k: _fake_plan([0.3, 2.0]))
+    trace = []
+    for k in range(6):
+        row = ft.run_cycle(t0 + 600 * k)
+        bs = row["blocking_setpoint"]
+        assert bs["phase"] == "gm_steer" and bs["demand_source"] == "storage_after_dhw"
+        trace.append(gm[0])
+        gm[0] = float(np.clip(gm[0] - (bs["outlet"] - 23.0) * 10.0, -350.0, 100.0))
+    assert trace[0] == 100.0 and row["blocking_setpoint"]["target"] == -220.0
+    assert -260.0 <= gm[0] <= -190.0                         # negative near gm_start at the end of the charge
+    assert ha.written["sensor.floortwin_outlet"][1]["gm_target"] == -220.0
+
+
+def test_no_heat_after_hot_water_lets_the_gm_rise(monkeypatch):
+    gm = [-150.0]
+    t0 = _t(10)
+    ha, ft = _gm_ha(t0, gm)
+    monkeypatch.setattr(storage, "plan", lambda *a, **k: _fake_plan([0.0, 0.0, 0.0, 2.0]))
+    row = ft.run_cycle(t0)
+    assert row["blocking_setpoint"]["phase"] == "off"
+
+
+def test_without_gm_sensor_the_supply_is_held(monkeypatch):
+    gm = [100.0]
+    t0 = _t(10)
+    ha, ft = _gm_ha(t0, gm)
+    config.set_option("hp_start_estimate_entity", "")
+    monkeypatch.setattr(storage, "plan", lambda *a, **k: _fake_plan([2.0]))
+    row = ft.run_cycle(t0)
+    assert row["blocking_setpoint"]["phase"] == "gm_neutral" and row["blocking_setpoint"]["raw"] == pytest.approx(23.0)
+
+
+# -- compressor preheat -------------------------------------------------------------------
+def test_track_learns_the_preheat_and_the_rate_without_it():
+    config.set_option("hp_compressor_frequency_entity", "sensor.cpr_hz")
+    st = {}
+    for d in range(3):
+        t = _t(10, day=10 + d)
+        dhw.track(st, t - 3600, False, 40.0, 0.0, freq=40.0)              # ran before, stopped
+        dhw.track(st, t - 1800, False, 40.0, 0.0, freq=0.0)
+        assert dhw.track(st, t, True, 40.0, 0.0, freq=0.0) == "start"
+        assert st["run"]["cold"] is True and st["run"]["off_h"] == pytest.approx(1.0, abs=0.01)
+        dhw.track(st, t + 600, True, 40.0, 0.0, freq=0.0)
+        dhw.track(st, t + 2100, True, 40.5, 0.0, freq=30.0)                # compressor on after 35 min
+        st["charges"] = st.get("charges") or []
+        dhw.track(st, t + 2100 + 3600, False, 52.0, 0.0, freq=30.0)
+        st["charges"][-1]["heat_kwh"] = 6.0
+    c = st["charges"][-1]
+    assert c["cold"] is True and c["preheat_h"] == pytest.approx(35 / 60, abs=0.01)
+    assert dhw.preheat_at(st, 0.0) == pytest.approx(35 / 60, abs=0.01)
+    assert dhw.rate_at(st, 0.0) == pytest.approx(6.0, abs=0.05)             # 6 kWh in the 1 h of charging
+    assert dhw.learned(st, 0.0)["preheat_min"] == 35
+    config.set_option("hp_compressor_frequency_entity", "")
+    assert dhw.preheat_at(st, 0.0) == 0.0
+
+
+def test_calibration_finds_the_preheat_from_the_frequency_history():
+    a = _t(10)
+    cpr = [(a - 7200, 40.0), (a - 3600, 0.0), (a + 1800, 35.0), (a + 5400, 0.0)]
+    assert dhw_calib.preheat(cpr, a, a + 5400) == {"cold": True, "preheat_h": 0.5, "off_h": 1.0}
+    assert dhw_calib.preheat([(a - 60, 40.0)], a, a + 3600) == {"cold": False, "preheat_h": 0.0}
+    res = dhw_calib.evaluate({"dhw": [(a, 1.0), (a + 5400, 0.0)], "cpr": cpr}, a - 86400, a + 86400)
+    assert res["charges"][0]["preheat_h"] == 0.5
+
+
+def test_candidates_on_clock_hours_with_warm_and_cold_variants_and_kept_start():
+    config.set_option("hp_compressor_frequency_entity", "sensor.cpr_hz")
+    st = {"choice": {"start": _t(12)}}
+    now = _t(9, 40)
+    dem = dhw.demand(st, now, 40.0, 46.0)
+    prep = dhw.prepare(st, now, dem, [0.0] * 24, 24, False, 40.0)
+    cold = [c for c in prep["candidates"] if c["variant"] == "cold"]
+    warm = [c for c in prep["candidates"] if c["variant"] == "warm"]
+    assert len(cold) == len(warm)
+    assert [round(c["start_h"], 3) for c in cold[:3]] == [0.0, round(20 / 60, 3), round(80 / 60, 3)]   # 09:40, 10:00, 11:00
+    c = cold[0]
+    assert c["preheat_h"] == dhw.DEFAULT_PREHEAT_H and c["duration_h"] == pytest.approx(c["charge_h"] + 0.5)
+    assert sum(c["heat_occ"]) == pytest.approx(c["charge_h"], abs=2e-3)
+    assert sum(c["occ"]) == pytest.approx(c["charge_h"] + 0.5, abs=2e-3) and sum(warm[0]["occ"]) < sum(c["occ"])
+    kept = [c for c in prep["candidates"] if c.get("kept")]
+    assert len(kept) == 2 and all(abs(c["start_h"] - 140 / 60) < 1e-3 for c in kept)       # 12:00 both variants
+
+
+def test_running_charge_still_preheating_lasts_longer():
+    config.set_option("hp_compressor_frequency_entity", "sensor.cpr_hz")
+    st = {}
+    now = _t(9, 40)
+    dhw.track(st, now, True, 36.0, 0.0, freq=0.0)
+    dem = dhw.demand(st, now + 600, 36.0, 44.0)
+    prep = dhw.prepare(st, now + 600, dem, [0.0] * 24, 24, True, 36.0)
+    charge = dhw.heat_needed(st, 36.0) / dhw.rate_at(st, 0.0)
+    assert prep["preheating"] and prep["remaining_h"] == pytest.approx(charge + 20 / 60, abs=0.01)
+    assert prep["fixed_heat_occ"][0] < prep["fixed_occ"][0]
+    dhw.track(st, now + 1200, True, 36.0, 0.0, freq=30.0)
+    prep = dhw.prepare(st, now + 1200, dem, [0.0] * 24, 24, True, 36.0)
+    assert not prep["preheating"] and prep["remaining_h"] == pytest.approx(charge, abs=0.01)
+
+
+P = tn.TwoNodeParams()
+
+
+def _plan(prices, dhw_in, running=False, **kw):
+    H = len(prices)
+    n = H * 6
+    ss = tn.steady_state(P, 22.3, 0.0, P.q0)
+    ta, gain = np.full(n, 0.0), np.full(n, P.q0)
+    base = lf.simulate_heat(P, 22.3, ss["slab"], ta, gain, 22.3)
+    return storage.plan(P, room=22.3, screed=ss["slab"], ta=ta, gain=gain, target=22.3, prices=prices,
+                        pv_surplus_kw=[0.0] * H, cop=[3.5] * H, baseline_heat=base, dhw=dhw_in,
+                        running_now=running, **kw)
+
+
+def _variants(H, s, dur=1.0, pre=0.5, kept=False):
+    occ = dhw.occupancy(s, dur, H)
+    occ_c, heat_c = dhw.occupancy(s, pre + dur, H), dhw.occupancy(s + pre, dur, H)
+    extra = {"kept": True} if kept else {}
+    return [dict(start_h=s, variant="warm", duration_h=dur, charge_h=dur, occ=occ, heat_occ=occ,
+                 el_kwh=[o * 1.6 for o in occ], heat_kwh=5.0, preheat_h=0.0, **extra),
+            dict(start_h=s, variant="cold", duration_h=pre + dur, charge_h=dur, occ=occ_c, heat_occ=heat_c,
+                 el_kwh=[o * 1.6 for o in heat_c], heat_kwh=5.0, preheat_h=pre, **extra)]
+
+
+def test_plan_charge_from_standstill_preheats_and_from_a_run_does_not():
+    H = 24
+    r = _plan([0.30] * H, {"fixed_occ": [0.0] * H, "candidates": _variants(H, 0)}, running=False)
+    assert r["dhw_from_standstill"] and r["dhw_preheat_h"] == 0.5
+    assert r["dhw_occ"][0] == pytest.approx(1.0) and r["dhw_occ"][1] == pytest.approx(0.5)
+    assert r["dhw_heat_kw"][0] == pytest.approx(2.5) and r["dhw_heat_kw"][1] == pytest.approx(2.5)
+    r = _plan([0.30] * H, {"fixed_occ": [0.0] * H, "candidates": _variants(H, 0)}, running=True)
+    assert not r["dhw_from_standstill"] and r["dhw_preheat_h"] == 0.0 and r["dhw_occ"][1] == 0.0
+
+
+def test_plan_keeps_the_start_chosen_before_unless_clearly_cheaper():
+    H = 24
+    prices = [0.30] * H
+    prices[3] = 0.29                                     # 1 ct cheaper for 1.6 kWh: not worth a change
+    free = [dict(c, variant=None) for c in [_variants(H, 3)[0], _variants(H, 5)[0]]]
+    assert _plan(prices, {"fixed_occ": [0.0] * H, "candidates": free}, running=True)["dhw_start_h"] == 3
+    cands = [dict(c, variant=None) for c in [_variants(H, 3)[0], _variants(H, 5, kept=True)[0]]]
+    r = _plan(prices, {"fixed_occ": [0.0] * H, "candidates": cands}, running=True)
+    assert r["dhw_start_h"] == 5
+    prices[5] = 0.40                                     # the kept start 16 ct dearer: moves
+    r = _plan(prices, {"fixed_occ": [0.0] * H, "candidates": cands}, running=True)
+    assert r["dhw_start_h"] == 3
+
+
+def test_planning_reserve_lifts_the_lower_band():
+    H = 24
+    r = _plan([0.30] * H, None)
+    assert r["band"]["reserve_k"] == 0.05 and r["band"]["low_planned"] == pytest.approx(r["band"]["low"] + 0.05)
+    r = _plan([0.30] * H, None, band={"expensive_k": 0.02})
+    assert r["band"]["reserve_k"] == 0.02                # never more than the expensive offset
+
+
+# -- go confirmation and comfort ----------------------------------------------------------------
+def _ft(t0):
+    ha = FakeHA(dict(BASE, **{"sensor.bt6": 36.0, "sensor.bt7": 44.0}))
+    ft = cycle.FloorTwin(ha)
+    ft.observer.state.update(t=t0 - 600, x=[22.3, 24.5, 0.0], P=[[4e-4, 0, 0], [0, 0.05, 0], [0, 0, 1e-4]])
+    return ha, ft
+
+
+def test_go_needs_a_second_cycle_with_start_now(monkeypatch):
+    config.set_option("storage_mode", "off")
+    t0 = _t(6, 5)
+    ha, ft = _ft(t0)
+    monkeypatch.setattr(dhw, "cheapest", lambda prep, *a: 0)          # always "now"
+    row = ft.run_cycle(t0)
+    assert row["dhw_hold"] == "confirm" and not ft.state["dhw"].get("go")
+    assert row["dhw"]["hold"] == "confirm" and row["dhw_candidates"]
+    row = ft.run_cycle(t0 + 600)
+    assert row["dhw"]["event"] == "go" and ft.state["dhw"]["go"]
+
+
+def test_comfort_check_takes_a_later_start_when_it_keeps_the_band(monkeypatch):
+    t0 = _t(9, 40)
+    ha, ft = _ft(t0)
+    ft.plan_now = dict(_fake_plan([0.0, 2.0]), status="band_violated", band_violation_kh=0.3, dhw_index=0)
+    ft.plan_args, ft.plan_p = {}, P
+    cands = [{"start_h": 0.0}, {"start_h": 0.33}, {"start_h": 1.33}]
+    seen = []
+
+    def fake(p, dhw=None, **kw):
+        seen.append([c["start_h"] for c in dhw["candidates"]])
+        return dict(_fake_plan([2.0]), status="ok", band_violation_kh=0.0, dhw_index=1)
+    monkeypatch.setattr(storage, "plan", fake)
+    assert ft._dhw_comfort_check(cands) == 2 and seen == [[0.33, 1.33]]
+    assert ft.plan_now["status"] == "ok"
+    ft.plan_now = dict(_fake_plan([0.0, 2.0]), status="band_violated", band_violation_kh=0.01)
+    monkeypatch.setattr(storage, "plan", lambda p, dhw=None, **kw: dict(_fake_plan([2.0]), band_violation_kh=0.0,
+                                                                        dhw_index=0))
+    assert ft._dhw_comfort_check(cands) is None          # not clearly better: go ahead
+
+
+def test_fireplace_grid_reaches_56_and_dashboard_text():
+    assert max(fireplace.T0_GRID) == 56.0
+    import importlib
+    import sys
+    sys.path.insert(0, "app/floortwin/dashboard")
+    try:
+        app = importlib.import_module("floortwin.dashboard.app")
+    except Exception:
+        pytest.skip("dashboard not importable here")
+    text = " ".join(app.dhw_text({"status": "running", "preheating": True, "preheat_min": 35,
+                                  "preheat_learned_from": 4, "window_start": "2026-12-03T06:00",
+                                  "window_end": "2026-12-03T18:00"},
+                                 {"phase": "gm_steer", "gm_now": 40, "target": -220, "gm_start": -200, "floor": -350}))
+    assert "Gradminuten-Führung" in text and "35 min" in text and "wärmt vor" in text

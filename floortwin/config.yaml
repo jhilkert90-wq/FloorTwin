@@ -1,6 +1,6 @@
 # FloorTwin add-on. Options must match app/floortwin/config.py DEFAULTS (tests/test_addon_config.py).
 name: FloorTwin
-version: "0.36.0"
+version: "0.37.0"
 slug: floortwin
 image: ghcr.io/jhilkert90-wq/floortwin-{arch}
 description: Underfloor heating control with a two-node room + screed model (controller C). Runs next to or instead of ML
@@ -62,6 +62,7 @@ options:
   hp_off_below_supply_k: 0.5
   hp_start_max_delay_min: 45
   hp_min_heat_kw: 1.5
+  hp_gm_aux_start_difference: 150
   hp_heat_feedback_k_per_kwh: 1.0
   hp_compressor_frequency_entity: ""
   hp_source_temperature_entity: ""
@@ -145,6 +146,7 @@ options:
   storage_smoothing_eur_per_kw: 0.002
   storage_start_cost_eur: 0.15
   storage_min_run_hours: 3
+  storage_comfort_reserve_k: 0.05
   storage_plan_change_eur_per_kwh: 0.03
   cooling_mode: shadow
   cooling_clamp_min_abs: 18.0
@@ -193,6 +195,7 @@ schema:
   hp_off_below_supply_k: float(0.0,3.0)
   hp_start_max_delay_min: int(10,240)
   hp_min_heat_kw: float(0.1,10.0)
+  hp_gm_aux_start_difference: int(10,2000)
   hp_heat_feedback_k_per_kwh: float(0.0,5.0)
   hp_compressor_frequency_entity: str?
   hp_source_temperature_entity: str?
@@ -276,6 +279,7 @@ schema:
   storage_smoothing_eur_per_kw: float(0.0,0.02)
   storage_start_cost_eur: float(0.0,1.0)
   storage_min_run_hours: int(0,8)
+  storage_comfort_reserve_k: float(0.0,0.5)
   storage_plan_change_eur_per_kwh: float(0.0,0.2)
   cooling_mode: list(off|shadow)
   cooling_clamp_min_abs: float

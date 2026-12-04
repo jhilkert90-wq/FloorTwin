@@ -53,6 +53,10 @@ KEEP_DAYS = 10
 SETTLE_H = 1.0                 # the tank sensors settle this long after a charge (not used for cooling)
 DROP_DAYS = 5.0                # online cooling: EWMA over about 5 days of the same hour
 DROP_RANGE = (-1.0, 6.0)       # K/h
+DEFAULT_PREHEAT_H = 0.5        # compressor preheat before a charge from standstill (owner: 30–40 min)
+PREHEAT_RANGE_H = (0.0, 1.5)
+KEEP_EUR = 0.05                # the start chosen before stays unless another is this much cheaper
+KEEP_MATCH_S = 300.0           # a candidate within 5 min of the start chosen before is "the same start"
 
 FORMATS = {"on_off": ("on", "off"), "true_false": ("true", "false"), "1_0": ("1", "0")}
 
@@ -78,10 +82,43 @@ def _near(st: Dict[str, Any], ta: Optional[float], key) -> Optional[float]:
     return float(np.median([v for _, v in vals]))
 
 
+def _charging_h(c: Dict[str, Any]) -> Optional[float]:
+    """Hours the compressor really charged (0.37.0: without the preheat from standstill)."""
+    if not c.get("hours"):
+        return None
+    h = float(c["hours"]) - float(c.get("preheat_h") or 0.0)
+    return h if h > 0.05 else None
+
+
 def rate_at(st: Dict[str, Any], ta: Optional[float]) -> float:
-    """Mean heat into the tank while charging [kW] (defrosts and tapping included)."""
-    v = _near(st, ta, lambda c: c["heat_kwh"] / c["hours"] if c.get("heat_kwh") and c.get("hours") else None)
+    """Mean heat into the tank while the compressor charges [kW] (defrosts and tapping included,
+    the preheat before a charge from standstill not, since 0.37.0)."""
+    v = _near(st, ta, lambda c: c["heat_kwh"] / _charging_h(c) if c.get("heat_kwh") and _charging_h(c) else None)
     return float(np.clip(v if v is not None else DEFAULT_RATE_KW, *RATE_RANGE))
+
+
+def preheat_known() -> bool:
+    """The compressor frequency tells when a charge from standstill really starts (0.37.0)."""
+    return bool(config.HP_COMPRESSOR_FREQUENCY_ENTITY)
+
+
+def preheat_at(st: Dict[str, Any], ta: Optional[float]) -> float:
+    """Time from DHW on to the compressor start of a charge from standstill [h] (0.37.0).
+
+    The NIBE heats its compressor before it starts; the owner sees 30–40 min.  Learned from the
+    compressor frequency (median of charges from standstill at a similar outdoor temperature);
+    0 without a frequency entity (then the preheat stays inside the learned duration as before)."""
+    if not preheat_known():
+        return 0.0
+    vals = [(c.get("ta"), float(c["preheat_h"])) for c in _charges(st)
+            if c.get("cold") and c.get("preheat_h") is not None]
+    if len(vals) < LEARN_MIN:
+        return DEFAULT_PREHEAT_H
+    if ta is not None:
+        near = [v for t, v in vals if t is not None and abs(float(t) - float(ta)) <= NEAR_K]
+        if len(near) >= LEARN_MIN:
+            return float(np.clip(np.median(near), *PREHEAT_RANGE_H))
+    return float(np.clip(np.median([v for _, v in vals]), *PREHEAT_RANGE_H))
 
 
 def cop_at(st: Dict[str, Any], ta: Optional[float]) -> float:
@@ -113,8 +150,10 @@ def heat_needed(st: Dict[str, Any], load_temp: Optional[float]) -> float:
 
 def learned(st: Dict[str, Any], ta: Optional[float]) -> Dict[str, Any]:
     n = len(_charges(st))
+    cold = [c for c in _charges(st) if c.get("cold") and c.get("preheat_h") is not None]
     return {"charges_learned": n, "rate_kw": round(rate_at(st, ta), 2), "cop": round(cop_at(st, ta), 2),
-            "volume_l": round(volume_l(st)), "from_data": n >= LEARN_MIN}
+            "volume_l": round(volume_l(st)), "from_data": n >= LEARN_MIN,
+            "preheat_min": round(60.0 * preheat_at(st, ta)), "preheat_learned_from": len(cold)}
 
 
 # -- cooling of the tank (0.34.0) ---------------------------------------------------------------
@@ -244,18 +283,36 @@ def demand(st: Dict[str, Any], now: float, load_temp: Optional[float], top_temp:
 
 # -- charges (start / end from the status sensor) -------------------------------------------
 def track(st: Dict[str, Any], now: float, dhw_on: bool, load_temp: Optional[float], outdoor: Optional[float],
-          ha: Any = None) -> Optional[str]:
-    """Follow the DHW status; returns "start" / "end" on a change."""
+          ha: Any = None, freq: Optional[float] = None) -> Optional[str]:
+    """Follow the DHW status; returns "start" / "end" on a change.
+
+    ``freq`` (0.37.0): compressor frequency now – a charge that starts with the compressor at 0 Hz
+    is "cold" (from standstill); the first cycle with a frequency above 0 ends its preheat."""
     run = st.get("run")
+    cpr_on = freq is not None and freq > 0.5
     if dhw_on and not run:
         heat = heat_needed(st, load_temp)
         st["busy_until"] = None
+        cold = None if freq is None else not cpr_on
+        pre = preheat_at(st, outdoor) if cold else 0.0
+        last_on = st.get("cpr_last_on")
         st["run"] = {"start": now, "load_start": load_temp, "ta": outdoor,
-                     "planned": bool(st.get("go")), "expected_h": round(heat / rate_at(st, outdoor), 3)}
-        LOGGER.info("DHW started (%s): load sensor %s °C, expected %.2f kWh, about %.0f min",
-                    "go" if st["run"]["planned"] else "not planned", load_temp, heat,
-                    60.0 * st["run"]["expected_h"])
+                     "planned": bool(st.get("go")),
+                     "expected_h": round(pre + heat / rate_at(st, outdoor), 3), "cold": cold,
+                     "cpr_on": now if cpr_on else None,
+                     "off_h": round((now - float(last_on)) / 3600.0, 2) if cold and last_on else None}
+        LOGGER.info("DHW started (%s%s): load sensor %s °C, expected %.2f kWh, about %.0f min",
+                    "go" if st["run"]["planned"] else "not planned",
+                    ", from standstill: compressor preheat about %.0f min" % (60.0 * pre) if cold else "",
+                    load_temp, heat, 60.0 * st["run"]["expected_h"])
+        if cpr_on:
+            st["cpr_last_on"] = now
         return "start"
+    if cpr_on:
+        st["cpr_last_on"] = now
+    if dhw_on and run and cpr_on and not run.get("cpr_on"):
+        run["cpr_on"] = now
+        LOGGER.info("DHW: compressor started after %.0f min of preheat", (now - float(run["start"])) / 60.0)
     if not dhw_on and run:
         st["run"] = None
         st["busy_until"] = now + SETTLE_H * 3600.0
@@ -271,7 +328,11 @@ def track(st: Dict[str, Any], now: float, dhw_on: bool, load_temp: Optional[floa
         ds["mandatory_done"] = True
         charge = {"start": float(run["start"]), "end": now, "hours": round(minutes / 60.0, 3),
                   "ta": run.get("ta"), "load_start": run.get("load_start"), "load_end": load_temp,
-                  "planned": run.get("planned")}
+                  "planned": run.get("planned"), "cold": run.get("cold"), "off_h": run.get("off_h")}
+        if run.get("cold") is False:
+            charge["preheat_h"] = 0.0
+        elif run.get("cold") and run.get("cpr_on"):
+            charge["preheat_h"] = round((float(run["cpr_on"]) - float(run["start"])) / 3600.0, 3)
         charge.update(measure(ha, float(run["start"]), now))
         st.setdefault("charges", []).append(charge)
         st["charges"] = st["charges"][-LEARN_KEEP:]
@@ -344,8 +405,16 @@ def occupancy(start_h: float, dur_h: float, H: int) -> List[float]:
 
 
 def prepare(st: Dict[str, Any], now: float, dem: Dict[str, Any], ta_hourly: Sequence[float], H: int,
-            dhw_on: bool, load_temp: Optional[float]) -> Dict[str, Any]:
-    """Fixed DHW (running / go issued) and the start candidates of the due charge for the plan."""
+            dhw_on: bool, load_temp: Optional[float], running: Optional[bool] = None) -> Dict[str, Any]:
+    """Fixed DHW (running / go issued) and the start candidates of the due charge for the plan.
+
+    0.37.0: with the compressor frequency known, a charge from standstill first preheats the
+    compressor (``preheat_at``): the floor is blocked for that time too, but no heat goes into the
+    tank.  Each start then has two candidates – "warm" (compressor already running, only allowed
+    where the plan runs the floor right before) and "cold" (from standstill: preheat + charge and a
+    compressor start).  Starts lie on full clock hours (plus the first possible start), so the same
+    start keeps its time from one cycle to the next; the start chosen before (``st["choice"]``) is
+    marked ``kept`` and the plan only leaves it for a clearly cheaper one."""
     ta = [float(v) for v in ta_hourly] or [0.0]
 
     def t_at(h: float) -> float:
@@ -357,25 +426,31 @@ def prepare(st: Dict[str, Any], now: float, dem: Dict[str, Any], ta_hourly: Sequ
     out: Dict[str, Any] = {"fixed_occ": [0.0] * H, "fixed_el_kwh": [0.0] * H, "candidates": [],
                            "kind": dem.get("kind"), "reason": dem.get("reason")}
     run, go = st.get("run"), st.get("go")
+    rate0 = rate_at(st, t_at(0))
+
+    def fixed(pre: float, charge: float, **info) -> Dict[str, Any]:
+        occ = occupancy(0.0, pre + charge, H)
+        heat_occ = occupancy(pre, charge, H)
+        out.update(fixed_occ=occ, fixed_heat_occ=heat_occ, fixed_el_kwh=el_of(heat_occ, rate0),
+                   fixed_rate_kw=round(rate0, 3), preheat_h=round(pre, 3), **info)
+        return out
+
     if dhw_on and run:
         elapsed = (now - float(run["start"])) / 3600.0
+        pre_rest = 0.0
+        if run.get("cold") and not run.get("cpr_on"):        # still preheating: the charge has not begun
+            pre_rest = max(5.0 / 60.0, preheat_at(st, run.get("ta")) - elapsed)
         if load_temp is not None and config.DHW_LOAD_TEMP_ENTITY:
-            rest = heat_needed(st, load_temp) / rate_at(st, t_at(0))
+            rest = heat_needed(st, load_temp) / rate0
         else:
-            rest = float(run.get("expected_h") or 0.0) - elapsed
+            rest = float(run.get("expected_h") or 0.0) - elapsed - pre_rest
         rest = float(np.clip(rest, 5.0 / 60.0, DUR_RANGE_H[1]))
-        occ = occupancy(0.0, rest, H)
-        out.update(fixed_occ=occ, fixed_el_kwh=el_of(occ, rate_at(st, t_at(0))), running=True,
-                   fixed_rate_kw=round(rate_at(st, t_at(0)), 3),
-                   remaining_h=round(rest, 3))
-        return out
+        return fixed(pre_rest, rest, running=True, remaining_h=round(pre_rest + rest, 3),
+                     preheating=bool(pre_rest > 0))
     if go:                                          # go issued, the heat pump has not switched yet
-        dur = float(np.clip(dem["heat_kwh"] / rate_at(st, t_at(0)), *DUR_RANGE_H))
-        occ = occupancy(0.0, dur, H)
-        out.update(fixed_occ=occ, fixed_el_kwh=el_of(occ, rate_at(st, t_at(0))), go=True,
-                   fixed_rate_kw=round(rate_at(st, t_at(0)), 3),
-                   duration_h=round(dur, 3))
-        return out
+        dur = float(np.clip(dem["heat_kwh"] / rate0, *DUR_RANGE_H))
+        pre = 0.0 if running else preheat_at(st, t_at(0))
+        return fixed(pre, dur, go=True, duration_h=round(pre + dur, 3))
     if not dem.get("kind"):
         return out
     now_dt = datetime.fromtimestamp(now, tz=timezone.utc)
@@ -386,21 +461,35 @@ def prepare(st: Dict[str, Any], now: float, dem: Dict[str, Any], ta_hourly: Sequ
         first = max(first, float(dem["extra_from_h"]))   # not before the top sensor is below the threshold
     if first >= H or first >= we_h:
         return out
+    local = _local(now)
+    frac = (local.minute * 60 + local.second) / 3600.0      # hours since the last full clock hour
+    starts = [first] + [k - frac for k in range(1, H + 2) if k - frac > first + 1e-6 and k - frac < H]
+    keep = (st.get("choice") or {}).get("start")
     cands = []
-    s = first
-    while s < H:
+    for s in starts:
         rate = rate_at(st, t_at(s))
         # 0.34.0: heat at the start, from the learned cooling of the load sensor
         heat = heat_needed(st, predict(st, "load", load_temp, now, s)) if load_temp is not None else dem["heat_kwh"]
         dur = float(np.clip(heat / rate, *DUR_RANGE_H))
         if s > first and s + dur > we_h + 1e-6:
             break
+        pre = preheat_at(st, t_at(s))
+        kept = keep is not None and abs(now + s * 3600.0 - float(keep)) <= KEEP_MATCH_S
+        base = {"start_h": round(s, 4), "heat_kwh": round(heat, 3), "charge_h": round(dur, 3)}
+        if kept:
+            base["kept"] = True
         occ = occupancy(s, dur, H)
-        cands.append({"start_h": round(s, 4), "duration_h": round(dur, 3), "occ": occ,
-                      "el_kwh": el_of(occ, rate), "heat_kwh": round(heat, 3)})
+        if pre > 0:
+            cands.append(dict(base, variant="warm", duration_h=round(dur, 3), occ=occ, heat_occ=occ,
+                              el_kwh=el_of(occ, rate), preheat_h=0.0))
+            occ_c = occupancy(s, pre + dur, H)
+            heat_c = occupancy(s + pre, dur, H)
+            cands.append(dict(base, variant="cold", duration_h=round(pre + dur, 3), occ=occ_c, heat_occ=heat_c,
+                              el_kwh=el_of(heat_c, rate), preheat_h=round(pre, 3)))
+        else:
+            cands.append(dict(base, duration_h=round(dur, 3), occ=occ, el_kwh=el_of(occ, rate)))
         if s + dur >= we_h - 1e-6:                  # no later start fits: this one is the last
             break
-        s += 1.0
     out["candidates"] = cands
     return out
 
@@ -424,8 +513,26 @@ def cheapest(prep: Dict[str, Any], prices: Sequence[Optional[float]], surplus: S
     known = [float(p) for p in prices if p is not None]
     fill = float(np.mean(known)) if known else 0.30
     pr = [float(p) if p is not None else fill for p in prices]
-    costs = [candidate_cost(c, pr, surplus, float(config.FEED_IN_TARIFF_EUR_KWH)) for c in cands]
+    costs = [candidate_cost(c, pr, surplus, float(config.FEED_IN_TARIFF_EUR_KWH))
+             - (KEEP_EUR if c.get("kept") else 0.0) + (1e6 if c.get("variant") == "warm" else 0.0)
+             for c in cands]
     return int(np.argmin(costs))
+
+
+def ranked(prep: Dict[str, Any], prices: Sequence[Optional[float]], surplus: Sequence[float],
+           now: float, n: int = 3) -> List[Dict[str, Any]]:
+    """The ``n`` cheapest starts (cost of the charge alone, cold variant) for the log (0.37.0)."""
+    known = [float(p) for p in prices if p is not None]
+    fill = float(np.mean(known)) if known else 0.30
+    pr = [float(p) if p is not None else fill for p in prices]
+    rows = []
+    for c in prep.get("candidates") or []:
+        if c.get("variant") == "warm":
+            continue
+        t = _local(now + float(c["start_h"]) * 3600.0).strftime("%H:%M")
+        rows.append({"start": t, "eur": round(candidate_cost(c, pr, surplus, float(config.FEED_IN_TARIFF_EUR_KWH)), 3),
+                     "kept": bool(c.get("kept"))})
+    return sorted(rows, key=lambda r: r["eur"])[:n]
 
 
 def precharge_k(start_h: Optional[float], duration_h: float, power_kw: float, cs: float) -> float:

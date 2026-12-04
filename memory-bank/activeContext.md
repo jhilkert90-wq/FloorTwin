@@ -1,6 +1,23 @@
 # Active context
 
-_Last updated: 2026-12-03 (0.36.0)_
+_Last updated: 2026-12-04 (0.37.0)_
+
+## 0.37.0 (2026-12-04) – hot water next to heating, preheat, stable start, comfort
+- Owner (export 2026-12-03/04): a DHW charge planned right before heating still gave two starts;
+  for a seamless switch the GM must be negative, near gm_start or slightly below, at the end of the
+  charge, whose end is not predictable – so steer during the charge. Also: include every other
+  anomaly. Answers: compressor preheat ~40 min (frequency), airing made the room fall faster,
+  GM floor = gm_start − aux start difference (−200 − 150); planning reserve 0.05 K, default on.
+  Asked whether the planner saw the band violation in time: no (flagged at 10:04, room 22.11).
+- Done: GM steering (`gm_steer`, option `hp_gm_aux_start_difference`), preheat learning and
+  warm/cold candidates, clock-aligned starts + 5-ct hysteresis + confirmed go, comfort check before
+  the go, `storage_comfort_reserve_k` 0.05, fireplace grid to 56 °C, docs note on
+  `dhw_boost_heater_entity`.
+- Next: on the next charges check the GM at the end (target −220) and that heating goes on without
+  a stop; after the nightly DHW calibration check the learned preheat (owner: 30–40 min) and the
+  new rate; check that a planned start keeps its clock time; watch how often `hold: comfort`
+  happens and whether the reserve raises the cost noticeably.
+- Open: the owner should point `dhw_boost_heater_entity` at the immersion heater or leave it empty.
 
 ## 0.36.0 (2026-12-03) – fireplace and hot water in the heat chart
 - Owner: 0.35.0 works; the planned fireplace energy and the planned DHW run must appear in the

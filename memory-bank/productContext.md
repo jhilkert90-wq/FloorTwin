@@ -78,6 +78,13 @@ Facts stated by the user unless marked otherwise.
 - During DHW the supply sensor (`outlet_temp_entity`) shows the heating circuit (≈ return); during a
   defrost the supply can fall towards clamp_min (owner, 2026-12-02). DHW, disinfection and boost
   heater may all point at `binary_sensor.warmwassermodus`. Storage mode set to active on 2026-12-02.
+- Hot water and heating (owner, 2026-12-04): for a seamless switch from DHW to heating the GM must
+  be negative at the end of the charge, ideally near gm_start or slightly below; the heat pump then
+  goes on heating without stopping. The end of a charge is not predictable. The GM lower limit is
+  gm_start − start difference of the aux heater = −200 − 150 = −350. A charge from standstill takes
+  long because the compressor is preheated first; it starts only after about 40 min (visible in the
+  compressor frequency). On 2026-12-04 morning the room also fell faster because of airing. Wants
+  a planning reserve of 0.05 K above the lower comfort edge.
 - **Floor-heating circuits** (owner, 2026-12-01/02): 18 circuits on two distributors (EG/OG),
   total ≈ 12.75 l/min, pump at constant speed (higher speed only as the last resort). Return
   sensors `sensor.hv_rl_<circuit>`, supply `sensor.hv_vl_eg` / `sensor.hv_vl_og`; room sensors

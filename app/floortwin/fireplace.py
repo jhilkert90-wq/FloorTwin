@@ -43,7 +43,7 @@ STATE_FILE = "fireplace.json"
 TEMP_FILE = "fireplace_temp.csv"
 TREF_C = 60.0
 T0_DEFAULT = 48.0
-T0_GRID = (36.0, 40.0, 44.0, 48.0, 52.0)
+T0_GRID = (36.0, 40.0, 44.0, 48.0, 52.0, 56.0)   # 0.37.0: up to 56 °C (owner's fit hit 52)
 SHARE_MAX = 2.0
 K_MAX = 30.0
 STEP_H = 1.0 / 6.0
@@ -311,7 +311,11 @@ def learn(store: pd.DataFrame, p: Any, now: Optional[datetime] = None) -> Dict[s
             t0 = min(scores, key=lambda t: scores[t][1])
             k, mae = scores[t0]
             if k >= 0.2:
-                st.update(t0=t0, k=round(k, 3), mae_k=round(mae, 4), fitted_at=now.isoformat())
+                edge = t0 in (min(T0_GRID), max(T0_GRID))     # best value on the grid's edge: maybe beyond
+                st.update(t0=t0, k=round(k, 3), mae_k=round(mae, 4), fitted_at=now.isoformat(), t0_at_edge=edge)
+                if edge:
+                    LOGGER.warning("Fireplace: best threshold %.0f °C lies on the edge of the search grid %s – the "
+                                   "true value may lie beyond it", t0, T0_GRID)
             else:
                 result["reason"] = "fitted heat below 0.2 kW – kept"
         else:
@@ -347,7 +351,7 @@ def learn(store: pd.DataFrame, p: Any, now: Optional[datetime] = None) -> Dict[s
         st["start_days"] = week
     st["learned_at"] = now.isoformat()
     save(st)
-    result.update(t0=st.get("t0"), k=st.get("k"), fires=len(found), fires_learned=st["fires_learned"],
+    result.update(t0=st.get("t0"), t0_at_edge=bool(st.get("t0_at_edge")), k=st.get("k"), fires=len(found), fires_learned=st["fires_learned"],
                   energy_median_kwh=st.get("energy_median_kwh"), hours_median=st.get("hours_median"))
     LOGGER.info("Fireplace learned: %s", result)
     return result

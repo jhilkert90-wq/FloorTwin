@@ -49,7 +49,7 @@ def _dir() -> str:
 def entities() -> Dict[str, str]:
     m = {"dhw": config.DHW_STATUS_ENTITY, "load": config.DHW_LOAD_TEMP_ENTITY, "top": config.DHW_TOP_TEMP_ENTITY,
          "heat_w": config.THERMAL_POWER_ENTITY, "el_w": config.POWER_CONSUMPTION_ENTITY,
-         "outdoor": config.OUTDOOR_TEMP_ENTITY}
+         "outdoor": config.OUTDOOR_TEMP_ENTITY, "cpr": config.HP_COMPRESSOR_FREQUENCY_ENTITY}
     return {k: str(v) for k, v in m.items() if v}
 
 
@@ -94,6 +94,25 @@ def _mean(series: List[tuple], a: float, b: float) -> Optional[float]:
     return _held(series, a)
 
 
+def preheat(cpr: List[tuple], a: float, b: float) -> Dict[str, Any]:
+    """Charge [a, b): from standstill ("cold": compressor at 0 Hz at the start), the preheat time until
+    the frequency first rises above 0, and the hours the compressor stood before."""
+    f0 = _held(cpr, a + 1.0)
+    if f0 is None:
+        return {}
+    if f0 > 0.5:
+        return {"cold": False, "preheat_h": 0.0}
+    out: Dict[str, Any] = {"cold": True}
+    on = next((t for t, v in _window(cpr, a, b) if a <= t < b and v > 0.5), None)
+    if on is not None:
+        out["preheat_h"] = round((on - a) / 3600.0, 3)
+    before = [(t, v) for t, v in _window(cpr, a - 7 * 86400.0, a) if t < a]
+    k = next((i for i in range(len(before) - 1, -1, -1) if before[i][1] > 0.5), None)
+    if k is not None and k + 1 < len(before):
+        out["off_h"] = round((a - before[k + 1][0]) / 3600.0, 2)      # since the compressor stopped
+    return out
+
+
 def evaluate(events: Dict[str, List[tuple]], since: float, until: float) -> Dict[str, Any]:
     """Charges and cooling profiles from history events {key: [(epoch, value)]} over [since, until)."""
     from .dhw import CHARGE_MIN_MINUTES
@@ -125,6 +144,8 @@ def evaluate(events: Dict[str, List[tuple]], since: float, until: float) -> Dict
         if s.get("outdoor"):
             ta = _mean(s["outdoor"], a, b)
             c["ta"] = None if ta is None else round(ta, 1)
+        if s.get("cpr"):                                   # 0.37.0: compressor preheat from standstill
+            c.update(preheat(s["cpr"], a, b))
         if s.get("load"):
             c["load_start"] = _held(s["load"], a)
             c["load_end"] = _held(s["load"], b + 300.0)       # the sensor settles a few minutes later

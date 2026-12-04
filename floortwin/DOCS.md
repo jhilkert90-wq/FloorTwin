@@ -21,7 +21,7 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
 - **Fireplace from its temperature (0.35.0):** with `fireplace_temp_entity` (a temperature at the
   fireplace / flue, NIBE: BT53) the heat into the room follows the temperature:
   heat = k × (T − t0) / (60 °C − t0). Every night (with the fit, also by the fit button) FloorTwin
-  fits k and t0 (36–52 °C) on the fire periods of the history, with the room model as it is, and
+  fits k and t0 (36–56 °C; a best value on the edge is reported) on the fire periods of the history, with the room model as it is, and
   learns every fire's course from its start (energy, duration, peak, usual start hours). While a
   fire burns, the rest is predicted from the mean course of the learned fires, scaled to the
   temperature now; controller C, the storage plan and the load forecast use it. Until three fires
@@ -193,6 +193,11 @@ comfort band in which the storage planner may move the room:
 | `price_cheap_offset_k` | "Vorheizen bis Ziel + K (günstiger Strom)": pre-heating with grid power up to target + this value |
 | `pv_offset_k` | "Vorheizen bis Ziel + K (PV-Überschuss)": pre-heating with PV surplus up to target + this value; only PV-funded heat may use it |
 
+**Planning reserve (0.37.0):** `storage_comfort_reserve_k` (default 0.05 K) keeps the planned room
+this much above the lower edge, so a disturbance the plan cannot foresee (airing, a longer hot
+water charge) does not take the room below the band at once. It applies to the planning only and
+is never larger than `price_expensive_offset_k`; 0 plans right to the edge as before.
+
 **Plan vs reality (0.23.0):** the storage page has a section "Plan gegen Wirklichkeit" for the last
 1–14 days: room predicted vs measured after 1/3/6 h (mean error and bias), heat of the next hour
 planned vs delivered, time in the band, and per day the real compressor starts, mean and longest
@@ -316,6 +321,19 @@ FloorTwin adapts the outlet of controller C (or of the storage plan) to this (0.
   pump power takes no samples. Attribute `hp.defrost` (open event) and `hp.defrost_today`
   (count, kWh taken / returned, deficit) of `sensor.floortwin_controller`, log line
   `Defrost balance: …`.
+- **Hot water and degree minutes (0.37.0):** the heat pump keeps counting GM against the requested
+  supply while it makes hot water. If the GM are still ≥ 0 when the charge ends, the heat pump
+  stops and starts heating only after a new GM count (owner, 2026-12-04: about 40 min, two
+  starts); with negative GM it goes straight on heating. So, when heat is planned right after the
+  charge (storage plan: from the hour the charge is expected to end up to 30 min later; controller
+  C: its demand before the charge), FloorTwin steers the GM during the whole charge – also while
+  the compressor preheats – to just below `gm_start` (gm_start − 20, e.g. −220), but at least 50 GM
+  above the heat pump's lower limit gm_start − `hp_gm_aux_start_difference` (default 150: NIBE
+  start difference additional heat, −200 − 150 = −350). Setpoint = actual supply + (GM − target) / 15
+  min, at most ±10 K, without the step limit; held during a defrost inside the charge. Without
+  `hp_start_estimate_entity` the supply is held (GM-neutral) as before; with no heat wanted after
+  the charge the GM rise above 0 and the heat pump stops (as before). Phase `gm_steer` in the
+  log row `blocking_setpoint` (GM, target, floor, supply, push) and a line in the Warmwasser block.
 - The 1/2/4-h predictions assume no heat until the predicted start.
 - Where to see it: attribute `hp` of `sensor.floortwin_controller` (phase, wanted/delivered kW,
   GM, minutes to start, correction) and the log line `Heat pump: …`.
@@ -518,6 +536,16 @@ when to start it. It needs `dhw_status_entity` (on while the heat pump makes hot
 Until three charges are learned: 5 kW, COP 2.9 + 0.1 × outdoor, `dhw_volume_l`. Heat and
 electricity of a charge come from `thermal_power_entity` and `power_consumption_entity`.
 
+**Compressor preheat (0.37.0):** with `hp_compressor_frequency_entity` FloorTwin sees that a charge
+from standstill first preheats the compressor (hot water on, frequency 0) – the owner's NIBE needs
+30–40 min before it starts. The preheat time is learned per outdoor temperature (median of the
+charges from standstill, start value 30 min) and the heat rate only from the time the compressor
+really charges. In the plan every start has two variants: from a running heat pump (allowed only
+where the floor runs right before) and from standstill (preheat + charge, the floor blocked for
+both, and a compressor start). A running charge that still preheats lasts the rest of the preheat
+plus the whole charge. Without the frequency entity the preheat stays inside the learned duration
+as before.
+
 **Window and charges outside it (0.34.0):**
 - FloorTwin plans and starts charges (the mandatory one and extra ones) **only inside the
   window**. An extra charge is planned no earlier than the predicted crossing of the threshold and
@@ -550,6 +578,15 @@ electricity of a charge come from `thermal_power_entity` and `power_consumption_
   the heat the floor misses (at most 1 K), so the room rides through it; afterwards C catches up
   as usual.
 
+**Stable start (0.37.0):** the possible starts lie on full clock hours (plus the first possible
+start), so a planned start keeps its time from cycle to cycle instead of moving with the clock
+("always in 3 h"). The start chosen before stays unless another one is at least 5 ct cheaper in
+the whole plan. The go is given only when "start now" is chosen in two cycles in a row (or the
+planned time has arrived); the last possible start in the window goes at once. Before the go, if
+the plan with the charge now leaves the comfort band, FloorTwin re-plans with the later starts and
+takes one of them when it keeps the room clearly better inside the band. The log shows the three
+cheapest starts (`DHW starts …`, row `dhw_candidates`).
+
 **The go output:**
 - on at the planned start, at least `dhw_go_minutes`; a new plan never takes it back;
 - if the hot water starts in that time, go stays on until it ends;
@@ -559,8 +596,14 @@ electricity of a charge come from `thermal_power_entity` and `power_consumption_
   (attribute `would_go` shows what it would do).
 Attributes: status, kind, reason, planned start, duration, heat, electricity, window, charges
 today, the learned values, `extra_from_h` (hours until the top sensor is below the threshold),
-`from_standstill`, `calibrated_at`, `calibration_running`, `cooling_k_per_h` and – for a transition – `total_wh`, `deadline_hours`, `ttl_minutes`
+`from_standstill`, `calibrated_at`, `calibration_running`, `cooling_k_per_h`, `hold` (go held:
+`confirm` / `comfort`), `preheating`, `compressor_hz`, `preheat_min`, `preheat_learned_from` and – for a transition – `total_wh`, `deadline_hours`, `ttl_minutes`
 in the format of an EOS Connect DHW request.
+
+**Blocking entities:** `dhw_boost_heater_entity` and `disinfection_status_entity` are only further
+reasons to pause controller C. If they point at the same entity as `dhw_status_entity` (e.g. all
+three `binary_sensor.warmwassermodus`) nothing goes wrong – a reason is listed once – but they add
+nothing: point `dhw_boost_heater_entity` at the immersion heater's own entity, or leave it empty.
 
 **Charges outside the plan** (by hand, or by the heat pump itself) are seen within 15 s: FloorTwin
 re-plans at once, counts the charge, and publishes the load forecast with the running charge, so

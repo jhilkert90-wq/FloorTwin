@@ -10,7 +10,8 @@ With `storage_mode: active` it uses the screed as a heat storage: an hourly plan
 cheap and PV hours and coasts through expensive ones (hours beyond the published Tibber prices from
 an exchange price forecast), inside the band set by the price and PV
 offsets. It can also plan the daily hot water charge in a time window at the cheapest time and
-announce it with a "go" output for your own automation.
+announce it with a "go" output for your own automation; during the charge it steers the heat
+pump's degree minutes so the heat pump goes straight on heating afterwards, without a new start.
 
 The dashboard page **Heizkreise** balances the floor-heating circuits room by room: every night it
 evaluates the return sensors at the distributors and the room sensors and recommends a flow per

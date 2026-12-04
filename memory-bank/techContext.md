@@ -25,7 +25,8 @@
   temperature bin, `last_ts`); filled from the HA history by `hpprofile.update` (0.24.0).
 - **Hot water calibration (0.34.0):** `two_node_data/dhw_calibrate` (flag from the dashboard
   button), `two_node_data/dhw_calibration.json` (result of `dhw_calib.calibrate`, removed when the
-  cycle takes it over); learned DHW values live in `floortwin_state.json` → `dhw`.
+  cycle takes it over); learned DHW values live in `floortwin_state.json` → `dhw`. Since 0.37.0
+  the calibration also reads `hp_compressor_frequency_entity` (preheat of each charge).
 - **Fireplace (0.35.0):** `two_node_data/fireplace_temp.csv` (10-min means of
   `fireplace_temp_entity`, fit window + 7 days) and `two_node_data/fireplace.json` (t0, k, fires
   with curves, mean curve, energy, start hours); runtime fire in `floortwin_state.json` →

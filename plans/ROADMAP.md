@@ -158,6 +158,20 @@ Steps:
     k·(T − t0)/(60 − t0) with t0 and k fitted nightly, mean course of the fires for the rest of a
     burning fire. Next: watch the remaining-energy forecast on new fires; maybe a fire probability
     by weekday / hour for the plan (not done: a wrong guess would leave the room cold).
+    0.37.0: t0 grid up to 56 °C (the owner's first fit hit 52), edge hits reported.
+
+13. ~~Hot water next to heating without two starts~~ (done, 0.37.0). Owner 2026-12-04: a charge
+    planned right before heating still gave two starts (GM +100 at the end of the charge → stop,
+    40 min until the next start); the GM must be negative, near gm_start, already when the charge
+    ends, and its end is not predictable. Export 2026-12-03/04: every charge that ended with
+    negative GM went straight on heating (22 charges), the planned start drifted ("always in
+    3 h"), a charge from standstill took 1.8 h instead of the planned 1.3 h (compressor preheat
+    30–40 min), the room fell to 22.02 °C (band 22.1; also airing) and the planner flagged it only
+    when it was too late. Done: GM steering during the charge, preheat from the compressor
+    frequency (learned, in the plan as warm / cold variant), clock-aligned starts with hysteresis
+    and a confirmed go, comfort check before the go, planning reserve 0.05 K. Next: check on the
+    next charges that the GM end near −220 and the heat pump goes on heating; compare learned
+    preheat with the owner's 30–40 min; check that a planned start keeps its clock time.
 
 ## Open points
 - Summer data export (cooling operation 2026) for the cooling phase.

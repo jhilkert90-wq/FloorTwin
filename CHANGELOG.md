@@ -8,6 +8,33 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-04
+
+### Added
+- **Hot water next to heating without a second start:** while the heat pump makes hot water and
+  heat is planned right after it, FloorTwin steers the degree minutes to just below the start
+  value (e.g. −220), so at the end of the charge the heat pump goes straight on heating instead of
+  stopping and starting again about 40 minutes later. New option `hp_gm_aux_start_difference`
+  (default 150): the heat pump's lower degree-minute limit is the start value minus this.
+- **Compressor preheat in the hot water planning:** with the compressor frequency FloorTwin learns
+  how long the compressor preheats before a charge from standstill (the owner's NIBE: 30–40 min)
+  and plans that time; the heat rate is learned from the real charging time only. A charge next to
+  a running heating is planned without the preheat.
+- **Planning reserve** `storage_comfort_reserve_k` (default 0.05 K): the storage plan keeps the
+  room this much above the lower edge of the comfort band.
+- Hot water: before the go FloorTwin checks whether the room would fall below the comfort band with
+  the charge now and takes a later start when that keeps it inside; the log shows the three
+  cheapest starts.
+
+### Changed
+- Hot water: possible starts lie on full clock hours, the start chosen before is kept unless
+  another is at least 5 ct cheaper, and the go needs "start now" in two cycles in a row (or the
+  planned time) – the planned start no longer drifts ("always in 3 hours") and flips at once.
+- Fireplace: the learned threshold may now lie up to 56 °C; a best value on the edge of the search
+  range is shown on the Status page.
+- Documentation: `dhw_boost_heater_entity` pointing at the hot water status adds nothing
+  (harmless; point it at the immersion heater or leave it empty).
+
 ## [0.36.0] - 2026-12-03
 
 ### Added
@@ -874,7 +901,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.36.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.37.0...HEAD
+[0.37.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.36.0...v0.37.0
 [0.36.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.35.0...v0.36.0
 [0.35.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.34.0...v0.35.0
 [0.34.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.33.0...v0.34.0

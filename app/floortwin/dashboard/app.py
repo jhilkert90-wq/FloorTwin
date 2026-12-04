@@ -165,8 +165,9 @@ DHW_REASON = {"mandatory_open": "Pflichtladung offen", "extra_top_low": "Extra-L
               "{below} °C)", "tank_warm": "Speicher warm genug", "done": "erledigt"}
 
 
-def dhw_text(d: dict) -> list:
-    """Lines of the hot water block (0.33.0); ``d`` is the log row's ``dhw``."""
+def dhw_text(d: dict, bs: "dict | None" = None) -> list:
+    """Lines of the hot water block (0.33.0); ``d`` is the log row's ``dhw``, ``bs`` its
+    ``blocking_setpoint`` (0.37.0: GM steering during the charge)."""
     if not d:
         return []
     when = d.get("planned_start")
@@ -187,7 +188,24 @@ def dhw_text(d: dict) -> list:
                  f"COP {rep._f(d.get('cop'), 1)}, {rep._f(d.get('volume_l'), 0)} l "
                  f"({d.get('charges_learned', 0)} Ladungen gelernt).")
     if d.get("from_standstill"):
-        lines.append("Die Ladung startet die Wärmepumpe aus dem Stillstand – im Plan als Verdichterstart gerechnet.")
+        lines.append("Die Ladung startet die Wärmepumpe aus dem Stillstand – im Plan als Verdichterstart gerechnet"
+                     + (f", mit etwa {rep._f(d.get('preheat_min'), 0)} min Verdichter-Vorwärmung ohne Wärme"
+                        if d.get("preheat_min") else "") + ".")
+    if d.get("preheating"):
+        lines.append("Der Verdichter wärmt vor (Frequenz 0) – die eigentliche Ladung hat noch nicht begonnen.")
+    if d.get("preheat_learned_from") is not None and d.get("preheat_min") is not None:
+        lines.append(f"Vorwärmung aus dem Stillstand: {rep._f(d.get('preheat_min'), 0)} min "
+                     + (f"(aus {d['preheat_learned_from']} Ladungen gelernt)." if d["preheat_learned_from"] >= 3
+                        else "(Startwert, noch nicht gelernt)."))
+    if d.get("hold") == "confirm":
+        lines.append("Start jetzt zum ersten Mal gewählt – das Go folgt, wenn der nächste Zyklus es bestätigt.")
+    elif d.get("hold") == "comfort":
+        lines.append("Go zurückgehalten: mit der Ladung jetzt fiele der Raum unter das Komfortband; ein späterer "
+                     "Start hält ihn darin.")
+    if bs and bs.get("phase") == "gm_steer":
+        lines.append(f"Gradminuten-Führung: GM {rep._f(bs.get('gm_now'), 0)} → Ziel {rep._f(bs.get('target'), 0)} "
+                     f"(GM-Start {rep._f(bs.get('gm_start'), 0)}, Untergrenze {rep._f(bs.get('floor'), 0)}), damit die "
+                     "Wärmepumpe nach dem Warmwasser ohne neuen Start weiterheizt.")
     cool = d.get("cooling_k_per_h") or {}
     if cool:
         parts = []
@@ -215,6 +233,10 @@ def fire_text(now: dict, learned: dict) -> list:
     if learned.get("k") is not None:
         lines.append(f"Gelernt: Wärme ab {rep._f(t0, 0)} °C, {rep._f(learned['k'], 1)} kW bei "
                      f"{rep._f(fireplace.TREF_C, 0)} °C.")
+        if learned.get("t0_at_edge"):
+            lines.append(f"Hinweis: Die Schwelle liegt am Rand des Suchbereichs "
+                         f"({rep._f(min(fireplace.T0_GRID), 0)}–{rep._f(max(fireplace.T0_GRID), 0)} °C) – "
+                         "der wahre Wert kann außerhalb liegen.")
     else:
         lines.append(f"Noch nicht gelernt – Startwerte (ab {rep._f(t0, 0)} °C); der nächtliche Fit lernt es.")
     n = int(learned.get("fires_learned") or 0)
@@ -272,7 +294,7 @@ def render_dhw() -> None:
     if not d:
         return
     st.subheader("Warmwasser")
-    st.markdown("\n".join(f"- {line}" for line in dhw_text(d)))
+    st.markdown("\n".join(f"- {line}" for line in dhw_text(d, (row or {}).get("blocking_setpoint"))))
     st.caption(f"Ausgang {config.DHW_GO_ENTITY}: Go bleibt mindestens {config.DHW_GO_MINUTES} min an; startet das "
                "Warmwasser in der Zeit, bis zu dessen Ende. Im Shadow-Modus bleibt er aus. Geplant wird nur im "
                "Fenster; Ladungen von Hand oder durch die Wärmepumpe zählen jederzeit mit.")

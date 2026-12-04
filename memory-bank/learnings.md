@@ -295,6 +295,31 @@
   charge to avoid the start cost, so a "from standstill" test needs a candidate at hour 0 with the
   heat pump off.
 
+## Hot water and degree minutes (owner export 2026-12-03 09:00 – 12-04 11:30 local, 22 charges)
+- Every charge that ended with negative GM went straight on to heating (even at −37); every one that
+  ended with GM ≥ 0 stopped (2026-12-01 and 2026-12-04: GM +100 throughout, 41 min until the start).
+  On 2026-11-19 a charge ended at −44, heating went on, the GM rose to +20 and it stopped 12 min
+  later – so the target must lie near gm_start, not just below 0. FloorTwin's old "off" during DHW
+  (demand = plan heat of hour 0, ≈ 0 during the charge) sent screed − margin and kept GM at +100.
+- The GM saturated at −349: the NIBE floor is gm_start − start difference aux heat (owner:
+  −200 − 150). The GM keep integrating (setpoint − supply) during DHW, also while the compressor
+  preheats.
+- Compressor preheat: frequency 0 for 14–34 min after DHW on from standstill (2026-12-04: about
+  30–40 min); charges from standstill took 52–100 min, from a running heat pump 22–90 min. The
+  learned rate (heat ÷ whole duration) mixed the preheat into the rate; while preheating BT6 stays
+  flat, so the load-based remaining time was stuck (0.85 h predicted, 1.8 h real for the charge).
+- Planned start drift: candidates on whole hours relative to "now" made the chosen start move with
+  the clock (07:14–09:34 always now + 3 h), then flip to "now" at 09:39 (0.966 €/kWh instead of
+  0.828 two hours later); the go is irrevocable, so one cycle's flip started the charge.
+- Comfort: from 07:19 the plan aimed exactly at the lower band edge (22.10); airing from 08:49
+  (observer disturbance −0.1 → −0.9 kW in 2 h) plus the longer charge took the room to 22.02 °C;
+  the plan flagged `band_violated` only at 10:04 with the room already at 22.11.
+- Replay of the 09:04 (local) inputs on the 0.37.0 planner (constant disturbance, state charges
+  without preheat data): old model put the charge at 09:59 from standstill, room min 22.13 °C over
+  6 h; new model 11:59 next to a running floor run (warm variant), room min 22.17 °C.
+- MILP detail: a cheap hour attracts the floor heat too, so a DHW start in it displaces floor heat;
+  tests of the start hysteresis therefore make the kept start dearer, not the other start cheaper.
+
 ## Fireplace (owner export 2026-09-01…11-30, BT53 at the fireplace, 16 fires)
 - BT53 rests at 22–24 °C, peaks 60–67 °C about 0.5–1 h after lighting, stays above 55 °C for
   1.5–3.5 h (5.8 h on a double fire) and falls back over 7–11 h. Fires mostly 17–21 h local,

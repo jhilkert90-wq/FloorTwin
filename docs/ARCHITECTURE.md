@@ -48,7 +48,11 @@ knowledge: `memory-bank/`.
 6. Safety chain: clamp → step limit (`max_step_up_k` / `max_step_down_k`) →
    dead band → rounding.  During blocking (DHW/defrost, 0.19.1) `_blocking_setpoint` sends: no
    heat wanted (plan / C's last demand) → screed − `off_margin_k`; heat wanted → DHW: actual supply
-   (GM-neutral), defrost only: the previous setpoint. Grace after blocking: status 5 only, the heat
+   (GM-neutral), defrost only: the previous setpoint. 0.37.0: during DHW the demand is the planned
+   heat after the expected end (`_heat_after_dhw`); with GM known (`hp_start_estimate_entity`) the
+   phase is `gm_steer`: setpoint = supply + (GM − target)/15, ±10 K, no step limit, target
+   `gm_target` = max(gm_start − 20, gm_start − `hp_gm_aux_start_difference` + 50), held during a
+   defrost. Grace after blocking: status 5 only, the heat
    pump drive decides (no hold).
 7. Model heating curve (steady state) when the observer is not ready and,
    in `active` mode, outside `active_hours` (C's integral frozen).
@@ -90,6 +94,24 @@ pump: FloorTwin's own when active, the legacy outlet in shadow.
   profiles from 30 days of history (day chunks); triggered by the dashboard flag file
   `two_node_data/dhw_calibrate`, at first start and nightly at 03:40; the result file is taken over
   by `merge` in the next cycle (charges booked meanwhile are kept).
+- 0.37.0 compressor preheat: `track(freq=…)` marks a charge `cold` when the compressor frequency is
+  0 at DHW on and stores `cpr_on` at the first frequency > 0; the charge gets `preheat_h` and
+  `off_h` (`dhw_calib.preheat` computes the same from the history). `rate_at` divides by the
+  charging hours only; `preheat_at` = median preheat of cold charges near the outdoor temperature
+  (start value 0.5 h; 0 without `hp_compressor_frequency_entity`). `prepare` gives each start a
+  `warm` variant (occ = charge; the MILP allows it only with `on` in the hour before, `Z ≤ on`) and
+  a `cold` one (occ = preheat + charge, `heat_occ` = charge only, `U = Z`); a running charge still
+  preheating gets `fixed_occ` = rest of preheat + charge and `fixed_heat_occ`.
+- 0.37.0 stable start: candidates at the first possible start plus full clock hours; the start
+  chosen before (`st["choice"]`) is `kept` (±5 min) and its cost is lowered by `KEEP_EUR` (0.05 €)
+  in the MILP and in `cheapest`. `_dhw_decide` gives go only when the previous choice was already
+  due (`choice.start ≤ now`; a first "now" sets it and holds = `hold: confirm`) or no later start
+  fits; with the storage plan and status `band_violated` it re-solves with the later candidates
+  (`_dhw_comfort_check`, from `plan_args`) and takes that plan when it cuts the violation by
+  ≥ 0.02 K·h (`hold: comfort`). `dhw.ranked` logs the three cheapest starts.
+- 0.37.0 planning reserve: `storage.plan` raises the lower band of the room constraint by
+  `storage_comfort_reserve_k` (≤ `price_expensive_offset_k`); `band` reports `low`, `low_planned`,
+  `reserve_k`.
 
 ## Fireplace from its temperature (`fireplace.py`, 0.35.0)
 - `read_measurement`: `fireplace` = share = clip((T − t0)/(60 − t0), 0, 2) from
@@ -106,7 +128,7 @@ pump: FloorTwin's own when active, the legacy outlet in shadow.
   `dhw_occ`, `dhw_start_h` for the "Speicher" chart.
 - Nightly (`fit.run`): `fireplace.fetch` keeps the temperature history as 10-min means
   (`two_node_data/fireplace_temp.csv`, fit window + 7 days); `fireplace.learn` fits k for each t0
-  of `T0_GRID` on the common fire windows (current room model) and keeps the best, then finds the
+  of `T0_GRID` (36–56 °C, 0.37.0; `t0_at_edge` when the best is on the edge) on the common fire windows (current room model) and keeps the best, then finds the
   fires and stores curves, energy, start hours (`two_node_data/fireplace.json`). `fit_once` then
   uses the temperature share in the grid and keeps `gfp` fixed at k.
 

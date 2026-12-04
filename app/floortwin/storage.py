@@ -113,6 +113,11 @@ def _electricity(q: float, segs: List[tuple]) -> float:
     return el
 
 
+def _keep_eur() -> float:
+    from .dhw import KEEP_EUR
+    return KEEP_EUR
+
+
 def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gain: np.ndarray,
          target: float, prices: Sequence[Optional[float]], pv_surplus_kw: Sequence[float],
          cop: Sequence[float], baseline_heat: np.ndarray,
@@ -168,6 +173,9 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     cheap_k = max(0.0, opt("cheap_k", config.PRICE_CHEAP_OFFSET_K))
     pv_k = opt("pv_k", config.PV_OFFSET_K)
     low = target - exp_k
+    # 0.37.0: planning reserve above the lower edge (never more than the expensive offset)
+    reserve = float(np.clip(opt("reserve_k", config.STORAGE_COMFORT_RESERVE_K), 0.0, exp_k))
+    low_plan = low + reserve
     up_grid = target + cheap_k
     up_pv = target + max(pv_k, cheap_k, 0.0)
     feed_in = float(config.FEED_IN_TARIFF_EUR_KWH)
@@ -249,9 +257,11 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     c = np.zeros(nv)
     c[iV:iV + H] = w_change
     if nZ:
-        from .dhw import candidate_cost
+        from .dhw import KEEP_EUR as KEEP_START_EUR, candidate_cost
         for j, cd in enumerate(cands):
             c[iZ + j] = candidate_cost(cd, price, surplus, feed_in)
+            if cd.get("kept"):                            # 0.37.0: the start chosen before stays unless
+                c[iZ + j] -= KEEP_START_EUR               # another one is clearly cheaper
     c[iU:iU + nZ] = max(0.0, opt("start_cost", config.STORAGE_START_COST_EUR))
     for j, (h, w, m) in enumerate(seg_index):
         c[iY + j] = price[h] * m                          # all electricity at the grid price ...
@@ -288,7 +298,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     # (controller C), whichever is higher.  A room above the band anyway (fireplace,
     # sun) is no violation, and what C would do (e.g. pre-charging the screed while the
     # fire still burns) stays allowed – so the baseline is always feasible.
-    b_ub = [tr_free - low, np.maximum(up_grid, trb) - tr_free, np.maximum(up_pv, trb) - tr_free,
+    b_ub = [tr_free - low_plan, np.maximum(up_grid, trb) - tr_free, np.maximum(up_pv, trb) - tr_free,
             np.maximum(max_screed, tsb) - ts_free, tr_free - target]
     extra_A, extra_b = [], []
     for h in range(H):
@@ -350,8 +360,15 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         s0 = float(cd["start_h"])
         k0 = int(np.floor(s0 + 1e-9))
         prev_k = k0 if s0 - k0 > 1e-6 else k0 - 1         # the floor in the part of the hour before it
+        variant = cd.get("variant")
         r = np.zeros(nv)
-        r[iZ + j] = 1.0; r[iU + j] = -1.0
+        r[iZ + j] = 1.0
+        if variant == "cold":                             # 0.37.0: from standstill (with preheat): a start
+            r[iU + j] = -1.0
+            extra_A.append(r); extra_b.append(0.0)
+            continue
+        if variant != "warm":                             # warm: only while the compressor runs (U = 0)
+            r[iU + j] = -1.0
         if prev_k >= 0:
             r[iOn + prev_k] = -1.0
             extra_A.append(r); extra_b.append(0.0)
@@ -442,17 +459,20 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         el_dhw = np.array((list(dhw.get("fixed_el_kwh") or []) + [0.0] * H)[:H], float)
         dhw_cost = 0.0
         j = None
-        heat_dhw = fixed_occ * float(dhw.get("fixed_rate_kw") or 0.0)      # 0.36.0: heat into the tank
+        fixed_heat = np.array((list(dhw.get("fixed_heat_occ") or fixed_occ) + [0.0] * H)[:H], float)
+        heat_dhw = fixed_heat * float(dhw.get("fixed_rate_kw") or 0.0)     # 0.36.0: heat into the tank
         if nZ:
             j = int(np.argmax(x[iZ:iZ + nZ]))
             occ_tot = occ_tot + occ_c[j]
-            dur = float(cands[j].get("duration_h") or 0.0)
-            if dur > 0 and cands[j].get("heat_kwh") is not None:
-                heat_dhw = heat_dhw + occ_c[j] * float(cands[j]["heat_kwh"]) / dur
+            dur = float(cands[j].get("charge_h") or cands[j].get("duration_h") or 0.0)
+            h_occ = np.array((list(cands[j].get("heat_occ") or cands[j]["occ"]) + [0.0] * H)[:H], float)
+            if dur > 0 and cands[j].get("heat_kwh") is not None:     # 0.37.0: no heat while preheating
+                heat_dhw = heat_dhw + h_occ * float(cands[j]["heat_kwh"]) / dur
             el_dhw = el_dhw + np.array((list(cands[j]["el_kwh"]) + [0.0] * H)[:H], float)
-            dhw_cost = float(c[iZ + j])
+            dhw_cost = float(c[iZ + j]) + (_keep_eur() if cands[j].get("kept") else 0.0)
         dhw_out = {"dhw_index": j, "dhw_start_h": cands[j]["start_h"] if j is not None else None,
                    "dhw_from_standstill": bool(j is not None and x[iU + j] > 0.5),
+                   "dhw_preheat_h": cands[j].get("preheat_h") if j is not None else None,
                    "dhw_duration_h": cands[j]["duration_h"] if j is not None else None,
                    "dhw_occ": [rnd(v, 3) for v in occ_tot], "dhw_heat_kw": [rnd(v, 2) for v in heat_dhw], "dhw_el_kwh": [rnd(v, 3) for v in el_dhw],
                    "dhw_cost_eur": rnd(dhw_cost, 3)}
@@ -481,7 +501,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         "band_violation_kh": round(viol, 3),
         "heat_changes_kw": rnd(float(np.sum(np.abs(np.diff(q))))),
         "baseline_heat_changes_kw": rnd(float(np.sum(np.abs(np.diff(base_h))))),
-        "band": {"low": rnd(low, 2), "grid_high": rnd(up_grid, 2), "pv_high": rnd(up_pv, 2)},
+        "band": {"low": rnd(low, 2), "low_planned": rnd(low_plan, 2), "reserve_k": rnd(reserve, 3), "grid_high": rnd(up_grid, 2), "pv_high": rnd(up_pv, 2)},
         "cop_loss_per_k": [rnd(v, 4) for v in k_cop], "cop_loss_source": cop_loss_source,
         "solver": solver, "min_heat_kw": rnd(p_min, 2),
         "min_heat_kw_h": [rnd(v, 2) for v in pmin_h], "max_heat_kw_h": [rnd(v, 2) for v in pmax_h],

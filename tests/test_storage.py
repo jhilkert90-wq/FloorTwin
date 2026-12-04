@@ -188,6 +188,7 @@ def test_first_plan_after_start_already_has_prices():
 
 
 def test_smoothing_removes_zig_zag_from_small_price_differences():
+    config.set_option("storage_comfort_reserve_k", 0.0)        # band-edge case without the reserve
     # owner's case of 2026-12-01: room above the band, prices differing by ~1 ct per hour
     prices = [0.38, 0.39, 0.37, 0.385, 0.375, 0.39, 0.36, 0.37, 0.365, 0.38, 0.37, 0.39] + [None] * 12
     ta, room = 6.0, 22.73
@@ -364,7 +365,7 @@ def test_blocking_without_heat_wanted_sends_off(monkeypatch):
     ha.values.update({"binary_sensor.dhw": "on", "sensor.supply": 23.0})
     row = ft.run_cycle(t0 + 600)
     bs = row["blocking_setpoint"]
-    assert bs["phase"] == "off" and bs["demand_source"] == "storage"
+    assert bs["phase"] == "off" and bs["demand_source"] == "storage_after_dhw"
     assert bs["raw"] == pytest.approx(ft.observer.x[1] - config.OFF_MARGIN_K, abs=0.05)
     assert ha.written["sensor.floortwin_outlet"][1]["blocking"] is True
     monkeypatch.setattr(storage, "plan", lambda *a, **k: _fake_plan(2.5))

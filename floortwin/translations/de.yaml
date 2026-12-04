@@ -144,6 +144,9 @@ configuration:
   hp_min_heat_kw:
     name: '[WP] Mindest-Heizleistung (kW)'
     description: 'Kleinere Anforderungen dürfen länger warten (proportional) und laufen dann als Block auf Mindestleistung statt zu kriechen.'
+  hp_gm_aux_start_difference:
+    name: '[WP] Startdifferenz Zusatzheizung in GM (Standard 150)'
+    description: 'Die Wärmepumpe zählt die Gradminuten nicht tiefer als GM-Start minus diesen Wert (NIBE: Startdifferenz Zusatzheizung, z. B. -200 - 150 = -350). Während der Warmwasserbereitung führt FloorTwin die Gradminuten knapp unter GM-Start (mindestens 50 GM über dieser Grenze), wenn danach Wärme gebraucht wird – die Wärmepumpe heizt dann ohne neuen Start weiter.'
   hp_heat_feedback_k_per_kwh:
     name: '[WP] Rückführung gelieferte Wärme (K/kWh)'
     description: 'Läuft der Verdichter, wird der Vorlauf um diesen Wert je fehlender kWh angehoben (tiefere Gradminuten, höhere Stufe) bzw. bei zu viel Wärme gesenkt. 0 = aus.'
@@ -427,6 +430,9 @@ configuration:
   storage_min_run_hours:
     name: '[Speicher] Mindestlaufzeit je Start h (Standard 3, max. 8)'
     description: 'Startet der Plan die Wärmepumpe, läuft sie mindestens so viele Stunden. 0 = keine Mindestlaufzeit.'
+  storage_comfort_reserve_k:
+    name: '[Speicher] Planungsreserve über der unteren Grenze K (Standard 0,05)'
+    description: 'Der Plan hält den Raum um diesen Wert über der unteren Grenze des Komfortbands, damit eine nicht vorhersehbare Störung (Lüften, längere Warmwasserladung) den Raum nicht sofort unter das Band bringt. Nur für die Planung; höchstens die Absenkung bei teurem Strom. 0 = Planung bis an die Grenze.'
   storage_plan_change_eur_per_kwh:
     name: '[Speicher] Kosten je kWh Planänderung € (Standard 0,03, max. 0,2)'
     description: 'Jede kWh, die der neue Plan in den nächsten Stunden vom vorherigen abweicht, kostet im Plan diesen Betrag (voll in den nächsten 3 h, bis 12 h auf 0). Ein neuer Plan muss dadurch spürbar günstiger sein, um den alten zu ersetzen – der Plan springt nicht mehr wegen Cent-Beträgen. 0 = aus.'

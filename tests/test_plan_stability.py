@@ -45,6 +45,7 @@ def test_change_weights_full_near_and_zero_far():
 
 
 def test_plan_change_cost_keeps_a_nearly_equal_schedule():
+    config.set_option("storage_comfort_reserve_k", 0.0)        # band-edge case without the reserve
     # two equally cheap windows: a tiny price change flips the plan without the cost, not with it
     prices = [0.50] * 2 + [0.30] * 3 + [0.50] * 3 + [0.30] * 3 + [0.50] * 13
     config.set_option("storage_plan_change_eur_per_kwh", 0.0)
@@ -63,6 +64,7 @@ def test_plan_change_cost_keeps_a_nearly_equal_schedule():
 
 
 def test_a_young_run_keeps_running_but_an_announced_start_may_be_withdrawn():
+    config.set_option("storage_comfort_reserve_k", 0.0)        # band-edge case without the reserve
     # expensive now, cheap later: a free plan stops now
     prices = [0.60] * 3 + [0.20] * 6 + [0.40] * 15
     config.set_option("storage_plan_change_eur_per_kwh", 0.0)

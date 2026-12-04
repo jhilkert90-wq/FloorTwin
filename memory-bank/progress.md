@@ -1,5 +1,17 @@
 # Progress
 
+## Works (0.37.0)
+- DHW: GM steered during the charge when heat follows (seamless switch to heating); compressor
+  preheat learned from the frequency and planned (warm / cold variants); clock-aligned starts with
+  hysteresis and a confirmed go; comfort check before the go; planning reserve 0.05 K; fireplace
+  t0 grid up to 56 °C.
+
+## Known issues (fixed in 0.37.0)
+- DHW planned right before heating still gave two starts (GM +100 at the end of the charge).
+- Planned DHW start drifted with the clock and flipped once to an expensive "now".
+- DHW duration from standstill underestimated (compressor preheat inside the learned rate).
+- Plan aimed exactly at the lower band edge; band violation flagged too late (2026-12-04 morning).
+
 ## Works (0.36.0)
 - Speicher chart shows the planned DHW heat and the expected fireplace heat.
 

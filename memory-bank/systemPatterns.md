@@ -144,6 +144,13 @@ above the target. A steady screed below the room only means "gains exceed losses
   in both translations (enforced by tests).
 - Blocking (DHW/defrost) is not "send nothing" any more (0.19.1): FloorTwin sends its intent so the
   NIBE's degree minutes do not drift; the legacy lock still forbids sending.
+- 0.37.0: during DHW the blocking demand is the heat planned after the expected end of the charge
+  (`_heat_after_dhw`), not hour 0; with GM known the phase is `gm_steer` (P-steering of the GM to
+  `gm_target`, no step limit, held during a defrost). `state["blocking_phase"]` remembers the phase.
+- DHW 0.37.0: candidates carry `variant` (`warm` / `cold` / none), `charge_h`, `heat_occ`,
+  `preheat_h`, `kept`; prep may carry `fixed_heat_occ`, `preheating`, `remaining_h`;
+  `st["dhw"]` holds `choice` (`start`, `at`) and `cpr_last_on`; charges hold `cold`, `preheat_h`,
+  `off_h`. `cycle.plan_args` / `plan_p` keep the inputs of the cycle's plan for a re-solve.
 
 ## Hydraulic balancing (0.20.0, `balance.py` / `balance_job.py`)
 - Store `balance.json`: `setup` (rooms with role, circuits, distributors, pump, night window),

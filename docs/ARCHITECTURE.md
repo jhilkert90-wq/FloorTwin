@@ -115,6 +115,15 @@ pump: FloorTwin's own when active, the legacy outlet in shadow.
   demand; `at_gm_floor` (GM ≤ gm_start − aux difference + 10) stops the correction from rising.
   0.37.2: at the floor the running outlet is capped at supply + `GM_FLOOR_HOLD_K` (2 K) and the
   correction cut to match; `defrost_update` lowers the event's `wanted_kw` to `last_demand_kw`.
+- 0.38.0 defrost marginal cost: `dfprofile.marginal_factors(t, rh, f_low, f_high)` takes steady
+  heat × net factor on a 5-Hz grid, keeps the points that add net heat (Pareto), builds the lower
+  convex hull of (net, steady) and returns `[[q_net_upto, factor], …]` (factor = hull slope ÷
+  steady/net at the lowest point, non-decreasing, capped at `MARGINAL_MAX` 4). `net_limits` stores
+  it per hour (`marginal`) and, with `storage_defrost_marginal_cost`, raises `max_kw` to the hull's
+  top (most net heat at any frequency). `storage._segments` splits the pieces at the breakpoints
+  and multiplies their el/kWh by the factor (both factors non-decreasing → convex); the baseline
+  cost uses the same curve. `gross_for_net` already picks the lowest frequency that gives the net
+  heat, so the drive asks for the gross heat of that frequency.
 - 0.37.0 planning reserve: `storage.plan` raises the lower band of the room constraint by
   `storage_comfort_reserve_k` (≤ `price_expensive_offset_k`); `band` reports `low`, `low_planned`,
   `reserve_k`.

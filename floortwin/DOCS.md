@@ -414,6 +414,18 @@ dem Verlauf lernen*):
   that the defrosts take back. The executed hour is turned back into the heat the compressor has to
   give while it runs (outlet and heat pump drive), e.g. 3.1 kW net → 3.9 kW while running.
   Above 7 °C or without data the factor is 1.
+- **Defrost marginal cost (`storage_defrost_marginal_cost`, default on, 0.38.0):** for every
+  frost hour the planner builds the net heat over whole defrost cycles at each frequency (steady
+  heat × factor, 5-Hz steps from the smallest to the highest frequency) and from it how much more
+  the compressor has to run for one more net kWh. Each piece of the hour's heat costs that much
+  more electricity than the bottom of the range (factor 1 … at most 4; the supply-temperature
+  loss stays as before). In wet weather around 0 °C the top of the range defrosts much more
+  often (owner, 2026-12-04: 60 → 70 Hz +0.13 kW net for +0.16 kW electricity), so the plan uses it
+  only when cheap hours or the comfort band pay for it. The largest net heat of the hour is the
+  most heat that arrives at any frequency: it can lie below the highest frequency (−1 °C, wet:
+  ~69 Hz 4.35 kW net, 77 Hz 3.87 kW); the heat pump drive then asks for the gross heat of that
+  lower frequency. The storage page data report `defrost_marginal_source` and the highest factor
+  per hour (`defrost_marginal_max_h`).
 - **Optional sensors** `hp_evaporator_temperature_entity` (e.g. NIBE BT16) and
   `hp_time_to_defrost_entity`: the page shows below which evaporator temperature the countdown
   starts, its start values, early defrosts (countdown not yet expired) with their evaporator

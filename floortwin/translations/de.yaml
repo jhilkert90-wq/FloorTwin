@@ -165,6 +165,9 @@ configuration:
   storage_defrost_net_heat:
     name: '[Speicher] Netto-Wärme mit Abtauungen planen'
     description: 'Mit gelerntem Abtau-Profil plant der Speicherplan je Stunde die Wärme, die über ganze Abtauzyklen netto ankommt (Frequenz, vorhergesagte Außentemperatur und Luftfeuchte), und der Vorlauf wird für die dafür nötige Laufleistung gesetzt.'
+  storage_defrost_marginal_cost:
+    name: '[Speicher] Abtau-Grenzkosten der hohen Leistung'
+    description: 'Mit gelerntem Abtau-Profil kostet im Plan jedes zusätzliche kW so viel Strom, wie es über ganze Abtauzyklen wirklich braucht: bei Frost und Feuchte tauen hohe Frequenzen viel öfter ab (z. B. 60 → 70 Hz nur +0,13 kW netto für +0,16 kW Strom). Volle Leistung wird dann nur geplant, wenn Preis oder Komfortband es wert sind, sonst länger mit mittlerer Leistung.'
   storage_heat_limits_from_profile:
     name: '[Speicher] Leistungsgrenzen aus dem Verdichterprofil'
     description: 'Mit kalibriertem Verdichterprofil (hp_compressor_frequency_entity) nimmt der Speicherplan die kleinste und größte Dauerleistung jeder Stunde aus dem Profil bei der vorhergesagten Außentemperatur statt hp_min_heat_kw und der festen Maximalleistung; die Startverzögerung von Regler C nutzt die kleinste Leistung bei der aktuellen Außentemperatur.'

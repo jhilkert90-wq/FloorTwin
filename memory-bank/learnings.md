@@ -359,3 +359,8 @@
 - At 73–76 Hz near 0 °C (2026-12-04 12–16 h) a defrost came every ~50 min, 12–22 min long, heat
   down to −6.5 kW; the return still rose 2.3 K in 3.5 h – the "up and down" is the defrost
   sawtooth, not missing heat.
+- (0.38.0) Evaluated with the real bins and the compressor fit (not bin averages): at −1.2 °C, wet,
+  net heat per frequency 60 Hz 3.78, 65 Hz 4.09, ~69 Hz 4.35, 70 Hz 3.52, 75 Hz 3.76, 77 Hz ≈ 3.87 kW
+  (60–69 Hz factor 0.75, 70–79 Hz 0.60). At 0 °C, wet, the 40–49 Hz bin is a dip (factor 0.54).
+  The step at the 70-Hz bin edge may partly be an artefact of 10-Hz bins; the hull smooths dips,
+  the maximum takes the best point.

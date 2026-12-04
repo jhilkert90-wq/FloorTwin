@@ -8,6 +8,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-04
+
+### Added
+- The storage plan knows what the top of the power range really costs in frost weather: from the
+  learned defrost profile every extra kW gets the electricity it needs over whole defrost cycles
+  (option `storage_defrost_marginal_cost`, default on). In wet weather around 0 °C high
+  frequencies defrost much more often, so full power is planned only when the price or the
+  comfort band pays for it; otherwise the plan runs longer at medium power.
+- The planner's largest net heat per hour is the most heat that really arrives over defrost
+  cycles, which can lie below the highest frequency (owner's heat pump at −1 °C, wet: about
+  69 Hz gave 4.35 kW net, full power 77 Hz only 3.87 kW).
+
 ## [0.37.2] - 2026-12-04
 
 ### Fixed
@@ -920,7 +932,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.37.2...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.38.0...HEAD
+[0.38.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.37.2...v0.38.0
 [0.37.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.37.1...v0.37.2
 [0.37.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.37.0...v0.37.1
 [0.37.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.36.0...v0.37.0

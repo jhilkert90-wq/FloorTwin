@@ -85,22 +85,47 @@ def hourly_means(values: np.ndarray, hours: int) -> np.ndarray:
 SEGMENT_KW = 0.5                 # width of the piecewise-linear COP segments above the baseline heat
 
 
-def _segments(q_base: float, cop0: float, kw: float, p_max: float, cop_per_k: float) -> List[tuple]:
+def _factor_at(q: float, marginal: Optional[Sequence[Sequence[float]]]) -> float:
+    """Defrost cost factor of the heat piece at ``q`` (0.38.0; 1 = no extra cost)."""
+    if not marginal:
+        return 1.0
+    for upto, f in marginal:
+        if q <= float(upto) + 1e-9:
+            return float(f)
+    return float(marginal[-1][1])
+
+
+def _segments(q_base: float, cop0: float, kw: float, p_max: float, cop_per_k: float,
+              marginal: Optional[Sequence[Sequence[float]]] = None) -> List[tuple]:
     """(width kW, marginal kWh_el per kWh_th) of the convex electricity curve of one hour.
 
     el(Q) = Q / COP0 · (1 + k · max(0, Q − Qb) / kw): heat above the baseline needs a
     supply ≈ (Q − Qb)/kw higher, which costs ``storage_cop_per_k`` of COP per K.
+
+    ``marginal`` (0.38.0, :func:`floortwin.dfprofile.marginal_factors`): ``[[q_upto, factor], …]``
+    – the pieces are split at its breakpoints and each one's electricity is multiplied by the
+    defrost cost factor (the top of the power range in wet frost weather).  Both factors are
+    non-decreasing, so the curve stays convex.
     """
-    segs = []
     qb = max(0.0, min(q_base, p_max))
+    edges = [0.0]
     if qb > 0:
-        segs.append((qb, 1.0 / cop0))
+        edges.append(qb)
     q = qb
     while q < p_max - 1e-9:
-        w = min(SEGMENT_KW, p_max - q)
-        mid = q + w / 2.0
-        segs.append((w, (1.0 + cop_per_k * (2.0 * mid - qb) / kw) / cop0))
-        q += w
+        q = min(q + SEGMENT_KW, p_max)
+        edges.append(q)
+    if marginal:
+        edges += [float(u) for u, _ in marginal if 1e-6 < float(u) < p_max - 1e-6]
+        edges = sorted(set(round(e, 6) for e in edges))
+    segs = []
+    for a, b in zip(edges, edges[1:]):
+        w = b - a
+        if w <= 1e-9:
+            continue
+        mid = (a + b) / 2.0
+        base = 1.0 / cop0 if b <= qb + 1e-9 else (1.0 + cop_per_k * (2.0 * mid - qb) / kw) / cop0
+        segs.append((w, base * _factor_at(mid, marginal)))
     return segs
 
 
@@ -220,7 +245,12 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
                            for h in range(H)])
         limits_source = "profile+defrost" if lim.get("defrost_factor_max") else "profile"
     pmin_h = np.clip(pmin_h, 0.0, pmax_h)
-    segs = [_segments(base_h[h], cop0[h], kw, float(pmax_h[h]), float(k_cop[h])) for h in range(H)]
+    # 0.38.0: defrost-dependent marginal cost (wet frost weather: the top of the power range
+    # defrosts much more often, 60 → 70 Hz gave a marginal COP of ≈ 0.8 on the owner's NIBE)
+    marg_all = list(lim.get("marginal") or [])[:H] if config.STORAGE_DEFROST_MARGINAL_COST else []
+    marg_h = [marg_all[h] if h < len(marg_all) else None for h in range(H)]
+    marginal_source = "defrost_profile" if any(marg_h) else "off" if not config.STORAGE_DEFROST_MARGINAL_COST else "none"
+    segs = [_segments(base_h[h], cop0[h], kw, float(pmax_h[h]), float(k_cop[h]), marg_h[h]) for h in range(H)]
     seg_index = []                                       # (hour, width, marginal)
     for h in range(H):
         for w, m in segs[h]:
@@ -452,7 +482,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     q_pv = np.minimum(q, el_pv * cop0) if np.any(el > 0) else np.zeros(H)
     qp, qg = q_pv, q - q_pv
     plan_cost = float(np.sum(price * el_grid + feed_in * el_pv))
-    el_b = base_h / cop0
+    el_b = np.array([_electricity(base_h[h], segs[h]) for h in range(H)])    # same cost curve as the plan
     pv_b = np.minimum(surplus, el_b)
     base_cost = float(np.sum(price * (el_b - pv_b) + feed_in * pv_b))
     viol = float(np.sum(x[iLo:iLo + 4 * n]) * dt)
@@ -510,7 +540,8 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         "cop_loss_per_k": [rnd(v, 4) for v in k_cop], "cop_loss_source": cop_loss_source,
         "solver": solver, "min_heat_kw": rnd(p_min, 2),
         "min_heat_kw_h": [rnd(v, 2) for v in pmin_h], "max_heat_kw_h": [rnd(v, 2) for v in pmax_h],
-        "heat_limits_source": limits_source,
+        "heat_limits_source": limits_source, "defrost_marginal_source": marginal_source,
+        "defrost_marginal_max_h": [rnd(max(f for _, f in m), 2) if m else None for m in marg_h],
         "defrost_factor_min_h": list(lim.get("defrost_factor_min") or [])[:H],
         "defrost_factor_max_h": list(lim.get("defrost_factor_max") or [])[:H],
         "gross_max_heat_kw_h": [rnd(min(float(p.p_max), float(v)), 2) for v in (lim.get("gross_max_kw") or [])[:H]],

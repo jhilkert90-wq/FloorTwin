@@ -1,6 +1,6 @@
 # Active context
 
-_Last updated: 2026-12-04 (0.37.2)_
+_Last updated: 2026-12-04 (0.38.0)_
 
 ## Defrost at full power vs medium power (2026-12-04, export 18:51)
 - Owner: in humid/foggy weather around 0 °C, is medium power better in the long run than full
@@ -10,7 +10,15 @@ _Last updated: 2026-12-04 (0.37.2)_
   step 60 → 70 Hz has a marginal COP of ≈ 0.8; 40 → 60 Hz ≈ 3. The return's up and down is the
   defrost sawtooth (12–16 h: 73–76 Hz, a defrost every ~50 min, P down to −6.5 kW); the return
   still rose 23.8 → 26.1 °C. Numbers in `learnings.md`.
-- Owner approved: the planner gets the defrost-dependent marginal cost (roadmap item 15, 0.38.0).
+- Owner approved: the planner gets the defrost-dependent marginal cost (roadmap item 15). Done in
+  0.38.0: convex piecewise cost per hour from the defrost profile, option
+  `storage_defrost_marginal_cost` (default on). With the real 10-Hz bins at −1 °C, wet, ~69 Hz gives
+  4.35 kW net and 77 Hz only 3.87 kW, so the plan's maximum is now the most net heat at any
+  frequency. Replay of the 18:51 inputs: band violation 0.64 → 0.52 Kh, the top pieces cost up to
+  1.4× the bottom.
+- Next: after the update check that in wet frost hours the drive asks for ≈ 5.8 kW gross and the
+  NIBE settles at ~65–69 Hz instead of 77 Hz (it only follows the setpoint; at the GM floor it
+  runs at the maximum), with fewer defrosts per hour; check whether the bin step at 70 Hz holds.
 - 15-min price resolution: recorded and deferred (roadmap item 14); needs real quarter prices.
 
 ## 0.37.2 (2026-12-04) – setpoint at the GM floor

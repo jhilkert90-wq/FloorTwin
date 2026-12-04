@@ -348,7 +348,7 @@ def net_limits(temps: Sequence[float], humidity: Sequence[Optional[float]],
     st, res = load(), hpprofile.fit(hpprofile.load())
     f_high = float(gross.get("f_high_hz") or 0.0)
     f_lows = list(gross.get("f_min_hz") or [])
-    lo, hi, fl, fh = [], [], [], []
+    lo, hi, fl, fh, marg = [], [], [], [], []
     for h, t in enumerate(temps):
         rh = humidity[h] if h < len(humidity) else None
         f_low = float(f_lows[h]) if h < len(f_lows) else f_high
@@ -356,13 +356,87 @@ def net_limits(temps: Sequence[float], humidity: Sequence[Optional[float]],
         k_hi = net_factor(max(f_high, f_low), float(t), rh, st, res)
         k_lo = 1.0 if k_lo is None else k_lo
         k_hi = 1.0 if k_hi is None else k_hi
+        m = marginal_factors(float(t), rh, f_low, max(f_high, f_low), st, res)
+        q_hi = max(float(gross["max_kw"][h]) * k_hi, float(gross["min_kw"][h]) * k_lo)
+        if m and config.STORAGE_DEFROST_MARGINAL_COST:
+            # 0.38.0: the most net heat may come below the highest frequency (wet frost weather:
+            # 69 Hz gave 4.35 kW net, 77 Hz only 3.87 kW on the owner's NIBE)
+            q_hi = max(q_hi, float(m[-1][0]))
         lo.append(round(float(gross["min_kw"][h]) * k_lo, 3))
-        hi.append(round(max(float(gross["max_kw"][h]) * k_hi, float(gross["min_kw"][h]) * k_lo), 3))
+        hi.append(round(q_hi, 3))
         fl.append(round(k_lo, 3))
         fh.append(round(k_hi, 3))
+        marg.append(m)
     out = dict(gross)
     out.update(min_kw=lo, max_kw=hi, gross_min_kw=list(gross["min_kw"]), gross_max_kw=list(gross["max_kw"]),
-               defrost_factor_min=fl, defrost_factor_max=fh)
+               defrost_factor_min=fl, defrost_factor_max=fh, marginal=marg)
+    return out
+
+
+MARGINAL_STEP_HZ = 5.0           # frequency grid of the marginal-cost curve (0.38.0)
+MARGINAL_MAX = 4.0               # cap of the cost factor (thin bins must not make a segment absurd)
+
+
+def _lower_hull(pts: List[tuple]) -> List[tuple]:
+    """Lower convex hull of (x, y) points sorted by x (monotone chain)."""
+    hull: List[tuple] = []
+    for p in sorted(pts):
+        while len(hull) >= 2:
+            (x1, y1), (x2, y2) = hull[-2], hull[-1]
+            if (x2 - x1) * (p[1] - y1) - (y2 - y1) * (p[0] - x1) <= 0:     # hull[-1] not below the chord
+                hull.pop()
+            else:
+                break
+        if hull and abs(p[0] - hull[-1][0]) < 1e-9:
+            continue
+        hull.append(p)
+    return hull
+
+
+def marginal_factors(t: Optional[float], rh: Optional[float], f_low: float, f_high: float,
+                     st: Optional[Dict[str, Any]] = None,
+                     res: Optional[Dict[str, Any]] = None) -> Optional[List[List[float]]]:
+    """Defrost part of the marginal cost of net heat in one hour (0.38.0).
+
+    Over the frequencies ``f_low``…``f_high`` the net heat of whole defrost cycles is
+    steady heat × net factor.  The lower convex hull of (net kW, steady kW) gives how much more
+    the compressor has to run for one more net kWh; divided by that ratio at the lowest
+    frequency this is the cost factor of each piece: ``[[q_net_upto, factor], …]`` with factors
+    ≥ 1 and non-decreasing (convex).  Near 0 °C in wet weather 60 → 70 Hz adds little net heat
+    because the defrosts come much more often, so its factor is high.  The supply-temperature
+    loss stays with ``cop_per_k``.  None above ``FROST_MAX_C``, without data or with < 2 points.
+    """
+    if t is None or t > FROST_MAX_C or f_high is None or f_low is None:
+        return None
+    st = st if st is not None else load()
+    res = res if res is not None else hpprofile.fit(hpprofile.load())
+    if not res.get("calibrated") or not calibrated(st):
+        return None
+    freqs = list(np.arange(float(f_low), float(f_high), MARGINAL_STEP_HZ)) + [float(f_high)]
+    pts = []
+    for f in freqs:
+        g = hpprofile.heat_kw(res, float(f), float(t))
+        k = net_factor(float(f), float(t), rh, st, res)
+        if g is None or k is None or g <= 0:
+            continue
+        pts.append((float(g) * float(k), float(g)))
+    eff, best = [], -1.0                              # drop points with less net heat for more running
+    for q, g in sorted(pts, key=lambda v: v[1]):
+        if q > best + 1e-9:
+            eff.append((q, g))
+            best = q
+    if len(eff) < 2:
+        return None
+    hull = _lower_hull(eff)
+    if len(hull) < 2 or hull[0][0] <= 0:
+        return None
+    ref = hull[0][1] / hull[0][0]                     # steady kWh per net kWh at the lowest point
+    out: List[List[float]] = [[round(hull[0][0], 3), 1.0]]
+    last = 1.0
+    for (qa, ga), (qb, gb) in zip(hull, hull[1:]):
+        m = (gb - ga) / (qb - qa) / ref
+        last = min(MARGINAL_MAX, max(last, m))
+        out.append([round(qb, 3), round(last, 3)])
     return out
 
 

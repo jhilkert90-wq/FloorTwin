@@ -184,12 +184,16 @@ Steps:
     gain comes only from placing the edges of runs). To verify it needs real quarter prices: the
     energy-charts host is blocked from the development environment; a Tibber export would do.
 
-15. Defrost-dependent marginal cost in the plan – in progress (owner 2026-12-04). In humid weather
+15. ~~Defrost-dependent marginal cost in the plan~~ (done, 0.38.0; owner 2026-12-04). In humid weather
     around 0 °C the top of the power range defrosts much more: 60 → 70 Hz adds +0.13 kW net for
     +0.16 kW electricity (marginal COP ≈ 0.8). The planner prices every kWh of an hour with one COP
     (plus the supply loss `cop_per_k`), so full power looks cheap. Plan: piecewise cost from the
     defrost profile's net factor per frequency (lower convex hull), so full power is used only when
-    the price spread or the comfort band pays for it.
+    the price spread or the comfort band pays for it. Also found: with the real 10-Hz bins at
+    −1 °C, wet, ~69 Hz gives 4.35 kW net and 77 Hz only 3.87 kW – the plan's maximum is now the
+    most net heat at any frequency. Next: check live that the drive holds ~65–69 Hz (it can only
+    steer the setpoint; at the GM floor the NIBE runs at its maximum), and that the bins' step at
+    70 Hz is real and not an artefact of the bin edges (finer bins once more cycles are learned).
 
 ## Open points
 - Summer data export (cooling operation 2026) for the cooling phase.

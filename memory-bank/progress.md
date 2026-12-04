@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.38.0)
+- Planner charges the defrost-dependent marginal cost of high power and uses the frequency with
+  the most net heat as its maximum (wet frost weather).
+
 ## Works (0.37.2)
 - At the GM floor the setpoint stays near the supply (+2 K); defrost balance closes again.
 

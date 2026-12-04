@@ -73,6 +73,7 @@ DEFAULTS: Dict[str, Any] = {
     "hp_evaporator_temperature_entity": "",  # e.g. NIBE BT16 (0.28.0, defrost thresholds)
     "hp_time_to_defrost_entity": "",         # minutes to the next defrost, if the heat pump reports it
     "storage_defrost_net_heat": True,        # plan with the net heat of whole defrost cycles (0.28.0)
+    "storage_defrost_marginal_cost": True,   # top of the power range costs its defrosts (0.38.0)
     "storage_heat_limits_from_profile": True,   # storage plan: min/max heat per hour from the profile
     "grace_minutes": 15,
     # --- two-node model ----------------------------------------------------

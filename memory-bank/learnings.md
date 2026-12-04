@@ -370,3 +370,6 @@
   60 days" of a new sensor exist only with a longer retention.
 - (0.39.0) With quarter starts a "start now" more often has a later alternative, so the go waits one
   more cycle for confirmation; quarter starts closer than 10 min to the first start were dropped.
+- (0.39.1) Export 2026-12-04: 15 of the last 23 charges started with the compressor running
+  (no preheat), 8 from standstill with 14–34 min preheat. The fallback start choice had excluded
+  the warm candidates entirely (cost 1e6) even while the compressor ran.

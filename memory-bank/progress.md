@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.39.1)
+- Hot water during a heating run starts without preheat, also in the fallback choice.
+
 ## Works (0.39.0)
 - Fit data rebuilt after a sensor change; fresh first fit.
 - 15-min prices for the plan's blocks and quarter-hour DHW starts.

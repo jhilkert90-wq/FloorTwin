@@ -281,3 +281,22 @@ def test_fireplace_grid_reaches_56_and_dashboard_text():
                                   "window_end": "2026-12-03T18:00"},
                                  {"phase": "gm_steer", "gm_now": 40, "target": -220, "gm_start": -200, "floor": -350}))
     assert "Gradminuten-Führung" in text and "35 min" in text and "wärmt vor" in text
+
+
+def test_fallback_starts_without_preheat_while_the_compressor_runs():
+    """0.39.1: a charge during a heating run starts at once – also when the plan does not choose."""
+    config.set_option("hp_compressor_frequency_entity", "sensor.cpr_hz")
+    st = {}
+    now = _t(9, 40)
+    dem = dhw.demand(st, now, 40.0, 46.0)
+    flat = [0.30] * 24
+    run = dhw.prepare(st, now, dem, [0.0] * 24, 24, False, 40.0, running=True)
+    c = run["candidates"][dhw.cheapest(run, flat, [0.0] * 24)]
+    assert c["start_h"] == 0.0 and c["variant"] == "warm" and c["preheat_h"] == 0.0
+    assert c["duration_h"] == pytest.approx(c["charge_h"])
+    top = dhw.ranked(run, flat, [0.0] * 24, now)
+    assert top and all(r["eur"] > 0 for r in top)
+    off = dhw.prepare(st, now, dem, [0.0] * 24, 24, False, 40.0, running=False)
+    c = off["candidates"][dhw.cheapest(off, flat, [0.0] * 24)]
+    assert c["variant"] == "cold" and c["preheat_h"] > 0
+    assert not any(x.get("warm_now") for x in off["candidates"])

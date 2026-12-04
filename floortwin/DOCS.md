@@ -620,7 +620,10 @@ priced with the 15-min prices of the quarters the charge really uses), so a plan
 the whole plan. The go is given only when "start now" is chosen in two cycles in a row (or the
 planned time has arrived); the last possible start in the window goes at once. Before the go, if
 the plan with the charge now leaves the comfort band, FloorTwin re-plans with the later starts and
-takes one of them when it keeps the room clearly better inside the band. The log shows the three
+takes one of them when it keeps the room clearly better inside the band. A charge during a heating
+run (compressor already running) starts without preheat and costs no compressor start; a charge
+from standstill includes the learned preheat and a start (0.39.1: also when the plan does not
+choose the start and the cheapest one is taken). The log shows the three
 cheapest starts (`DHW starts …`, row `dhw_candidates`).
 
 **The go output:**

@@ -2,6 +2,13 @@
 
 _Last updated: 2026-12-04 (0.39.0)_
 
+## 0.39.1 (2026-12-04) – hot water during a heating run
+- Owner: a charge planned during a heating run (compressor on) has no preheat and starts at once –
+  please check. Confirmed: the plan's "warm" candidate (no preheat, no start) is only allowed when
+  the floor runs right before; a go while running is fixed without preheat; `track` marks the
+  charge `cold=False` (frequency > 0), nothing is learned. Export: 15 of the last 23 charges started
+  warm. Gap fixed: the fallback `cheapest` (plan not choosing) excluded warm candidates.
+
 ## 0.39.0 (2026-12-04) – sensor change, 15-min prices
 - Owner plans to change the room temperature sensor and asked whether a refit takes over the new
   sensor's history of the last 60 days. Before 0.39.0: no – ingest only appends after the newest

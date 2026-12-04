@@ -115,6 +115,9 @@ pump: FloorTwin's own when active, the legacy outlet in shadow.
   demand; `at_gm_floor` (GM ≤ gm_start − aux difference + 10) stops the correction from rising.
   0.37.2: at the floor the running outlet is capped at supply + `GM_FLOOR_HOLD_K` (2 K) and the
   correction cut to match; `defrost_update` lowers the event's `wanted_kw` to `last_demand_kw`.
+- 0.39.1: `dhw.prepare(running=True)` marks the warm candidate at start 0 `warm_now`; the
+  fallback `dhw.cheapest` no longer excludes it and adds `storage_start_cost_eur` to cold
+  candidates (as `U_j` in the MILP); `ranked` shows the warm start now.
 - 0.39.0 15-min prices: `PriceOptimizer._raw_entries` keeps Tibber's entries as given;
   `_price_entries` stays hourly (sensors, percentiles, price-fill pairs). `mean_price(a, b)` is the
   time-weighted mean over the raw entries, `block_price` allows a block past the data while its

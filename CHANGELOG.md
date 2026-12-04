@@ -8,6 +8,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.39.1] - 2026-12-04
+
+### Fixed
+- When the storage plan did not choose the hot water start, a charge while the compressor was
+  already running was still priced and shown with the compressor preheat; it now starts at once
+  without preheat, as in the plan.
+
 ## [0.39.0] - 2026-12-04
 
 ### Added
@@ -945,7 +952,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.39.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.39.1...HEAD
+[0.39.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.39.0...v0.39.1
 [0.39.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.38.0...v0.39.0
 [0.38.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.37.2...v0.38.0
 [0.37.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.37.1...v0.37.2

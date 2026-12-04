@@ -486,8 +486,11 @@ def prepare(st: Dict[str, Any], now: float, dem: Dict[str, Any], ta_hourly: Sequ
             base["kept"] = True
         occ = occupancy(s, dur, H)
         if pre > 0:
-            cands.append(dict(base, variant="warm", duration_h=round(dur, 3), occ=occ, heat_occ=occ,
-                              el_kwh=el_of(occ, rate), preheat_h=0.0))
+            warm = dict(base, variant="warm", duration_h=round(dur, 3), occ=occ, heat_occ=occ,
+                        el_kwh=el_of(occ, rate), preheat_h=0.0)
+            if running and s <= 1e-6:
+                warm["warm_now"] = True             # 0.39.1: compressor runs now – no preheat
+            cands.append(warm)
             occ_c = occupancy(s, pre + dur, H)
             heat_c = occupancy(s + pre, dur, H)
             cands.append(dict(base, variant="cold", duration_h=round(pre + dur, 3), occ=occ_c, heat_occ=heat_c,
@@ -552,7 +555,10 @@ def cheapest(prep: Dict[str, Any], prices: Sequence[Optional[float]], surplus: S
     fill = float(np.mean(known)) if known else 0.30
     pr = [float(p) if p is not None else fill for p in prices]
     costs = [candidate_cost(c, pr, surplus, float(config.FEED_IN_TARIFF_EUR_KWH), prices_q)
-             - (KEEP_EUR if c.get("kept") else 0.0) + (1e6 if c.get("variant") == "warm" else 0.0)
+             - (KEEP_EUR if c.get("kept") else 0.0)
+             + (1e6 if c.get("variant") == "warm" and not c.get("warm_now") else 0.0)
+             # 0.39.1: from standstill costs a compressor start, as in the plan (U_j)
+             + (float(config.STORAGE_START_COST_EUR) if c.get("variant") == "cold" else 0.0)
              for c in cands]
     return int(np.argmin(costs))
 
@@ -565,8 +571,11 @@ def ranked(prep: Dict[str, Any], prices: Sequence[Optional[float]], surplus: Seq
     pr = [float(p) if p is not None else fill for p in prices]
     rows = []
     for c in prep.get("candidates") or []:
-        if c.get("variant") == "warm":
+        if c.get("variant") == "warm" and not c.get("warm_now"):
             continue
+        if c.get("variant") == "cold" and any(w.get("warm_now") and w["start_h"] == c["start_h"]
+                                              for w in prep.get("candidates") or []):
+            continue                                 # 0.39.1: the compressor runs – show the warm start
         t = _local(now + float(c["start_h"]) * 3600.0).strftime("%H:%M")
         rows.append({"start": t, "eur": round(candidate_cost(c, pr, surplus, float(config.FEED_IN_TARIFF_EUR_KWH), prices_q), 3),
                      "kept": bool(c.get("kept"))})

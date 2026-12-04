@@ -150,7 +150,8 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
          cop_per_k: Optional[Sequence[Optional[float]]] = None,
          heat_limits: Optional[Dict[str, Sequence[float]]] = None,
          prev_heat: Optional[Sequence[Optional[float]]] = None,
-         run_hours_left: float = 0.0, dhw: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+         run_hours_left: float = 0.0, dhw: Optional[Dict[str, Any]] = None,
+         prices_q: Optional[Sequence[float]] = None) -> Dict[str, Any]:
     """Solve the storage plan.  ``ta``/``gain``/``baseline_heat`` are per 10-min step.
 
     ``band`` overrides the options for a what-if simulation (dashboard): keys
@@ -294,7 +295,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     if nZ:
         from .dhw import KEEP_EUR as KEEP_START_EUR, candidate_cost
         for j, cd in enumerate(cands):
-            c[iZ + j] = candidate_cost(cd, price, surplus, feed_in)
+            c[iZ + j] = candidate_cost(cd, price, surplus, feed_in, prices_q)
             if cd.get("kept"):                            # 0.37.0: the start chosen before stays unless
                 c[iZ + j] -= KEEP_START_EUR               # another one is clearly cheaper
     c[iU:iU + nZ] = max(0.0, opt("start_cost", config.STORAGE_START_COST_EUR))
@@ -632,7 +633,8 @@ def simulate(inputs: Dict[str, Any], band: Dict[str, float]) -> Dict[str, Any]:
                 baseline_heat=np.asarray(inputs["baseline_heat"]), band=band,
                 running_now=inputs.get("running_now"), cop_per_k=inputs.get("cop_per_k"),
                 heat_limits=inputs.get("heat_limits"), prev_heat=inputs.get("prev_heat"),
-                run_hours_left=float(inputs.get("run_hours_left") or 0.0), dhw=inputs.get("dhw"))
+                run_hours_left=float(inputs.get("run_hours_left") or 0.0), dhw=inputs.get("dhw"),
+                prices_q=inputs.get("prices_q"))
 
 
 def hourly_prices(now: datetime, hours: int) -> List[Optional[float]]:
@@ -642,11 +644,32 @@ def hourly_prices(now: datetime, hours: int) -> List[Optional[float]]:
     opt = get_price_optimizer()
     out: List[Optional[float]] = []
     for h in range(hours):
-        mid = now + timedelta(hours=h + 0.5)   # None beyond the published prices
+        # 0.39.0: mean of the quarters the block covers (before: the clock hour at its middle)
         try:
-            out.append(opt.get_current_price(mid))
+            out.append(opt.block_price(now + timedelta(hours=h), now + timedelta(hours=h + 1)))
         except Exception:
             out.append(None)
+    return out
+
+
+def quarter_prices(now: datetime, hours: int, block_prices: Sequence[Optional[float]]) -> List[float]:
+    """Price per 15-min slot from ``now`` (0.39.0); slots beyond Tibber take their block's price
+    (exchange forecast / pattern fill), unknown blocks the mean."""
+    from .price import get_price_optimizer
+
+    try:
+        q = get_price_optimizer().quarter_prices(now, hours)
+    except Exception:
+        q = []
+    known = [float(v) for v in block_prices if v is not None]
+    fill = float(np.mean(known)) if known else FLAT_PRICE_EUR_KWH
+    out = []
+    for k in range(4 * hours):
+        v = q[k] if k < len(q) else None
+        if v is None:
+            b = block_prices[k // 4] if k // 4 < len(block_prices) else None
+            v = fill if b is None else b
+        out.append(round(float(v), 5))
     return out
 
 

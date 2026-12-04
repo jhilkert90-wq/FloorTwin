@@ -173,7 +173,8 @@ Steps:
     next charges that the GM end near −220 and the heat pump goes on heating; compare learned
     preheat with the owner's 30–40 min; check that a planned start keeps its clock time.
 
-14. 15-min price resolution – **deferred** (owner 2026-12-04: "festhalten und schieben").
+14. ~~15-min price resolution~~ (done, 0.39.0: block means from the quarters, quarter-hour DHW
+    starts in the next 4 h; owner asked for it the same day after first deferring it).
     Question: would planning in 15-min steps like the Tibber quarter prices be cheaper?
     Recommendation when it is picked up: keep the hourly blocks, relative to "now" (the plan
     re-plans every 10 min anyway); price each block with the mean of the 4 quarter prices it

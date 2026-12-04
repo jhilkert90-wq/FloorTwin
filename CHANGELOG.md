@@ -8,6 +8,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.39.0] - 2026-12-04
+
+### Added
+- 15-minute prices: each planning block gets the mean of the quarters it really covers, and the
+  hot water start can lie on a quarter hour in the next 4 hours, priced with the quarters the
+  charge really uses.
+
+### Fixed
+- After changing a sensor (e.g. the room temperature) the nightly fit kept up to 60 days of the old
+  sensor and mixed them with the new one. The data are now rebuilt from the new sensor's history
+  (as far as the Home Assistant recorder keeps it), and the first fit after the change is not held
+  back by the per-night step limit.
+
 ## [0.38.0] - 2026-12-04
 
 ### Added
@@ -932,7 +945,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.38.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.39.0...HEAD
+[0.39.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.38.0...v0.39.0
 [0.38.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.37.2...v0.38.0
 [0.37.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.37.1...v0.37.2
 [0.37.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.37.0...v0.37.1

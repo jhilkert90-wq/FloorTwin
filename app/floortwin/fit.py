@@ -119,7 +119,7 @@ def load_store() -> pd.DataFrame:
     return df.sort_index()
 
 
-def save_store(df: pd.DataFrame) -> None:
+def save_store(df: pd.DataFrame, fresh_fit_pending: bool = False) -> None:
     os.makedirs(data_dir(), exist_ok=True)
     keep_days = int(config.TWO_NODE_FIT_WINDOW_DAYS) + 7
     cutoff = pd.Timestamp(_now()) - pd.Timedelta(days=keep_days)
@@ -134,7 +134,17 @@ def save_store(df: pd.DataFrame) -> None:
         "first_ts": out.index.min().isoformat() if len(out) else None,
         "last_ts": out.index.max().isoformat() if len(out) else None,
         "rows": int(len(out)), "updated_at": _now().isoformat(),
+        "entities": entity_map(), "fresh_fit_pending": bool(fresh_fit_pending),
     })
+
+
+def sensor_changes(meta: Dict[str, Any]) -> Dict[str, List[Optional[str]]]:
+    """Entities that differ from the ones the store was built with (0.39.0; {} for old metas)."""
+    old = meta.get("entities")
+    if not isinstance(old, dict):
+        return {}
+    new = entity_map()
+    return {k: [old.get(k), new.get(k)] for k in sorted(set(old) | set(new)) if old.get(k) != new.get(k)}
 
 
 def upsert(store: pd.DataFrame, new: pd.DataFrame, prefer_new: bool = True) -> pd.DataFrame:
@@ -367,7 +377,10 @@ def limit_step(new: tn.TwoNodeParams, cur: tn.TwoNodeParams, max_step: float) ->
     return replace(new, **changes), clipped
 
 
-def fit_once(store: pd.DataFrame, now: Optional[datetime] = None) -> Dict[str, Any]:
+def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = False) -> Dict[str, Any]:
+    """Fit the window of ``store``.  ``fresh`` (0.39.0, first fit after a sensor change): the
+    current set was learned with another sensor, so no step limit, no minimum gain and no limit
+    of the heating-curve change – the validation, bounds and time-constant checks stay."""
     now = pd.Timestamp(now or _now())
     window_days = int(config.TWO_NODE_FIT_WINDOW_DAYS)
     val_days = int(config.TWO_NODE_FIT_VALIDATION_DAYS)
@@ -383,6 +396,8 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None) -> Dict[str, A
         LOGGER.warning("Fireplace temperature not applied to the fit", exc_info=True)
     result: Dict[str, Any] = {"ts": now.isoformat(), "status": "rejected", "reasons": [],
                               "reason_codes": [], "fireplace_from_temp": fire_temp}
+    if fresh:
+        result["fresh_after_sensor_change"] = True
     codes = result["reason_codes"]
     if len(g) < tdd.HORIZON + tdd.WARMUP + 50:
         result["reasons"].append("not enough data in store")
@@ -421,7 +436,10 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None) -> Dict[str, A
     # eta = 1 is the physical limit (water leaves at screed temperature) and
     # is reached by every fit so far; it is not a sign of a bad fit.
     hits = tdd.at_bounds(raw, [n for n in names if n != "eta"] + (["gfp"] if len(fire) and "gfp" not in fixed else []))
-    limited, clipped = limit_step(raw, current, float(config.TWO_NODE_FIT_MAX_STEP))
+    if fresh:
+        limited, clipped = raw, {}
+    else:
+        limited, clipped = limit_step(raw, current, float(config.TWO_NODE_FIT_MAX_STEP))
 
     mae_cur = tdd.metrics(tdd.predict(current, val), val.obs)
     mae_new = tdd.metrics(tdd.predict(limited, val), val.obs)
@@ -432,7 +450,7 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None) -> Dict[str, A
     if hits:
         reasons.append(f"parameters at bounds: {hits}")
         codes.append({"code": "bounds", "params": hits})
-    first_set = result["current_source"] == "config"
+    first_set = result["current_source"] == "config" or fresh
     new4, cur4 = mae_new["4h"][0], mae_cur["4h"][0]
     if new4 > cur4 * VAL_TOLERANCE:
         reasons.append(f"validation MAE 4h worse ({new4:.4f} > {cur4:.4f})")
@@ -441,7 +459,7 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None) -> Dict[str, A
         # not better: keep the current set (no parameter random walk)
         reasons.append(f"no real improvement ({new4:.4f} vs {cur4:.4f}, at least {MIN_GAIN:.1%} needed)")
         codes.append({"code": "no_gain", "new": round(new4, 4), "old": round(cur4, 4), "min_gain": MIN_GAIN})
-    if curve_change > MAX_CURVE_CHANGE_K:
+    if curve_change > MAX_CURVE_CHANGE_K and not fresh:
         reasons.append(f"heating curve changes by {curve_change:.2f} K")
         codes.append({"code": "curve", "change": round(curve_change, 2)})
     if not (0.3 <= taus[0] and taus[1] <= 500.0):
@@ -511,7 +529,18 @@ def run(do_ingest: bool = True, do_fit: bool = True, ha_client: Any = None) -> D
     summary: Dict[str, Any] = {"started_at": started.isoformat()}
     meta = _read_json(_path(META_FILE)) or {}
     store = load_store()
-    if meta and meta.get("version") != tdd.DATA_RULES_VERSION:
+    fresh = bool(meta.get("fresh_fit_pending"))
+    changed = sensor_changes(meta) if do_ingest else {}
+    if changed:
+        # 0.39.0: ingest only appends after the newest row, so the old sensor would stay in the
+        # window for up to 60 days and mix with the new one.  Rebuild from HA history instead
+        # (as far back as the recorder keeps it); seeds hold the old sensor and are not re-imported.
+        LOGGER.info("Two-node store: sensors changed (%s), rebuilding from HA history",
+                    ", ".join(f"{k}: {a} → {b}" for k, (a, b) in changed.items()))
+        store = empty_store()
+        summary["sensor_change"] = changed
+        fresh = True
+    elif meta and meta.get("version") != tdd.DATA_RULES_VERSION:
         LOGGER.info("Two-node store: data rules changed, rebuilding from HA and seeds")
         store = empty_store()
         for path in glob.glob(os.path.join(_path("seed"), "imported", "*.csv*")):
@@ -526,7 +555,7 @@ def run(do_ingest: bool = True, do_fit: bool = True, ha_client: Any = None) -> D
         store, info = ingest(ha_client, store)
         summary["ingest"] = info
     if seeds or do_ingest:
-        save_store(store)
+        save_store(store, fresh_fit_pending=fresh)
     summary["store_rows"] = int(len(store))
     summary["store_from"] = store.index.min().isoformat() if len(store) else None
     summary["store_to"] = store.index.max().isoformat() if len(store) else None
@@ -557,7 +586,9 @@ def run(do_ingest: bool = True, do_fit: bool = True, ha_client: Any = None) -> D
             LOGGER.exception("Fireplace learning failed")
             summary["fireplace"] = {"status": "error", "reason": str(exc)}
         try:
-            summary["fit"] = fit_once(store)
+            summary["fit"] = fit_once(store, fresh=fresh)
+            if fresh and summary["fit"].get("status") == "accepted" and len(store):
+                save_store(store, fresh_fit_pending=False)        # the next fits are ordinary again
         except Exception as exc:  # pragma: no cover - logged, never fatal
             LOGGER.exception("Two-node fit failed")
             summary["fit"] = {"status": "error", "reasons": [str(exc)],

@@ -179,7 +179,7 @@ def _ft(t0, values=None):
 def test_cycle_go_in_the_window_shadow_off_and_manual_charge_detected():
     config.set_option("dhw_go_format", "1_0")
     config.set_option("dhw_window_start", "00:00")
-    config.set_option("dhw_window_end", "01:30")                                 # tight window: start now
+    config.set_option("dhw_window_end", "01:00")                                 # tight window: start now
     t0 = _t(0, 10)
     ha, ft = _ft(t0)
     row = ft.run_cycle(t0)

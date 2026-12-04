@@ -27,6 +27,8 @@ class PriceOptimizer:
     def __init__(self) -> None:
         # Each entry is (start_time: datetime, price: float), sorted by time.
         self._price_entries: List[Tuple[datetime, float]] = []
+        # 0.39.0: the entries as Tibber gives them (15-min where available), for block means
+        self._raw_entries: List[Tuple[datetime, float]] = []
         self._last_attempt: Optional[datetime] = None
         self._cache_time: Optional[datetime] = None
         self._cache_date: Optional[date] = None
@@ -133,6 +135,7 @@ class PriceOptimizer:
             return
 
         entries.sort(key=lambda e: e[0])
+        self._raw_entries = list(entries)
         entries = self._merge_to_hourly_if_needed(entries)
         self._price_entries = entries
         self._price_tz = entries[0][0].tzinfo
@@ -243,6 +246,65 @@ class PriceOptimizer:
             if timedelta(0) < last - prev < step:
                 step = last - prev
         return last + step
+
+    @staticmethod
+    def _aware(dt: datetime) -> datetime:
+        return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+    def raw_end(self) -> Optional[datetime]:
+        """End of the raw (quarter-hour) data: last start plus its interval."""
+        raw = self._raw_entries or self._price_entries
+        if not raw:
+            return None
+        last = self._aware(raw[-1][0])
+        step = timedelta(hours=1)
+        if len(raw) >= 2:
+            d = last - self._aware(raw[-2][0])
+            if timedelta(0) < d < step:
+                step = d
+        return last + step
+
+    def block_price(self, start: datetime, end: datetime) -> Optional[float]:
+        """Mean price of a planning block; a block that runs past the published data takes the mean
+        of its known part as long as its middle is known (as the clock-hour price at the middle did
+        before 0.39.0)."""
+        v = self.mean_price(start, end)
+        if v is not None:
+            return v
+        start, end = self._aware(start), self._aware(end)
+        data_end = self.raw_end()
+        if data_end is None or start + (end - start) / 2 >= data_end:
+            return None
+        return self.mean_price(start, data_end)
+
+    def mean_price(self, start: datetime, end: datetime) -> Optional[float]:
+        """Time-weighted mean price over [start, end) from the raw entries (0.39.0).
+
+        With 15-min data a planning block that does not start on a full hour gets the mean of the
+        quarters it really covers.  None when any part lies outside the published prices."""
+        raw = self._raw_entries or self._price_entries
+        if not raw or end <= start:
+            return None
+        start, end = self._aware(start), self._aware(end)
+        data_end = self.raw_end()
+        if start < self._aware(raw[0][0]) or data_end is None or end > data_end:
+            return None
+        total, weight = 0.0, 0.0
+        for i, (ts, price) in enumerate(raw):
+            a = self._aware(ts)
+            b = self._aware(raw[i + 1][0]) if i + 1 < len(raw) else data_end
+            lo, hi = max(a, start), min(b, end)
+            if hi > lo:
+                w = (hi - lo).total_seconds()
+                total += w * float(price)
+                weight += w
+        return total / weight if weight > 0 else None
+
+    def quarter_prices(self, now: datetime, hours: int) -> List[Optional[float]]:
+        """Mean price of each 15-min slot from ``now`` for ``hours`` hours (None where unknown)."""
+        now = self._aware(now)
+        return [self.mean_price(now + timedelta(minutes=15 * k), now + timedelta(minutes=15 * (k + 1)))
+                for k in range(4 * max(0, int(hours)))]
 
     def get_today_prices(
         self, now: Optional[datetime] = None

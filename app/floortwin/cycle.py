@@ -703,7 +703,8 @@ class FloorTwin:
         self.plan_args = dict(room=room, screed=x[1], ta=ta, gain=gain, target=target,
                               prices=prices, pv_surplus_kw=surplus, cop=cop, baseline_heat=base,
                               running_now=running, cop_per_k=loss, heat_limits=limits,
-                              prev_heat=prev_heat, run_hours_left=run_left)
+                              prev_heat=prev_heat, run_hours_left=run_left,
+                              prices_q=storage.quarter_prices(now_dt, hours, prices))    # 0.39.0
         self.plan_p = p
         result = storage.plan(p, dhw=self.dhw_prep, **self.plan_args)
         # inputs of this plan for the dashboard's what-if simulation (0.18.0)
@@ -713,6 +714,7 @@ class FloorTwin:
                                  cop=[float(v) for v in cop], baseline_heat=[float(v) for v in base],
                                  running_now=bool(running), cop_per_k=loss, heat_limits=limits,
                                  prev_heat=prev_heat, run_hours_left=run_left,
+                                 prices_q=self.plan_args["prices_q"],
                                  price_source=filled["source"] if filled else None,
                                  dhw={k: (self.dhw_prep or {}).get(k) for k in ("fixed_occ", "fixed_el_kwh", "fixed_rate_kw",
                                                                                 "fixed_heat_occ", "candidates")}
@@ -820,13 +822,15 @@ class FloorTwin:
                     except Exception:
                         LOGGER.debug("DHW prices failed", exc_info=True)
                 surplus = storage.hourly_pv_surplus_kw(states, now_dt, H, m.pv_kw)
-            idx, source = dhw.cheapest(prep, prices, surplus), "cheapest"
+            idx, source = dhw.cheapest(prep, prices, surplus,
+                                       storage.quarter_prices(now_dt, H, prices)), "cheapest"
         choice = cands[idx] if idx is not None else None
         start_now = bool(choice and choice["start_h"] <= 1e-6)
         hold = None
         if cands:
             try:                                         # 0.37.0: the cheapest starts in the log
-                top = dhw.ranked(prep, plan.get("price") or [None] * H, plan.get("pv_surplus_kw") or [0.0] * H, now)
+                top = dhw.ranked(prep, plan.get("price") or [None] * H, plan.get("pv_surplus_kw") or [0.0] * H, now,
+                                 prices_q=(getattr(self, "plan_args", None) or {}).get("prices_q"))
                 row["dhw_candidates"] = top
                 LOGGER.info("DHW starts (charge alone): %s; chosen %s (%s)",
                             ", ".join("%s %.2f €%s" % (r["start"], r["eur"], " (kept)" if r["kept"] else "")

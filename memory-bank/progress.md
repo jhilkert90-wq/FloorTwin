@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.39.0)
+- Fit data rebuilt after a sensor change; fresh first fit.
+- 15-min prices for the plan's blocks and quarter-hour DHW starts.
+
 ## Works (0.38.0)
 - Planner charges the defrost-dependent marginal cost of high power and uses the frequency with
   the most net heat as its maximum (wet frost weather).

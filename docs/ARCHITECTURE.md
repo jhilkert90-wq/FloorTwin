@@ -115,6 +115,19 @@ pump: FloorTwin's own when active, the legacy outlet in shadow.
   demand; `at_gm_floor` (GM ≤ gm_start − aux difference + 10) stops the correction from rising.
   0.37.2: at the floor the running outlet is capped at supply + `GM_FLOOR_HOLD_K` (2 K) and the
   correction cut to match; `defrost_update` lowers the event's `wanted_kw` to `last_demand_kw`.
+- 0.39.0 15-min prices: `PriceOptimizer._raw_entries` keeps Tibber's entries as given;
+  `_price_entries` stays hourly (sensors, percentiles, price-fill pairs). `mean_price(a, b)` is the
+  time-weighted mean over the raw entries, `block_price` allows a block past the data while its
+  middle is known, `quarter_prices(now, h)` per 15-min slot. `storage.hourly_prices` uses
+  `block_price`; `storage.quarter_prices` fills slots beyond Tibber with the block's filled price.
+  `plan(prices_q=…)` → `dhw.candidate_cost(…, prices_q)` spreads each block's charge electricity
+  (`el_kwh[k] / heat_occ[k]` per charging hour) over the quarters it charges in. `dhw.prepare`
+  offers starts on quarter hours for `QUARTER_START_H` (4 h, at least `QUARTER_MIN_GAP_H` after
+  the first start), full hours beyond. `prices_q` is stored in `plan_inputs`.
+- 0.39.0 sensor change: `store_meta.json` holds `entities` (`entity_map()`); `fit.run` compares
+  them (`sensor_changes`), starts from an empty store without re-importing seeds and sets
+  `fresh_fit_pending` until a fit is accepted; `fit_once(fresh=True)` skips `limit_step`, the
+  minimum gain and the curve-change limit.
 - 0.38.0 defrost marginal cost: `dfprofile.marginal_factors(t, rh, f_low, f_high)` takes steady
   heat × net factor on a 5-Hz grid, keeps the points that add net heat (Pareto), builds the lower
   convex hull of (net, steady) and returns `[[q_net_upto, factor], …]` (factor = hull slope ÷

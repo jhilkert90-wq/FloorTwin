@@ -56,6 +56,8 @@ DROP_RANGE = (-1.0, 6.0)       # K/h
 DEFAULT_PREHEAT_H = 0.5        # compressor preheat before a charge from standstill (owner: 30–40 min)
 PREHEAT_RANGE_H = (0.0, 1.5)
 KEEP_EUR = 0.05                # the start chosen before stays unless another is this much cheaper
+QUARTER_START_H = 4.0          # 0.39.0: starts on quarter hours in the next hours, full hours beyond
+QUARTER_MIN_GAP_H = 10.0 / 60.0  # a later start at least one cycle after the first possible one
 KEEP_MATCH_S = 300.0           # a candidate within 5 min of the start chosen before is "the same start"
 
 FORMATS = {"on_off": ("on", "off"), "true_false": ("true", "false"), "1_0": ("1", "0")}
@@ -463,7 +465,11 @@ def prepare(st: Dict[str, Any], now: float, dem: Dict[str, Any], ta_hourly: Sequ
         return out
     local = _local(now)
     frac = (local.minute * 60 + local.second) / 3600.0      # hours since the last full clock hour
-    starts = [first] + [k - frac for k in range(1, H + 2) if k - frac > first + 1e-6 and k - frac < H]
+    # 0.39.0: quarter-hour starts in the next QUARTER_START_H hours (15-min prices), full clock
+    # hours beyond; the start is re-planned every cycle, so it gets finer as it comes closer
+    grid = sorted({k / 4.0 for k in range(1, int(QUARTER_START_H * 4) + 1)} | {float(k) for k in range(1, H + 2)})
+    starts = [first] + [k - frac for k in grid if k - frac > first + QUARTER_MIN_GAP_H and k - frac < H
+                        and (k - frac <= QUARTER_START_H + 1e-6 or abs(k - round(k)) < 1e-9)]
     keep = (st.get("choice") or {}).get("start")
     cands = []
     for s in starts:
@@ -494,9 +500,40 @@ def prepare(st: Dict[str, Any], now: float, dem: Dict[str, Any], ta_hourly: Sequ
     return out
 
 
+def _overlap(a: float, b: float, lo: float, hi: float) -> float:
+    return max(0.0, min(b, hi) - max(a, lo))
+
+
 def candidate_cost(cand: Dict[str, Any], prices: Sequence[float], surplus: Sequence[float],
-                   feed_in: float) -> float:
-    """Electricity cost of a charge [€]; PV surplus of the occupied time counts at the feed-in tariff."""
+                   feed_in: float, prices_q: Optional[Sequence[float]] = None) -> float:
+    """Electricity cost of a charge [€]; PV surplus of the occupied time counts at the feed-in tariff.
+
+    ``prices_q`` (0.39.0): price per 15-min slot from now.  The charge's electricity of each block
+    (``el_kwh``) is spread over the quarters it charges in, so a start at :45 pays the quarters it
+    really uses."""
+    if prices_q:
+        start = float(cand.get("start_h") or 0.0)
+        pre = float(cand.get("preheat_h") or 0.0)
+        charge = float(cand.get("charge_h") or cand.get("duration_h") or 0.0)
+        a, b = start + pre, start + pre + charge
+        heat_occ = cand.get("heat_occ") or cand["occ"]
+        cost = 0.0
+        for k, el in enumerate(cand["el_kwh"]):
+            if el <= 0 or heat_occ[k] <= 0:
+                continue
+            per_h = float(el) / float(heat_occ[k])              # electricity per charging hour in block k
+            sur = max(0.0, float(surplus[k] if k < len(surplus) else 0.0))
+            for qi in range(4):
+                lo = k + qi * 0.25
+                share = _overlap(a, b, lo, lo + 0.25)
+                if share <= 0:
+                    continue
+                e = per_h * share
+                pv = min(e, sur * _overlap(start, b, lo, lo + 0.25))
+                idx = 4 * k + qi
+                pr = float(prices_q[idx]) if idx < len(prices_q) else float(prices[k] if k < len(prices) else 0.0)
+                cost += pr * (e - pv) + feed_in * pv
+        return cost
     cost = 0.0
     for k, el in enumerate(cand["el_kwh"]):
         if el <= 0 or k >= len(prices):
@@ -506,21 +543,22 @@ def candidate_cost(cand: Dict[str, Any], prices: Sequence[float], surplus: Seque
     return cost
 
 
-def cheapest(prep: Dict[str, Any], prices: Sequence[Optional[float]], surplus: Sequence[float]) -> Optional[int]:
+def cheapest(prep: Dict[str, Any], prices: Sequence[Optional[float]], surplus: Sequence[float],
+             prices_q: Optional[Sequence[float]] = None) -> Optional[int]:
     cands = prep.get("candidates") or []
     if not cands:
         return None
     known = [float(p) for p in prices if p is not None]
     fill = float(np.mean(known)) if known else 0.30
     pr = [float(p) if p is not None else fill for p in prices]
-    costs = [candidate_cost(c, pr, surplus, float(config.FEED_IN_TARIFF_EUR_KWH))
+    costs = [candidate_cost(c, pr, surplus, float(config.FEED_IN_TARIFF_EUR_KWH), prices_q)
              - (KEEP_EUR if c.get("kept") else 0.0) + (1e6 if c.get("variant") == "warm" else 0.0)
              for c in cands]
     return int(np.argmin(costs))
 
 
 def ranked(prep: Dict[str, Any], prices: Sequence[Optional[float]], surplus: Sequence[float],
-           now: float, n: int = 3) -> List[Dict[str, Any]]:
+           now: float, n: int = 3, prices_q: Optional[Sequence[float]] = None) -> List[Dict[str, Any]]:
     """The ``n`` cheapest starts (cost of the charge alone, cold variant) for the log (0.37.0)."""
     known = [float(p) for p in prices if p is not None]
     fill = float(np.mean(known)) if known else 0.30
@@ -530,7 +568,7 @@ def ranked(prep: Dict[str, Any], prices: Sequence[Optional[float]], surplus: Seq
         if c.get("variant") == "warm":
             continue
         t = _local(now + float(c["start_h"]) * 3600.0).strftime("%H:%M")
-        rows.append({"start": t, "eur": round(candidate_cost(c, pr, surplus, float(config.FEED_IN_TARIFF_EUR_KWH)), 3),
+        rows.append({"start": t, "eur": round(candidate_cost(c, pr, surplus, float(config.FEED_IN_TARIFF_EUR_KWH), prices_q), 3),
                      "kept": bool(c.get("kept"))})
     return sorted(rows, key=lambda r: r["eur"])[:n]
 

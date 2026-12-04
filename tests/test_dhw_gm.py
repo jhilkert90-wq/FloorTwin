@@ -144,7 +144,10 @@ def test_candidates_on_clock_hours_with_warm_and_cold_variants_and_kept_start():
     cold = [c for c in prep["candidates"] if c["variant"] == "cold"]
     warm = [c for c in prep["candidates"] if c["variant"] == "warm"]
     assert len(cold) == len(warm)
-    assert [round(c["start_h"], 3) for c in cold[:3]] == [0.0, round(20 / 60, 3), round(80 / 60, 3)]   # 09:40, 10:00, 11:00
+    # 0.39.0: quarter hours in the next 4 h (09:40, 10:00, 10:15, 10:30, …), full hours beyond
+    assert [round(c["start_h"], 3) for c in cold[:4]] == [0.0, round(20 / 60, 3), round(35 / 60, 3), round(50 / 60, 3)]
+    beyond = [round(c["start_h"] * 60) for c in cold if c["start_h"] > dhw.QUARTER_START_H + 0.01]
+    assert beyond and all((m + 40) % 60 == 0 for m in beyond)                       # 14:00, 15:00, …
     c = cold[0]
     assert c["preheat_h"] == dhw.DEFAULT_PREHEAT_H and c["duration_h"] == pytest.approx(c["charge_h"] + 0.5)
     assert sum(c["heat_occ"]) == pytest.approx(c["charge_h"], abs=2e-3)

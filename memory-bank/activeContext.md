@@ -1,6 +1,19 @@
 # Active context
 
-_Last updated: 2026-12-04 (0.38.0)_
+_Last updated: 2026-12-04 (0.39.0)_
+
+## 0.39.0 (2026-12-04) – sensor change, 15-min prices
+- Owner plans to change the room temperature sensor and asked whether a refit takes over the new
+  sensor's history of the last 60 days. Before 0.39.0: no – ingest only appends after the newest
+  stored row, the old sensor stayed in the 60-day window and the step limit / minimum gain held the
+  parameters back. Now a changed entity rebuilds the store from HA history (as far as the recorder
+  keeps it; HA default 10 days) and the first fit is fresh.
+- Owner asked to implement roadmap item 14 right after deferring it: block prices from the
+  quarters, DHW starts on quarter hours in the next 4 h, quarter-priced candidates. The gain is
+  still unverified (estimate 0.05–0.15 €/day).
+- Next: after the sensor change, check the fit status (`sensor_change`, days in the store,
+  accepted fresh set); compare DHW starts and plan cost with quarter prices over a few days.
+- Open question for the owner: how many days does the HA recorder keep (`purge_keep_days`)?
 
 ## Defrost at full power vs medium power (2026-12-04, export 18:51)
 - Owner: in humid/foggy weather around 0 °C, is medium power better in the long run than full

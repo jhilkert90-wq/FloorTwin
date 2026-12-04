@@ -364,3 +364,9 @@
   (60–69 Hz factor 0.75, 70–79 Hz 0.60). At 0 °C, wet, the 40–49 Hz bin is a dip (factor 0.54).
   The step at the 70-Hz bin edge may partly be an artefact of 10-Hz bins; the hull smooths dips,
   the maximum takes the best point.
+- (0.39.0) `fit.ingest` only fetches after the newest stored row; a changed entity was therefore
+  never re-read for the past, and the store (window + 7 days) kept the old sensor. Home Assistant
+  returns history only as far as its recorder keeps it (default `purge_keep_days` 10), so "the last
+  60 days" of a new sensor exist only with a longer retention.
+- (0.39.0) With quarter starts a "start now" more often has a later alternative, so the go waits one
+  more cycle for confirmation; quarter starts closer than 10 min to the first start were dropped.

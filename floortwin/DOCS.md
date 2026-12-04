@@ -64,6 +64,16 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
   - s0 (screed vs return) is re-estimated every night so that the observer needs no unexplained
     heat on average.
   - As a check, the mean unexplained heat on the held-out days must stay within ±0.5 kW.
+  - **Changing a sensor (0.39.0):** the data store remembers which entities it was built from.
+    When one of them changes (e.g. a new room temperature sensor in `indoor_temp_entity`), the
+    next run (nightly, or at once with *Fit jetzt starten*) throws the old data away and reads the
+    history of the new sensors for the whole `two_node_fit_window_days` again – but only as far
+    back as the Home Assistant recorder keeps it (default 10 days, `purge_keep_days`). Old seed
+    files are not imported again. The first fit after the change starts fresh: no per-night step
+    limit, no minimum gain and no heating-curve limit (the old set was learned with the other
+    sensor); it must still predict the held-out days at least as well as the current set. Until
+    the new sensor has enough days, the current parameters stay in use. The fit status shows
+    `sensor_change`.
 
 ## Installation assistant (dashboard page "Einrichtung")
 On the first start (no fitted parameters yet, model values still at their defaults) the dashboard
@@ -478,7 +488,10 @@ offsets:
 - **PV charging:** up to target + `pv_offset_k`. Only the PV-funded heat may use this higher band.
 
 Inputs:
-- the Tibber prices;
+- the Tibber prices. With 15-min prices (0.39.0) each one-hour planning block, counted from now,
+  gets the mean of the quarters it really covers (e.g. 10:20–11:20), not the clock hour at its
+  middle; the price sensors and the hourly price list stay hourly. A block that runs past the
+  published prices takes the mean of its known part while its middle is known;
 - the PV forecast minus `household_power_offset_kw` (the home battery is ignored);
 - the outdoor forecast, which gives the learned COP;
 - `storage_cop_per_k`, the COP loss for the higher supply needed when charging;
@@ -601,7 +614,8 @@ as before.
   as usual.
 
 **Stable start (0.37.0):** the possible starts lie on full clock hours (plus the first possible
-start), so a planned start keeps its time from cycle to cycle instead of moving with the clock
+start; 0.39.0: on quarter hours in the next 4 h, at least 10 min after the first possible start,
+priced with the 15-min prices of the quarters the charge really uses), so a planned start keeps its time from cycle to cycle instead of moving with the clock
 ("always in 3 h"). The start chosen before stays unless another one is at least 5 ct cheaper in
 the whole plan. The go is given only when "start now" is chosen in two cycles in a row (or the
 planned time has arrived); the last possible start in the window goes at once. Before the go, if

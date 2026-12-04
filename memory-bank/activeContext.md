@@ -2,6 +2,17 @@
 
 _Last updated: 2026-12-04 (0.37.2)_
 
+## Defrost at full power vs medium power (2026-12-04, export 18:51)
+- Owner: in humid/foggy weather around 0 °C, is medium power better in the long run than full
+  power (more defrosts)? "At full power not much happens, see the return, always up and down."
+- Answer from the defrost profile (net heat over whole defrost cycles, humid + wet, −2/0 °C): full
+  power still gives the most net heat per hour (70 Hz 4.07 kW vs 60 Hz 3.94, 40 Hz 2.83), but the
+  step 60 → 70 Hz has a marginal COP of ≈ 0.8; 40 → 60 Hz ≈ 3. The return's up and down is the
+  defrost sawtooth (12–16 h: 73–76 Hz, a defrost every ~50 min, P down to −6.5 kW); the return
+  still rose 23.8 → 26.1 °C. Numbers in `learnings.md`.
+- Owner approved: the planner gets the defrost-dependent marginal cost (roadmap item 15, 0.38.0).
+- 15-min price resolution: recorded and deferred (roadmap item 14); needs real quarter prices.
+
 ## 0.37.2 (2026-12-04) – setpoint at the GM floor
 - Owner: "despite the bugfix 35 is still sent" (log 14:03–15:02 local). 0.37.1 ran from 14:44: plan
   capped (4.8 kW net, 6.5 kW gross wanted ≈ 6.7–6.9 delivered), but model outlet 31.5 °C + a

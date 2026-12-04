@@ -173,6 +173,24 @@ Steps:
     next charges that the GM end near −220 and the heat pump goes on heating; compare learned
     preheat with the owner's 30–40 min; check that a planned start keeps its clock time.
 
+14. 15-min price resolution – **deferred** (owner 2026-12-04: "festhalten und schieben").
+    Question: would planning in 15-min steps like the Tibber quarter prices be cheaper?
+    Recommendation when it is picked up: keep the hourly blocks, relative to "now" (the plan
+    re-plans every 10 min anyway); price each block with the mean of the 4 quarter prices it
+    covers; store the quarter prices instead of merging them to hours in `price.py`; offer DHW
+    candidates on quarter boundaries, priced with the quarter prices. A full 96-step MILP is not
+    worth its solve time. Estimate from the owner's data: 0.05–0.15 €/day (about 7 starts/stops
+    per day, compressor on 61 % of the time, median price step between adjacent hours 4.5 ct; the
+    gain comes only from placing the edges of runs). To verify it needs real quarter prices: the
+    energy-charts host is blocked from the development environment; a Tibber export would do.
+
+15. Defrost-dependent marginal cost in the plan – in progress (owner 2026-12-04). In humid weather
+    around 0 °C the top of the power range defrosts much more: 60 → 70 Hz adds +0.13 kW net for
+    +0.16 kW electricity (marginal COP ≈ 0.8). The planner prices every kWh of an hour with one COP
+    (plus the supply loss `cop_per_k`), so full power looks cheap. Plan: piecewise cost from the
+    defrost profile's net factor per frequency (lower convex hull), so full power is used only when
+    the price spread or the comfort band pays for it.
+
 ## Open points
 - Summer data export (cooling operation 2026) for the cooling phase.
 - Dew point: is 17/18 °C the NIBE limit or a dew-point protection? Is a humidity sensor available?

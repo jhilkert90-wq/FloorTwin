@@ -349,3 +349,13 @@
 - (0.36.0) The dashboard's Speicher chart reads the plan from the last log row (`row["storage"]`),
   not from the plan entity: every plan key the chart uses must be copied there explicitly; the
   0.33.0 DHW shading was tested only with a hand-made plan dict and never showed live.
+- (2026-12-04, export 18:51) Defrost profile, humid + wet, −2/0 °C, weighted by cycles (bins with
+  one cycle and factor < 0.35 dropped). Net heat over whole defrost cycles / net factor / net COP /
+  defrosts per hour: 30 Hz 2.29 kW / 0.77 / 3.21 / 0.70; 40 Hz 2.83 / 0.70 / 3.01 / 0.80; 50 Hz
+  3.42 / 0.73 / 3.08 / 0.76; 60 Hz 3.94 / 0.73 / 3.02 / 0.93; 70 Hz 4.07 / 0.64 / 2.79 / 1.17.
+  Full power gives the most heat per hour, but 60 → 70 Hz adds +0.13 kW net for +0.16 kW
+  electricity (marginal COP ≈ 0.8, worse than a heating rod); 40 → 60 Hz ≈ 3. The hourly COP of
+  the planner does not see this: the top of the power range looks as cheap as the rest.
+- At 73–76 Hz near 0 °C (2026-12-04 12–16 h) a defrost came every ~50 min, 12–22 min long, heat
+  down to −6.5 kW; the return still rose 2.3 K in 3.5 h – the "up and down" is the defrost
+  sawtooth, not missing heat.

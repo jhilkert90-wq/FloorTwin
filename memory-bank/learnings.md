@@ -317,6 +317,15 @@
 - Replay of the 09:04 (local) inputs on the 0.37.0 planner (constant disturbance, state charges
   without preheat data): old model put the charge at 09:59 from standstill, room min 22.13 °C over
   6 h; new model 11:59 next to a running floor run (warm variant), room min 22.17 °C.
+- (0.37.1) 2026-12-04 11:27–13:18 local: room 22.0 °C (band 22.1) → plan at the maximum in the
+  most expensive hours; its limit had followed C's demand (5.9 kW net > 4.8 kW profile maximum),
+  the drive asked 8.6 kW gross (defrost factor 0.68), delivered 6.2–6.9 kW, correction +3.7 K,
+  setpoint 38 °C clamped to 35 °C; GM −349 throughout (highest stage), COP ≈ 4; the defrost balance
+  never closed (defrost every ~30 min, wanted heat unreachable).
+- (0.37.1) Preheat check on 2026-12-04: DHW on 09:39:35 local, electricity 0.19 kW until ~10:05,
+  then 0.9–1.9 kW; BT6 jumped 31.8 → 36.4 °C in the same interval (the tank sensor moves only when
+  the compressor and the charge pump run). So the compressor start and the BT6 change coincide;
+  the preheat was about 26–30 min, not 40. The learned 27 min (8 charges) is from the frequency.
 - MILP detail: a cheap hour attracts the floor heat too, so a DHW start in it displaces floor heat;
   tests of the start hysteresis therefore make the kept start dearer, not the other start cheaper.
 

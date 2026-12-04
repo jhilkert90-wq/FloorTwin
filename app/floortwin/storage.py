@@ -198,15 +198,20 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
 
     tr_free, ts_free = tn.simulate(p, room, screed, ta, gain, power=np.zeros(n))
     R, S = _responses(p, H)
-    base_h = hourly_means(np.asarray(baseline_heat[:n], float), H)
-    # baseline as hourly blocks (the planner's resolution) so it is exactly feasible for the LP
-    trb, tsb = tn.simulate(p, room, screed, ta, gain, power=np.repeat(base_h, STEPS_PER_H))
-    e_base_end = p.cr * trb[-1] + p.cs * tsb[-1]
+    base_raw = hourly_means(np.asarray(baseline_heat[:n], float), H)
     lim = heat_limits or {}
     lim_min, lim_max = list(lim.get("min_kw") or [])[:H], list(lim.get("max_kw") or [])[:H]
     pmax_h = np.array([min(float(p.p_max), float(lim_max[h])) if h < len(lim_max) else float(p.p_max)
                        for h in range(H)])
-    pmax_h = np.maximum(pmax_h, np.minimum(base_h, float(p.p_max)))   # never below what C needs
+    # 0.37.1: the compressor cannot give more than its learned maximum, whatever controller C asks
+    # (before, the limit was lifted to C's demand: plan 5.9 kW at a 4.8-kW maximum, the drive wanted
+    # 8.6 kW gross and wound its correction up).  The baseline is capped the same way, so it stays
+    # exactly feasible for the LP.
+    base_h = np.minimum(base_raw, pmax_h)
+    baseline_capped_kwh = float(np.sum(base_raw - base_h))
+    # baseline as hourly blocks (the planner's resolution) so it is exactly feasible for the LP
+    trb, tsb = tn.simulate(p, room, screed, ta, gain, power=np.repeat(base_h, STEPS_PER_H))
+    e_base_end = p.cr * trb[-1] + p.cs * tsb[-1]
     if band.get("min_heat_kw") is not None or not lim_min:
         pmin_h = np.full(H, opt("min_heat_kw", config.HP_MIN_HEAT_KW))
         limits_source = "option"
@@ -515,6 +520,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         "plan_change_kwh": None if not prev else rnd(plan_change_kwh(q, prev, CHANGE_REPORT_H), 2),
         **run_stats(q, running_now, "plan"), **run_stats(base_h, running_now, "baseline"),
         "prices_known_hours": len(known),
+        "baseline_capped_kwh": rnd(baseline_capped_kwh, 2),
     }
 
 

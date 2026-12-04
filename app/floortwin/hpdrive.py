@@ -119,6 +119,17 @@ def step_limit_free(phase: Optional[str], raw: float, base: Optional[float], sur
             or (phase == "off" and raw > base) or (phase == "running" and surplus and raw < base))
 
 
+GM_FLOOR_NEAR = 10.0       # GM within this of gm_start − aux start difference = highest stage
+
+
+def at_gm_floor(est: Optional[Dict[str, Any]]) -> bool:
+    """The GM stand at the heat pump's floor (gm_start − ``hp_gm_aux_start_difference``)."""
+    if not est or est.get("gm_now") is None or est.get("gm_start") is None:
+        return False
+    floor = float(est["gm_start"]) - float(config.HP_GM_AUX_START_DIFFERENCE)
+    return float(est["gm_now"]) <= floor + GM_FLOOR_NEAR
+
+
 def too_much(info: Dict[str, Any]) -> bool:
     """Drive info: running and delivering clearly more than wanted."""
     d, w = info.get("delivered_kw"), info.get("demand_kw")
@@ -128,7 +139,8 @@ def too_much(info: Dict[str, Any]) -> bool:
 def drive(raw: float, demand_kw: float, off: bool, *, supply: Optional[float],
           est: Optional[Dict[str, Any]], delivered_kw: Optional[float], st: Dict[str, Any],
           now: float, frozen: bool = False, plan_heat_kw: Optional[list] = None,
-          plan_min_kw: Optional[list] = None, min_heat_kw: Optional[float] = None) -> tuple:
+          plan_min_kw: Optional[list] = None, min_heat_kw: Optional[float] = None,
+          max_heat_kw: Optional[float] = None) -> tuple:
     """(adapted outlet, info).  ``st`` is persisted (correction, waiting time).
 
     ``plan_heat_kw`` (storage plan executed, hourly blocks from now): the start is due at the
@@ -137,6 +149,10 @@ def drive(raw: float, demand_kw: float, off: bool, *, supply: Optional[float],
     the plan's minimum heat per hour (from the compressor profile); it replaces ``hp_min_heat_kw``
     for that test.  ``min_heat_kw`` (0.26.3) is the smallest continuous heat now (from the
     compressor profile at the current outdoor temperature); it replaces ``hp_min_heat_kw``.
+    ``max_heat_kw`` (0.37.1) is the compressor's largest continuous heat now (profile, gross): a
+    demand above it is cut to it, and while the GM stand at the heat pump's floor (highest stage)
+    the correction is not raised – more heat is not possible, a growing correction only wound up
+    (owner 2026-12-04: +3.7 K, setpoint 38 °C clamped to 35 °C).
     """
     last_t = st.get("t")
     dt_h = min(0.5, max(0.0, (now - float(last_t)) / 3600.0)) if last_t else 0.0
@@ -167,6 +183,10 @@ def drive(raw: float, demand_kw: float, off: bool, *, supply: Optional[float],
         info["off_outlet"] = round(out, 2)
         return out, info
 
+    if max_heat_kw is not None and max_heat_kw > 0 and demand_kw > max_heat_kw:
+        info["demand_capped_from_kw"] = round(demand_kw, 3)
+        demand_kw = float(max_heat_kw)
+        info["demand_kw"] = round(demand_kw, 3)
     st["last_demand_kw"] = float(demand_kw)
     if running:
         st.update(wait_since=None, deficit_kwh=0.0)
@@ -182,6 +202,9 @@ def drive(raw: float, demand_kw: float, off: bool, *, supply: Optional[float],
         elif delivered_kw is not None:
             k = max(0.0, float(config.HP_HEAT_FEEDBACK_K_PER_KWH))
             corr = min(CORR_MAX_K, max(CORR_MIN_K, corr + k * (demand_kw - delivered_kw) * dt_h))
+            if corr > corr_prev and at_gm_floor(est):
+                corr = corr_prev                      # highest stage already: no wind-up
+                info["at_gm_floor"] = True
             if k > 0:
                 # 0.26.1: a proportional part reacts at once to a stage that delivers far too much
                 # or too little (owner 2026-12-02: after a defrost the GM stood at −349 = stage 3,

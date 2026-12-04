@@ -1,6 +1,23 @@
 # Active context
 
-_Last updated: 2026-12-04 (0.37.0)_
+_Last updated: 2026-12-04 (0.37.1)_
+
+## 0.37.1 (2026-12-04) – compressor maximum in plan and drive
+- Owner (export 13:18 local) asked about the "hurry up" at expensive prices and the required
+  supply of 35 °C after the morning. Analysis: still 0.36.0 until 13:26 (no GM steering, no
+  reserve yet); room 22.0 °C below the band → band penalty beats the price, plan at maximum; but
+  the plan's limit had been lifted to C's demand (5.9 kW net vs 4.8 kW profile maximum), so the
+  drive wanted 8.6 kW gross, delivered 6.6, wound its correction to +3.7 K, setpoint 38 → 35 °C
+  clamp; GM at −349 (highest stage, COP ≈ 4, no immersion heater).
+- Done: plan and baseline capped at the profile maximum; drive caps the demand at the gross
+  maximum now and does not raise the correction at the GM floor.
+- Owner also reported the learned preheat (27 min from 8 charges) and suspected it was learned up
+  to the BT6 change: checked – it is the first compressor frequency > 0; on 2026-12-04 the
+  electricity rose and BT6 moved at the same moment, about 26–30 min after DHW on (the tank
+  sensor only moves once the compressor runs). No change.
+- Open (owner agreed to the analysis, not done yet): disturbance −0.9…−1.2 kW in the afternoons,
+  rising with PV; suspected PV counted as room gain (gpv · PV with sun protection 0). Check over
+  several days before changing anything.
 
 ## 0.37.0 (2026-12-04) – hot water next to heating, preheat, stable start, comfort
 - Owner (export 2026-12-03/04): a DHW charge planned right before heating still gave two starts;

@@ -1,5 +1,13 @@
 # Progress
 
+## Works (0.37.1)
+- Plan and heat pump drive stay within the learned compressor maximum; no correction wind-up at the
+  GM floor.
+
+## Known issues
+- Observer disturbance stays around −0.9 kW in daytime (2026-12-03/04); cause not yet known
+  (PV gain suspected).
+
 ## Works (0.37.0)
 - DHW: GM steered during the charge when heat follows (seamless switch to heating); compressor
   preheat learned from the frequency and planned (warm / cold variants); clock-aligned starts with

@@ -8,6 +8,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.37.1] - 2026-12-04
+
+### Fixed
+- The storage plan asked for more heat than the compressor can give when the house was below the
+  comfort band (the limit followed controller C's demand); the heat pump drive then wound its
+  correction up and held the setpoint at the upper clamp. Now the plan and the drive stay within
+  the learned compressor maximum, and the correction does not grow while the heat pump already
+  runs at its highest stage.
+
 ## [0.37.0] - 2026-12-04
 
 ### Added
@@ -901,7 +910,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.37.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.37.1...HEAD
+[0.37.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.37.0...v0.37.1
 [0.37.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.36.0...v0.37.0
 [0.36.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.35.0...v0.36.0
 [0.35.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.34.0...v0.35.0

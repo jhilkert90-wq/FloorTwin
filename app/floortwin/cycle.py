@@ -161,6 +161,13 @@ class FloorTwin:
         lim = self._heat_limits([float(outdoor)], states, net=False)     # the compressor's own minimum
         return float(lim["min_kw"][0]) if lim and lim.get("min_kw") else None
 
+    def _max_heat_now(self, outdoor: Optional[float], states: Dict[str, Any]) -> Optional[float]:
+        """Largest continuous heat now from the compressor profile, gross (None = unknown), 0.37.1."""
+        if outdoor is None:
+            return None
+        lim = self._heat_limits([float(outdoor)], states, net=False)
+        return float(lim["max_kw"][0]) if lim and lim.get("max_kw") else None
+
     def _save(self) -> None:
         self.state["observer"] = self.observer.state
         self.state["controller"] = self.ctrl
@@ -466,7 +473,8 @@ class FloorTwin:
                                          frozen=bool(outside_hours),
                                          plan_heat_kw=self._plan_for_drive("heat_kw") if use_plan and self.plan_now else None,
                                          plan_min_kw=self._plan_for_drive("min_heat_kw_h") if use_plan and self.plan_now else None,
-                                         min_heat_kw=self._min_heat_now(m.outdoor, states))
+                                         min_heat_kw=self._min_heat_now(m.outdoor, states),
+                                         max_heat_kw=self._max_heat_now(m.outdoor, states))
             hp_info["defrost"] = dfr
             hp_info["defrost_today"] = dict(self.ctrl.get("hp", {}).get("defrost_day") or {})
             c.update(outlet_raw=rnd(raw, 2), hp=hp_info)

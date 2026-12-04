@@ -321,6 +321,13 @@ FloorTwin adapts the outlet of controller C (or of the storage plan) to this (0.
   pump power takes no samples. Attribute `hp.defrost` (open event) and `hp.defrost_today`
   (count, kWh taken / returned, deficit) of `sensor.floortwin_controller`, log line
   `Defrost balance: …`.
+- **Compressor maximum (0.37.1):** the storage plan never plans more heat per hour than the learned
+  compressor maximum (before, the limit was raised to controller C's demand when the house was
+  below the band), and the drive cuts a wanted heat above the compressor's largest continuous heat
+  now to that value. While the GM stand at the heat pump's floor (gm_start −
+  `hp_gm_aux_start_difference`, the highest stage) the running correction is not raised – more heat
+  is not possible (owner, 2026-12-04: the drive wanted 8.6 kW gross for 6.6 kW deliverable, the
+  correction wound up to +3.7 K and the setpoint stood at the 35 °C clamp).
 - **Hot water and degree minutes (0.37.0):** the heat pump keeps counting GM against the requested
   supply while it makes hot water. If the GM are still ≥ 0 when the charge ends, the heat pump
   stops and starts heating only after a new GM count (owner, 2026-12-04: about 40 min, two

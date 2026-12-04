@@ -109,6 +109,10 @@ pump: FloorTwin's own when active, the legacy outlet in shadow.
   fits; with the storage plan and status `band_violated` it re-solves with the later candidates
   (`_dhw_comfort_check`, from `plan_args`) and takes that plan when it cuts the violation by
   ≥ 0.02 K·h (`hold: comfort`). `dhw.ranked` logs the three cheapest starts.
+- 0.37.1: `storage.plan` no longer lifts `pmax_h` to the baseline; the baseline is capped at
+  `pmax_h` instead (`baseline_capped_kwh`), so it stays feasible. `hpdrive.drive(max_heat_kw=…)`
+  (gross profile maximum at the current outdoor temperature, `cycle._max_heat_now`) caps the
+  demand; `at_gm_floor` (GM ≤ gm_start − aux difference + 10) stops the correction from rising.
 - 0.37.0 planning reserve: `storage.plan` raises the lower band of the room constraint by
   `storage_comfort_reserve_k` (≤ `price_expensive_offset_k`); `band` reports `low`, `low_planned`,
   `reserve_k`.

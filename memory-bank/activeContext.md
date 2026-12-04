@@ -1,6 +1,16 @@
 # Active context
 
-_Last updated: 2026-12-04 (0.37.1)_
+_Last updated: 2026-12-04 (0.37.2)_
+
+## 0.37.2 (2026-12-04) – setpoint at the GM floor
+- Owner: "despite the bugfix 35 is still sent" (log 14:03–15:02 local). 0.37.1 ran from 14:44: plan
+  capped (4.8 kW net, 6.5 kW gross wanted ≈ 6.7–6.9 delivered), but model outlet 31.5 °C + a
+  correction of ≈ +4 K wound up before the update → 35.5–35.8 °C → clamp 35. 0.37.1 only stopped the
+  rise; it unwound by ≈ 0.3 K/h. Defrost balance open 153 min at 8.67 kW wanted, −12 kWh.
+- Done: at the GM floor setpoint ≤ supply + 2 K (owner chose 2 K instead of the proposed 1 K),
+  correction cut to it; defrost balance wanted follows the lower current demand.
+- Next: after the update the outlet should sit at about supply + 2 K while GM −349, and the
+  defrost balance should close.
 
 ## 0.37.1 (2026-12-04) – compressor maximum in plan and drive
 - Owner (export 13:18 local) asked about the "hurry up" at expensive prices and the required

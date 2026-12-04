@@ -119,6 +119,7 @@ def step_limit_free(phase: Optional[str], raw: float, base: Optional[float], sur
             or (phase == "off" and raw > base) or (phase == "running" and surplus and raw < base))
 
 
+GM_FLOOR_HOLD_K = 2.0      # at the GM floor: setpoint at most this far above the supply (owner: 2 K)
 GM_FLOOR_NEAR = 10.0       # GM within this of gm_start − aux start difference = highest stage
 
 
@@ -211,6 +212,13 @@ def drive(raw: float, demand_kw: float, off: bool, *, supply: Optional[float],
                 # 6.5 kW for a wanted 3.8 kW, and the integral alone needed hours)
                 prop = min(CORR_MAX_K, max(CORR_MIN_K, FEEDBACK_P_K_PER_KW * (demand_kw - delivered_kw)))
         out = raw + corr + prop
+        if supply is not None and at_gm_floor(est) and out > supply + GM_FLOOR_HOLD_K:
+            # 0.37.2: at the GM floor the heat pump already runs its highest stage; a setpoint just above
+            # the supply keeps it there, more only parks the setpoint at the clamp (owner 2026-12-04:
+            # 35 °C for hours with a correction wound up before 0.37.1).  The correction unwinds to it.
+            out = supply + GM_FLOOR_HOLD_K
+            corr = min(corr, max(0.0, out - raw - prop))
+            info["at_gm_floor"] = True
         # 0.20.0: while heat is wanted, never steer the GM up to the stop (owner, 2026-12-02: the
         # smallest stage delivered 2.05 kW for a wanted 1.4 kW, the feedback lowered the setpoint
         # to 24.7 °C at 27.5 °C supply and the compressor stopped – and restarted 50 min later).
@@ -315,6 +323,10 @@ def defrost_update(st: Dict[str, Any], now: float, defrost_on: bool, energies: O
         scale = dt_h / known if known > 0 else 0.0     # unknown minutes take the known mean
         pos = float(energies.get("heat_pos_kwh") or 0.0) * scale
         neg = float(energies.get("heat_neg_kwh") or 0.0) * scale
+        # 0.37.2: the wanted heat follows a lower demand (capped at the compressor maximum), so a balance
+        # opened with an unreachable demand can still close
+        ev["wanted_kw"] = min(float(ev.get("wanted_kw") or 0.0), float(st.get("last_demand_kw") or 0.0)) \
+            if st.get("last_demand_kw") is not None else float(ev.get("wanted_kw") or 0.0)
         ev["balance_kwh"] += pos + neg - float(ev.get("wanted_kw") or 0.0) * dt_h
         ev["taken_kwh"] += -neg
         ev["returned_kwh"] += pos

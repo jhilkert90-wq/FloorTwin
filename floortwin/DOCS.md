@@ -327,7 +327,10 @@ FloorTwin adapts the outlet of controller C (or of the storage plan) to this (0.
   now to that value. While the GM stand at the heat pump's floor (gm_start −
   `hp_gm_aux_start_difference`, the highest stage) the running correction is not raised – more heat
   is not possible (owner, 2026-12-04: the drive wanted 8.6 kW gross for 6.6 kW deliverable, the
-  correction wound up to +3.7 K and the setpoint stood at the 35 °C clamp).
+  correction wound up to +3.7 K and the setpoint stood at the 35 °C clamp). 0.37.2: at the GM floor
+  the setpoint is at most the actual supply + 2 K (the highest stage stays, and the heat pump
+  reacts quickly when less heat is wanted); a correction above that unwinds at once. The defrost
+  balance books against the lower of the demand at its start and the demand now, so it closes.
 - **Hot water and degree minutes (0.37.0):** the heat pump keeps counting GM against the requested
   supply while it makes hot water. If the GM are still ≥ 0 when the charge ends, the heat pump
   stops and starts heating only after a new GM count (owner, 2026-12-04: about 40 min, two

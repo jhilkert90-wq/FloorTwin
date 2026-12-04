@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.37.2)
+- At the GM floor the setpoint stays near the supply (+2 K); defrost balance closes again.
+
 ## Works (0.37.1)
 - Plan and heat pump drive stay within the learned compressor maximum; no correction wind-up at the
   GM floor.

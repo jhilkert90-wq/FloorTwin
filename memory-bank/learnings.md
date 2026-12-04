@@ -326,6 +326,9 @@
   then 0.9–1.9 kW; BT6 jumped 31.8 → 36.4 °C in the same interval (the tank sensor moves only when
   the compressor and the charge pump run). So the compressor start and the BT6 change coincide;
   the preheat was about 26–30 min, not 40. The learned 27 min (8 charges) is from the frequency.
+- (0.37.2) A fix that only stops a wind-up from growing leaves the wound-up state in
+  `floortwin_state.json` after the update: on 2026-12-04 the +4 K correction kept the setpoint at
+  the 35 °C clamp for hours although the new plan was within the compressor maximum.
 - MILP detail: a cheap hour attracts the floor heat too, so a DHW start in it displaces floor heat;
   tests of the start hysteresis therefore make the kept start dearer, not the other start cheaper.
 

@@ -113,6 +113,8 @@ pump: FloorTwin's own when active, the legacy outlet in shadow.
   `pmax_h` instead (`baseline_capped_kwh`), so it stays feasible. `hpdrive.drive(max_heat_kw=…)`
   (gross profile maximum at the current outdoor temperature, `cycle._max_heat_now`) caps the
   demand; `at_gm_floor` (GM ≤ gm_start − aux difference + 10) stops the correction from rising.
+  0.37.2: at the floor the running outlet is capped at supply + `GM_FLOOR_HOLD_K` (2 K) and the
+  correction cut to match; `defrost_update` lowers the event's `wanted_kw` to `last_demand_kw`.
 - 0.37.0 planning reserve: `storage.plan` raises the lower band of the room constraint by
   `storage_comfort_reserve_k` (≤ `price_expensive_offset_k`); `band` reports `low`, `low_planned`,
   `reserve_k`.

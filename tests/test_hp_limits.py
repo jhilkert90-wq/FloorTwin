@@ -40,3 +40,24 @@ def test_drive_caps_the_demand_and_does_not_wind_up_at_the_gm_floor():
     out, info = hpdrive.drive(35.0, 8.6, False, supply=30.0, est=_est(-250.0), delivered_kw=4.0, st=st,
                               now=T0 + 600, max_heat_kw=6.8)
     assert st["corr"] > 0 and not info.get("at_gm_floor")        # not at the floor: still corrects
+
+
+def test_at_the_gm_floor_a_wound_up_correction_unwinds_to_just_above_the_supply():
+    st = {"t": T0, "corr": 4.1}                     # wound up before 0.37.1
+    out, info = hpdrive.drive(31.5, 6.5, False, supply=31.6, est=_est(-349.0), delivered_kw=6.8, st=st,
+                              now=T0 + 300, max_heat_kw=6.8)
+    assert out == pytest.approx(33.6) and info["at_gm_floor"]
+    assert st["corr"] == pytest.approx(33.6 - 31.5 + 0.7 * 0.3, abs=0.01)      # the P part stays outside
+    st = {"t": T0, "corr": 4.1}
+    out, _ = hpdrive.drive(31.5, 6.5, False, supply=31.6, est=_est(-250.0), delivered_kw=6.8, st=st,
+                           now=T0 + 300, max_heat_kw=6.8)
+    assert out > 34.0                                # not at the floor: the correction acts as before
+
+
+def test_defrost_balance_follows_a_lower_demand():
+    st = {"last_demand_kw": 8.67}
+    hpdrive.defrost_update(st, T0, True, None, 0.0, "d")
+    st["last_demand_kw"] = 6.5
+    info = hpdrive.defrost_update(st, T0 + 600, False, {"heat_pos_kwh": 1.1, "heat_neg_kwh": 0.0,
+                                                        "heat_known_hours": 1 / 6}, 1 / 6, "d")
+    assert info.get("closed") == "repaid"                # with 8.67 kW wanted it would stay open

@@ -10,7 +10,10 @@ knowledge: `memory-bank/`.
 ## Cycle
 1. Read all states; climate mode from `heating_control_entity` (heat/auto → heating, cool → cooling).
 2. Observer update every cycle (Kalman filter on room, screed, disturbance;
-   interval-mean thermal power from HA history; DHW minutes = 0).
+   interval-mean thermal power from HA history; DHW minutes = 0). It also keeps `dist_slow`, an
+   EWMA of the disturbance over `two_node_disturbance_slow_hours` (0.41.3, reset with `rebase`);
+   `forecast.horizon_inputs` adds `observer.disturbance_series`: the slow part (same sign, at most
+   the current value) over the whole horizon plus the rest fading with the decay profile.
 3. Off → status 6; cooling → cooling planner log, status 9; blocking → status 2.
 4. Target = target entity. The price/PV offsets never shift it (0.13.0); they are only the
    storage planner's comfort band (`price_expensive_offset_k` below, `price_cheap_offset_k` and
@@ -91,7 +94,8 @@ pump: FloorTwin's own when active, the legacy outlet in shadow.
   floor start rows are relaxed by the DHW share of the hour and the hour before, so a floor run
   continuing after a charge is no new start.
 - `dhw_calib.py`: background job (like `copmap_job`) that rebuilds the charges and the cooling
-  profiles from 30 days of history (day chunks); triggered by the dashboard flag file
+  profiles from 30 days of history (day chunks; 0.41.3: from the applied import's start, with all
+  day classes); triggered by the dashboard flag file
   `two_node_data/dhw_calibrate`, at first start and nightly at 03:40; the result file is taken over
   by `merge` in the next cycle (charges booked meanwhile are kept).
 - 0.37.0 compressor preheat: `track(freq=…)` marks a charge `cold` when the compressor frequency is
@@ -158,7 +162,8 @@ pump: FloorTwin's own when active, the legacy outlet in shadow.
   plus `fixed_rate_kw` × fixed occupancy); `row["storage"]` carries `fire_kw`, `dhw_heat_kw`,
   `dhw_occ`, `dhw_start_h` for the "Speicher" chart.
 - Nightly (`fit.run`): `fireplace.fetch` keeps the temperature history as 10-min means
-  (`two_node_data/fireplace_temp.csv`, fit window + 7 days); `fireplace.learn` fits k for each t0
+  (`two_node_data/fireplace_temp.csv`, `fit.history_days()` + 7 days, i.e. the whole import,
+  0.41.3); `fireplace.learn` (over `fit.window_days()`) fits k for each t0
   of `T0_GRID` (36–56 °C, 0.37.0; `t0_at_edge` when the best is on the edge) on the common fire windows (current room model) and keeps the best, then finds the
   fires and stores curves, energy, start hours (`two_node_data/fireplace.json`). `fit_once` then
   uses the temperature share in the grid and keeps `gfp` fixed at k.
@@ -398,6 +403,10 @@ s0 from observer consistency). `tests/test_addon_config.py` keeps the three in s
 - Uploads: the dashboard runs with `--server.maxUploadSize=1024` (`run.sh`; Streamlit's default is
   200 MB); `influx_import.save_upload` copies the uploaded file object to `files/` in 1 MB blocks via a
   `.part` file, which `list_files` hides.
+- Fit store after a rebuild (0.41.3): `fit.ingest` floors its start to the 10-min grid, because
+  day chunks from an unaligned start lost the row at every chunk border (`grid_index` only keeps
+  complete intervals) and a window needs 20 contiguous hours. `fit.load_store` fills a single
+  missing row between two valid rows by interpolation (`fill_single_holes`).
 - `influx_import.read_files`: the layout comes from the first line (`detect_layout`). Wide files
   (`sensordaten`, `RT`, Grafana) and HA history CSVs (`entity_id,state,last_changed`) are read with
   pandas in chunks of `WIDE_CHUNK_ROWS` (`_numeric` vectorises on/off and comma decimals; values

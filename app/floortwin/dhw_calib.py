@@ -180,7 +180,20 @@ def evaluate(events: Dict[str, List[tuple]], since: float, until: float) -> Dict
 
 # -- job ---------------------------------------------------------------------------------------
 def calibrate(ha_client: Any, now: Optional[datetime] = None, since: Optional[datetime] = None) -> Dict[str, Any]:
-    """Learn the DHW behaviour from the history (``CALIB_DAYS``; 0.40.0: from ``since`` after an import)."""
+    """Learn the DHW behaviour from the history (``CALIB_DAYS``; 0.40.0: from ``since`` after an import).
+
+    0.41.3: without ``since`` the regular run also starts at the applied import, and it sees all
+    day classes (summer charges are DHW data too), like the import job."""
+    from . import history_overlay
+    from .fit import import_start
+    if since is None:
+        s0 = import_start()
+        since = s0.to_pydatetime() if s0 is not None else None
+    with history_overlay.day_classes(history_overlay.ALL_CLASSES):
+        return _calibrate(ha_client, now, since)
+
+
+def _calibrate(ha_client: Any, now: Optional[datetime], since: Optional[datetime]) -> Dict[str, Any]:
     from .fit import parse_history
     now = now or datetime.now(timezone.utc)
     ents = entities()

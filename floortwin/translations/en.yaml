@@ -218,6 +218,11 @@ configuration:
   two_node_disturbance_decay_hours:
     name: '[Model] Decay of unexplained heat (h)'
     description: In predictions the unexplained heat fades with this time constant.
+  two_node_disturbance_slow_hours:
+    name: '[Model] Lasting unexplained heat (h)'
+    description: >-
+      Mean of the unexplained heat over this time. What lasts this long stays in the predictions
+      instead of fading. 0 = off.
   two_node_params_source:
     name: '[Model] Parameter set'
     description: config = fixed values above; auto = nightly fit (accepted only when better).

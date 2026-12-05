@@ -117,7 +117,40 @@ def load_store() -> pd.DataFrame:
     df = pd.read_csv(path, index_col="ts")
     df.index = pd.to_datetime(df.index, utc=True, format="ISO8601")
     df["ok"] = df["ok"].astype(str).str.lower().isin(["true", "1", "1.0"])
-    return df.sort_index()
+    return fill_single_holes(df.sort_index())
+
+
+def fill_single_holes(df: pd.DataFrame) -> pd.DataFrame:
+    """Fill grid rows missing on their own (0.41.3).
+
+    A rebuild in day chunks from an unaligned start lost one row per day (10:20), and a window
+    needs 20 contiguous hours, so about 80 % of all windows were dropped.  A single missing row
+    between two valid rows is filled by linear interpolation; longer gaps stay holes."""
+    if len(df) < 3:
+        return df
+    full = pd.date_range(df.index.min(), df.index.max(), freq=tdd.GRID)
+    if len(full) == len(df):
+        return df
+    g = df.reindex(full)
+    missing = g["RT"].isna() & ~df.index.to_series().reindex(full).notna()
+    prev_ok = g["ok"].shift(1).fillna(False).astype(bool)
+    next_ok = g["ok"].shift(-1).fillna(False).astype(bool)
+    single = missing & prev_ok & next_ok
+    if not single.any():
+        return df
+    num = [c for c in df.columns if c != "ok"]
+    interp = g[num].astype(float).interpolate(limit=1, limit_area="inside")
+    for col in ("sun", "fireplace", "dhw", "heating"):
+        if col in interp:
+            interp[col] = g[col].ffill(limit=1)
+    filled = g.copy()
+    filled.loc[single, num] = interp.loc[single, num]
+    filled["ok"] = g["ok"].where(~single, True)
+    keep = ~missing | single
+    out = filled[keep].copy()
+    out["ok"] = out["ok"].astype(bool)
+    out.index.name = df.index.name
+    return out
 
 
 def import_start() -> Optional[pd.Timestamp]:
@@ -288,6 +321,8 @@ def ingest(ha_client: Any, store: pd.DataFrame, now: Optional[datetime] = None) 
     else:
         start = end - pd.Timedelta(days=days + 1)
     start = max(start, end - pd.Timedelta(days=days + 7))
+    # 0.41.3: chunk borders on the grid; an unaligned start lost the row at every day border
+    start = pd.Timestamp(start).floor(tdd.GRID)
     chunks, rows, empty = 0, 0, []
     t = start
     while t < end:

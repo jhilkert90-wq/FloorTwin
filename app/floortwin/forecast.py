@@ -14,7 +14,7 @@ import numpy as np
 
 from . import config
 from . import model as tn
-from .observer import Measurement, disturbance_profile
+from .observer import Measurement, disturbance_series
 
 LOGGER = logging.getLogger(__name__)
 _WEATHER_CACHE: Dict[str, Any] = {"t": 0.0, "values": [], "points": [], "humidity": []}
@@ -247,7 +247,8 @@ def fire_steps(m: Measurement, states: Dict[str, Any], n: int, now: Optional[dat
 
 
 def horizon_inputs(p: tn.TwoNodeParams, m: Measurement, ha: Any, states: Dict[str, Any],
-                   horizon_h: int, disturbance_kw: float = 0.0, now: Optional[datetime] = None):
+                   horizon_h: int, disturbance_kw: float = 0.0, now: Optional[datetime] = None,
+                   disturbance_slow_kw: Optional[float] = None):
     """Outdoor temperature and room gains per 10-min step over the horizon."""
     n = int(round(horizon_h / tn.STEP_H))
     ta_h = outdoor_hourly(ha, horizon_h, m.outdoor, now)
@@ -256,5 +257,5 @@ def horizon_inputs(p: tn.TwoNodeParams, m: Measurement, ha: Any, states: Dict[st
     ta = tn.hourly_to_steps(ta_h, n)
     pv = tn.hourly_to_steps([max(0.0, v) for v in pv_h], n) / 1000.0
     fire = fire_steps(m, states, n, now)
-    gain = tn.gains_kw(p, pv, m.sun, fire) + disturbance_kw * disturbance_profile(n)
+    gain = tn.gains_kw(p, pv, m.sun, fire) + disturbance_series(disturbance_kw, disturbance_slow_kw, n)
     return ta, gain

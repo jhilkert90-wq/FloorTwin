@@ -7,7 +7,10 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
 ## How it works
 - **Observer:** every cycle it estimates the screed temperature and the "unexplained heat"
   (people, ventilation). Inputs are the room temperature, the return temperature and the thermal
-  power.
+  power. In forecasts the unexplained heat fades within `two_node_disturbance_decay_hours`
+  (3 h), except for the part that has lasted for hours: its mean over
+  `two_node_disturbance_slow_hours` (12 h, 0.41.3; 0 = off) stays over the whole horizon. So a
+  heat deficit that lasts all day (2026-12-04: −0.9 kW) is planned for, not expected to vanish.
 - **Controller C:** works out how warm the screed has to be for the room to hold its target,
   and the outlet that brings the screed there in about 2.5 h. It uses the outdoor-temperature
   and PV forecasts, the fireplace and the sun protection.

@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.41.3)
+- Fit store without day-border holes; fireplace and DHW learn from the whole import; a lasting
+  disturbance stays in the forecasts.
+
 ## Works (0.41.2)
 - The full import (Jun 2025–Dec 2026) builds; the COP map relearn no longer crashes on adjacent
   cooling and neutral days and covers the whole import.

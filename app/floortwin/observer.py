@@ -214,6 +214,20 @@ def pd_ts(t: Any) -> float:
     return t.timestamp() if hasattr(t, "timestamp") else float(t)
 
 
+def disturbance_series(dist_kw: float, slow_kw: Optional[float], n: int) -> np.ndarray:
+    """Disturbance per step (0.41.3): the slow part (what has lasted for hours) stays over the whole
+    horizon, the rest fades with ``two_node_disturbance_decay_hours``.  Owner's log 2026-12-04:
+    −0.9 kW all day, but every plan let it fade within 3 h and expected the room too warm."""
+    slow = 0.0 if slow_kw is None or not math.isfinite(slow_kw) else float(slow_kw)
+    if float(config.TWO_NODE_DISTURBANCE_SLOW_HOURS or 0.0) <= 0:
+        slow = 0.0
+    if slow * dist_kw <= 0:                         # only a slow part with the same sign as now
+        slow = 0.0
+    elif abs(slow) > abs(dist_kw):
+        slow = dist_kw
+    return slow + (dist_kw - slow) * disturbance_profile(n)
+
+
 def disturbance_profile(n: int) -> np.ndarray:
     """Weight of the current disturbance estimate per simulation step."""
     tau = float(config.TWO_NODE_DISTURBANCE_DECAY_HOURS or 0.0)
@@ -240,7 +254,7 @@ class Observer:
 
     @staticmethod
     def fresh() -> Dict[str, Any]:
-        return {"t": None, "x": None, "P": None, "last_input": None,
+        return {"t": None, "x": None, "P": None, "last_input": None, "dist_slow": 0.0,
                 "obs": [], "pending": [], "stats": []}
 
     @property
@@ -250,6 +264,12 @@ class Observer:
     @property
     def x(self) -> List[float]:
         return list(self.state["x"])
+
+    @property
+    def slow_dist(self) -> float:
+        """Slow mean of the disturbance [kW] (0.41.3, ``two_node_disturbance_slow_hours``)."""
+        v = num(self.state.get("dist_slow"))
+        return float(v) if v is not None else 0.0
 
     def age_s(self, now: float) -> Optional[float]:
         t = self.state.get("t")
@@ -274,7 +294,7 @@ class Observer:
         else:
             ta = m.outdoor if m.outdoor is not None else 5.0
             screed, var = tn.steady_state(p, m.room, ta, p.q0)["slab"], 2.0 ** 2
-        self.state.update(t=float(now), x=[float(m.room), float(screed), 0.0],
+        self.state.update(t=float(now), x=[float(m.room), float(screed), 0.0], dist_slow=0.0,
                           P=np.diag([SIGMA_ROOM ** 2, var, 0.3 ** 2]).tolist(), last_input=m.as_log())
         LOGGER.info("Observer (re)started: room %.2f °C, screed %.2f °C", m.room, screed)
         return True
@@ -321,7 +341,12 @@ class Observer:
             cov = (np.eye(3) - k @ h) @ cov
             cov = 0.5 * (cov + cov.T)
         x[2] = float(np.clip(x[2], -3.0, 3.0))
-        self.state.update(t=float(now), x=x.tolist(), P=cov.tolist(), last_input=m.as_log())
+        tau = float(config.TWO_NODE_DISTURBANCE_SLOW_HOURS or 0.0)
+        slow = self.slow_dist
+        if tau > 0:
+            a = 1.0 - math.exp(-((now - last_t) / 3600.0) / tau)
+            slow += a * (x[2] - slow)
+        self.state.update(t=float(now), x=x.tolist(), P=cov.tolist(), last_input=m.as_log(), dist_slow=slow)
         self._record_obs(now, m)
         return {"status": "ok", "power_kw": rnd(power), "power_source": source,
                 "screed_measured": bool(m.heating_floor),
@@ -344,7 +369,8 @@ class Observer:
         cov[2, :] = 0.0
         cov[:, 2] = 0.0
         cov[2, 2] = 0.3 ** 2
-        self.state.update(x=x, P=cov.tolist(), rebased={"reason": reason, "old_dist_kw": rnd(old, 3)})
+        self.state.update(x=x, P=cov.tolist(), dist_slow=0.0,
+                          rebased={"reason": reason, "old_dist_kw": rnd(old, 3)})
         LOGGER.info("Observer: disturbance reset from %+.2f kW to 0 (%s)", old, reason)
         return True
 

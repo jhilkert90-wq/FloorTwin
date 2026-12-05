@@ -96,6 +96,7 @@ DEFAULTS: Dict[str, Any] = {
     "two_node_horizon_hours": 12,
     "two_node_disturbance_sigma_kw": 0.001,
     "two_node_disturbance_decay_hours": 3.0,
+    "two_node_disturbance_slow_hours": 12.0,    # 0.41.3: what lasted this long stays in forecasts; 0 = off
     "two_node_params_source": "config",     # config | auto
     "fireplace_duration_hours": 3.5,
     # --- controller C ------------------------------------------------------

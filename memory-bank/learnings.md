@@ -407,3 +407,13 @@
   a None value then raises TypeError. Sort history events by time only. The overlay's hidden-day
   intervals per class touched each other (cooling day next to neutral day) and produced such equal
   times; synthetic tests had no adjacent classes, the owner's 18 months had many.
+- (0.41.3) `data.grid_index(start, end)` keeps only intervals completely inside the chunk, so day
+  chunks from an unaligned start lose the row at every border (the owner's store: 534 holes, all at
+  10:20 UTC). A fit window needs 20 contiguous hours: 60 days gave ~300 windows instead of ~2200.
+- (0.41.3) On the owner's 18 months the fit over the whole import gives almost the same u
+  (0.122 kW/K) as 60 autumn days (0.117–0.124). The cold-day deficit (observer −0.3…−0.9 kW in
+  December, also with the compressor off) is not a wrong heat-loss coefficient.
+- (0.41.3) The observer's disturbance in the cold: about −0.35 kW with the compressor off, down to
+  −0.6 kW at 4–5.5 kW (Dec 1–5); no correlation with outdoor temperature or the last 6 h of power.
+- (0.41.3) The import's room temperature (median of three rooms) and the live `sensor.rt_mittelwert`
+  differ by up to 0.2 K (6-h means); supply, return and outdoor match exactly.

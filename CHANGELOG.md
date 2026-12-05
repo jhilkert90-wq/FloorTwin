@@ -8,6 +8,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.41.3] - 2026-12-05
+
+### Added
+- Option `two_node_disturbance_slow_hours` (12 h): the part of the unexplained heat that has
+  lasted for hours stays in the forecasts instead of fading within 3 h, so the plan heats earlier
+  when heat goes missing all day.
+
+### Fixed
+- The nightly fit found far too few windows after a history import ("Zu wenige vollständige
+  Zeitfenster"): the rebuilt data store missed one 10-minute row per day. New rebuilds have no gaps,
+  and existing single-row gaps are filled.
+- The fireplace learns from the whole imported history, and the hot water calibration keeps the
+  whole import (with summer days) instead of falling back to 30 days at its next nightly run.
+
 ## [0.41.2] - 2026-12-05
 
 ### Fixed
@@ -1013,7 +1027,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.41.2...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.41.3...HEAD
+[0.41.3]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.41.2...v0.41.3
 [0.41.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.41.1...v0.41.2
 [0.41.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.41.0...v0.41.1
 [0.41.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.40.0...v0.41.0

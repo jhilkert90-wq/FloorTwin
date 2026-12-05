@@ -315,6 +315,7 @@ class FloorTwin:
             row["fire"] = fire_info
         row.update(climate=mode, params_source=p_source, meas=m.as_log(), observer=obs_info,
                    state={"room": rnd(x[0]), "screed": rnd(x[1]), "dist_kw": rnd(x[2], 4),
+                          "dist_slow_kw": rnd(self.observer.slow_dist, 4),
                           "sd_screed": rnd(self.observer.screed_sd(), 3)} if x else None,
                    blocking=reasons or None, grace=grace,
                    published_outlet=num(self.ha.get_state(config.TARGET_OUTLET_TEMP_ENTITY, states)))
@@ -453,6 +454,7 @@ class FloorTwin:
         ta = gain = None
         if ready:
             ta, gain = forecast.horizon_inputs(p, m, self.ha, states, horizon_h, disturbance_kw=x[2],
+                                               disturbance_slow_kw=self.observer.slow_dist,
                                                now=datetime.fromtimestamp(now, tz=timezone.utc))
             n_ff = max(1, min(len(ta), int(round(2 * float(config.CASCADE_SLAB_HOURS) / tn.STEP_H))))
             boost = 0.0 if use_plan else self._dhw_precharge(p)
@@ -675,7 +677,8 @@ class FloorTwin:
                 get_price_optimizer().refresh_prices_if_needed(self.ha)
             except Exception:
                 LOGGER.debug("Price refresh for the storage plan failed", exc_info=True)
-        ta, gain = forecast.horizon_inputs(p, m, self.ha, states, hours, disturbance_kw=x[2], now=now_dt)
+        ta, gain = forecast.horizon_inputs(p, m, self.ha, states, hours, disturbance_kw=x[2],
+                                           disturbance_slow_kw=self.observer.slow_dist, now=now_dt)
         # 0.30.0: the plan starts from the observer's filtered room – the raw sensor's 0.01-K steps and
         # jumps of up to 0.06 K moved the next hours by kilowatts from one cycle to the next
         room = float(x[0]) if x is not None and x[0] is not None else m.room
@@ -957,6 +960,7 @@ class FloorTwin:
         ta = gain = None
         if x is not None and mode == "heating":
             ta, gain = forecast.horizon_inputs(p, m, self.ha, states, horizon, disturbance_kw=x[2],
+                                               disturbance_slow_kw=self.observer.slow_dist,
                                                now=datetime.fromtimestamp(now, tz=timezone.utc))
         outdoor = forecast.outdoor_hourly(self.ha, horizon, m.outdoor, datetime.fromtimestamp(now, tz=timezone.utc))
         value, attrs = loadforecast.build(
@@ -1164,7 +1168,7 @@ class FloorTwin:
                 try:
                     x = self.observer.x
                     ta, gain = forecast.horizon_inputs(p, m, self.ha, states, max(2, int(config.TWO_NODE_HORIZON_HOURS)),
-                                                       disturbance_kw=x[2])
+                                                       disturbance_kw=x[2], disturbance_slow_kw=self.observer.slow_dist)
                     plan = cooling.plan(p, m.room, x[1], target, ta, gain)
                     row["cooling_plan"] = plan
                     pub.own("sensor.floortwin_cooling_plan", plan.get("start_in_h") if plan["need"] else -1, plan)

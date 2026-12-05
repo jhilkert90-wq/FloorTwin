@@ -204,7 +204,8 @@ def fetch(ha_client: Any, now: Optional[datetime] = None, reset: bool = False) -
     if reset:
         temps = temps.iloc[0:0]
     end = pd.Timestamp(now).tz_convert("UTC").floor("10min")
-    window = pd.Timedelta(days=int(config.TWO_NODE_FIT_WINDOW_DAYS) + 7)
+    from .fit import history_days
+    window = pd.Timedelta(days=history_days(now) + 7)      # 0.41.3: the whole import too
     start = max(temps.index.max() - pd.Timedelta(hours=1) if len(temps) else end - window, end - window)
     ents = {"temp": str(config.FIREPLACE_TEMP_ENTITY)}
     t, chunks, parts = start, 0, []
@@ -226,7 +227,8 @@ def fetch(ha_client: Any, now: Optional[datetime] = None, reset: bool = False) -
     if parts:
         new = pd.concat(parts)
         temps = pd.concat([temps[~temps.index.isin(new.index)], new]).sort_index()
-    temps = temps[temps.index >= end - window]
+    if len(temps):                                 # an empty series has no time index
+        temps = temps[temps.index >= end - window]
     save_temps(temps)
     return {"status": "ok" if t >= end else "error", "from": start.isoformat(), "to": t.isoformat(),
             "chunks": chunks, "rows": int(len(temps))}
@@ -298,7 +300,8 @@ def learn(store: pd.DataFrame, p: Any, now: Optional[datetime] = None) -> Dict[s
         return {"status": "skipped", "reason": "no fireplace temperature history"}
     now = pd.Timestamp(now or datetime.now(timezone.utc))
     st = load()
-    g = store[store.index >= now - pd.Timedelta(days=int(config.TWO_NODE_FIT_WINDOW_DAYS))] if len(store) else store
+    from .fit import window_days
+    g = store[store.index >= now - pd.Timedelta(days=window_days(now))] if len(store) else store
     result: Dict[str, Any] = {"status": "ok", "t0_previous": st.get("t0"), "k_previous": st.get("k")}
     if len(g) > tdd.HORIZON + tdd.WARMUP + 50:
         widest = apply(g, temps, min(T0_GRID))

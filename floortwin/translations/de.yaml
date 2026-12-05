@@ -219,6 +219,11 @@ configuration:
   two_node_disturbance_decay_hours:
     name: '[Modell] Abklingzeit unerklärte Wärme (h)'
     description: In Vorhersagen klingt die unerklärte Wärme mit dieser Zeitkonstante ab.
+  two_node_disturbance_slow_hours:
+    name: '[Modell] Anhaltende unerklärte Wärme (h)'
+    description: >-
+      Mittelwert der unerklärten Wärme über diese Zeit. Was so lange anhält, bleibt in den
+      Vorhersagen stehen, statt abzuklingen. 0 = aus.
   two_node_params_source:
     name: '[Modell] Parametersatz'
     description: config = feste Werte oben; auto = nächtlich gefittet (nur übernommen, wenn besser).

@@ -1,6 +1,23 @@
 # Active context
 
-_Last updated: 2026-12-05 (0.41.2)_
+_Last updated: 2026-12-05 (0.41.3)_
+
+## 0.41.3 (2026-12-05) – store holes, full history, lasting disturbance
+- Owner's export 13:42: fit rejected "train 509/200, validation 30/50". Cause: the store rebuild
+  after the import lost the 10:20 row every day (534 holes); now aligned + single holes filled.
+  On the export: 60-day windows 2233 (from ~300); fresh fit on 60 days accepted (u 0.117), fit over
+  the whole import u 0.122 with 2842 windows (MAE 4 h 0.127 vs 0.123 on the last 4 days, no
+  fireplace temperatures in that check). So the parameters barely change with last winter.
+- Owner's Q1 answered: fit, compressor, defrost, COP map used import + HA; fireplace (60 days) and
+  DHW (30 days at the nightly run) did not – fixed.
+- Owner's Q3 (2026-12-04): off 05:44–11:12 at −2.5 °C, prices 0.83–1.03 €/kWh; plan expected
+  22.34 °C at 08:44, real 22.05 at 09:51; DHW 09:00–10:26, 45 min waiting for the compressor start,
+  defrost every 30–50 min; room 22.0 until 22:00. Disturbance −0.25 kW at 05:44 but −0.9 kW later;
+  the slow mean (−0.36 at 05:44) explains only a part. The off-phase cooling was much faster than
+  the model's: the leading suspect is the basement valve (owner: it lowers RL and the room mean).
+- Owner's RT mapping in the import: weighted median of RT_WZ, RT_Flur_EG, RT_Flur_OG ×2; live is
+  `sensor.rt_mittelwert`; up to 0.2 K apart. Advised to map the `RT` column instead.
+- Next: 0.42.0 return valves (`binary_sensor.keller_ug_hkv`).
 
 ## 0.41.2 (2026-12-05) – COP map step failed on the full import
 - Owner applied the full history: 19.06.2025–05.12.2026, 330 heating / 150 cooling / 55 neutral

@@ -13,7 +13,9 @@ Layouts detected:
   ``name,time,<fields>``, repeated header lines for every series; the HA integration writes the
   unit as measurement, ``entity_id`` as tag and the state as field ``value`` (``state`` for text);
 * InfluxDB 2.x annotated CSV: ``#datatype`` lines, ``_time,_value,_field,_measurement,entity_id``;
-* wide CSV (e.g. Grafana): one time column and one column per series.
+* wide CSV (e.g. Grafana, or the legacy add-on's ``sensordaten`` / ``RT`` exports): one time
+  column and one column per series (read with pandas in chunks, 0.41.0);
+* Home Assistant history export: ``entity_id,state,last_changed`` (0.41.0).
 
 Files: ``<data_dir>/import/files`` (uploads, or copied there by hand for large exports).
 """
@@ -23,6 +25,7 @@ from __future__ import annotations
 import csv
 import gzip
 import io
+import itertools
 import json
 import logging
 import math
@@ -65,8 +68,19 @@ TARGETS: Dict[str, str] = {
     "openweathermap_temp_entity#humidity": "humidity",     # attribute of the weather entity
     "helper:dhw_heat": "power",                            # only for derivations
     "helper:heating_heat": "power",
+    "helper:cooling_heat": "power",                        # cooling heat removed, positive (day classes)
 }
-HELPERS = ("helper:dhw_heat", "helper:heating_heat")
+HELPERS = ("helper:dhw_heat", "helper:heating_heat", "helper:cooling_heat")
+# Column names of the legacy add-on's CSV exports ("sensordaten", "RT"; data.py) -> target (0.41.0)
+NAME_HINTS: Dict[str, str] = {
+    "AT": "outdoor_temp_entity", "VLT": "outlet_temp_entity", "RLT": "inlet_temp_entity",
+    "Pth": "thermal_power_entity", "Pth_WW": "helper:dhw_heat", "Pth_H": "helper:heating_heat",
+    "Pth_PC": "helper:cooling_heat", "Hz": "hp_compressor_frequency_entity",
+    "BT16": "hp_evaporator_temperature_entity", "BT53": "fireplace_temp_entity",
+    "Pel": "power_consumption_entity", "Vol": "flow_rate_entity", "WW": "dhw_load_temp_entity",
+    "WWo": "dhw_top_temp_entity", "time_to_defrost": "hp_time_to_defrost_entity",
+    "Sonnenschutz_aktiv": "sun_protection_entity", "RT": "indoor_temp_entity",
+}
 ROOM_TARGET = "indoor_temp_entity"
 
 LIMITS = {"room": (5.0, 35.0), "temp": (-40.0, 95.0), "power": (-20000.0, 60000.0), "freq": (0.0, 150.0),
@@ -83,6 +97,8 @@ HEATING_OUTDOOR_ONLY_C = 15.0   # without thermal power: outdoor alone
 BT16_DEFROST_C = 5.0            # evaporator above this while running = defrost (substitute)
 FIRE_ON_C = 55.0                # fireplace temperature above this = burning (substitute)
 DHW_HEAT_ON_W = 200.0           # DHW heat above this = charging (substitute)
+DHW_BRIDGE_MIN = 15             # ... dips this short inside a charge (a defrost) are bridged
+COOLING_MIN_KWH = 0.5           # cooling day: at least this much cooling heat (Pth_PC)
 TAG_COLUMNS = {"entity_id", "domain", "friendly_name", "friendly_name_str", "source", "unit_of_measurement",
                "unit_of_measurement_str", "device_class", "device_class_str", "state_class", "state_class_str",
                "icon", "icon_str", "host", "attribution", "attribution_str"}
@@ -293,38 +309,127 @@ def _to_epoch(times: List[str]) -> np.ndarray:
     return out
 
 
+WIDE_CHUNK_ROWS = 20000
+_WORDS = {"on": 1.0, "true": 1.0, "home": 1.0, "open": 1.0, "heat": 1.0, "heating": 1.0,
+          "off": 0.0, "false": 0.0, "not_home": 0.0, "closed": 0.0, "idle": 0.0}
+
+
+def detect_layout(first_line: str) -> str:
+    """Layout of a CSV from its first non-empty line."""
+    if first_line.lstrip().startswith("#"):
+        return "influx2"
+    low = [c.strip().lower() for c in next(csv.reader([first_line]), [])]
+    if "_time" in low and "_value" in low:
+        return "influx2"
+    if low and low[0] == "name" and "time" in low:
+        return "influx1"
+    if "entity_id" in low and "state" in low and ("last_changed" in low or "last_updated" in low):
+        return "ha_history"
+    return "wide"
+
+
+def _numeric(col: pd.Series) -> np.ndarray:
+    """Vectorised :func:`_num` for a string column (NaN where not a number)."""
+    num = pd.to_numeric(col, errors="coerce")
+    rest = num.isna() & col.notna()
+    if rest.any():
+        r = col[rest].astype(str).str.strip().str.lower()
+        words = r.map(_WORDS)
+        comma = pd.to_numeric(r.where(r.str.count(",") == 1).str.replace(",", ".", regex=False), errors="coerce")
+        num[rest] = words.fillna(comma)
+    v = num.to_numpy(dtype="float64", copy=True)
+    v[~np.isfinite(v)] = np.nan
+    return v
+
+
+def _read_wide(stream: io.TextIOBase, header: List[str], add) -> None:
+    """Wide CSV with pandas in chunks: one time column, one series per other column."""
+    header = [h.strip() for h in header]
+    tcol = next((h for h in header if h.lower() in ("time", "_time", "timestamp", "date", "datetime", "zeit")),
+                header[0])
+    for chunk in pd.read_csv(stream, header=None, names=header, dtype=str, chunksize=WIDE_CHUNK_ROWS,
+                             skip_blank_lines=True, on_bad_lines="skip"):
+        t = _to_epoch(chunk[tcol].tolist())
+        ok_t = np.isfinite(t)
+        for h in header:
+            if h == tcol or not h:
+                continue
+            v = _numeric(chunk[h])
+            ok = ok_t & np.isfinite(v)
+            if ok.any():
+                add(h, t[ok], v[ok], None)
+
+
+def _read_ha_history(stream: io.TextIOBase, header: List[str], add) -> None:
+    """HA history export ``entity_id,state,last_changed``: one series per entity."""
+    header = [h.strip() for h in header]
+    low = {h.lower(): h for h in header}
+    tcol = low.get("last_changed") or low.get("last_updated")
+    for chunk in pd.read_csv(stream, header=None, names=header, dtype=str, chunksize=WIDE_CHUNK_ROWS,
+                             skip_blank_lines=True, on_bad_lines="skip"):
+        t = _to_epoch(chunk[tcol].tolist())
+        v = _numeric(chunk[low["state"]])
+        ok = np.isfinite(t) & np.isfinite(v)
+        ents = chunk[low["entity_id"]].to_numpy()
+        for e in pd.unique(ents[ok]):
+            sel = ok & (ents == e)
+            add(str(e).strip(), t[sel], v[sel], None)
+
+
 def read_files(paths: Iterable[str]) -> Tuple[Dict[str, Dict[str, Any]], Dict[str, str]]:
     """All series of the files: ``{sid: {"t": epoch s, "v": values, "unit": str}}`` (sorted, merged
     over files, duplicate times dropped) and the layout per file."""
     series: Dict[str, Dict[str, Any]] = {}
     layouts: Dict[str, str] = {}
+
+    def add(sid: str, t: np.ndarray, v: np.ndarray, unit: Optional[str], name: str) -> None:
+        cur = series.setdefault(sid, {"t": [], "v": [], "unit": unit, "files": []})
+        cur["t"].append(np.asarray(t, dtype="float64"))
+        cur["v"].append(np.asarray(v, dtype="float32"))          # float32: years of 2-min rows
+        if name not in cur["files"]:
+            cur["files"].append(name)
+        if not cur.get("unit"):
+            cur["unit"] = unit
+
     for path in paths:
         for name, stream in _text_streams(path):
-            col = _Collector()
             try:
-                layouts[name] = _parse_stream(stream, col)
+                first = ""
+                for line in stream:
+                    if line.strip():
+                        first = line
+                        break
+                if not first:
+                    layouts[name] = "empty"
+                    continue
+                layout = detect_layout(first)
+                layouts[name] = layout
+                if layout == "wide":
+                    _read_wide(stream, next(csv.reader([first])), lambda *a: add(*a, name))
+                elif layout == "ha_history":
+                    _read_ha_history(stream, next(csv.reader([first])), lambda *a: add(*a, name))
+                else:
+                    col = _Collector()
+                    layouts[name] = _parse_stream(itertools.chain([first], stream), col)
+                    for sid, ts in col.times.items():
+                        t = _to_epoch(ts)
+                        v = np.asarray(col.values[sid], dtype="float64")
+                        ok = np.isfinite(t)
+                        add(sid, t[ok], v[ok], col.units.get(sid), name)
             finally:
                 stream.close()
-            for sid, ts in col.times.items():
-                t = _to_epoch(ts)
-                v = np.asarray(col.values[sid], dtype="float64")
-                ok = np.isfinite(t)
-                cur = series.setdefault(sid, {"t": [], "v": [], "unit": col.units.get(sid), "files": []})
-                cur["t"].append(t[ok])
-                cur["v"].append(v[ok])
-                cur["files"].append(name)
-                if not cur.get("unit"):
-                    cur["unit"] = col.units.get(sid)
+    out: Dict[str, Dict[str, Any]] = {}
     for sid, s in series.items():
         t = np.concatenate(s["t"]) if s["t"] else np.zeros(0)
-        v = np.concatenate(s["v"]) if s["v"] else np.zeros(0)
+        v = np.concatenate(s["v"]).astype("float64") if s["v"] else np.zeros(0)
+        if not len(t):
+            continue                                   # an empty series is no series
         order = np.argsort(t, kind="stable")
         t, v = t[order], v[order]
-        if len(t):
-            keep = np.r_[t[1:] != t[:-1], True]        # duplicate time: the last value wins
-            t, v = t[keep], v[keep]
-        s.update(t=t, v=v)
-    return series, layouts
+        keep = np.r_[t[1:] != t[:-1], True]            # duplicate time: the last value wins
+        s.update(t=t[keep], v=v[keep])
+        out[sid] = s
+    return out, layouts
 
 
 # -- analysis ----------------------------------------------------------------------------------------
@@ -380,11 +485,12 @@ def global_gaps(series: Dict[str, Dict[str, Any]]) -> List[Tuple[float, float]]:
 
 
 def outliers(t: np.ndarray, v: np.ndarray, kind: str) -> np.ndarray:
-    """Mask of points to drop: outside the physical limits; temperatures also by a Hampel filter
-    (power and frequency not: defrost dips and starts are real)."""
+    """Mask of points to drop: outside the physical limits; room temperatures also by a Hampel
+    filter.  Heat pump temperatures, power and frequency get none: BT16 during a defrost, BT53 at
+    a fire start, the supply at a DHW switch, defrost dips and starts are real (owner data 0.41.0)."""
     lo, hi = LIMITS.get(kind, (-1e12, 1e12))
     bad = ~np.isfinite(v) | (v < lo) | (v > hi)
-    if kind in ("room", "temp") and len(v) >= 5:
+    if kind == "room" and len(v) >= 5:             # 0.41.0: heat pump temperatures jump for real
         s = pd.Series(v, index=pd.to_datetime(t, unit="s", utc=True))
         s = s[~s.index.duplicated()]
         med = s.rolling(HAMPEL_WINDOW, center=True, min_periods=3).median()
@@ -431,16 +537,12 @@ def analyse(paths: Optional[List[str]] = None) -> Dict[str, Any]:
         np.savez_compressed(os.path.join(_series_dir(), fname), t=t, v=v)
         kind = guess_kind(s.get("unit"), v)
         g = gaps(t, kind == "binary")
-        ent = next((e for e in known if sid == e or sid == e.split(".", 1)[-1]), None)
-        target = known.get(ent) if ent else None
-        weather = str(config.OPENWEATHERMAP_TEMP_ENTITY or "")
-        if target is None and weather and sid in (f"{weather}.humidity", f"{weather.split('.', 1)[-1]}.humidity"):
-            target = "openweathermap_temp_entity#humidity"
+        target = suggest(sid, known)
         rows.append({
             "id": sid, "file": fname, "unit": s.get("unit"), "kind": kind, "files": sorted(set(s["files"])),
             "from": float(t[0]), "to": float(t[-1]), "points": int(len(t)), "step_s": round(median_step(t), 1),
             "gaps": len(g), "gap_hours": round(sum(b - a for a, b in g) / 3600.0, 1),
-            "outliers": int(outliers(t, v, "room" if target == ROOM_TARGET else kind).sum()),
+            "outliers": int(outliers(t, v, TARGETS[target] if target else kind).sum()),
             "suggested": target, "factor": unit_factor(s.get("unit"), target),
             "min": float(np.nanmin(v)), "max": float(np.nanmax(v)),
         })
@@ -449,6 +551,25 @@ def analyse(paths: Optional[List[str]] = None) -> Dict[str, Any]:
     _write_json(_p("analysis.json"), out)
     LOGGER.info("History import: %d series analysed from %d files", len(rows), len(layouts))
     return out
+
+
+def suggest(sid: str, known: Optional[Dict[str, str]] = None) -> Optional[str]:
+    """Suggested target of a series: a configured entity first, then the legacy column names
+    (only for configured options; helper columns always)."""
+    if known is None:
+        known = {str(getattr(config, k.upper(), "") or ""): k for k in TARGETS
+                 if not k.startswith("helper:") and "#" not in k}
+        known.pop("", None)
+    ent = next((e for e in known if sid == e or sid == e.split(".", 1)[-1]), None)
+    if ent:
+        return known[ent]
+    weather = str(config.OPENWEATHERMAP_TEMP_ENTITY or "")
+    if weather and sid in (f"{weather}.humidity", f"{weather.split('.', 1)[-1]}.humidity"):
+        return "openweathermap_temp_entity#humidity"
+    hint = NAME_HINTS.get(sid.strip())
+    if hint and (hint.startswith("helper:") or getattr(config, hint.upper(), "")):
+        return hint
+    return None
 
 
 def load_analysis() -> Optional[Dict[str, Any]]:
@@ -463,7 +584,7 @@ def _load_series(row: Dict[str, Any]) -> Tuple[np.ndarray, np.ndarray]:
 # -- mapping (Speichern) ------------------------------------------------------------------------------
 def default_mapping(analysis: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     analysis = analysis or load_analysis() or {"series": []}
-    return {"assign": {r["id"]: {"target": r.get("suggested"), "factor": r.get("factor", 1.0)}
+    return {"assign": {r["id"]: {"target": r.get("suggested"), "factor": r.get("factor", 1.0), "weight": 1.0}
                        for r in analysis["series"]},
             "rt_method": "mean", "derive": {"defrost": True, "fireplace": True, "dhw": True, "thermal": True},
             "heating_only": True}
@@ -546,9 +667,29 @@ def changes(s: pd.Series, decimals: int = 3) -> Tuple[np.ndarray, np.ndarray]:
     return t.astype("float64"), r[keep]
 
 
-def combine_rooms(parts: List[Tuple[np.ndarray, np.ndarray]], method: str) -> Tuple[np.ndarray, np.ndarray]:
-    """Mean or median per minute over the rooms that have a value then (as the HA template)."""
-    parts = [(t, v) for t, v in parts if len(t)]
+def weighted_median(m: np.ndarray, w: np.ndarray) -> np.ndarray:
+    """Row-wise weighted median of ``m`` (NaN = no value in that row)."""
+    w = np.broadcast_to(np.asarray(w, dtype="float64"), m.shape)
+    ww = np.where(np.isnan(m), 0.0, w)
+    order = np.argsort(np.where(np.isnan(m), np.inf, m), axis=1, kind="stable")
+    ms = np.take_along_axis(m, order, axis=1)
+    cw = np.cumsum(np.take_along_axis(ww, order, axis=1), axis=1)
+    tot = cw[:, -1]
+    idx = np.argmax(cw >= tot[:, None] / 2.0 - 1e-12, axis=1)
+    out = ms[np.arange(len(m)), idx]
+    out[tot <= 0] = np.nan
+    return out
+
+
+def combine_rooms(parts: List[Tuple[np.ndarray, np.ndarray]], method: str,
+                  weights: Optional[List[float]] = None) -> Tuple[np.ndarray, np.ndarray]:
+    """Weighted mean or median per minute over the rooms that have a value then (as the HA
+    template; weights 0.41.0)."""
+    if weights is None:
+        weights = [1.0] * len(parts)
+    keep = [i for i, (t, _) in enumerate(parts) if len(t) and weights[i] > 0]
+    parts = [parts[i] for i in keep]
+    weights = [float(weights[i]) for i in keep]
     if not parts:
         return np.zeros(0), np.zeros(0)
     start = min(float(t[0]) for t, _ in parts)
@@ -560,8 +701,16 @@ def combine_rooms(parts: List[Tuple[np.ndarray, np.ndarray]], method: str) -> Tu
         m[_epoch(m.index) > stop] = np.nan           # a room whose series ends drops out
         cols.append(m)
     mins = pd.concat(cols, axis=1)
-    agg = mins.median(axis=1, skipna=True) if method == "median" else mins.mean(axis=1, skipna=True)
-    return changes(agg, 2)
+    m = mins.to_numpy(dtype="float64")
+    w = np.asarray(weights)
+    if method == "median":
+        vals = weighted_median(m, w)
+    else:
+        ww = np.where(np.isnan(m), 0.0, w)
+        tot = ww.sum(axis=1)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            vals = np.where(tot > 0, np.nansum(m * w, axis=1) / tot, np.nan)
+    return changes(pd.Series(vals, index=mins.index), 2)
 
 
 def join_series(parts: List[Tuple[np.ndarray, np.ndarray]]) -> Tuple[np.ndarray, np.ndarray]:
@@ -580,6 +729,19 @@ def join_series(parts: List[Tuple[np.ndarray, np.ndarray]]) -> Tuple[np.ndarray,
         o = np.argsort(t_out, kind="stable")
         t_out, v_out = t_out[o], v_out[o]
     return t_out, v_out
+
+
+def bridge(flag: pd.Series, max_minutes: int) -> pd.Series:
+    """``flag`` with off-runs of at most ``max_minutes`` between two on-runs set on."""
+    f = flag.fillna(False).astype(bool)
+    run = (f != f.shift()).cumsum()
+    size = f.groupby(run).transform("size")
+    first_on = f.idxmax() if f.any() else None
+    last_on = f[::-1].idxmax() if f.any() else None
+    if first_on is None:
+        return f
+    inner = (f.index > first_on) & (f.index < last_on)
+    return f | (~f & (size <= max_minutes) & inner)
 
 
 def derive(built: Dict[str, Tuple[np.ndarray, np.ndarray]], flags: Dict[str, bool]) -> Dict[str, Dict[str, Any]]:
@@ -633,31 +795,57 @@ def derive(built: Dict[str, Tuple[np.ndarray, np.ndarray]], flags: Dict[str, boo
     if flags.get("dhw", True) and "dhw_status_entity" not in built and "helper:dhw_heat" in built:
         sp = span(["helper:dhw_heat"])
         heat = minutes("helper:dhw_heat", *sp)
-        t, v = changes((heat > DHW_HEAT_ON_W).astype(float).where(heat.notna()), 0)
+        on = bridge(heat > DHW_HEAT_ON_W, DHW_BRIDGE_MIN)      # a defrost inside a charge: −7 kW
+        t, v = changes(on.astype(float).where(heat.notna()), 0)
         out["dhw_status_entity"] = {"t": t, "v": v, "from": "WW-Wärmeleistung > 0,2 kW"}
     return out
 
 
+DAY_CLASSES = ("heating", "cooling", "neutral")
+
+
 def classify_days(built: Dict[str, Tuple[np.ndarray, np.ndarray]]) -> Dict[str, Any]:
-    """Heating-suitable local days: daily mean outdoor < 18 °C and ≥ 1 kWh floor heat (owner:
-    leave summer out).  Returns the classes per day and the excluded intervals."""
-    if "outdoor_temp_entity" not in built and "thermal_power_entity" not in built:
-        return {"days": {}, "excluded": [], "method": "none"}
-    keys = [k for k in ("outdoor_temp_entity", "thermal_power_entity") if k in built and len(built[k][0])]
+    """Class of every local day (0.41.0): ``heating`` (daily mean outdoor < 18 °C and ≥ 1 kWh floor
+    heat; without heat data outdoor < 15 °C), ``cooling`` (≥ 0.5 kWh cooling heat and more than the
+    floor heat; without a cooling column a net negative thermal power) or ``neutral``.  All days stay stored; the overlay serves heating days
+    to the heating calculations (owner: leave summer out, keep it for cooling).
+
+    Returns the class per day and, per non-heating class, the intervals of those days."""
+    keys = [k for k in ("outdoor_temp_entity", "thermal_power_entity", "helper:heating_heat",
+                        "helper:cooling_heat") if k in built and len(built[k][0])]
+    if not any(k in keys for k in ("outdoor_temp_entity", "thermal_power_entity", "helper:heating_heat")):
+        return {"days": {}, "intervals": {}, "method": "none"}
     start = min(float(built[k][0][0]) for k in keys)
     end = max(float(built[k][0][-1]) for k in keys)
     tz = datetime.now().astimezone().tzinfo
-    out = to_minutes(*built["outdoor_temp_entity"], start, end) if "outdoor_temp_entity" in built else None
-    heat = to_minutes(*built["thermal_power_entity"], start, end) if "thermal_power_entity" in built else None
-    if heat is not None and "dhw_status_entity" in built:
-        dhw = to_minutes(*built["dhw_status_entity"], start, end)
-        heat = heat.where(~(dhw.fillna(0.0) > 0.5), 0.0)
-    frame = pd.DataFrame({"out": out if out is not None else np.nan,
-                          "heat": heat.clip(lower=0.0) / 1000.0 / 60.0 if heat is not None else np.nan})
+
+    def mins(k: str) -> Optional[pd.Series]:
+        return to_minutes(*built[k], start, end) if k in keys else None
+
+    out = mins("outdoor_temp_entity")
+    hh = mins("helper:heating_heat")
+    if hh is not None:
+        heat = hh                                       # Pth_H: the floor's own heat
+    else:
+        heat = mins("thermal_power_entity")
+        if heat is not None and "dhw_status_entity" in built:
+            dhw = to_minutes(*built["dhw_status_entity"], start, end)
+            heat = heat.where(~(dhw.fillna(0.0) > 0.5), 0.0)
+    cool = mins("helper:cooling_heat")
+    pth = mins("thermal_power_entity")
+    nan = pd.Series(np.nan, index=(out if out is not None else heat if heat is not None else cool).index)
+    frame = pd.DataFrame({
+        "out": out if out is not None else nan,
+        "heat": heat.clip(lower=0.0) / 60000.0 if heat is not None else nan,
+        "net": heat / 60000.0 if heat is not None else nan,
+        "cool": cool.clip(lower=0.0) / 60000.0 if cool is not None else nan,
+        "pth": pth / 60000.0 if pth is not None else nan})
     frame.index = frame.index.tz_convert(tz)
-    daily = frame.groupby(frame.index.date).agg(out=("out", "mean"), heat=("heat", "sum"),
-                                                n_heat=("heat", "count"))
-    days, excluded = {}, []
+    daily = frame.groupby(frame.index.date).agg(out=("out", "mean"), heat=("heat", "sum"), net=("net", "sum"),
+                                                n_heat=("heat", "count"), cool=("cool", "sum"),
+                                                pth=("pth", "sum"), n_pth=("pth", "count"))
+    days: Dict[str, str] = {}
+    intervals: Dict[str, List[List[float]]] = {}
     for d, r in daily.iterrows():
         has_heat = heat is not None and r["n_heat"] > 0
         if not np.isnan(r["out"]) and has_heat:
@@ -666,15 +854,23 @@ def classify_days(built: Dict[str, Tuple[np.ndarray, np.ndarray]]) -> Dict[str, 
             ok = r["out"] < HEATING_OUTDOOR_ONLY_C
         else:
             ok = has_heat and r["heat"] >= HEATING_MIN_KWH
-        days[d.isoformat()] = "heating" if ok else "not_suitable"
-        if not ok:
-            a = pd.Timestamp(d).tz_localize(tz)
-            b = a + pd.Timedelta(days=1)
-            if excluded and abs(excluded[-1][1] - a.timestamp()) < 1:
-                excluded[-1][1] = b.timestamp()
-            else:
-                excluded.append([a.timestamp(), b.timestamp()])
-    return {"days": days, "excluded": excluded, "method": "outdoor+heat" if heat is not None else "outdoor"}
+        if cool is not None:                            # cooling heat (Pth_PC) beats the floor heat
+            cooling = r["cool"] >= COOLING_MIN_KWH and r["cool"] >= r["heat"]
+        else:                                           # without it: the thermal power net negative
+            cooling = pth is not None and r["n_pth"] > 0 and r["pth"] <= -COOLING_MIN_KWH
+        cls = "heating" if ok and not cooling else "cooling" if cooling else "neutral"
+        days[d.isoformat()] = cls
+        if cls == "heating":
+            continue
+        a0 = pd.Timestamp(d).tz_localize(tz)
+        a, b = a0.timestamp(), (a0 + pd.Timedelta(days=1)).timestamp()
+        lst = intervals.setdefault(cls, [])
+        if lst and abs(lst[-1][1] - a) < 1:
+            lst[-1][1] = b
+        else:
+            lst.append([a, b])
+    method = "outdoor+heat" if heat is not None and out is not None else "heat" if heat is not None else "outdoor"
+    return {"days": days, "intervals": intervals, "method": method}
 
 
 def applied_dir() -> str:
@@ -690,6 +886,7 @@ def build(mapping: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     mapping = mapping or load_mapping()
     glob = [tuple(g) for g in analysis.get("global_gaps") or []]
     by_target: Dict[str, List[Tuple[np.ndarray, np.ndarray]]] = {}
+    weights: Dict[str, List[float]] = {}
     stats: Dict[str, Dict[str, Any]] = {}
     for row in analysis["series"]:
         a = (mapping.get("assign") or {}).get(row["id"]) or {}
@@ -701,6 +898,7 @@ def build(mapping: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         kind = TARGETS[target]
         t, v, st = _clean(t, v, kind, glob)
         by_target.setdefault(target, []).append((t, v))
+        weights.setdefault(target, []).append(float(a.get("weight", 1.0) if a.get("weight") is not None else 1.0))
         s = stats.setdefault(target, {"columns": [], "outliers": 0, "gaps": 0})
         s["columns"].append(row["id"])
         s["outliers"] += st["outliers"]
@@ -708,16 +906,16 @@ def build(mapping: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     built: Dict[str, Tuple[np.ndarray, np.ndarray]] = {}
     for target, parts in by_target.items():
         if target == ROOM_TARGET and len(parts) > 1:
-            built[target] = combine_rooms(parts, mapping.get("rt_method", "mean"))
+            built[target] = combine_rooms(parts, mapping.get("rt_method", "mean"), weights[target])
             stats[target]["combined"] = mapping.get("rt_method", "mean")
+            stats[target]["weights"] = dict(zip(stats[target]["columns"], weights[target]))
         else:
             built[target] = join_series(parts)
     derived = derive(built, mapping.get("derive") or {})
     for target, d in derived.items():
         built[target] = (d["t"], d["v"])
         stats[target] = {"columns": [], "derived_from": d["from"], "outliers": 0, "gaps": 0}
-    classes = classify_days(built) if mapping.get("heating_only", True) else {"days": {}, "excluded": [],
-                                                                               "method": "off"}
+    classes = classify_days(built)
     d = applied_dir()
     os.makedirs(d, exist_ok=True)
     for f in os.listdir(d):
@@ -734,19 +932,22 @@ def build(mapping: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
                                attribute=target.split("#")[1] if "#" in target else None,
                                binary=TARGETS[target] == "binary",
                                **{"from": float(np.nanmin(t)), "to": float(np.nanmax(t))})
-    n_heat = sum(1 for c in classes["days"].values() if c == "heating")
+    counts = {c: sum(1 for x in classes["days"].values() if x == c) for c in DAY_CLASSES}
     manifest = {"applied_at": datetime.now(timezone.utc).isoformat(), "targets": targets,
-                "excluded": classes["excluded"], "days_heating": n_heat,
-                "days_not_suitable": len(classes["days"]) - n_heat, "day_classes": classes["days"],
-                "classification": classes["method"], "rt_method": mapping.get("rt_method", "mean"),
+                "intervals": classes["intervals"], "heating_only": bool(mapping.get("heating_only", True)),
+                "days_heating": counts["heating"], "days_cooling": counts["cooling"],
+                "days_neutral": counts["neutral"], "days_not_suitable": counts["cooling"] + counts["neutral"],
+                "day_classes": classes["days"], "classification": classes["method"],
+                "rt_method": mapping.get("rt_method", "mean"),
                 "from": min((x["from"] for x in targets.values()), default=None),
                 "to": max((x["to"] for x in targets.values()), default=None)}
     _write_json(_p("manifest.json"), manifest)
     from . import history_overlay
     history_overlay.reset_cache()
-    LOGGER.info("History import built: %d sensors, %d heating days, %d days left out", len(targets), n_heat,
-                manifest["days_not_suitable"])
-    return {"status": "ok", **{k: manifest[k] for k in ("from", "to", "days_heating", "days_not_suitable")},
+    LOGGER.info("History import built: %d sensors, %d heating, %d cooling, %d neutral days", len(targets),
+                counts["heating"], counts["cooling"], counts["neutral"])
+    return {"status": "ok", **{k: manifest[k] for k in ("from", "to", "days_heating", "days_cooling",
+                                                        "days_neutral", "days_not_suitable")},
             "targets": sorted(targets)}
 
 

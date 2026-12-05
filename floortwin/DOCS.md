@@ -375,8 +375,8 @@ set `hp_source_temperature_entity` (brine in); otherwise the outdoor temperature
   it (~7 min at 40 Hz, then the ramp back). Changing these rules relearns the profile from the
   history by itself.
 - Bins of 5 Hz × 2 K; fit `heat = a + b·f + c·T + d·f·T` (the temperature terms once the data
-  span 4 K). Calibrated with at least 3 bins over at least 15 Hz. Old data fade with a half-life
-  of 45 days.
+  span 4 K). Calibrated with at least 3 bins over at least 15 Hz. Old data fade with the half-life
+  `profile_half_life_days` (default 0 = never, since 0.41.0).
 - **Kind of compressor** from the histogram of steady frequencies: fixed speed (on/off), stepped
   (≤ 4 frequencies hold ≥ 70 % of the time; the stage frequencies per temperature are shown – on a
   NIBE they rise when it gets colder) or modulating.
@@ -414,7 +414,7 @@ dem Verlauf lernen*):
   frequency, outdoor temperature and humidity (the `humidity` attribute of the weather entity
   `openweathermap_temp_entity`), and the steady heat the compressor profile gives at those
   frequencies. Bins of 10 Hz × 2 K × humidity class (dry < 85 %, humid 85–93 %, wet ≥ 93 %), half-life
-  45 days.
+  `profile_half_life_days` (default 0 = never).
 - Per bin the page shows the runtime to the defrost, the defrost duration, net and steady heat,
   the **factor** net / steady and the **net COP**. On the owner's installation at −2 °C: factor
   about 0.8 at 20–30 Hz and 0.65–0.7 above 65 Hz (4.0–4.5 kW net instead of 6.4 kW).
@@ -675,51 +675,91 @@ The attributes also contain:
 - the learned profiles;
 - the forecast accuracy of finished hours (`accuracy`).
 
-## History import from InfluxDB (dashboard page "Datenimport", 0.40.0)
+## History import from InfluxDB (dashboard page "Datenimport", 0.40.0 / 0.41.0)
 Home Assistant's recorder usually keeps only about 10 days. If you also write to InfluxDB, the page
 **Datenimport** takes your whole history over, for every calculation.
 
-1. **Export** (InfluxDB 1.x, one or more files, e.g. one for temperatures and one for power):
-   ```
-   influx -database homeassistant -format csv -execute 'SELECT * FROM "°C","W" WHERE time > now() - 400d GROUP BY entity_id' > rt.csv
-   ```
-   InfluxDB 2 annotated CSV and wide tables (one time column, one column per sensor, e.g. from
-   Grafana) are read as well; `.csv.gz` and `.zip` too. Upload the files on the page, or copy large
-   ones to `addon_configs/<slug>/floortwin/import/files` (Samba).
+1. **Export**, one or more files, for example one for sensors, one for the rooms, one for PV.
+   Read are:
+   - wide tables: one time column and one column per sensor, like the legacy add-on's
+     `sensordaten` / `RT` exports or Grafana (read in chunks, so years of data fit);
+   - InfluxDB 1.x CSV, e.g.
+     ```
+     influx -database homeassistant -format csv -execute 'SELECT * FROM "°C","W" WHERE time > now() - 400d GROUP BY entity_id' > rt.csv
+     ```
+   - InfluxDB 2 annotated CSV;
+   - Home Assistant's history export (`entity_id,state,last_changed`);
+   - also as `.csv.gz` and `.zip`.
+   Upload the files on the page, or copy large ones to `addon_configs/<slug>/floortwin/import/files`
+   (Samba).
 2. **Analysieren** reads all files, lines them up in time (the same sensor from several files is
    merged, duplicate times dropped) and lists every column with its unit, period, points, gaps and
    outliers.
 3. **Assign a sensor** of your configuration to each column. Only columns with a sensor are taken
-   over. A column whose entity equals a configured sensor is pre-assigned. The factor converts the
-   unit (kW → W = 1000, suggested automatically). Several columns on **Raumtemperatur** are combined
-   per minute, as **Mittelwert** or **Median** of the rooms that have a value then (as your HA
-   template `sensor.rt_mittelwert` does); a room whose series ends drops out.
+   over.
+   - **Pre-assigned:** a column whose entity equals a configured sensor, and the legacy column
+     names for configured sensors: `AT`, `VLT`, `RLT`, `Pth`, `Hz`, `BT16`, `BT53`, `Pel`, `Vol`,
+     `WW`, `WWo`, `time_to_defrost`, `Sonnenschutz_aktiv`, `RT`.
+   - **Helper columns:** `Pth_WW` (hot water heat), `Pth_H` (floor heat) and `Pth_PC` (cooling
+     heat) feed the substitutes and the day classes.
+   - **Factor** converts the unit (kW → W = 1000, suggested automatically).
+   - **Room temperature:** `RT` (your HA mean) is pre-assigned. If you assign several room columns
+     to **Raumtemperatur** instead, they are combined per minute, as weighted **Mittelwert** or
+     **Median** of the rooms that have a value then (column **Gewicht**, e.g. Flur OG 2, as in
+     the HA template; weight 0 leaves a room out). A room whose series ends drops out.
 4. **Speichern** keeps the assignment, so you can continue later. **Übernehmen** (tick the
    confirmation first) builds the import in the background and relearns everything:
-   - the nightly fit rebuilds its data store (empty store, the fit window read through the import,
-     fresh first fit); the fit itself still uses `two_node_fit_window_days`;
-   - compressor profile, defrost profile, COP map, hot water calibration and fireplace learn from
-     the **whole** import. Data older than the fit window count with a quarter of the weight, so
-     last winter's cold days stay usable and recent data dominate where both exist.
+   - compressor profile, defrost profile, COP map, hot water calibration (all days, summer
+     included) and fireplace learn from the **whole** import, every day with the same weight;
+   - then the nightly fit rebuilds its data store over the whole import (fresh first fit) and
+     compares the two windows (see "Fit window comparison" below). The fit keeps
+     `two_node_fit_window_days` until you decide otherwise.
    The page shows each step's result.
 5. **Import entfernen** forgets the import and relearns everything from Home Assistant alone.
+
+**All data count the same** (0.41.0)
+- The compressor and defrost profiles no longer forget old data: `profile_half_life_days` is 0 by
+  default (set e.g. 45 to bring back a half-life).
+- The COP map has its own option `cop_half_life_days` (default 45; 0 = never forget). The import
+  page offers **Vergessen abschalten**, which sets it to 0.
+
+**Fit window comparison** (page "Nächtlicher Fit", section "Fenster-Vergleich")
+- After Übernehmen (or with **Vergleich neu rechnen**) the next fit run fits two windows:
+  `two_node_fit_window_days`, and all heating days of the import and HA.
+- Both are checked on the same held-out days: the newest validation days and the 7 coldest heating
+  days. Neither window trains on them.
+- The table shows the MAE after 4 h on both, the outdoor range each window covers, the number of
+  training windows and the run time.
+- **Ganzen Zeitraum verwenden** sets `two_node_fit_use_import: true`; **… Tage behalten** sets it
+  back. Nothing switches automatically.
 
 **Cleaning**
 - Gaps are not bridged: an analog sensor silent for more than 60 min (or 20 of its usual intervals)
   is "unavailable" until its next value; on/off sensors hold their state (HA only writes changes).
   When all columns are silent for more than 30 min (HA down), that is a gap for all of them.
-- Outliers: physical limits per sensor type (room 5–35 °C, other temperatures −40–95 °C, power
-  −20…+60 kW, frequency 0–150 Hz); temperatures also by a 30-min Hampel filter (> 5 MAD and > 2 K).
-  Power and frequency get no filter: defrost dips and compressor starts are real.
-- **Heating days only** (default on): a local day counts when its mean outdoor temperature is
-  below 18 °C and the floor got at least 1 kWh of heat (without thermal power: outdoor below
-  15 °C). Other days (summer, cooling) are left out and seen as "unavailable".
+- Outliers:
+  - physical limits per sensor type (room 5–35 °C, other temperatures −40–95 °C, power
+    −20…+60 kW, frequency 0–150 Hz, time to defrost up to 10000 min);
+  - room temperatures also by a 30-min Hampel filter (> 5 MAD and > 2 K);
+  - heat pump temperatures, power and frequency get no filter: BT16 during a defrost, BT53 at a
+    fire start, the supply at a hot water switch, defrost dips and compressor starts are real.
+
+**Day classes** (all days stay stored)
+- **Heizen:** the local day's mean outdoor temperature is below 18 °C and the floor got at least
+  1 kWh of heat (`Pth_H`, else Pth without hot water; without heat data: outdoor below 15 °C).
+- **Kühlen:** at least 0.5 kWh cooling heat (`Pth_PC`) and more than the floor heat; without a
+  cooling column, a net negative thermal power.
+- **Neutral:** the rest.
+- With "Heizberechnungen nur mit Heiztagen" (default on) the heating calculations see only heating
+  days; the others look "unavailable" to them. The hot water calibration reads all days. The
+  cooling days are kept for a later cooling phase.
 
 **Substitute sensors** (can be switched off on the page)
 - *Abtauung an/aus* missing: negative thermal power while the compressor runs, for at least
   2 minutes; without thermal power, the evaporator BT16 above +5 °C while running.
 - *Kamin an/aus* missing: fireplace temperature above 55 °C.
-- *Warmwasser an/aus* missing: the helper column "WW-Wärmeleistung" above 0.2 kW.
+- *Warmwasser an/aus* missing: the helper column "WW-Wärmeleistung" above 0.2 kW. Dips of up to
+  15 min (a defrost during the charge, `Pth_WW` down to −7 kW) do not split the charge.
 - *Wärmeleistung* missing: the sum of the helper columns "Heiz-Wärmeleistung" and
   "WW-Wärmeleistung".
 A real column always wins over a substitute. Without a defrost sensor, the compressor profile also

@@ -18,7 +18,7 @@ a defrost.  They are collected in bins (``FREQ_BIN_HZ`` × ``TEMP_BIN_K``) and f
 steady frequencies tells the kind of compressor: fixed speed (on/off), a few stages, or
 modulating; the lowest and highest steady frequency per temperature bin give the smallest
 continuous heat output (a hint for ``hp_min_heat_kw``) and the maximum output at that
-temperature.  Old data fade with a half-life of ``HALF_LIFE_DAYS``.
+temperature.  Old data fade with the half-life ``profile_half_life_days`` (0 = never, 0.41.0).
 """
 
 from __future__ import annotations
@@ -54,7 +54,6 @@ MIN_BIN_MINUTES = 20.0
 MIN_BINS = 3
 MIN_FREQ_RANGE_HZ = 15.0
 MIN_TEMP_RANGE_K = 4.0
-HALF_LIFE_DAYS = 45.0
 PEAK_HALF_WIDTH_HZ = 2      # a stage = its peak ± this many Hz
 STEPPED_SHARE = 0.7         # ≤ 4 peaks hold this share of the steady time → stepped
 FIXED_SPAN_HZ = 6.0         # P10..P90 of the steady frequencies narrower → fixed speed
@@ -110,7 +109,6 @@ def configured() -> bool:
 # ---------------------------------------------------------------------------
 DEFROST_NEG_KW = -0.3       # without a defrost sensor: heat below this ...
 DEFROST_NEG_MIN = 2         # ... for this many minutes while the compressor runs = defrost
-IMPORT_OLD_WEIGHT = 0.25    # 0.40.0: imported data older than the fit window count with this weight
 
 
 def defrost_from_heat(heat_kw: pd.Series, freq: pd.Series) -> pd.Series:
@@ -121,9 +119,9 @@ def defrost_from_heat(heat_kw: pd.Series, freq: pd.Series) -> pd.Series:
     return neg & (lengths >= DEFROST_NEG_MIN)
 
 
-def old_weight_days(half_life_days: float) -> float:
-    """Fading days that scale the sums to ``IMPORT_OLD_WEIGHT``."""
-    return float(half_life_days) * math.log2(1.0 / IMPORT_OLD_WEIGHT)
+def half_life_days() -> float:
+    """Half-life of old data (option ``profile_half_life_days``; 0 = never forget, 0.41.0)."""
+    return float(config.PROFILE_HALF_LIFE_DAYS or 0.0)
 
 
 def minute_frame(events: Dict[str, list], start, end) -> pd.DataFrame:
@@ -183,10 +181,11 @@ def add_samples(st: Dict[str, Any], samples: pd.DataFrame) -> int:
 
 
 def fade(st: Dict[str, Any], days: float) -> None:
-    """Old data lose weight (half-life ``HALF_LIFE_DAYS``)."""
-    if days <= 0:
+    """Old data lose weight (half-life ``profile_half_life_days``; 0 = all data count the same)."""
+    hl = half_life_days()
+    if days <= 0 or hl <= 0:
         return
-    k = 0.5 ** (days / HALF_LIFE_DAYS)
+    k = 0.5 ** (days / hl)
     for b in st.get("bins", {}).values():
         for key in ("n", "f", "q", "t", "qq"):
             b[key] *= k
@@ -337,8 +336,8 @@ def update(ha_client: Any, now: Optional[datetime] = None, since: Optional[datet
            reset: bool = False) -> Dict[str, Any]:
     """Fetch the history since the last run (first run: the fit window) and learn from it.
 
-    ``since`` / ``reset`` (0.40.0, history import): learn anew from ``since``; the part older than
-    the fit window is scaled to ``IMPORT_OLD_WEIGHT`` before the window is learned."""
+    ``since`` / ``reset`` (0.40.0, history import): learn anew from ``since``; every day counts
+    the same (0.41.0)."""
     if not configured():
         return {"status": "skipped", "reason": "hp_compressor_frequency_entity / thermal power / outdoor "
                                                "temperature not configured"}
@@ -353,7 +352,6 @@ def update(ha_client: Any, now: Optional[datetime] = None, since: Optional[datet
     if since is not None:
         start = min(start, pd.Timestamp(since).tz_convert("UTC") if pd.Timestamp(since).tzinfo
                     else pd.Timestamp(since, tz="UTC")).floor("min")
-    scaled = start >= end - window
     if st.get("last_ts"):
         fade(st, (end - pd.Timestamp(st["last_ts"])).total_seconds() / 86400.0)
     from .fit import parse_history
@@ -361,12 +359,7 @@ def update(ha_client: Any, now: Optional[datetime] = None, since: Optional[datet
     warm = pd.Timedelta(minutes=RUN_MIN + STEADY_WINDOW_MIN + DEFROST_AFTER_MIN)
     ahead = pd.Timedelta(minutes=DEFROST_BEFORE_MIN)
     while t < end:
-        if not scaled and t >= end - window:
-            fade(st, old_weight_days(HALF_LIFE_DAYS))
-            scaled = True
         t_end = min(end, t + pd.Timedelta(days=1))
-        if not scaled:
-            t_end = min(t_end, end - window)
         raw = ha_client.get_history_bulk(list(ents.values()), (t - warm - pd.Timedelta(hours=1)).to_pydatetime(),
                                          (t_end + ahead).to_pydatetime(), timeout=300)
         if raw is None:

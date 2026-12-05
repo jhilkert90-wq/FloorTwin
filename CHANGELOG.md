@@ -8,6 +8,34 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.41.0] - 2026-12-05
+
+### Added
+- History import: wide tables like the legacy add-on's `sensordaten` / `RT` exports are read
+  fast enough for years of data, and Home Assistant history CSVs (`entity_id,state,last_changed`)
+  are read too. The legacy column names (`AT`, `VLT`, `RLT`, `Pth`, `Pth_WW`, `Pth_H`, `Pth_PC`,
+  `Hz`, `BT16`, `BT53`, `RT`, …) are pre-assigned.
+- Room columns get a weight (column **Gewicht**) for the weighted mean or median, as in the HA
+  template.
+- Day classes heating / cooling / neutral: all days stay stored (cooling days for later), the
+  heating calculations see heating days, the hot water calibration all days.
+- Fit window comparison on the page "Nächtlicher Fit": a fit over `two_node_fit_window_days`
+  against a fit over all heating days, checked on the newest and the coldest days; buttons switch
+  the new option `two_node_fit_use_import`.
+- Option `profile_half_life_days` for the compressor and defrost profiles; `cop_half_life_days`
+  accepts 0. The import page can switch the COP map's forgetting off.
+
+### Changed
+- All data count the same: the imported history is no longer weighted down, and the compressor and
+  defrost profiles no longer forget old data by default (`profile_half_life_days` 0).
+- With an applied import the fit's data store holds the whole import.
+
+### Fixed
+- The hot water substitute no longer splits a charge in two at a defrost (dips up to 15 min).
+- Heat pump temperatures (BT16, BT53, supply) are no longer cut as outliers when they jump for
+  real; only room temperatures get the Hampel filter.
+- An empty column in an import file no longer stops the analysis.
+
 ## [0.40.0] - 2026-12-05
 
 ### Added
@@ -970,7 +998,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.40.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.41.0...HEAD
+[0.41.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.40.0...v0.41.0
 [0.40.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.39.1...v0.40.0
 [0.39.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.39.0...v0.39.1
 [0.39.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.38.0...v0.39.0

@@ -29,6 +29,7 @@ import logging
 import os
 import shutil
 import subprocess
+import time
 import sys
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
@@ -119,9 +120,38 @@ def load_store() -> pd.DataFrame:
     return df.sort_index()
 
 
+def import_start() -> Optional[pd.Timestamp]:
+    """Start of the applied history import (0.40.0), None without one."""
+    try:
+        from . import influx_import
+        man = influx_import.load_manifest()
+    except Exception:  # pragma: no cover - never fatal
+        return None
+    if not man or not man.get("from"):
+        return None
+    return pd.Timestamp(float(man["from"]), unit="s", tz="UTC").floor(tdd.GRID)
+
+
+def history_days(now: Optional[datetime] = None) -> int:
+    """Days of history the store holds: the fit window, or the whole import (0.41.0)."""
+    days = int(config.TWO_NODE_FIT_WINDOW_DAYS)
+    start = import_start()
+    if start is not None:
+        days = max(days, int(np.ceil((pd.Timestamp(now or _now()) - start).total_seconds() / 86400.0)) + 1)
+    return days
+
+
+def window_days(now: Optional[datetime] = None) -> int:
+    """Days the fit uses: ``two_node_fit_window_days``, or the whole store with
+    ``two_node_fit_use_import`` (owner's choice after the window comparison, 0.41.0)."""
+    if config.TWO_NODE_FIT_USE_IMPORT and import_start() is not None:
+        return history_days(now)
+    return int(config.TWO_NODE_FIT_WINDOW_DAYS)
+
+
 def save_store(df: pd.DataFrame, fresh_fit_pending: bool = False) -> None:
     os.makedirs(data_dir(), exist_ok=True)
-    keep_days = int(config.TWO_NODE_FIT_WINDOW_DAYS) + 7
+    keep_days = history_days() + 7
     cutoff = pd.Timestamp(_now()) - pd.Timedelta(days=keep_days)
     df = df[df.index >= cutoff].sort_index()
     out = df[tdd.GRID_COLUMNS].copy()
@@ -252,12 +282,12 @@ def ingest(ha_client: Any, store: pd.DataFrame, now: Optional[datetime] = None) 
     if missing:
         return store, {"status": "skipped", "reason": f"entities not configured: {missing}"}
     end = pd.Timestamp(now) - pd.Timedelta(minutes=10)
-    window_days = int(config.TWO_NODE_FIT_WINDOW_DAYS)
+    days = history_days(now)                    # the whole import when one is applied (0.41.0)
     if len(store):
         start = store.index.max() - pd.Timedelta(hours=1)
     else:
-        start = end - pd.Timedelta(days=window_days + 1)
-    start = max(start, end - pd.Timedelta(days=window_days + 7))
+        start = end - pd.Timedelta(days=days + 1)
+    start = max(start, end - pd.Timedelta(days=days + 7))
     chunks, rows, empty = 0, 0, []
     t = start
     while t < end:
@@ -392,9 +422,9 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = 
     current set was learned with another sensor, so no step limit, no minimum gain and no limit
     of the heating-curve change – the validation, bounds and time-constant checks stay."""
     now = pd.Timestamp(now or _now())
-    window_days = int(config.TWO_NODE_FIT_WINDOW_DAYS)
+    wdays = window_days(now)
     val_days = int(config.TWO_NODE_FIT_VALIDATION_DAYS)
-    g = store[store.index >= now - pd.Timedelta(days=window_days)]
+    g = store[store.index >= now - pd.Timedelta(days=wdays)]
     fire_temp = False
     try:                                  # 0.35.0: fireplace heat share from the temperature
         from . import fireplace
@@ -415,7 +445,7 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = 
         return result
     end = g.index.max()
     val_from = end - pd.Timedelta(days=val_days)
-    train = tdd.Windows(g, tdd.window_starts(g, g.index.min(), val_from))
+    train = tdd.Windows(g, tdd.window_starts(g, g.index.min(), val_from, every=stride(wdays)))
     val = tdd.Windows(g, tdd.window_starts(g, val_from - pd.Timedelta(hours=8), end))
     fire = tdd.Windows(g, tdd.window_starts(g, g.index.min(), end, with_fireplace=True))
     result.update(data_from=g.index.min().isoformat(), data_to=end.isoformat(),
@@ -531,6 +561,124 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = 
 
 
 # ---------------------------------------------------------------------------
+# Window comparison (0.41.0): 60 days against all heating days, the owner decides
+# ---------------------------------------------------------------------------
+COMPARE_FILE = "fit_compare.json"
+COLD_DAYS = 7                 # the coldest heating days held out of both trainings
+COLD_MIN_ROWS = 100           # a day needs this many valid 10-min rows (of 144)
+
+
+def stride(days: int) -> int:
+    """Window stride: every 3rd start up to 120 days, coarser beyond, so a long window costs at
+    most about twice a 60-day fit."""
+    return max(3, int(round(3 * days / 120.0)))
+
+
+def compare_windows(store: pd.DataFrame, now: Optional[datetime] = None) -> Dict[str, Any]:
+    """Fit ``two_node_fit_window_days`` and the whole store (all heating days) on the same
+    holdouts – the newest validation days and the coldest heating days – and compare the MAE 4 h.
+    Nothing is accepted; the result goes to ``fit_compare.json`` for the fit page."""
+    t0 = time.monotonic()
+    now = pd.Timestamp(now or _now())
+    out: Dict[str, Any] = {"ts": now.isoformat(), "status": "error"}
+    g = store
+    fire_temp = False
+    try:
+        from . import fireplace
+        if fireplace.configured():
+            g2 = fireplace.apply(g)
+            fire_temp = g2 is not g
+            g = g2
+    except Exception:  # pragma: no cover - logged, never fatal
+        LOGGER.warning("Fireplace temperature not applied to the comparison", exc_info=True)
+    if len(g) < tdd.HORIZON + tdd.WARMUP + 50:
+        out["reason"] = "not enough data in store"
+        _write_json(_path(COMPARE_FILE), out)
+        return out
+    end = g.index.max()
+    val_from = end - pd.Timedelta(days=int(config.TWO_NODE_FIT_VALIDATION_DAYS))
+    ok = g["ok"].to_numpy(dtype=bool)
+    day = g.index.floor("D")
+    daily = pd.DataFrame({"at": g["AT"].where(ok), "n": ok.astype(int)}, index=g.index).groupby(day).agg(
+        at=("at", "mean"), n=("n", "sum"))
+    cand = daily[(daily["n"] >= COLD_MIN_ROWS) & (daily.index < val_from.floor("D"))]
+    cold = list(cand.sort_values("at").index[:COLD_DAYS])
+    is_cold = np.asarray(day.isin(cold))
+    hold = is_cold | np.asarray(g.index >= val_from - pd.Timedelta(hours=12))
+
+    def masked(keep: np.ndarray) -> pd.DataFrame:
+        h = g.copy()
+        h["ok"] = ok & keep
+        return h
+
+    g_val = masked(np.ones(len(g), dtype=bool))
+    val_new = tdd.Windows(g_val, tdd.window_starts(g_val, val_from - pd.Timedelta(hours=8), end))
+    g_cold = masked(is_cold)
+    val_cold = tdd.Windows(g_cold, tdd.window_starts(g_cold, g.index.min(), end, every=1))
+    current = load_auto_params() or config_params()
+    if fire_temp:
+        from . import fireplace
+        current = fireplace.params(current)
+    short_days = int(config.TWO_NODE_FIT_WINDOW_DAYS)
+    long_days = int(np.ceil((end - g.index.min()).total_seconds() / 86400.0))
+    variants: Dict[str, Any] = {}
+    for name, days in (("short", short_days), ("long", long_days)):
+        t1 = time.monotonic()
+        in_win = np.asarray(g.index >= end - pd.Timedelta(days=days))
+        h = masked(in_win & ~hold)
+        train = tdd.Windows(h, tdd.window_starts(h, g.index.min(), end, every=stride(days)))
+        fire = tdd.Windows(h, tdd.window_starts(h, g.index.min(), end, with_fireplace=True))
+        res: Dict[str, Any] = {"days": days, "n_train": len(train),
+                               "from": g.index[in_win].min().isoformat() if in_win.any() else None}
+        if len(train) < MIN_TRAIN_WINDOWS:
+            res["reason"] = f"too few windows ({len(train)}/{MIN_TRAIN_WINDOWS})"
+            variants[name] = res
+            continue
+        at = train.ta.ravel()
+        at_range = float(np.percentile(at, 95) - np.percentile(at, 5))
+        fixed = {"u"} if at_range < MIN_AT_RANGE_K else set()
+        if fire_temp:
+            fixed.add("gfp")
+        p = tdd.fit(train, current, fire, prior=current, prior_weight=PRIOR_WEIGHT, fixed=fixed, x0=current)
+        res.update(at_min=round(float(np.percentile(at, 1)), 1), at_max=round(float(np.percentile(at, 99)), 1),
+                   fixed=sorted(fixed), params={k: round(getattr(p, k), 4) for k in tdd.PARAM_KEYS},
+                   duration_s=round(time.monotonic() - t1, 1))
+        for vname, val in (("mae_new", val_new), ("mae_cold", val_cold)):
+            res[vname] = round(tdd.metrics(tdd.predict(p, val), val.obs)["4h"][0], 4) if len(val) else None
+        variants[name] = res
+    cur = {}
+    for vname, val in (("mae_new", val_new), ("mae_cold", val_cold)):
+        cur[vname] = round(tdd.metrics(tdd.predict(current, val), val.obs)["4h"][0], 4) if len(val) else None
+    out.update(status="ok", variants=variants, current=cur, n_val_new=len(val_new), n_val_cold=len(val_cold),
+               cold_days=[d.date().isoformat() for d in cold],
+               cold_at=round(float(cand.loc[cold, "at"].mean()), 1) if cold else None,
+               use_import=bool(config.TWO_NODE_FIT_USE_IMPORT),
+               duration_s=round(time.monotonic() - t0, 1))
+    s, l_ = variants.get("short", {}), variants.get("long", {})
+    if s.get("mae_new") is not None and l_.get("mae_new") is not None:
+        score = lambda v: (v["mae_new"] + (v["mae_cold"] if v.get("mae_cold") is not None else v["mae_new"])) / 2
+        out["better"] = "long" if score(l_) < score(s) else "short"
+    _write_json(_path(COMPARE_FILE), out)
+    LOGGER.info("Fit window comparison: %s", {k: {x: v.get(x) for x in ("days", "mae_new", "mae_cold")}
+                                              for k, v in variants.items()})
+    return out
+
+
+def request_compare() -> None:
+    """Dashboard / import job: run the window comparison with the next fit run, started now."""
+    os.makedirs(data_dir(), exist_ok=True)
+    meta = _read_json(_path(META_FILE)) or {}
+    meta["compare_requested"] = True
+    _write_json(_path(META_FILE), meta)
+    with open(flag_file(), "w", encoding="utf-8") as fh:
+        fh.write(_now().isoformat())
+
+
+def load_compare() -> Optional[Dict[str, Any]]:
+    return _read_json(_path(COMPARE_FILE))
+
+
+# ---------------------------------------------------------------------------
 # Run (subprocess entry point)
 # ---------------------------------------------------------------------------
 def run(do_ingest: bool = True, do_fit: bool = True, ha_client: Any = None) -> Dict[str, Any]:
@@ -597,6 +745,15 @@ def run(do_ingest: bool = True, do_fit: bool = True, ha_client: Any = None) -> D
         except Exception as exc:  # pragma: no cover - logged, never fatal
             LOGGER.exception("Fireplace learning failed")
             summary["fireplace"] = {"status": "error", "reason": str(exc)}
+        if meta.get("compare_requested") and len(store):
+            try:                                # 0.41.0: 60 days against all heating days
+                summary["window_compare"] = {k: v for k, v in compare_windows(store).items() if k != "variants"}
+            except Exception as exc:  # pragma: no cover - logged, never fatal
+                LOGGER.exception("Fit window comparison failed")
+                summary["window_compare"] = {"status": "error", "reason": str(exc)}
+            m2 = _read_json(_path(META_FILE)) or {}
+            m2.pop("compare_requested", None)
+            _write_json(_path(META_FILE), m2)
         try:
             summary["fit"] = fit_once(store, fresh=fresh)
             if fresh and summary["fit"].get("status") == "accepted" and len(store):

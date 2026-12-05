@@ -11,7 +11,7 @@ running throughout and no hot water in between.  Per cycle: minutes, heat and el
 (net, defrost included), the mean frequency, outdoor temperature and humidity (weather entity),
 and the steady heat the compressor profile would have given at those frequencies.  The cycles
 are collected in bins (``FREQ_BIN_HZ`` × ``TEMP_BIN_K`` × humidity class) and fade with
-``HALF_LIFE_DAYS``.  This gives per frequency, outdoor temperature and humidity
+``profile_half_life_days`` (0 = never).  This gives per frequency, outdoor temperature and humidity
 
 * ``net_factor`` = net heat / steady heat of the profile (1.0 above ``FROST_MAX_C``),
 * ``net_cop`` = heat / electricity of the whole cycle.
@@ -52,7 +52,6 @@ VERSION = 1
 FREQ_BIN_HZ = 10.0
 TEMP_BIN_K = 2.0
 RH_CLASSES = ((85.0, "dry"), (93.0, "humid"), (101.0, "wet"))      # upper bounds [%]
-HALF_LIFE_DAYS = 45.0
 MAX_CYCLE_H = 12.0          # longer gaps between defrosts are no cycle
 MIN_CYCLE_MIN = 15.0
 MAX_DEFROST_MIN = 45.0      # a longer "defrost" is a stuck sensor or a gap in the data
@@ -254,9 +253,10 @@ def add_cycles(st: Dict[str, Any], cyc: Sequence[Dict[str, Any]]) -> int:
 
 
 def fade(st: Dict[str, Any], days: float) -> None:
-    if days <= 0:
+    hl = hpprofile.half_life_days()                     # option profile_half_life_days (0 = off)
+    if days <= 0 or hl <= 0:
         return
-    k = 0.5 ** (days / HALF_LIFE_DAYS)
+    k = 0.5 ** (days / hl)
     for b in st["bins"].values():
         for key in SUMS:
             b[key] *= k
@@ -569,19 +569,13 @@ def update(ha_client: Any, now: Optional[datetime] = None, since: Optional[datet
     if since is not None:
         start = min(start, pd.Timestamp(since).tz_convert("UTC") if pd.Timestamp(since).tzinfo
                     else pd.Timestamp(since, tz="UTC")).floor("min")
-    scaled = start >= end - window
     if st.get("last_ts"):
         fade(st, (end - pd.Timestamp(st["last_ts"])).total_seconds() / 86400.0)
     from .fit import parse_history
     added, chunks, t = 0, 0, start
     back = pd.Timedelta(hours=LOOKBACK_H)
     while t < end:
-        if not scaled and t >= end - window:
-            fade(st, hpprofile.old_weight_days(HALF_LIFE_DAYS))
-            scaled = True
         t_end = min(end, t + pd.Timedelta(days=1))
-        if not scaled:
-            t_end = min(t_end, end - window)
         raw = ha_client.get_history_bulk(list(ents.values()), (t - back).to_pydatetime(), t_end.to_pydatetime(),
                                          timeout=300)
         if raw is None:

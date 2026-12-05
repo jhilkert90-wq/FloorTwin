@@ -1,6 +1,29 @@
 # Active context
 
-_Last updated: 2026-12-05 (0.40.0)_
+_Last updated: 2026-12-05 (0.41.0)_
+
+## 0.41.0 (2026-12-05) – import for the owner's real data, equal weights, fit-window comparison
+- Owner: the data look like the "sensordaten" CSV uploaded earlier; history since June 2025, to be
+  used for cooling later too; Pth plus Pth_WW / Pth_H; all data should count the same (heat pump
+  and house unchanged). Owner chose: forgetting off; fit window decided by the owner after a
+  comparison ("Vergleichen, ich entscheide"). Owner asked my view on the fit window: probably more
+  accurate over all heating days (−10…15 °C separates heat loss from storage and gains), risks are
+  effects the model lacks (low sun in spring/autumn, basement), so decide by data.
+- Done: fast wide / HA-history reading, legacy column-name suggestions, room weights, DHW bridge,
+  day classes heating / cooling / neutral, `profile_half_life_days` (default 0), no import
+  down-weighting, store over the whole import, `fit.compare_windows` + fit-page buttons
+  (`two_node_fit_use_import`).
+- Checked on the uploaded Sep–Nov files: 38 MB analysed in 5.8 s (356 MB peak); 14 columns
+  pre-assigned; DHW 19 charges in 16 days (known: 21 in 19), 62 without the bridge; day classes
+  Sep 8 heating / 19 neutral / 3 cooling, Oct 25 heating, Nov 28 heating (first run had Nov as
+  cooling because `passiv_Pth` was taken as cooling heat – it is ≈ 1 kWh/day in winter; `Pth_PC`
+  is the cooling heat). Comparison on this short sample (60 vs 91 days): 60 days slightly better
+  (MAE 4 h 0.074 / 0.099 vs 0.082 / 0.107) – not representative; the real test is the full
+  history since June 2025.
+- Next: owner uploads the full export, runs Übernehmen, reads the window comparison and decides.
+  Check the day classes per month over summer 2025 and the cold days chosen.
+- Open questions for the owner: what is `passiv_Pth`? Is `Pth_PC` the passive cooling heat
+  (positive = heat removed)? Should `cop_half_life_days` be set to 0 (button on the import page)?
 
 ## 0.40.0 (2026-12-05) – InfluxDB history import
 - Owner wants to import all their InfluxDB data (several files: sensors, PV, …), see every column

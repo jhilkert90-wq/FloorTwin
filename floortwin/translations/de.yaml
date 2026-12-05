@@ -249,6 +249,10 @@ configuration:
   two_node_fit_window_days:
     name: '[Fit] Datenfenster (Tage)'
     description: '[Fit] Datenfenster (Tage)'
+  two_node_fit_use_import:
+    name: '[Fit] Ganzen Zeitraum verwenden'
+    description: Der Fit nutzt alle Heiztage aus dem Datenimport und HA statt des Datenfensters. Erst nach
+      dem Fenster-Vergleich auf der Fit-Seite einschalten.
   two_node_fit_validation_days:
     name: '[Fit] Prüftage'
     description: Die neuesten Tage werden zum Prüfen zurückgehalten.
@@ -342,7 +346,11 @@ configuration:
     description: Obergrenze des COP.
   cop_half_life_days:
     name: '[Prognose] COP-Halbwertszeit (Tage)'
-    description: Ältere COP-Daten verlieren mit dieser Halbwertszeit an Gewicht.
+    description: Ältere COP-Daten verlieren mit dieser Halbwertszeit an Gewicht. 0 = alle Daten zählen gleich.
+  profile_half_life_days:
+    name: '[Prognose] Profil-Halbwertszeit (Tage)'
+    description: Verdichter- und Abtauprofil vergessen alte Daten mit dieser Halbwertszeit. 0 = nie vergessen
+      (Wärmepumpe und Haus unverändert).
   cop_min_hours_per_bin:
     name: '[Prognose] Mindeststunden je COP-Klasse'
     description: Eine Außentemperatur-Klasse zählt erst ab so vielen Heizstunden.

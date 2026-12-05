@@ -51,6 +51,12 @@ ACCURACY_KEEP = 48
 # ---------------------------------------------------------------------------
 # Interval energies from the HA history (one request per cycle)
 # ---------------------------------------------------------------------------
+def cop_decay(age_h: float) -> float:
+    """Weight of a COP sample of this age (``cop_half_life_days``; 0 = all count the same, 0.41.0)."""
+    hl = float(config.COP_HALF_LIFE_DAYS or 0.0)
+    return 1.0 if hl <= 0 else 0.5 ** (age_h / max(1.0, hl * 24.0))
+
+
 def _epoch(t: Any) -> float:
     return t.timestamp() if hasattr(t, "timestamp") else float(t)
 
@@ -155,7 +161,7 @@ def add_cop_observation(state: dict, *, outdoor_c: float, heat_kwh: float, elect
         age_h = max(0.0, (timestamp - datetime.fromisoformat(bucket["updated_at"])).total_seconds() / 3600.0)
     except (KeyError, TypeError, ValueError):
         age_h = 0.0
-    decay = 0.5 ** (age_h / max(1.0, float(config.COP_HALF_LIFE_DAYS) * 24.0))
+    decay = cop_decay(age_h)
     for f in ("heat_kwh", "electric_kwh", "temp_energy_kwh", "hours"):
         bucket[f] = float(bucket.get(f, 0.0)) * decay
     bucket["heat_kwh"] += heat_kwh
@@ -224,7 +230,7 @@ def cop_supply_fit(state: Mapping[str, Any], now: Optional[datetime] = None) -> 
             age_h = max(0.0, (now - datetime.fromisoformat(b["updated_at"])).total_seconds() / 3600.0)
         except (KeyError, TypeError, ValueError):
             age_h = 0.0
-        decay = 0.5 ** (age_h / max(1.0, float(config.COP_HALF_LIFE_DAYS) * 24.0))
+        decay = cop_decay(age_h)
         el, heat, hours = (float(b.get(f, 0.0)) * decay for f in ("electric_kwh", "heat_kwh", "hours"))
         if el <= 0 or heat <= 0 or hours < float(config.COP_MIN_HOURS_PER_BIN):
             continue
@@ -376,7 +382,7 @@ def cop_curve(state: Mapping[str, Any], now: Optional[datetime] = None) -> Dict[
             age_h = max(0.0, (now - datetime.fromisoformat(b["updated_at"])).total_seconds() / 3600.0)
         except (KeyError, TypeError, ValueError):
             age_h = 0.0
-        decay = 0.5 ** (age_h / max(1.0, float(config.COP_HALF_LIFE_DAYS) * 24.0))
+        decay = cop_decay(age_h)
         el, heat, hours = (float(b.get(f, 0.0)) * decay for f in ("electric_kwh", "heat_kwh", "hours"))
         if el <= 0 or heat <= 0 or hours < float(config.COP_MIN_HOURS_PER_BIN):
             continue

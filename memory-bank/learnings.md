@@ -387,3 +387,15 @@
   (matched against the configured entity's object id for the suggestion).
 - The add-on image only holds `app/floortwin/`; the translations are not there, so the import page
   carries its own German labels (`import_page.LABELS`, a test keeps them in line with the targets).
+- (0.41.0, owner's Sep–Nov files) The legacy exports are wide tables (`time` ISO + named columns,
+  2-min rows, empty cells = no value); `RT_*` rooms in a separate file at ~43 s, PV as an HA
+  history CSV. Parsing them cell by cell took 11 s / 38 MB with a Python string per cell; pandas
+  chunks take 2.6 s and 241 MB.
+- `Pth_PC` is the cooling heat (positive = heat removed; 21.8 kWh on 2026-09-06 while Pth was
+  −20.6 kWh); `passiv_Pth` is not cooling (≈ 1 kWh/day in November). `Pth_WW` falls to −7.6 kW
+  when the heat pump defrosts during a DHW charge: a plain threshold makes 62 charges out of 19 in
+  16 days; bridging dips ≤ 15 min gives 19 (known rate 21 in 19 days).
+- `WWo` (DHW top) has −116 °C readings and `time_to_defrost` 65535 (no value): the type limits
+  catch both.
+- On this short sample the 60-day fit beat the 91-day one slightly, and the add-on's default
+  parameters beat both on the held-out days (they came from the legacy fit on the same period).

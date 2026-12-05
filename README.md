@@ -22,9 +22,11 @@ brine temperature) from the Home Assistant history – for any heat pump that re
 frequency, air or ground source – and recognises on/off, stepped or modulating compressors.
 
 The page **Datenimport** takes a long InfluxDB history over (several CSV files): it finds every
-column, cleans gaps and outliers, lets you assign each column a sensor (several room sensors are
-combined as mean or median), leaves summer days out and relearns the fit data and all profiles
-from it.
+column (also the legacy `sensordaten` / `RT` exports and HA history CSVs), cleans gaps and
+outliers, lets you assign each column a sensor (several room sensors are combined as weighted mean
+or median), keeps heating, cooling and neutral days apart and relearns the fit data and all
+profiles from it, every day with the same weight. The fit page then compares a 60-day fit with a
+fit over all heating days, and you choose.
 
 It also publishes the heat pump's electrical load forecast for EOS Connect, in the same format as
 the legacy add-on (`attributes.forecast`).

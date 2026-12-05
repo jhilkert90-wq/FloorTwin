@@ -1,5 +1,12 @@
 # Progress
 
+## Works (0.41.0)
+- Import reads the legacy wide exports and HA history CSVs fast, pre-assigns legacy column names,
+  weights rooms, bridges DHW charges over defrosts, stores heating / cooling / neutral days.
+- All data count the same (no import down-weighting, profile forgetting off by default).
+- Fit window comparison (60 days vs all heating days) with owner buttons. Not yet run on the full
+  history.
+
 ## Works (0.40.0)
 - InfluxDB history import (dashboard page "Datenimport"): several CSV files, column mapping,
   combined room temperature, gaps/outliers, summer left out, substitute sensors; Übernehmen

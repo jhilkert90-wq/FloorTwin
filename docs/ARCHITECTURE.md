@@ -370,7 +370,7 @@ Generic description of the compressor, independent of the heat pump's control lo
   1-minute samples (`data.events_to_minutes`), keeps the steady heating minutes (`steady`) and adds
   them to bins (steady = ≥ 20 min after a start, not 10 min before to 20 min after a defrost;
   `RULES_VERSION` change → store reset and relearn; 5 Hz × 2 K: sums of minutes, f, heat, T, heat²) and a 1-Hz histogram per
-  temperature bin. `fade` applies a 45-day half-life per run.
+  temperature bin. `fade` applies the half-life `profile_half_life_days` per run (0 = none, the default since 0.41.0).
 - Called from `fit.run` after the grid ingest (nightly) and once at start-up in a background
   thread (`maybe_backfill`, retried hourly while the history is not reachable).
 - `fit` (weighted least squares on the bin means), `kind` (fixed speed / stepped / modulating
@@ -394,31 +394,48 @@ the same set: the nightly fit of 2026-12-01 on the reference installation (firep
 s0 from observer consistency). `tests/test_addon_config.py` keeps the three in sync. With
 `two_node_params_source: auto` they are only the fallback and the start point of the first fit.
 
-## History import (`influx_import.py`, `history_overlay.py`, `import_job.py`, `dashboard/import_page.py`, 0.40.0)
+## History import (`influx_import.py`, `history_overlay.py`, `import_job.py`, `dashboard/import_page.py`, 0.40.0 / 0.41.0)
+- `influx_import.read_files`: the layout comes from the first line (`detect_layout`). Wide files
+  (`sensordaten`, `RT`, Grafana) and HA history CSVs (`entity_id,state,last_changed`) are read with
+  pandas in chunks of `WIDE_CHUNK_ROWS` (`_numeric` vectorises on/off and comma decimals; values
+  kept as float32 until merged); influx1/2 go through the row parser. Empty series are dropped.
+  `suggest()`: configured entity first, then `NAME_HINTS` (the legacy CSV column names; only for
+  configured options, helpers always).
 - `influx_import`: reads InfluxDB 1.x CSV (`name,tags,time,value` with repeated headers, or tags
   and fields as columns), InfluxDB 2 annotated CSV and wide tables; series id = HA entity
   (`domain.object_id` from the `domain` / `entity_id` tags) plus the field unless it is the state.
   `analyse()` caches the series (`import/series/*.npz`) and writes `analysis.json` (unit, period,
   gaps, outliers, suggested sensor, unit factor). `build()` applies the saved mapping
-  (`mapping.json`): factor, outliers (limits per kind, Hampel for temperatures), NaN markers at
-  series gaps and global gaps, room combination (mean / median per minute, a room ends after its
-  gap time), joins, substitutes (`derive`), day classes (`classify_days`), then writes
-  `applied/<target>.npz` (t float64 s, v float32, NaN = unavailable) and `manifest.json`.
+  (`mapping.json`): factor, outliers (limits per kind, Hampel for room temperatures only), NaN
+  markers at series gaps and global gaps, room combination (weighted mean / `weighted_median` per
+  minute, a room ends after its gap time), joins, substitutes (`derive`; DHW from `Pth_WW` with
+  `bridge` over dips ≤ 15 min), day classes (`classify_days`: heating / cooling / neutral, all days
+  stored), then writes `applied/<target>.npz` (t float64 s, v float32, NaN = unavailable) and
+  `manifest.json` (`intervals` per non-heating class, `heating_only`).
 - `history_overlay.HistoryOverlay`: `ha.create_ha_client()` always returns it; without a manifest
   it passes everything through. `get_history_bulk`: for an entity whose target (option key,
   resolved through the current config) is in the manifest, HA rows inside the import's coverage
   are dropped and imported rows added (state string, NaN → `unavailable`, binary → `on`/`off`,
-  the state at the window start restamped to it); excluded days are NaN, the value comes back at
-  each excluded run's end. A request wholly inside the coverage makes no HA call.
+  the state at the window start restamped to it); days of classes outside the thread's
+  `day_classes` context (default: heating only, or all when `heating_only` is off) are NaN, the
+  value comes back at each such run's end. A request wholly inside the coverage makes no HA call.
   `get_attribute_history` serves `openweathermap_temp_entity#humidity`. Arrays are cached per
   process and reloaded when the manifest's mtime changes.
 - `import_job`: the page writes `import/apply.flag` (`apply` / `remove`); the cycle's
-  `maybe_start` runs a thread: build (or remove), `fit.request_rebuild()` (meta flag
-  `rebuild_requested` + fit flag; `fit.run` treats it as the 0.39.0 sensor change), then
-  `hpprofile.update` / `dfprofile.update` (`since`, `reset`), `copmap_job.relearn(since)`,
-  `dhw_calib.calibrate(since)`, `fireplace.fetch(reset)`. Old data (before the fit window) are
-  learned first and scaled by `hpprofile.IMPORT_OLD_WEIGHT` (0.25) via `fade(old_weight_days)`;
-  the COP map weights old days directly. Status per step in `import/status.json`.
+  `maybe_start` runs a thread: build (or remove), `hpprofile.update` / `dfprofile.update`
+  (`since`, `reset`), `copmap_job.relearn(since)`, `dhw_calib.calibrate(since)` inside
+  `day_classes(ALL_CLASSES)`, `fireplace.fetch(reset)` – every day with weight 1 (0.41.0) – and
+  last `fit.request_rebuild()` + `fit.request_compare()` (meta flags + fit flag; `fit.run` treats
+  the rebuild as the 0.39.0 sensor change). The fit goes last because its run updates the
+  profiles incrementally too. Status per step in `import/status.json`.
+- Fit with an import: `fit.history_days()` = max(window, days since the import start); the store
+  keeps that + 7 days and `ingest` starts there. `fit.window_days()` is the fit window, the whole
+  store with `two_node_fit_use_import`. `stride(days)` thins the window starts beyond 120 days.
+  `compare_windows(store)` (run by `fit.run` when meta `compare_requested`): holdouts = newest
+  validation days + `COLD_DAYS` coldest heating days (≥ `COLD_MIN_ROWS` valid rows), masked
+  out of both trainings via `ok`; fits the short and the long window (same prior and start
+  point), MAE 4 h on both holdouts, writes `fit_compare.json`; the fit page shows it and saves
+  `two_node_fit_use_import` through `supervisor.save_options`.
 - Shared defrost fallback `hpprofile.defrost_from_heat` (heat < −0.3 kW while running, ≥ 2 min),
   used by `hpprofile.minute_frame` without a defrost sensor, by `dfprofile.defrost_flags` and by
   the import's substitute.

@@ -84,11 +84,25 @@ def test_kind_modulating_and_fixed_speed():
 
 
 def test_fade_halves_weight():
+    config.set_option("profile_half_life_days", 45.0)
     st = hp.empty()
     st["bins"]["40|0"] = {"n": 100.0, "f": 4000.0, "q": 400.0, "t": 0.0, "qq": 1600.0}
-    hp.fade(st, hp.HALF_LIFE_DAYS)
+    hp.fade(st, 45.0)
     assert st["bins"]["40|0"]["n"] == pytest.approx(50.0)
     assert hp.bin_means(st)[0]["heat_kw"] == pytest.approx(4.0)
+
+
+def test_no_fading_by_default():
+    """0.41.0, owner: heat pump and house unchanged – all data count the same."""
+    assert config.PROFILE_HALF_LIFE_DAYS == 0.0
+    st = hp.empty()
+    st["bins"]["40|0"] = {"n": 100.0, "f": 4000.0, "q": 400.0, "t": 0.0, "qq": 1600.0}
+    hp.fade(st, 365.0)
+    assert st["bins"]["40|0"]["n"] == pytest.approx(100.0)
+    from floortwin import loadforecast
+    assert loadforecast.cop_decay(1000.0) < 1.0           # cop_half_life_days 45 by default
+    config.set_option("cop_half_life_days", 0.0)
+    assert loadforecast.cop_decay(1000.0) == 1.0
 
 
 class HistoryHA:

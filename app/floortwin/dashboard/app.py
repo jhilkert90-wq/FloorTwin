@@ -891,6 +891,54 @@ def render_fit() -> None:
     if not table.empty:
         with st.expander("Bisherige Läufe"):
             st.dataframe(table, hide_index=True, width="stretch")
+    render_fit_compare()
+
+
+def render_fit_compare() -> None:
+    """0.41.0: fit window comparison – 60 days against all heating days; the owner decides."""
+    cmp = tf.load_compare()
+    if not cmp and tf.import_start() is None:
+        return
+    st.markdown("#### Fenster-Vergleich")
+    st.caption(f"Vergleicht den Fit über {int(config.TWO_NODE_FIT_WINDOW_DAYS)} Tage mit dem Fit über alle Heiztage "
+               "(Datenimport + HA). Beide werden an denselben zurückgehaltenen Tagen geprüft: den neuesten "
+               "Tagen und den kältesten Heiztagen. Umgestellt wird nur per Knopf.")
+    uses = bool(config.TWO_NODE_FIT_USE_IMPORT)
+    st.write(f"Aktuell: **{'ganzer Zeitraum' if uses else f'{int(config.TWO_NODE_FIT_WINDOW_DAYS)} Tage'}**")
+    if cmp and cmp.get("status") == "ok":
+        rows = []
+        names = {"short": f"{int(config.TWO_NODE_FIT_WINDOW_DAYS)} Tage", "long": "ganzer Zeitraum"}
+        for key in ("short", "long"):
+            v = (cmp.get("variants") or {}).get(key) or {}
+            rows.append({"Fenster": names[key], "Tage": v.get("days"), "Trainingsfenster": v.get("n_train"),
+                         "Außentemp. von": v.get("at_min"), "bis": v.get("at_max"),
+                         "MAE 4 h neueste Tage": v.get("mae_new"), "MAE 4 h kälteste Tage": v.get("mae_cold"),
+                         "Rechenzeit s": v.get("duration_s"), "Hinweis": v.get("reason") or ""})
+        cur = cmp.get("current") or {}
+        rows.append({"Fenster": "aktueller Satz", "MAE 4 h neueste Tage": cur.get("mae_new"),
+                     "MAE 4 h kälteste Tage": cur.get("mae_cold")})
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+        if cmp.get("cold_days"):
+            st.caption(f"Kälteste Heiztage ({cmp.get('cold_at')} °C im Mittel): {', '.join(cmp['cold_days'])} · "
+                       f"gerechnet {str(cmp.get('ts', ''))[:16].replace('T', ' ')} UTC")
+        better = cmp.get("better")
+        if better:
+            st.info("Genauer: **" + names[better] + "** (Mittel aus beiden Prüfungen, kleiner ist besser).")
+    elif cmp:
+        st.warning(f"Vergleich nicht möglich: {cmp.get('reason', '–')}")
+    else:
+        st.caption("Noch kein Vergleich – er läuft nach „Übernehmen“ im Datenimport oder per Knopf.")
+    from floortwin import supervisor
+    c1, c2, c3 = st.columns(3)
+    if c1.button("Vergleich neu rechnen", key="ft_cmp_run"):
+        tf.request_compare()
+        st.success("Vergleich angefordert – läuft mit dem nächsten Fit (startet im nächsten Zyklus).")
+    if c2.button("Ganzen Zeitraum verwenden", key="ft_cmp_long", disabled=uses):
+        ok, msg = supervisor.save_options({"two_node_fit_use_import": True})
+        (st.success if ok else st.error)(msg)
+    if c3.button(f"{int(config.TWO_NODE_FIT_WINDOW_DAYS)} Tage behalten", key="ft_cmp_short", disabled=not uses):
+        ok, msg = supervisor.save_options({"two_node_fit_use_import": False})
+        (st.success if ok else st.error)(msg)
 
 
 def render_evaluation() -> None:

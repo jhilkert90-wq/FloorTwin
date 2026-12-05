@@ -199,9 +199,13 @@ Steps:
 16. ~~InfluxDB history import~~ (done, 0.40.0; owner 2026-12-05). Several InfluxDB 1.x CSV files,
     column list on the dashboard with a sensor per column, combined room temperature (mean /
     median), gaps and outliers handled, summer days left out, Speichern / Übernehmen. Profiles
-    learn from the whole import (old data at weight 0.25), the fit stays at its window. Next: run
-    it with the owner's real export and check the parse of their measurement / tag layout, the
-    day classes and the relearned profiles.
+    learn from the whole import, the fit stays at its window.
+17. ~~Import for the owner's real data~~ (done, 0.41.0; owner 2026-12-05): wide legacy exports and
+    HA history CSVs, legacy column names, room weights, DHW bridge over defrosts, heating /
+    cooling / neutral days (cooling stored for the cooling phase), all data at equal weight
+    without forgetting, fit window comparison with the owner's decision. Next: run it on the full
+    history since June 2025, let the owner choose the fit window, and use the cooling days in the
+    cooling phase.
 
 ## Open points
 - Summer data export (cooling operation 2026) for the cooling phase.

@@ -107,6 +107,7 @@ DEFAULTS: Dict[str, Any] = {
     "two_node_fit_enabled": True,
     "two_node_fit_time": "03:15",
     "two_node_fit_window_days": 60,
+    "two_node_fit_use_import": False,
     "two_node_fit_validation_days": 4,
     "two_node_fit_max_step": 0.15,
     # --- target offsets: cheap / expensive power, PV surplus ------------------
@@ -135,6 +136,7 @@ DEFAULTS: Dict[str, Any] = {
     "cop_min_value": 1.5,
     "cop_max_value": 10.0,
     "cop_half_life_days": 45.0,
+    "profile_half_life_days": 0.0,
     "cop_min_hours_per_bin": 2.0,
     "cop_bin_width_k": 2.0,
     "cop_max_bin_weight_share": 0.4,

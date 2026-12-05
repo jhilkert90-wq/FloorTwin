@@ -4,10 +4,9 @@ The dashboard only writes a flag file (``import/apply.flag``: ``apply`` or ``rem
 loop calls :func:`maybe_start`, which runs the steps in a thread:
 
 1. build the applied import from the saved mapping (or remove it);
-2. ask the room model fit for a store rebuild (empty store, fresh fit over the fit window, read
-   through the history overlay);
-3. relearn the profiles from the whole import (compressor, defrost, COP map, DHW, fireplace);
-   data older than the fit window count with ``hpprofile.IMPORT_OLD_WEIGHT``.
+2. relearn the profiles from the whole import (compressor, defrost, COP map, DHW with all days,
+   fireplace); every day counts the same (0.41.0);
+3. last (the fit run also updates the profiles, so it must not overlap step 2): ask the fit for a store rebuild and the window comparison (60 days against all heating days).
 
 Each step's result goes to ``import/status.json`` for the page.
 """
@@ -90,16 +89,24 @@ def run(ha_client: Any, action: str = "apply") -> Dict[str, Any]:
             return status
         if res.get("from"):
             since = datetime.fromtimestamp(float(res["from"]), tz=timezone.utc)
-    step("fit", lambda: (fit.request_rebuild(), {"status": "ok"})[1])
+    from . import history_overlay
+
+    def dhw_all_days() -> Any:
+        with history_overlay.day_classes(history_overlay.ALL_CLASSES):   # summer charges count too
+            return dhw_calib.calibrate(ha_client, since=since)
+
     jobs: List[Tuple[str, Callable[[], Any]]] = [
         ("hpprofile", lambda: hpprofile.update(ha_client, since=since, reset=True)),
         ("dfprofile", lambda: dfprofile.update(ha_client, since=since, reset=True)),
         ("copmap", lambda: copmap_job.relearn(ha_client, since=since)),
-        ("dhw_calib", lambda: dhw_calib.calibrate(ha_client, since=since)),
+        ("dhw_calib", dhw_all_days),
         ("fireplace", lambda: fireplace.fetch(ha_client, reset=True)),
     ]
     for name, fn in jobs:
         step(name, fn)
+    # last: the fit run also updates the profiles incrementally, so it must not overlap the relearn
+    step("fit", lambda: (fit.request_rebuild(), fit.request_compare() if action == "apply" else None,
+                         {"status": "ok"})[-1])
     status.update(state="done", finished=_now(),
                   ok=all(s.get("ok") for s in status["steps"]))
     ii._write_json(spath, status)

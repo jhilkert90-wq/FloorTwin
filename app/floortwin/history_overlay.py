@@ -4,7 +4,8 @@ Every calculation reads the history through ``get_history_bulk`` / ``get_attribu
 the HA client.  :func:`floortwin.ha.create_ha_client` wraps the client in :class:`HistoryOverlay`
 when an import was applied (:mod:`floortwin.influx_import`).  For an entity whose sensor is in the
 import, the overlay answers from the import inside the time it covers and from HA outside it;
-days that are not suitable for heating (summer) are served as "unavailable".  The sensor is
+days that are not suitable for heating (summer) are served as "unavailable" unless a calculation
+asks for them (:func:`day_classes`, 0.41.0).  The sensor is
 resolved through the current configuration, so the import follows a renamed entity.
 """
 
@@ -12,9 +13,10 @@ from __future__ import annotations
 
 import logging
 import os
+import contextlib
 import threading
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterable, Iterator, List, Optional, Tuple
 
 import numpy as np
 
@@ -24,6 +26,32 @@ LOGGER = logging.getLogger(__name__)
 
 _CACHE: Dict[str, Any] = {}
 _LOCK = threading.Lock()
+_CTX = threading.local()
+ALL_CLASSES = frozenset(("heating", "cooling", "neutral"))
+
+
+@contextlib.contextmanager
+def day_classes(classes: Iterable[str]) -> Iterator[None]:
+    """Serve only imported days of these classes in this thread (default: heating days; 0.41.0).
+    ``dhw_calib`` reads all days, a cooling calculation the cooling days."""
+    prev = getattr(_CTX, "classes", None)
+    _CTX.classes = frozenset(classes)
+    try:
+        yield
+    finally:
+        _CTX.classes = prev
+
+
+def _excluded(st: Dict[str, Any]) -> np.ndarray:
+    """Intervals of the days this thread must not see (sorted)."""
+    want = getattr(_CTX, "classes", None)
+    if want is None:
+        want = frozenset(("heating",)) if st["manifest"].get("heating_only", True) else ALL_CLASSES
+    parts = [iv for cls, iv in st["intervals"].items() if cls not in want and len(iv)]
+    if not parts:
+        return np.zeros((0, 2))
+    ex = np.concatenate(parts)
+    return ex[np.argsort(ex[:, 0])]
 
 
 def reset_cache() -> None:
@@ -52,8 +80,11 @@ def _state() -> Optional[Dict[str, Any]]:
                     arrays[target] = (z["t"].astype("float64"), z["v"].astype("float64"))
             except (OSError, KeyError, ValueError):
                 LOGGER.warning("History import: %s not readable", info.get("file"))
-        excl = np.asarray(man.get("excluded") or [], dtype="float64").reshape(-1, 2)
-        state = {"manifest": man, "arrays": arrays, "excluded": excl}
+        intervals = {c: np.asarray(iv or [], dtype="float64").reshape(-1, 2)
+                     for c, iv in (man.get("intervals") or {}).items()}
+        if not intervals and man.get("excluded"):          # 0.40.0 manifest
+            intervals = {"neutral": np.asarray(man["excluded"], dtype="float64").reshape(-1, 2)}
+        state = {"manifest": man, "arrays": arrays, "intervals": intervals}
         _CACHE.update(mtime=mtime, state=state)
         return state
 
@@ -120,7 +151,7 @@ def imported(target: str, start: float, end: float) -> Optional[List[Tuple[float
     i0 = max(0, np.searchsorted(t, a, side="right") - 1)
     i1 = np.searchsorted(t, b, side="right")
     ts, vs = t[i0:i1], v[i0:i1]
-    ts, vs = _apply_excluded(ts, vs, st["excluded"])
+    ts, vs = _apply_excluded(ts, vs, _excluded(st))
     inw = ts <= b                                    # a restored value after an excluded run may lie past b
     ts, vs = ts[inw], vs[inw]
     if len(ts) and ts[0] < a:

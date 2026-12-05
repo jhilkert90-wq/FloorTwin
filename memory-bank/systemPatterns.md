@@ -174,3 +174,7 @@ above the target. A steady screed below the room only means "gains exceed losses
   the other history jobs; the fit rebuild reuses the 0.39.0 sensor-change path
   (`rebuild_requested`). Profiles accept `since` / `reset`; old data are learned first and scaled
   once to `IMPORT_OLD_WEIGHT`.
+- (0.41.0) The overlay serves days by class through a thread-local `day_classes` context
+  (default heating only); a consumer that needs other days (DHW calibration: all; cooling later:
+  cooling) wraps its call. With an import the fit store spans the whole import; the fit window is
+  the owner's choice after `compare_windows` (never switched automatically).

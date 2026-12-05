@@ -42,6 +42,7 @@ LABELS: Dict[str, str] = {
     "openweathermap_temp_entity#humidity": "Wetter-Luftfeuchte",
     "helper:dhw_heat": "Hilfsspalte: WW-Wärmeleistung",
     "helper:heating_heat": "Hilfsspalte: Heiz-Wärmeleistung",
+    "helper:cooling_heat": "Hilfsspalte: Kühlleistung",
 }
 NONE = "— nicht übernehmen —"
 DERIVE = {"defrost": "Abtauung aus negativer Wärmeleistung bzw. BT16 ableiten",
@@ -110,7 +111,8 @@ def _editor_frame(analysis: Dict[str, Any], mapping: Dict[str, Any]) -> pd.DataF
         rows.append({"Serie": r["id"], "Einheit": r.get("unit") or "", "Von": _dt(r["from"]), "Bis": _dt(r["to"]),
                      "Punkte": r["points"], "Lücken": r["gaps"], "Ausreißer": r["outliers"],
                      "Sensor": option_label(tg) if tg in ii.TARGETS else NONE,
-                     "Faktor": float(a.get("factor") or 1.0)})
+                     "Faktor": float(a.get("factor") or 1.0),
+                     "Gewicht": float(a.get("weight", 1.0) if a.get("weight") is not None else 1.0)})
     return pd.DataFrame(rows)
 
 
@@ -119,7 +121,9 @@ def _render_mapping() -> None:
     if not analysis or not analysis.get("series"):
         return
     st.subheader("2 · Spalten zuordnen")
-    st.caption("Nur Spalten mit Sensor werden übernommen. Faktor rechnet die Einheit um (z. B. kW → W = 1000).")
+    st.caption("Nur Spalten mit Sensor werden übernommen. Faktor rechnet die Einheit um (z. B. kW → W = 1000). "
+               "Gewicht gilt nur, wenn mehrere Spalten auf Raumtemperatur liegen (wie im HA-Template, "
+               "z. B. Flur OG doppelt).")
     mapping = ii.load_mapping()
     choices = [NONE] + [option_label(t) for t in ii.TARGETS]
     back = {option_label(t): t for t in ii.TARGETS}
@@ -127,8 +131,10 @@ def _render_mapping() -> None:
         _editor_frame(analysis, mapping), hide_index=True, use_container_width=True, key="imp_editor",
         disabled=["Serie", "Einheit", "Von", "Bis", "Punkte", "Lücken", "Ausreißer"],
         column_config={"Sensor": st.column_config.SelectboxColumn("Sensor", options=choices, required=True),
-                       "Faktor": st.column_config.NumberColumn("Faktor", min_value=0.0, step=0.001)})
-    assign = {row["Serie"]: {"target": back.get(row["Sensor"]), "factor": float(row["Faktor"] or 1.0)}
+                       "Faktor": st.column_config.NumberColumn("Faktor", min_value=0.0, step=0.001),
+                       "Gewicht": st.column_config.NumberColumn("Gewicht", min_value=0.0, step=0.5)})
+    assign = {row["Serie"]: {"target": back.get(row["Sensor"]), "factor": float(row["Faktor"] or 1.0),
+                             "weight": float(row["Gewicht"]) if pd.notna(row["Gewicht"]) else 1.0}
               for _, row in df.iterrows()}
     n_rt = sum(1 for a in assign.values() if a["target"] == ii.ROOM_TARGET)
     rt_method = mapping.get("rt_method", "mean")
@@ -139,7 +145,7 @@ def _render_mapping() -> None:
     with st.expander("Ersatzsensoren und Filter"):
         derive = {k: st.checkbox(txt, value=bool((mapping.get("derive") or {}).get(k, True)), key=f"imp_d_{k}")
                   for k, txt in DERIVE.items()}
-        heating_only = st.checkbox("Nur heiztaugliche Tage übernehmen (Sommer raus)",
+        heating_only = st.checkbox("Heizberechnungen nur mit Heiztagen (Kühltage bleiben gespeichert)",
                                    value=bool(mapping.get("heating_only", True)), key="imp_heat")
     new = {"assign": assign, "rt_method": rt_method, "derive": derive, "heating_only": heating_only}
     if mapping.get("saved_at"):
@@ -174,8 +180,8 @@ def _render_result() -> None:
         if rows:
             st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
     if man:
-        st.write(f"Zeitraum {_dt(man.get('from'))} – {_dt(man.get('to'))}: "
-                 f"{man.get('days_heating', 0)} Heiztage, {man.get('days_not_suitable', 0)} Tage ausgelassen.")
+        st.write(f"Zeitraum {_dt(man.get('from'))} – {_dt(man.get('to'))}: {man.get('days_heating', 0)} Heiztage, "
+                 f"{man.get('days_cooling', 0)} Kühltage, {man.get('days_neutral', 0)} neutrale Tage.")
         rows = []
         for tg, info in sorted((man.get("targets") or {}).items()):
             rows.append({"Sensor": LABELS.get(tg, tg), "Entität": info.get("entity") or "",
@@ -188,13 +194,27 @@ def _render_result() -> None:
             s = pd.Series(days)
             s.index = pd.to_datetime(s.index)
             tab = s.groupby([s.index.strftime("%Y-%m"), s.values]).size().unstack(fill_value=0)
-            tab = tab.rename(columns={"heating": "Heiztage", "not_suitable": "ausgelassen"})
+            tab = tab.rename(columns={"heating": "Heiztage", "cooling": "Kühltage", "neutral": "neutral",
+                                      "not_suitable": "neutral"})
             st.caption("Tage je Monat")
             st.bar_chart(tab)
 
 
+def _render_forgetting() -> None:
+    """Owner 2026-12-05: heat pump and house unchanged, so all data count the same."""
+    if float(config.COP_HALF_LIFE_DAYS or 0) <= 0:
+        return
+    st.info(f"Das COP-Kennfeld vergisst alte Daten noch (Halbwertszeit {float(config.COP_HALF_LIFE_DAYS):g} Tage). "
+            "Bei unveränderter Wärmepumpe und unverändertem Haus können alle Daten gleich zählen.")
+    if st.button("Vergessen abschalten", key="imp_forget"):
+        from floortwin import supervisor
+        ok, msg = supervisor.save_options({"cop_half_life_days": 0.0})
+        (st.success if ok else st.error)(msg)
+
+
 def render() -> None:
     st.header("Datenimport (InfluxDB)")
+    _render_forgetting()
     _render_files()
     _render_mapping()
     _render_result()

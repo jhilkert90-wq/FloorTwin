@@ -41,7 +41,8 @@
 - **History import (0.40.0):** `/config/floortwin/import/`: `files/` (uploads, or copied by
   Samba), `series/*.npz` (parsed cache), `analysis.json`, `mapping.json` (Speichern),
   `applied/<target>.npz` + `manifest.json` (Übernehmen), `apply.flag` (dashboard → loop),
-  `status.json` (job steps). Page module `dashboard/import_page.py`.
+  `status.json` (job steps). Page module `dashboard/import_page.py`. Fit window comparison:
+  `two_node_data/fit_compare.json` (0.41.0); meta flag `compare_requested` in `store_meta.json`.
 - **Home Assistant API:** Supervisor proxy `http://supervisor/core` with `SUPERVISOR_TOKEN`.
   Endpoints: REST states, history period, services (`tibber.get_prices`,
   `weather.get_forecasts`), single state `GET /api/states/<id>` (`get_entity`, the 15-s poll of

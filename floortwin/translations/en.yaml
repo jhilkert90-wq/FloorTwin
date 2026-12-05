@@ -248,6 +248,10 @@ configuration:
   two_node_fit_window_days:
     name: '[Fit] Data window (days)'
     description: Days of history used for the fit.
+  two_node_fit_use_import:
+    name: '[Fit] Use the whole period'
+    description: The fit uses all heating days of the history import and HA instead of the data window.
+      Switch on after the window comparison on the fit page.
   two_node_fit_validation_days:
     name: '[Fit] Validation days'
     description: The newest days are held out for validation.
@@ -341,7 +345,11 @@ configuration:
     description: Upper COP limit.
   cop_half_life_days:
     name: '[Forecast] COP half-life (days)'
-    description: Older COP data loses weight with this half-life.
+    description: Older COP data loses weight with this half-life. 0 = all data count the same.
+  profile_half_life_days:
+    name: '[Forecast] Profile half-life (days)'
+    description: The compressor and defrost profiles forget old data with this half-life. 0 = never forget
+      (heat pump and house unchanged).
   cop_min_hours_per_bin:
     name: '[Forecast] Minimum hours per COP bin'
     description: An outdoor-temperature bin counts only after this many heating hours.

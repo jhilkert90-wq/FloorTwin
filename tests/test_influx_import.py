@@ -123,7 +123,7 @@ def test_outliers_room_spike_removed_defrost_dip_kept():
     v = 21.0 + 0.01 * np.arange(len(t))
     v[60] = 85.0
     assert ii.outliers(t, v, "room")[60]
-    assert ii.outliers(t, v, "temp")[60]                 # Hampel catches it below the temp limit too
+    assert not ii.outliers(t, v, "temp")[60]             # heat pump temperatures jump for real (BT16, BT53)
     assert ii.outliers(t, v, "room").sum() == 1
     p = np.full(len(t), 3000.0)
     p[50:55] = -5000.0
@@ -248,8 +248,8 @@ def test_mapping_round_trip(applied):
 
 def test_build_combines_rooms_and_leaves_summer_out(applied):
     man = ii.load_manifest()
-    assert man["days_heating"] == 3 and man["days_not_suitable"] >= 2
-    assert man["day_classes"]["2026-07-01"] == "not_suitable"
+    assert man["days_heating"] == 3 and man["days_neutral"] >= 2 and man["days_cooling"] == 0
+    assert man["day_classes"]["2026-07-01"] == "neutral"
     assert man["targets"]["indoor_temp_entity"]["combined"] == "median"
     assert man["targets"]["indoor_temp_entity"]["entity"] == "sensor.room"
     assert "defrost_status_entity" in man["targets"]           # derived from the heat (no defrosts)
@@ -359,18 +359,15 @@ def test_run_rebuilds_fit_and_relearns_from_import_start(applied, monkeypatch):
     monkeypatch.setattr(fireplace, "fetch", lambda ha, reset=False: calls.setdefault("fire", reset))
     st = import_job.run(FakeHA(), "apply")
     assert st["state"] == "done" and not st["ok"]        # dhw_calib failed, the others ran
-    assert [s["step"] for s in st["steps"]] == ["build", "fit", "hpprofile", "dfprofile", "copmap", "dhw_calib",
-                                                 "fireplace"]
+    assert [s["step"] for s in st["steps"]] == ["build", "hpprofile", "dfprofile", "copmap", "dhw_calib",
+                                                 "fireplace", "fit"]
     assert calls["hp"] == (T0, True) and calls["cop"] == T0 and calls["fire"] is True
-    assert fit._read_json(fit._path(fit.META_FILE))["rebuild_requested"]
+    meta = fit._read_json(fit._path(fit.META_FILE))
+    assert meta["rebuild_requested"] and meta["compare_requested"]
     assert os.path.exists(fit.flag_file())
     st = import_job.run(FakeHA(), "remove")
     assert ii.load_manifest() is None and st["steps"][0]["step"] == "remove"
     assert calls["hp"] == (T0, True)                      # setdefault: first call kept
-
-
-def test_import_old_weight_scales_old_data():
-    assert hpprofile.old_weight_days(10.0) == pytest.approx(20.0)
 
 
 # -- dashboard ---------------------------------------------------------------------------------------
@@ -399,7 +396,7 @@ def test_dashboard_import_page(applied, tmp_path, monkeypatch):
     assert ii.load_mapping()["assign"]["room_a"]["target"] == "indoor_temp_entity"
 
 
-def test_hpprofile_learns_old_import_at_quarter_weight():
+def test_hpprofile_learns_whole_import_at_equal_weight():
     import sys
     sys.path.insert(0, os.path.dirname(__file__))
     from test_hpprofile import HistoryHA, build_events
@@ -418,4 +415,124 @@ def test_hpprofile_learns_old_import_at_quarter_weight():
     cold = sum(b["n"] for k, b in bins.items() if float(k.split("|")[1]) < -5)
     mild = sum(b["n"] for k, b in bins.items() if float(k.split("|")[1]) > -5)
     assert cold > 0 and mild > 0
-    assert cold / mild == pytest.approx(hpprofile.IMPORT_OLD_WEIGHT, rel=0.15)
+    assert cold / mild == pytest.approx(1.0, rel=0.1)        # owner 0.41.0: all data count the same
+
+
+
+# -- 0.41.0: the owner's real layout -----------------------------------------------------------------
+def test_wide_like_sensordaten_with_empty_cells(tmp_path):
+    p = write(tmp_path / "sensordaten.csv", [
+        "time,AT,Pth,Pth_WW,Leer,RT_K1",
+        "2026-09-01T00:01:40.141200Z,12.8,0.0,,,22.5",
+        "2026-09-01T00:03:40.141151Z,12.6,\"1,5\",0.0,,",
+        "2026-09-01T00:05:40.146507Z,,3000,-7601.0,,22.6"])
+    series, layouts = ii.read_files([p])
+    assert layouts["sensordaten.csv"] == "wide"
+    assert "Leer" not in series                                    # an empty column is no series
+    assert list(series["AT"]["v"]) == pytest.approx([12.8, 12.6])
+    assert list(series["Pth"]["v"]) == pytest.approx([0.0, 1.5, 3000.0])
+    assert len(series["RT_K1"]["t"]) == 2
+    assert series["AT"]["t"][0] == pytest.approx(datetime(2026, 9, 1, 0, 1, 40, 141200, tzinfo=timezone.utc).timestamp())
+
+
+def test_ha_history_csv(tmp_path):
+    p = write(tmp_path / "history_pv.csv", ["entity_id,state,last_changed",
+                                            "sensor.pv_leistung,0,2026-09-30T22:00:00.000Z",
+                                            "sensor.pv_leistung,unavailable,2026-09-30T23:00:00.000Z",
+                                            "sensor.pv_leistung,1200,2026-10-01T09:00:00.000Z",
+                                            "binary_sensor.x,on,2026-10-01T09:00:00.000Z"])
+    series, layouts = ii.read_files([p])
+    assert layouts["history_pv.csv"] == "ha_history"
+    assert list(series["sensor.pv_leistung"]["v"]) == [0.0, 1200.0]
+    assert list(series["binary_sensor.x"]["v"]) == [1.0]
+
+
+def test_suggestions_from_legacy_column_names():
+    assert ii.suggest("AT") == "outdoor_temp_entity"
+    assert ii.suggest("Pth_WW") == "helper:dhw_heat"                # helpers always
+    assert ii.suggest("Pth_PC") == "helper:cooling_heat"
+    assert ii.suggest("passiv_Pth") is None
+    assert ii.suggest("RT") == "indoor_temp_entity"
+    assert ii.suggest("RT_K1") is None                              # single rooms: the owner decides
+    assert ii.suggest("Hz") is None                                 # frequency option not configured
+    config.set_option("hp_compressor_frequency_entity", "sensor.cpr_hz")
+    assert ii.suggest("Hz") == "hp_compressor_frequency_entity"
+    assert ii.suggest("sensor.pv") == "pv_power_entity"             # the entity match first
+
+
+def test_weighted_room_mean_and_median():
+    t = np.arange(0, 3600, 60.0)
+    rooms = [(t, np.full(len(t), 20.0)), (t, np.full(len(t), 22.0)), (t, np.full(len(t), 23.0))]
+    _, vm = ii.combine_rooms(rooms, "mean", [2.0, 1.0, 1.0])
+    assert vm[0] == pytest.approx((40 + 22 + 23) / 4)
+    _, vmed = ii.combine_rooms(rooms, "median", [3.0, 1.0, 1.0])
+    assert vmed[0] == pytest.approx(20.0)
+    _, v0 = ii.combine_rooms(rooms, "mean", [0.0, 1.0, 1.0])       # weight 0 = left out
+    assert v0[0] == pytest.approx(22.5)
+    m = np.array([[1.0, np.nan, 3.0], [np.nan, np.nan, np.nan]])
+    out = ii.weighted_median(m, np.array([1.0, 1.0, 1.0]))
+    assert out[0] in (1.0, 3.0) and np.isnan(out[1])
+
+
+def test_dhw_bridges_a_defrost_inside_the_charge():
+    heat = np.zeros(120)
+    heat[10:30] = 6000.0
+    heat[30:38] = -7000.0                                           # defrost during the charge
+    heat[38:60] = 6000.0
+    out = ii.derive({"helper:dhw_heat": _minutes(120, heat)}, {})["dhw_status_entity"]
+    s = pd.Series(out["v"], index=out["t"])
+    assert (s == 1.0).sum() == 1 and (s == 0.0).sum() == 2          # one charge, not two
+    assert s[s == 0.0].index[-1] == T0.timestamp() + 60 * 60
+
+
+def test_cooling_days_stored_and_served_on_request(tmp_path):
+    rows = []
+    for d, out_c, heat_kw, cool_kw in ((T0, 0.0, 3.0, 0.0),
+                                       (datetime(2025, 7, 1, tzinfo=timezone.utc), 24.0, 0.0, 1.5),
+                                       (datetime(2025, 9, 20, tzinfo=timezone.utc), 17.0, 0.0, 0.0)):
+        for m in range(0, 24 * 60, 10):
+            ts = (d + timedelta(minutes=m)).strftime("%Y-%m-%dT%H:%M:%SZ")
+            rows.append(f"{ts},{out_c},{(heat_kw - cool_kw) * 1000},{heat_kw * 1000},{cool_kw * 1000}")
+    ii.save_upload("s.csv", ("time,AT,Pth,Pth_H,Pth_PC\n" + "\n".join(sorted(rows))).encode())
+    an = ii.analyse()
+    assert {r["id"]: r["suggested"] for r in an["series"]}["Pth_PC"] == "helper:cooling_heat"
+    assert ii.build()["status"] == "ok"
+    man = ii.load_manifest()
+    assert man["day_classes"]["2025-07-01"] == "cooling" and man["day_classes"]["2025-09-20"] == "neutral"
+    assert man["day_classes"][T0.date().isoformat()] == "heating"
+    summer = datetime(2025, 7, 1, 12, tzinfo=timezone.utc).timestamp()
+    assert all(np.isnan(v) for _, v in history_overlay.imported("outdoor_temp_entity", summer, summer + 3600))
+    with history_overlay.day_classes({"cooling"}):
+        rows = history_overlay.imported("outdoor_temp_entity", summer, summer + 3600)
+        assert rows and all(v == pytest.approx(24.0) for _, v in rows)
+    with history_overlay.day_classes(history_overlay.ALL_CLASSES):
+        sep = datetime(2025, 9, 20, 12, tzinfo=timezone.utc).timestamp()
+        assert history_overlay.imported("outdoor_temp_entity", sep, sep + 600)[0][1] == pytest.approx(17.0)
+
+
+def test_dhw_calibration_sees_all_days(applied, monkeypatch):
+    from floortwin import copmap_job, dfprofile, dhw_calib, fireplace
+    seen = {}
+    monkeypatch.setattr(hpprofile, "update", lambda ha, since=None, reset=False: {})
+    monkeypatch.setattr(dfprofile, "update", lambda ha, since=None, reset=False: {})
+    monkeypatch.setattr(copmap_job, "relearn", lambda ha, since=None: {})
+    monkeypatch.setattr(fireplace, "fetch", lambda ha, reset=False: {})
+    summer = datetime(2026, 7, 1, 12, tzinfo=timezone.utc).timestamp()
+
+    def calib(ha, since=None):
+        seen["rows"] = history_overlay.imported("outdoor_temp_entity", summer, summer + 3600)
+        return {"status": "ok"}
+    monkeypatch.setattr(dhw_calib, "calibrate", calib)
+    import_job.run(FakeHA(), "apply")
+    assert seen["rows"] and all(v == pytest.approx(22.0) for _, v in seen["rows"])
+
+
+def test_store_and_fit_window_follow_the_import(applied, monkeypatch):
+    now = datetime(2026, 12, 5, tzinfo=timezone.utc)
+    monkeypatch.setattr(fit, "_now", lambda: now)
+    assert fit.import_start() == pd.Timestamp(T0)
+    assert fit.history_days(now) > 300
+    assert fit.window_days(now) == 60
+    config.set_option("two_node_fit_use_import", True)
+    assert fit.window_days(now) == fit.history_days(now)
+    assert fit.stride(60) == 3 and fit.stride(330) > 3

@@ -43,6 +43,10 @@ Facts stated by the user unless marked otherwise.
   10 years. CSV exports from 2026-10-01 exist (used for the seed grid).
 - **InfluxDB (owner, 2026-12-05):** the owner has their Home Assistant data in InfluxDB 1.x
   (several data sets: sensors, PV, …) and wants to import all of it into FloorTwin as CSV files.
+  The exports look like the "sensordaten" CSV (wide: `time` + named columns). History since June
+  2025; it should later also serve cooling. There is `Pth`, split into `Pth_WW` and `Pth_H`.
+- **Unchanged installation (owner, 2026-12-05):** the heat pump and the house have not changed
+  over that period, so all data should count the same.
 - **Home battery:** exists and is managed by EOS Connect, which also charges it from the grid. EOS
   also plans the heat pump consumption, using FloorTwin's load forecast (2026-12-01).
 - **Offsets in use (2026-12-01):** expensive −0.1 K, cheap +0.1 K, PV +0.5 K. The screed-storage

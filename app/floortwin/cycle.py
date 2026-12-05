@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
-from . import balance_job, blocking, copmap_job, building, config, dfprofile, hpdrive, hpprofile, controller, cooling, fit, fireplace, forecast, legacy_import, loadforecast, outputs, dhw, dhw_calib, pricefill, pricing, storage
+from . import balance_job, import_job, blocking, copmap_job, building, config, dfprofile, hpdrive, hpprofile, controller, cooling, fit, fireplace, forecast, legacy_import, loadforecast, outputs, dhw, dhw_calib, pricefill, pricing, storage
 from . import model as tn
 from . import state as state_store
 from .observer import LEADS_H, MAX_GAP_S, Observer, active_params, iso, num, read_measurement, rnd
@@ -226,6 +226,10 @@ class FloorTwin:
             copmap_job.maybe_start(self.ha, self.load)
         except Exception:
             LOGGER.warning("COP map history job failed", exc_info=True)
+        try:                                     # history import: apply / remove when asked (0.40.0)
+            import_job.maybe_start(self.ha)
+        except Exception:
+            LOGGER.warning("History import job not started", exc_info=True)
         try:                                     # compressor profile: learn the old history once (0.24.0)
             hpprofile.maybe_backfill(self.ha)
         except Exception:

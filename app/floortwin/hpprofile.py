@@ -108,6 +108,24 @@ def configured() -> bool:
 # ---------------------------------------------------------------------------
 # Minutes -> steady samples -> bins
 # ---------------------------------------------------------------------------
+DEFROST_NEG_KW = -0.3       # without a defrost sensor: heat below this ...
+DEFROST_NEG_MIN = 2         # ... for this many minutes while the compressor runs = defrost
+IMPORT_OLD_WEIGHT = 0.25    # 0.40.0: imported data older than the fit window count with this weight
+
+
+def defrost_from_heat(heat_kw: pd.Series, freq: pd.Series) -> pd.Series:
+    """Defrost per minute without a sensor: negative heat while the compressor runs (0.40.0, shared
+    with the defrost profile and the history import)."""
+    neg = (heat_kw < DEFROST_NEG_KW) & (freq.fillna(0.0) > RUNNING_HZ)
+    lengths = neg.groupby((~neg).cumsum()).transform("sum")       # length of each negative run
+    return neg & (lengths >= DEFROST_NEG_MIN)
+
+
+def old_weight_days(half_life_days: float) -> float:
+    """Fading days that scale the sums to ``IMPORT_OLD_WEIGHT``."""
+    return float(half_life_days) * math.log2(1.0 / IMPORT_OLD_WEIGHT)
+
+
 def minute_frame(events: Dict[str, list], start, end) -> pd.DataFrame:
     """1-minute samples (zero-order hold) of frequency, heat [kW], source temperature, flags."""
     m = {k: tdd.events_to_minutes(v, start, end) for k, v in events.items()}
@@ -118,6 +136,9 @@ def minute_frame(events: Dict[str, list], start, end) -> pd.DataFrame:
     df["temp"] = m["source"]
     for k in ("dhw", "defrost"):
         df[k] = m[k].fillna(0.0) if k in m else 0.0
+    if "defrost" not in m or not m["defrost"].notna().any():
+        # 0.40.0: without a defrost sensor the steady filter still has to skip defrosts
+        df["defrost"] = defrost_from_heat(df["heat_kw"], df["freq"]).astype(float)
     return df
 
 
@@ -312,19 +333,27 @@ def min_heat_hint(s: Dict[str, Any], temp_c: Optional[float]) -> Optional[float]
 # ---------------------------------------------------------------------------
 # Learning from the Home Assistant history (with the nightly fit, or on demand)
 # ---------------------------------------------------------------------------
-def update(ha_client: Any, now: Optional[datetime] = None) -> Dict[str, Any]:
-    """Fetch the history since the last run (first run: the fit window) and learn from it."""
+def update(ha_client: Any, now: Optional[datetime] = None, since: Optional[datetime] = None,
+           reset: bool = False) -> Dict[str, Any]:
+    """Fetch the history since the last run (first run: the fit window) and learn from it.
+
+    ``since`` / ``reset`` (0.40.0, history import): learn anew from ``since``; the part older than
+    the fit window is scaled to ``IMPORT_OLD_WEIGHT`` before the window is learned."""
     if not configured():
         return {"status": "skipped", "reason": "hp_compressor_frequency_entity / thermal power / outdoor "
                                                "temperature not configured"}
     ents = entities()
     now = now or datetime.now(timezone.utc)
-    st = load()
+    st = empty() if reset else load()
     end = pd.Timestamp(now).tz_convert("UTC") if pd.Timestamp(now).tzinfo else pd.Timestamp(now, tz="UTC")
     end = end.floor("min") - pd.Timedelta(minutes=DEFROST_BEFORE_MIN + 5)   # a defrost right after is known
     window = pd.Timedelta(days=int(config.TWO_NODE_FIT_WINDOW_DAYS))
     start = pd.Timestamp(st["last_ts"]) if st.get("last_ts") else end - window
     start = max(start, end - window)
+    if since is not None:
+        start = min(start, pd.Timestamp(since).tz_convert("UTC") if pd.Timestamp(since).tzinfo
+                    else pd.Timestamp(since, tz="UTC")).floor("min")
+    scaled = start >= end - window
     if st.get("last_ts"):
         fade(st, (end - pd.Timestamp(st["last_ts"])).total_seconds() / 86400.0)
     from .fit import parse_history
@@ -332,7 +361,12 @@ def update(ha_client: Any, now: Optional[datetime] = None) -> Dict[str, Any]:
     warm = pd.Timedelta(minutes=RUN_MIN + STEADY_WINDOW_MIN + DEFROST_AFTER_MIN)
     ahead = pd.Timedelta(minutes=DEFROST_BEFORE_MIN)
     while t < end:
+        if not scaled and t >= end - window:
+            fade(st, old_weight_days(HALF_LIFE_DAYS))
+            scaled = True
         t_end = min(end, t + pd.Timedelta(days=1))
+        if not scaled:
+            t_end = min(t_end, end - window)
         raw = ha_client.get_history_bulk(list(ents.values()), (t - warm - pd.Timedelta(hours=1)).to_pydatetime(),
                                          (t_end + ahead).to_pydatetime(), timeout=300)
         if raw is None:

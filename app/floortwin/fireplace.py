@@ -192,14 +192,17 @@ def save_temps(s: pd.Series) -> None:
     os.replace(path + ".tmp", path)
 
 
-def fetch(ha_client: Any, now: Optional[datetime] = None) -> Dict[str, Any]:
-    """Add the fireplace temperature history (10-min means) since the last run."""
+def fetch(ha_client: Any, now: Optional[datetime] = None, reset: bool = False) -> Dict[str, Any]:
+    """Add the fireplace temperature history (10-min means) since the last run (``reset``, 0.40.0:
+    read the whole window again, e.g. after a history import)."""
     from . import data as tdd
     from .fit import parse_history
     if not configured():
         return {"status": "skipped", "reason": "fireplace_temp_entity not set"}
     now = now or datetime.now(timezone.utc)
     temps = load_temps()
+    if reset:
+        temps = temps.iloc[0:0]
     end = pd.Timestamp(now).tz_convert("UTC").floor("10min")
     window = pd.Timedelta(days=int(config.TWO_NODE_FIT_WINDOW_DAYS) + 7)
     start = max(temps.index.max() - pd.Timedelta(hours=1) if len(temps) else end - window, end - window)

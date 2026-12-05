@@ -105,19 +105,30 @@ def bins_from_events(events: Dict[str, list], since: float, until: float) -> Dic
     return {"bins": state.get("cop_map", {}), "intervals": intervals}
 
 
-def relearn(ha_client: Any, now: Optional[datetime] = None) -> Dict[str, Any]:
-    """Rebuild the map from the history of the fit window; writes the result file."""
+def relearn(ha_client: Any, now: Optional[datetime] = None, since: Optional[datetime] = None) -> Dict[str, Any]:
+    """Rebuild the map from the history of the fit window; writes the result file.
+
+    ``since`` (0.40.0, history import): start there; days older than the fit window count with
+    ``hpprofile.IMPORT_OLD_WEIGHT``."""
+    from .hpprofile import IMPORT_OLD_WEIGHT
     from .fit import parse_history
     now = now or datetime.now(timezone.utc)
     ents = entities()
     end = pd.Timestamp(now)
     end = (end.tz_convert("UTC") if end.tzinfo else end.tz_localize("UTC")).floor("10min")
-    start = end - pd.Timedelta(days=int(config.TWO_NODE_FIT_WINDOW_DAYS))
+    win_start = end - pd.Timedelta(days=int(config.TWO_NODE_FIT_WINDOW_DAYS))
+    start = win_start
+    if since is not None:
+        s0 = pd.Timestamp(since)
+        start = min(start, (s0.tz_convert("UTC") if s0.tzinfo else s0.tz_localize("UTC")).floor("10min"))
     bins: Dict[str, Any] = {}
     intervals = chunks = 0
     t = start
     while t < end:
         t_end = min(end, t + pd.Timedelta(days=1))
+        if t < win_start:
+            t_end = min(t_end, win_start)
+        w = 1.0 if t >= win_start else IMPORT_OLD_WEIGHT
         raw = ha_client.get_history_bulk(list(ents.values()), (t - pd.Timedelta(hours=1)).to_pydatetime(),
                                          t_end.to_pydatetime(), timeout=300)
         if raw is None:
@@ -129,7 +140,7 @@ def relearn(ha_client: Any, now: Optional[datetime] = None) -> Dict[str, Any]:
                 tgt = bins.setdefault(key, {f: 0.0 for f in ("heat_kwh", "electric_kwh", "hours",
                                                              "temp_energy_kwh", "supply_energy_kwh")})
                 for f in ("heat_kwh", "electric_kwh", "hours", "temp_energy_kwh", "supply_energy_kwh"):
-                    tgt[f] += b[f]
+                    tgt[f] += w * b[f]
                 tgt["updated_at"] = b["updated_at"]
             intervals += res["intervals"]
         chunks += 1

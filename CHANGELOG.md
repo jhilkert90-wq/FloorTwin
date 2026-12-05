@@ -8,6 +8,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.40.0] - 2026-12-05
+
+### Added
+- Dashboard page **Datenimport**: import your InfluxDB history from several CSV files (InfluxDB
+  1.x, also 2.x and wide tables, `.gz` / `.zip`). The add-on lines the files up in time, lists
+  every column with its gaps and outliers, and you assign each column a sensor of your
+  configuration; several room sensors are combined as mean or median. Gaps stay gaps, outliers
+  are removed, summer days are left out. **Speichern** keeps the assignment, **Übernehmen**
+  rebuilds the fit data and relearns compressor profile, defrost profile, COP map, hot water and
+  fireplace from the whole import (older data at a quarter weight); **Import entfernen** goes back
+  to Home Assistant alone.
+- Substitute sensors in the import: defrost from negative thermal power or the evaporator BT16,
+  fireplace from its temperature, hot water from a hot water heat column.
+
+### Changed
+- Without a defrost sensor the compressor profile now skips defrosts detected from negative thermal
+  power, as the defrost profile already did.
+
 ## [0.39.1] - 2026-12-04
 
 ### Fixed
@@ -952,7 +970,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.39.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.40.0...HEAD
+[0.40.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.39.1...v0.40.0
 [0.39.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.39.0...v0.39.1
 [0.39.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.38.0...v0.39.0
 [0.38.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.37.2...v0.38.0

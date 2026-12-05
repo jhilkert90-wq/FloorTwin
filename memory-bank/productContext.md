@@ -41,6 +41,8 @@ Facts stated by the user unless marked otherwise.
   temperature. Stage-1 frequency curve: minimum power at AT −1 °C, maximum at −12 °C.
 - **Home Assistant history:** outdoor data since 2026-11-14; recorder retention raised to
   10 years. CSV exports from 2026-10-01 exist (used for the seed grid).
+- **InfluxDB (owner, 2026-12-05):** the owner has their Home Assistant data in InfluxDB 1.x
+  (several data sets: sensors, PV, …) and wants to import all of it into FloorTwin as CSV files.
 - **Home battery:** exists and is managed by EOS Connect, which also charges it from the grid. EOS
   also plans the heat pump consumption, using FloorTwin's load forecast (2026-12-01).
 - **Offsets in use (2026-12-01):** expensive −0.1 K, cheap +0.1 K, PV +0.5 K. The screed-storage

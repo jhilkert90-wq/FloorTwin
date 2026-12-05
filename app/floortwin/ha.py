@@ -217,7 +217,11 @@ class HAClient:
 
 def create_ha_client() -> HAClient:
     """Client for the Supervisor proxy (add-on) or HASS_URL/HASS_TOKEN."""
+    from .history_overlay import HistoryOverlay
     token = os.environ.get("SUPERVISOR_TOKEN")
     if token:
-        return HAClient("http://supervisor/core", token)
-    return HAClient(os.environ.get("HASS_URL", "http://localhost:8123"), os.environ.get("HASS_TOKEN", ""))
+        client = HAClient("http://supervisor/core", token)
+    else:
+        client = HAClient(os.environ.get("HASS_URL", "http://localhost:8123"), os.environ.get("HASS_TOKEN", ""))
+    # 0.40.0: imported InfluxDB history laid over the history requests (passes through without one)
+    return HistoryOverlay(client)

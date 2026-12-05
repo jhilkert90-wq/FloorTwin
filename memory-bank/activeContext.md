@@ -1,6 +1,24 @@
 # Active context
 
-_Last updated: 2026-12-04 (0.39.0)_
+_Last updated: 2026-12-05 (0.40.0)_
+
+## 0.40.0 (2026-12-05) – InfluxDB history import
+- Owner wants to import all their InfluxDB data (several files: sensors, PV, …), see every column
+  on the dashboard, assign a configured sensor to each, combine several room sensors (mean or
+  median, as their HA template does), take over only assigned columns for all calculations, sort
+  out days not suitable for heating, and have Speichern / Übernehmen buttons.
+- Owner's choices: classify days and leave summer out; profiles learn from the whole import, the
+  fit stays at 60 days; format InfluxDB 1.x CSV. Owner added: a missing sensor such as defrost
+  on/off is derived from substitutes (BT16 or negative thermal power).
+- Done: page "Datenimport", `influx_import`, `history_overlay` (wraps every HA client),
+  `import_job` (build → fit rebuild → hpprofile, dfprofile, COP map, DHW calibration, fireplace
+  from the import start). hpprofile now has the negative-heat defrost fallback live too.
+- Next: the owner runs it with their real export. Check that their measurement / tag layout
+  parses into entity ids that match the configured sensors (suggestions), the day classes per
+  month, and the profiles after the relearn (compressor bins at cold temperatures, defrost cycles).
+- Open questions for the owner: which measurements does their InfluxDB hold (units as measurement
+  names, the HA default)? Is the history long enough to cover a full winter? Do they have a DHW
+  heat column for the DHW substitute?
 
 ## 0.39.1 (2026-12-04) – hot water during a heating run
 - Owner: a charge planned during a heating run (compressor on) has no preheat and starts at once –

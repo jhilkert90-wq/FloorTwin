@@ -675,6 +675,61 @@ The attributes also contain:
 - the learned profiles;
 - the forecast accuracy of finished hours (`accuracy`).
 
+## History import from InfluxDB (dashboard page "Datenimport", 0.40.0)
+Home Assistant's recorder usually keeps only about 10 days. If you also write to InfluxDB, the page
+**Datenimport** takes your whole history over, for every calculation.
+
+1. **Export** (InfluxDB 1.x, one or more files, e.g. one for temperatures and one for power):
+   ```
+   influx -database homeassistant -format csv -execute 'SELECT * FROM "°C","W" WHERE time > now() - 400d GROUP BY entity_id' > rt.csv
+   ```
+   InfluxDB 2 annotated CSV and wide tables (one time column, one column per sensor, e.g. from
+   Grafana) are read as well; `.csv.gz` and `.zip` too. Upload the files on the page, or copy large
+   ones to `addon_configs/<slug>/floortwin/import/files` (Samba).
+2. **Analysieren** reads all files, lines them up in time (the same sensor from several files is
+   merged, duplicate times dropped) and lists every column with its unit, period, points, gaps and
+   outliers.
+3. **Assign a sensor** of your configuration to each column. Only columns with a sensor are taken
+   over. A column whose entity equals a configured sensor is pre-assigned. The factor converts the
+   unit (kW → W = 1000, suggested automatically). Several columns on **Raumtemperatur** are combined
+   per minute, as **Mittelwert** or **Median** of the rooms that have a value then (as your HA
+   template `sensor.rt_mittelwert` does); a room whose series ends drops out.
+4. **Speichern** keeps the assignment, so you can continue later. **Übernehmen** (tick the
+   confirmation first) builds the import in the background and relearns everything:
+   - the nightly fit rebuilds its data store (empty store, the fit window read through the import,
+     fresh first fit); the fit itself still uses `two_node_fit_window_days`;
+   - compressor profile, defrost profile, COP map, hot water calibration and fireplace learn from
+     the **whole** import. Data older than the fit window count with a quarter of the weight, so
+     last winter's cold days stay usable and recent data dominate where both exist.
+   The page shows each step's result.
+5. **Import entfernen** forgets the import and relearns everything from Home Assistant alone.
+
+**Cleaning**
+- Gaps are not bridged: an analog sensor silent for more than 60 min (or 20 of its usual intervals)
+  is "unavailable" until its next value; on/off sensors hold their state (HA only writes changes).
+  When all columns are silent for more than 30 min (HA down), that is a gap for all of them.
+- Outliers: physical limits per sensor type (room 5–35 °C, other temperatures −40–95 °C, power
+  −20…+60 kW, frequency 0–150 Hz); temperatures also by a 30-min Hampel filter (> 5 MAD and > 2 K).
+  Power and frequency get no filter: defrost dips and compressor starts are real.
+- **Heating days only** (default on): a local day counts when its mean outdoor temperature is
+  below 18 °C and the floor got at least 1 kWh of heat (without thermal power: outdoor below
+  15 °C). Other days (summer, cooling) are left out and seen as "unavailable".
+
+**Substitute sensors** (can be switched off on the page)
+- *Abtauung an/aus* missing: negative thermal power while the compressor runs, for at least
+  2 minutes; without thermal power, the evaporator BT16 above +5 °C while running.
+- *Kamin an/aus* missing: fireplace temperature above 55 °C.
+- *Warmwasser an/aus* missing: the helper column "WW-Wärmeleistung" above 0.2 kW.
+- *Wärmeleistung* missing: the sum of the helper columns "Heiz-Wärmeleistung" and
+  "WW-Wärmeleistung".
+A real column always wins over a substitute. Without a defrost sensor, the compressor profile also
+uses the negative-heat rule live, so defrost minutes never count as steady minutes.
+
+**How it works:** the add-on keeps the import in `floortwin/import/` and lays it over Home
+Assistant's history: inside the period the import covers, a history request for an imported
+sensor is answered from the import; outside it, Home Assistant answers as before. The sensor is
+looked up through your current configuration, so the import follows a renamed entity.
+
 ## Switching back to legacy
 Stop FloorTwin and start the legacy add-on. Both add-ons write the shared sensors with the same
 entity ids:
@@ -734,10 +789,12 @@ Everything is in the add-on config folder under `floortwin/`:
 - `two_node_data/`: data store and nightly fit, compressor profile (`hp_profile.json`), defrost
   profile (`defrost_profile.json`), outdoor forecast bias (`outdoor_bias.json`);
 - `balance.json`: hydraulic balancing (circuit list, valve states, one record per night,
-  recommendation).
+  recommendation);
+- `import/`: InfluxDB history import (uploaded files, analysis, saved assignment, the applied
+  import and the job status).
 
 ## Dashboard: navigation and refresh
-The pages (Status, Verlauf, Speicher, Heizkreise, Wärmepumpe, Nächtlicher Fit, Log-Auswertung, Einrichtung) refresh by themselves after
+The pages (Status, Verlauf, Speicher, Heizkreise, Wärmepumpe, Nächtlicher Fit, Log-Auswertung, Datenimport, Einrichtung) refresh by themselves after
 every control cycle (checked every minute). A storage page with a running simulation stays frozen.
 
 ## Dashboard: the screed value

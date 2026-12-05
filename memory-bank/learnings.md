@@ -373,3 +373,17 @@
 - (0.39.1) Export 2026-12-04: 15 of the last 23 charges started with the compressor running
   (no preheat), 8 from standstill with 14–34 min preheat. The fallback start choice had excluded
   the warm candidates entirely (cost 1e6) even while the compressor ran.
+
+## History import (0.40.0)
+- pandas 3 date ranges built from epoch seconds have second resolution: `DatetimeIndex.asi8` is
+  then in seconds, not nanoseconds. Use `idx.as_unit("s").asi8` (`influx_import._epoch`).
+- A step-hold of a series that ends keeps its last value for ever: a room sensor removed months ago
+  would stay in the mean. `combine_rooms` ends each room at its last point plus its gap time.
+- The overlay must not return a row past the request's end: the value restored after an excluded
+  (summer) run lies at the run's end, which can be beyond the window.
+- The InfluxDB 1.x CLI repeats the `name,tags,time,value` header for every series of a
+  `GROUP BY`; HA's influx integration stores the object id as tag `entity_id` and the domain as tag
+  `domain`, so a `GROUP BY entity_id` export has no domain and the series id is the object id
+  (matched against the configured entity's object id for the suggestion).
+- The add-on image only holds `app/floortwin/`; the translations are not there, so the import page
+  carries its own German labels (`import_page.LABELS`, a test keeps them in line with the targets).

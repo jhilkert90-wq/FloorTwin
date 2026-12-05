@@ -138,6 +138,16 @@ def save_store(df: pd.DataFrame, fresh_fit_pending: bool = False) -> None:
     })
 
 
+def request_rebuild() -> None:
+    """Rebuild the store from the history at the next run and start that run now (0.40.0)."""
+    os.makedirs(data_dir(), exist_ok=True)
+    meta = _read_json(_path(META_FILE)) or {}
+    meta["rebuild_requested"] = True
+    _write_json(_path(META_FILE), meta)
+    with open(flag_file(), "w", encoding="utf-8") as fh:
+        fh.write(_now().isoformat())
+
+
 def sensor_changes(meta: Dict[str, Any]) -> Dict[str, List[Optional[str]]]:
     """Entities that differ from the ones the store was built with (0.39.0; {} for old metas)."""
     old = meta.get("entities")
@@ -531,6 +541,8 @@ def run(do_ingest: bool = True, do_fit: bool = True, ha_client: Any = None) -> D
     store = load_store()
     fresh = bool(meta.get("fresh_fit_pending"))
     changed = sensor_changes(meta) if do_ingest else {}
+    if do_ingest and meta.get("rebuild_requested") and not changed:
+        changed = {"history_import": [None, "rebuild"]}      # 0.40.0: rebuild through the import
     if changed:
         # 0.39.0: ingest only appends after the newest row, so the old sensor would stay in the
         # window for up to 60 days and mix with the new one.  Rebuild from HA history instead

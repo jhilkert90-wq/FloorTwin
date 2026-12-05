@@ -1,5 +1,10 @@
 # Progress
 
+## Works (0.40.0)
+- InfluxDB history import (dashboard page "Datenimport"): several CSV files, column mapping,
+  combined room temperature, gaps/outliers, summer left out, substitute sensors; Übernehmen
+  rebuilds the fit store and relearns all profiles from the import. Not yet run on real data.
+
 ## Works (0.39.1)
 - Hot water during a heating run starts without preheat, also in the fallback choice.
 

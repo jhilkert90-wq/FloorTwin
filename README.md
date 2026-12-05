@@ -21,6 +21,11 @@ The page **Wärmepumpe** learns the compressor's power profile (heat vs frequenc
 brine temperature) from the Home Assistant history – for any heat pump that reports its compressor
 frequency, air or ground source – and recognises on/off, stepped or modulating compressors.
 
+The page **Datenimport** takes a long InfluxDB history over (several CSV files): it finds every
+column, cleans gaps and outliers, lets you assign each column a sensor (several room sensors are
+combined as mean or median), leaves summer days out and relearns the fit data and all profiles
+from it.
+
 It also publishes the heat pump's electrical load forecast for EOS Connect, in the same format as
 the legacy add-on (`attributes.forecast`).
 

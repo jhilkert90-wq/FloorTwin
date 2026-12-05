@@ -1257,7 +1257,7 @@ def render_defrost_profile() -> None:
             st.success("Frequenzverteilung zurückgesetzt – sie wird ab jetzt neu gelernt.")
 
 
-PAGES = ["Status", "Verlauf", "Speicher", "Heizkreise", "Wärmepumpe", "Nächtlicher Fit", "Log-Auswertung", "Einrichtung"]
+PAGES = ["Status", "Verlauf", "Speicher", "Heizkreise", "Wärmepumpe", "Nächtlicher Fit", "Log-Auswertung", "Datenimport", "Einrichtung"]
 REFRESH_S = 60
 
 
@@ -1323,6 +1323,10 @@ def main() -> None:
         render_defrost_profile()
     elif page == "Nächtlicher Fit":
         render_fit()
+    elif page == "Datenimport":
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import import_page                                 # noqa: E402  (dashboard/import_page.py)
+        import_page.render()
     elif page == "Einrichtung":
         render_setup()
     else:

@@ -57,8 +57,8 @@ MAX_CYCLE_H = 12.0          # longer gaps between defrosts are no cycle
 MIN_CYCLE_MIN = 15.0
 MAX_DEFROST_MIN = 45.0      # a longer "defrost" is a stuck sensor or a gap in the data
 FROST_MAX_C = 7.0           # above this outdoor temperature no defrost loss is assumed
-NEG_KW = -0.3               # without a defrost sensor: heat below this ...
-NEG_MIN = 2                 # ... for this many minutes while the compressor runs = defrost
+NEG_KW = hpprofile.DEFROST_NEG_KW      # without a defrost sensor: heat below this ...
+NEG_MIN = hpprofile.DEFROST_NEG_MIN    # ... for this many minutes while the compressor runs = defrost
 COUNTDOWN_IDLE = 10000.0    # time-to-defrost values above this mean "not counting" (NIBE: 65535)
 EARLY_CD_MIN = 5.0          # countdown still ≥ this at the defrost start = early (safety) defrost
 FACTOR_RANGE = (0.3, 1.1)
@@ -154,9 +154,7 @@ def defrost_flags(df: pd.DataFrame) -> pd.Series:
     """Defrost per minute: the sensor if it has data, otherwise negative heat while running."""
     if df["defrost"].notna().any():
         return df["defrost"].fillna(0.0) > 0.5
-    neg = (df["heat_kw"] < NEG_KW) & (df["freq"].fillna(0.0) > hpprofile.RUNNING_HZ)
-    lengths = neg.groupby((~neg).cumsum()).transform("sum")       # length of each negative run
-    return neg & (lengths >= NEG_MIN)
+    return hpprofile.defrost_from_heat(df["heat_kw"], df["freq"])
 
 
 def _events(flag: pd.Series) -> List[tuple]:
@@ -552,26 +550,38 @@ def _humidity(ha_client: Any, start, end) -> Optional[list]:
             for t, v in raw]
 
 
-def update(ha_client: Any, now: Optional[datetime] = None) -> Dict[str, Any]:
-    """Fetch the history since the last run (first run: the fit window) and learn the cycles."""
+def update(ha_client: Any, now: Optional[datetime] = None, since: Optional[datetime] = None,
+           reset: bool = False) -> Dict[str, Any]:
+    """Fetch the history since the last run (first run: the fit window) and learn the cycles.
+
+    ``since`` / ``reset`` (0.40.0): as :func:`floortwin.hpprofile.update`."""
     if not configured():
         return {"status": "skipped", "reason": "air source heat pump with frequency, thermal power and "
                                                "outdoor temperature needed"}
     ents = entities()
     now = now or datetime.now(timezone.utc)
-    st = load()
+    st = empty() if reset else load()
     end = pd.Timestamp(now).tz_convert("UTC") if pd.Timestamp(now).tzinfo else pd.Timestamp(now, tz="UTC")
     end = end.floor("min") - pd.Timedelta(minutes=5)
     window = pd.Timedelta(days=int(config.TWO_NODE_FIT_WINDOW_DAYS))
     start = pd.Timestamp(st["last_ts"]) if st.get("last_ts") else end - window
     start = max(start, end - window)
+    if since is not None:
+        start = min(start, pd.Timestamp(since).tz_convert("UTC") if pd.Timestamp(since).tzinfo
+                    else pd.Timestamp(since, tz="UTC")).floor("min")
+    scaled = start >= end - window
     if st.get("last_ts"):
         fade(st, (end - pd.Timestamp(st["last_ts"])).total_seconds() / 86400.0)
     from .fit import parse_history
     added, chunks, t = 0, 0, start
     back = pd.Timedelta(hours=LOOKBACK_H)
     while t < end:
+        if not scaled and t >= end - window:
+            fade(st, hpprofile.old_weight_days(HALF_LIFE_DAYS))
+            scaled = True
         t_end = min(end, t + pd.Timedelta(days=1))
+        if not scaled:
+            t_end = min(t_end, end - window)
         raw = ha_client.get_history_bulk(list(ents.values()), (t - back).to_pydatetime(), t_end.to_pydatetime(),
                                          timeout=300)
         if raw is None:

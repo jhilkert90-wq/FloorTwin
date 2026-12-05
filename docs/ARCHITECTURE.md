@@ -394,6 +394,35 @@ the same set: the nightly fit of 2026-12-01 on the reference installation (firep
 s0 from observer consistency). `tests/test_addon_config.py` keeps the three in sync. With
 `two_node_params_source: auto` they are only the fallback and the start point of the first fit.
 
+## History import (`influx_import.py`, `history_overlay.py`, `import_job.py`, `dashboard/import_page.py`, 0.40.0)
+- `influx_import`: reads InfluxDB 1.x CSV (`name,tags,time,value` with repeated headers, or tags
+  and fields as columns), InfluxDB 2 annotated CSV and wide tables; series id = HA entity
+  (`domain.object_id` from the `domain` / `entity_id` tags) plus the field unless it is the state.
+  `analyse()` caches the series (`import/series/*.npz`) and writes `analysis.json` (unit, period,
+  gaps, outliers, suggested sensor, unit factor). `build()` applies the saved mapping
+  (`mapping.json`): factor, outliers (limits per kind, Hampel for temperatures), NaN markers at
+  series gaps and global gaps, room combination (mean / median per minute, a room ends after its
+  gap time), joins, substitutes (`derive`), day classes (`classify_days`), then writes
+  `applied/<target>.npz` (t float64 s, v float32, NaN = unavailable) and `manifest.json`.
+- `history_overlay.HistoryOverlay`: `ha.create_ha_client()` always returns it; without a manifest
+  it passes everything through. `get_history_bulk`: for an entity whose target (option key,
+  resolved through the current config) is in the manifest, HA rows inside the import's coverage
+  are dropped and imported rows added (state string, NaN → `unavailable`, binary → `on`/`off`,
+  the state at the window start restamped to it); excluded days are NaN, the value comes back at
+  each excluded run's end. A request wholly inside the coverage makes no HA call.
+  `get_attribute_history` serves `openweathermap_temp_entity#humidity`. Arrays are cached per
+  process and reloaded when the manifest's mtime changes.
+- `import_job`: the page writes `import/apply.flag` (`apply` / `remove`); the cycle's
+  `maybe_start` runs a thread: build (or remove), `fit.request_rebuild()` (meta flag
+  `rebuild_requested` + fit flag; `fit.run` treats it as the 0.39.0 sensor change), then
+  `hpprofile.update` / `dfprofile.update` (`since`, `reset`), `copmap_job.relearn(since)`,
+  `dhw_calib.calibrate(since)`, `fireplace.fetch(reset)`. Old data (before the fit window) are
+  learned first and scaled by `hpprofile.IMPORT_OLD_WEIGHT` (0.25) via `fade(old_weight_days)`;
+  the COP map weights old days directly. Status per step in `import/status.json`.
+- Shared defrost fallback `hpprofile.defrost_from_heat` (heat < −0.3 kW while running, ≥ 2 min),
+  used by `hpprofile.minute_frame` without a defrost sensor, by `dfprofile.defrost_flags` and by
+  the import's substitute.
+
 ## Files (`/config/floortwin/` = add-on config folder)
 `floortwin_state.json`, `floortwin_log.jsonl` (+ `.1`), `two_node_data/`
 (store, auto parameters, fit history/status, `fit_flag`, `hp_profile.json`), `legacy_import.json`.

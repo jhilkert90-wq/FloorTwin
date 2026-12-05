@@ -196,6 +196,13 @@ Steps:
     steer the setpoint; at the GM floor the NIBE runs at its maximum), and that the bins' step at
     70 Hz is real and not an artefact of the bin edges (finer bins once more cycles are learned).
 
+16. ~~InfluxDB history import~~ (done, 0.40.0; owner 2026-12-05). Several InfluxDB 1.x CSV files,
+    column list on the dashboard with a sensor per column, combined room temperature (mean /
+    median), gaps and outliers handled, summer days left out, Speichern / Übernehmen. Profiles
+    learn from the whole import (old data at weight 0.25), the fit stays at its window. Next: run
+    it with the owner's real export and check the parse of their measurement / tag layout, the
+    day classes and the relearned profiles.
+
 ## Open points
 - Summer data export (cooling operation 2026) for the cooling phase.
 - Dew point: is 17/18 °C the NIBE limit or a dew-point protection? Is a humidity sensor available?

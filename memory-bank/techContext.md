@@ -38,6 +38,10 @@
 - **COP map history job:** `two_node_data/cop_map_relearn` (flag from the dashboard),
   `cop_map_history.json` (result, removed after the merge); `load_forecast.cop_map_history`
   records the period (0.25.0).
+- **History import (0.40.0):** `/config/floortwin/import/`: `files/` (uploads, or copied by
+  Samba), `series/*.npz` (parsed cache), `analysis.json`, `mapping.json` (Speichern),
+  `applied/<target>.npz` + `manifest.json` (Übernehmen), `apply.flag` (dashboard → loop),
+  `status.json` (job steps). Page module `dashboard/import_page.py`.
 - **Home Assistant API:** Supervisor proxy `http://supervisor/core` with `SUPERVISOR_TOKEN`.
   Endpoints: REST states, history period, services (`tibber.get_prices`,
   `weather.get_forecasts`), single state `GET /api/states/<id>` (`get_entity`, the 15-s poll of

@@ -165,3 +165,12 @@ above the target. A steady screed below the room only means "gains exceed losses
   per circuit water side and floor side in series; coupling g·A to the room mean (3 W/m²K);
   low priority = only "up to +0.5 K warmer"; fully open = cap; total ≤ today's; half step, 0.05.
 - GP1 (VVM 500) is on the flat part of its curve: the distributor is a constant-Δp source.
+
+## History overlay (0.40.0, `history_overlay.py`)
+- `ha.create_ha_client()` always wraps the client in `HistoryOverlay`; without an applied import
+  (`import/manifest.json`) it passes through. Inside an imported sensor's coverage the history
+  comes from the import, outside from HA; the sensor is resolved through the current config.
+- Applying or removing an import goes through a flag and a background thread (`import_job`), like
+  the other history jobs; the fit rebuild reuses the 0.39.0 sensor-change path
+  (`rebuild_requested`). Profiles accept `since` / `reset`; old data are learned first and scaled
+  once to `IMPORT_OLD_WEIGHT`.

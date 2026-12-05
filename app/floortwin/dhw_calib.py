@@ -179,12 +179,15 @@ def evaluate(events: Dict[str, List[tuple]], since: float, until: float) -> Dict
 
 
 # -- job ---------------------------------------------------------------------------------------
-def calibrate(ha_client: Any, now: Optional[datetime] = None) -> Dict[str, Any]:
+def calibrate(ha_client: Any, now: Optional[datetime] = None, since: Optional[datetime] = None) -> Dict[str, Any]:
+    """Learn the DHW behaviour from the history (``CALIB_DAYS``; 0.40.0: from ``since`` after an import)."""
     from .fit import parse_history
     now = now or datetime.now(timezone.utc)
     ents = entities()
     end = now
     start = end - timedelta(days=CALIB_DAYS)
+    if since is not None:
+        start = min(start, since)
     merged: Dict[str, Dict[float, Any]] = {k: {} for k in ents}
     t = start
     while t < end:

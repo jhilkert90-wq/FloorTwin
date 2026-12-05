@@ -402,3 +402,8 @@
 - (0.41.1) Streamlit rejects uploads over `server.maxUploadSize` (default 200 MB); the owner's
   export files are larger. `UploadedFile.getvalue()` copies the whole file once more in memory;
   copying the file object in blocks avoids that. CSV exports zip to about a tenth.
+
+- (0.41.2) Python's `sorted()` on (time, value) tuples compares the values when two times are equal;
+  a None value then raises TypeError. Sort history events by time only. The overlay's hidden-day
+  intervals per class touched each other (cooling day next to neutral day) and produced such equal
+  times; synthetic tests had no adjacent classes, the owner's 18 months had many.

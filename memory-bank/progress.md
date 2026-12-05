@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.41.2)
+- The full import (Jun 2025–Dec 2026) builds; the COP map relearn no longer crashes on adjacent
+  cooling and neutral days and covers the whole import.
+
 ## Works (0.41.1)
 - Import uploads up to 1 GB per file, streamed to disk.
 

@@ -82,7 +82,7 @@ def _mean(series: List[tuple], times: List[float], a: float, b: float) -> Option
 
 def bins_from_events(events: Dict[str, list], since: float, until: float) -> Dict[str, Any]:
     """COP-map bins from HA history events ({key: [(timestamp, value)]}) over [since, until)."""
-    series = {k: sorted((lf._epoch(t), v) for t, v in (v or [])) for k, v in events.items()}
+    series = {k: sorted(((lf._epoch(t), v) for t, v in (v or [])), key=lf._by_time) for k, v in events.items()}
     times = {k: [t for t, _ in s] for k, s in series.items()}
     state: Dict[str, Any] = {}
     t = since - since % STEP_S
@@ -116,6 +116,9 @@ def relearn(ha_client: Any, now: Optional[datetime] = None, since: Optional[date
     end = (end.tz_convert("UTC") if end.tzinfo else end.tz_localize("UTC")).floor("10min")
     win_start = end - pd.Timedelta(days=int(config.TWO_NODE_FIT_WINDOW_DAYS))
     start = win_start
+    if since is None:                                 # dashboard button / first start: the whole import too
+        from .fit import import_start
+        since = import_start()
     if since is not None:
         s0 = pd.Timestamp(since)
         start = min(start, (s0.tz_convert("UTC") if s0.tzinfo else s0.tz_localize("UTC")).floor("10min"))

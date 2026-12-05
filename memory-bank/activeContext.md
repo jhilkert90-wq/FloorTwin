@@ -1,6 +1,15 @@
 # Active context
 
-_Last updated: 2026-12-05 (0.41.1)_
+_Last updated: 2026-12-05 (0.41.2)_
+
+## 0.41.2 (2026-12-05) – COP map step failed on the full import
+- Owner applied the full history: 19.06.2025–05.12.2026, 330 heating / 150 cooling / 55 neutral
+  days; all steps ok except "COP-Kennfeld" (`'<' not supported between NoneType and float`).
+- Cause: touching hidden-day intervals (cooling next to neutral) gave two overlay rows at one time,
+  one of them unavailable; `sorted()` on (time, value) then compared None with a float. Fixed by
+  merging the intervals, one row per time, and sorting by time only.
+- Next: owner updates and presses "Aus dem Verlauf neu lernen" (now from the whole import) or
+  Übernehmen again; then reads the fit window comparison.
 
 ## 0.41.1 (2026-12-05) – large import files
 - Owner: some export files are over 200 MB. Streamlit's default upload limit is 200 MB, so the

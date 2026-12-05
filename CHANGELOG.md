@@ -8,6 +8,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.41.2] - 2026-12-05
+
+### Fixed
+- History import: the step "COP-Kennfeld" no longer fails with "'<' not supported between
+  instances of 'NoneType' and 'float'" when a cooling day directly follows a neutral day.
+- "Aus dem Verlauf neu lernen" on the COP map page relearns from the whole applied import, not only
+  from the fit window.
+
 ## [0.41.1] - 2026-12-05
 
 ### Fixed
@@ -1005,7 +1013,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.41.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.41.2...HEAD
+[0.41.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.41.1...v0.41.2
 [0.41.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.41.0...v0.41.1
 [0.41.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.40.0...v0.41.0
 [0.40.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.39.1...v0.40.0

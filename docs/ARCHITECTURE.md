@@ -418,7 +418,8 @@ s0 from observer consistency). `tests/test_addon_config.py` keeps the three in s
 - `history_overlay.HistoryOverlay`: `ha.create_ha_client()` always returns it; without a manifest
   it passes everything through. `get_history_bulk`: for an entity whose target (option key,
   resolved through the current config) is in the manifest, HA rows inside the import's coverage
-  are dropped and imported rows added (state string, NaN → `unavailable`, binary → `on`/`off`,
+  are dropped and imported rows added (one row per time; the hidden classes' intervals are merged
+  first, 0.41.2; state string, NaN → `unavailable`, binary → `on`/`off`,
   the state at the window start restamped to it); days of classes outside the thread's
   `day_classes` context (default: heating only, or all when `heating_only` is off) are NaN, the
   value comes back at each such run's end. A request wholly inside the coverage makes no HA call.

@@ -193,8 +193,8 @@ def hold_mean(power_events: List[tuple], dhw_events: List[tuple], since: float,
     DHW time counts as zero heat into the floor; unknown power is left out
     (None when more than half of the interval is unknown).
     """
-    pw = sorted((pd_ts(t), v) for t, v in power_events)
-    dh = sorted((pd_ts(t), v) for t, v in dhw_events)
+    pw = sorted(((pd_ts(t), v) for t, v in power_events), key=lambda r: r[0])
+    dh = sorted(((pd_ts(t), v) for t, v in dhw_events), key=lambda r: r[0])
     cuts = sorted({since, until} | {t for t, _ in pw + dh if since < t < until})
     energy = known = 0.0
     for a, b in zip(cuts, cuts[1:]):

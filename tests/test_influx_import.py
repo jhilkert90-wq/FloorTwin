@@ -558,3 +558,48 @@ def test_dashboard_allows_large_uploads():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     with open(os.path.join(root, "app", "floortwin", "run.sh"), encoding="utf-8") as fh:
         assert "--server.maxUploadSize=1024" in fh.read()
+
+
+def test_touching_hidden_days_give_no_duplicate_times():
+    """0.41.2: a cooling day next to a neutral day made two rows at the same time (one NaN), and the
+    COP map step failed with "'<' not supported between NoneType and float"."""
+    day = 86400.0
+    st = {"manifest": {"heating_only": True},
+          "intervals": {"cooling": np.array([[day, 2 * day]]), "neutral": np.array([[2 * day, 3 * day]])}}
+    ex = history_overlay._excluded(st)
+    assert ex.tolist() == [[day, 3 * day]]
+    t = np.arange(0.0, 4 * day, 3600.0)
+    v = np.arange(len(t), dtype=float)
+    ts, vs = history_overlay._apply_excluded(t, v, ex)
+    assert np.all(np.diff(ts) > 0)
+    assert np.isnan(vs[ts == day][0]) and vs[ts == 3 * day][0] == 72.0
+    # even unmerged touching intervals never give duplicate times
+    ts, _ = history_overlay._apply_excluded(t, v, np.array([[day, 2 * day], [2 * day, 3 * day]]))
+    assert np.all(np.diff(ts) > 0)
+
+
+def test_energies_with_equal_times_and_unknown_value():
+    from floortwin import loadforecast as lf
+    t0 = T0.timestamp()
+    ev = {"power_w": [(t0, None), (t0, 3000.0), (t0 + 300, 3000.0)],
+          "el_w": [(t0, 1000.0), (t0, None), (t0 + 300, 1000.0)]}
+    en = lf.energies_from_events(ev, t0, t0 + 600)
+    assert en is not None and en["heat_kwh"] == pytest.approx(0.5)
+
+
+def test_copmap_relearn_starts_at_the_import(tmp_path, monkeypatch):
+    """The dashboard button relearns the COP map from the whole import, not only the fit window."""
+    import pandas as pd
+    from floortwin import copmap_job
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
+    starts = []
+
+    class HA:
+        def get_history_bulk(self, ids, start, end=None, timeout=120):
+            starts.append(start)
+            return []
+    now = datetime(2026, 12, 5, tzinfo=timezone.utc)
+    monkeypatch.setattr(fit, "import_start", lambda: pd.Timestamp("2025-06-19", tz="UTC"))
+    res = copmap_job.relearn(HA(), now=now)
+    assert res["status"] == "ok" and res["from"].startswith("2025-06-19")
+    assert min(starts) < datetime(2025, 6, 19, tzinfo=timezone.utc)

@@ -101,8 +101,13 @@ def interval_energies(ha: Any, since: float, until: float) -> Optional[Dict[str,
     return energies_from_events(ev, since, until)
 
 
+def _by_time(row: Tuple[float, Any]) -> float:
+    """Sort key: time only (equal times would compare the values, and None < float fails)."""
+    return row[0]
+
+
 def energies_from_events(ev: Mapping[str, list], since: float, until: float) -> Optional[Dict[str, float]]:
-    series = {k: sorted((_epoch(t), v) for t, v in (ev.get(k) or [])) for k in ("power_w", "dhw", "el_w")}
+    series = {k: sorted(((_epoch(t), v) for t, v in (ev.get(k) or [])), key=_by_time) for k in ("power_w", "dhw", "el_w")}
     if not series["power_w"]:
         return None
     cuts = sorted({since, until} | {t for s in series.values() for t, _ in s if since < t < until})

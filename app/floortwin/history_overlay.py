@@ -51,7 +51,19 @@ def _excluded(st: Dict[str, Any]) -> np.ndarray:
     if not parts:
         return np.zeros((0, 2))
     ex = np.concatenate(parts)
-    return ex[np.argsort(ex[:, 0])]
+    return _merge_intervals(ex[np.argsort(ex[:, 0], kind="stable")])
+
+
+def _merge_intervals(ex: np.ndarray) -> np.ndarray:
+    """One interval per run of hidden days: a cooling day next to a neutral day used to give two
+    touching intervals and two rows at the same time (0.41.2)."""
+    out: List[List[float]] = []
+    for a, b in ex.tolist():
+        if out and a <= out[-1][1]:
+            out[-1][1] = max(out[-1][1], b)
+        else:
+            out.append([a, b])
+    return np.asarray(out, dtype=float).reshape(-1, 2)
 
 
 def reset_cache() -> None:
@@ -132,7 +144,9 @@ def _apply_excluded(t: np.ndarray, v: np.ndarray, excl: np.ndarray) -> Tuple[np.
     t2 = np.concatenate([t[keep], np.asarray(add_t)])
     v2 = np.concatenate([v[keep], np.asarray(add_v)])
     o = np.argsort(t2, kind="stable")
-    return t2[o], v2[o]
+    t2, v2 = t2[o], v2[o]
+    last = np.append(t2[1:] != t2[:-1], True)        # one row per time (the last), never duplicates
+    return t2[last], v2[last]
 
 
 def imported(target: str, start: float, end: float) -> Optional[List[Tuple[float, float]]]:

@@ -258,4 +258,7 @@ def horizon_inputs(p: tn.TwoNodeParams, m: Measurement, ha: Any, states: Dict[st
     pv = tn.hourly_to_steps([max(0.0, v) for v in pv_h], n) / 1000.0
     fire = fire_steps(m, states, n, now)
     gain = tn.gains_kw(p, pv, m.sun, fire) + disturbance_series(disturbance_kw, disturbance_slow_kw, n)
+    if p.kv > 0:                                   # 0.42.0: expected heat taken by return valves
+        from . import valves
+        gain = gain - p.kv * valves.expected_steps(n, tn.STEP_H, float(getattr(m, "valve", 0.0) or 0.0), now)
     return ta, gain

@@ -106,7 +106,8 @@ def active() -> bool:
 
 
 def _entity_of(target: str) -> str:
-    return str(getattr(config, target.split("#")[0].upper(), "") or "")
+    from .influx_import import option_entity
+    return option_entity(target)
 
 
 def _ts(x: Any) -> float:

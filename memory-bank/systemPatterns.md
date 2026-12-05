@@ -2,7 +2,7 @@
 
 ## Model (P3b, two nodes)
 ```
-Cs·dTs/dt = P − (Ts − Tr)/R
+Cs·dTs/dt = P − kv·valve − (Ts − Tr)/R          (kv: return valves, 0.42.0)
 Cr·dTr/dt = (Ts − Tr)/R − U·(Tr − Ta) + gpv·PV_kW·(1 − bl·sun) + gfp·fire + q0 + q_dist
 P (planning) = η·ṁcp·max(0, outlet − Ts)   capped at p_max;  ṁcp = 13.2·4.186/60 kW/K
 P (observer) = measured thermal power, DHW → 0, defrost negative (exact time-weighted mean)
@@ -14,7 +14,9 @@ Time constants are about 2.5 h (screed) and 45 h (house). A supply step of +2 K 
 ## Observer
 A Kalman filter on [Tr, Ts, q_dist]. The room is measured. The return temperature + s0 measures
 the screed while the floor is heated (supply − return ≥ 1 K). The disturbance adapts slowly
-(σ 0.001 kW) and decays with τ = 3 h in forecasts. A gap of more than 2 h restarts the observer.
+(σ 0.001 kW) and decays with τ = 3 h in forecasts, except its 12-h mean (`dist_slow`, 0.41.3),
+which stays over the horizon. A gap of more than 2 h restarts the observer. While a return valve
+is open and 30 min after, the return is not used (0.42.0).
 
 - On a parameter change (signature of source + parameters stored in the state, including the
   first start after an import), the disturbance is reset to 0 with variance 0.3², keeping room and

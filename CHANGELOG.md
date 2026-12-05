@@ -8,6 +8,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.42.0] - 2026-12-05
+
+### Added
+- Return valves (option `return_valve_entities`, e.g. a basement heating valve): FloorTwin learns
+  the heat a valve takes from the floor loop (`kv`), includes it in the fit and the plan, and does
+  not use the return temperature while a valve is open and for 30 minutes after. The page Status
+  shows the valves, the learned heat and the open share per hour; the history import can fill the
+  valve's history.
+
 ## [0.41.3] - 2026-12-05
 
 ### Added
@@ -1027,7 +1036,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.41.3...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.42.0...HEAD
+[0.42.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.41.3...v0.42.0
 [0.41.3]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.41.2...v0.41.3
 [0.41.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.41.1...v0.41.2
 [0.41.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.41.0...v0.41.1

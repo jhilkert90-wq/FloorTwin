@@ -53,6 +53,9 @@ PARAM_INFO: Dict[str, Tuple[str, str, str]] = {
            "unerklärte Wärme braucht. Kann negativ sein, weil der Modell-Estrich die ganze Speichermasse meint."),
     "eta": ("Wärmeübergang Wasser → Estrich", "Anteil",
             "1 = das Heizwasser gibt seine Wärme vollständig an den Estrich ab."),
+    "kv": ("Abzweig Rücklauf-Ventil", "kW",
+           "Wärme, die dem Fußbodenkreis fehlt, solange ein Rücklauf-Ventil offen ist (z. B. Keller). "
+           "Wird nur gelernt, wenn Rücklauf-Ventile eingetragen und oft genug offen sind."),
 }
 
 

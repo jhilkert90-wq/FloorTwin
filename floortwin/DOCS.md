@@ -774,6 +774,28 @@ Assistant's history: inside the period the import covers, a history request for 
 sensor is answered from the import; outside it, Home Assistant answers as before. The sensor is
 looked up through your current configuration, so the import follows a renamed entity.
 
+**Return valves in the import (0.42.0):** a column can be assigned to *Rücklauf-Ventil*; it fills
+the history of the first entity in `return_valve_entities`.
+
+## Valves that affect the return (0.42.0)
+Some installations have a valve that takes water from the floor loop now and then, for example a
+heating valve for the basement that opens so the basement heats along. While it is open, part of
+the heat goes to the basement, the room mean gets less, and the cooler basement water lowers the
+return temperature, so the return no longer tells the screed temperature.
+
+Enter such valves (binary sensors, on = open) in `return_valve_entities`, several separated by
+commas, e.g. `binary_sensor.keller_ug_hkv`. Then FloorTwin:
+- stores the valves' open share with the fit data (a sensor change rebuilds the fit data once,
+  from the import where one is applied);
+- learns **kv**, the heat that leaves the floor loop while a valve is open (0–4 kW). It is learned
+  only when the valves were open in at least 2 % of the training data; until then it stays 0;
+- lets the observer ignore the return while a valve is open and for 30 minutes after it closed,
+  and books kv as heat leaving the screed;
+- plans with it: for the next hour the valve state now, after that the open share per hour of day
+  of the last 14 days.
+
+The page **Status** shows the valves, their state, the learned kv and the open share per hour.
+
 ## Switching back to legacy
 Stop FloorTwin and start the legacy add-on. Both add-ons write the shared sensors with the same
 entity ids:

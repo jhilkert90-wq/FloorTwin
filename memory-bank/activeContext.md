@@ -1,6 +1,17 @@
 # Active context
 
-_Last updated: 2026-12-05 (0.41.3)_
+_Last updated: 2026-12-05 (0.42.0)_
+
+## 0.42.0 (2026-12-05) – return valves
+- Option `return_valve_entities` (owner: `binary_sensor.keller_ug_hkv`); grid column `valve`,
+  parameter `kv` (screed loss while open), observer ignores the return while open + 30 min,
+  hourly open-share profile in forecasts, import target, Status section "Rücklauf-Ventile".
+- Synthetic check: kv 1.2 kW recovered within ±0.25.
+- Next: owner enters the valve; entering it changes the entity map, so the fit store is rebuilt
+  once (from the import + HA). For the valve's history before the HA recorder window the owner can
+  map its Influx column to "Rücklauf-Ventil" and apply the import again (ideally together with the
+  `RT` column for the room). Then: learned kv, valve share, and whether the December deficit
+  shrinks.
 
 ## 0.41.3 (2026-12-05) – store holes, full history, lasting disturbance
 - Owner's export 13:42: fit rejected "train 509/200, validation 30/50". Cause: the store rebuild

@@ -39,6 +39,7 @@ LABELS: Dict[str, str] = {
     "fireplace_status_entity": "Kamin an/aus",
     "fireplace_temp_entity": "Kamintemperatur",
     "sun_protection_entity": "Sonnenschutz",
+    "return_valve_entities": "Rücklauf-Ventil",
     "openweathermap_temp_entity#humidity": "Wetter-Luftfeuchte",
     "helper:dhw_heat": "Hilfsspalte: WW-Wärmeleistung",
     "helper:heating_heat": "Hilfsspalte: Heiz-Wärmeleistung",
@@ -59,7 +60,7 @@ def option_label(target: str) -> str:
     name = LABELS.get(target, target)
     if target.startswith("helper:"):
         return name
-    ent = str(getattr(config, target.split("#")[0].upper(), "") or "")
+    ent = ii.option_entity(target)
     if "#" in target:
         ent = f"{ent} ({target.split('#')[1]})" if ent else ""
     return f"{name} – {ent}" if ent else f"{name} – (nicht konfiguriert)"

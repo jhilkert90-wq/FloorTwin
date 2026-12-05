@@ -51,6 +51,7 @@ class TwoNodeParams:
     q0: float = -0.1322      # internal gains [kW]
     s0: float = -0.41        # return -> screed offset for the observer (observer consistency) [K]
     eta: float = 1.0        # loop effectiveness (Kw = eta * m_cp)
+    kv: float = 0.0         # heat taken from the floor loop while a return valve is open [kW] (0.42.0)
     flow_lpm: float = 13.2  # heating circuit flow [l/min]
     p_max: float = 8.0      # maximum heat pump output [kW]
 
@@ -128,8 +129,12 @@ def simulate(
     power: Any = None,
     heating: Any = 1.0,
     dt_h: float = STEP_H,
+    valve: Any = None,
 ) -> Tuple[np.ndarray, np.ndarray]:
     """Simulate room and screed; arrays have time on the last axis.
+
+    ``valve`` (0.42.0): open share of the return valves per step; ``kv · valve`` leaves the screed
+    (a basement circuit takes it from the floor loop).
 
     Either ``power`` (measured heat into the loop) or ``outlet`` (supply
     setpoint, planning model) drives the screed.  Returns the temperatures
@@ -143,6 +148,8 @@ def simulate(
     else:
         outlet = np.broadcast_to(np.asarray(outlet, dtype=float), ta.shape)
         heating = np.broadcast_to(np.asarray(heating, dtype=float), ta.shape)
+    sink = (None if valve is None or p.kv == 0.0
+            else p.kv * np.broadcast_to(np.asarray(valve, dtype=float), ta.shape))
     tr = np.asarray(tr0, dtype=float).copy()
     ts = np.asarray(ts0, dtype=float).copy()
     out_r = np.empty(ta.shape)
@@ -152,6 +159,8 @@ def simulate(
             power[..., k] if power is not None
             else planned_power(p, outlet[..., k], ts, heating[..., k])
         )
+        if sink is not None:
+            pk = pk - sink[..., k]
         tr, ts = step(p, tr, ts, ta[..., k], gain[..., k], pk, dt_h)
         out_r[..., k] = tr
         out_s[..., k] = ts

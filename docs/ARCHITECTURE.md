@@ -468,3 +468,24 @@ The shared sensor contract with the legacy add-on is frozen in
 `tests/` (controller, safety chain, routes with a fake HA, closed
 loop against a simulated house, cooling planner, legacy import, add-on file
 sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
+
+## Return valves (`valves.py`, 0.42.0)
+- Option `return_valve_entities` (comma list). `fit.entity_map` adds them as `valve0`, `valve1`, …;
+  `data.grid_from_events` writes the grid column `valve` (10-min mean of "any open"); grids and
+  seeds without it get 0 (`fit.upsert`, `fit.load_store`, `data.finalize`).
+- Model parameter `kv` [kW]: `model.simulate(..., valve=)` subtracts `kv · valve` from the heat
+  into the screed; `data.Windows` carries `valve` / `w_valve`, `screed_at_start` and `predict` use
+  them. `kv` is in `FIT_NAMES` (bounds 0–4, prior scale 0.3) but fixed while the training windows'
+  valve share is below `MIN_VALVE_SHARE` (2 %); the first learned value is exempt from the step
+  limit. Old `params_auto.json` without `kv` load with 0.
+- Observer: `Measurement.valve`; `heating_floor` is false while a valve is open, and the return is
+  not used for `HOLD_S` (30 min) after the last open reading (`state["valve_t"]`); the interval's
+  power is reduced by `kv · valve` of the interval start. The `observer_disturbance` replay feeds
+  the grid's valve column.
+- Forecasts: `valves.learn_profile` (nightly in `fit.run`) stores the open share per local hour of
+  the last 14 days (`two_node_data/valve_profile.json`); `forecast.horizon_inputs` subtracts
+  `kv · valves.expected_steps` from the room gains (state now for the first hour). The loss acts on
+  the screed in the fit and observer but on the room in forecasts: a simplification that keeps
+  the planner's linear structure; over a day the difference is the screed lag of a few hours.
+- Import: target `return_valve_entities` (binary), resolved to the first listed entity by
+  `influx_import.option_entity` (also used by the overlay).

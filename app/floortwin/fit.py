@@ -117,6 +117,8 @@ def load_store() -> pd.DataFrame:
     df = pd.read_csv(path, index_col="ts")
     df.index = pd.to_datetime(df.index, utc=True, format="ISO8601")
     df["ok"] = df["ok"].astype(str).str.lower().isin(["true", "1", "1.0"])
+    if "valve" not in df:                          # stores before 0.42.0
+        df["valve"] = 0.0
     return fill_single_holes(df.sort_index())
 
 
@@ -140,7 +142,7 @@ def fill_single_holes(df: pd.DataFrame) -> pd.DataFrame:
         return df
     num = [c for c in df.columns if c != "ok"]
     interp = g[num].astype(float).interpolate(limit=1, limit_area="inside")
-    for col in ("sun", "fireplace", "dhw", "heating"):
+    for col in ("sun", "fireplace", "dhw", "heating", "valve"):
         if col in interp:
             interp[col] = g[col].ffill(limit=1)
     filled = g.copy()
@@ -187,7 +189,8 @@ def save_store(df: pd.DataFrame, fresh_fit_pending: bool = False) -> None:
     keep_days = history_days() + 7
     cutoff = pd.Timestamp(_now()) - pd.Timedelta(days=keep_days)
     df = df[df.index >= cutoff].sort_index()
-    out = df[tdd.GRID_COLUMNS].copy()
+    out = df.reindex(columns=tdd.GRID_COLUMNS)
+    out["valve"] = out["valve"].fillna(0.0)
     out.index.name = "ts"
     tmp = _path(STORE_FILE + ".tmp")
     out.to_csv(tmp, compression="gzip")
@@ -223,7 +226,8 @@ def sensor_changes(meta: Dict[str, Any]) -> Dict[str, List[Optional[str]]]:
 def upsert(store: pd.DataFrame, new: pd.DataFrame, prefer_new: bool = True) -> pd.DataFrame:
     if new is None or not len(new):
         return store
-    new = new[tdd.GRID_COLUMNS]
+    new = new.reindex(columns=tdd.GRID_COLUMNS)
+    new["valve"] = new["valve"].fillna(0.0)           # grids and seeds before 0.42.0
     if not len(store):
         return new.sort_index()
     if prefer_new:
@@ -243,7 +247,7 @@ def import_seeds(store: pd.DataFrame) -> Tuple[pd.DataFrame, List[str]]:
             df = pd.read_csv(path, index_col="ts")
             df.index = pd.to_datetime(df.index, utc=True, format="ISO8601")
             df["ok"] = df["ok"].astype(str).str.lower().isin(["true", "1", "1.0"])
-            store = upsert(store, df[tdd.GRID_COLUMNS], prefer_new=False)
+            store = upsert(store, df, prefer_new=False)
             archive = os.path.join(seed_dir, "imported")
             os.makedirs(archive, exist_ok=True)
             shutil.move(path, os.path.join(archive, os.path.basename(path)))
@@ -269,6 +273,9 @@ def entity_map() -> Dict[str, str]:
         "fireplace": config.FIREPLACE_STATUS_ENTITY_ID,
         "sun": config.SUN_PROTECTION_ENTITY_ID,
     }
+    from . import valves
+    for i, ent in enumerate(valves.entities()):         # 0.42.0: return valves
+        m[f"valve{i}"] = ent
     return {k: v for k, v in m.items() if v}
 
 
@@ -368,9 +375,12 @@ def observer_disturbance(g: pd.DataFrame, p: tn.TwoNodeParams, warmup_h: float =
     o = Observer()
     t_start = g.index[0].timestamp() + warmup_h * 3600.0
     dist: List[float] = []
-    cols = [g[c].to_numpy(dtype=float) for c in ("RT", "AT", "VLT", "RLT", "P", "PV", "sun", "fireplace", "dhw")]
+    if "valve" not in g:
+        g = g.assign(valve=0.0)
+    cols = [g[c].to_numpy(dtype=float) for c in ("RT", "AT", "VLT", "RLT", "P", "PV", "sun", "fireplace", "dhw",
+                                                   "valve")]
     for k, ts in enumerate(g.index):
-        rt, at, vlt, rlt, pw, pv, sun, fire, dhw = (c[k] for c in cols)
+        rt, at, vlt, rlt, pw, pv, sun, fire, dhw, valve = (c[k] for c in cols)
         if not np.isfinite(rt):
             continue
         power = float(pw) if np.isfinite(pw) else None      # grid P is in kW
@@ -380,7 +390,8 @@ def observer_disturbance(g: pd.DataFrame, p: tn.TwoNodeParams, warmup_h: float =
                         pv_kw=max(0.0, float(pv)) / 1000.0 if np.isfinite(pv) else 0.0,
                         sun=float(sun) if np.isfinite(sun) else 0.0,
                         fireplace=float(fire) if np.isfinite(fire) else 0.0,
-                        dhw=bool(np.isfinite(dhw) and dhw > 0.5))
+                        dhw=bool(np.isfinite(dhw) and dhw > 0.5),
+                        valve=float(valve) if np.isfinite(valve) else 0.0)
         now = ts.timestamp()
         o.observe(now, m, p, power)
         if o.ready and now >= t_start:
@@ -430,7 +441,8 @@ def load_auto_params() -> Optional[tn.TwoNodeParams]:
         return None
     try:
         base = config_params()
-        p = replace(base, **{k: float(data["params"][k]) for k in tdd.PARAM_KEYS})
+        p = replace(base, **{k: float(data["params"][k]) for k in tdd.PARAM_KEYS
+                             if k in data["params"] or k != "kv"})   # sets before 0.42.0 lack kv
         return p if p.valid() else None
     except (KeyError, TypeError, ValueError):
         return None
@@ -440,7 +452,8 @@ def limit_step(new: tn.TwoNodeParams, cur: tn.TwoNodeParams, max_step: float) ->
     """Clip each parameter change to ``max_step`` of max(|current|, scale)."""
     changes, clipped = {}, {}
     for k in tdd.PARAM_KEYS:
-        if k == "s0":          # observer consistency offset, re-estimated every run
+        if k == "s0" or (k == "kv" and getattr(cur, k) == 0.0):
+            # s0: observer consistency offset, re-estimated every run; kv: first learned value
             changes[k] = getattr(new, k)
             continue
         a, b = getattr(cur, k), getattr(new, k)
@@ -501,6 +514,10 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = 
     at_values = train.ta.ravel()
     at_range = float(np.percentile(at_values, 95) - np.percentile(at_values, 5))
     fixed = {"u"} if at_range < MIN_AT_RANGE_K else set()
+    valve_share = float(np.mean(train.valve)) if train.valve.size else 0.0
+    result["valve_share"] = round(valve_share, 4)
+    if valve_share < tdd.MIN_VALVE_SHARE:          # 0.42.0: kv only with enough valve time
+        fixed.add("kv")
     if fire_temp:
         fixed.add("gfp")
     result.update(at_range_k=round(at_range, 2), fixed=sorted(fixed))
@@ -780,6 +797,13 @@ def run(do_ingest: bool = True, do_fit: bool = True, ha_client: Any = None) -> D
         except Exception as exc:  # pragma: no cover - logged, never fatal
             LOGGER.exception("Fireplace learning failed")
             summary["fireplace"] = {"status": "error", "reason": str(exc)}
+        try:                                    # 0.42.0: open share of the return valves per hour
+            from . import valves
+            if valves.configured():
+                summary["valve_profile"] = valves.learn_profile(store)
+        except Exception as exc:  # pragma: no cover - logged, never fatal
+            LOGGER.exception("Valve profile failed")
+            summary["valve_profile"] = {"status": "error", "reason": str(exc)}
         if meta.get("compare_requested") and len(store):
             try:                                # 0.41.0: 60 days against all heating days
                 summary["window_compare"] = {k: v for k, v in compare_windows(store).items() if k != "variants"}

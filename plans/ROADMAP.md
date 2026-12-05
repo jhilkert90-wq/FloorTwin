@@ -209,10 +209,11 @@ Steps:
 18. ~~Full history for every calibration~~ (done, 0.41.3; owner 2026-12-05): store holes after the
     rebuild fixed, fireplace and DHW learn from the whole import, a lasting disturbance stays in
     the forecasts.
-19. Return valves (0.42.0, owner 2026-12-05): the basement heating valve
+19. ~~Return valves~~ (done, 0.42.0; owner 2026-12-05): the basement heating valve
     `binary_sensor.keller_ug_hkv` takes heat from the floor loop and lowers the return; a section
     of valves that affect the return, a learned diverted heat, the observer ignoring the return
-    while a valve is open.
+    while a valve is open. Next: check the learned kv and whether the December heat deficit
+    (observer −0.3…−0.9 kW) shrinks once the valve is in the fit.
 
 ## Open points
 - Summer data export (cooling operation 2026) for the cooling phase.

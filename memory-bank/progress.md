@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.42.0)
+- Return valves: learned diverted heat, observer and plan take them into account. Not yet run on
+  the owner's data.
+
 ## Works (0.41.3)
 - Fit store without day-border holes; fireplace and DHW learn from the whole import; a lasting
   disturbance stays in the forecasts.

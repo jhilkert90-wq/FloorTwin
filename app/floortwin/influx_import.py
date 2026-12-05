@@ -66,6 +66,7 @@ TARGETS: Dict[str, str] = {
     "fireplace_status_entity": "binary",
     "fireplace_temp_entity": "temp",
     "sun_protection_entity": "binary",
+    "return_valve_entities": "binary",                     # 0.42.0: the first listed return valve
     "openweathermap_temp_entity#humidity": "humidity",     # attribute of the weather entity
     "helper:dhw_heat": "power",                            # only for derivations
     "helper:heating_heat": "power",
@@ -540,7 +541,7 @@ def analyse(paths: Optional[List[str]] = None) -> Dict[str, Any]:
     os.makedirs(_series_dir(), exist_ok=True)
     for f in os.listdir(_series_dir()):
         os.remove(os.path.join(_series_dir(), f))
-    known = {str(getattr(config, k.upper(), "") or ""): k for k in TARGETS if not k.startswith("helper:") and "#" not in k}
+    known = {option_entity(k): k for k in TARGETS if not k.startswith("helper:") and "#" not in k}
     known.pop("", None)
     rows = []
     for i, (sid, s) in enumerate(sorted(series.items())):
@@ -567,11 +568,17 @@ def analyse(paths: Optional[List[str]] = None) -> Dict[str, Any]:
     return out
 
 
+def option_entity(target: str) -> str:
+    """Entity of a target's option; the comma list of return valves gives its first entry."""
+    raw = str(getattr(config, target.split("#")[0].upper(), "") or "")
+    return raw.split(",")[0].strip() if "," in raw else raw
+
+
 def suggest(sid: str, known: Optional[Dict[str, str]] = None) -> Optional[str]:
     """Suggested target of a series: a configured entity first, then the legacy column names
     (only for configured options; helper columns always)."""
     if known is None:
-        known = {str(getattr(config, k.upper(), "") or ""): k for k in TARGETS
+        known = {option_entity(k): k for k in TARGETS
                  if not k.startswith("helper:") and "#" not in k}
         known.pop("", None)
     ent = next((e for e in known if sid == e or sid == e.split(".", 1)[-1]), None)
@@ -581,7 +588,7 @@ def suggest(sid: str, known: Optional[Dict[str, str]] = None) -> Optional[str]:
     if weather and sid in (f"{weather}.humidity", f"{weather.split('.', 1)[-1]}.humidity"):
         return "openweathermap_temp_entity#humidity"
     hint = NAME_HINTS.get(sid.strip())
-    if hint and (hint.startswith("helper:") or getattr(config, hint.upper(), "")):
+    if hint and (hint.startswith("helper:") or option_entity(hint)):
         return hint
     return None
 
@@ -942,7 +949,7 @@ def build(mapping: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         np.savez_compressed(os.path.join(d, fname), t=t.astype("float64"), v=v.astype("float32"))
         opt = target.split("#")[0]
         targets[target] = dict(stats.get(target, {}), file=fname, points=int(len(t)),
-                               entity=str(getattr(config, opt.upper(), "") or ""),
+                               entity=option_entity(opt),
                                attribute=target.split("#")[1] if "#" in target else None,
                                binary=TARGETS[target] == "binary",
                                **{"from": float(np.nanmin(t)), "to": float(np.nanmax(t))})

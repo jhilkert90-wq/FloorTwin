@@ -91,6 +91,13 @@ configuration:
   sun_protection_entity:
     name: '[Kern] Sonnenschutz'
     description: Binärsensor, an während die Beschattung unten ist (optional).
+  return_valve_entities:
+    name: '[Kern] Rücklauf-Ventile'
+    description: >-
+      Binärsensoren von Ventilen, die Wärme aus dem Fußbodenkreis abzweigen und den Rücklauf
+      senken, z. B. das Heizventil im Keller; mehrere mit Komma trennen. FloorTwin lernt die
+      abgezweigte Leistung, rechnet sie in Fit und Plan ein und verwendet den Rücklauf nicht,
+      solange ein Ventil offen ist.
   dhw_status_entity:
     name: '[Sperren] Warmwasser-Heizstatus-Entität'
     description: Binary sensor that is 'on' when Domestic Hot Water (DHW) is being heated. ML Heating
@@ -204,6 +211,9 @@ configuration:
   two_node_eta:
     name: '[Modell] Wärmeübergang Wasser→Estrich'
     description: '[Modell] Wärmeübergang Wasser→Estrich'
+  two_node_kv:
+    name: '[Modell] Abgezweigte Leistung bei offenem Rücklauf-Ventil (kW)'
+    description: Wird nächtlich gelernt, wenn Rücklauf-Ventile eingetragen sind.
   two_node_flow_lpm:
     name: '[Modell] Durchfluss Heizkreis (l/min)'
     description: Gilt, wenn kein Durchfluss-Sensor eingetragen ist.

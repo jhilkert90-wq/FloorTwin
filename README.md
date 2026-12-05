@@ -28,6 +28,10 @@ or median), keeps heating, cooling and neutral days apart and relearns the fit d
 profiles from it, every day with the same weight. The fit page then compares a 60-day fit with a
 fit over all heating days, and you choose.
 
+Valves that take heat from the floor loop (e.g. a basement heating valve) can be entered as
+**return valves**: FloorTwin learns the heat they divert, plans with it and does not read the
+return while one is open.
+
 It also publishes the heat pump's electrical load forecast for EOS Connect, in the same format as
 the legacy add-on (`attributes.forecast`).
 

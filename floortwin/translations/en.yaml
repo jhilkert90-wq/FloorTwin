@@ -90,6 +90,12 @@ configuration:
   sun_protection_entity:
     name: '[Core] Sun protection'
     description: Binary sensor, on while the blinds are down (optional).
+  return_valve_entities:
+    name: '[Core] Return valves'
+    description: >-
+      Binary sensors of valves that take heat from the floor loop and lower the return, e.g. the
+      basement heating valve; separate several with commas. FloorTwin learns the diverted heat,
+      includes it in the fit and the plan, and does not use the return while a valve is open.
   dhw_status_entity:
     name: '[Blocking] DHW Heating Status Entity'
     description: Binary sensor that is 'on' when Domestic Hot Water (DHW) is being heated. ML Heating
@@ -203,6 +209,9 @@ configuration:
   two_node_eta:
     name: '[Model] Water to screed effectiveness'
     description: Fixed parameter set.
+  two_node_kv:
+    name: '[Model] Heat diverted while a return valve is open (kW)'
+    description: Learned nightly when return valves are set.
   two_node_flow_lpm:
     name: '[Model] Heating circuit flow (l/min)'
     description: Used when no flow sensor is configured.

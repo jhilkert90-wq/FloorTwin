@@ -61,6 +61,7 @@ def params_from_config(flow_lpm: Optional[float] = None) -> tn.TwoNodeParams:
         gpv=float(config.TWO_NODE_GPV), bl=float(config.TWO_NODE_BL),
         gfp=float(config.TWO_NODE_GFP), q0=float(config.TWO_NODE_Q0),
         s0=float(config.TWO_NODE_S0), eta=float(config.TWO_NODE_ETA),
+        kv=float(getattr(config, "TWO_NODE_KV", 0.0) or 0.0),
         flow_lpm=float(config.TWO_NODE_FLOW_LPM),
         p_max=float(config.TWO_NODE_P_MAX_KW),
     )
@@ -103,17 +104,19 @@ class Measurement:
     fireplace: float
     dhw: bool
     fire_temp: Optional[float] = None   # fireplace temperature (0.35.0); fireplace = its heat share
+    valve: float = 0.0                  # 0.42.0: a return valve is open (1.0) or not
 
     @property
     def heating_floor(self) -> bool:
+        """The return stands for the screed: floor heating, no DHW, no return valve open."""
         return (not self.dhw and self.outlet is not None and self.inlet is not None
-                and self.outlet - self.inlet >= 1.0)
+                and self.outlet - self.inlet >= 1.0 and self.valve < 0.5)
 
     def as_log(self) -> Dict[str, Any]:
         return {"room": rnd(self.room), "outdoor": rnd(self.outdoor, 2), "outlet": rnd(self.outlet, 2),
                 "inlet": rnd(self.inlet, 2), "power_kw": rnd(self.power_kw), "pv_kw": rnd(self.pv_kw),
                 "sun": self.sun, "fireplace": rnd(self.fireplace, 3), "dhw": self.dhw,
-                "fire_temp": rnd(self.fire_temp, 1)}
+                "fire_temp": rnd(self.fire_temp, 1), "valve": self.valve}
 
 
 def read_measurement(ha: Any, states: Dict[str, Any]) -> Measurement:
@@ -148,8 +151,13 @@ def read_measurement(ha: Any, states: Dict[str, Any]) -> Measurement:
         pv_kw=max(0.0, pv) / 1000.0 if pv is not None else 0.0,
         sun=1.0 if flag(config.SUN_PROTECTION_ENTITY) else 0.0,
         fireplace=fire,
-        dhw=dhw, fire_temp=fire_temp,
+        dhw=dhw, fire_temp=fire_temp, valve=_valve_share(ha, states),
     )
+
+
+def _valve_share(ha: Any, states: Dict[str, Any]) -> float:
+    from . import valves
+    return valves.open_share(ha, states) if valves.configured() else 0.0
 
 
 def interval_mean_power(ha: Any, since: float, until: float) -> Optional[float]:
@@ -214,6 +222,11 @@ def pd_ts(t: Any) -> float:
     return t.timestamp() if hasattr(t, "timestamp") else float(t)
 
 
+def _valve_hold_s() -> float:
+    from .valves import HOLD_S
+    return HOLD_S
+
+
 def disturbance_series(dist_kw: float, slow_kw: Optional[float], n: int) -> np.ndarray:
     """Disturbance per step (0.41.3): the slow part (what has lasted for hours) stays over the whole
     horizon, the rest fades with ``two_node_disturbance_decay_hours``.  Owner's log 2026-12-04:
@@ -254,7 +267,7 @@ class Observer:
 
     @staticmethod
     def fresh() -> Dict[str, Any]:
-        return {"t": None, "x": None, "P": None, "last_input": None, "dist_slow": 0.0,
+        return {"t": None, "x": None, "P": None, "last_input": None, "dist_slow": 0.0, "valve_t": None,
                 "obs": [], "pending": [], "stats": []}
 
     @property
@@ -317,6 +330,8 @@ class Observer:
         if power is None:
             power, source = num(inp.get("power_kw")), "held_reading"
         power = power if power is not None else 0.0
+        valve_prev = num(inp.get("valve")) or 0.0
+        power -= p.kv * valve_prev                    # 0.42.0: heat a return valve takes from the loop
         gain = float(tn.gains_kw(p, inp.get("pv_kw", 0.0), inp.get("sun", 0.0), inp.get("fireplace", 0.0)))
         remaining = (now - last_t) / 3600.0
         while remaining > 1e-9:
@@ -327,9 +342,13 @@ class Observer:
             cov = f @ cov @ f.T + q
             remaining -= dt
         rows, z, r_diag = [], [], []
+        if m.valve >= 0.5 or valve_prev >= 0.5:
+            self.state["valve_t"] = float(now)
+        vt = num(self.state.get("valve_t"))
+        return_ok = m.heating_floor and (vt is None or now - vt > _valve_hold_s())
         if m.room is not None:
             rows.append([1.0, 0.0, 0.0]); z.append(m.room); r_diag.append(SIGMA_ROOM ** 2)
-        if m.heating_floor:
+        if return_ok:
             rows.append([0.0, 1.0, 0.0]); z.append(m.inlet + p.s0); r_diag.append(SIGMA_RETURN ** 2)
         innovation = None
         if rows:
@@ -349,7 +368,7 @@ class Observer:
         self.state.update(t=float(now), x=x.tolist(), P=cov.tolist(), last_input=m.as_log(), dist_slow=slow)
         self._record_obs(now, m)
         return {"status": "ok", "power_kw": rnd(power), "power_source": source,
-                "screed_measured": bool(m.heating_floor),
+                "screed_measured": bool(return_ok),
                 "innovation_room": rnd(innovation[0], 4) if innovation is not None and m.room is not None else None}
 
     def rebase(self, reason: str) -> bool:

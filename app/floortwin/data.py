@@ -26,7 +26,7 @@ from . import model as tn
 
 GRID = "10min"
 DATA_RULES_VERSION = 1
-GRID_COLUMNS = ["RT", "AT", "VLT", "RLT", "P", "PV", "sun", "fireplace", "dhw", "heating", "ok"]
+GRID_COLUMNS = ["RT", "AT", "VLT", "RLT", "P", "PV", "sun", "fireplace", "dhw", "heating", "ok", "valve"]
 LEADS = np.array([6, 12, 18, 24, 36, 48])  # steps (1, 2, 3, 4, 6, 8 h)
 HORIZON = 48
 WARMUP = 72  # 12 h screed observer before each window
@@ -34,15 +34,16 @@ WARMUP = 72  # 12 h screed observer before each window
 # screed start value is forgotten during the 12-h warm-up), while the observer
 # uses RLT + s0 as a screed measurement.  It is estimated separately so that
 # the observer is consistent with the fitted model (fit.estimate_s0).
-FIT_NAMES = ["cr", "cs", "r", "u", "gpv", "bl", "q0", "eta"]
+FIT_NAMES = ["cr", "cs", "r", "u", "gpv", "bl", "q0", "eta", "kv"]
 FIT_LB = {"cr": 0.5, "cs": 0.5, "r": 0.05, "u": 0.02, "gpv": 0.0, "bl": 0.0,
-          "q0": -2.0, "s0": -4.0, "eta": 0.05, "gfp": 0.0}
+          "q0": -2.0, "s0": -4.0, "eta": 0.05, "gfp": 0.0, "kv": 0.0}
 FIT_UB = {"cr": 80.0, "cs": 80.0, "r": 10.0, "u": 0.6, "gpv": 5.0, "bl": 1.0,
-          "q0": 2.0, "s0": 4.0, "eta": 1.0, "gfp": 15.0}
+          "q0": 2.0, "s0": 4.0, "eta": 1.0, "gfp": 15.0, "kv": 4.0}
 # Scale of a "normal" parameter change for the regularisation towards a prior.
 PRIOR_SCALE = {"cr": 5.0, "cs": 1.0, "r": 0.2, "u": 0.02, "gpv": 0.2, "bl": 0.1,
-               "q0": 0.2, "s0": 0.5, "eta": 0.1, "gfp": 1.0}
-PARAM_KEYS = ["cr", "cs", "r", "u", "gpv", "bl", "gfp", "q0", "s0", "eta"]
+               "q0": 0.2, "s0": 0.5, "eta": 0.1, "gfp": 1.0, "kv": 0.3}
+PARAM_KEYS = ["cr", "cs", "r", "u", "gpv", "bl", "gfp", "q0", "s0", "eta", "kv"]
+MIN_VALVE_SHARE = 0.02    # kv is fitted only when the valves were open this often (0.42.0)
 MIN_KNOWN_SHARE = 0.5
 
 
@@ -61,7 +62,7 @@ def grid_index(start, end) -> pd.DatetimeIndex:
 def finalize(g: pd.DataFrame) -> pd.DataFrame:
     """Derived columns shared by all sources."""
     g = g.copy()
-    for col in ("sun", "fireplace", "dhw"):
+    for col in ("sun", "fireplace", "dhw", "valve"):
         g[col] = g[col].fillna(0.0) if col in g else 0.0
     g["heating"] = (((g.VLT - g.RLT) >= 1.0) & (g.dhw < 0.5)).astype(float)
     if "ok" not in g:
@@ -130,6 +131,9 @@ def grid_from_events(
     for col in ("dhw", "fireplace", "sun"):
         if col in m:
             g[col], _ = minutes_to_grid(m[col], idx)
+    valves = [m[k].fillna(0.0) for k in m if k.startswith("valve")]
+    if valves:                                   # 0.42.0: any return valve open
+        g["valve"], _ = minutes_to_grid(pd.concat(valves, axis=1).max(axis=1).clip(0.0, 1.0), idx)
     g["ok"] = np.all([s.to_numpy() >= MIN_KNOWN_SHARE for s in shares], axis=0)
     return finalize(g)
 
@@ -252,6 +256,10 @@ class Windows:
         self.fire = take("fireplace", 1, HORIZON)
         self.outlet = take("VLT", 1, HORIZON)
         self.heating = take("heating", 1, HORIZON)
+        if "valve" not in g:
+            g = g.assign(valve=0.0)
+        self.valve = take("valve", 1, HORIZON)
+        self.w_valve = take("valve", -WARMUP + 1, WARMUP)
         self.w_p = take("P", -WARMUP + 1, WARMUP)
         self.w_rt = take("RT", -WARMUP + 1, WARMUP)
         self.w_rlt0 = g.RLT.to_numpy(float)[starts - WARMUP] if len(starts) else np.empty(0)
@@ -263,14 +271,14 @@ class Windows:
 def screed_at_start(p: tn.TwoNodeParams, w: Windows) -> np.ndarray:
     ts = w.w_rlt0 + p.s0
     for k in range(WARMUP):
-        ts = ts + tn.STEP_H * (w.w_p[:, k] - (ts - w.w_rt[:, k]) / p.r) / p.cs
+        ts = ts + tn.STEP_H * (w.w_p[:, k] - p.kv * w.w_valve[:, k] - (ts - w.w_rt[:, k]) / p.r) / p.cs
     return ts
 
 
 def predict(p: tn.TwoNodeParams, w: Windows) -> np.ndarray:
     gain = tn.gains_kw(p, w.pv, w.sun, w.fire)
     tr, _ = tn.simulate(p, w.rt0, screed_at_start(p, w), w.ta, gain,
-                        outlet=w.outlet, heating=w.heating)
+                        outlet=w.outlet, heating=w.heating, valve=w.valve)
     return tr[:, LEADS - 1]
 
 

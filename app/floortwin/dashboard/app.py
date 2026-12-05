@@ -251,6 +251,30 @@ def fire_text(now: dict, learned: dict) -> list:
     return lines
 
 
+def render_valves() -> None:
+    """Status of the return valves and the learned diverted heat (0.42.0)."""
+    from floortwin import valves
+    if not valves.configured():
+        return
+    row = _last_cycle() or {}
+    st.subheader("Rücklauf-Ventile")
+    open_now = float((row.get("meas") or {}).get("valve") or 0.0) >= 0.5
+    auto = _auto_params() or {}
+    kv = float(auto.get("kv", config.TWO_NODE_KV) or 0.0)
+    prof = valves.load_profile() or {}
+    lines = [f"Ventile: {', '.join(valves.entities())}",
+             f"Jetzt: **{'offen' if open_now else 'zu'}**"
+             + (" – der Rücklauf zählt gerade nicht als Estrichmessung" if open_now else ""),
+             f"Gelernte abgezweigte Leistung: **{kv:.2f} kW**" if kv > 0 else
+             "Abgezweigte Leistung: noch nicht gelernt (Ventile müssen in mindestens 2 % der Zeit offen sein)"]
+    if prof.get("mean_share") is not None:
+        lines.append(f"Offen im Mittel der letzten {prof.get('days', 14)} Tage: {100 * float(prof['mean_share']):.0f} %")
+    st.markdown("\n".join(f"- {line}" for line in lines))
+    if prof.get("hourly_share"):
+        st.bar_chart(pd.DataFrame({"offen (%)": [100 * v for v in prof["hourly_share"]]},
+                                  index=[f"{h:02d}" for h in range(24)]), height=180)
+
+
 def render_fire() -> None:
     from floortwin import fireplace
     if not fireplace.configured():
@@ -1356,6 +1380,7 @@ def main() -> None:
         render_status()
         render_dhw()
         render_fire()
+        render_valves()
         render_glossary()
         render_export()
     elif page == "Verlauf":

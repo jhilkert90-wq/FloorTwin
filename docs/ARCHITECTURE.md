@@ -421,7 +421,10 @@ s0 from observer consistency). `tests/test_addon_config.py` keeps the three in s
   (`mapping.json`): factor, outliers (limits per kind, Hampel for room temperatures only), NaN
   markers at series gaps and global gaps, room combination (weighted mean / `weighted_median` per
   minute, a room ends after its gap time), joins, substitutes (`derive`; DHW from `Pth_WW` with
-  `bridge` over dips ≤ 15 min), day classes (`classify_days`: heating / cooling / neutral, all days
+  `bridge` over dips ≤ 15 min; 0.43.1 the return valve from `helper:basement_temp` by
+  `valve_from_basement` – thermostat below `cold_c` with `hyst_k`, airing after a fall of `drop_k`
+  within `drop_min` until recovered or `max_min`; limits in `mapping["valve"]`; a real valve column
+  wins in its own time (`join_series`), `valve_agreement` goes into the manifest), day classes (`classify_days`: heating / cooling / neutral, all days
   stored), then writes `applied/<target>.npz` (t float64 s, v float32, NaN = unavailable) and
   `manifest.json` (`intervals` per non-heating class, `heating_only`).
 - `history_overlay.HistoryOverlay`: `ha.create_ha_client()` always returns it; without a manifest

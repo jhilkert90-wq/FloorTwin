@@ -1,6 +1,14 @@
 # Active context
 
-_Last updated: 2026-12-05 (0.43.0)_
+_Last updated: 2026-12-05 (0.43.1)_
+
+## 0.43.1 (2026-12-05) – RT_Keller as the basement valve substitute
+- Owner: the valve sensor has too little history; RT_Keller in the CSVs can replace it (valve opens
+  on airing = fast fall, or below 20 °C). Import offers RT_Keller as "Hilfsspalte:
+  Kellertemperatur" and derives the valve; limits editable; agreement with the real valve shown.
+- Not checked on real data (no RT_Keller in the scratchpad exports). Next: owner assigns RT_Keller,
+  applies the import; then check the shown agreement with keller_ug_hkv and whether the next fit
+  has ≥ 20 valve hours and learns kv.
 
 ## 0.43.0 (2026-12-05) – what the model still lacked (export 17:33)
 - Owner: "Was fehlt dem modell noch zum perfekten modell?"; today's DHW failures came from Node-RED

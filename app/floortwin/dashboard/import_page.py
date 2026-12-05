@@ -44,12 +44,14 @@ LABELS: Dict[str, str] = {
     "helper:dhw_heat": "Hilfsspalte: WW-Wärmeleistung",
     "helper:heating_heat": "Hilfsspalte: Heiz-Wärmeleistung",
     "helper:cooling_heat": "Hilfsspalte: Kühlleistung",
+    "helper:basement_temp": "Hilfsspalte: Kellertemperatur (→ Rücklauf-Ventil)",
 }
 NONE = "— nicht übernehmen —"
 DERIVE = {"defrost": "Abtauung aus negativer Wärmeleistung bzw. BT16 ableiten",
           "fireplace": "Kamin an/aus aus der Kamintemperatur ableiten",
           "dhw": "Warmwasser an/aus aus der WW-Wärmeleistung ableiten",
-          "thermal": "Wärmeleistung aus den Hilfsspalten (Heizen + WW) bilden"}
+          "thermal": "Wärmeleistung aus den Hilfsspalten (Heizen + WW) bilden",
+          "valve": "Rücklauf-Ventil aus der Kellertemperatur ableiten (kalt oder schneller Abfall = offen)"}
 STEP_DE = {"build": "Aufbereiten", "remove": "Entfernen", "fit": "Fit (Neuaufbau angefordert)",
            "hpprofile": "Verdichterprofil", "dfprofile": "Abtauprofil", "copmap": "COP-Kennfeld",
            "dhw_calib": "Warmwasser-Kalibrierung", "fireplace": "Kamin"}
@@ -144,12 +146,35 @@ def _render_mapping() -> None:
         sel = st.radio(f"Raumtemperatur aus {n_rt} Räumen zusammenfassen", ["Mittelwert", "Median"],
                        index=0 if rt_method == "mean" else 1, horizontal=True, key="imp_rt")
         rt_method = "mean" if sel == "Mittelwert" else "median"
+    n_keller = sum(1 for a in assign.values() if a["target"] == "helper:basement_temp")
+    n_valve = sum(1 for a in assign.values() if a["target"] == "return_valve_entities")
+    if n_keller:
+        st.info("Die Kellertemperatur wird als Ersatz für das Rücklauf-Ventil verwendet: offen, solange der Keller "
+                "unter der Grenze ist oder nach einem schnellen Abfall (Lüften), bis er wieder warm ist."
+                + (" Wo die Ventil-Spalte Daten hat, gilt sie; davor die Kellertemperatur." if n_valve else ""))
+    elif ii.option_entity("return_valve_entities") and not n_valve:
+        st.caption("Tipp: Eine Kellertemperatur-Spalte (z. B. RT_Keller) kann als „Hilfsspalte: Kellertemperatur“ "
+                   "die fehlende Ventil-Historie ersetzen.")
+    valve_cfg = dict(ii.VALVE_DEFAULTS, **(mapping.get("valve") or {}))
     with st.expander("Ersatzsensoren und Filter"):
         derive = {k: st.checkbox(txt, value=bool((mapping.get("derive") or {}).get(k, True)), key=f"imp_d_{k}")
                   for k, txt in DERIVE.items()}
+        if n_keller:
+            c1, c2, c3 = st.columns(3)
+            valve_cfg["cold_c"] = c1.number_input("Ventil offen unter (°C)", 5.0, 30.0,
+                                                  float(valve_cfg["cold_c"]), 0.5, key="imp_v_cold")
+            valve_cfg["hyst_k"] = c1.number_input("Zu ab Grenze + (K)", 0.0, 2.0,
+                                                  float(valve_cfg["hyst_k"]), 0.1, key="imp_v_hyst")
+            valve_cfg["drop_k"] = c2.number_input("Lüften: Abfall ab (K)", 0.1, 5.0,
+                                                  float(valve_cfg["drop_k"]), 0.1, key="imp_v_drop")
+            valve_cfg["drop_min"] = int(c2.number_input("… innerhalb (min)", 5, 180,
+                                                        int(valve_cfg["drop_min"]), 5, key="imp_v_dmin"))
+            valve_cfg["max_min"] = int(c3.number_input("Lüften: höchstens offen (min)", 30, 720,
+                                                       int(valve_cfg["max_min"]), 30, key="imp_v_max"))
         heating_only = st.checkbox("Heizberechnungen nur mit Heiztagen (Kühltage bleiben gespeichert)",
                                    value=bool(mapping.get("heating_only", True)), key="imp_heat")
-    new = {"assign": assign, "rt_method": rt_method, "derive": derive, "heating_only": heating_only}
+    new = {"assign": assign, "rt_method": rt_method, "derive": derive, "heating_only": heating_only,
+           "valve": valve_cfg}
     if mapping.get("saved_at"):
         st.caption(f"Zuletzt gespeichert: {mapping['saved_at'][:16].replace('T', ' ')} UTC")
     c1, c2, c3 = st.columns(3)
@@ -191,6 +216,15 @@ def _render_result() -> None:
                          "Quelle": info.get("derived_from") or ", ".join(info.get("columns") or []),
                          "Ausreißer": info.get("outliers", 0)})
         st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+        vinfo = (man.get("targets") or {}).get("return_valve_entities") or {}
+        if vinfo.get("open_share") is not None:
+            line = f"Rücklauf-Ventil aus der Kellertemperatur: im Mittel {100 * vinfo['open_share']:.0f} % offen."
+            ag = vinfo.get("agreement")
+            if ag:
+                line += (f" Abgleich mit der Ventil-Spalte ({ag['minutes'] / 60:.0f} h gemeinsam): "
+                         f"{100 * ag['agree']:.0f} % gleich, offen {100 * ag['open_real']:.0f} % (echt) "
+                         f"gegen {100 * ag['open_derived']:.0f} % (abgeleitet).")
+            st.caption(line)
         days = man.get("day_classes") or {}
         if days:
             s = pd.Series(days)

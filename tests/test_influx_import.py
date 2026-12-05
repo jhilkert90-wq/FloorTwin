@@ -603,3 +603,75 @@ def test_copmap_relearn_starts_at_the_import(tmp_path, monkeypatch):
     res = copmap_job.relearn(HA(), now=now)
     assert res["status"] == "ok" and res["from"].startswith("2025-06-19")
     assert min(starts) < datetime(2025, 6, 19, tzinfo=timezone.utc)
+
+
+# ---------------------------------------------------------------------------
+# 0.43.1: basement temperature as the return valve substitute
+# ---------------------------------------------------------------------------
+def _flag(temp):
+    idx = pd.date_range(T0, periods=len(temp), freq="1min")
+    return ii.valve_from_basement(pd.Series(np.asarray(temp, dtype=float), index=idx)).to_numpy()
+
+
+def test_rt_keller_is_offered_only_with_a_return_valve():
+    config.set_option("return_valve_entities", "binary_sensor.keller_ug_hkv")
+    try:
+        assert ii.suggest("RT_Keller") == "helper:basement_temp"
+        assert ii.suggest("sensor.temperatur_keller") == "helper:basement_temp"
+        assert ii.suggest("binary_sensor.keller_ug_hkv") == "return_valve_entities"
+    finally:
+        config.set_option("return_valve_entities", "")
+    assert ii.suggest("RT_Keller") is None
+
+
+def test_valve_opens_below_20_with_hysteresis():
+    temp = np.concatenate([np.full(30, 20.5), np.linspace(20.5, 19.8, 180), np.linspace(19.8, 20.15, 60),
+                           np.full(30, 20.4)])                # slow cooling: the thermostat, not airing
+    f = _flag(temp)
+    assert not f[:150].any()
+    assert f[160:269].all()                               # still open between 20.0 and 20.2
+    assert not f[272:].any()
+
+
+def test_valve_opens_when_the_basement_is_aired_until_it_recovers():
+    temp = np.full(300, 21.0)
+    temp[100:120] = np.linspace(21.0, 20.2, 20)           # 0.8 K in 20 min: airing
+    temp[120:200] = np.linspace(20.2, 21.0, 80)
+    f = _flag(temp)
+    assert not f[:99].any() and f[110:190].all() and not f[205:].any()
+
+
+def test_slow_fall_does_not_open_and_airing_is_capped():
+    slow = np.linspace(21.5, 21.0, 180)                   # 0.5 K over 3 h
+    assert not _flag(slow).any()
+    temp = np.concatenate([np.full(20, 21.5), np.full(600, 20.6)])
+    f = _flag(temp)
+    assert 200 <= f.sum() <= ii.VALVE_DEFAULTS["max_min"] + 1
+
+
+def test_derive_valve_from_basement_real_column_wins_and_agreement():
+    temp = np.full(240, 21.0)
+    temp[60:70] = np.linspace(21.0, 20.3, 10)
+    temp[70:150] = np.linspace(20.3, 21.0, 80)
+    built = {"helper:basement_temp": _minutes(240, temp)}
+    d = ii.derive(dict(built), {})["return_valve_entities"]
+    assert "Kellertemperatur" in d["from"] and 0.2 < d["open_share"] < 0.5
+    assert d["agreement"] is None
+    assert "return_valve_entities" not in ii.derive(dict(built), {"valve": False})
+    real_v = np.zeros(120)
+    real_v[0:30] = 1.0                                     # real valve known for the last 2 h only
+    t_r = T0.timestamp() + 120 * 60 + np.arange(120) * 60.0
+    built["return_valve_entities"] = (t_r, real_v)
+    d = ii.derive(dict(built), {})["return_valve_entities"]
+    s = pd.Series(d["v"], index=d["t"])
+    assert s.loc[:T0.timestamp() + 119 * 60].iloc[-1] == 1.0              # derived before (held)
+    assert s.loc[T0.timestamp() + 125 * 60:T0.timestamp() + 149 * 60].min() == 1.0  # real after
+    assert d["agreement"]["minutes"] >= 60 and d["from"].startswith("Ventil-Spalte")
+
+
+def test_mapping_keeps_valve_limits(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
+    m = ii.load_mapping()
+    assert m["valve"] == ii.VALVE_DEFAULTS and m["derive"]["valve"] is True
+    ii.save_mapping(dict(m, valve=dict(m["valve"], cold_c=19.0)))
+    assert ii.load_mapping()["valve"]["cold_c"] == 19.0

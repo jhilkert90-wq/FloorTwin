@@ -71,8 +71,9 @@ TARGETS: Dict[str, str] = {
     "helper:dhw_heat": "power",                            # only for derivations
     "helper:heating_heat": "power",
     "helper:cooling_heat": "power",                        # cooling heat removed, positive (day classes)
+    "helper:basement_temp": "room",                        # 0.43.1: basement room -> return valve substitute
 }
-HELPERS = ("helper:dhw_heat", "helper:heating_heat", "helper:cooling_heat")
+HELPERS = ("helper:dhw_heat", "helper:heating_heat", "helper:cooling_heat", "helper:basement_temp")
 # Column names of the legacy add-on's CSV exports ("sensordaten", "RT"; data.py) -> target (0.41.0)
 NAME_HINTS: Dict[str, str] = {
     "AT": "outdoor_temp_entity", "VLT": "outlet_temp_entity", "RLT": "inlet_temp_entity",
@@ -82,7 +83,12 @@ NAME_HINTS: Dict[str, str] = {
     "Pel": "power_consumption_entity", "Vol": "flow_rate_entity", "WW": "dhw_load_temp_entity",
     "WWo": "dhw_top_temp_entity", "time_to_defrost": "hp_time_to_defrost_entity",
     "Sonnenschutz_aktiv": "sun_protection_entity", "RT": "indoor_temp_entity",
+    "RT_Keller": "helper:basement_temp",
 }
+# Return valve from the basement temperature (owner 2026-12-05: the basement heating valve opens
+# when RT_Keller is below 20 °C or when the basement is aired and its temperature falls fast)
+VALVE_DEFAULTS = {"cold_c": 20.0, "hyst_k": 0.2, "drop_k": 0.5, "drop_min": 30, "max_min": 240}
+VALVE_RECOVER_K = 0.1           # an airing opening ends once the basement is back within this
 ROOM_TARGET = "indoor_temp_entity"
 
 LIMITS = {"room": (5.0, 35.0), "temp": (-40.0, 95.0), "power": (-20000.0, 60000.0), "freq": (0.0, 150.0),
@@ -588,6 +594,10 @@ def suggest(sid: str, known: Optional[Dict[str, str]] = None) -> Optional[str]:
     if weather and sid in (f"{weather}.humidity", f"{weather.split('.', 1)[-1]}.humidity"):
         return "openweathermap_temp_entity#humidity"
     hint = NAME_HINTS.get(sid.strip())
+    if hint == "helper:basement_temp" or (hint is None and "keller" in sid.lower()
+                                           and sid.split(".", 1)[0] not in ("binary_sensor", "switch")):
+        # 0.43.1: only useful as the return valve substitute
+        return "helper:basement_temp" if option_entity("return_valve_entities") else None
     if hint and (hint.startswith("helper:") or option_entity(hint)):
         return hint
     return None
@@ -607,7 +617,9 @@ def default_mapping(analysis: Optional[Dict[str, Any]] = None) -> Dict[str, Any]
     analysis = analysis or load_analysis() or {"series": []}
     return {"assign": {r["id"]: {"target": r.get("suggested"), "factor": r.get("factor", 1.0), "weight": 1.0}
                        for r in analysis["series"]},
-            "rt_method": "mean", "derive": {"defrost": True, "fireplace": True, "dhw": True, "thermal": True},
+            "rt_method": "mean",
+            "derive": {"defrost": True, "fireplace": True, "dhw": True, "thermal": True, "valve": True},
+            "valve": dict(VALVE_DEFAULTS),
             "heating_only": True}
 
 
@@ -621,6 +633,7 @@ def load_mapping() -> Dict[str, Any]:
         if k in m:
             base[k] = m[k]
     base["derive"].update(m.get("derive") or {})
+    base["valve"].update({k: v for k, v in (m.get("valve") or {}).items() if k in VALVE_DEFAULTS})
     base["saved_at"] = m.get("saved_at")
     return base
 
@@ -765,7 +778,60 @@ def bridge(flag: pd.Series, max_minutes: int) -> pd.Series:
     return f | (~f & (size <= max_minutes) & inner)
 
 
-def derive(built: Dict[str, Tuple[np.ndarray, np.ndarray]], flags: Dict[str, bool]) -> Dict[str, Dict[str, Any]]:
+def valve_from_basement(temp: pd.Series, cold_c: float = VALVE_DEFAULTS["cold_c"],
+                        hyst_k: float = VALVE_DEFAULTS["hyst_k"], drop_k: float = VALVE_DEFAULTS["drop_k"],
+                        drop_min: int = VALVE_DEFAULTS["drop_min"],
+                        max_min: int = VALVE_DEFAULTS["max_min"]) -> pd.Series:
+    """Open state (1/0, NaN where the temperature is unknown) of the basement heating valve from
+    the basement temperature per minute (0.43.1).
+
+    * cold: open below ``cold_c``, closed again above ``cold_c + hyst_k`` (thermostat);
+    * aired: a fall of ``drop_k`` within ``drop_min`` minutes opens it until the basement is back
+      within ``VALVE_RECOVER_K`` of the value before the fall, at most ``max_min`` minutes.
+    """
+    v = temp.to_numpy(dtype=float)
+    n = len(v)
+    out = np.zeros(n)
+    on = False
+    for i in range(n):                                   # thermostat with hysteresis
+        if not np.isfinite(v[i]):
+            continue
+        if v[i] < cold_c:
+            on = True
+        elif v[i] > cold_c + hyst_k:
+            on = False
+        out[i] = 1.0 if on else 0.0
+    w = max(1, int(drop_min))
+    roll_max = pd.Series(v).rolling(w + 1, min_periods=2).max().to_numpy()
+    i = 0
+    while i < n:
+        if not (np.isfinite(v[i]) and np.isfinite(roll_max[i]) and roll_max[i] - v[i] >= drop_k):
+            i += 1
+            continue
+        ref = roll_max[i]
+        start = max(0, i - w)
+        seg = v[start:i + 1]
+        k = start + int(np.flatnonzero(seg == np.nanmax(seg))[-1])   # the fall started after the last maximum
+        j = k + 1
+        while j < n and j - k <= max_min and not (np.isfinite(v[j]) and j > i and v[j] >= ref - VALVE_RECOVER_K):
+            out[j] = 1.0
+            j += 1
+        i = j + 1
+    return pd.Series(np.where(np.isfinite(v), out, np.nan), index=temp.index)
+
+
+def valve_agreement(real: pd.Series, derived: pd.Series) -> Optional[Dict[str, float]]:
+    """How well the derived valve matches the real one where both are known (0.43.1)."""
+    both = real.notna() & derived.notna()
+    if int(both.sum()) < 60:
+        return None
+    r, d = real[both] > 0.5, derived[both] > 0.5
+    return {"minutes": int(both.sum()), "agree": round(float((r == d).mean()), 3),
+            "open_real": round(float(r.mean()), 3), "open_derived": round(float(d.mean()), 3)}
+
+
+def derive(built: Dict[str, Tuple[np.ndarray, np.ndarray]], flags: Dict[str, bool],
+           valve_cfg: Optional[Dict[str, Any]] = None) -> Dict[str, Dict[str, Any]]:
     """Substitute sensors for targets without a column of their own (owner, 0.40.0)."""
     from . import hpprofile
     out: Dict[str, Dict[str, Any]] = {}
@@ -819,6 +885,25 @@ def derive(built: Dict[str, Tuple[np.ndarray, np.ndarray]], flags: Dict[str, boo
         on = bridge(heat > DHW_HEAT_ON_W, DHW_BRIDGE_MIN)      # a defrost inside a charge: −7 kW
         t, v = changes(on.astype(float).where(heat.notna()), 0)
         out["dhw_status_entity"] = {"t": t, "v": v, "from": "WW-Wärmeleistung > 0,2 kW"}
+    if flags.get("valve", True) and "helper:basement_temp" in built:
+        cfg = dict(VALVE_DEFAULTS, **{k: v for k, v in (valve_cfg or {}).items() if k in VALVE_DEFAULTS})
+        sp = span(["helper:basement_temp"])
+        temp = minutes("helper:basement_temp", *sp)
+        flag = valve_from_basement(temp, float(cfg["cold_c"]), float(cfg["hyst_k"]), float(cfg["drop_k"]),
+                                   int(cfg["drop_min"]), int(cfg["max_min"]))
+        src = f"Kellertemperatur < {cfg['cold_c']:g} °C oder schneller Abfall (Lüften)"
+        agreement = None
+        if "return_valve_entities" in built and len(built["return_valve_entities"][0]):
+            rt, rv = built["return_valve_entities"]
+            agreement = valve_agreement(to_minutes(rt, rv, *sp), flag)
+            t_d, v_d = changes(flag, 0)
+            t, v = join_series([(rt, rv), (t_d, v_d)])        # the real valve wins in its own time
+            src = "Ventil-Spalte, davor " + src
+        else:
+            t, v = changes(flag, 0)
+        out["return_valve_entities"] = {"t": t, "v": v, "from": src, "agreement": agreement,
+                                        "open_share": round(float(np.nanmean(flag.to_numpy())), 3)
+                                        if flag.notna().any() else None}
     return out
 
 
@@ -932,10 +1017,14 @@ def build(mapping: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
             stats[target]["weights"] = dict(zip(stats[target]["columns"], weights[target]))
         else:
             built[target] = join_series(parts)
-    derived = derive(built, mapping.get("derive") or {})
+    derived = derive(built, mapping.get("derive") or {}, mapping.get("valve"))
     for target, d in derived.items():
         built[target] = (d["t"], d["v"])
-        stats[target] = {"columns": [], "derived_from": d["from"], "outliers": 0, "gaps": 0}
+        stats[target] = {"columns": stats.get(target, {}).get("columns", []), "derived_from": d["from"],
+                         "outliers": 0, "gaps": 0}
+        for key in ("agreement", "open_share"):
+            if d.get(key) is not None:
+                stats[target][key] = d[key]
     classes = classify_days(built)
     d = applied_dir()
     os.makedirs(d, exist_ok=True)

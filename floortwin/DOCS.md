@@ -766,6 +766,15 @@ Home Assistant's recorder usually keeps only about 10 days. If you also write to
   15 min (a defrost during the charge, `Pth_WW` down to −7 kW) do not split the charge.
 - *Wärmeleistung* missing: the sum of the helper columns "Heiz-Wärmeleistung" and
   "WW-Wärmeleistung".
+- *Rücklauf-Ventil* history missing (0.43.1): the helper column "Kellertemperatur" (offered for
+  `RT_Keller` or any column with "keller" in its name, when `return_valve_entities` is set). The
+  basement heating valve opens when the basement is cold or aired, so the valve counts as open
+  - while the basement is below 20 °C, until it is above 20.2 °C again (thermostat), and
+  - after a fall of 0.5 K within 30 minutes (airing), until the basement is back within 0.1 K of
+    the value before, at most 240 minutes.
+  The limits can be changed under "Ersatzsensoren und Filter". Where the real valve column has
+  data it is used, the basement temperature fills the time before; the result shows how often
+  both agree where they overlap.
 A real column always wins over a substitute. Without a defrost sensor, the compressor profile also
 uses the negative-heat rule live, so defrost minutes never count as steady minutes.
 
@@ -799,7 +808,9 @@ The page **Status** shows the valves, their state, the learned kv and the open s
 kv is learned once the valves were open for **20 hours** in the training data (0.43.0; before:
 2 % of the time, which a long fit window with only a few weeks of valve history never reaches).
 For the valve's history before the HA recorder window, map its InfluxDB column to
-"Rücklauf-Ventil" in the import and apply it again.
+"Rücklauf-Ventil" in the import and apply it again; without one, assign the basement temperature
+(`RT_Keller`) as "Hilfsspalte: Kellertemperatur" and the valve is derived from it (0.43.1, see the
+substitute sensors of the import).
 
 ## Airing, daily profile and afternoon sun (0.43.0)
 Export 2026-12-05: over 18 704 forecast windows the error was largest for windows starting in a

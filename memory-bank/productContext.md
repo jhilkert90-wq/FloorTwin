@@ -115,3 +115,6 @@ Facts stated by the user unless marked otherwise.
   The owner wants a separate section for valves that can affect the return.
 - (Owner 2026-12-05) The hot water charging failed several times on 2026-12-05 because of Node-RED on
   another Raspberry Pi; such days are not a FloorTwin fault and are ignored in the analysis.
+- (Owner 2026-12-05) The CSV exports have `RT_Keller` (basement room temperature). The basement
+  heating valve `binary_sensor.keller_ug_hkv` opens to heat when the basement is aired (RT_Keller
+  falls fast) or when RT_Keller is below 20 °C; the valve sensor itself has too little history yet.

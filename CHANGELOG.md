@@ -8,6 +8,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.43.1] - 2026-12-05
+
+### Added
+- History import: a basement temperature column (`RT_Keller`) is offered as "Hilfsspalte:
+  Kellertemperatur" when return valves are set, and the basement valve's history is derived from
+  it (open below 20 °C and after a fast fall from airing). Where the real valve column has data it
+  wins; the result shows how often both agree. The limits can be changed on the import page.
+
 ## [0.43.0] - 2026-12-05
 
 ### Added
@@ -1056,7 +1064,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.43.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.43.1...HEAD
+[0.43.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.43.0...v0.43.1
 [0.43.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.42.0...v0.43.0
 [0.42.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.41.3...v0.42.0
 [0.41.3]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.41.2...v0.41.3

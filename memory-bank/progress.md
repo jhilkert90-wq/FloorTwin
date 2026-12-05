@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.43.1)
+- Import derives the basement valve history from RT_Keller. Not yet run on the owner's data.
+
 ## Works (0.43.0)
 - Airing detection, room dropout smoothing, daily gain curve (gated), afternoon PV gain, kv after
   20 open hours. On the owner's export the fit is accepted (validation MAE 4 h 0.073 → 0.066); the

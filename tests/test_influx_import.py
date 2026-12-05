@@ -536,3 +536,25 @@ def test_store_and_fit_window_follow_the_import(applied, monkeypatch):
     config.set_option("two_node_fit_use_import", True)
     assert fit.window_days(now) == fit.history_days(now)
     assert fit.stride(60) == 3 and fit.stride(330) > 3
+
+
+def test_save_upload_streams_file_like_to_disk(tmp_path, monkeypatch):
+    """0.41.1: a large upload is copied in blocks, not held in memory a second time."""
+    import io
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(ii, "UPLOAD_BLOCK", 7)
+    data = ("time,AT\n" + "\n".join(f"2025-06-01T00:{m:02d}:00Z,{m}.5" for m in range(60))).encode()
+    src = io.BytesIO(data)
+    src.read(10)                                   # the uploader may have moved the position
+    path = ii.save_upload("big.csv", src)
+    with open(path, "rb") as fh:
+        assert fh.read() == data
+    assert [f["name"] for f in ii.list_files()] == ["big.csv"]
+    assert not any(n.endswith(".part") for n in os.listdir(ii.files_dir()))
+
+
+def test_dashboard_allows_large_uploads():
+    """Streamlit's default limit is 200 MB; the owner's exports are larger."""
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(root, "app", "floortwin", "run.sh"), encoding="utf-8") as fh:
+        assert "--server.maxUploadSize=1024" in fh.read()

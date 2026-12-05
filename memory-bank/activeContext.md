@@ -1,6 +1,12 @@
 # Active context
 
-_Last updated: 2026-12-05 (0.41.0)_
+_Last updated: 2026-12-05 (0.41.1)_
+
+## 0.41.1 (2026-12-05) – large import files
+- Owner: some export files are over 200 MB. Streamlit's default upload limit is 200 MB, so the
+  dashboard now runs with `--server.maxUploadSize=1024` and `save_upload` streams the upload to disk.
+  Advice given: zip/gzip the CSVs first, or copy them via Samba to `import/files`.
+- Next: unchanged from 0.41.0 (owner uploads the full history, applies it, decides the fit window).
 
 ## 0.41.0 (2026-12-05) – import for the owner's real data, equal weights, fit-window comparison
 - Owner: the data look like the "sensordaten" CSV uploaded earlier; history since June 2025, to be

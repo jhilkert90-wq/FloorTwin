@@ -31,6 +31,7 @@ import logging
 import math
 import os
 import re
+import shutil
 import zipfile
 from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, Iterator, List, Optional, Tuple
@@ -137,14 +138,27 @@ def list_files() -> List[Dict[str, Any]]:
     if not os.path.isdir(d):
         return []
     return [{"name": n, "bytes": os.path.getsize(os.path.join(d, n))} for n in sorted(os.listdir(d))
-            if os.path.isfile(os.path.join(d, n)) and not n.startswith(".")]
+            if os.path.isfile(os.path.join(d, n)) and not n.startswith(".")
+            and not n.endswith(".part")]
 
 
-def save_upload(name: str, data: bytes) -> str:
+UPLOAD_BLOCK = 1 << 20
+
+
+def save_upload(name: str, data: Any) -> str:
+    """Store an upload in ``files/``: bytes or a file-like object (copied in 1 MB blocks, so a large
+    upload is not held in memory a second time); written to ``.part`` first, then renamed."""
     os.makedirs(files_dir(), exist_ok=True)
     path = os.path.join(files_dir(), os.path.basename(name) or "upload.csv")
-    with open(path, "wb") as fh:
-        fh.write(data)
+    tmp = path + ".part"
+    with open(tmp, "wb") as fh:
+        if isinstance(data, (bytes, bytearray, memoryview)):
+            fh.write(data)
+        else:
+            if hasattr(data, "seek"):
+                data.seek(0)
+            shutil.copyfileobj(data, fh, UPLOAD_BLOCK)
+    os.replace(tmp, path)
     return path
 
 

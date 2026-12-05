@@ -690,8 +690,9 @@ Home Assistant's recorder usually keeps only about 10 days. If you also write to
    - InfluxDB 2 annotated CSV;
    - Home Assistant's history export (`entity_id,state,last_changed`);
    - also as `.csv.gz` and `.zip`.
-   Upload the files on the page, or copy large ones to `addon_configs/<slug>/floortwin/import/files`
-   (Samba).
+   Upload the files on the page (up to 1 GB each), or copy large ones to
+   `addon_configs/<slug>/floortwin/import/files` (Samba or File editor) and press **Analysieren**.
+   Zip or gzip large CSV files first: they shrink to about a tenth and are read without unpacking.
 2. **Analysieren** reads all files, lines them up in time (the same sensor from several files is
    merged, duplicate times dropped) and lists every column with its unit, period, points, gaps and
    outliers.

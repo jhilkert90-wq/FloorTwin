@@ -395,6 +395,9 @@ s0 from observer consistency). `tests/test_addon_config.py` keeps the three in s
 `two_node_params_source: auto` they are only the fallback and the start point of the first fit.
 
 ## History import (`influx_import.py`, `history_overlay.py`, `import_job.py`, `dashboard/import_page.py`, 0.40.0 / 0.41.0)
+- Uploads: the dashboard runs with `--server.maxUploadSize=1024` (`run.sh`; Streamlit's default is
+  200 MB); `influx_import.save_upload` copies the uploaded file object to `files/` in 1 MB blocks via a
+  `.part` file, which `list_files` hides.
 - `influx_import.read_files`: the layout comes from the first line (`detect_layout`). Wide files
   (`sensordaten`, `RT`, Grafana) and HA history CSVs (`entity_id,state,last_changed`) are read with
   pandas in chunks of `WIDE_CHUNK_ROWS` (`_numeric` vectorises on/off and comma decimals; values

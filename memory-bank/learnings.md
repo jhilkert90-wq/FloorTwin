@@ -399,3 +399,6 @@
   catch both.
 - On this short sample the 60-day fit beat the 91-day one slightly, and the add-on's default
   parameters beat both on the held-out days (they came from the legacy fit on the same period).
+- (0.41.1) Streamlit rejects uploads over `server.maxUploadSize` (default 200 MB); the owner's
+  export files are larger. `UploadedFile.getvalue()` copies the whole file once more in memory;
+  copying the file object in blocks avoids that. CSV exports zip to about a tenth.

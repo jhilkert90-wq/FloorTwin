@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.41.1)
+- Import uploads up to 1 GB per file, streamed to disk.
+
 ## Works (0.41.0)
 - Import reads the legacy wide exports and HA history CSVs fast, pre-assigns legacy column names,
   weights rooms, bridges DHW charges over defrosts, stores heating / cooling / neutral days.

@@ -74,15 +74,16 @@ def _dt(ts: Any) -> str:
 
 def _render_files() -> None:
     st.subheader("1 · Dateien")
-    st.caption("InfluxDB-1.x-CSV (auch .csv.gz / .zip, InfluxDB-2-CSV und breite Tabellen). Große Dateien "
-               "per Samba nach `addon_configs/<slug>/floortwin/import/files` kopieren.")
+    st.caption("InfluxDB-1.x-CSV (auch .csv.gz / .zip, InfluxDB-2-CSV und breite Tabellen). Große CSV-Dateien "
+               "am besten vorher zippen (≈ 10× kleiner); bis 1 GB je Datei möglich, sonst per Samba nach "
+               "`addon_configs/<slug>/floortwin/import/files` kopieren.")
     up = st.file_uploader("CSV-Dateien hochladen", accept_multiple_files=True,
                           type=["csv", "gz", "zip", "txt"], key="imp_upload")
     if up:
         seen = st.session_state.setdefault("imp_seen", set())
         for f in up:
             if (f.name, f.size) not in seen:
-                ii.save_upload(f.name, f.getvalue())
+                ii.save_upload(f.name, f)
                 seen.add((f.name, f.size))
     files = ii.list_files()
     if not files:

@@ -8,6 +8,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.41.1] - 2026-12-05
+
+### Fixed
+- Datenimport: files up to 1 GB can be uploaded (Streamlit's limit was 200 MB). An upload is
+  written to disk in blocks instead of being held in memory twice. The page suggests zipping large
+  CSV files first (about 10× smaller).
+
 ## [0.41.0] - 2026-12-05
 
 ### Added
@@ -998,7 +1005,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.41.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.41.1...HEAD
+[0.41.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.41.0...v0.41.1
 [0.41.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.40.0...v0.41.0
 [0.40.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.39.1...v0.40.0
 [0.39.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.39.0...v0.39.1

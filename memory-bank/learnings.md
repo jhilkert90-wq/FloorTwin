@@ -417,3 +417,15 @@
   −0.6 kW at 4–5.5 kW (Dec 1–5); no correlation with outdoor temperature or the last 6 h of power.
 - (0.41.3) The import's room temperature (median of three rooms) and the live `sensor.rt_mittelwert`
   differ by up to 0.2 K (6-h means); supply, return and outdoor match exactly.
+- (0.43.0) Residuals of the 0.42.0 params over the owner's store (e = actual − forecast, 4 h):
+  windows starting in a room dip ≥ 0.25 K within the last hour MAE 0.33 / bias +0.29; starts 04–10 h
+  local MAE 0.14–0.19, bias +0.04…+0.09, nights −0.04, the same on weekends and in every
+  outdoor-temperature band; PV > 1.5 kW MAE 0.17. 2374 of ~77 000 rows (3 %) are airing by the
+  0.25 K / 60 min rule; dropping those windows alone lowers the store-wide MAE 4 h 0.129 → 0.110.
+- (0.43.0) The observer disturbance (σ 0.001 kW per 10 min) moves about 0.01 kW a day and cannot
+  show a daily pattern; hourly means of the room innovation as power swing by 2–7 kW (room sensor
+  resolution). A 3-harmonic curve fitted to multi-step window errors is stable across time cuts.
+- (0.43.0) On the owner's data the afternoon PV gain is the same as the morning one (dpv −0.006);
+  the PV error was mostly airing in sunny hours.
+- (0.43.0) The 4 validation days decide the gain curve; on cold December days it hurt (0.064 →
+  0.076) while it helped over the whole store and in the two newest 30-day blocks.

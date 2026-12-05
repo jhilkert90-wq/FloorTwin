@@ -30,7 +30,9 @@ fit over all heating days, and you choose.
 
 Valves that take heat from the floor loop (e.g. a basement heating valve) can be entered as
 **return valves**: FloorTwin learns the heat they divert, plans with it and does not read the
-return while one is open.
+return while one is open. Airing is recognised (the room falling faster than any heating effect),
+a daily profile of people and household heat is learned, and the afternoon sun can count
+differently from the morning sun.
 
 It also publishes the heat pump's electrical load forecast for EOS Connect, in the same format as
 the legacy add-on (`attributes.forecast`).

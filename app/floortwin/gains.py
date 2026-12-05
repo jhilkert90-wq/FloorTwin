@@ -1,0 +1,159 @@
+"""Daily gain profile (0.43.0): the part of the unexplained heat that repeats every day.
+
+Export 2026-12-05: over 18 704 forecast windows the room ended 0.04–0.09 K warmer than forecast
+for windows starting 04–10 h and 0.04 K colder at night, on weekdays and weekends alike and in
+every outdoor temperature band.  People, cooking, showers and DHW losses follow the day, and the
+observer's disturbance shows the same pattern (−1.1 … +0.3 kW within a day).
+
+FloorTwin fits a smooth daily curve (``N_HARMONICS`` sine/cosine pairs over the hour of day,
+UTC, so it has no daily mean: the level stays with the observer's slow disturbance) to the
+multi-step room errors of the fit's training windows with the current parameters (ridge least
+squares; the room responds linearly to an extra gain).  The curve is used only when it lowers the
+validation MAE 4 h by ``MIN_GAIN``.  An estimate from single steps (observer innovations) was
+tried first: the room sensor's resolution made it swing by 2–7 kW.  The forecast adds the curve
+per step and takes the current value out of the fading part of the disturbance
+(:func:`floortwin.observer.disturbance_series`).
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+from datetime import datetime, timezone
+from typing import Any, Dict, Optional
+
+import numpy as np
+import pandas as pd
+
+from . import config
+from . import model as tn
+
+LOGGER = logging.getLogger(__name__)
+
+PROFILE_FILE = "gain_profile.json"
+N_HARMONICS = 3              # 24 h, 12 h and 8 h
+RIDGE = 1e-3                 # relative ridge weight
+EPS_KW = 0.2                 # step for the sensitivities
+MIN_GAIN = 0.01              # validation MAE 4 h must improve by this share
+MAX_KW = 1.0                 # the curve is scaled down to stay within ±this
+MIN_TRAIN, MIN_VAL = 200, 20
+
+
+def enabled() -> bool:
+    return bool(getattr(config, "TWO_NODE_GAIN_PROFILE", True))
+
+
+def _path() -> str:
+    from .fit import data_dir
+    return os.path.join(data_dir(), PROFILE_FILE)
+
+
+def basis(hours: Any) -> np.ndarray:
+    """Sine/cosine basis over the hour of day; shape ``hours.shape + (2 * N_HARMONICS,)``."""
+    h = np.asarray(hours, dtype=float)[..., None] * (2.0 * np.pi / 24.0)
+    k = np.arange(1, N_HARMONICS + 1)
+    return np.concatenate([np.cos(k * h), np.sin(k * h)], axis=-1)
+
+
+def step_hours(t0: np.ndarray, n: int, step_h: float = tn.STEP_H) -> np.ndarray:
+    """Hour of day (UTC) in the middle of each step of windows starting at ``t0`` (epoch s)."""
+    return (np.asarray(t0, dtype=float)[:, None] / 3600.0 + (np.arange(n) + 0.5) * step_h) % 24.0
+
+
+def fit_coefficients(p: tn.TwoNodeParams, w: Any) -> np.ndarray:
+    """Ridge least squares of the windows' room errors on the basis responses."""
+    from . import data as tdd
+
+    base = tdd.predict(p, w)
+    b = basis(step_hours(w.t0, tdd.HORIZON))
+    cols = [((tdd.predict(p, w, extra_gain=EPS_KW * b[..., j]) - base) / EPS_KW).ravel()
+            for j in range(b.shape[-1])]
+    a = np.stack(cols, axis=1)
+    r = (w.obs - base).ravel()
+    ata = a.T @ a
+    lam = RIDGE * float(np.trace(ata)) / ata.shape[0]
+    return np.linalg.solve(ata + lam * np.eye(ata.shape[0]), a.T @ r)
+
+
+def learn_profile(store: pd.DataFrame, p: tn.TwoNodeParams, now: Optional[datetime] = None) -> Dict[str, Any]:
+    """Fit, check and save the curve on the fit window; returns a summary for the fit status."""
+    from . import data as tdd
+    from .fit import airing_drop_k, stride, window_days
+
+    if store is None or not len(store):
+        return {"status": "skipped", "reason": "no data"}
+    now_ts = pd.Timestamp(now or store.index.max())
+    wdays = window_days(now_ts)
+    g = tdd.prepare(store[store.index >= now_ts - pd.Timedelta(days=wdays)], airing_drop_k())
+    if len(g) < tdd.HORIZON + tdd.WARMUP + 50:
+        return {"status": "skipped", "reason": "no data"}
+    end = g.index.max()
+    val_from = end - pd.Timedelta(days=int(config.TWO_NODE_FIT_VALIDATION_DAYS))
+    train = tdd.Windows(g, tdd.window_starts(g, g.index.min(), val_from, every=stride(wdays)))
+    val = tdd.Windows(g, tdd.window_starts(g, val_from - pd.Timedelta(hours=8), end))
+    if len(train) < MIN_TRAIN or len(val) < MIN_VAL:
+        return {"status": "skipped", "reason": f"too few windows ({len(train)}/{MIN_TRAIN}, {len(val)}/{MIN_VAL})"}
+    coef = fit_coefficients(p, train)
+    hourly = basis(np.arange(24) + 0.5) @ coef
+    peak = float(np.abs(hourly).max())
+    if peak > MAX_KW:
+        coef, hourly = coef * (MAX_KW / peak), hourly * (MAX_KW / peak)
+    mae_without = tdd.metrics(tdd.predict(p, val), val.obs)["4h"][0]
+    mae_with = tdd.metrics(tdd.predict(p, val, extra_gain=basis(step_hours(val.t0, tdd.HORIZON)) @ coef),
+                           val.obs)["4h"][0]
+    active = bool(mae_with <= mae_without * (1.0 - MIN_GAIN))
+    out = {"status": "ok" if active else "no_gain", "active": active,
+           "coef": [round(float(c), 5) for c in coef], "hourly_kw": [round(float(v), 3) for v in hourly],
+           "range_kw": round(float(hourly.max() - hourly.min()), 3), "hours": "UTC",
+           "n_train": len(train), "n_val": len(val),
+           "val_mae_4h": round(float(mae_with), 4), "val_mae_4h_without": round(float(mae_without), 4),
+           "updated_at": now_ts.isoformat()}
+    try:
+        os.makedirs(os.path.dirname(_path()), exist_ok=True)
+        with open(_path() + ".tmp", "w", encoding="utf-8") as fh:
+            json.dump(out, fh)
+        os.replace(_path() + ".tmp", _path())
+    except OSError:  # pragma: no cover - logged, never fatal
+        LOGGER.warning("Gain profile not saved", exc_info=True)
+    return out
+
+
+def load_profile() -> Optional[Dict[str, Any]]:
+    """The saved curve (also when it is not active, for the dashboard), or None."""
+    try:
+        with open(_path(), encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    coef = data.get("coef") if isinstance(data, dict) else None
+    if not isinstance(coef, list) or len(coef) != 2 * N_HARMONICS:
+        return None
+    return data
+
+
+def _coef() -> Optional[np.ndarray]:
+    if not enabled():
+        return None
+    prof = load_profile()
+    if prof is None or not prof.get("active"):
+        return None
+    return np.asarray(prof["coef"], dtype=float)
+
+
+def _hour(now: Optional[datetime]) -> float:
+    t = now or datetime.now(timezone.utc)
+    return (t.timestamp() / 3600.0) % 24.0
+
+
+def value_now(now: Optional[datetime] = None) -> float:
+    c = _coef()
+    return 0.0 if c is None else float(basis(_hour(now)) @ c)
+
+
+def expected_steps(n: int, step_h: float = tn.STEP_H, now: Optional[datetime] = None) -> np.ndarray:
+    """Curve value [kW] per simulation step (0 without an active curve or when switched off)."""
+    c = _coef()
+    if c is None or n <= 0:
+        return np.zeros(max(0, n))
+    return basis(_hour(now) + (np.arange(n) + 0.5) * step_h) @ c

@@ -93,12 +93,15 @@ DEFAULTS: Dict[str, Any] = {
     "two_node_s0": -0.41,
     "two_node_eta": 1.0,
     "two_node_kv": 0.0,
+    "two_node_dpv": 0.0,                        # 0.43.0: extra PV gain after solar noon
     "two_node_flow_lpm": 13.2,
     "two_node_p_max_kw": 8.0,
     "two_node_horizon_hours": 12,
     "two_node_disturbance_sigma_kw": 0.001,
     "two_node_disturbance_decay_hours": 3.0,
     "two_node_disturbance_slow_hours": 12.0,    # 0.41.3: what lasted this long stays in forecasts; 0 = off
+    "two_node_gain_profile": True,              # 0.43.0: daily pattern of the unexplained heat in forecasts
+    "two_node_airing_drop_k": 0.25,             # 0.43.0: room fall within an hour that counts as airing; 0 = off
     "two_node_params_source": "config",     # config | auto
     "fireplace_duration_hours": 3.5,
     # --- controller C ------------------------------------------------------
@@ -196,6 +199,7 @@ ALIASES: Dict[str, str] = {
     "TWO_NODE_U": "two_node_u", "TWO_NODE_GPV": "two_node_gpv", "TWO_NODE_BL": "two_node_bl",
     "TWO_NODE_GFP": "two_node_gfp", "TWO_NODE_Q0": "two_node_q0", "TWO_NODE_S0": "two_node_s0",
     "TWO_NODE_ETA": "two_node_eta", "TWO_NODE_KV": "two_node_kv",
+    "TWO_NODE_DPV": "two_node_dpv",
     "TWO_NODE_DATA_DIR": "data_dir",
     "TWO_NODE_CASCADE_KP": "cascade_kp",
     "TWO_NODE_CASCADE_TI_HOURS": "cascade_ti_hours",

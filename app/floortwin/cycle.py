@@ -324,7 +324,8 @@ class FloorTwin:
             b_mode = "cooling" if mode == "cooling" else "heating"
             b_entity = (config.TARGET_INDOOR_TEMP_COOLING_ENTITY or config.TARGET_INDOOR_TEMP_ENTITY) \
                 if b_mode == "cooling" else config.TARGET_INDOOR_TEMP_ENTITY
-            gain_now = float(tn.gains_kw(p, m.pv_kw, m.sun, m.fireplace, x[2] if x else 0.0))
+            gain_now = float(tn.gains_kw(p, m.pv_kw, m.sun, m.fireplace, x[2] if x else 0.0,
+                                         afternoon_share=tn.afternoon(now)))
             b = building.publish(pub, p, num(self.ha.get_state(b_entity, states)), m.outdoor, b_mode,
                                  gain_now, p_source)
             if b is not None:
@@ -520,7 +521,7 @@ class FloorTwin:
                 LOGGER.warning("PV forecast %s has no usable 'watts' attribute – PV is only taken as measured now",
                                config.PV_FORECAST_ENTITY)
         if outside_hours or not ready:
-            gain_now = float(tn.gains_kw(p, m.pv_kw, m.sun, m.fireplace))
+            gain_now = float(tn.gains_kw(p, m.pv_kw, m.sun, m.fireplace, afternoon_share=tn.afternoon(now)))
             raw = controller.emergency_curve(p, target_eff, m.outdoor, gain_now)
             c = dict(c) if ready else {}
             c.update(outlet_c=c.get("outlet_raw"), outlet_raw=rnd(raw, 2))

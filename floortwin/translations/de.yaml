@@ -214,6 +214,11 @@ configuration:
   two_node_kv:
     name: '[Modell] Abgezweigte Leistung bei offenem Rücklauf-Ventil (kW)'
     description: Wird nächtlich gelernt, wenn Rücklauf-Ventile eingetragen sind.
+  two_node_dpv:
+    name: '[Modell] Zusätzliche Sonnenwärme am Nachmittag (kW/kW)'
+    description: >-
+      Wird zur Sonnenwärme je kW PV nach dem Sonnenhöchststand addiert. Wird nächtlich gelernt,
+      wenn vormittags und nachmittags genug Sonne war.
   two_node_flow_lpm:
     name: '[Modell] Durchfluss Heizkreis (l/min)'
     description: Gilt, wenn kein Durchfluss-Sensor eingetragen ist.
@@ -234,6 +239,16 @@ configuration:
     description: >-
       Mittelwert der unerklärten Wärme über diese Zeit. Was so lange anhält, bleibt in den
       Vorhersagen stehen, statt abzuklingen. 0 = aus.
+  two_node_gain_profile:
+    name: '[Modell] Tagesprofil der unerklärten Wärme'
+    description: >-
+      Lernt, wie sich die unerklärte Wärme (Personen, Kochen, Duschen) über den Tag wiederholt,
+      und rechnet sie in die Vorhersagen ein.
+  two_node_airing_drop_k:
+    name: '[Modell] Lüften erkennen ab Abfall (K)'
+    description: >-
+      Fällt die Raumtemperatur innerhalb einer Stunde um so viel, gilt das als Lüften: Der
+      Beobachter ignoriert den Einbruch, und der Fit lässt diese Zeitfenster weg. 0 = aus.
   two_node_params_source:
     name: '[Modell] Parametersatz'
     description: config = feste Werte oben; auto = nächtlich gefittet (nur übernommen, wenn besser).

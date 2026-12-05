@@ -1,0 +1,245 @@
+"""0.43.0: airing dips, room dropouts, daily gain profile, afternoon PV gain, kv by open hours."""
+
+from dataclasses import replace
+from datetime import datetime, timezone
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from floortwin import config, fit, gains
+from floortwin import data as tdd
+from floortwin import model as tn
+from floortwin.observer import Measurement, Observer, disturbance_series
+
+from .test_fit import END, TRUE
+
+
+# ---------------------------------------------------------------------------
+# Room dropouts and airing in the grid
+# ---------------------------------------------------------------------------
+def test_short_room_jump_is_interpolated_a_real_step_stays():
+    rt = np.array([22.0, 22.0, 22.2, 22.2, 22.01, 22.0, 22.0, 22.3, 22.3, 22.3, 22.3, 22.3])
+    out = tdd.repair_rt_dropouts(rt)
+    assert np.all(np.abs(out[:7] - 22.0) < 0.02)           # dropout gone
+    assert np.all(out[7:] == pytest.approx(22.3))           # lasting step kept
+
+
+def test_airing_dip_is_flagged_until_the_room_is_back():
+    rt = np.full(60, 22.0)
+    rt[20:24] = [21.8, 21.6, 21.6, 21.7]
+    rt[24:30] = np.linspace(21.8, 21.97, 6)
+    m = tdd.dip_mask(rt, 0.25)
+    assert not m[:21].any() and m[21:29].any() and not m[30:].any()
+    assert not tdd.dip_mask(rt, 0.0).any()
+
+
+def test_dip_lasts_at_most_three_hours():
+    rt = np.concatenate([np.full(10, 22.0), np.full(50, 21.5)])
+    m = tdd.dip_mask(rt, 0.25)
+    assert m.sum() == tdd.DIP_MAX_STEPS
+
+
+def test_windows_with_airing_are_left_out_of_the_fit():
+    from .test_fit import synthetic_grid
+    g = synthetic_grid(TRUE, days=4.0)
+    rt = g["RT"].to_numpy().copy()
+    k = len(g) // 2
+    rt[k:k + 4] -= 0.4
+    g2 = g.assign(RT=rt)
+    every = tdd.window_starts(tdd.prepare(g, 0.25), g.index.min(), g.index.max(), every=1)
+    fewer = tdd.window_starts(tdd.prepare(g2, 0.25), g.index.min(), g.index.max(), every=1)
+    assert len(fewer) < len(every)
+    assert not any(i - tdd.DIP_LOOKBACK <= k + 1 <= i + tdd.HORIZON for i in fewer)
+
+
+# ---------------------------------------------------------------------------
+# Observer
+# ---------------------------------------------------------------------------
+def _m(room, pv=0.0):
+    return Measurement(room=room, outdoor=0.0, outlet=28.0, inlet=25.0, power_kw=2.5, flow_lpm=None,
+                       pv_kw=pv, sun=0.0, fireplace=0.0, dhw=False)
+
+
+def test_observer_ignores_an_airing_dip_and_keeps_the_disturbance():
+    config.set_option("two_node_airing_drop_k", 0.25)
+    o, p = Observer(), TRUE
+    t = 0.0
+    for _ in range(12):
+        o.observe(t, _m(22.0), p, 2.5)
+        t += 600.0
+    dist0 = o.x[2]
+    res = o.observe(t, _m(21.65), p, 2.5)
+    assert res["airing"] is True and res["room_measured"] is False
+    for room in (21.6, 21.7, 21.8):
+        t += 600.0
+        res = o.observe(t, _m(room), p, 2.5)
+        assert res["airing"] is True
+        assert o.x[2] == pytest.approx(dist0, abs=1e-9)
+    assert o.x[0] > 21.9                                     # the state follows the model, not the dip
+    t += 600.0
+    res = o.observe(t, _m(21.98), p, 2.5)
+    assert res["airing"] is False and res["room_measured"] is True and o.x[0] == pytest.approx(21.98, abs=0.01)
+
+
+def test_observer_skips_a_single_room_jump_once():
+    config.set_option("two_node_airing_drop_k", 0.0)
+    try:
+        o, p = Observer(), TRUE
+        o.observe(0.0, _m(22.0), p, 2.5)
+        o.observe(600.0, _m(22.0), p, 2.5)
+        assert o.observe(1200.0, _m(22.2), p, 2.5)["room_measured"] is False
+        assert o.observe(1800.0, _m(22.2), p, 2.5)["room_measured"] is True      # confirmed: used
+    finally:
+        config.set_option("two_node_airing_drop_k", 0.25)
+
+
+# ---------------------------------------------------------------------------
+# Afternoon PV gain
+# ---------------------------------------------------------------------------
+def test_afternoon_switches_at_solar_noon():
+    day = pd.Timestamp("2026-06-01", tz="UTC").timestamp()
+    assert tn.afternoon(day + 9 * 3600) == 0.0 and tn.afternoon(day + 14 * 3600) == 1.0
+    p = replace(TRUE, gpv=1.0, dpv=0.5)
+    assert float(tn.gains_kw(p, 2.0, afternoon_share=1.0)) == pytest.approx(3.0 + p.q0)
+    assert float(tn.gains_kw(p, 2.0)) == pytest.approx(2.0 + p.q0)
+
+
+def _sun_grid(p, days=10.0, seed=3):
+    rng = np.random.default_rng(seed)
+    n = int(days * 144)
+    idx = pd.date_range(END - pd.Timedelta(minutes=10 * (n - 1)), END, freq="10min")
+    hours = (np.array([t.timestamp() for t in idx]) / 3600.0) % 24.0
+    ta = 4.0 + 5.0 * np.sin(2 * np.pi * (hours - 9) / 24)
+    pv = np.clip(np.sin(np.pi * (hours - 6) / 12), 0, None) * 3.0 * (0.6 + 0.4 * rng.random(n))
+    pm = tn.afternoon([t.timestamp() for t in idx])
+    tr, ts = 22.3, tn.steady_state(p, 22.3, ta[0], p.q0)["slab"]
+    outlet, rows = 28.0, []
+    for k in range(n):
+        gain = float(tn.gains_kw(p, pv[k], afternoon_share=pm[k]))
+        ss = tn.steady_state(p, 22.3, ta[k], gain)["outlet"]
+        outlet = 0.9 * outlet + 0.1 * (ss + 1.5 * (22.3 - tr) + rng.normal(0, 0.8))
+        power = float(tn.planned_power(p, outlet, ts))
+        ts_prev = ts
+        tr, ts = tn.step(p, tr, ts, ta[k], gain, power)
+        heating = power > 0.05
+        ret = ts - p.s0
+        rows.append({"RT": tr + rng.normal(0, 0.005), "AT": ta[k], "VLT": ts_prev + power / p.kw if heating else ret,
+                     "RLT": ret, "P": power, "PV": pv[k] * 1000.0, "sun": 0.0, "fireplace": 0.0, "dhw": 0.0,
+                     "heating": float(heating), "ok": True, "valve": 0.0})
+    return pd.DataFrame(rows, index=idx)
+
+
+def test_afternoon_pv_gain_is_learned():
+    true = replace(TRUE, gpv=0.6, dpv=0.8)
+    g = _sun_grid(true)
+    w = tdd.Windows(g, tdd.window_starts(g, g.index.min(), g.index.max(), every=3))
+    start = replace(true, gpv=1.0, dpv=0.0)
+    got = tdd.fit(w, start, fixed=("bl", "cr", "cs", "r", "eta", "kv", "u", "q0"))
+    assert got.gpv == pytest.approx(0.6, abs=0.2)
+    assert got.gpv + got.dpv == pytest.approx(1.4, abs=0.2)
+
+
+def test_dpv_stays_fixed_without_sun_and_kv_is_fitted_after_enough_open_hours():
+    from .test_fit import synthetic_grid
+    g = synthetic_grid(TRUE, days=6.0).assign(PV=0.0)
+    w = tdd.Windows(g, tdd.window_starts(g, g.index.min(), g.index.max(), every=3))
+    fixed, info = fit.fixed_params(g, w, False)
+    assert "dpv" in fixed and "kv" in fixed and info["valve_hours"] == 0.0
+    valve = np.zeros(len(g))
+    valve[-25 * 6:] = 1.0                       # 25 h open: a share of 17 % here, but 0.5 % of a year would do too
+    fixed, info = fit.fixed_params(g.assign(valve=valve), w, False)
+    assert "kv" not in fixed and info["valve_hours"] == pytest.approx(25.0)
+
+
+def test_old_parameter_sets_without_dpv_load(tmp_path, monkeypatch):
+    import json
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
+    params = {k: getattr(tn.TwoNodeParams(), k) for k in tdd.PARAM_KEYS if k not in ("kv", "dpv")}
+    import os
+    os.makedirs(fit.data_dir(), exist_ok=True)
+    with open(os.path.join(fit.data_dir(), fit.PARAMS_FILE), "w") as fh:
+        json.dump({"params": params}, fh)
+    p = fit.load_auto_params()
+    assert p is not None and p.dpv == 0.0 and p.kv == 0.0
+
+
+# ---------------------------------------------------------------------------
+# Daily gain profile
+# ---------------------------------------------------------------------------
+@pytest.fixture
+def data_dir(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
+    yield tmp_path
+
+
+def _profile_grid(p, days=12.0, seed=5):
+    """House with an extra 0.6 kW from 05 to 09 UTC every day (people, showers)."""
+    rng = np.random.default_rng(seed)
+    n = int(days * 144)
+    idx = pd.date_range(END - pd.Timedelta(minutes=10 * (n - 1)), END, freq="10min")
+    hours = (np.array([t.timestamp() for t in idx]) / 3600.0) % 24.0
+    extra = np.where((hours >= 5) & (hours < 9), 0.6, 0.0)
+    ta = 3.0 + 4.0 * np.sin(2 * np.pi * (hours - 9) / 24)
+    tr, ts = 22.3, tn.steady_state(p, 22.3, ta[0], p.q0)["slab"]
+    outlet, rows = 28.0, []
+    for k in range(n):
+        ss = tn.steady_state(p, 22.3, ta[k], p.q0)["outlet"]
+        outlet = 0.9 * outlet + 0.1 * (ss + 1.5 * (22.3 - tr) + rng.normal(0, 0.8))
+        power = float(tn.planned_power(p, outlet, ts))
+        ts_prev = ts
+        tr, ts = tn.step(p, tr, ts, ta[k], p.q0 + extra[k], power)
+        heating = power > 0.05
+        ret = ts - p.s0
+        rows.append({"RT": tr + rng.normal(0, 0.003), "AT": ta[k], "VLT": ts_prev + power / p.kw if heating else ret,
+                     "RLT": ret, "P": power, "PV": 0.0, "sun": 0.0, "fireplace": 0.0, "dhw": 0.0,
+                     "heating": float(heating), "ok": True, "valve": 0.0})
+    return pd.DataFrame(rows, index=idx)
+
+
+def test_gain_curve_is_learned_used_and_peaks_in_the_morning(data_dir):
+    config.set_option("two_node_fit_validation_days", 2)
+    try:
+        g = _profile_grid(TRUE)
+        res = gains.learn_profile(g, TRUE, now=g.index.max())
+    finally:
+        config.set_option("two_node_fit_validation_days", 4)
+    assert res["status"] == "ok" and res["active"] is True
+    assert res["val_mae_4h"] < res["val_mae_4h_without"]
+    prof = np.array(res["hourly_kw"])
+    assert abs(prof.mean()) < 0.01                              # no level, only the shape
+    assert int(np.argmax(prof)) in range(5, 10)
+    assert prof[5:9].mean() - prof[12:24].mean() == pytest.approx(0.6, abs=0.25)
+    assert gains.value_now(datetime(2026, 12, 1, 7, tzinfo=timezone.utc)) > 0.2
+
+
+def test_gain_curve_without_a_pattern_is_not_used(data_dir):
+    config.set_option("two_node_fit_validation_days", 2)
+    try:
+        from .test_fit import synthetic_grid
+        g = synthetic_grid(TRUE, days=12.0)
+        res = gains.learn_profile(g, TRUE, now=g.index.max())
+    finally:
+        config.set_option("two_node_fit_validation_days", 4)
+    if res["status"] != "skipped":
+        assert res["range_kw"] < 0.3 or res["active"] is False
+    if not res.get("active"):
+        assert gains.value_now() == 0.0
+
+
+def test_forecast_adds_the_curve_and_takes_its_current_value_out(data_dir, monkeypatch):
+    coef = [0.0] * (2 * gains.N_HARMONICS)
+    coef[0] = 0.5                                               # 0.5 kW · cos(2π h / 24): peak at 0 h UTC
+    monkeypatch.setattr(gains, "load_profile", lambda: {"coef": coef, "active": True})
+    now = datetime(2026, 12, 1, 0, 0, tzinfo=timezone.utc)
+    assert gains.value_now(now) == pytest.approx(0.5)
+    steps = gains.expected_steps(72, now=now)
+    assert steps[0] == pytest.approx(0.5, abs=0.01) and steps[-1] == pytest.approx(-0.5, abs=0.01)
+    # the current 0.5 kW is in the estimate already: the fading part does not count it twice
+    d = disturbance_series(0.5, 0.0, 6, profile_now=0.5)
+    assert np.allclose(d, 0.0)
+    config.set_option("two_node_gain_profile", False)
+    try:
+        assert gains.value_now(now) == 0.0 and not gains.expected_steps(6, now=now).any()
+    finally:
+        config.set_option("two_node_gain_profile", True)

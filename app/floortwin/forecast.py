@@ -257,7 +257,12 @@ def horizon_inputs(p: tn.TwoNodeParams, m: Measurement, ha: Any, states: Dict[st
     ta = tn.hourly_to_steps(ta_h, n)
     pv = tn.hourly_to_steps([max(0.0, v) for v in pv_h], n) / 1000.0
     fire = fire_steps(m, states, n, now)
-    gain = tn.gains_kw(p, pv, m.sun, fire) + disturbance_series(disturbance_kw, disturbance_slow_kw, n)
+    t0 = (now or datetime.now(timezone.utc)).timestamp()
+    pm = tn.afternoon(t0 + (np.arange(n) + 0.5) * tn.STEP_H * 3600.0)
+    from . import gains                                # 0.43.0: daily pattern of the unexplained heat
+    prof = gains.expected_steps(n, tn.STEP_H, now)
+    gain = (tn.gains_kw(p, pv, m.sun, fire, afternoon_share=pm)
+            + disturbance_series(disturbance_kw, disturbance_slow_kw, n, profile_now=gains.value_now(now)) + prof)
     if p.kv > 0:                                   # 0.42.0: expected heat taken by return valves
         from . import valves
         gain = gain - p.kv * valves.expected_steps(n, tn.STEP_H, float(getattr(m, "valve", 0.0) or 0.0), now)

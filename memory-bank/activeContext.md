@@ -1,6 +1,22 @@
 # Active context
 
-_Last updated: 2026-12-05 (0.42.0)_
+_Last updated: 2026-12-05 (0.43.0)_
+
+## 0.43.0 (2026-12-05) – what the model still lacked (export 17:33)
+- Owner: "Was fehlt dem modell noch zum perfekten modell?"; today's DHW failures came from Node-RED
+  on the other Pi and were ignored.
+- State on 0.42.0: fit accepted 17:16 (2641 windows, MAE 4 h 0.084), live MAE 0.07 / 0.12 / 0.16 /
+  0.15 K at 1 / 2 / 4 / 8 h, observer dist −1.1…+0.3 kW within a day; kv not learnable (valve
+  history since 2026-11-26 = 0.16 % of 535 days).
+- Done: airing detection (fit + observer), room dropout smoothing, daily gain curve with a nightly
+  validation gate, `dpv` (afternoon PV), kv after 20 open hours.
+- On the export (grid to 2026-12-05 13:30, fit over the whole import): fit accepted, validation
+  MAE 4 h 0.0734 → 0.0664; 2374 airing rows (≈ 3 %), 21 % of windows dropped; dpv −0.006 (no
+  east/west difference); kv still fixed. Gain curve +0.9 kW evening, +0.3 kW morning, −0.5 kW night,
+  stable across time cuts; in-sample MAE 4 h 0.109 → 0.103, but worse on the 4 cold validation days
+  (0.064 → 0.076), so the gate leaves it off for now.
+- Next: owner's next export – is the curve active, how often airing, kv after the valve's Influx
+  import; RT column in the import (owner action) still open.
 
 ## 0.42.0 (2026-12-05) – return valves
 - Option `return_valve_entities` (owner: `binary_sensor.keller_ug_hkv`); grid column `valve`,

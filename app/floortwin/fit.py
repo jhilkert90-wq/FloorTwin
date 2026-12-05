@@ -368,6 +368,14 @@ def observer_disturbance(g: pd.DataFrame, p: tn.TwoNodeParams, warmup_h: float =
     wrong s0 the return-temperature measurement pulls the screed away from the
     energy balance, and the disturbance compensates.
     """
+    dist = observer_disturbance_series(g, p, warmup_h)
+    return float(dist.mean()) if dist is not None and len(dist) else None
+
+
+def observer_disturbance_series(g: pd.DataFrame, p: tn.TwoNodeParams,
+                                warmup_h: float = 24.0) -> Optional[pd.Series]:
+    """Disturbance [kW] of the replayed observer per grid row after ``warmup_h``; rows during
+    airing (0.43.0, observer ``in_dip``) are left out."""
     from .observer import Measurement, Observer
 
     if g.empty:
@@ -375,6 +383,7 @@ def observer_disturbance(g: pd.DataFrame, p: tn.TwoNodeParams, warmup_h: float =
     o = Observer()
     t_start = g.index[0].timestamp() + warmup_h * 3600.0
     dist: List[float] = []
+    times: List[pd.Timestamp] = []
     if "valve" not in g:
         g = g.assign(valve=0.0)
     cols = [g[c].to_numpy(dtype=float) for c in ("RT", "AT", "VLT", "RLT", "P", "PV", "sun", "fireplace", "dhw",
@@ -394,9 +403,10 @@ def observer_disturbance(g: pd.DataFrame, p: tn.TwoNodeParams, warmup_h: float =
                         valve=float(valve) if np.isfinite(valve) else 0.0)
         now = ts.timestamp()
         o.observe(now, m, p, power)
-        if o.ready and now >= t_start:
+        if o.ready and now >= t_start and not o.in_dip:
             dist.append(o.x[2])
-    return float(np.mean(dist)) if dist else None
+            times.append(ts)
+    return pd.Series(dist, index=pd.DatetimeIndex(times), dtype=float) if dist else None
 
 
 def estimate_s0(g: pd.DataFrame, p: tn.TwoNodeParams, iters: int = 8) -> Optional[float]:
@@ -442,7 +452,7 @@ def load_auto_params() -> Optional[tn.TwoNodeParams]:
     try:
         base = config_params()
         p = replace(base, **{k: float(data["params"][k]) for k in tdd.PARAM_KEYS
-                             if k in data["params"] or k != "kv"})   # sets before 0.42.0 lack kv
+                             if k in data["params"] or k not in tdd.NEW_PARAM_KEYS})   # older sets lack them
         return p if p.valid() else None
     except (KeyError, TypeError, ValueError):
         return None
@@ -452,8 +462,8 @@ def limit_step(new: tn.TwoNodeParams, cur: tn.TwoNodeParams, max_step: float) ->
     """Clip each parameter change to ``max_step`` of max(|current|, scale)."""
     changes, clipped = {}, {}
     for k in tdd.PARAM_KEYS:
-        if k == "s0" or (k == "kv" and getattr(cur, k) == 0.0):
-            # s0: observer consistency offset, re-estimated every run; kv: first learned value
+        if k == "s0" or (k in tdd.NEW_PARAM_KEYS and getattr(cur, k) == 0.0):
+            # s0: observer consistency offset, re-estimated every run; kv, dpv: first learned value
             changes[k] = getattr(new, k)
             continue
         a, b = getattr(cur, k), getattr(new, k)
@@ -463,6 +473,40 @@ def limit_step(new: tn.TwoNodeParams, cur: tn.TwoNodeParams, max_step: float) ->
         if abs(b - a) > lim + 1e-12:
             clipped[k] = round(b, 4)
     return replace(new, **changes), clipped
+
+
+def airing_drop_k() -> float:
+    return float(getattr(config, "TWO_NODE_AIRING_DROP_K", 0.0) or 0.0)
+
+
+def fixed_params(g_train: pd.DataFrame, train: "tdd.Windows", fire_temp: bool) -> Tuple[set, Dict[str, Any]]:
+    """Parameters the data cannot identify, kept at the current value.
+
+    * ``u`` without enough outdoor temperature range;
+    * ``kv`` (0.43.0) until the return valves were open ``MIN_VALVE_HOURS`` in the training rows
+      (0.42.0 asked for a 2 % share, which a long window with a short valve history never reaches);
+    * ``dpv`` (0.43.0) unless both halves of the day have ``MIN_SUN_SHARE`` sunny steps;
+    * ``gfp`` while the fireplace module learns it from the fireplace temperature.
+    """
+    at_values = train.ta.ravel()
+    at_range = float(np.percentile(at_values, 95) - np.percentile(at_values, 5)) if at_values.size else 0.0
+    fixed = {"u"} if at_range < MIN_AT_RANGE_K else set()
+    valve = g_train["valve"].fillna(0.0) if "valve" in g_train else pd.Series(dtype=float)
+    valve_hours = float(valve.sum()) * tn.STEP_H
+    if valve_hours < tdd.MIN_VALVE_HOURS:
+        fixed.add("kv")
+    sunny = train.pv > tdd.SUNNY_KW
+    pm = train.pm > 0.5
+    am_share = float(sunny[~pm].mean()) if (~pm).any() else 0.0
+    pm_share = float(sunny[pm].mean()) if pm.any() else 0.0
+    if min(am_share, pm_share) < tdd.MIN_SUN_SHARE:
+        fixed.add("dpv")
+    if fire_temp:
+        fixed.add("gfp")
+    info = {"at_range_k": round(at_range, 2), "valve_hours": round(valve_hours, 1),
+            "valve_share": round(float(valve.mean()) if len(valve) else 0.0, 4),
+            "sun_share_morning": round(am_share, 3), "sun_share_afternoon": round(pm_share, 3)}
+    return fixed, info
 
 
 def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = False) -> Dict[str, Any]:
@@ -482,6 +526,7 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = 
             g = g2
     except Exception:  # pragma: no cover - logged, never fatal
         LOGGER.warning("Fireplace temperature not applied to the fit", exc_info=True)
+    g = tdd.prepare(g, airing_drop_k())               # 0.43.0: room dropouts, airing dips
     result: Dict[str, Any] = {"ts": now.isoformat(), "status": "rejected", "reasons": [],
                               "reason_codes": [], "fireplace_from_temp": fire_temp}
     if fresh:
@@ -511,16 +556,9 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = 
     if fire_temp:                         # gfp is the fireplace module's learned heat (fitted there)
         from . import fireplace
         current = fireplace.params(current)
-    at_values = train.ta.ravel()
-    at_range = float(np.percentile(at_values, 95) - np.percentile(at_values, 5))
-    fixed = {"u"} if at_range < MIN_AT_RANGE_K else set()
-    valve_share = float(np.mean(train.valve)) if train.valve.size else 0.0
-    result["valve_share"] = round(valve_share, 4)
-    if valve_share < tdd.MIN_VALVE_SHARE:          # 0.42.0: kv only with enough valve time
-        fixed.add("kv")
-    if fire_temp:
-        fixed.add("gfp")
-    result.update(at_range_k=round(at_range, 2), fixed=sorted(fixed))
+    fixed, info = fixed_params(g[g.index < val_from], train, fire_temp)
+    result.update(info, fixed=sorted(fixed))
+    result["airing_rows"] = int(g["dip"].sum())
 
     raw = tdd.fit(train, current, fire, prior=current, prior_weight=PRIOR_WEIGHT,
                   fixed=fixed, x0=current)
@@ -643,6 +681,7 @@ def compare_windows(store: pd.DataFrame, now: Optional[datetime] = None) -> Dict
             g = g2
     except Exception:  # pragma: no cover - logged, never fatal
         LOGGER.warning("Fireplace temperature not applied to the comparison", exc_info=True)
+    g = tdd.prepare(g, airing_drop_k())
     if len(g) < tdd.HORIZON + tdd.WARMUP + 50:
         out["reason"] = "not enough data in store"
         _write_json(_path(COMPARE_FILE), out)
@@ -687,10 +726,7 @@ def compare_windows(store: pd.DataFrame, now: Optional[datetime] = None) -> Dict
             variants[name] = res
             continue
         at = train.ta.ravel()
-        at_range = float(np.percentile(at, 95) - np.percentile(at, 5))
-        fixed = {"u"} if at_range < MIN_AT_RANGE_K else set()
-        if fire_temp:
-            fixed.add("gfp")
+        fixed, _ = fixed_params(h[in_win & ~hold], train, fire_temp)
         p = tdd.fit(train, current, fire, prior=current, prior_weight=PRIOR_WEIGHT, fixed=fixed, x0=current)
         res.update(at_min=round(float(np.percentile(at, 1)), 1), at_max=round(float(np.percentile(at, 99)), 1),
                    fixed=sorted(fixed), params={k: round(getattr(p, k), 4) for k in tdd.PARAM_KEYS},
@@ -821,6 +857,13 @@ def run(do_ingest: bool = True, do_fit: bool = True, ha_client: Any = None) -> D
             LOGGER.exception("Two-node fit failed")
             summary["fit"] = {"status": "error", "reasons": [str(exc)],
                               "reason_codes": [{"code": "error", "message": str(exc)}]}
+        try:                                    # 0.43.0: daily pattern of the unexplained heat
+            from . import gains
+            if gains.enabled() and len(store):
+                summary["gain_profile"] = gains.learn_profile(store, load_auto_params() or config_params())
+        except Exception as exc:  # pragma: no cover - logged, never fatal
+            LOGGER.exception("Gain profile failed")
+            summary["gain_profile"] = {"status": "error", "reason": str(exc)}
     summary["finished_at"] = _now().isoformat()
     summary["duration_s"] = round((_now() - started).total_seconds(), 1)
     os.makedirs(data_dir(), exist_ok=True)

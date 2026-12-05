@@ -266,13 +266,40 @@ def render_valves() -> None:
              f"Jetzt: **{'offen' if open_now else 'zu'}**"
              + (" – der Rücklauf zählt gerade nicht als Estrichmessung" if open_now else ""),
              f"Gelernte abgezweigte Leistung: **{kv:.2f} kW**" if kv > 0 else
-             "Abgezweigte Leistung: noch nicht gelernt (Ventile müssen in mindestens 2 % der Zeit offen sein)"]
+             "Abgezweigte Leistung: noch nicht gelernt (Ventile müssen im Trainingszeitraum mindestens "
+             "20 Stunden offen gewesen sein – mit dem Influx-Import der Ventil-Historie geht das sofort)"]
     if prof.get("mean_share") is not None:
         lines.append(f"Offen im Mittel der letzten {prof.get('days', 14)} Tage: {100 * float(prof['mean_share']):.0f} %")
     st.markdown("\n".join(f"- {line}" for line in lines))
     if prof.get("hourly_share"):
         st.bar_chart(pd.DataFrame({"offen (%)": [100 * v for v in prof["hourly_share"]]},
                                   index=[f"{h:02d}" for h in range(24)]), height=180)
+
+
+def render_gain_profile() -> None:
+    """Daily profile of the unexplained heat and airing detection (0.43.0)."""
+    from floortwin import gains
+    row = _last_cycle() or {}
+    obs = row.get("observer") or {}
+    prof = gains.load_profile() if gains.enabled() else None
+    if not prof and not obs.get("airing"):
+        return
+    st.subheader("Tagesprofil & Lüften")
+    lines = []
+    if obs.get("airing"):
+        lines.append("Gerade wird **gelüftet** (Raum in einer Stunde deutlich gefallen): Der Einbruch zählt nicht als "
+                     "Wärmeverlust, die Vorhersage erwartet, dass der Raum zurückkommt.")
+    if prof and prof.get("active"):
+        lines.append(f"Unerklärte Wärme schwankt über den Tag um **{float(prof.get('range_kw') or 0.0):.2f} kW** "
+                     f"und wird in den Vorhersagen berücksichtigt (Vorhersagefehler 4 h auf den Prüftagen "
+                     f"{prof.get('val_mae_4h_without')} → {prof.get('val_mae_4h')} K; Stunden in UTC).")
+    elif prof:
+        lines.append(f"Tagesprofil gelernt ({float(prof.get('range_kw') or 0.0):.2f} kW Schwankung), bringt auf den "
+                     f"Prüftagen aber keinen Vorteil ({prof.get('val_mae_4h_without')} → {prof.get('val_mae_4h')} K) "
+                     "– wird nicht verwendet.")
+    st.markdown("\n".join(f"- {line}" for line in lines))
+    if prof:
+        st.bar_chart(pd.DataFrame({"kW": prof["hourly_kw"]}, index=[f"{h:02d}" for h in range(24)]), height=180)
 
 
 def render_fire() -> None:
@@ -1381,6 +1408,7 @@ def main() -> None:
         render_dhw()
         render_fire()
         render_valves()
+        render_gain_profile()
         render_glossary()
         render_export()
     elif page == "Verlauf":

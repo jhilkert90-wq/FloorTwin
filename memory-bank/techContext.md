@@ -18,6 +18,7 @@
 - **Hydraulic balancing:** `/config/floortwin/balance.json` (store) and `balance_run_now` (flag
   from the dashboard); page module `app/floortwin/dashboard/balance_page.py` (imported by `app.py`).
   `app/floortwin/valves.py` (0.42.0): return valves (entities, open share, hourly profile).
+  `app/floortwin/gains.py` (0.43.0): daily gain curve (harmonics fit, validation gate, forecast).
 - **Expected HP power samples:** `floortwin_state.json` → `hp_power_samples` ([epoch, W]); restored
   at start (0.7.2).
 - **Load forecast state:** `floortwin_state.json` → `load_forecast` (`cop_bins`, `daily_energy`,

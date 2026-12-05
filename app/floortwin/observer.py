@@ -62,6 +62,7 @@ def params_from_config(flow_lpm: Optional[float] = None) -> tn.TwoNodeParams:
         gfp=float(config.TWO_NODE_GFP), q0=float(config.TWO_NODE_Q0),
         s0=float(config.TWO_NODE_S0), eta=float(config.TWO_NODE_ETA),
         kv=float(getattr(config, "TWO_NODE_KV", 0.0) or 0.0),
+        dpv=float(getattr(config, "TWO_NODE_DPV", 0.0) or 0.0),
         flow_lpm=float(config.TWO_NODE_FLOW_LPM),
         p_max=float(config.TWO_NODE_P_MAX_KW),
     )
@@ -227,10 +228,15 @@ def _valve_hold_s() -> float:
     return HOLD_S
 
 
-def disturbance_series(dist_kw: float, slow_kw: Optional[float], n: int) -> np.ndarray:
+def disturbance_series(dist_kw: float, slow_kw: Optional[float], n: int,
+                       profile_now: float = 0.0) -> np.ndarray:
     """Disturbance per step (0.41.3): the slow part (what has lasted for hours) stays over the whole
     horizon, the rest fades with ``two_node_disturbance_decay_hours``.  Owner's log 2026-12-04:
-    −0.9 kW all day, but every plan let it fade within 3 h and expected the room too warm."""
+    −0.9 kW all day, but every plan let it fade within 3 h and expected the room too warm.
+
+    ``profile_now`` (0.43.0): the daily gain profile's value now.  It is already in the estimate,
+    and the forecast adds the profile per step itself, so it is taken out here first."""
+    dist_kw = float(dist_kw) - float(profile_now or 0.0)
     slow = 0.0 if slow_kw is None or not math.isfinite(slow_kw) else float(slow_kw)
     if float(config.TWO_NODE_DISTURBANCE_SLOW_HOURS or 0.0) <= 0:
         slow = 0.0
@@ -268,7 +274,12 @@ class Observer:
     @staticmethod
     def fresh() -> Dict[str, Any]:
         return {"t": None, "x": None, "P": None, "last_input": None, "dist_slow": 0.0, "valve_t": None,
-                "obs": [], "pending": [], "stats": []}
+                "dip": None, "rt_skip": False, "obs": [], "pending": [], "stats": []}
+
+    @property
+    def in_dip(self) -> bool:
+        """An airing dip is going on (0.43.0): the room reading is not used."""
+        return isinstance(self.state.get("dip"), dict)
 
     @property
     def ready(self) -> bool:
@@ -332,7 +343,8 @@ class Observer:
         power = power if power is not None else 0.0
         valve_prev = num(inp.get("valve")) or 0.0
         power -= p.kv * valve_prev                    # 0.42.0: heat a return valve takes from the loop
-        gain = float(tn.gains_kw(p, inp.get("pv_kw", 0.0), inp.get("sun", 0.0), inp.get("fireplace", 0.0)))
+        gain = float(tn.gains_kw(p, inp.get("pv_kw", 0.0), inp.get("sun", 0.0), inp.get("fireplace", 0.0),
+                                 afternoon_share=tn.afternoon(last_t)))
         remaining = (now - last_t) / 3600.0
         while remaining > 1e-9:
             dt = min(tn.STEP_H, remaining)
@@ -341,13 +353,15 @@ class Observer:
             x = np.array([tr, ts, x[2]])
             cov = f @ cov @ f.T + q
             remaining -= dt
+        room_ok = self._room_usable(now, m, num(inp.get("room")))
         rows, z, r_diag = [], [], []
         if m.valve >= 0.5 or valve_prev >= 0.5:
             self.state["valve_t"] = float(now)
         vt = num(self.state.get("valve_t"))
         return_ok = m.heating_floor and (vt is None or now - vt > _valve_hold_s())
-        if m.room is not None:
+        if room_ok:
             rows.append([1.0, 0.0, 0.0]); z.append(m.room); r_diag.append(SIGMA_ROOM ** 2)
+        dist_before = x[2]
         if return_ok:
             rows.append([0.0, 1.0, 0.0]); z.append(m.inlet + p.s0); r_diag.append(SIGMA_RETURN ** 2)
         innovation = None
@@ -359,17 +373,63 @@ class Observer:
             x = x + k @ innovation
             cov = (np.eye(3) - k @ h) @ cov
             cov = 0.5 * (cov + cov.T)
+        if self.in_dip:                               # 0.43.0: airing is no heat the model lacks
+            x[2] = dist_before
+        elif self.state.pop("dip_ended", False) and m.room is not None:
+            x[0] = float(m.room)                      # back on the measured room after the dip
+            cov[0, :] = 0.0
+            cov[:, 0] = 0.0
+            cov[0, 0] = SIGMA_ROOM ** 2
         x[2] = float(np.clip(x[2], -3.0, 3.0))
         tau = float(config.TWO_NODE_DISTURBANCE_SLOW_HOURS or 0.0)
         slow = self.slow_dist
-        if tau > 0:
+        if tau > 0 and not self.in_dip:
             a = 1.0 - math.exp(-((now - last_t) / 3600.0) / tau)
             slow += a * (x[2] - slow)
         self.state.update(t=float(now), x=x.tolist(), P=cov.tolist(), last_input=m.as_log(), dist_slow=slow)
         self._record_obs(now, m)
         return {"status": "ok", "power_kw": rnd(power), "power_source": source,
-                "screed_measured": bool(return_ok),
-                "innovation_room": rnd(innovation[0], 4) if innovation is not None and m.room is not None else None}
+                "screed_measured": bool(return_ok), "room_measured": bool(room_ok),
+                "airing": self.in_dip,
+                "innovation_room": rnd(innovation[0], 4) if innovation is not None and room_ok else None}
+
+    def _room_usable(self, now: float, m: Measurement, last_room: Optional[float]) -> bool:
+        """Whether the room reading corrects the state (0.43.0).
+
+        * Airing: the room fell by ``two_node_airing_drop_k`` within an hour (the floor heating and
+          the loss to outside cannot do that).  Until it is back within ``DIP_RECOVER_K`` of the
+          value before, or for at most three hours, the room is not used and the disturbance is
+          kept, so the plan expects the room to come back instead of heating against the dip.
+        * Template dropout: a single jump of ``RT_JUMP_K`` against the last reading is skipped
+          once; if the next reading confirms it, it is used.
+        """
+        from . import data as tdd
+
+        if m.room is None:
+            return False
+        drop_k = float(getattr(config, "TWO_NODE_AIRING_DROP_K", 0.0) or 0.0)
+        dip = self.state.get("dip")
+        if isinstance(dip, dict):
+            ref, t0 = float(dip["ref"]), float(dip["t0"])
+            if m.room >= ref - tdd.DIP_RECOVER_K or now - t0 > tdd.DIP_MAX_STEPS * 600.0 or drop_k <= 0:
+                self.state["dip"] = None
+                self.state["dip_ended"] = True
+                LOGGER.info("Observer: airing over (room %.2f °C, before %.2f °C)", m.room, ref)
+                return True
+            return False
+        if drop_k > 0:
+            recent = [o[1] for o in self.state["obs"] if now - o[0] <= tdd.DIP_LOOKBACK * 600.0]
+            if recent and max(recent) - m.room >= drop_k:
+                self.state["dip"] = {"ref": float(max(recent)), "t0": float(now)}
+                self.state["rt_skip"] = False
+                LOGGER.info("Observer: airing detected (room %.2f °C, %.2f °C an hour ago)", m.room, max(recent))
+                return False
+        if (last_room is not None and abs(m.room - last_room) >= tdd.RT_JUMP_K
+                and not self.state.get("rt_skip")):
+            self.state["rt_skip"] = True
+            return False
+        self.state["rt_skip"] = False
+        return True
 
     def rebase(self, reason: str) -> bool:
         """Forget the disturbance estimate (e.g. after a parameter change).

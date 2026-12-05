@@ -212,6 +212,11 @@ configuration:
   two_node_kv:
     name: '[Model] Heat diverted while a return valve is open (kW)'
     description: Learned nightly when return valves are set.
+  two_node_dpv:
+    name: '[Model] Extra solar heat in the afternoon (kW/kW)'
+    description: >-
+      Added to the solar heat per kW PV after solar noon. Learned nightly when there was enough
+      sun both in the morning and in the afternoon.
   two_node_flow_lpm:
     name: '[Model] Heating circuit flow (l/min)'
     description: Used when no flow sensor is configured.
@@ -232,6 +237,16 @@ configuration:
     description: >-
       Mean of the unexplained heat over this time. What lasts this long stays in the predictions
       instead of fading. 0 = off.
+  two_node_gain_profile:
+    name: '[Model] Daily profile of unexplained heat'
+    description: >-
+      Learns how the unexplained heat (people, cooking, showers) repeats over the day and adds it
+      to the predictions.
+  two_node_airing_drop_k:
+    name: '[Model] Detect airing from a fall of (K)'
+    description: >-
+      When the room falls this much within an hour it counts as airing: the observer ignores the
+      dip and the fit leaves those windows out. 0 = off.
   two_node_params_source:
     name: '[Model] Parameter set'
     description: config = fixed values above; auto = nightly fit (accepted only when better).

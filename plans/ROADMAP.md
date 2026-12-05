@@ -215,6 +215,13 @@ Steps:
     while a valve is open. Next: check the learned kv and whether the December heat deficit
     (observer −0.3…−0.9 kW) shrinks once the valve is in the fit.
 
+20. ~~What the model still lacks~~ (done, 0.43.0; owner 2026-12-05 "Was fehlt dem modell noch zum
+    perfekten modell?"): airing detection, daily gain curve (validated nightly), afternoon PV gain,
+    kv after 20 open hours, room dropout smoothing. Next: check on the owner's next export whether
+    the gain curve stays active, how many hours count as airing, and whether kv becomes learnable
+    once the valve's Influx history is imported. Still missing: fireplace windows in the fit (too
+    rare), the basement as its own node, and the RT definition in the import (owner action).
+
 ## Open points
 - Summer data export (cooling operation 2026) for the cooling phase.
 - Dew point: is 17/18 °C the NIBE limit or a dew-point protection? Is a humidity sensor available?

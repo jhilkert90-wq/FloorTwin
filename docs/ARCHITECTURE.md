@@ -489,3 +489,31 @@ sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
   the planner's linear structure; over a day the difference is the screed lag of a few hours.
 - Import: target `return_valve_entities` (binary), resolved to the first listed entity by
   `influx_import.option_entity` (also used by the overlay).
+- 0.43.0: kv is fixed until the valves were open `MIN_VALVE_HOURS` (20 h) in the training rows
+  (`fit.fixed_params`, also used by `compare_windows`).
+
+## Airing, room dropouts, daily gain curve, afternoon PV (0.43.0)
+- `data.prepare(g, drop_k)` (fit, comparison, gain curve): `repair_rt_dropouts` interpolates room
+  jumps ≥ `RT_JUMP_K` that return within `RT_JUMP_STEPS`; `dip_mask` flags rows from a fall of
+  `drop_k` within `DIP_LOOKBACK` (60 min) until the room is back within `DIP_RECOVER_K` or
+  `DIP_MAX_STEPS` (3 h). `window_starts` drops windows with a dip from `DIP_LOOKBACK` before the
+  start to the end of the horizon. The store itself is unchanged (no new column).
+- Observer `_room_usable`: same rule live on the `obs` history (`state["dip"]` = reference and
+  start). While in a dip the room row is left out of the update, `x[2]` is restored and the slow
+  mean is not updated; at the end the room state is set to the measurement. A single jump of
+  `RT_JUMP_K` against the last reading is skipped once (`state["rt_skip"]`). `observe` reports
+  `room_measured` and `airing`. The replay `observer_disturbance_series` leaves dip rows out.
+- `gains.py`: `fit_coefficients` fits `N_HARMONICS` (3) sine/cosine pairs of the UTC hour to the
+  training windows' errors (finite-difference sensitivities with `data.predict(..., extra_gain=)`,
+  ridge); `learn_profile` (nightly in `fit.run`, after the fit) checks the validation MAE 4 h
+  (`MIN_GAIN` 1 %) and writes `two_node_data/gain_profile.json` (`coef`, `hourly_kw`, `active`).
+  `forecast.horizon_inputs` adds `expected_steps` and passes `value_now` to
+  `observer.disturbance_series(profile_now=)`, which takes it out of the fading part.
+  A first version from observer innovations swung by 2–7 kW (room sensor resolution) and was
+  replaced.
+- Model: `dpv` and `model.afternoon(epoch)` (1 after `SOLAR_NOON_UTC_H` 11.5); `gains_kw(...,
+  afternoon_share=)` uses `gpv + dpv·afternoon`. Passed by `data.Windows.pm`, the observer (time of
+  the interval start), `forecast.horizon_inputs`, the cycle's current gains and `planeval`.
+  `fixed_params` fixes dpv unless both halves of the day have `MIN_SUN_SHARE` (5 %) steps above
+  `SUNNY_KW`. `NEW_PARAM_KEYS` (kv, dpv) may be missing in stored sets and are exempt from the step
+  limit while 0.

@@ -5,7 +5,10 @@ Energy balance in kW / kWh / K::
     Cs * dTs/dt = P - (Ts - Tr) / R
     Cr * dTr/dt = (Ts - Tr) / R - U * (Tr - Ta) + gains
 
-    gains = gpv * PV_kW * (1 - bl * sun_protection) + gfp * fireplace + q0 + qd
+    gains = (gpv + dpv * afternoon) * PV_kW * (1 - bl * sun_protection) + gfp * fireplace + q0 + qd
+
+``afternoon`` (0.43.0) is 1 after solar noon (``SOLAR_NOON_UTC_H``): windows facing east and west
+do not turn the same PV power into the same room heat.
 
 ``P`` is the heat delivered into the floor loop.  The state observer uses the
 measured thermal power; planning uses the heating circuit:
@@ -32,6 +35,8 @@ from typing import Any, Dict, Optional, Tuple
 import numpy as np
 
 STEP_H = 10.0 / 60.0
+# Solar noon in Central Europe (about 10 °E) is about 11:20 UTC, ±15 min over the year.
+SOLAR_NOON_UTC_H = 11.5
 # Specific heat of water [kJ/(kg K)] / 60 s -> kW per (l/min * K)
 _KW_PER_LPM_K = 4.186 / 60.0
 
@@ -52,6 +57,7 @@ class TwoNodeParams:
     s0: float = -0.41        # return -> screed offset for the observer (observer consistency) [K]
     eta: float = 1.0        # loop effectiveness (Kw = eta * m_cp)
     kv: float = 0.0         # heat taken from the floor loop while a return valve is open [kW] (0.42.0)
+    dpv: float = 0.0        # extra room heat per kW PV after solar noon [kW/kW] (0.43.0)
     flow_lpm: float = 13.2  # heating circuit flow [l/min]
     p_max: float = 8.0      # maximum heat pump output [kW]
 
@@ -91,15 +97,23 @@ def gains_kw(
     sun_protection: Any = 0.0,
     fireplace: Any = 0.0,
     disturbance_kw: Any = 0.0,
+    afternoon_share: Any = 0.0,
 ) -> Any:
-    """Non-HVAC heat into the room [kW]."""
+    """Non-HVAC heat into the room [kW].  ``afternoon_share``: 1 after solar noon (see
+    :func:`afternoon`), so the PV gain is ``gpv + dpv``."""
     return (
-        p.gpv * np.asarray(pv_kw, dtype=float)
+        (p.gpv + p.dpv * np.asarray(afternoon_share, dtype=float)) * np.asarray(pv_kw, dtype=float)
         * (1.0 - p.bl * np.asarray(sun_protection, dtype=float))
         + p.gfp * np.asarray(fireplace, dtype=float)
         + p.q0
         + np.asarray(disturbance_kw, dtype=float)
     )
+
+
+def afternoon(epoch_s: Any) -> Any:
+    """1.0 after solar noon, 0.0 before (UTC epoch seconds, scalar or array)."""
+    hours = (np.asarray(epoch_s, dtype=float) / 3600.0) % 24.0
+    return (hours >= SOLAR_NOON_UTC_H).astype(float)
 
 
 def planned_power(p: TwoNodeParams, outlet: Any, ts: Any, heating: Any = 1.0) -> Any:

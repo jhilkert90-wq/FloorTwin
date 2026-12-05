@@ -113,3 +113,5 @@ Facts stated by the user unless marked otherwise.
 - (Owner 2026-12-05) A heating valve for the basement (`binary_sensor.keller_ug_hkv`) opens now and
   then so the basement heats along briefly; then the return temperature and the room mean drop.
   The owner wants a separate section for valves that can affect the return.
+- (Owner 2026-12-05) The hot water charging failed several times on 2026-12-05 because of Node-RED on
+  another Raspberry Pi; such days are not a FloorTwin fault and are ignored in the analysis.

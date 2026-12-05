@@ -55,7 +55,12 @@ PARAM_INFO: Dict[str, Tuple[str, str, str]] = {
             "1 = das Heizwasser gibt seine Wärme vollständig an den Estrich ab."),
     "kv": ("Abzweig Rücklauf-Ventil", "kW",
            "Wärme, die dem Fußbodenkreis fehlt, solange ein Rücklauf-Ventil offen ist (z. B. Keller). "
-           "Wird nur gelernt, wenn Rücklauf-Ventile eingetragen und oft genug offen sind."),
+           "Wird erst gelernt, wenn Rücklauf-Ventile eingetragen und im Trainingszeitraum mindestens 20 Stunden "
+           "offen waren."),
+    "dpv": ("Sonnenwärme am Nachmittag (zusätzlich)", "kW/kW",
+            "Wird nach dem Sonnenhöchststand zur Sonnenwärme je kW PV addiert: Fenster nach Osten und Westen "
+            "machen aus derselben PV-Leistung unterschiedlich viel Raumwärme. Wird nur gelernt, wenn vormittags "
+            "und nachmittags genug Sonne war."),
 }
 
 

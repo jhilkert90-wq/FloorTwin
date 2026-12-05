@@ -34,16 +34,27 @@ WARMUP = 72  # 12 h screed observer before each window
 # screed start value is forgotten during the 12-h warm-up), while the observer
 # uses RLT + s0 as a screed measurement.  It is estimated separately so that
 # the observer is consistent with the fitted model (fit.estimate_s0).
-FIT_NAMES = ["cr", "cs", "r", "u", "gpv", "bl", "q0", "eta", "kv"]
+FIT_NAMES = ["cr", "cs", "r", "u", "gpv", "bl", "q0", "eta", "kv", "dpv"]
 FIT_LB = {"cr": 0.5, "cs": 0.5, "r": 0.05, "u": 0.02, "gpv": 0.0, "bl": 0.0,
-          "q0": -2.0, "s0": -4.0, "eta": 0.05, "gfp": 0.0, "kv": 0.0}
+          "q0": -2.0, "s0": -4.0, "eta": 0.05, "gfp": 0.0, "kv": 0.0, "dpv": -3.0}
 FIT_UB = {"cr": 80.0, "cs": 80.0, "r": 10.0, "u": 0.6, "gpv": 5.0, "bl": 1.0,
-          "q0": 2.0, "s0": 4.0, "eta": 1.0, "gfp": 15.0, "kv": 4.0}
+          "q0": 2.0, "s0": 4.0, "eta": 1.0, "gfp": 15.0, "kv": 4.0, "dpv": 3.0}
 # Scale of a "normal" parameter change for the regularisation towards a prior.
 PRIOR_SCALE = {"cr": 5.0, "cs": 1.0, "r": 0.2, "u": 0.02, "gpv": 0.2, "bl": 0.1,
-               "q0": 0.2, "s0": 0.5, "eta": 0.1, "gfp": 1.0, "kv": 0.3}
-PARAM_KEYS = ["cr", "cs", "r", "u", "gpv", "bl", "gfp", "q0", "s0", "eta", "kv"]
-MIN_VALVE_SHARE = 0.02    # kv is fitted only when the valves were open this often (0.42.0)
+               "q0": 0.2, "s0": 0.5, "eta": 0.1, "gfp": 1.0, "kv": 0.3, "dpv": 0.2}
+PARAM_KEYS = ["cr", "cs", "r", "u", "gpv", "bl", "gfp", "q0", "s0", "eta", "kv", "dpv"]
+# Keys a stored parameter set may lack (sets before 0.42.0 / 0.43.0); they keep the base value.
+NEW_PARAM_KEYS = ("kv", "dpv")
+MIN_VALVE_HOURS = 20.0    # 0.43.0: kv is fitted once the valves were open this long in training
+MIN_SUN_SHARE = 0.05      # 0.43.0: dpv only when both halves of the day have this share of sunny steps
+SUNNY_KW = 0.5            # a step counts as sunny above this PV power [kW]
+# Airing (0.43.0): the room falls faster than the slow floor heating can explain
+DIP_LOOKBACK = 6          # steps (60 min) for the fall
+DIP_RECOVER_K = 0.05      # the dip ends once the room is back within this of the value before it
+DIP_MAX_STEPS = 18        # ... or after 3 h (then the loss was real)
+# Room template dropouts (0.43.0): a jump that comes back within 30 min
+RT_JUMP_K = 0.15
+RT_JUMP_STEPS = 3
 MIN_KNOWN_SHARE = 0.5
 
 
@@ -224,6 +235,7 @@ def window_starts(g: pd.DataFrame, t_from, t_to, with_fireplace=False, every=3) 
     """
     bad = ~g["ok"].to_numpy(dtype=bool)
     fire = g.fireplace.to_numpy() > 0
+    dip = g["dip"].to_numpy(dtype=bool) if "dip" in g else np.zeros(len(g), dtype=bool)
     times = g.index
     i0 = max(int(np.searchsorted(times, utc(t_from))), WARMUP + 18)
     i1 = min(int(np.searchsorted(times, utc(t_to))), len(g) - HORIZON - 1)
@@ -234,9 +246,79 @@ def window_starts(g: pd.DataFrame, t_from, t_to, with_fireplace=False, every=3) 
         # contiguous 10-min grid required (store may have holes)
         if times[i + HORIZON] - times[i - WARMUP] != pd.Timedelta(GRID) * (HORIZON + WARMUP):
             continue
+        if dip[i - DIP_LOOKBACK:i + HORIZON + 1].any():     # 0.43.0: airing in or just before the window
+            continue
         if fire[i - 18:i + HORIZON + 1].any() == with_fireplace:
             out.append(i)
     return np.array(out, dtype=int)
+
+
+def repair_rt_dropouts(rt: np.ndarray, jump_k: float = RT_JUMP_K, steps: int = RT_JUMP_STEPS) -> np.ndarray:
+    """Replace short room jumps by a line (0.43.0).
+
+    The room mean is a template over several sensors; when one drops out for a moment the mean
+    jumps by 0.15–0.2 K and comes back.  A jump of at least ``jump_k`` that returns to within a
+    third of it after at most ``steps`` rows is interpolated.
+    """
+    rt = np.asarray(rt, dtype=float).copy()
+    n = len(rt)
+    i = 1
+    while i < n - 1:
+        a = rt[i - 1]
+        d = rt[i] - a
+        if not (np.isfinite(a) and np.isfinite(d)) or abs(d) < jump_k:
+            i += 1
+            continue
+        done = False
+        for j in range(i, min(i + steps, n - 1)):
+            b = rt[j + 1]
+            if np.isfinite(b) and abs(b - a) <= abs(d) / 3.0:
+                seg = rt[i:j + 1]
+                if np.all(np.sign(seg - a) == np.sign(d)):
+                    rt[i:j + 1] = a + (b - a) * np.arange(1, j - i + 2) / (j - i + 2)
+                    i = j + 1
+                    done = True
+                break
+        if not done:
+            i += 1
+    return rt
+
+
+def dip_mask(rt: np.ndarray, drop_k: float) -> np.ndarray:
+    """Rows of an airing dip (0.43.0).
+
+    The floor heating cannot lower the room by ``drop_k`` within an hour (it needs ~8 h for 0.2 K)
+    and neither can the loss to outside (about 0.1 K/h with no heat at all), so such a fall is
+    airing or a door left open.  The dip lasts until the room is back within ``DIP_RECOVER_K`` of
+    the value before it, at most ``DIP_MAX_STEPS`` rows.  ``drop_k`` <= 0: off.
+    """
+    rt = np.asarray(rt, dtype=float)
+    n = len(rt)
+    out = np.zeros(n, dtype=bool)
+    if drop_k <= 0 or n <= DIP_LOOKBACK:
+        return out
+    i = DIP_LOOKBACK
+    while i < n:
+        prev = rt[i - DIP_LOOKBACK:i]
+        prev = prev[np.isfinite(prev)]
+        if not np.isfinite(rt[i]) or not len(prev) or prev.max() - rt[i] < drop_k:
+            i += 1
+            continue
+        ref = prev.max()
+        j = i
+        while j < n and j - i < DIP_MAX_STEPS and not (np.isfinite(rt[j]) and rt[j] >= ref - DIP_RECOVER_K):
+            out[j] = True
+            j += 1
+        i = j + 1
+    return out
+
+
+def prepare(g: pd.DataFrame, drop_k: float) -> pd.DataFrame:
+    """Grid for fits (0.43.0): room dropouts repaired, airing rows flagged (column ``dip``)."""
+    if g.empty:
+        return g.assign(dip=False)
+    rt = repair_rt_dropouts(g["RT"].to_numpy(dtype=float))
+    return g.assign(RT=rt, dip=dip_mask(rt, drop_k))
 
 
 class Windows:
@@ -248,11 +330,14 @@ class Windows:
             return np.stack([a[i + off:i + off + n] for i in starts]) if len(starts) else np.empty((0, n))
 
         self.starts = starts
+        self.t0 = np.array([g.index[i].timestamp() for i in starts]) if len(starts) else np.empty(0)
         self.rt0 = g.RT.to_numpy(float)[starts] if len(starts) else np.empty(0)
         self.obs = take("RT", 1, HORIZON)[:, LEADS - 1]
         self.ta = take("AT", 1, HORIZON)
         self.pv = take("PV", 1, HORIZON) / 1000.0
         self.sun = take("sun", 1, HORIZON)
+        pm = tn.afternoon(np.array([t.timestamp() for t in g.index]))
+        self.pm = np.stack([pm[i + 1:i + 1 + HORIZON] for i in starts]) if len(starts) else np.empty((0, HORIZON))
         self.fire = take("fireplace", 1, HORIZON)
         self.outlet = take("VLT", 1, HORIZON)
         self.heating = take("heating", 1, HORIZON)
@@ -275,8 +360,10 @@ def screed_at_start(p: tn.TwoNodeParams, w: Windows) -> np.ndarray:
     return ts
 
 
-def predict(p: tn.TwoNodeParams, w: Windows) -> np.ndarray:
-    gain = tn.gains_kw(p, w.pv, w.sun, w.fire)
+def predict(p: tn.TwoNodeParams, w: Windows, extra_gain: Optional[np.ndarray] = None) -> np.ndarray:
+    gain = tn.gains_kw(p, w.pv, w.sun, w.fire, afternoon_share=w.pm)
+    if extra_gain is not None:
+        gain = gain + extra_gain
     tr, _ = tn.simulate(p, w.rt0, screed_at_start(p, w), w.ta, gain,
                         outlet=w.outlet, heating=w.heating, valve=w.valve)
     return tr[:, LEADS - 1]

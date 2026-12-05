@@ -796,6 +796,40 @@ commas, e.g. `binary_sensor.keller_ug_hkv`. Then FloorTwin:
 
 The page **Status** shows the valves, their state, the learned kv and the open share per hour.
 
+kv is learned once the valves were open for **20 hours** in the training data (0.43.0; before:
+2 % of the time, which a long fit window with only a few weeks of valve history never reaches).
+For the valve's history before the HA recorder window, map its InfluxDB column to
+"Rücklauf-Ventil" in the import and apply it again.
+
+## Airing, daily profile and afternoon sun (0.43.0)
+Export 2026-12-05: over 18 704 forecast windows the error was largest for windows starting in a
+room dip (airing: MAE 4 h 0.33 K) and in the morning (room warmer than forecast), and it repeated
+every day. Three additions:
+
+- **Airing** (`two_node_airing_drop_k`, default 0.25 K, 0 = off): the floor heating needs about
+  8 hours for 0.2 K and the loss to outside alone is about 0.1 K per hour, so a fall of 0.25 K
+  within an hour is airing or an open door. Until the room is back within 0.05 K of the value
+  before, at most 3 hours, the observer does not use the room reading and keeps its unexplained
+  heat; the plan then expects the room to come back. The fit leaves windows with airing out. The
+  page Status shows "Gerade wird gelüftet".
+- **Daily profile** (`two_node_gain_profile`, default on): a smooth daily curve of extra heat
+  (24-h, 12-h and 8-h waves, no daily mean) is fitted every night to the forecast errors of the
+  fit data and added to the forecasts. It is only used when it lowers the forecast error on the
+  validation days by at least 1 %; the page Status shows the curve and whether it is used. On the
+  owner's data it is about +0.9 kW in the evening, +0.3 kW in the morning and −0.5 kW at night.
+- **Afternoon sun** (`two_node_dpv`, learned): extra room heat per kW PV after solar noon
+  (11:30 UTC), for houses whose windows face east and west differently. It is learned only when
+  both halves of the day had sun in at least 5 % of the steps; otherwise it stays 0.
+
+The sun protection already has its own parameter (`two_node_bl`, the share of the sun's heat it
+keeps out).
+
+Room temperature as a template over several sensors: when one sensor drops out for a moment the
+mean jumps by 0.15–0.2 K and comes back. Such jumps (≥ 0.15 K, back within 30 minutes) are
+smoothed in the fit data, and the observer skips a single jump once. For the import, map the
+InfluxDB column of the live room sensor (`RT`), not a median of other rooms, so the fit and the
+live observer see the same room temperature.
+
 ## Switching back to legacy
 Stop FloorTwin and start the legacy add-on. Both add-ons write the shared sensors with the same
 entity ids:

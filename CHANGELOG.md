@@ -8,6 +8,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.43.0] - 2026-12-05
+
+### Added
+- Airing detection (option `two_node_airing_drop_k`, 0.25 K): when the room falls this much within
+  an hour, the observer ignores the dip and keeps its estimate of the unexplained heat, the plan
+  expects the room to come back instead of heating against it, and the nightly fit leaves those
+  periods out.
+- Daily profile of the unexplained heat (option `two_node_gain_profile`): a smooth daily curve
+  (people, cooking, evenings) is learned from the fit data every night and added to the forecasts,
+  but only when it makes the forecasts on the validation days better. The page Status shows it.
+- Model parameter `dpv`: extra solar heat per kW PV in the afternoon (windows facing east and west),
+  learned when there was enough sun both before and after noon.
+
+### Changed
+- The heat a return valve takes (`kv`) is learned once the valves were open for 20 hours in the
+  training data, instead of 2 % of the time, so a long fit window with a short valve history can
+  learn it.
+- Short jumps of the room mean (one sensor of the template dropping out for a moment) are smoothed
+  in the fit data and skipped once by the observer.
+
 ## [0.42.0] - 2026-12-05
 
 ### Added
@@ -1036,7 +1056,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.42.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.43.0...HEAD
+[0.43.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.42.0...v0.43.0
 [0.42.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.41.3...v0.42.0
 [0.41.3]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.41.2...v0.41.3
 [0.41.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.41.1...v0.41.2

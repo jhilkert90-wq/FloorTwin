@@ -3,7 +3,9 @@
 ## Model (P3b, two nodes)
 ```
 Cs·dTs/dt = P − kv·valve − (Ts − Tr)/R          (kv: return valves, 0.42.0)
-Cr·dTr/dt = (Ts − Tr)/R − U·(Tr − Ta) + gpv·PV_kW·(1 − bl·sun) + gfp·fire + q0 + q_dist
+Cr·dTr/dt = (Ts − Tr)/R − U·(Tr − Ta) + (gpv + dpv·pm)·PV_kW·(1 − bl·sun) + gfp·fire + q0 + q_dist
+            pm = 1 after solar noon (11:30 UTC), dpv learned (0.43.0)
+forecasts:  q_dist(k) = slow + (dist − slow − curve(now))·decay(k) + curve(k)   (daily gain curve, 0.43.0)
 P (planning) = η·ṁcp·max(0, outlet − Ts)   capped at p_max;  ṁcp = 13.2·4.186/60 kW/K
 P (observer) = measured thermal power, DHW → 0, defrost negative (exact time-weighted mean)
 steady state: power = U(target − Ta) − gains; screed = target + power·R; outlet = screed + power/(η·ṁcp)
@@ -16,7 +18,10 @@ A Kalman filter on [Tr, Ts, q_dist]. The room is measured. The return temperatur
 the screed while the floor is heated (supply − return ≥ 1 K). The disturbance adapts slowly
 (σ 0.001 kW) and decays with τ = 3 h in forecasts, except its 12-h mean (`dist_slow`, 0.41.3),
 which stays over the horizon. A gap of more than 2 h restarts the observer. While a return valve
-is open and 30 min after, the return is not used (0.42.0).
+is open and 30 min after, the return is not used (0.42.0). During airing (room −0.25 K within an
+hour, until back within 0.05 K, ≤ 3 h) the room is not used and the disturbance is frozen; a single
+room jump ≥ 0.15 K is skipped once (0.43.0). The fit uses `data.prepare` (room dropouts smoothed,
+airing windows left out); the store is not changed.
 
 - On a parameter change (signature of source + parameters stored in the state, including the
   first start after an import), the disturbance is reset to 0 with variance 0.3², keeping room and

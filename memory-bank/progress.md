@@ -1,5 +1,10 @@
 # Progress
 
+## Works (0.43.0)
+- Airing detection, room dropout smoothing, daily gain curve (gated), afternoon PV gain, kv after
+  20 open hours. On the owner's export the fit is accepted (validation MAE 4 h 0.073 → 0.066); the
+  gain curve did not pass its gate on the 4 cold validation days.
+
 ## Works (0.42.0)
 - Return valves: learned diverted heat, observer and plan take them into account. Not yet run on
   the owner's data.

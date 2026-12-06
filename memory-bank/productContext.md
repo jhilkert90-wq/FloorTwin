@@ -118,3 +118,10 @@ Facts stated by the user unless marked otherwise.
 - (Owner 2026-12-05) The CSV exports have `RT_Keller` (basement room temperature). The basement
   heating valve `binary_sensor.keller_ug_hkv` opens to heat when the basement is aired (RT_Keller
   falls fast) or when RT_Keller is below 20 °C; the valve sensor itself has too little history yet.
+- (Owner 2026-12-06) The NIBE indoor unit can limit the compressor to a maximum frequency in 1-Hz
+  steps; the lowest value is 25 Hz. The owner wants FloorTwin to output only that number (switchable
+  on/off); the owner passes it on to the NIBE. Above a certain outdoor temperature the smallest
+  stage (20 Hz) is usually enough.
+- (Owner 2026-12-06) A DHW preheat of ~2 min from standstill only happens when the compressor is
+  started by hand for hot water; FloorTwin must not learn from that. A cold compressor typically
+  preheats about 45 min in winter, probably depending on the outdoor temperature.

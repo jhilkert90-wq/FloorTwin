@@ -43,7 +43,7 @@ STATE_FILE = "fireplace.json"
 TEMP_FILE = "fireplace_temp.csv"
 TREF_C = 60.0
 T0_DEFAULT = 48.0
-T0_GRID = (36.0, 40.0, 44.0, 48.0, 52.0, 56.0)   # 0.37.0: up to 56 °C (owner's fit hit 52)
+T0_GRID = (28.0, 32.0, 36.0, 40.0, 44.0, 48.0, 52.0, 56.0)   # 0.44.0: down to 28 °C (export 12-06: best at 36 = edge)
 SHARE_MAX = 2.0
 K_MAX = 30.0
 STEP_H = 1.0 / 6.0

@@ -123,6 +123,8 @@ def render_status() -> None:
                       f"hätte {rep._f(c.get('slab_target_c'), 1)} °C gewählt." if plan_run else ""))
     c4.metric("Vorlauf", f"{rep._f(c.get('outlet'), 1)} °C",
               help="gesendet" if config.MODE == "active" else "berechnet, nicht gesendet")
+    if row.get("freqlimit"):
+        st.caption(freqlimit_text(row["freqlimit"]))
     with st.expander("Was der Regler gerade rechnet"):
         lines = []
         if c.get("source") == "fallback":
@@ -171,6 +173,37 @@ DHW_REASON = {"mandatory_open": "Pflichtladung offen", "extra_top_low": "Extra-L
               "{below} °C)", "tank_warm": "Speicher warm genug", "done": "erledigt"}
 
 
+def freqlimit_text(fl: dict) -> str:
+    """Status line of the compressor frequency limit (0.44.0)."""
+    if not fl:
+        return ""
+    hz = fl.get("hz")
+    why = {"dhw": "Warmwasser läuft", "no_demand": "keine Wärme gewünscht", "no_temperature": "keine Außentemperatur",
+           "no_profile": "Verdichterprofil noch nicht gelernt", "defrost": "Abtauung – letzte Grenze gehalten"}
+    status = fl.get("status")
+    if status == "switched_off":
+        return f"Verdichtergrenze: aus – Ausgang {hz} Hz (keine Begrenzung)."
+    if status in ("released", "error"):
+        return f"Verdichtergrenze: freigegeben ({why.get(fl.get('reason'), 'Fehler')}) – Ausgang {hz} Hz."
+    if status == "held":
+        return f"Verdichtergrenze: {hz} Hz ({why['defrost']})."
+    off = fl.get("offset_kw")
+    learned = f", gelernt {rep._f(off, 2)} kW" if off else ""
+    if fl.get("mode") == "smallest" or (status == "shadow" and (fl.get("would_hz") or 0) <= freqlimit_min()):
+        core = (f"kleinste Stufe reicht ({rep._f(fl.get('wanted_kw'), 2)} kW brutto gewünscht, kleinste Stufe "
+                f"{rep._f(fl.get('floor_kw'), 2)} kW bei {rep._f(fl.get('floor_hz'), 0)} Hz) – Gradminuten flach")
+    else:
+        core = (f"für {rep._f(fl.get('wanted_kw'), 2)} kW brutto ({rep._f(fl.get('predicted_kw'), 2)} kW laut Profil"
+                f"{learned}) – Gradminuten tief, die Grenze bestimmt die Leistung")
+    if status == "shadow":
+        return f"Verdichtergrenze (nur angezeigt, nicht gesendet): wäre {fl.get('would_hz')} Hz {core}."
+    return f"Verdichtergrenze: {hz} Hz {core}."
+
+
+def freqlimit_min() -> int:
+    return int(config.HP_FREQ_LIMIT_MIN_HZ)
+
+
 def dhw_text(d: dict, bs: "dict | None" = None) -> list:
     """Lines of the hot water block (0.33.0); ``d`` is the log row's ``dhw``, ``bs`` its
     ``blocking_setpoint`` (0.37.0: GM steering during the charge)."""
@@ -200,9 +233,13 @@ def dhw_text(d: dict, bs: "dict | None" = None) -> list:
     if d.get("preheating"):
         lines.append("Der Verdichter wärmt vor (Frequenz 0) – die eigentliche Ladung hat noch nicht begonnen.")
     if d.get("preheat_learned_from") is not None and d.get("preheat_min") is not None:
+        direct = d.get("preheat_direct") or 0
+        tail = (f"; {direct} Direktstarts (unter 10 min Vorwärmung) nicht berücksichtigt" if direct else "")
         lines.append(f"Vorwärmung aus dem Stillstand: {rep._f(d.get('preheat_min'), 0)} min "
-                     + (f"(aus {d['preheat_learned_from']} Ladungen gelernt)." if d["preheat_learned_from"] >= 3
-                        else "(Startwert, noch nicht gelernt)."))
+                     + (f"(aus {d['preheat_learned_from']} Ladungen bei ähnlicher Außentemperatur gelernt{tail})."
+                        if d["preheat_learned_from"] >= 3 else
+                        f"(Annahme nach Außentemperatur: 45 min bei 0 °C und kälter, 15 min ab 20 °C – "
+                        f"{d.get('preheat_valid', 0)} gültige Ladungen, zu wenige in der Nähe{tail})."))
     if d.get("hold") == "confirm":
         lines.append("Start jetzt zum ersten Mal gewählt – das Go folgt, wenn der nächste Zyklus es bestätigt.")
     elif d.get("hold") == "comfort":

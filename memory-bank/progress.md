@@ -1,5 +1,10 @@
 # Progress
 
+## Works (0.44.0)
+- Compressor frequency limit (option + switch, cap / smallest-stage mode, learned offset); DHW
+  preheat ignores direct starts (prior 45 → 15 min); compressor profile 10-min steady window;
+  fireplace t0 grid from 28 °C. Not yet used on the owner's heat pump.
+
 ## Works (0.43.2)
 - Fit no longer blocked by kv at its bound; plan text = chart (net) plus gross; DHW and fireplace
   learn from the whole history.

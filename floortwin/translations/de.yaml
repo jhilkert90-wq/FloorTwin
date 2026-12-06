@@ -154,6 +154,24 @@ configuration:
   hp_gm_aux_start_difference:
     name: '[WP] Startdifferenz Zusatzheizung in GM (Standard 150)'
     description: 'Die Wärmepumpe zählt die Gradminuten nicht tiefer als GM-Start minus diesen Wert (NIBE: Startdifferenz Zusatzheizung, z. B. -200 - 150 = -350). Während der Warmwasserbereitung führt FloorTwin die Gradminuten knapp unter GM-Start (mindestens 50 GM über dieser Grenze), wenn danach Wärme gebraucht wird – die Wärmepumpe heizt dann ohne neuen Start weiter.'
+  hp_freq_limit_enabled:
+    name: '[WP] Verdichter-Frequenzgrenze'
+    description: 'FloorTwin gibt die Verdichterfrequenz (Hz), die die gewünschte Wärme liefert, aus dem gelernten Verdichterprofil auf die Ausgangs-Entität aus. Deine Automation gibt sie an die maximale Frequenz der Wärmepumpe weiter. Während der Begrenzung werden die Gradminuten tief gehalten (hohe Stufe gewünscht) bzw. flach, wenn die kleinste Stufe reicht. Aus = der Ausgang zeigt den Maximalwert.'
+  hp_freq_limit_switch_entity:
+    name: '[WP] Schalter Frequenzgrenze (optional)'
+    description: 'Ein input_boolean, das die Begrenzung live ein- und ausschaltet. Leer = die Option oben entscheidet.'
+  hp_freq_limit_entity:
+    name: '[WP] Ausgang Frequenzgrenze (Entität)'
+    description: 'Hierhin schreibt FloorTwin die Grenze in Hz (ganze Zahlen).'
+  hp_freq_limit_min_hz:
+    name: '[WP] Kleinste einstellbare Grenze (Hz)'
+    description: 'Die kleinste maximale Frequenz, die die Wärmepumpe annimmt (NIBE: 25 Hz).'
+  hp_freq_limit_max_hz:
+    name: '[WP] Grenze ohne Begrenzung (Hz)'
+    description: 'Wird ausgegeben, wenn die Begrenzung nicht genutzt wird (aus, kein Bedarf, Warmwasser, Shadow).'
+  hp_freq_limit_gm_target:
+    name: '[WP] Gradminuten während der Begrenzung'
+    description: 'Während die Grenze die Leistung bestimmt, führt FloorTwin die Gradminuten auf diese Tiefe, damit die Wärmepumpe eine hohe Stufe will. Mindestens 20 GM über GM-Start minus Startdifferenz Zusatzheizung (NIBE: Stufe 3 unter GM-Start minus 3/4 davon, z. B. -312).'
   hp_heat_feedback_k_per_kwh:
     name: '[WP] Rückführung gelieferte Wärme (K/kWh)'
     description: 'Läuft der Verdichter, wird der Vorlauf um diesen Wert je fehlender kWh angehoben (tiefere Gradminuten, höhere Stufe) bzw. bei zu viel Wärme gesenkt. 0 = aus.'

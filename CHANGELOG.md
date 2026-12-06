@@ -8,6 +8,27 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.44.0] - 2026-12-06
+
+### Added
+- Compressor frequency limit (`hp_freq_limit_enabled`, optional live switch
+  `hp_freq_limit_switch_entity`): FloorTwin publishes the max. compressor frequency in Hz that gives
+  the wanted heat (`sensor.floortwin_compressor_max_hz`) for your automation to pass to the heat
+  pump. It is interpolated from the learned compressor profile and corrected by a learned offset
+  that only uses settled operation (15 min at a constant frequency, heat averaged over 30 min,
+  deadband for the 0.1-K sensor steps). While limiting, the degree minutes are steered deep (the
+  heat pump wants a high stage, the cap sets the power) or, when the smallest stage is enough,
+  kept shallow so the heat pump stays in its first stage; the storage plan may then plan with the
+  heat at the lowest reachable frequency. Released (120 Hz) when off, without heat demand, during
+  hot water and in shadow mode.
+
+### Changed
+- Hot water: the compressor preheat from standstill no longer learns from charges whose compressor
+  started within 10 min (direct starts by hand). Until enough valid charges at a similar outdoor
+  temperature exist, it assumes 45 min at 0 °C and below, falling to 15 min at 20 °C.
+- Compressor profile: a frequency must stay constant for 10 min (before 5) before its heat counts.
+- Fireplace threshold search reaches down to 28 °C (the best value was at the lower edge, 36 °C).
+
 ## [0.43.2] - 2026-12-06
 
 ### Fixed
@@ -1078,7 +1099,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.43.2...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.44.0...HEAD
+[0.44.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.43.2...v0.44.0
 [0.43.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.43.1...v0.43.2
 [0.43.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.43.0...v0.43.1
 [0.43.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.42.0...v0.43.0

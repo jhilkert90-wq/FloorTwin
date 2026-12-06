@@ -152,6 +152,24 @@ configuration:
   hp_gm_aux_start_difference:
     name: '[HP] Start difference aux heat in GM (default 150)'
     description: 'The heat pump counts the degree minutes no lower than gm_start minus this value (NIBE: start difference additional heat; e.g. -200 - 150 = -350). During hot water FloorTwin steers the degree minutes to just below gm_start (at least 50 GM above this floor) when heat is wanted afterwards, so the heat pump goes straight on heating without a new start.'
+  hp_freq_limit_enabled:
+    name: '[HP] Compressor frequency limit'
+    description: 'FloorTwin publishes the compressor frequency (Hz) that gives the wanted heat, learned from the compressor profile, to the output entity. Your automation passes it to the heat pump''s max. frequency setting. While limiting, the degree minutes are kept deep (high stage wanted) or, when the smallest stage is enough, shallow. Off = the output shows the max. value.'
+  hp_freq_limit_switch_entity:
+    name: '[HP] Frequency limit switch (optional)'
+    description: 'An input_boolean that switches the limit on and off live. Empty = the option above decides.'
+  hp_freq_limit_entity:
+    name: '[HP] Frequency limit output entity'
+    description: 'FloorTwin writes the cap in Hz here (whole numbers).'
+  hp_freq_limit_min_hz:
+    name: '[HP] Lowest settable cap (Hz)'
+    description: 'The smallest max. frequency the heat pump accepts (NIBE: 25 Hz).'
+  hp_freq_limit_max_hz:
+    name: '[HP] Cap without limit (Hz)'
+    description: 'Published whenever the limit is not used (off, no heat wanted, hot water, shadow).'
+  hp_freq_limit_gm_target:
+    name: '[HP] Degree minutes while limiting'
+    description: 'While the cap sets the power, FloorTwin steers the degree minutes to this depth so the heat pump wants a high stage. Kept at least 20 GM above gm_start minus the aux start difference (NIBE: stage 3 below gm_start minus 3/4 of it, e.g. -312).'
   hp_heat_feedback_k_per_kwh:
     name: '[HP] Delivered-heat feedback (K/kWh)'
     description: 'While the compressor runs, the outlet rises by this per kWh of heat short (deeper degree minutes, higher stage) and falls when there is too much. 0 = off.'

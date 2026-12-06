@@ -245,6 +245,8 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         pmin_h = np.array([float(lim_min[h]) if h < len(lim_min) else float(config.HP_MIN_HEAT_KW)
                            for h in range(H)])
         limits_source = "profile+defrost" if lim.get("defrost_factor_max") else "profile"
+        if lim.get("freqlimit"):
+            limits_source += "+freqlimit"
     pmin_h = np.clip(pmin_h, 0.0, pmax_h)
     # 0.38.0: defrost-dependent marginal cost (wet frost weather: the top of the power range
     # defrosts much more often, 60 → 70 Hz gave a marginal COP of ≈ 0.8 on the owner's NIBE)

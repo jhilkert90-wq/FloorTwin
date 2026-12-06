@@ -435,3 +435,16 @@
 - (0.43.2) Hard caps hid the import: DHW `LEARN_KEEP` 40 ("40 Ladungen gelernt", preheat from 3
   cold starts), fireplace `KEEP_FIRES` 60. A valve derived as open all winter makes kv collinear
   with q0; on the 1733 store with a fake winter-long valve the fit is accepted (kv ends at 0).
+- (0.44.0) Export 2026-12-06 11:50: plan 4.3 kW net = 6.3 kW gross (defrost factor 0.68 at
+  −2.7 °C, 85 % humidity, the measured bins say 0.64–0.76) for PV surplus 1.44 kW (measured PV
+  2.2–3.6 kW − 0.8 household: not overestimated). NIBE at GM −200…−270 ran 33–40 Hz ≈ 2.8 kW; the
+  drive feedback rose to +6 K (CORR_MAX_K) + 1–2.5 K P → raw 38.4 °C, sent 34 °C (1 K steps); at
+  GM −324 79 Hz / 5.8 kW. at_gm_floor acts only at −340. Measured 08:36–11:42: 7.9 kWh in 3.26 h.
+- (0.44.0) Owner's profile inverted: 2.8 kW at −3 °C → 35 Hz (measured 33–40), 4.3 kW → 55 Hz,
+  6.3 kW → 78 Hz; smallest stage heat ≈ 2.0–2.4 kW (20 Hz from +1 °C, 25-Hz cap extrapolated in
+  frost ≈ 1.9 kW at −10 °C). One 0.1-K step of flow/return = 0.09 kW at 12.7 l/min.
+- (0.44.0) The NIBE stage table (productContext): stage 3 only below gm_start − 3/4 · 150 = −312,
+  so a GM target of −300 would leave the heat pump in stage 2 – the default is −325 (20 GM above
+  the aux start).
+- (0.44.0) DHW "Vorwärmung 2 min (aus 82 Ladungen)": 49 of 83 charges from 0 Hz had 0–3 min (all
+  winter ones), 26 had 9–18 min (summer) – the direct starts must be filtered, not averaged.

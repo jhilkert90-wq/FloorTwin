@@ -185,3 +185,12 @@ above the target. A steady screed below the room only means "gains exceed losses
   (default heating only); a consumer that needs other days (DHW calibration: all; cooling later:
   cooling) wraps its call. With an import the fit store spans the whole import; the fit window is
   the owner's choice after `compare_windows` (never switched automatically).
+
+## Compressor frequency limit (0.44.0, `freqlimit.py`)
+- The cap is an own sensor (`hp_freq_limit_entity`) like the DHW go: published in every mode, but
+  only a real cap while FloorTwin sends (active, no legacy lock); otherwise `hp_freq_limit_max_hz`
+  with `would_hz` as attribute. Released during DHW, without demand and on errors; held during a
+  defrost.
+- While a cap is used the drive's delivered-heat feedback is off and the setpoint only steers the
+  GM (`hpdrive.gm_steer`); the start / stop / off logic is unchanged.
+- The plan's smallest continuous heat follows the lowest reachable frequency while enabled.

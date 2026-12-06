@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import logging
 from datetime import date, datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -54,8 +54,10 @@ KEEP_DAYS = 10
 SETTLE_H = 1.0                 # the tank sensors settle this long after a charge (not used for cooling)
 DROP_DAYS = 5.0                # online cooling: EWMA over about 5 days of the same hour
 DROP_RANGE = (-1.0, 6.0)       # K/h
-DEFAULT_PREHEAT_H = 0.5        # compressor preheat before a charge from standstill (owner: 30–40 min)
+DEFAULT_PREHEAT_H = 0.75       # compressor preheat from standstill, unknown outdoor temperature (owner: 45 min in winter)
 PREHEAT_RANGE_H = (0.0, 1.5)
+PREHEAT_MIN_VALID_H = 10 / 60  # 0.44.0: a shorter "preheat" is a direct (manual) compressor start – not learned
+PREHEAT_PRIOR = ((0.0, 0.75), (20.0, 0.25))   # owner: 45 min in winter; valid summer samples 9–18 min
 KEEP_EUR = 0.05                # the start chosen before stays unless another is this much cheaper
 QUARTER_START_H = 4.0          # 0.39.0: starts on quarter hours in the next hours, full hours beyond
 QUARTER_MIN_GAP_H = 10.0 / 60.0  # a later start at least one cycle after the first possible one
@@ -114,15 +116,46 @@ def preheat_known() -> bool:
 def preheat_at(st: Dict[str, Any], ta: Optional[float]) -> float:
     """Time from DHW on to the compressor start of a charge from standstill [h] (0.37.0).
 
-    The NIBE heats its compressor before it starts; the owner sees 30–40 min.  Learned from the
-    compressor frequency (median of charges from standstill at a similar outdoor temperature);
-    0 without a frequency entity (then the preheat stays inside the learned duration as before)."""
+    The NIBE heats its compressor before it starts; the owner sees about 45 min in winter.  Learned
+    from the compressor frequency: median of the valid charges from standstill within ±``NEAR_K``
+    (0.44.0: a preheat under ``PREHEAT_MIN_VALID_H`` is a compressor started by hand and does not
+    count), else :func:`preheat_prior`; 0 without a frequency entity (then the preheat stays inside
+    the learned duration as before)."""
     if not preheat_known():
         return 0.0
-    vals = [(c.get("ta"), float(c["preheat_h"])) for c in _charges(st)
-            if c.get("cold") and c.get("preheat_h") is not None]
-    v = _median_near(vals, ta)
-    return DEFAULT_PREHEAT_H if v is None else float(np.clip(v, *PREHEAT_RANGE_H))
+    near = _preheat_near(st, ta)
+    v = float(np.median(near[-NEAR_MAX:])) if len(near) >= LEARN_MIN else preheat_prior(ta)
+    return float(np.clip(v, *PREHEAT_RANGE_H))
+
+
+def preheat_prior(ta: Optional[float]) -> float:
+    """Owner's preheat from standstill [h] while too few valid charges are near ``ta`` (0.44.0):
+    45 min at 0 °C and below, linear to 15 min at 20 °C and above."""
+    if ta is None:
+        return DEFAULT_PREHEAT_H
+    (t0, h0), (t1, h1) = PREHEAT_PRIOR
+    return float(np.interp(float(ta), [t0, t1], [h0, h1]))
+
+
+def _preheat_samples(st: Dict[str, Any]) -> Tuple[List[tuple], int]:
+    """Valid (outdoor, preheat h) of charges from standstill, and how many were direct starts
+    (preheat shorter than ``PREHEAT_MIN_VALID_H``: the compressor was started by hand)."""
+    vals, direct = [], 0
+    for c in _charges(st):
+        if not c.get("cold") or c.get("preheat_h") is None:
+            continue
+        if float(c["preheat_h"]) < PREHEAT_MIN_VALID_H:
+            direct += 1
+        else:
+            vals.append((c.get("ta"), float(c["preheat_h"])))
+    return vals, direct
+
+
+def _preheat_near(st: Dict[str, Any], ta: Optional[float]) -> List[float]:
+    vals, _ = _preheat_samples(st)
+    if ta is None:
+        return [v for _, v in vals]
+    return [v for t, v in vals if t is not None and abs(float(t) - float(ta)) <= NEAR_K]
 
 
 def cop_at(st: Dict[str, Any], ta: Optional[float]) -> float:
@@ -154,10 +187,13 @@ def heat_needed(st: Dict[str, Any], load_temp: Optional[float]) -> float:
 
 def learned(st: Dict[str, Any], ta: Optional[float]) -> Dict[str, Any]:
     n = len(_charges(st))
-    cold = [c for c in _charges(st) if c.get("cold") and c.get("preheat_h") is not None]
+    vals, direct = _preheat_samples(st)
+    near = len(_preheat_near(st, ta))
     return {"charges_learned": n, "rate_kw": round(rate_at(st, ta), 2), "cop": round(cop_at(st, ta), 2),
             "volume_l": round(volume_l(st)), "from_data": n >= LEARN_MIN,
-            "preheat_min": round(60.0 * preheat_at(st, ta)), "preheat_learned_from": len(cold)}
+            "preheat_min": round(60.0 * preheat_at(st, ta)),
+            "preheat_learned_from": near if near >= LEARN_MIN else 0,
+            "preheat_valid": len(vals), "preheat_direct": direct}
 
 
 # -- cooling of the tank (0.34.0) ---------------------------------------------------------------

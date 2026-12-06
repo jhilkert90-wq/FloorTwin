@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
-from . import balance_job, import_job, blocking, copmap_job, building, config, dfprofile, hpdrive, hpprofile, controller, cooling, fit, fireplace, forecast, legacy_import, loadforecast, outputs, dhw, dhw_calib, pricefill, pricing, storage
+from . import balance_job, import_job, blocking, copmap_job, building, config, dfprofile, freqlimit, hpdrive, hpprofile, controller, cooling, fit, fireplace, forecast, legacy_import, loadforecast, outputs, dhw, dhw_calib, pricefill, pricing, storage
 from . import model as tn
 from . import state as state_store
 from .observer import LEADS_H, MAX_GAP_S, Observer, active_params, iso, num, read_measurement, rnd
@@ -141,6 +141,11 @@ class FloorTwin:
         except Exception:
             LOGGER.debug("Compressor profile limits failed", exc_info=True)
             return None
+        if lim and freqlimit.enabled(self.ha, states):
+            try:                                         # 0.44.0: smallest heat at the lowest reachable Hz
+                lim = freqlimit.adjust_limits(lim, temps, self.state.setdefault("freqlimit", {}))
+            except Exception:
+                LOGGER.debug("Frequency-limit heat limits failed", exc_info=True)
         if lim and net and self._defrost_net():
             try:
                 hum = list(humidity) if humidity is not None else [None] * len(temps)
@@ -160,6 +165,50 @@ class FloorTwin:
             return None
         lim = self._heat_limits([float(outdoor)], states, net=False)     # the compressor's own minimum
         return float(lim["min_kw"][0]) if lim and lim.get("min_kw") else None
+
+    def _source_temp(self, outdoor: Optional[float], states: Dict[str, Any]) -> Optional[float]:
+        if config.HP_SOURCE_TEMPERATURE_ENTITY:
+            return num(self.ha.get_state(config.HP_SOURCE_TEMPERATURE_ENTITY, states))
+        return outdoor
+
+    def _freq_now(self, states: Dict[str, Any]) -> Optional[float]:
+        if not config.HP_COMPRESSOR_FREQUENCY_ENTITY:
+            return None
+        return num(self.ha.get_state(config.HP_COMPRESSOR_FREQUENCY_ENTITY, states))
+
+    def _freqlimit(self, pub, row: Dict[str, Any], now: float, states: Dict[str, Any], *, demand_kw: float,
+                   temp: Optional[float], dhw_on: bool, blocked: bool, hold: bool = False) -> Dict[str, Any]:
+        """Compressor frequency limit (0.44.0): learn, decide, publish; returns the decision."""
+        st = self.state.setdefault("freqlimit", {})
+        on = freqlimit.enabled(self.ha, states)
+        try:
+            learned = freqlimit.learn(st, now, self._freq_now(states), self._delivered, temp, blocked)
+            if learned:
+                LOGGER.info("Frequency limit learned: %s", learned)
+        except Exception:
+            LOGGER.debug("Frequency-limit learning failed", exc_info=True)
+        held = st.get("held") or {}
+        if hold and on and pub.active and held.get("hz") is not None:
+            info = {"enabled": True, "hz": int(held["hz"]), "mode": None, "status": "held", "reason": "defrost"}
+        else:
+            f_low = None
+            try:
+                if temp is not None and hpprofile.configured():
+                    lim = hpprofile.heat_limits([float(temp)])
+                    f_low = (lim or {}).get("f_min_hz", [None])[0]
+                info = freqlimit.decide(st, now, on=on, sending=bool(pub.active), demand_kw=float(demand_kw),
+                                        temp=temp, dhw_on=dhw_on, f_low=f_low)
+            except Exception:
+                LOGGER.warning("Frequency limit failed – released", exc_info=True)
+                info = {"enabled": on, "hz": freqlimit.max_hz(), "mode": None, "status": "error"}
+        if on or config.HP_FREQ_LIMIT_ENABLED:
+            row["freqlimit"] = info
+            try:
+                pub.own(str(config.HP_FREQ_LIMIT_ENTITY), int(info["hz"]),
+                        {k: v for k, v in info.items() if k != "hz"}, digits=None)
+            except Exception:
+                LOGGER.debug("Frequency limit publish failed", exc_info=True)
+        return info
 
     def _max_heat_now(self, outdoor: Optional[float], states: Dict[str, Any]) -> Optional[float]:
         """Largest continuous heat now from the compressor profile, gross (None = unknown), 0.37.1."""
@@ -194,6 +243,7 @@ class FloorTwin:
     # -- main ------------------------------------------------------------------
     def run_cycle(self, now: Optional[float] = None) -> Dict[str, Any]:
         now = float(now if now is not None else time.time())
+        self._now = now
         if config.reload_if_changed():          # options changed (e.g. "Übernehmen" in the dashboard)
             LOGGER.info("Options file changed – options reloaded without restart")
         now_local = datetime.fromtimestamp(now).astimezone()
@@ -474,6 +524,11 @@ class FloorTwin:
             # 0.16.0: adapt the outlet to the heat pump's degree-minute logic (start, stages, off)
             est = hpdrive.read_start_estimate(self.ha, states)
             c["outlet_model"] = rnd(raw, 2)
+            max_now = self._max_heat_now(m.outdoor, states)
+            want = 0.0 if c.get("off") else float(c.get("power_kw") or 0.0)
+            fl = self._freqlimit(pub, row, now, states, demand_kw=min(want, max_now) if max_now else want,
+                                 temp=self._source_temp(m.outdoor, states), dhw_on=bool(m.dhw),
+                                 blocked=bool(dfr.get("open")) or bool(m.dhw))
             raw, hp_info = hpdrive.drive(raw, float(c.get("power_kw") or 0.0), bool(c.get("off")),
                                          supply=m.outlet, est=est, delivered_kw=delivered,
                                          st=self.ctrl.setdefault("hp", {}), now=now,
@@ -481,7 +536,8 @@ class FloorTwin:
                                          plan_heat_kw=self._plan_for_drive("heat_kw") if use_plan and self.plan_now else None,
                                          plan_min_kw=self._plan_for_drive("min_heat_kw_h") if use_plan and self.plan_now else None,
                                          min_heat_kw=self._min_heat_now(m.outdoor, states),
-                                         max_heat_kw=self._max_heat_now(m.outdoor, states))
+                                         max_heat_kw=max_now, freq_mode=fl.get("mode"),
+                                         gm_target=freqlimit.gm_target(est, fl["mode"]) if fl.get("mode") else None)
             hp_info["defrost"] = dfr
             hp_info["defrost_today"] = dict(self.ctrl.get("hp", {}).get("defrost_day") or {})
             c.update(outlet_raw=rnd(raw, 2), hp=hp_info)
@@ -520,6 +576,9 @@ class FloorTwin:
             if not pv_fc and config.PV_FORECAST_ENTITY:
                 LOGGER.warning("PV forecast %s has no usable 'watts' attribute – PV is only taken as measured now",
                                config.PV_FORECAST_ENTITY)
+        if (outside_hours or not ready) and "freqlimit" not in row:
+            self._freqlimit(pub, row, now, states, demand_kw=0.0, temp=self._source_temp(m.outdoor, states),
+                            dhw_on=bool(m.dhw), blocked=True)
         if outside_hours or not ready:
             gain_now = float(tn.gains_kw(p, m.pv_kw, m.sun, m.fireplace, afternoon_share=tn.afternoon(now)))
             raw = controller.emergency_curve(p, target_eff, m.outdoor, gain_now)
@@ -1047,6 +1106,9 @@ class FloorTwin:
             pub.active = False
             row["legacy_lock"] = True
         base = num(row.get("published_outlet")) if pub.active else num(self.state.get("last_calc"))
+        self._freqlimit(pub, row, float(getattr(self, "_now", time.time())), states, demand_kw=0.0 if dhw_on else demand,
+                        temp=self._source_temp(m.outdoor, states), dhw_on=dhw_on, blocked=True,
+                        hold=not dhw_on)
         est = hpdrive.read_start_estimate(self.ha, states) if dhw_on and not off else None
         gm_now, gm_start = (est or {}).get("gm_now"), (est or {}).get("gm_start")
         gm: Dict[str, Any] = {}

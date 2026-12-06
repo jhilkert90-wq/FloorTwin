@@ -149,9 +149,10 @@ def test_candidates_on_clock_hours_with_warm_and_cold_variants_and_kept_start():
     beyond = [round(c["start_h"] * 60) for c in cold if c["start_h"] > dhw.QUARTER_START_H + 0.01]
     assert beyond and all((m + 40) % 60 == 0 for m in beyond)                       # 14:00, 15:00, …
     c = cold[0]
-    assert c["preheat_h"] == dhw.DEFAULT_PREHEAT_H and c["duration_h"] == pytest.approx(c["charge_h"] + 0.5)
+    assert c["preheat_h"] == pytest.approx(dhw.preheat_prior(0.0)) == pytest.approx(0.75)
+    assert c["duration_h"] == pytest.approx(c["charge_h"] + 0.75)
     assert sum(c["heat_occ"]) == pytest.approx(c["charge_h"], abs=2e-3)
-    assert sum(c["occ"]) == pytest.approx(c["charge_h"] + 0.5, abs=2e-3) and sum(warm[0]["occ"]) < sum(c["occ"])
+    assert sum(c["occ"]) == pytest.approx(c["charge_h"] + 0.75, abs=2e-3) and sum(warm[0]["occ"]) < sum(c["occ"])
     kept = [c for c in prep["candidates"] if c.get("kept")]
     assert len(kept) == 2 and all(abs(c["start_h"] - 140 / 60) < 1e-3 for c in kept)       # 12:00 both variants
 
@@ -164,7 +165,7 @@ def test_running_charge_still_preheating_lasts_longer():
     dem = dhw.demand(st, now + 600, 36.0, 44.0)
     prep = dhw.prepare(st, now + 600, dem, [0.0] * 24, 24, True, 36.0)
     charge = dhw.heat_needed(st, 36.0) / dhw.rate_at(st, 0.0)
-    assert prep["preheating"] and prep["remaining_h"] == pytest.approx(charge + 20 / 60, abs=0.01)
+    assert prep["preheating"] and prep["remaining_h"] == pytest.approx(charge + 35 / 60, abs=0.01)   # 45 − 10 min
     assert prep["fixed_heat_occ"][0] < prep["fixed_occ"][0]
     dhw.track(st, now + 1200, True, 36.0, 0.0, freq=30.0)
     prep = dhw.prepare(st, now + 1200, dem, [0.0] * 24, 24, True, 36.0)

@@ -24,7 +24,7 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
 - **Fireplace from its temperature (0.35.0):** with `fireplace_temp_entity` (a temperature at the
   fireplace / flue, NIBE: BT53) the heat into the room follows the temperature:
   heat = k × (T − t0) / (60 °C − t0). Every night (with the fit, also by the fit button) FloorTwin
-  fits k and t0 (36–56 °C; a best value on the edge is reported) on the fire periods of the history, with the room model as it is, and
+  fits k and t0 (28–56 °C since 0.44.0, before 36–56 °C; a best value on the edge is reported) on the fire periods of the history, with the room model as it is, and
   learns every fire's course from its start (energy, duration, peak, usual start hours). While a
   fire burns, the rest is predicted from the mean course of the learned fires, scaled to the
   temperature now; controller C, the storage plan and the load forecast use it. Until three fires
@@ -373,7 +373,8 @@ set `hp_source_temperature_entity` (brine in); otherwise the outdoor temperature
   *Jetzt aus dem Verlauf lernen* does the same on demand.
 - **Only steady heating minutes** count – minutes in which the compressor holds the frequency it
   chose for the house, not a start-up or defrost programme: running for at least 20 min (a NIBE
-  starts at about 40 Hz for ~5 min and then ramps), frequency within 2 Hz over 5 min, thermal
+  starts at about 40 Hz for ~5 min and then ramps), frequency within 2 Hz over 10 min (0.44.0,
+  before 5 min: the return ΔT and so the measured heat lag a frequency change), thermal
   power > 0.3 kW, no DHW, and not from 10 min before a defrost (ramp up to ~60 Hz) to 20 min after
   it (~7 min at 40 Hz, then the ramp back). Changing these rules relearns the profile from the
   history by itself.
@@ -404,6 +405,49 @@ set `hp_source_temperature_entity` (brine in); otherwise the outdoor temperature
 - Owner's NIBE (15 h of overlap, 2026-12-01, about 0 °C): stages at 25 / 48 / 74 Hz with
   2.2 / 4.3 / 6.5 kW, heat ≈ 0.19 + 0.085·f kW (±0.04 kW).
 - File: `two_node_data/hp_profile.json`.
+
+## Compressor frequency limit (0.44.0, `hp_freq_limit_enabled`)
+A NIBE accepts a maximum compressor frequency (1-Hz steps, lowest 25 Hz). Through the degree
+minutes alone it reaches a stage only slowly: on 2026-12-06 the plan wanted 6.3 kW gross for PV
+surplus, the NIBE stayed at 33–40 Hz (≈ 2.8 kW) until the GM had fallen to −324 (79 Hz) about an
+hour later, and the delivered-heat feedback wound the setpoint up to 38 °C meanwhile (+6 K, the
+maximum). With the frequency limit FloorTwin publishes the cap for the wanted heat instead:
+- **Output:** `hp_freq_limit_entity` (default `sensor.floortwin_compressor_max_hz`), whole Hz.
+  Your automation passes it to the heat pump's max. frequency setting, e.g. a trigger on the
+  sensor and `number.set_value` on the NIBE entity. Attributes: `status` (`limiting`, `shadow`,
+  `released`, `held`, `switched_off`), `mode`, `wanted_kw` (gross), `predicted_kw`, `would_hz`,
+  `floor_hz` / `floor_kw`, `offset_kw`, `source` (bins / fit).
+- **On/off:** the option, plus optionally `hp_freq_limit_switch_entity` (an `input_boolean`) to
+  switch it live. Off, no heat wanted, hot water, shadow mode or the legacy add-on active →
+  `hp_freq_limit_max_hz` (120 = no limit). During a defrost the last cap is held.
+- **Which Hz:** the steady bin means of the compressor profile within ±3 K of the outdoor
+  (source) temperature, shifted to it with the fit's temperature slope, made monotone and
+  inverted; the linear fit when no bin is near; below the lowest bin (25 Hz in frost) the fit's
+  slope extends the curve. A new value is published only when it differs by ≥ 2 Hz from the one
+  held, or after 30 min.
+- **Cap mode** (more heat than the smallest stage gives): the heat pump drive switches off the
+  delivered-heat feedback and steers the degree minutes to `hp_freq_limit_gm_target` (default
+  −325: on the owner's NIBE stage 3 begins below gm_start − 3/4 · 150 = −312 and holds on the way
+  up until −275; never closer than 20 GM to the aux start gm_start − `hp_gm_aux_start_difference`): up to
+  6 K above the supply while the GM are above it (the target in about 20 min), at the supply
+  within ±10 GM, 0.5 K below it when deeper. The heat pump wants a high stage, the cap sets the power.
+- **Smallest-stage mode** (owner: on mild days the smallest stage is usually enough): the lowest
+  reachable frequency is the NIBE's own smallest stage when it is below the lowest cap (20 Hz from
+  about +1 °C on the owner's NIBE – it goes there by itself, a 25-Hz cap does not stop it), else
+  the 25-Hz cap (in frost its own smallest stage is 29–37 Hz). When the wanted heat is not above
+  the heat there, the cap is 25 Hz and the GM are kept just past `gm_start` (−20 GM), so the heat
+  pump stays in its first stage; less heat runs in blocks (storage plan start / minimum-run logic).
+  While the limit is on, the storage plan's smallest continuous heat is the heat at that frequency
+  (`heat_limits_source` … `+freqlimit`).
+- **Learning:** an offset [kW] per 2-K temperature bin. Only settled operation counts: not within
+  20 min of a compressor start, not during hot water or a defrost balance, frequency within ±1 Hz
+  for 15 min (the return ΔT lags a frequency change), then the heat averaged over 30 min – one
+  0.1-K step of the flow/return sensors is about 0.09 kW at 12.7 l/min, so single cycles would only
+  learn the sensor steps. Deviations below 0.15 kW change nothing; larger ones move the offset by a
+  fifth. The nightly profile learning adds the capped minutes to the bins as usual.
+- **Try it in shadow first:** with `mode: shadow` (or the switch off with the option on, which
+  shows `switched_off`) compare `would_hz` with the actual compressor frequency before passing the
+  number on.
 
 ## Defrost profile (dashboard page "Wärmepumpe", 0.28.0)
 An air source heat pump in frost weather delivers less than its compressor profile says: every
@@ -583,14 +627,18 @@ Until three charges are learned: 5 kW, COP 2.9 + 0.1 × outdoor, `dhw_volume_l`.
 electricity of a charge come from `thermal_power_entity` and `power_consumption_entity`.
 Since 0.43.2 all charges of the history (and of the import) are kept, up to 2000 (before: the
 newest 40). Each value is the median of the newest 60 charges at a similar outdoor temperature
-(±4 K), so a change of the heat pump shows within weeks. The preheat uses every charge from
-standstill. The fireplace keeps up to 1000 fires (before: 60).
+(±4 K), so a change of the heat pump shows within weeks. The fireplace keeps up to 1000 fires
+(before: 60).
 
 **Compressor preheat (0.37.0):** with `hp_compressor_frequency_entity` FloorTwin sees that a charge
 from standstill first preheats the compressor (hot water on, frequency 0) – the owner's NIBE needs
-30–40 min before it starts. The preheat time is learned per outdoor temperature (median of the
-charges from standstill, start value 30 min) and the heat rate only from the time the compressor
-really charges. In the plan every start has two variants: from a running heat pump (allowed only
+about 45 min in winter before it starts. The preheat time is learned per outdoor temperature:
+median of the newest 60 valid charges from standstill within ±4 K. Since 0.44.0 a "preheat" under
+10 min is a compressor started by hand for hot water and is not learned (the import of 2026-12-06
+had 49 of 83 such charges, all winter ones among them, so the dashboard showed 2 min). With fewer
+than 3 valid charges near the outdoor temperature the owner's value applies: 45 min at 0 °C and
+below, linear to 15 min at 20 °C and above (the valid summer charges took 9–18 min). The heat
+rate is learned only from the time the compressor really charges. In the plan every start has two variants: from a running heat pump (allowed only
 where the floor runs right before) and from standstill (preheat + charge, the floor blocked for
 both, and a compressor start). A running charge that still preheats lasts the rest of the preheat
 plus the whole charge. Without the frequency entity the preheat stays inside the learned duration
@@ -890,6 +938,7 @@ sensor too.
 | `sensor.floortwin_hp_expected_power` | expected heat pump + household power (every mode); in active mode also `sensor.ml_heating_hp_expected_power` |
 | `sensor.floortwin_wp_load_forecast` | heat pump load forecast for EOS Connect, `attributes.forecast` (every mode) |
 | `sensor.floortwin_cooling_plan` | cooling planner (prepared, cooling mode only) |
+| `sensor.floortwin_compressor_max_hz` | compressor frequency limit in Hz (`hp_freq_limit_entity`, 0.44.0); `hp_freq_limit_max_hz` when not limiting |
 
 ## Cooling
 FloorTwin does not control cooling yet. In cooling mode it sends nothing and reports status 9,

@@ -43,7 +43,7 @@ PROFILE_FILE = "hp_profile.json"
 RULES_VERSION = 2           # 2 (0.25.1): longer start / defrost exclusions – relearned from the history
 RUNNING_HZ = 5.0            # frequency above this = compressor running
 RUN_MIN = 20                # minutes since the start before a minute counts (NIBE: ~5 min at 40 Hz, then ramp)
-STEADY_WINDOW_MIN = 5
+STEADY_WINDOW_MIN = 10          # 0.44.0: 10 min (the return ΔT lags a frequency change; was 5)
 STEADY_HZ = 2.0             # max. frequency spread inside the window
 MIN_POWER_KW = 0.3
 DEFROST_AFTER_MIN = 20      # the recovery after a defrost does not count (NIBE: ~7 min at 40 Hz, then ramp)

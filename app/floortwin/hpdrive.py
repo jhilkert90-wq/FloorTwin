@@ -137,11 +137,34 @@ def too_much(info: Dict[str, Any]) -> bool:
     return info.get("phase") == "running" and d is not None and w is not None and d > w + SURPLUS_KW
 
 
+GM_TARGET_BAND = 10.0      # 0.44.0: GM within this of the target = hold (setpoint at the supply)
+GM_TARGET_MIN = 20.0       # reach the target in about this many minutes ...
+GM_PUSH_MIN_K, GM_PUSH_MAX_K = 0.5, 6.0   # ... with a push of at least / at most this
+
+
+def gm_steer(supply: float, gm_now: float, target: float) -> tuple:
+    """(setpoint, push K) that moves the degree minutes to ``target`` (0.44.0, frequency limit).
+
+    GM fall by (setpoint − supply) per minute: above the target the setpoint goes up to
+    ``GM_PUSH_MAX_K`` above the supply (the target in about ``GM_TARGET_MIN`` minutes), within
+    ``GM_TARGET_BAND`` it stays at the supply (GM hold), below the target it goes just below the
+    supply so the GM rise slowly – never towards the stop at once."""
+    gap = gm_now - target
+    if gap > GM_TARGET_BAND:
+        push = min(GM_PUSH_MAX_K, max(GM_PUSH_MIN_K, gap / GM_TARGET_MIN))
+    elif gap < -GM_TARGET_BAND:
+        push = -RUN_FLOOR_BELOW_K
+    else:
+        push = 0.0
+    return supply + push, push
+
+
 def drive(raw: float, demand_kw: float, off: bool, *, supply: Optional[float],
           est: Optional[Dict[str, Any]], delivered_kw: Optional[float], st: Dict[str, Any],
           now: float, frozen: bool = False, plan_heat_kw: Optional[list] = None,
           plan_min_kw: Optional[list] = None, min_heat_kw: Optional[float] = None,
-          max_heat_kw: Optional[float] = None) -> tuple:
+          max_heat_kw: Optional[float] = None, freq_mode: Optional[str] = None,
+          gm_target: Optional[float] = None) -> tuple:
     """(adapted outlet, info).  ``st`` is persisted (correction, waiting time).
 
     ``plan_heat_kw`` (storage plan executed, hourly blocks from now): the start is due at the
@@ -154,6 +177,11 @@ def drive(raw: float, demand_kw: float, off: bool, *, supply: Optional[float],
     demand above it is cut to it, and while the GM stand at the heat pump's floor (highest stage)
     the correction is not raised – more heat is not possible, a growing correction only wound up
     (owner 2026-12-04: +3.7 K, setpoint 38 °C clamped to 35 °C).
+
+    ``freq_mode`` (0.44.0, compressor frequency limit in use: "cap" or "smallest") with
+    ``gm_target``: while the compressor runs, the published frequency cap sets the power, so the
+    delivered-heat feedback is off and the setpoint only steers the degree minutes to ``gm_target``
+    (:func:`gm_steer`).
     """
     last_t = st.get("t")
     dt_h = min(0.5, max(0.0, (now - float(last_t)) / 3600.0)) if last_t else 0.0
@@ -189,6 +217,13 @@ def drive(raw: float, demand_kw: float, off: bool, *, supply: Optional[float],
         demand_kw = float(max_heat_kw)
         info["demand_kw"] = round(demand_kw, 3)
     st["last_demand_kw"] = float(demand_kw)
+    if running and freq_mode and supply is not None and gm_target is not None \
+            and (est or {}).get("gm_now") is not None:
+        st.update(wait_since=None, deficit_kwh=0.0, corr=0.0)
+        out, push = gm_steer(supply, float(est["gm_now"]), float(gm_target))
+        info.update(phase="running", correction_k=0.0, feedback_p_k=0.0, freq_mode=freq_mode,
+                    gm_target=round(float(gm_target)), gm_push_k=round(push, 2))
+        return out, info
     if running:
         st.update(wait_since=None, deficit_kwh=0.0)
         corr_prev = corr = float(st.get("corr") or 0.0)

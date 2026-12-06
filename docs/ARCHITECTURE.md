@@ -164,7 +164,7 @@ pump: FloorTwin's own when active, the legacy outlet in shadow.
 - Nightly (`fit.run`): `fireplace.fetch` keeps the temperature history as 10-min means
   (`two_node_data/fireplace_temp.csv`, `fit.history_days()` + 7 days, i.e. the whole import,
   0.41.3); `fireplace.learn` (over `fit.window_days()`) fits k for each t0
-  of `T0_GRID` (36–56 °C, 0.37.0; `t0_at_edge` when the best is on the edge) on the common fire windows (current room model) and keeps the best, then finds the
+  of `T0_GRID` (28–56 °C since 0.44.0, 36–56 °C from 0.37.0; `t0_at_edge` when the best is on the edge) on the common fire windows (current room model) and keeps the best, then finds the
   fires and stores curves, energy, start hours (`two_node_data/fireplace.json`). `fit_once` then
   uses the temperature share in the grid and keeps `gfp` fixed at k.
 
@@ -499,6 +499,29 @@ sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
   net) / kw) to the plan; `_plan_outlet` always sets `plan_net_kw`. DHW keeps `LEARN_KEEP` (2000)
   charges, medians over the newest `NEAR_MAX` (60) near the outdoor temperature; fireplace
   `KEEP_FIRES` 1000.
+
+## Compressor frequency limit (0.44.0)
+- `freqlimit.py`: `curve(temp)` = steady bin means of `hpprofile` within `NEAR_BIN_K` (3 K),
+  shifted to `temp` with the fit's slope c + d·f, grouped per 5-Hz bin and made monotone (the fit
+  when fewer than 2 points); `heat_at` adds the learned offset (per 2-K bin) and extends below/above
+  the bins with the fit's frequency slope; `hz_for_heat` scans whole Hz in [`hp_freq_limit_min_hz`,
+  `hp_freq_limit_max_hz`]. `floor_hz(f_low)` = min(the profile's P10 frequency, the lowest cap).
+  `decide` returns hz / mode (`cap`, `smallest`, None) / status with hysteresis (`HOLD_HZ` 2,
+  `HOLD_MIN` 30); released (max) when off, no demand, DHW, no profile; `shadow` when not sending
+  (only `would_hz`). `learn` keeps a reference frequency (±`STEADY_HZ` 1), `SETTLE_MIN` 15 and
+  `START_MIN` 20 after a start, averages `AVERAGE_MIN` 30, `DEADBAND_KW` 0.15, EMA 0.2.
+  State in `floortwin_state.json` under `freqlimit` (`held`, `learn`, `offset`, `run_since`).
+- `hpdrive.drive(freq_mode=, gm_target=)`: running with a mode, a supply and GM → `gm_steer`
+  (supply + clamp((gm − target)/20, 0.5, 6) above the band, supply within ±10, supply − 0.5 below),
+  correction 0. `freqlimit.gm_target` = `hp_freq_limit_gm_target` (cap) or gm_start − 20
+  (smallest), at least aux start + 20 (default −325: NIBE stage 3 below gm_start − 3/4 · difference).
+- Cycle `_freqlimit` (main path before the drive, blocking path with hold during a defrost and
+  release during DHW, fallback path released): learn, decide, publish `hp_freq_limit_entity`.
+  `_heat_limits` applies `freqlimit.adjust_limits` while enabled (plan min heat at `floor_hz`,
+  `heat_limits_source` + `+freqlimit`).
+- Same release: `hpprofile.STEADY_WINDOW_MIN` 10; `fireplace.T0_GRID` from 28 °C; DHW
+  `_preheat_samples` drops preheats < `PREHEAT_MIN_VALID_H` (direct starts), `preheat_at` = median
+  of valid charges within ±`NEAR_K` (≥ `LEARN_MIN`) else `preheat_prior` (45 → 15 min over 0…20 °C).
 
 ## Airing, room dropouts, daily gain curve, afternoon PV (0.43.0)
 - `data.prepare(g, drop_k)` (fit, comparison, gain curve): `repair_rt_dropouts` interpolates room

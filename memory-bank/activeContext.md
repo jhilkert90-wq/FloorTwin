@@ -1,6 +1,21 @@
 # Active context
 
-_Last updated: 2026-12-06 (0.43.2)_
+_Last updated: 2026-12-06 (0.44.0)_
+
+## 0.44.0 (2026-12-06) – compressor frequency limit, DHW preheat without direct starts
+- Export 11:50 (1 day): the 38 °C raw setpoint was the drive feedback (+6 K + P) while the plan
+  wanted 6.3 kW gross for PV (4.3 net, defrost factor 0.68) and the NIBE needed ~1 h of GM to
+  reach 79 Hz; PV forecast matched. All 0.43.x changes verified (DHW 517 charges, fire 92, kv 0
+  not a bound, net/gross text, fit "no gain" only).
+- Owner task: the NIBE accepts a max. compressor frequency (1 Hz, min 25). Done as
+  `freqlimit.py` + drive GM steering (cap mode −325 GM / smallest-stage mode gm_start − 20),
+  output `sensor.floortwin_compressor_max_hz`, live switch, learned offset from settled operation.
+  Owner asked in the plan review for the smallest stage on mild days (NIBE 20 Hz) and for a
+  realistic preheat (45 min in winter, direct starts not learned) – both included.
+- Next: owner enables in shadow / switch off and compares `would_hz` with the real frequency; then
+  an automation passes the number to the NIBE. Check: does a 25-Hz cap really run the NIBE below
+  its own 29–37 Hz smallest stage in frost? Does GM −325 keep stage 3 without aux heat? Is the
+  45-min preheat prior right for the first planned cold charges?
 
 ## 0.43.2 (2026-12-06) – fit blocked by kv, plan text vs chart, learning caps
 - Owner discarded the PV-only plan (set the band offsets to 0.01 K instead). Reported: status text

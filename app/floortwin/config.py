@@ -68,6 +68,13 @@ DEFAULTS: Dict[str, Any] = {
     "hp_min_heat_kw": 1.5,                  # smaller demands may wait longer (then run a block)
     "hp_gm_aux_start_difference": 150,      # GM floor = gm_start − this (NIBE: start difference aux heat, 0.37.0)
     "hp_heat_feedback_k_per_kwh": 1.0,      # running: K of outlet per kWh of heat short / too much
+    # --- compressor frequency limit (0.44.0) -----------------------------------------
+    "hp_freq_limit_enabled": False,         # publish the compressor's max. frequency for the wanted heat
+    "hp_freq_limit_switch_entity": "",      # optional input_boolean: live on/off (empty = the option decides)
+    "hp_freq_limit_entity": "sensor.floortwin_compressor_max_hz",   # output: the cap in Hz
+    "hp_freq_limit_min_hz": 25,             # the heat pump's lowest settable cap
+    "hp_freq_limit_max_hz": 120,            # published when the limit is not used (= no limit)
+    "hp_freq_limit_gm_target": -325,        # GM depth while limiting (NIBE stage 3 below gm_start − 3/4 · 150)
     # --- compressor power profile (0.24.0) -------------------------------------------
     "hp_compressor_frequency_entity": "",   # e.g. sensor.nibe_eb101_ep14_actual_cpr_frequency_outdoor_unit
     "hp_source_temperature_entity": "",     # ground source: brine in; empty = outdoor temperature

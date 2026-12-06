@@ -221,6 +221,14 @@ Steps:
     the gain curve stays active, how many hours count as airing, and whether kv becomes learnable
     once the valve's Influx history is imported. Still missing: fireplace windows in the fit (too
     rare), the basement as its own node, and the RT definition in the import (owner action).
+21. ~~Compressor frequency limit~~ (done, 0.44.0; owner 2026-12-06): the NIBE accepts a max.
+    compressor frequency (1 Hz steps, lowest 25 Hz). FloorTwin publishes the cap for the wanted heat
+    from the learned profile, learns an offset from settled operation, steers the degree minutes
+    deep (cap mode) or shallow (smallest stage), and plans with the heat at the lowest reachable
+    frequency. Same release: the DHW preheat ignores direct starts (owner: 45 min in winter).
+    Next: owner checks `would_hz` in shadow against the real frequency, then passes it on; check
+    whether the NIBE really runs below its own smallest stage at a 25-Hz cap in frost, and whether
+    the 45-min prior matches the first planned cold charges.
 
 ## Open points
 - Summer data export (cooling operation 2026) for the cooling phase.

@@ -125,3 +125,5 @@ Facts stated by the user unless marked otherwise.
 - (Owner 2026-12-06) A DHW preheat of ~2 min from standstill only happens when the compressor is
   started by hand for hot water; FloorTwin must not learn from that. A cold compressor typically
   preheats about 45 min in winter, probably depending on the outdoor temperature.
+- (Owner 2026-12-06) Optionally FloorTwin should write the frequency itself to an HA output entity
+  to drive the compressor (besides the sensor for an own automation).

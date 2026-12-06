@@ -74,6 +74,7 @@ DEFAULTS: Dict[str, Any] = {
     "hp_freq_limit_entity": "sensor.floortwin_compressor_max_hz",   # output: the cap in Hz
     "hp_freq_limit_min_hz": 25,             # the heat pump's lowest settable cap
     "hp_freq_limit_max_hz": 120,            # published when the limit is not used (= no limit)
+    "hp_freq_limit_control_entity": "",     # optional number./input_number. FloorTwin sets directly (0.45.0)
     "hp_freq_limit_gm_target": -325,        # GM depth while limiting (NIBE stage 3 below gm_start − 3/4 · 150)
     # --- compressor power profile (0.24.0) -------------------------------------------
     "hp_compressor_frequency_entity": "",   # e.g. sensor.nibe_eb101_ep14_actual_cpr_frequency_outdoor_unit

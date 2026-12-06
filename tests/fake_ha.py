@@ -35,6 +35,11 @@ class FakeHA:
         self.written[entity_id] = (value, dict(attributes or {}))
         return True
 
+    def set_number(self, entity_id, value):
+        self.numbers = getattr(self, "numbers", []) + [(entity_id, value)]
+        self.values[entity_id] = value
+        return True
+
     def get_history_bulk(self, entity_ids, start, end=None, timeout=120):
         return None
 

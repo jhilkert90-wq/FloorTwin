@@ -8,6 +8,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.45.0] - 2026-12-06
+
+### Added
+- Optional `hp_freq_limit_control_entity`: FloorTwin sets the heat pump's max. compressor frequency
+  (a `number` / `input_number` entity) directly to the frequency limit – only in active mode, only
+  when the value changes, the max. value during hot water and once when the limit is switched off.
+
 ## [0.44.0] - 2026-12-06
 
 ### Added
@@ -1099,7 +1106,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.44.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.45.0...HEAD
+[0.45.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.44.0...v0.45.0
 [0.44.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.43.2...v0.44.0
 [0.43.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.43.1...v0.43.2
 [0.43.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.43.0...v0.43.1

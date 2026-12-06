@@ -21,8 +21,8 @@ The page **Wärmepumpe** learns the compressor's power profile (heat vs frequenc
 brine temperature) from the Home Assistant history – for any heat pump that reports its compressor
 frequency, air or ground source – and recognises on/off, stepped or modulating compressors.
 Optionally FloorTwin publishes the compressor frequency cap that gives the wanted heat, for heat
-pumps such as a NIBE that accept a maximum frequency, and learns from settled operation where the
-heat differs.
+pumps such as a NIBE that accept a maximum frequency (optionally it sets the heat pump's number
+entity itself), and learns from settled operation where the heat differs.
 
 The page **Datenimport** takes a long InfluxDB history over (several CSV files): it finds every
 column (also the legacy `sensordaten` / `RT` exports and HA history CSVs), cleans gaps and

@@ -124,7 +124,7 @@ def render_status() -> None:
     c4.metric("Vorlauf", f"{rep._f(c.get('outlet'), 1)} °C",
               help="gesendet" if config.MODE == "active" else "berechnet, nicht gesendet")
     if row.get("freqlimit"):
-        st.caption(freqlimit_text(row["freqlimit"]))
+        st.caption(freqlimit_text(row["freqlimit"]) + freqlimit_control_text(row["freqlimit"]))
     with st.expander("Was der Regler gerade rechnet"):
         lines = []
         if c.get("source") == "fallback":
@@ -198,6 +198,23 @@ def freqlimit_text(fl: dict) -> str:
     if status == "shadow":
         return f"Verdichtergrenze (nur angezeigt, nicht gesendet): wäre {fl.get('would_hz')} Hz {core}."
     return f"Verdichtergrenze: {hz} Hz {core}."
+
+
+def freqlimit_control_text(fl: dict) -> str:
+    """0.45.0: what happened with the control entity."""
+    ent = fl.get("control_entity")
+    if not ent:
+        return ""
+    if fl.get("control_written") is not None:
+        return f" → `{ent}` auf {rep._f(fl['control_written'], 0)} Hz gesetzt."
+    skipped = str(fl.get("control_skipped") or "")
+    if skipped.startswith("shadow"):
+        return f" → `{ent}` nicht gesetzt (Shadow, würde {skipped.rsplit(' ', 1)[-1]} Hz schreiben)."
+    if skipped == "unchanged":
+        return f" → `{ent}` steht schon auf {rep._f(fl.get('control_state'), 0)} Hz."
+    if skipped == "error":
+        return f" → `{ent}` konnte nicht gesetzt werden (siehe Log)."
+    return f" → `{ent}` wird nicht gesteuert (Begrenzung aus)."
 
 
 def freqlimit_min() -> int:

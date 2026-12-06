@@ -228,7 +228,8 @@ Steps:
     frequency. Same release: the DHW preheat ignores direct starts (owner: 45 min in winter).
     Next: owner checks `would_hz` in shadow against the real frequency, then passes it on; check
     whether the NIBE really runs below its own smallest stage at a 25-Hz cap in frost, and whether
-    the 45-min prior matches the first planned cold charges.
+    the 45-min prior matches the first planned cold charges. 0.45.0: optional control entity, so
+    FloorTwin sets the NIBE's number entity itself (owner 2026-12-06).
 
 ## Open points
 - Summer data export (cooling operation 2026) for the cooling phase.

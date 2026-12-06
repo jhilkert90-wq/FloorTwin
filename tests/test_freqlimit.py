@@ -192,3 +192,76 @@ def test_dhw_preheat_ignores_direct_starts_and_uses_the_owner_prior():
 def test_fireplace_grid_reaches_down_to_28():
     assert min(fireplace.T0_GRID) == 28.0 and max(fireplace.T0_GRID) == 56.0
     assert hpprofile.STEADY_WINDOW_MIN >= 10
+
+
+# -- 0.45.0: control entity ----------------------------------------------------------------------
+class _Pub:
+    def __init__(self, active):
+        self.active = active
+
+
+def _ctl_ft(state="120", attrs=None):
+    from floortwin import cycle
+    from .fake_ha import BASE, FakeHA
+    config.set_option("hp_freq_limit_control_entity", "number.nibe_max_cpr_hz")
+    ha = FakeHA(dict(BASE, **{"number.nibe_max_cpr_hz": state}))
+    ha.attrs["number.nibe_max_cpr_hz"] = attrs if attrs is not None else {"min": 25, "max": 120, "step": 1}
+    return ha, cycle.FloorTwin(ha)
+
+
+def test_control_entity_is_set_only_on_change_and_only_when_sending():
+    ha, ft = _ctl_ft()
+    info = {"hz": 47, "status": "limiting"}
+    out = ft._freqlimit_control(_Pub(True), ha.get_all_states(), info, 0.0, True)
+    assert out["control_written"] == 47 and ha.numbers == [("number.nibe_max_cpr_hz", 47)]
+    out = ft._freqlimit_control(_Pub(True), ha.get_all_states(), info, 600.0, True)
+    assert out["control_skipped"] == "unchanged" and len(ha.numbers) == 1
+    out = ft._freqlimit_control(_Pub(False), ha.get_all_states(), {"hz": 120, "would_hz": 52}, 1200.0, True)
+    assert out["control_skipped"].startswith("shadow") and len(ha.numbers) == 1      # shadow / legacy lock
+    config.set_option("hp_freq_limit_control_entity", "")
+
+
+def test_control_entity_release_once_when_switched_off_and_clamped():
+    ha, ft = _ctl_ft(attrs={"min": 30, "max": 100, "step": 5})
+    out = ft._freqlimit_control(_Pub(True), ha.get_all_states(), {"hz": 27}, 0.0, True)
+    assert out["control_written"] == 30                                           # min of the entity
+    ft._freqlimit_control(_Pub(True), ha.get_all_states(), {"hz": 62}, 600.0, True)
+    assert ha.numbers[-1][1] == 60                                                 # step 5
+    out = ft._freqlimit_control(_Pub(True), ha.get_all_states(), {"hz": 120, "status": "switched_off"}, 1200.0, False)
+    assert out["control_written"] == 100                                           # max of the entity, once
+    ha.values["number.nibe_max_cpr_hz"] = "70"                                     # owner sets it by hand
+    out = ft._freqlimit_control(_Pub(True), ha.get_all_states(), {"hz": 120, "status": "switched_off"}, 1800.0, False)
+    assert out["control_skipped"] == "switched_off" and len(ha.numbers) == 3
+    config.set_option("hp_freq_limit_control_entity", "")
+
+
+def test_hot_water_writes_the_max_to_the_control_entity(monkeypatch):
+    gm = [100.0]
+    t0 = _t(10)
+    ha, ft = _gm_ha(t0, gm)
+    config.set_option("mode", "active")
+    config.set_option("hp_freq_limit_control_entity", "number.nibe_max_cpr_hz")
+    ha.values["number.nibe_max_cpr_hz"] = "47"
+    monkeypatch.setattr(storage, "plan", lambda *a, **k: _fake_plan([2.0]))
+    row = ft.run_cycle(t0)
+    assert row["freqlimit"]["control_written"] == 120 and ha.numbers == [("number.nibe_max_cpr_hz", 120)]
+    config.set_option("hp_freq_limit_control_entity", "")
+
+
+def test_ha_set_number_posts_without_return_response(monkeypatch):
+    from floortwin import ha as ha_mod
+    calls = []
+
+    class Resp:
+        def raise_for_status(self):
+            return None
+
+    def post(url, **kw):
+        calls.append((url, kw))
+        return Resp()
+    monkeypatch.setattr(ha_mod.requests, "post", post)
+    client = ha_mod.HAClient("http://ha", "token")
+    assert client.set_number("number.nibe_max_cpr_hz", 47)
+    url, kw = calls[0]
+    assert url == "http://ha/api/services/number/set_value" and "params" not in kw
+    assert kw["json"] == {"entity_id": "number.nibe_max_cpr_hz", "value": 47}

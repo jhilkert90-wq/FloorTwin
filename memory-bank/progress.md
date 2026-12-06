@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.45.0)
+- Optional control entity for the frequency limit (direct `set_value`). Not yet used on the owner's
+  heat pump.
+
 ## Works (0.44.0)
 - Compressor frequency limit (option + switch, cap / smallest-stage mode, learned offset); DHW
   preheat ignores direct starts (prior 45 → 15 min); compressor profile 10-min steady window;

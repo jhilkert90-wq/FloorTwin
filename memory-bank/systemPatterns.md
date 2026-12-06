@@ -194,3 +194,6 @@ above the target. A steady screed below the room only means "gains exceed losses
 - While a cap is used the drive's delivered-heat feedback is off and the setpoint only steers the
   GM (`hpdrive.gm_steer`); the start / stop / off logic is unchanged.
 - The plan's smallest continuous heat follows the lowest reachable frequency while enabled.
+- 0.45.0: the optional control entity (`hp_freq_limit_control_entity`) is a real actuator, so it
+  follows the "never send while the legacy add-on is active" invariant like the outlet setpoint:
+  written only with `pub.active`, only on change.

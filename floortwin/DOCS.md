@@ -417,6 +417,15 @@ maximum). With the frequency limit FloorTwin publishes the cap for the wanted he
   sensor and `number.set_value` on the NIBE entity. Attributes: `status` (`limiting`, `shadow`,
   `released`, `held`, `switched_off`), `mode`, `wanted_kw` (gross), `predicted_kw`, `would_hz`,
   `floor_hz` / `floor_kw`, `offset_kw`, `source` (bins / fit).
+- **Direct control (0.45.0, optional):** with `hp_freq_limit_control_entity` (a `number.*` or
+  `input_number.*` entity, e.g. the NIBE's max. compressor frequency) FloorTwin sets it itself via
+  `set_value` – no automation needed. Only in active mode without legacy lock (in shadow the
+  attribute `control_skipped` says what it would write), only when the entity differs from the
+  target (so the setting is not rewritten every cycle; the 2-Hz / 30-min hold limits changes),
+  clamped to the entity's `min` / `max` / `step`. During hot water and without demand it gets the
+  max. value; when the limit is switched off it gets the max. value once and is then left alone
+  (a manual setting stays). Attributes: `control_entity`, `control_state`, `control_written` /
+  `control_skipped`.
 - **On/off:** the option, plus optionally `hp_freq_limit_switch_entity` (an `input_boolean`) to
   switch it live. Off, no heat wanted, hot water, shadow mode or the legacy add-on active →
   `hp_freq_limit_max_hz` (120 = no limit). During a defrost the last cap is held.
@@ -938,7 +947,7 @@ sensor too.
 | `sensor.floortwin_hp_expected_power` | expected heat pump + household power (every mode); in active mode also `sensor.ml_heating_hp_expected_power` |
 | `sensor.floortwin_wp_load_forecast` | heat pump load forecast for EOS Connect, `attributes.forecast` (every mode) |
 | `sensor.floortwin_cooling_plan` | cooling planner (prepared, cooling mode only) |
-| `sensor.floortwin_compressor_max_hz` | compressor frequency limit in Hz (`hp_freq_limit_entity`, 0.44.0); `hp_freq_limit_max_hz` when not limiting |
+| `sensor.floortwin_compressor_max_hz` | compressor frequency limit in Hz (`hp_freq_limit_entity`, 0.44.0); `hp_freq_limit_max_hz` when not limiting; with `hp_freq_limit_control_entity` the same value is set on that number entity (0.45.0) |
 
 ## Cooling
 FloorTwin does not control cooling yet. In cooling mode it sends nothing and reports status 9,

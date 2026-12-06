@@ -169,6 +169,9 @@ configuration:
   hp_freq_limit_max_hz:
     name: '[WP] Grenze ohne Begrenzung (Hz)'
     description: 'Wird ausgegeben, wenn die Begrenzung nicht genutzt wird (aus, kein Bedarf, Warmwasser, Shadow).'
+  hp_freq_limit_control_entity:
+    name: '[WP] Steuer-Entität Frequenzgrenze (optional)'
+    description: 'Eine number- oder input_number-Entität (z. B. die maximale Verdichterfrequenz der Wärmepumpe). FloorTwin setzt sie direkt auf die Grenze – nur im aktiven Betrieb, nur bei Änderung, während Warmwasser auf den Maximalwert und einmal beim Ausschalten der Begrenzung. Leer = nur der Ausgangs-Sensor.'
   hp_freq_limit_gm_target:
     name: '[WP] Gradminuten während der Begrenzung'
     description: 'Während die Grenze die Leistung bestimmt, führt FloorTwin die Gradminuten auf diese Tiefe, damit die Wärmepumpe eine hohe Stufe will. Mindestens 20 GM über GM-Start minus Startdifferenz Zusatzheizung (NIBE: Stufe 3 unter GM-Start minus 3/4 davon, z. B. -312).'

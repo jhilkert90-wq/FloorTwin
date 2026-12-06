@@ -86,6 +86,19 @@ class HAClient:
             return False
 
     # -- services -----------------------------------------------------------
+    def set_number(self, entity_id: str, value: float) -> bool:
+        """``number.set_value`` / ``input_number.set_value`` (0.45.0, frequency limit control).
+        No ``return_response``: these services return nothing and HA refuses the parameter."""
+        domain = entity_id.split(".", 1)[0]
+        try:
+            resp = requests.post(f"{self.url}/api/services/{domain}/set_value", headers=self.headers,
+                                 json={"entity_id": entity_id, "value": value}, timeout=self.timeout)
+            resp.raise_for_status()
+            return True
+        except requests.RequestException as exc:
+            LOGGER.warning("Setting %s to %s failed: %s", entity_id, value, exc)
+            return False
+
     def _service(self, domain: str, service: str, body: Dict[str, Any], timeout: float = 15.0) -> Any:
         resp = requests.post(f"{self.url}/api/services/{domain}/{service}", headers=self.headers,
                              json=body, timeout=timeout, params={"return_response": "true"})

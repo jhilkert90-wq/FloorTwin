@@ -167,6 +167,9 @@ configuration:
   hp_freq_limit_max_hz:
     name: '[HP] Cap without limit (Hz)'
     description: 'Published whenever the limit is not used (off, no heat wanted, hot water, shadow).'
+  hp_freq_limit_control_entity:
+    name: '[HP] Frequency limit control entity (optional)'
+    description: 'A number or input_number entity (e.g. the heat pump''s max. compressor frequency). FloorTwin sets it directly to the cap – only in active mode, only when the value changes, the max. value during hot water and once when the limit is switched off. Empty = only the output sensor.'
   hp_freq_limit_gm_target:
     name: '[HP] Degree minutes while limiting'
     description: 'While the cap sets the power, FloorTwin steers the degree minutes to this depth so the heat pump wants a high stage. Kept at least 20 GM above gm_start minus the aux start difference (NIBE: stage 3 below gm_start minus 3/4 of it, e.g. -312).'

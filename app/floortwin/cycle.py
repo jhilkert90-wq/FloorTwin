@@ -201,7 +201,11 @@ class FloorTwin:
             except Exception:
                 LOGGER.warning("Frequency limit failed – released", exc_info=True)
                 info = {"enabled": on, "hz": freqlimit.max_hz(), "mode": None, "status": "error"}
-        if on or config.HP_FREQ_LIMIT_ENABLED:
+        try:
+            info.update(self._freqlimit_control(pub, states, info, now, on))
+        except Exception:
+            LOGGER.warning("Frequency limit control entity failed", exc_info=True)
+        if on or config.HP_FREQ_LIMIT_ENABLED or info.get("control_written"):
             row["freqlimit"] = info
             try:
                 pub.own(str(config.HP_FREQ_LIMIT_ENTITY), int(info["hz"]),
@@ -209,6 +213,51 @@ class FloorTwin:
             except Exception:
                 LOGGER.debug("Frequency limit publish failed", exc_info=True)
         return info
+
+    def _freqlimit_control(self, pub, states: Dict[str, Any], info: Dict[str, Any], now: float,
+                           on: bool) -> Dict[str, Any]:
+        """Set ``hp_freq_limit_control_entity`` to the cap (0.45.0).
+
+        Only while FloorTwin sends (active, no legacy lock), only when the entity differs from the
+        target (clamped to its min / max / step); switched off: one release write of the max, then
+        the entity is left alone (a manual setting stays)."""
+        ent = str(config.HP_FREQ_LIMIT_CONTROL_ENTITY or "")
+        if not ent:
+            return {}
+        st = self.state.setdefault("freqlimit", {})
+        out: Dict[str, Any] = {"control_entity": ent}
+        data = (states or {}).get(ent) or {}
+        cur = num(data.get("state"))
+        out["control_state"] = cur
+        a = data.get("attributes") or {}
+        target = float(info["hz"])
+        lo, hi, step = num(a.get("min")), num(a.get("max")), num(a.get("step"))
+        if hi is not None:
+            target = min(target, hi)
+        if lo is not None:
+            target = max(target, lo)
+        if step and step > 0:
+            base = lo if lo is not None else 0.0
+            target = base + round((target - base) / step) * step
+        target = round(target, 3)
+        if not on:
+            last = st.get("control_written")
+            if not last or last.get("release"):
+                out["control_skipped"] = "switched_off"
+                return out
+        if not pub.active:
+            out["control_skipped"] = f"shadow – would write {target:g}"
+            return out
+        if cur is not None and abs(cur - target) < 0.5:
+            out["control_skipped"] = "unchanged"
+            return out
+        if self.ha.set_number(ent, int(target) if float(target).is_integer() else target):
+            st["control_written"] = {"value": target, "at": float(now), "release": not on}
+            out["control_written"] = target
+            LOGGER.info("Frequency limit: %s set to %g Hz%s", ent, target, " (released)" if not on else "")
+        else:
+            out["control_skipped"] = "error"
+        return out
 
     def _max_heat_now(self, outdoor: Optional[float], states: Dict[str, Any]) -> Optional[float]:
         """Largest continuous heat now from the compressor profile, gross (None = unknown), 0.37.1."""

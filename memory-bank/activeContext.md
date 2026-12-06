@@ -1,6 +1,13 @@
 # Active context
 
-_Last updated: 2026-12-06 (0.44.0)_
+_Last updated: 2026-12-06 (0.45.0)_
+
+## 0.45.0 (2026-12-06) – frequency limit control entity
+- Owner: optionally an output entity to drive the compressor through HA. Option
+  `hp_freq_limit_control_entity` (number / input_number); FloorTwin calls `set_value` only in active
+  mode, only on change, max during DHW, one release write when switched off.
+- Next: owner sets the NIBE's max-frequency number entity; check in shadow (`control_skipped`
+  "would write") before active.
 
 ## 0.44.0 (2026-12-06) – compressor frequency limit, DHW preheat without direct starts
 - Export 11:50 (1 day): the 38 °C raw setpoint was the drive feedback (+6 K + P) while the plan

@@ -519,7 +519,11 @@ sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
   release during DHW, fallback path released): learn, decide, publish `hp_freq_limit_entity`.
   `_heat_limits` applies `freqlimit.adjust_limits` while enabled (plan min heat at `floor_hz`,
   `heat_limits_source` + `+freqlimit`).
-- Same release: `hpprofile.STEADY_WINDOW_MIN` 10; `fireplace.T0_GRID` from 28 °C; DHW
+- 0.45.0: `cycle._freqlimit_control` sets `hp_freq_limit_control_entity` via `HAClient.set_number`
+  (`<domain>/set_value`, no `return_response`) to `info["hz"]` clamped to the entity's min / max /
+  step; only with `pub.active`, only when |state − target| ≥ 0.5; switched off: one release write
+  (`state["freqlimit"]["control_written"]["release"]`), then nothing.
+- Same release (0.44.0): `hpprofile.STEADY_WINDOW_MIN` 10; `fireplace.T0_GRID` from 28 °C; DHW
   `_preheat_samples` drops preheats < `PREHEAT_MIN_VALID_H` (direct starts), `preheat_at` = median
   of valid charges within ±`NEAR_K` (≥ `LEARN_MIN`) else `preheat_prior` (45 → 15 min over 0…20 °C).
 

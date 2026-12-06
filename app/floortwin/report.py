@@ -362,6 +362,21 @@ def fit_reasons(fit: Dict[str, Any]) -> List[str]:
     return [str(r) for r in fit.get("reasons", [])]
 
 
+def valve_note(fit: Dict[str, Any]) -> Optional[str]:
+    """0.43.2: why kv was not learned (German, fit page)."""
+    hours, share = fit.get("valve_hours"), fit.get("valve_share")
+    if hours is None or not hours:
+        return None
+    base = f"Rücklauf-Ventil im Training {_f(hours, 0)} h offen ({_f(100 * float(share or 0.0), 0)} % der Zeit)"
+    if "kv" in (fit.get("bound_fixed") or []):
+        return base + ": Abzweig am Rand des erlaubten Bereichs – nicht bestimmbar, bisheriger Wert festgehalten."
+    if "kv" in (fit.get("fixed") or []):
+        if float(share or 0.0) > 0.5:
+            return base + ": meist offen, daher nicht von der Grundwärme zu trennen – Abzweig festgehalten."
+        return base + ": noch zu wenig (mindestens 20 h) – Abzweig festgehalten."
+    return base + "."
+
+
 def fit_headline(status: Optional[Dict[str, Any]]) -> Tuple[str, str]:
     """(level, text) with level in success / warning / info / error."""
     if not status:
@@ -369,10 +384,12 @@ def fit_headline(status: Optional[Dict[str, Any]]) -> Tuple[str, str]:
                         "oder sofort über den Knopf „Fit jetzt starten“.")
     fit = status.get("fit") or {}
     when = _local(status.get("finished_at"))
+    note = valve_note(fit)
     if fit.get("status") == "accepted":
         return "success", (f"Letzter Lauf {when}: neue Werte übernommen. Sie sagen die zurückgehaltenen Tage mit "
                            f"{_f((fit.get('val_mae_new') or {}).get('4h'), 3)} K Abweichung nach 4 h voraus "
-                           f"(vorher {_f((fit.get('val_mae_current') or {}).get('4h'), 3)} K).")
+                           f"(vorher {_f((fit.get('val_mae_current') or {}).get('4h'), 3)} K)."
+                           + (f" {note}" if note else ""))
     if fit.get("status") == "s0_updated":
         return "success", (f"Letzter Lauf {when}: Modellwerte bestätigt, nur der Abgleich Estrich/Rücklauf (s0) "
                            f"wurde nachgeführt ({_f(fit.get('s0_previous'))} → {_f(fit.get('s0_estimated'))} K). "
@@ -380,7 +397,8 @@ def fit_headline(status: Optional[Dict[str, Any]]) -> Tuple[str, str]:
                            f"{_f(fit.get('observer_dist_val_kw'))} kW. " + " ".join(fit_reasons(fit)))
     if fit.get("status") == "error":
         return "error", f"Letzter Lauf {when}: Fehler. " + " ".join(fit_reasons(fit))
-    return "warning", f"Letzter Lauf {when}: keine neuen Werte übernommen. " + " ".join(fit_reasons(fit))
+    return "warning", (f"Letzter Lauf {when}: keine neuen Werte übernommen. " + " ".join(fit_reasons(fit))
+                       + (f" {note}" if note else ""))
 
 
 def param_table(sets: Dict[str, Optional[Dict[str, float]]]) -> pd.DataFrame:

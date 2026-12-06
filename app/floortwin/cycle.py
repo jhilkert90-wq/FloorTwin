@@ -740,6 +740,7 @@ class FloorTwin:
             self.plan_missing = f"solver: {result.get('status')} ({result.get('message', '')})"
             return
         self.plan_now = result
+        self._add_gross_supply(result, p)
         withdrawn = bool(prev.get("start_announced") and not running and result["heat_kw"][0] < PLAN_OFF_KW)
         self.state["plan_prev"] = {"t": now, "heat_kw": result["heat_kw"],
                                    "start_announced": (not running) and result["heat_kw"][0] >= PLAN_OFF_KW}
@@ -757,7 +758,8 @@ class FloorTwin:
                                                            "pv_surplus_kw", "room_end_of_hour", "screed_end_of_hour",
                                                            "baseline_room_end_of_hour",
                                                            "baseline_screed_end_of_hour", "supply_expected",
-                                                           "baseline_supply_expected", "min_heat_kw_h",
+                                                           "baseline_supply_expected", "supply_gross_expected",
+                                                           "min_heat_kw_h",
                                                            "max_heat_kw_h", "outdoor", "cop")})
         for k in ("defrost_factor_min_h", "defrost_factor_max_h", "gross_max_heat_kw_h", "humidity",
                   "fire_kw", "dhw_heat_kw", "dhw_occ"):
@@ -1108,10 +1110,11 @@ class FloorTwin:
         q = max(0.0, float(plan["heat_kw"][0]))
         off = q < PLAN_OFF_KW
         q_run = q
+        c.update(plan_net_kw=rnd(q))                   # 0.43.2: the net heat, as in the Speicher chart
         if not off and self._defrost_net():            # 0.28.0: the plan is net of defrosts
             g = self._gross(q, 0)
             q_run = g["gross_kw"]
-            c.update(plan_net_kw=rnd(q), defrost_factor=g.get("factor"))
+            c.update(defrost_factor=g.get("factor"))
         raw = screed - float(config.OFF_MARGIN_K) if off or p.kw <= 0 else screed + q_run / p.kw
         c.update(outlet_c=c.get("outlet_raw"), slab_target_c=c.get("slab_target"), power_c_kw=c.get("power_kw"),
                  outlet_raw=rnd(raw, 2), power_kw=rnd(q_run), off=off, plan_status=plan.get("status"),
@@ -1148,6 +1151,16 @@ class FloorTwin:
         except Exception:
             LOGGER.debug("Defrost gross heat failed", exc_info=True)
             return {"gross_kw": float(q_net), "factor": None}
+
+    def _add_gross_supply(self, result: Dict[str, Any], p) -> None:
+        """0.43.2: expected supply with the defrost allowance per hour (what is sent while the plan
+        runs); the plan's ``supply_expected`` is the net heat over the hour's mean screed."""
+        sup, heat = result.get("supply_expected") or [], result.get("heat_kw") or []
+        gross = self._plan_for_drive("heat_kw") or heat
+        kw = p.kw if p.kw > 0 else 1.0
+        result["supply_gross_expected"] = [
+            None if s is None else rnd(float(s) + (float(g or 0.0) - float(q or 0.0)) / kw, 1)
+            for s, g, q in zip(sup, gross, heat)]
 
     def _plan_for_drive(self, key: str) -> Optional[list]:
         """Plan heat (or minimum) per hour as the compressor has to deliver it while running."""

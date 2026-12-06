@@ -429,3 +429,9 @@
   the PV error was mostly airing in sunny hours.
 - (0.43.0) The 4 validation days decide the gain curve; on cold December days it hurt (0.064 →
   0.076) while it helped over the whole store and in the two newest 30-day blocks.
+- (0.43.2) The status text showed `c["power_kw"]`, the gross heat with the defrost allowance
+  (3.43 kW), the chart the net plan heat (≈ 2.78 kW); the sent outlet (31.5 °C) = screed now +
+  gross / kw, the chart's supply = net over the hour's mean screed (28.4 °C).
+- (0.43.2) Hard caps hid the import: DHW `LEARN_KEEP` 40 ("40 Ladungen gelernt", preheat from 3
+  cold starts), fireplace `KEEP_FIRES` 60. A valve derived as open all winter makes kv collinear
+  with q0; on the 1733 store with a fake winter-long valve the fit is accepted (kv ends at 0).

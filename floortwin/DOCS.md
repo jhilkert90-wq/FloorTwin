@@ -549,6 +549,14 @@ A slightly negative saving means the plan spends a little to stay closer to the 
 baseline does (`storage_comfort_weight`). Details: `plans/SCREED_STORAGE.md`.
 
 
+**Status text vs. Speicher chart (0.43.2):** the chart shows the plan's **net** heat (what
+reaches the floor on average). In frost the compressor must give more while it runs, because
+defrosts take heat back; the outlet sent is the screed now + this **gross** heat / loop
+conductance, so it can be a few K above the chart's supply line, which is the net heat over the
+hour's mean screed. The status text names both values, and the chart draws "Vorlauf gesendet
+(brutto, mit Abtau-Zuschlag)" when they differ. Controller C's comparison value has no defrost
+allowance.
+
 ## Hot water in the plan (0.33.0)
 With `dhw_plan_enabled` FloorTwin plans the hot water charge itself and tells your own automation
 when to start it. It needs `dhw_status_entity` (on while the heat pump makes hot water).
@@ -573,6 +581,10 @@ when to start it. It needs `dhw_status_entity` (on while the heat pump makes hot
 - the volume is learned from heat ÷ rise of the load sensor (from three charges on).
 Until three charges are learned: 5 kW, COP 2.9 + 0.1 × outdoor, `dhw_volume_l`. Heat and
 electricity of a charge come from `thermal_power_entity` and `power_consumption_entity`.
+Since 0.43.2 all charges of the history (and of the import) are kept, up to 2000 (before: the
+newest 40). Each value is the median of the newest 60 charges at a similar outdoor temperature
+(±4 K), so a change of the heat pump shows within weeks. The preheat uses every charge from
+standstill. The fireplace keeps up to 1000 fires (before: 60).
 
 **Compressor preheat (0.37.0):** with `hp_compressor_frequency_entity` FloorTwin sees that a charge
 from standstill first preheats the compressor (hot water on, frequency 0) – the owner's NIBE needs
@@ -804,6 +816,12 @@ commas, e.g. `binary_sensor.keller_ug_hkv`. Then FloorTwin:
   of the last 14 days.
 
 The page **Status** shows the valves, their state, the learned kv and the open share per hour.
+
+kv is fixed when the valves were open more than half of the training time (0.43.2): then it
+cannot be told apart from the base heat. If kv ends at the edge of its range (4 kW), it is kept at
+its value and the rest of the fit is judged as usual; kv = 0 counts as "no measurable effect", not
+as a bound. The fit page shows the valve hours and why kv was kept. The import page warns when
+the valve derived from the basement temperature is open most of the time.
 
 kv is learned once the valves were open for **20 hours** in the training data (0.43.0; before:
 2 % of the time, which a long fit window with only a few weeks of valve history never reaches).

@@ -225,6 +225,10 @@ def _render_result() -> None:
                          f"{100 * ag['agree']:.0f} % gleich, offen {100 * ag['open_real']:.0f} % (echt) "
                          f"gegen {100 * ag['open_derived']:.0f} % (abgeleitet).")
             st.caption(line)
+            if float(vinfo["open_share"]) > ii.VALVE_MOSTLY_OPEN:
+                st.warning("Das Ventil ist laut Kellertemperatur meist offen. Dann lässt sich der Abzweig nicht von "
+                           "der Grundwärme trennen und wird im Fit festgehalten – bitte die Grenze "
+                           f"({float((ii.load_mapping().get('valve') or {}).get('cold_c', 20.0)):g} °C) prüfen.")
         days = man.get("day_classes") or {}
         if days:
             s = pd.Series(days)

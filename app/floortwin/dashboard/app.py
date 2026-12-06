@@ -128,15 +128,21 @@ def render_status() -> None:
         if c.get("source") == "fallback":
             lines.append("Der Beobachter ist noch nicht bereit – es läuft die **Notfall-Heizkurve** des Modells.")
         elif c.get("source") == "storage":
-            lines.append(f"**Speicherplan aktiv:** für diese Stunde sind {rep._f(c.get('power_kw'), 2)} kW Wärme geplant "
-                         f"→ Vorlauf {rep._f(c.get('outlet_raw'), 1)} °C" + (" (keine Wärme: Vorlauf unter dem Estrich)"
-                                                                            if c.get("off") else "") + ".")
+            net = c.get("plan_net_kw", c.get("power_kw"))
+            gross_txt = ""
+            if c.get("defrost_factor") and c.get("power_kw") is not None and net is not None \
+                    and float(c["power_kw"]) > float(net) + 0.05:
+                gross_txt = (f"; der Verdichter liefert dafür beim Laufen {rep._f(c.get('power_kw'), 2)} kW brutto, "
+                             "weil Abtauungen Wärme zurückholen")
+            lines.append(f"**Speicherplan aktiv:** für diese Stunde sind {rep._f(net, 2)} kW Wärme geplant "
+                         f"(wie im Diagramm){gross_txt} → Vorlauf {rep._f(c.get('outlet_raw'), 1)} °C"
+                         + (" (keine Wärme: Vorlauf unter dem Estrich)" if c.get("off") else "") + ".")
             lines.append(f"Geplanter Raum am Ende der Stunde {rep._f(c.get('plan_room_end_of_hour'), 2)} °C, Estrich "
                          f"{rep._f(c.get('plan_screed_end_of_hour'), 1)} °C. Der Plan "
                          "wird alle 10 Minuten mit dem aktuellen Zustand neu gerechnet; die Preis-/PV-Offsets sind nur "
                          "noch das Komfortband.")
             lines.append(f"Regler C allein würde {rep._f(c.get('power_c_kw'), 2)} kW bzw. Vorlauf "
-                         f"{rep._f(c.get('outlet_c'), 1)} °C wählen.")
+                         f"{rep._f(c.get('outlet_c'), 1)} °C wählen" + (" (ohne Abtau-Zuschlag)." if gross_txt else "."))
         else:
             lines.append(f"Damit der Raum das Ziel hält, müsste der Estrich bei den erwarteten Bedingungen "
                          f"(Außentemperatur {rep._f(c.get('ta_ff'), 1)} °C, Sonne/Kamin/Personen "
@@ -565,6 +571,11 @@ def _storage_figures(x, plan: dict, sim: dict = None, target=None, band: dict = 
     if sim and plan.get("supply_expected"):
         fig3.add_trace(go.Scatter(x=xm, y=plan["supply_expected"], name="Vorlauf aktueller Plan",
                                   line=dict(color=supply_c, dash="dash", width=1), connectgaps=False))
+    gross_sup = show.get("supply_gross_expected") or plan.get("supply_gross_expected")
+    if gross_sup and show.get("supply_expected") and any(
+            g is not None and s is not None and g > s + 0.05 for g, s in zip(gross_sup, show["supply_expected"])):
+        fig3.add_trace(go.Scatter(x=xm, y=gross_sup, name="Vorlauf gesendet (brutto, mit Abtau-Zuschlag)",
+                                  line=dict(color=supply_c, dash="dashdot", width=1), connectgaps=False))
     if show.get("baseline_supply_expected"):
         fig3.add_trace(go.Scatter(x=xm, y=show["baseline_supply_expected"], name="Vorlauf ohne Speicher",
                                   line=dict(color=supply_c, dash="dot"), connectgaps=False))

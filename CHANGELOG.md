@@ -8,6 +8,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.43.2] - 2026-12-06
+
+### Fixed
+- The nightly fit was rejected when the return valve's heat (`kv`) ended at the edge of its range.
+  kv is now kept and the other parameters are judged as usual; a valve open most of the time
+  (e.g. derived from a cold basement) keeps kv fixed, and kv = 0 counts as "no measurable effect".
+  The fit page explains it.
+- Status text and Speicher chart showed different heat: the text showed the gross heat with the
+  defrost allowance. It now shows the planned net heat (as in the chart) and the gross value, and
+  the chart draws the supply that is really sent.
+- Hot water learning kept only the newest 40 charges and the fireplace 60 fires, although the
+  import holds far more; now up to 2000 charges and 1000 fires, with medians over the newest 60
+  similar charges.
+
 ## [0.43.1] - 2026-12-05
 
 ### Added
@@ -1064,7 +1078,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.43.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.43.2...HEAD
+[0.43.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.43.1...v0.43.2
 [0.43.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.43.0...v0.43.1
 [0.43.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.42.0...v0.43.0
 [0.42.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.41.3...v0.42.0

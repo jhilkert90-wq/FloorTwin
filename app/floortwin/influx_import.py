@@ -88,6 +88,7 @@ NAME_HINTS: Dict[str, str] = {
 # Return valve from the basement temperature (owner 2026-12-05: the basement heating valve opens
 # when RT_Keller is below 20 °C or when the basement is aired and its temperature falls fast)
 VALVE_DEFAULTS = {"cold_c": 20.0, "hyst_k": 0.2, "drop_k": 0.5, "drop_min": 30, "max_min": 240}
+VALVE_MOSTLY_OPEN = 0.5        # 0.43.2: warn on the import page above this open share
 VALVE_RECOVER_K = 0.1           # an airing opening ends once the basement is back within this
 ROOM_TARGET = "indoor_temp_entity"
 

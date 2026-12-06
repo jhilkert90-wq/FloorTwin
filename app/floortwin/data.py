@@ -46,6 +46,7 @@ PARAM_KEYS = ["cr", "cs", "r", "u", "gpv", "bl", "gfp", "q0", "s0", "eta", "kv",
 # Keys a stored parameter set may lack (sets before 0.42.0 / 0.43.0); they keep the base value.
 NEW_PARAM_KEYS = ("kv", "dpv")
 MIN_VALVE_HOURS = 20.0    # 0.43.0: kv is fitted once the valves were open this long in training
+MAX_VALVE_SHARE = 0.5     # 0.43.2: ... and not when they were open most of the time (kv ~ q0)
 MIN_SUN_SHARE = 0.05      # 0.43.0: dpv only when both halves of the day have this share of sunny steps
 SUNNY_KW = 0.5            # a step counts as sunny above this PV power [kW]
 # Airing (0.43.0): the room falls faster than the slow floor heating can explain

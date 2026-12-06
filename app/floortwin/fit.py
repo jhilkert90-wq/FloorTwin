@@ -493,8 +493,9 @@ def fixed_params(g_train: pd.DataFrame, train: "tdd.Windows", fire_temp: bool) -
     fixed = {"u"} if at_range < MIN_AT_RANGE_K else set()
     valve = g_train["valve"].fillna(0.0) if "valve" in g_train else pd.Series(dtype=float)
     valve_hours = float(valve.sum()) * tn.STEP_H
-    if valve_hours < tdd.MIN_VALVE_HOURS:
-        fixed.add("kv")
+    valve_share = float(valve.mean()) if len(valve) else 0.0
+    if valve_hours < tdd.MIN_VALVE_HOURS or valve_share > tdd.MAX_VALVE_SHARE:
+        fixed.add("kv")        # 0.43.2: a valve open most of the time cannot be told apart from q0
     sunny = train.pv > tdd.SUNNY_KW
     pm = train.pm > 0.5
     am_share = float(sunny[~pm].mean()) if (~pm).any() else 0.0
@@ -504,9 +505,16 @@ def fixed_params(g_train: pd.DataFrame, train: "tdd.Windows", fire_temp: bool) -
     if fire_temp:
         fixed.add("gfp")
     info = {"at_range_k": round(at_range, 2), "valve_hours": round(valve_hours, 1),
-            "valve_share": round(float(valve.mean()) if len(valve) else 0.0, 4),
+            "valve_share": round(valve_share, 4),
             "sun_share_morning": round(am_share, 3), "sun_share_afternoon": round(pm_share, 3)}
     return fixed, info
+
+
+def bound_hits(p: tn.TwoNodeParams, names: List[str], fire: "tdd.Windows", fixed: set) -> List[str]:
+    """Parameters at a bound.  eta = 1 and kv = 0 are physical limits ("no loss", "no measurable
+    valve effect"), not signs of a bad fit."""
+    hits = tdd.at_bounds(p, [n for n in names if n != "eta"] + (["gfp"] if len(fire) and "gfp" not in fixed else []))
+    return [h for h in hits if not (h == "kv" and p.kv <= tdd.FIT_LB["kv"] + 1e-3)]
 
 
 def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = False) -> Dict[str, Any]:
@@ -565,7 +573,16 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = 
     names = [n for n in tdd.FIT_NAMES if n not in fixed]
     # eta = 1 is the physical limit (water leaves at screed temperature) and
     # is reached by every fit so far; it is not a sign of a bad fit.
-    hits = tdd.at_bounds(raw, [n for n in names if n != "eta"] + (["gfp"] if len(fire) and "gfp" not in fixed else []))
+    hits = bound_hits(raw, names, fire, fixed)
+    bound_fixed = [h for h in hits if h in tdd.NEW_PARAM_KEYS]
+    if bound_fixed and len(bound_fixed) == len(hits):
+        # 0.43.2: kv / dpv at a bound are not identifiable from these data – keep them and refit the
+        # rest instead of rejecting the whole set (owner 2026-12-06: kv at its bound blocked the fit)
+        fixed |= set(bound_fixed)
+        result.update(fixed=sorted(fixed), bound_fixed=bound_fixed)
+        raw = tdd.fit(train, current, fire, prior=current, prior_weight=PRIOR_WEIGHT, fixed=fixed, x0=current)
+        names = [n for n in tdd.FIT_NAMES if n not in fixed]
+        hits = bound_hits(raw, names, fire, fixed)
     if fresh:
         limited, clipped = raw, {}
     else:

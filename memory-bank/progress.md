@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.43.2)
+- Fit no longer blocked by kv at its bound; plan text = chart (net) plus gross; DHW and fireplace
+  learn from the whole history.
+
 ## Works (0.43.1)
 - Import derives the basement valve history from RT_Keller. Not yet run on the owner's data.
 

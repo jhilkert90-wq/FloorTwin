@@ -493,7 +493,12 @@ sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
 - Import: target `return_valve_entities` (binary), resolved to the first listed entity by
   `influx_import.option_entity` (also used by the overlay).
 - 0.43.0: kv is fixed until the valves were open `MIN_VALVE_HOURS` (20 h) in the training rows
-  (`fit.fixed_params`, also used by `compare_windows`).
+  (`fit.fixed_params`, also used by `compare_windows`); 0.43.2 also above `MAX_VALVE_SHARE` (50 %).
+  `fit.bound_hits` ignores kv = 0; when only kv / dpv hit a bound, `fit_once` refits with them fixed
+  (`bound_fixed`). Cycle `_add_gross_supply` adds `supply_gross_expected` (net supply + (gross −
+  net) / kw) to the plan; `_plan_outlet` always sets `plan_net_kw`. DHW keeps `LEARN_KEEP` (2000)
+  charges, medians over the newest `NEAR_MAX` (60) near the outdoor temperature; fireplace
+  `KEEP_FIRES` 1000.
 
 ## Airing, room dropouts, daily gain curve, afternoon PV (0.43.0)
 - `data.prepare(g, drop_k)` (fit, comparison, gain curve): `repair_rt_dropouts` interpolates room

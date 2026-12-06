@@ -42,7 +42,8 @@ DEFAULT_COP = (2.9, 0.1)       # COP = a + b · outdoor (owner data: 3.2 median,
 COP_RANGE = (1.5, 5.0)
 RATE_RANGE = (1.0, 15.0)
 DEFAULT_HEAT_KWH = 4.5         # without a load sensor and without learned charges
-LEARN_KEEP = 40
+LEARN_KEEP = 2000              # 0.43.2: the whole imported history (was 40: "40 Ladungen gelernt")
+NEAR_MAX = 60                  # medians use the newest this many charges (near the outdoor temperature)
 LEARN_MIN = 3
 NEAR_K = 4.0                   # charges within ±4 K outdoor are "similar"
 MIN_RISE_K = 5.0               # volume is learned only from charges that raised the load sensor ≥ 5 K
@@ -75,13 +76,19 @@ def _charges(st: Dict[str, Any]) -> List[Dict[str, Any]]:
 def _near(st: Dict[str, Any], ta: Optional[float], key) -> Optional[float]:
     vals = [(c.get("ta"), key(c)) for c in _charges(st)]
     vals = [(t, v) for t, v in vals if v is not None and np.isfinite(v)]
+    return _median_near(vals, ta)
+
+
+def _median_near(vals: List[tuple], ta: Optional[float]) -> Optional[float]:
+    """Median of (outdoor, value) pairs (oldest first): the newest ``NEAR_MAX`` within ±``NEAR_K``
+    of ``ta``, else the newest ``NEAR_MAX`` overall (0.43.2: old charges must not hide a change)."""
     if len(vals) < LEARN_MIN:
         return None
     if ta is not None:
         near = [v for t, v in vals if t is not None and abs(float(t) - float(ta)) <= NEAR_K]
         if len(near) >= LEARN_MIN:
-            return float(np.median(near))
-    return float(np.median([v for _, v in vals]))
+            return float(np.median(near[-NEAR_MAX:]))
+    return float(np.median([v for _, v in vals][-NEAR_MAX:]))
 
 
 def _charging_h(c: Dict[str, Any]) -> Optional[float]:
@@ -114,13 +121,8 @@ def preheat_at(st: Dict[str, Any], ta: Optional[float]) -> float:
         return 0.0
     vals = [(c.get("ta"), float(c["preheat_h"])) for c in _charges(st)
             if c.get("cold") and c.get("preheat_h") is not None]
-    if len(vals) < LEARN_MIN:
-        return DEFAULT_PREHEAT_H
-    if ta is not None:
-        near = [v for t, v in vals if t is not None and abs(float(t) - float(ta)) <= NEAR_K]
-        if len(near) >= LEARN_MIN:
-            return float(np.clip(np.median(near), *PREHEAT_RANGE_H))
-    return float(np.clip(np.median([v for _, v in vals]), *PREHEAT_RANGE_H))
+    v = _median_near(vals, ta)
+    return DEFAULT_PREHEAT_H if v is None else float(np.clip(v, *PREHEAT_RANGE_H))
 
 
 def cop_at(st: Dict[str, Any], ta: Optional[float]) -> float:
@@ -138,7 +140,7 @@ def volume_l(st: Dict[str, Any]) -> float:
         if c.get("heat_kwh") and rise >= MIN_RISE_K:
             vals.append(c["heat_kwh"] * 1000.0 / (WH_PER_L_K * rise))
     if len(vals) >= LEARN_MIN:
-        return float(np.clip(np.median(vals), 50.0, 2000.0))
+        return float(np.clip(np.median(vals[-NEAR_MAX:]), 50.0, 2000.0))
     return float(config.DHW_VOLUME_L)
 
 
@@ -146,7 +148,7 @@ def heat_needed(st: Dict[str, Any], load_temp: Optional[float]) -> float:
     """Heat to bring the tank to the target [kWh]."""
     if load_temp is None:
         learned = [c["heat_kwh"] for c in _charges(st) if c.get("heat_kwh")]
-        return float(np.median(learned)) if len(learned) >= LEARN_MIN else DEFAULT_HEAT_KWH
+        return float(np.median(learned[-NEAR_MAX:])) if len(learned) >= LEARN_MIN else DEFAULT_HEAT_KWH
     return max(0.0, volume_l(st) * WH_PER_L_K * (float(config.DHW_TARGET_C) - float(load_temp)) / 1000.0)
 
 

@@ -51,7 +51,7 @@ GAP_H = 1.0                   # below t0 for less than this: still the same fire
 CURVE_H = 12
 MIN_FIRES = 3
 MIN_FIRE_WINDOWS = 20
-KEEP_FIRES = 60
+KEEP_FIRES = 1000             # 0.43.2: the whole imported history (was 60)
 TAIL_TAU_H = 1.5              # decay beyond the learned curve
 RATIO_RANGE = (0.3, 3.0)
 # mean share curve of the owner's 16 fires (t0 48 °C, every 30 min from the start), until 3 are learned

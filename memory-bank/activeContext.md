@@ -1,6 +1,13 @@
 # Active context
 
-_Last updated: 2026-12-05 (0.43.1)_
+_Last updated: 2026-12-06 (0.43.2)_
+
+## 0.43.2 (2026-12-06) – fit blocked by kv, plan text vs chart, learning caps
+- Owner discarded the PV-only plan (set the band offsets to 0.01 K instead). Reported: status text
+  3.43 kW / 31.5 °C vs chart 28.4 °C (gross vs net, explained and shown both), fit rejected "kv at
+  bound" (now fixed and refitted), DHW "40 Ladungen", preheat "aus 3", fireplace capped (caps
+  raised).
+- Next: owner's export after the next night: valve share and kv, DHW / fire counts.
 
 ## 0.43.1 (2026-12-05) – RT_Keller as the basement valve substitute
 - Owner: the valve sensor has too little history; RT_Keller in the CSVs can replace it (valve opens

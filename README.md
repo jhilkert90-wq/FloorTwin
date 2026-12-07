@@ -23,7 +23,9 @@ frequency, air or ground source – and recognises on/off, stepped or modulating
 Optionally FloorTwin publishes the compressor frequency cap that gives the wanted heat, for heat
 pumps such as a NIBE that accept a maximum frequency (optionally it sets the heat pump's number
 entity itself), and learns from settled operation where the heat differs – the status line shows
-the last comparison with the measured heat and when the next one comes.
+the last comparison with the measured heat and when the next one comes. It also follows the
+icing of the evaporator (the cap rises as the heat falls) and learns the smallest frequency per
+°C; charts on the page show the learning progress.
 
 The page **Datenimport** takes a long InfluxDB history over (several CSV files): it finds every
 column (also the legacy `sensordaten` / `RT` exports and HA history CSVs), cleans gaps and

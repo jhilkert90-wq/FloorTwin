@@ -1,6 +1,6 @@
 # FloorTwin add-on. Options must match app/floortwin/config.py DEFAULTS (tests/test_addon_config.py).
 name: FloorTwin
-version: "0.45.1"
+version: "0.46.0"
 slug: floortwin
 image: ghcr.io/jhilkert90-wq/floortwin-{arch}
 description: Underfloor heating control with a two-node room + screed model (controller C). Runs next to or instead of ML
@@ -100,6 +100,7 @@ options:
   two_node_disturbance_slow_hours: 12.0
   two_node_gain_profile: true
   two_node_airing_drop_k: 0.25
+  two_node_airing_window_min: 10
   two_node_params_source: config
   fireplace_duration_hours: 3.5
   cascade_kp: 2.0
@@ -249,6 +250,7 @@ schema:
   two_node_disturbance_slow_hours: float(0.0,72.0)
   two_node_gain_profile: bool
   two_node_airing_drop_k: float(0.0,2.0)
+  two_node_airing_window_min: int(10,60)
   two_node_params_source: list(config|auto)
   fireplace_duration_hours: float
   cascade_kp: float

@@ -1,5 +1,10 @@
 # Progress
 
+## Works (0.46.0)
+- Icing factor + rising cap, learned smallest Hz per °C, learning no longer blocked by the defrost
+  balance (replay of the owner's export: 24 comparisons instead of 0), learning charts, airing
+  window 10 min. Not yet seen live.
+
 ## Works (0.45.1)
 - Storage plan follows controller C in hours without PV when the price offsets are ≤ 0.05 K;
   frequency-limit learning state in the status line. Not yet seen on the owner's installation.

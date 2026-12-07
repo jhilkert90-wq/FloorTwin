@@ -194,18 +194,34 @@ def freqlimit_text(fl: dict) -> str:
     off = fl.get("offset_kw")
     learned = f", gelernt {rep._f(off, 2)} kW" if off else ""
     if fl.get("mode") == "smallest" or (status == "shadow" and (fl.get("would_hz") or 0) <= freqlimit_min()):
+        learned_floor = " (gelernt)" if fl.get("floor_learned") else ""
         core = (f"kleinste Stufe reicht ({rep._f(fl.get('wanted_kw'), 2)} kW brutto gewünscht, kleinste Stufe "
-                f"{rep._f(fl.get('floor_kw'), 2)} kW bei {rep._f(fl.get('floor_hz'), 0)} Hz) – Gradminuten flach")
+                f"{rep._f(fl.get('floor_kw'), 2)} kW bei {rep._f(fl.get('floor_hz'), 0)} Hz{learned_floor}) – Gradminuten flach")
     else:
         core = (f"für {rep._f(fl.get('wanted_kw'), 2)} kW brutto ({rep._f(fl.get('predicted_kw'), 2)} kW laut Profil"
                 f"{learned}) – Gradminuten tief, die Grenze bestimmt die Leistung")
+    core += ice_text(fl)
     if status == "shadow":
         return f"Verdichtergrenze (nur angezeigt, nicht gesendet): wäre {fl.get('would_hz')} Hz {core}."
     return f"Verdichtergrenze: {hz} Hz {core}."
 
 
+def ice_text(fl: dict) -> str:
+    """0.46.0: icing from the evaporator – its effect on the heat and the cap."""
+    gap, ref, fac = fl.get("gap_k"), fl.get("gap_ref_k"), fl.get("ice_factor")
+    if gap is None or ref is None or fac is None:
+        return ""
+    pct = (float(fac) - 1.0) * 100.0
+    extra = int(fl.get("ice_extra_hz") or 0)
+    cap = f", Grenze {'+' if extra >= 0 else '−'}{abs(extra)} Hz" if extra else ""
+    state = "mehr Eis als im Mittel" if pct < -0.5 else ("Verdampfer frei" if pct > 0.5 else "Eis wie im Mittel")
+    return (f"; Vereisung: Verdampfer {rep._f(gap, 1)} K unter außen (Mittel {rep._f(ref, 1)} K) – {state}, "
+            f"Leistung {'+' if pct >= 0 else '−'}{rep._f(abs(pct), 0)} %{cap}")
+
+
 LEARN_WAIT = {"start": "Verdichter erst kurz an (Startprogramm{left})", "dhw": "Warmwasser läuft",
-              "defrost": "Abtauung", "off": "Verdichter aus", "freq_change": "Frequenz hat sich geändert",
+              "defrost": "Abtauung", "after_defrost": "nach der Abtauung (Verdichter läuft frei hoch)",
+              "off": "Verdichter aus", "freq_change": "Frequenz hat sich geändert",
               "no_data": "keine Leistungsmessung", "inactive": "Regelung nicht aktiv", "blocked": "gesperrt"}
 
 
@@ -236,7 +252,12 @@ def freqlimit_learn_text(fl: dict) -> str:
             left=f", noch {rep._f(left, 0)} min" if left is not None else "")
     else:
         now_part = ""
-    return f" Abgleich mit der Messung: {part}" + (f"; {now_part}" if now_part else "") + "."
+    floors = ln.get("floor") or {}
+    floor_part = ""
+    if floors:
+        floor_part = " Kleinste Frequenz gelernt: " + ", ".join(
+            f"{rep._f(float(k), 0)} °C {rep._f(v, 0)} Hz" for k, v in floors.items()) + "."
+    return f" Abgleich mit der Messung: {part}" + (f"; {now_part}" if now_part else "") + "." + floor_part
 
 
 def freqlimit_control_text(fl: dict) -> str:
@@ -1380,6 +1401,164 @@ def render_hp_profile() -> None:
                     config.load()
 
 
+FL_BLUE, FL_ORANGE, FL_RED, FL_GREY = "#1f5fbf", "#e08a1e", "#c0504d", "#7f7f7f"
+
+
+def _freqlimit_series(hours: float = 48.0) -> pd.DataFrame:
+    """Per cycle of the last ``hours``: cap, real frequency, heat and icing (0.46.0, for the charts)."""
+    import json
+    path = _log_path()
+    cut = datetime.now(timezone.utc) - timedelta(hours=hours)
+    rows = []
+    for p in (path + ".1", path):
+        if not os.path.exists(p):
+            continue
+        with open(p, encoding="utf-8") as fh:
+            for line in fh:
+                if '"freqlimit"' not in line:
+                    continue
+                try:
+                    r = json.loads(line)
+                except ValueError:
+                    continue
+                fl = r.get("freqlimit") or {}
+                if r.get("type") != "cycle" or not fl:
+                    continue
+                ts = pd.Timestamp(r.get("ts"))
+                if ts.tzinfo is None:
+                    ts = ts.tz_localize("UTC")
+                if ts < cut:
+                    continue
+                rows.append({"ts": ts, "hz": fl.get("hz"), "freq": fl.get("freq_now_hz"),
+                             "status": fl.get("status"), "wanted": fl.get("wanted_kw"),
+                             "predicted": fl.get("predicted_kw"), "delivered": fl.get("delivered_kw"),
+                             "gap": fl.get("gap_k"), "gap_ref": fl.get("gap_ref_k"),
+                             "factor": fl.get("ice_factor"), "extra": fl.get("ice_extra_hz")})
+    df = pd.DataFrame(rows)
+    if len(df):
+        df["ts"] = pd.to_datetime(df["ts"], utc=True).dt.tz_convert(datetime.now().astimezone().tzinfo)
+        live = df["status"].isin(["limiting", "shadow"])          # not during a defrost / hot water
+        for col in ("predicted", "delivered", "gap", "gap_ref", "factor"):
+            df[col] = df[col].where(live)
+        df["delivered"] = df["delivered"].where(df["delivered"] >= 0)   # a defrost inside the interval
+    return df
+
+
+def _fl_layout(fig, height: int, x: str, y: str) -> None:
+    fig.update_layout(height=height, margin=dict(l=10, r=10, t=10, b=10), xaxis_title=x, yaxis_title=y,
+                      plot_bgcolor="rgba(0,0,0,0)", hovermode="x unified" if x == "" else "closest")
+    fig.update_xaxes(showgrid=False)
+    fig.update_yaxes(gridcolor="rgba(127,127,127,0.2)", zeroline=False)
+
+
+def render_freqlimit_learning() -> None:
+    """0.46.0: what the frequency limit learned and how – profile vs measurement, icing, smallest Hz."""
+    from floortwin import freqlimit
+    from floortwin import state as state_store
+    if not config.HP_FREQ_LIMIT_ENABLED or not config.HP_COMPRESSOR_FREQUENCY_ENTITY:
+        return
+    st.subheader("Verdichtergrenze: Lernfortschritt")
+    fst = (state_store.load() or {}).get("freqlimit") or {}
+    log = [e for e in (fst.get("log") or []) if isinstance(e, dict)]
+    heat = [e for e in log if e.get("kind") == "heat"]
+    ice = fst.get("ice") or {}
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Abgleiche mit der Messung", len(heat),
+              delta=f"{sum(1 for e in heat if e.get('changed'))} übernommen", delta_color="off")
+    c2.metric("Leistungsverlust je K Vereisung", f"{rep._f(freqlimit.ice_slope(fst) * 100.0, 1)} %",
+              delta="gelernt" if "a" in ice else "Startwert aus deinen Daten", delta_color="off")
+    floors = fst.get("floor") or {}
+    c3.metric("Kleinste Frequenz gelernt", f"{len(floors)} °C-Stufen")
+
+    df = _freqlimit_series()
+    if len(df) and df["freq"].notna().any():
+        fig = go.Figure()
+        fig.add_trace(go.Scatter(x=df["ts"], y=df["hz"], name="Grenze (gesendet)", line=dict(shape="hv", color=FL_BLUE, width=2)))
+        fig.add_trace(go.Scatter(x=df["ts"], y=df["freq"], name="Ist-Frequenz", mode="lines+markers",
+                                 line=dict(color=FL_ORANGE, width=2, dash="dot"), marker=dict(size=5)))
+        _fl_layout(fig, 260, "", "Hz")
+        charts.show(fig)
+        st.caption("Grenze und tatsächliche Verdichterfrequenz der letzten 48 h. Liegt die Ist-Frequenz dauerhaft "
+                   "über einer niedrigen Grenze, kann die Wärmepumpe dort nicht tiefer – daraus lernt FloorTwin die "
+                   "kleinste Frequenz je °C. Direkt nach dem Abtauen läuft sie ~15 min frei hoch.")
+        fig = go.Figure()
+        fig.add_trace(go.Scatter(x=df["ts"], y=df["wanted"], name="gewünscht (brutto)", line=dict(shape="hv", color=FL_GREY, width=1.5)))
+        fig.add_trace(go.Scatter(x=df["ts"], y=df["predicted"], name="laut Profil (mit Vereisung)",
+                                 line=dict(shape="hv", color=FL_BLUE, width=2)))
+        fig.add_trace(go.Scatter(x=df["ts"], y=df["delivered"], name="gemessen", mode="lines+markers",
+                                 line=dict(color=FL_ORANGE, width=2, dash="dot"), marker=dict(size=5)))
+        _fl_layout(fig, 260, "", "Wärmeleistung kW")
+        charts.show(fig)
+        st.caption("Gewünschte, vorhergesagte und gemessene Wärmeleistung. Mit wachsendem Eis fällt die gemessene "
+                   "Leistung bis zur nächsten Abtauung – die Grenze steigt dann mit (höchstens 2 Hz je Zyklus).")
+    if len(df) and df["gap"].notna().any():
+        fig = go.Figure()
+        fig.add_trace(go.Scatter(x=df["ts"], y=df["gap"], name="außen − Verdampfer", mode="lines+markers",
+                                 line=dict(color=FL_RED, width=2), marker=dict(size=5)))
+        fig.add_trace(go.Scatter(x=df["ts"], y=df["gap_ref"], name="Mittel (wie im Profil)",
+                                 line=dict(color=FL_GREY, width=1.5, dash="dash")))
+        _fl_layout(fig, 240, "", "K")
+        charts.show(fig)
+        st.caption("Vereisung: Je mehr Eis am Verdampfer, desto kälter wird er gegenüber außen. Über dem Mittel "
+                   "liefert jede Frequenz weniger Wärme, darunter (frisch abgetaut) mehr.")
+    samples = ice.get("samples") or []
+    if len(samples) >= 5:
+        sx = [s[1] for s in samples]
+        sy = [s[2] * 100.0 for s in samples]
+        fig = go.Figure(go.Scatter(x=sx, y=sy, mode="markers", name="eingeschwungene Zyklen",
+                                   marker=dict(size=8, color=FL_BLUE, opacity=0.6, line=dict(width=1, color="white")),
+                                   hovertemplate="%{x:.1f} K über dem Mittel: %{y:+.0f} %<extra></extra>"))
+        a = freqlimit.ice_slope(fst)
+        lo, hi = min(sx), max(sx)
+        fig.add_trace(go.Scatter(x=[lo, hi], y=[-a * lo * 100.0, -a * hi * 100.0], mode="lines",
+                                 name=f"gelernt: −{rep._f(a * 100.0, 1)} % je K", line=dict(color=FL_RED, width=2)))
+        _fl_layout(fig, 280, "Vereisung: Abstand über dem Mittel K", "Wärme gegenüber Profil %")
+        charts.show(fig)
+        st.caption("Zusammenhang Vereisung → Leistung: jeder Punkt ein eingeschwungener 10-min-Zyklus (ohne Start, "
+                   "Abtauung und 20 min danach). Die Steigung nutzt die Grenze, um bei Eis nachzuregeln.")
+    if heat:
+        mx = [e.get("predicted_kw") for e in heat]
+        my = [e.get("measured_kw") for e in heat]
+        top = max([v for v in mx + my if v is not None] + [1.0]) * 1.05
+        fig = go.Figure()
+        fig.add_trace(go.Scatter(x=[0, top], y=[0, top], mode="lines", name="gleich", line=dict(color=FL_GREY, width=1, dash="dash")))
+        for changed, name, color in ((False, "im Totband (±0,15 kW)", FL_BLUE), (True, "übernommen", FL_RED)):
+            pts = [e for e in heat if bool(e.get("changed")) == changed]
+            if pts:
+                fig.add_trace(go.Scatter(x=[e.get("predicted_kw") for e in pts], y=[e.get("measured_kw") for e in pts],
+                                         mode="markers", name=name, marker=dict(size=9, color=color, line=dict(width=1, color="white")),
+                                         customdata=[[e.get("freq_hz"), e.get("temp_c")] for e in pts],
+                                         hovertemplate="%{customdata[0]:.0f} Hz bei %{customdata[1]:.1f} °C: Profil %{x:.2f} kW, "
+                                                       "gemessen %{y:.2f} kW<extra></extra>"))
+        _fl_layout(fig, 300, "laut Profil kW", "gemessen (eisbereinigt) kW")
+        charts.show(fig)
+        st.caption("Jeder Punkt ein 20-min-Abgleich. Punkte auf der Linie: das Profil stimmt; größere Abweichungen "
+                   "verschieben die Korrektur des Temperaturbereichs um ein Fünftel.")
+    offs = fst.get("offset") or {}
+    if offs:
+        keys = sorted(offs, key=float)
+        fig = go.Figure(go.Bar(x=[f"{rep._f(float(k), 0)} bis {rep._f(float(k) + freqlimit.TEMP_BIN_K, 0)} °C" for k in keys],
+                               y=[offs[k] for k in keys], marker_color=FL_BLUE, name="Korrektur",
+                               hovertemplate="%{x}: %{y:+.2f} kW<extra></extra>"))
+        _fl_layout(fig, 220, "Außentemperatur", "Korrektur kW")
+        charts.show(fig)
+        st.caption("Gelernte Korrektur der Profilleistung je 2-K-Bereich (negativ: die Wärmepumpe liefert weniger als das Profil).")
+    if floors:
+        keys = sorted(floors, key=int)
+        fig = go.Figure()
+        fig.add_trace(go.Scatter(x=[int(k) for k in keys], y=[floors[k] for k in keys], mode="lines+markers",
+                                 name="kleinste Frequenz (gelernt)", line=dict(color=FL_BLUE, width=2), marker=dict(size=9),
+                                 hovertemplate="%{x} °C: %{y:.1f} Hz<extra></extra>"))
+        fig.add_hline(y=freqlimit.min_hz(), line=dict(color=FL_GREY, dash="dash", width=1),
+                      annotation_text=f"kleinste Grenze {freqlimit.min_hz()} Hz", annotation_position="bottom right")
+        _fl_layout(fig, 240, "Außentemperatur °C", "Hz")
+        charts.show(fig)
+        st.caption("Unter dieser Frequenz kann die Wärmepumpe bei der jeweiligen Temperatur nicht laufen – der Plan "
+                   "rechnet dort mit der Wärme bei dieser Frequenz als kleinster Dauerleistung.")
+    if not (heat or floors or samples or len(df)):
+        st.caption("Noch nichts gelernt – die Diagramme erscheinen nach den ersten eingeschwungenen Zyklen.")
+
+
 HUM_DE = {"dry": "trocken (< 85 %)", "humid": "feucht (85–93 %)", "wet": "nass (≥ 93 %)", "na": "unbekannt"}
 
 
@@ -1525,6 +1704,7 @@ def main() -> None:
         balance_page.render()
     elif page == "Wärmepumpe":
         render_hp_profile()
+        render_freqlimit_learning()
         render_defrost_profile()
     elif page == "Nächtlicher Fit":
         render_fit()

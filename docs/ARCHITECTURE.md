@@ -522,6 +522,16 @@ sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
   release during DHW, fallback path released): learn, decide, publish `hp_freq_limit_entity`.
   `_heat_limits` applies `freqlimit.adjust_limits` while enabled (plan min heat at `floor_hz`,
   `heat_limits_source` + `+freqlimit`).
+- 0.46.0: `freqlimit.learn(..., evap=, cap=)`: frequencies rounded to whole Hz; settled = within
+  `STEADY_HZ` (2.5) of the previous cycle; blocked only by DHW, the defrost and
+  `DEFROST_RECOVERY_MIN` after it (`st["last_defrost"]`), no longer by the defrost balance.
+  Icing: `_learn_ice` keeps the mean gap (source − BT16) per 2-K bin and a decayed regression of the
+  relative heat on the gap above it (slope pulled to `ICE_PRIOR` 0.032 with `ICE_PRIOR_SAMPLES`);
+  `ice_factor` scales live heat; `decide(..., evap=)` adds the icing part of the cap (≤ `ICE_STEP_HZ`
+  more per cycle). Floor: `_learn_floor` per 1 °C (whole Hz) from caps ≤ min + 15 Hz with a settled
+  frequency > cap + 2.5 Hz; `floor_hz(f_low, temp, st)` and `adjust_limits` use it. History for the
+  charts: `st["log"]`, `st["ice"]["samples"]`; the cycle row adds `freq_now_hz`, `delivered_kw`.
+  Airing: `data.window_steps()` from `two_node_airing_window_min`; observer and `dip_mask` use it.
 - 0.45.1: `freqlimit.learn(..., why=)` keeps the reason it waits in `st["learn"]["blocked"]`
   (`start`, `dhw`, `defrost`, `off`, `no_data`, `inactive`, `freq_change`); `freqlimit.learn_status`
   (read-only) gives `ref_hz`, `steady_min`, `avg_min`, `next_in_min`, `start_left_min`, `last` for

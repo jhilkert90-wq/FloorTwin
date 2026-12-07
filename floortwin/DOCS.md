@@ -462,11 +462,35 @@ maximum). With the frequency limit FloorTwin publishes the cap for the wanted he
   0.1-K step of the flow/return sensors is about 0.09 kW at 12.7 l/min, so single cycles would only
   learn the sensor steps. Deviations below 0.15 kW change nothing; larger ones move the offset by a
   fifth. The nightly profile learning adds the capped minutes to the bins as usual.
+- **Icing (0.46.0, needs `hp_evaporator_temperature_entity`):** the more ice on the evaporator,
+  the colder it gets against outside and the less heat every frequency gives – on the owner's data
+  3.2 % less heat per K of gap (outdoor − evaporator) above its mean, at every frequency (at 78 Hz
+  6.6 → 5.6 kW, at 29 Hz 2.7 → 1.8 kW within one defrost cycle). FloorTwin learns the mean gap per
+  2-K bin and the slope (pulled to the 3.2 % start value) from settled cycles. The profile is the
+  mean over all icing states, so the storage plan keeps using it (the mean over a defrost cycle);
+  live, the cap rises with the icing to keep the wanted heat – at most 2 Hz per cycle – and is
+  lower right after a defrost (clean evaporator). Attributes: `gap_k`, `gap_ref_k`, `ice_factor`,
+  `ice_extra_hz`.
+- **Smallest frequency per °C (0.46.0):** in frost the heat pump does not go down to a 25-Hz cap
+  (export 2026-12-07: 25 Hz cap → 28–29 Hz at −3 °C, 26 Hz cap → 33 Hz at −6 °C). When it runs
+  settled at least 2.5 Hz above a cap of at most 40 Hz, that frequency is learned for that 1-°C
+  step (whole Hz, then 1 Hz per further observation); running at a cap below the learned value
+  lowers it. The smallest-stage mode and the plan's smallest continuous heat use it.
+- **Learning gates since 0.46.0:** the open defrost balance no longer blocks the learning (at
+  −3…−6 °C it was open in nearly every cycle, so nothing was ever learned); only the defrost and
+  20 min after it (the NIBE runs ~15 min at its maximum, ignoring the cap). A cycle counts as
+  settled when the frequency is within 2.5 Hz of the previous cycle's; 10 min settling, 20 min
+  average. Frequencies are whole Hz.
+- **Charts (0.46.0):** page Wärmepumpe, "Verdichtergrenze: Lernfortschritt": cap vs real
+  frequency, wanted / predicted / measured heat and the evaporator gap over 48 h, the icing
+  relation (heat vs gap above the mean with the learned slope), profile vs measurement for every
+  comparison, the learned correction per 2-K bin and the smallest frequency per °C.
 - **Learning state (0.45.1):** the status line adds "Abgleich mit der Messung": the last
   comparison (time, measured vs profile heat at which Hz, deviation, "im Totband – nichts
   geändert" or "übernommen" with the new correction), and either how long the frequency has been
   steady and when the next comparison comes, or why the learning waits (start programme with the
-  minutes left, hot water, defrost, compressor off, frequency changed). The sensor attribute
+  minutes left, hot water, defrost, after a defrost, compressor off, frequency changed) and the
+  smallest frequencies learned. The sensor attribute
   `learn` holds the same values (`ref_hz`, `steady_min`, `avg_min`, `next_in_min`, `blocked`,
   `start_left_min`, `last`).
 - **Try it in shadow first:** with `mode: shadow` (or the switch off with the option on, which
@@ -907,9 +931,12 @@ Export 2026-12-05: over 18 704 forecast windows the error was largest for window
 room dip (airing: MAE 4 h 0.33 K) and in the morning (room warmer than forecast), and it repeated
 every day. Three additions:
 
-- **Airing** (`two_node_airing_drop_k`, default 0.25 K, 0 = off): the floor heating needs about
-  8 hours for 0.2 K and the loss to outside alone is about 0.1 K per hour, so a fall of 0.25 K
-  within an hour is airing or an open door. Until the room is back within 0.05 K of the value
+- **Airing** (`two_node_airing_drop_k`, default 0.25 K, 0 = off; `two_node_airing_window_min`,
+  default 10 min, 10–60): the floor heating needs about 8 hours for 0.2 K and the loss to outside
+  alone is about 0.1 K per hour, so a fall of that much within the window is airing or an open door.
+  Since 0.46.0 the window is 10 minutes by default (before: one hour) – on 2026-12-07 the slow
+  cooling after a sunny afternoon (22.66 → 22.58 °C in 40 min) was taken as airing and the room
+  reading ignored for 3 hours. Until the room is back within 0.05 K of the value
   before, at most 3 hours, the observer does not use the room reading and keeps its unexplained
   heat; the plan then expects the room to come back. The fit leaves windows with airing out. The
   page Status shows "Gerade wird gelüftet".

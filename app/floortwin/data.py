@@ -285,22 +285,32 @@ def repair_rt_dropouts(rt: np.ndarray, jump_k: float = RT_JUMP_K, steps: int = R
     return rt
 
 
-def dip_mask(rt: np.ndarray, drop_k: float) -> np.ndarray:
+def window_steps(window_min: Optional[float] = None) -> int:
+    """Grid rows (10 min) of the airing window (0.46.0, ``two_node_airing_window_min``)."""
+    if window_min is None:
+        from . import config
+        window_min = float(getattr(config, "TWO_NODE_AIRING_WINDOW_MIN", 60) or 60)
+    return int(max(1, min(DIP_LOOKBACK, round(float(window_min) / 10.0))))
+
+
+def dip_mask(rt: np.ndarray, drop_k: float, steps: Optional[int] = None) -> np.ndarray:
     """Rows of an airing dip (0.43.0).
 
     The floor heating cannot lower the room by ``drop_k`` within an hour (it needs ~8 h for 0.2 K)
     and neither can the loss to outside (about 0.1 K/h with no heat at all), so such a fall is
     airing or a door left open.  The dip lasts until the room is back within ``DIP_RECOVER_K`` of
-    the value before it, at most ``DIP_MAX_STEPS`` rows.  ``drop_k`` <= 0: off.
+    the value before it, at most ``DIP_MAX_STEPS`` rows.  ``drop_k`` <= 0: off.  ``steps``: rows
+    the fall may take (0.46.0, default from ``two_node_airing_window_min``; 6 = one hour as before).
     """
     rt = np.asarray(rt, dtype=float)
     n = len(rt)
     out = np.zeros(n, dtype=bool)
-    if drop_k <= 0 or n <= DIP_LOOKBACK:
+    look = window_steps() if steps is None else int(max(1, steps))
+    if drop_k <= 0 or n <= look:
         return out
-    i = DIP_LOOKBACK
+    i = look
     while i < n:
-        prev = rt[i - DIP_LOOKBACK:i]
+        prev = rt[i - look:i]
         prev = prev[np.isfinite(prev)]
         if not np.isfinite(rt[i]) or not len(prev) or prev.max() - rt[i] < drop_k:
             i += 1

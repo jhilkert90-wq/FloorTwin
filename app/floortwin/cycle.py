@@ -182,8 +182,17 @@ class FloorTwin:
         """Compressor frequency limit (0.44.0): learn, decide, publish; returns the decision."""
         st = self.state.setdefault("freqlimit", {})
         on = freqlimit.enabled(self.ha, states)
+        freq = self._freq_now(states)
+        evap = None
+        if freq is not None and freq > 5.0 and config.HP_EVAPORATOR_TEMPERATURE_ENTITY:
+            evap = num(self.ha.get_state(config.HP_EVAPORATOR_TEMPERATURE_ENTITY, states))
+        held = st.get("held") or {}
+        cap = None                                   # 0.46.0: the cap in force since the last cycle
+        if st.get("last_status") == "limiting" and held.get("hz") is not None \
+                and now - float(held.get("since") or now) >= 300.0:
+            cap = float(held["hz"])
         try:
-            learned = freqlimit.learn(st, now, self._freq_now(states), self._delivered, temp, blocked, why=why)
+            learned = freqlimit.learn(st, now, freq, self._delivered, temp, blocked, why=why, evap=evap, cap=cap)
             if learned:
                 LOGGER.info("Frequency limit learned: %s", learned)
         except Exception:
@@ -198,10 +207,13 @@ class FloorTwin:
                     lim = hpprofile.heat_limits([float(temp)])
                     f_low = (lim or {}).get("f_min_hz", [None])[0]
                 info = freqlimit.decide(st, now, on=on, sending=bool(pub.active), demand_kw=float(demand_kw),
-                                        temp=temp, dhw_on=dhw_on, f_low=f_low)
+                                        temp=temp, dhw_on=dhw_on, f_low=f_low, evap=evap)
             except Exception:
                 LOGGER.warning("Frequency limit failed – released", exc_info=True)
                 info = {"enabled": on, "hz": freqlimit.max_hz(), "mode": None, "status": "error"}
+        st["last_status"] = info.get("status")
+        info["freq_now_hz"] = None if freq is None else int(round(float(freq)))     # 0.46.0: for the charts
+        info["delivered_kw"] = None if self._delivered is None else round(float(self._delivered), 3)
         if on:
             try:
                 info["learn"] = freqlimit.learn_status(st, now)
@@ -583,8 +595,7 @@ class FloorTwin:
             want = 0.0 if c.get("off") else float(c.get("power_kw") or 0.0)
             fl = self._freqlimit(pub, row, now, states, demand_kw=min(want, max_now) if max_now else want,
                                  temp=self._source_temp(m.outdoor, states), dhw_on=bool(m.dhw),
-                                 blocked=bool(dfr.get("open")) or bool(m.dhw),
-                                 why="dhw" if m.dhw else "defrost")
+                                 blocked=bool(m.dhw), why="dhw")    # 0.46.0: not the whole defrost balance
             raw, hp_info = hpdrive.drive(raw, float(c.get("power_kw") or 0.0), bool(c.get("off")),
                                          supply=m.outlet, est=est, delivered_kw=delivered,
                                          st=self.ctrl.setdefault("hp", {}), now=now,

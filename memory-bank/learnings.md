@@ -456,3 +456,18 @@
 - (0.45.1) A penalty on grid-funded room above the band (slack on tr_free + Rt·Qg) broke the
   fireplace case (savings −0.08 €) and the smoothing test (zig-zag) – tracking the baseline heat
   only in tracked hours avoids both. In storage.plan the name `iT` is taken (iG, iT, iS, iD).
+- (0.46.0) Owner's CSV 2026-12-05…07 (1-min): heat vs evaporator gap (outdoor − BT16) at settled
+  frequency, 20 min after defrost/start excluded: model f + T rmse 0.44 kW, f + T + gap 0.28 kW;
+  relative loss 3.0–3.4 %/K in every band 25–82 Hz; mean gap 5.6–7.8 K. At 78 Hz 6.6 → 5.6 kW,
+  at 38 Hz 3.5 → 2.3, at 29 Hz 2.7 → 1.8 within one defrost cycle. Defrost intervals 47–233 min
+  (median ~65) at −3…−6 °C. Learned from 10-min cycle samples the slope comes out 1.5–2 %/K
+  (instant gap vs interval-mean heat) – hence the pull to the prior.
+- (0.46.0) After every defrost the NIBE runs ~15 min at 80 Hz regardless of the max-frequency
+  setting (cap 57), then returns to the cap. It also overshoots a cap by 1–2 Hz (cap 40 → 42).
+- (0.46.0) NIBE floor in frost: cap 25 → 28–29 Hz at −3 °C, cap 26–31 → 32–33 Hz at −6 °C.
+- (0.46.0) In the 23:02 export `defrost.open` was true in ~90 % of the cycles, so the 0.44.0
+  learning (blocked on it) took 0 blocks; replaying the same data with 0.46.0 gives 24
+  comparisons and floors −6 → 33, −3 → 29 Hz.
+- (0.46.0) "band_violated" with ±0.01 K price offsets: the reserve is capped at the expensive
+  offset, so the lower planning edge is the target and any 0.01 K·h below counts; the plan is
+  still executed (status only).

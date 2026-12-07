@@ -1,6 +1,19 @@
 # Active context
 
-_Last updated: 2026-12-07 (0.45.1)_
+_Last updated: 2026-12-07 (0.46.0)_
+
+## 0.46.0 (2026-12-07) – icing, learned smallest Hz, learning fix, charts, airing window
+- Export 23:02 (0.45.0, 3 days) + CSV (frequency, BT16, heat, operating mode): the frequency-limit
+  learning never ran (defrost balance open in nearly every cycle); a 25–31 Hz cap gave 28–33 Hz
+  in frost; heat falls 15–35 % within a defrost cycle with the evaporator gap; airing falsely
+  detected 3 h after a sunny afternoon; "band_violated" in 127 of 181 cycles is only the ±0.01 K
+  band (plan still executed).
+- Owner chose: icing in the model + cap rising with it; airing window default 10 min; asked for
+  charts of the learning progress and whole-Hz data – all done.
+- Next: owner's next export – does the floor table fill (−6 → ~33, −3 → ~29 Hz), does the ice
+  slope stay near 3 %/K, does the rising cap keep the heat to the defrost (and not shorten the
+  defrost interval noticeably)? Open: the 50-min "stopping" phase at 40–53 Hz with the cap
+  released (07.12. 07:16–08:06) – maybe hold a low cap while stopping.
 
 ## 0.45.1 (2026-12-07) – no-PV hours follow controller C, frequency-limit learning shown
 - Owner: control entity works (78 Hz for 6.08 kW gross). Asked (1) whether powers are learned live –

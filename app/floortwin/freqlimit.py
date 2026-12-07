@@ -30,10 +30,13 @@ import numpy as np
 from . import config
 from . import hpprofile
 
-STEADY_HZ = 1.0             # learning: frequency within this of the reference ...
+STEADY_HZ = 2.5             # learning: frequency within this of the previous cycle's (0.46.0: was 1 Hz
+                            # of a fixed reference – a cap rising with the icing restarted it)
 START_MIN = 20.0            # not within this many minutes of a compressor start (NIBE start programme)
-SETTLE_MIN = 15.0           # ... for this long before the heat counts (return ΔT lags the frequency)
-AVERAGE_MIN = 30.0          # heat averaged over this much settled time (0.1-K sensor steps)
+DEFROST_RECOVERY_MIN = 20.0  # 0.46.0: nor this long after a defrost (the NIBE runs ~15 min at its max)
+SETTLE_MIN = 10.0           # ... settled this long before the heat counts (return ΔT lags; was 15)
+AVERAGE_MIN = 20.0          # heat averaged over this much settled time (was 30: with a defrost every
+                            # ~55 min, 20 + 15 + 30 min never fitted between two defrosts)
 DEADBAND_KW = 0.15          # smaller deviations do not change the offset
 LEARN_WEIGHT = 0.2          # EMA weight of one averaged block
 MAX_OFFSET_KW = 1.5
@@ -43,6 +46,26 @@ HOLD_MIN = 30.0             # ... or the held one is this old
 SHALLOW_GM_BELOW_START = 20.0   # smallest stage: GM just past gm_start
 AUX_MARGIN_GM = 20.0        # GM target at least this far above the aux start (gm_start − difference)
 TEMP_BIN_K = 2.0
+# Icing (0.46.0): owner's data 2026-12-05…07 – heat ∝ 1 − 3.2 %/K · (gap − mean gap) at every
+# frequency (25–82 Hz), gap = outdoor − evaporator (BT16); model error 0.44 → 0.28 kW
+ICE_PRIOR = 0.032
+ICE_MAX = 0.08
+ICE_FACTOR_MIN, ICE_FACTOR_MAX = 0.6, 1.25
+ICE_GAP_WEIGHT = 0.05       # EMA weight of one settled cycle for the mean gap
+ICE_DECAY = 0.995           # forgetting of the slope regression per settled cycle
+ICE_MIN_SAMPLES = 30
+ICE_PRIOR_SAMPLES = 100.0   # the slope is pulled to the prior with this weight: 10-min samples pair an
+                            # instant gap with an interval-mean heat, which flattens the slope
+ICE_MIN_GAP_SAMPLES = 12    # the factor acts once the mean gap has this many settled cycles
+ICE_MIN_SPREAD_K = 1.5      # the slope is learned only when the gap varied this much
+ICE_STEP_HZ = 2             # the icing part of the cap rises at most this much per cycle
+# Smallest frequency per 1 °C (0.46.0): owner – a 25-Hz cap at −2 °C runs at 30 Hz
+FLOOR_MARGIN_HZ = 2.5       # settled this much above the cap = it cannot go lower (it overshoots a cap by 1–2 Hz)
+FLOOR_CAP_RANGE_HZ = 15.0   # only caps up to min + this teach the floor (a lowered high cap the NIBE is
+                            # still ramping down from is no floor; the owner's floor is 28–33 Hz)
+FLOOR_NEAR_K = 3.0
+LOG_KEEP = 200              # learning history for the dashboard charts (comparisons, floor updates)
+ICE_SAMPLES_KEEP = 400      # (gap − mean gap, relative heat) pairs for the icing chart
 
 
 # ---------------------------------------------------------------------------
@@ -148,11 +171,17 @@ def hz_for_heat(q_kw: float, temp: float, st: Optional[Dict[str, Any]] = None,
             "top_hz": round(float(f[-1]), 1)}
 
 
-def floor_hz(f_low: Optional[float]) -> float:
+def floor_hz(f_low: Optional[float], temp: Optional[float] = None,
+             st: Optional[Dict[str, Any]] = None) -> float:
     """The lowest reachable frequency: the NIBE's own smallest stage when it is lower than the lowest
-    settable cap (it goes there by itself, a cap does not stop it), else the cap."""
+    settable cap (it goes there by itself, a cap does not stop it), else the cap – or, since 0.46.0,
+    the smallest frequency learned at this temperature (in frost the NIBE runs 28–33 Hz with a
+    25-Hz cap)."""
     m = float(min_hz())
-    return m if f_low is None else min(float(f_low), m)
+    learned = floor_learned(st, temp)
+    if learned is not None and learned > m:
+        return float(round(learned))
+    return m if f_low is None else float(round(min(float(f_low), m)))
 
 
 def adjust_limits(lim: Optional[Dict[str, Any]], temps: List[float], st: Optional[Dict[str, Any]] = None,
@@ -166,13 +195,129 @@ def adjust_limits(lim: Optional[Dict[str, Any]], temps: List[float], st: Optiona
     lo, flo = [], []
     for i, t in enumerate(temps):
         f_low = (lim.get("f_min_hz") or [None] * len(temps))[i]
-        fl = floor_hz(f_low)
+        fl = floor_hz(f_low, float(t), st)
         q = heat_at(fl, float(t), st, prof)
-        q = lim["min_kw"][i] if q is None else min(float(q), float(lim["min_kw"][i]))
+        learned = floor_learned(st, float(t)) is not None and fl > float(min_hz())
+        q = lim["min_kw"][i] if q is None else (float(q) if learned else min(float(q), float(lim["min_kw"][i])))
         lo.append(round(q, 3))
-        flo.append(round(fl, 1))
+        flo.append(int(round(fl)))
     out.update(min_kw=lo, f_min_hz=flo, freqlimit=True)
     return out
+
+
+# ---------------------------------------------------------------------------
+# Icing (0.46.0)
+# ---------------------------------------------------------------------------
+def gap_ref(st: Dict[str, Any], temp: float) -> Optional[float]:
+    """Mean source − evaporator gap while running (all icing states, like the profile bins): per
+    2-K bin, else the overall mean; None before anything was learned."""
+    ice = st.get("ice") or {}
+    if float(ice.get("n", ICE_MIN_GAP_SAMPLES)) < ICE_MIN_GAP_SAMPLES:
+        return None
+    k = (ice.get("gap") or {}).get(_tkey(temp))
+    if k is not None:
+        return float(k)
+    return float(ice["gap_all"]) if ice.get("gap_all") is not None else None
+
+
+def ice_slope(st: Dict[str, Any]) -> float:
+    """Relative heat loss per K of gap above the mean (learned; prior 3.2 %/K from the owner's data)."""
+    ice = st.get("ice") or {}
+    return float(ice.get("a", ICE_PRIOR))
+
+
+def ice_factor(st: Dict[str, Any], temp: Optional[float], gap: Optional[float]) -> float:
+    """Heat relative to the profile (mean icing): < 1 with more ice than on average, > 1 with a clean
+    evaporator; 1 without an evaporator reading or before the mean gap is known."""
+    if temp is None or gap is None:
+        return 1.0
+    ref = gap_ref(st, temp)
+    if ref is None:
+        return 1.0
+    return float(np.clip(1.0 - ice_slope(st) * (float(gap) - ref), ICE_FACTOR_MIN, ICE_FACTOR_MAX))
+
+
+def _keep(lst: List[Any], item: Any, n: int) -> List[Any]:
+    lst.append(item)
+    return lst[-n:]
+
+
+def _learn_ice(st: Dict[str, Any], temp: float, gap: float, rel: Optional[float],
+               now: Optional[float] = None) -> None:
+    """One settled cycle: the mean gap per bin and the slope of the relative heat on the gap."""
+    ice = st.setdefault("ice", {})
+    ice["n"] = int(ice.get("n", 0)) + 1
+    gaps = ice.setdefault("gap", {})
+    k = _tkey(temp)
+    gaps[k] = round(float(gap) if k not in gaps else float(gaps[k]) + ICE_GAP_WEIGHT * (float(gap) - float(gaps[k])), 3)
+    ice["gap_all"] = round(float(gap) if ice.get("gap_all") is None
+                           else float(ice["gap_all"]) + ICE_GAP_WEIGHT * (float(gap) - float(ice["gap_all"])), 3)
+    if rel is None:
+        return
+    x = float(gap) - float(gaps[k])
+    ice["samples"] = _keep(list(ice.get("samples") or []),
+                           [round(float(now or 0.0)), round(x, 2), round(float(rel), 4), round(float(temp), 1)],
+                           ICE_SAMPLES_KEEP)
+    sums = ice.setdefault("sums", {"n": 0.0, "x": 0.0, "y": 0.0, "xx": 0.0, "xy": 0.0})
+    for key in sums:
+        sums[key] *= ICE_DECAY
+    sums["n"] += 1.0
+    sums["x"] += x
+    sums["y"] += rel
+    sums["xx"] += x * x
+    sums["xy"] += x * rel
+    n = sums["n"]
+    var = sums["xx"] / n - (sums["x"] / n) ** 2
+    if n >= ICE_MIN_SAMPLES and var >= ICE_MIN_SPREAD_K ** 2:
+        slope = (sums["xy"] / n - sums["x"] / n * sums["y"] / n) / var
+        a = (n * float(np.clip(-slope, 0.0, ICE_MAX)) + ICE_PRIOR_SAMPLES * ICE_PRIOR) / (n + ICE_PRIOR_SAMPLES)
+        ice["a"] = round(float(a), 4)
+
+
+# ---------------------------------------------------------------------------
+# Learned smallest frequency per 1 °C (0.46.0)
+# ---------------------------------------------------------------------------
+def _fkey(temp: float) -> str:
+    return f"{int(round(float(temp)))}"
+
+
+def floor_learned(st: Optional[Dict[str, Any]], temp: Optional[float]) -> Optional[float]:
+    """The NIBE's own smallest frequency near ``temp`` (learned where it ran above a lower cap):
+    the 1-°C bin, else interpolated between the nearest learned bins within ``FLOOR_NEAR_K``."""
+    fl = (st or {}).get("floor") or {}
+    if temp is None or not fl:
+        return None
+    pts = sorted((int(k), float(v)) for k, v in fl.items())
+    t = float(temp)
+    exact = fl.get(_fkey(t))
+    if exact is not None:
+        return float(exact)
+    lo = [p for p in pts if p[0] <= t and t - p[0] <= FLOOR_NEAR_K]
+    hi = [p for p in pts if p[0] >= t and p[0] - t <= FLOOR_NEAR_K]
+    if lo and hi:
+        return float(round(np.interp(t, [lo[-1][0], hi[0][0]], [lo[-1][1], hi[0][1]])))
+    near = lo[-1:] + hi[:1]
+    return float(near[0][1]) if near else None
+
+
+def _learn_floor(st: Dict[str, Any], temp: float, freq: float, cap: float) -> Optional[Dict[str, Any]]:
+    """The heat pump ran settled above the cap → it cannot go lower here; it ran at a cap below the
+    learned value → the learned value was too high."""
+    if cap > float(min_hz()) + FLOOR_CAP_RANGE_HZ:
+        return None
+    fl = st.setdefault("floor", {})
+    k = _fkey(temp)
+    old = fl.get(k)
+    if freq > cap + FLOOR_MARGIN_HZ:
+        obs = int(round(freq))
+    elif old is not None and freq <= cap + 0.5 and cap < int(old):
+        obs = int(max(cap, min_hz()))
+    else:
+        return None
+    # whole Hz only (the heat pump knows no fractions): the first observation, then 1 Hz per observation
+    new = obs if old is None else int(old) + int(np.sign(obs - int(old)))
+    fl[k] = int(max(min_hz(), min(new, max_hz())))
+    return {"temp_c": int(k), "floor_hz": fl[k], "freq_hz": int(round(freq)), "cap_hz": int(cap)}
 
 
 # ---------------------------------------------------------------------------
@@ -184,17 +329,29 @@ def offset_kw(st: Dict[str, Any], temp: float) -> float:
 
 def learn(st: Dict[str, Any], now: float, freq: Optional[float], delivered_kw: Optional[float],
           temp: Optional[float], blocked: bool, prof: Optional[Dict[str, Any]] = None,
-          why: Optional[str] = None) -> Optional[Dict[str, Any]]:
+          why: Optional[str] = None, evap: Optional[float] = None,
+          cap: Optional[float] = None) -> Optional[Dict[str, Any]]:
     """One cycle of learning; returns the update when a block was taken over.
 
-    ``blocked``: hot water, defrost (and its recovery), a fresh start – the settling restarts.
-    ``why``: the caller's reason for ``blocked`` (``dhw`` / ``defrost``); the reason the learning
-    waits is kept in ``st["learn"]["blocked"]`` for the status line (0.45.1)."""
+    ``blocked``: hot water or a defrost (``why`` names it; the reason the learning waits is kept in
+    ``st["learn"]["blocked"]`` for the status line, 0.45.1).  Since 0.46.0 only the defrost itself
+    and ``DEFROST_RECOVERY_MIN`` after it are skipped (the NIBE runs at its maximum then) – before,
+    the open defrost balance blocked nearly every cycle at −3…−6 °C (defrost every ~50–60 min).
+    A cycle is settled when the frequency is within ``STEADY_HZ`` of the previous cycle's (a cap
+    rising with the icing stays settled); the measured heat is divided by the icing factor
+    (``evap``) before it is compared with the profile.  ``cap``: the cap in force since the last
+    cycle – a settled frequency above it teaches the smallest frequency at this temperature."""
+    if freq is not None:
+        freq = float(round(float(freq)))          # whole Hz (the sensor shows the ramp in tenths)
     running = freq is not None and freq > 5.0
     if not running:
         st["run_since"] = None
     elif st.get("run_since") is None:
         st["run_since"] = float(now)
+    if blocked and why == "defrost":
+        st["last_defrost"] = float(now)
+    prev_f = st.get("prev_f")
+    st["prev_f"] = float(freq) if running and not blocked else None
     lt = st.get("learn") or {}
     st["learn"] = lt
     last_t = lt.get("t")
@@ -206,38 +363,56 @@ def learn(st: Dict[str, Any], now: float, freq: Optional[float], delivered_kw: O
         reason = "off"
     elif now - float(st["run_since"]) < START_MIN * 60.0:
         reason = "start"
+    elif st.get("last_defrost") is not None and now - float(st["last_defrost"]) < DEFROST_RECOVERY_MIN * 60.0:
+        reason = "after_defrost"
     elif delivered_kw is None or temp is None:
         reason = "no_data"
     if reason:
         st["learn"] = {"t": float(now), "blocked": reason}
         return None
-    ref = lt.get("ref")
-    if ref is None or abs(float(freq) - float(ref)) > STEADY_HZ:
-        st["learn"] = {"t": float(now), "ref": float(freq), "since": float(now), "kwh": 0.0, "h": 0.0, "ta": 0.0,
-                       "blocked": "freq_change" if ref is not None else None}
+    if prev_f is None or abs(float(freq) - float(prev_f)) > STEADY_HZ or lt.get("since") is None:
+        st["learn"] = {"t": float(now), "ref": float(freq), "since": float(now), "kwh": 0.0, "pred": 0.0,
+                       "h": 0.0, "ta": 0.0, "blocked": "freq_change" if prev_f is not None else None}
         return None
-    if now - float(lt.get("since") or now) < SETTLE_MIN * 60.0 or last_t is None:
-        return None
+    lt["ref"] = float(freq)
+    gap = float(temp) - float(evap) if evap is not None else None
+    base = heat_at(float(freq), float(temp), st, prof)
+    if gap is not None and now - float(lt["since"]) >= SETTLE_MIN * 60.0:
+        _learn_ice(st, float(temp), gap, (float(delivered_kw) / base - 1.0) if base and base > 0.3 else None,
+                   now=now)
+    floor = None
+    if cap is not None and now - float(lt["since"]) >= SETTLE_MIN * 60.0:
+        floor = _learn_floor(st, float(temp), float(freq), float(cap))
+        if floor:
+            st["last_floor"] = dict(floor, at=float(now))
+            st["log"] = _keep(list(st.get("log") or []), dict(floor, kind="floor", at=round(float(now))), LOG_KEEP)
+    if now - float(lt["since"]) < SETTLE_MIN * 60.0 or last_t is None or base is None:
+        return floor and {"floor": floor}
+    fac = ice_factor(st, float(temp), gap)
     dt_h = min(0.5, max(0.0, (now - float(last_t)) / 3600.0))
-    lt["kwh"] = float(lt.get("kwh") or 0.0) + float(delivered_kw) * dt_h
+    lt["kwh"] = float(lt.get("kwh") or 0.0) + float(delivered_kw) / fac * dt_h
+    lt["pred"] = float(lt.get("pred") or 0.0) + float(base) * dt_h
     lt["ta"] = float(lt.get("ta") or 0.0) + float(temp) * dt_h
     lt["h"] = float(lt.get("h") or 0.0) + dt_h
     if lt["h"] * 60.0 < AVERAGE_MIN - 1e-6:
-        return None
-    mean_kw, ta = lt["kwh"] / lt["h"], lt["ta"] / lt["h"]
-    lt.update(kwh=0.0, h=0.0, ta=0.0)
-    pred = heat_at(float(ref), ta, st, prof)
-    if pred is None:
-        return None
+        return floor and {"floor": floor}
+    mean_kw, pred, ta = lt["kwh"] / lt["h"], lt["pred"] / lt["h"], lt["ta"] / lt["h"]
+    lt.update(kwh=0.0, pred=0.0, h=0.0, ta=0.0)
     err = mean_kw - pred
-    out = {"freq_hz": round(float(ref), 1), "temp_c": round(ta, 1), "measured_kw": round(mean_kw, 3),
-           "predicted_kw": round(pred, 3), "error_kw": round(err, 3), "changed": False}
+    out = {"freq_hz": int(freq), "temp_c": round(ta, 1), "measured_kw": round(mean_kw, 3),
+           "predicted_kw": round(pred, 3), "error_kw": round(err, 3), "changed": False,
+           "ice_factor": round(fac, 3)}
     if abs(err) > DEADBAND_KW:
         offs = st.setdefault("offset", {})
         k = _tkey(ta)
         offs[k] = round(float(np.clip(float(offs.get(k, 0.0)) + LEARN_WEIGHT * err, -MAX_OFFSET_KW, MAX_OFFSET_KW)), 4)
         out.update(changed=True, offset_kw=offs[k])
     st["last_learn"] = dict(out, at=float(now))
+    st["log"] = _keep(list(st.get("log") or []),
+                      dict(out, kind="heat", at=round(float(now)), offset_now_kw=round(offset_kw(st, ta), 4),
+                           ice_slope=round(ice_slope(st), 4)), LOG_KEEP)
+    if floor:
+        out["floor"] = floor
     return out
 
 
@@ -258,25 +433,31 @@ def gm_target(est: Optional[Dict[str, Any]], mode: str) -> Optional[float]:
 def learn_status(st: Dict[str, Any], now: float) -> Dict[str, Any]:
     """Where the learning stands (0.45.1): for the status line, read-only."""
     lt = st.get("learn") or {}
-    out: Dict[str, Any] = {"blocked": lt.get("blocked"), "last": st.get("last_learn")}
+    ice = st.get("ice") or {}
+    out: Dict[str, Any] = {"blocked": lt.get("blocked"), "last": st.get("last_learn"),
+                           "ice_slope": round(ice_slope(st), 4), "ice_learned": "a" in ice,
+                           "floor": dict(sorted(((st.get("floor") or {}).items()), key=lambda kv: int(kv[0]))),
+                           "last_floor": st.get("last_floor")}
     if lt.get("blocked") == "start" and st.get("run_since") is not None:
         out["start_left_min"] = round(max(0.0, START_MIN - (now - float(st["run_since"])) / 60.0), 0)
     if lt.get("ref") is not None and lt.get("since") is not None:
         steady = max(0.0, (now - float(lt["since"])) / 60.0)
         avg = float(lt.get("h") or 0.0) * 60.0
-        out.update(ref_hz=round(float(lt["ref"]), 1), steady_min=round(steady, 0), avg_min=round(avg, 0),
+        out.update(ref_hz=int(round(float(lt["ref"]))), steady_min=round(steady, 0), avg_min=round(avg, 0),
                    next_in_min=round(max(0.0, SETTLE_MIN - steady) + max(0.0, AVERAGE_MIN - avg), 0))
     return out
 
 
 def decide(st: Dict[str, Any], now: float, *, on: bool, sending: bool, demand_kw: float,
            temp: Optional[float], dhw_on: bool, f_low: Optional[float],
-           prof: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+           prof: Optional[Dict[str, Any]] = None, evap: Optional[float] = None) -> Dict[str, Any]:
     """The cap to publish and the mode for the drive.
 
     ``on``: option and switch; ``sending``: FloorTwin really sends (active, no legacy lock) – else
     the cap is only shown as ``would_hz``.  Returns ``hz`` (published), ``mode`` (cap / smallest /
-    None = drive as without the limit) and the reason."""
+    None = drive as without the limit) and the reason.  ``evap``: evaporator temperature while the
+    compressor runs (0.46.0) – with more ice than on average the cap rises to keep the heat (the
+    icing part at most ``ICE_STEP_HZ`` per cycle), with a clean evaporator it is lower."""
     out: Dict[str, Any] = {"enabled": bool(on), "hz": max_hz(), "mode": None}
     if not on:
         st["held"] = None
@@ -292,18 +473,28 @@ def decide(st: Dict[str, Any], now: float, *, on: bool, sending: bool, demand_kw
         reason = None
     if reason:
         st["held"] = None
+        st["ice_extra"] = 0
         out.update(status="released", reason=reason)
         return out
     prof = prof if prof is not None else hpprofile.load()
-    fl = floor_hz(f_low)
-    q_floor = heat_at(fl, float(temp), st, prof)
+    fl = floor_hz(f_low, float(temp), st)
+    gap = float(temp) - float(evap) if evap is not None else None
+    fac = ice_factor(st, float(temp), gap)
+    q_floor_mean = heat_at(fl, float(temp), st, prof)
+    q_floor = None if q_floor_mean is None else q_floor_mean * fac
     r = hz_for_heat(demand_kw, float(temp), st, prof)
     if r is None or q_floor is None:
         st["held"] = None
         out.update(status="released", reason="no_profile")
         return out
     mode = "smallest" if demand_kw <= q_floor + 1e-9 else "cap"
-    want = min_hz() if mode == "smallest" else int(r["hz"])
+    extra = 0
+    if mode == "cap" and abs(fac - 1.0) > 1e-6:
+        r_ice = hz_for_heat(demand_kw / fac, float(temp), st, prof)
+        extra = int(r_ice["hz"]) - int(r["hz"]) if r_ice else 0
+        extra = min(extra, int(st.get("ice_extra") or 0) + ICE_STEP_HZ)
+    st["ice_extra"] = extra
+    want = min_hz() if mode == "smallest" else int(np.clip(int(r["hz"]) + extra, min_hz(), max_hz()))
     held = st.get("held") or {}
     hz = want
     if held.get("hz") is not None and abs(want - int(held["hz"])) < HOLD_HZ \
@@ -312,8 +503,12 @@ def decide(st: Dict[str, Any], now: float, *, on: bool, sending: bool, demand_kw
     else:
         st["held"] = {"hz": hz, "since": float(now)}
     out.update(mode=mode, wanted_kw=round(float(demand_kw), 3), would_hz=hz, source=r["source"],
-               predicted_kw=round(q_floor if mode == "smallest" else (heat_at(hz, float(temp), st, prof) or 0.0), 3),
-               floor_hz=round(fl, 1), floor_kw=round(q_floor, 3), offset_kw=round(offset_kw(st, float(temp)), 3))
+               predicted_kw=round(q_floor if mode == "smallest" else (heat_at(hz, float(temp), st, prof) or 0.0) * fac, 3),
+               floor_hz=int(round(fl)), floor_kw=round(q_floor, 3), offset_kw=round(offset_kw(st, float(temp)), 3),
+               floor_learned=floor_learned(st, float(temp)) is not None and fl > float(min_hz()),
+               ice_factor=round(fac, 3), ice_extra_hz=extra,
+               gap_k=None if gap is None else round(gap, 1),
+               gap_ref_k=None if gap_ref(st, float(temp)) is None else round(gap_ref(st, float(temp)), 1))
     if not sending:
         out.update(hz=max_hz(), mode=None, status="shadow")
         return out

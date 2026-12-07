@@ -266,8 +266,13 @@ configuration:
   two_node_airing_drop_k:
     name: '[Model] Detect airing from a fall of (K)'
     description: >-
-      When the room falls this much within an hour it counts as airing: the observer ignores the
-      dip and the fit leaves those windows out. 0 = off.
+      When the room falls this much within the airing window it counts as airing: the observer
+      ignores the dip and the fit leaves those windows out. 0 = off.
+  two_node_airing_window_min:
+    name: '[Model] Airing window (min)'
+    description: >-
+      The fall must happen within this many minutes (10–60). Airing lowers the room within about
+      10 minutes; the slow cooling after a sunny afternoon takes longer and does not count.
   two_node_params_source:
     name: '[Model] Parameter set'
     description: config = fixed values above; auto = nightly fit (accepted only when better).

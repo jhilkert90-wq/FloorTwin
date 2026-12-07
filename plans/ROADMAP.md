@@ -230,6 +230,11 @@ Steps:
     whether the NIBE really runs below its own smallest stage at a 25-Hz cap in frost, and whether
     the 45-min prior matches the first planned cold charges. 0.45.0: optional control entity, so
     FloorTwin sets the NIBE's number entity itself (owner 2026-12-06).
+    0.45.1: without PV the plan follows controller C when the price band is ≤ 0.05 K; the learning
+    state is shown. 0.46.0 (export 2026-12-07): icing from BT16 (cap rises with the ice), smallest
+    frequency learned per °C, learning no longer blocked by the defrost balance, learning charts,
+    airing window 10 min. Next: check on the owner's next export; maybe a low cap during the
+    "stopping" phase.
 
 ## Open points
 - Summer data export (cooling operation 2026) for the cooling phase.

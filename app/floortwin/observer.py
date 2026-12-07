@@ -396,8 +396,9 @@ class Observer:
     def _room_usable(self, now: float, m: Measurement, last_room: Optional[float]) -> bool:
         """Whether the room reading corrects the state (0.43.0).
 
-        * Airing: the room fell by ``two_node_airing_drop_k`` within an hour (the floor heating and
-          the loss to outside cannot do that).  Until it is back within ``DIP_RECOVER_K`` of the
+        * Airing: the room fell by ``two_node_airing_drop_k`` within ``two_node_airing_window_min``
+          (0.46.0; one hour before – the slow cooling after a sunny afternoon then counted; the floor
+          heating and the loss to outside cannot lower the room that fast).  Until it is back within ``DIP_RECOVER_K`` of the
           value before, or for at most three hours, the room is not used and the disturbance is
           kept, so the plan expects the room to come back instead of heating against the dip.
         * Template dropout: a single jump of ``RT_JUMP_K`` against the last reading is skipped
@@ -418,11 +419,13 @@ class Observer:
                 return True
             return False
         if drop_k > 0:
-            recent = [o[1] for o in self.state["obs"] if now - o[0] <= tdd.DIP_LOOKBACK * 600.0]
+            window_s = tdd.window_steps() * 600.0 + 90.0          # one 10-min cycle late still counts
+            recent = [o[1] for o in self.state["obs"] if now - o[0] <= window_s]
             if recent and max(recent) - m.room >= drop_k:
                 self.state["dip"] = {"ref": float(max(recent)), "t0": float(now)}
                 self.state["rt_skip"] = False
-                LOGGER.info("Observer: airing detected (room %.2f °C, %.2f °C an hour ago)", m.room, max(recent))
+                LOGGER.info("Observer: airing detected (room %.2f °C, %.2f °C within %.0f min)", m.room,
+                            max(recent), window_s / 60.0)
                 return False
         if (last_room is not None and abs(m.room - last_room) >= tdd.RT_JUMP_K
                 and not self.state.get("rt_skip")):

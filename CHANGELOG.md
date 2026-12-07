@@ -8,6 +8,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.46.0] - 2026-12-07
+
+### Added
+- Compressor frequency limit: icing from the evaporator temperature – with more ice than on
+  average the cap rises to keep the wanted heat (at most 2 Hz per cycle), right after a defrost it
+  is lower. The relative heat loss per K of icing is learned.
+- Compressor frequency limit: the smallest frequency the heat pump really runs at is learned per
+  1 °C (whole Hz) and used for the smallest stage and the plan's smallest heat.
+- Page Wärmepumpe: charts of the learning – cap vs real frequency, heat, icing, the icing
+  relation, profile vs measurement, the corrections and the smallest frequency per °C.
+- Option `two_node_airing_window_min` (default 10 min): the room fall for airing must happen
+  within this window.
+
+### Fixed
+- Compressor frequency limit: the learning never ran in frost – the open defrost balance blocked
+  every cycle. Now only the defrost and 20 min after it are skipped; shorter settling and average.
+- Airing: the slow cooling after a sunny afternoon was taken as airing (one-hour window).
+
 ## [0.45.1] - 2026-12-07
 
 ### Added
@@ -1120,7 +1138,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.45.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.46.0...HEAD
+[0.46.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.45.1...v0.46.0
 [0.45.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.45.0...v0.45.1
 [0.45.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.44.0...v0.45.0
 [0.44.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.43.2...v0.44.0

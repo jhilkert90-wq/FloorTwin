@@ -1,5 +1,7 @@
 """0.44.0: compressor frequency limit, smallest stage, DHW preheat without direct starts."""
 
+import math
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -153,7 +155,7 @@ def test_learn_status_tells_why_and_when_the_next_comparison_comes():
     st = {}
     _learn(st, prof, 0.0, 4, 50.0, _heat(50, 0.0))                        # 0–30 min: start, then reference
     ls = freqlimit.learn_status(st, 1800.0)
-    assert ls["ref_hz"] == 50.0 and ls["steady_min"] == 10 and ls["next_in_min"] == 35
+    assert ls["ref_hz"] == 50.0 and ls["steady_min"] == 10 and ls["next_in_min"] == 10
     _learn(st, prof, 2400.0, 4, 50.0, _heat(50, 0.0) - 0.05)              # settled + averaged: one block
     ls = freqlimit.learn_status(st, 4200.0)
     assert ls["last"]["changed"] is False and ls["last"]["measured_kw"] > 0
@@ -176,6 +178,96 @@ def test_learn_text_on_the_dashboard():
     assert "übernommen, Korrektur jetzt -0,30 kW" in txt.replace("−", "-") and "noch 12 min" in txt
     txt = freqlimit_learn_text({"learn": {"last": None, "blocked": "freq_change", "ref_hz": 60.0, "steady_min": 0}})
     assert "noch kein Abgleich" in txt and "Frequenz hat sich geändert" in txt
+
+
+def test_icing_factor_is_learned_and_lifts_the_cap_step_by_step():
+    """0.46.0: heat ∝ 1 − a · (gap − mean gap); the owner's data give a ≈ 3.2 %/K at every frequency."""
+    prof = _profile()
+    st = {"run_since": -7200.0}
+    t = 0.0
+    for k in range(120):                                                  # settled at 60 Hz, gap 3…11 K
+        gap = 7.0 + 4.0 * math.sin(k / 5.0)
+        q = _heat(60, -3.0) * (1.0 - 0.05 * (gap - 7.0))
+        freqlimit.learn(st, t, 60.0, q, -3.0, False, prof, evap=-3.0 - gap)
+        t += 600.0
+    assert freqlimit.gap_ref(st, -3.0) == pytest.approx(7.0, abs=0.8)
+    assert 0.036 < freqlimit.ice_slope(st) < 0.05                         # learned 5 %, pulled to the 3.2 % prior
+    assert freqlimit.offset_kw(st, -3.0) == pytest.approx(0.0, abs=0.2)     # icing is not taken as offset
+    assert freqlimit.ice_factor(st, -3.0, None) == 1.0
+    # live: more ice than on average → the cap rises, the icing part at most 2 Hz per cycle
+    st2 = {"ice": {"gap": {"-4": 7.0}, "gap_all": 7.0, "a": 0.032}}
+    want = _heat(60, -3.0)
+    clean = freqlimit.decide(st2, 0.0, on=True, sending=True, demand_kw=want, temp=-3.0, dhw_on=False,
+                             f_low=25.0, prof=prof)
+    hz = [clean["hz"]]
+    for k in range(1, 12):
+        r = freqlimit.decide(st2, 600.0 * k, on=True, sending=True, demand_kw=want, temp=-3.0, dhw_on=False,
+                             f_low=25.0, prof=prof, evap=-3.0 - 13.0)        # 6 K above the mean: −19 %
+        hz.append(r["hz"])
+    assert r["ice_factor"] == pytest.approx(1 - 0.032 * 6, abs=1e-3) and r["gap_k"] == 13.0
+    assert hz[1] - hz[0] <= 2 and hz[-1] > hz[0] + 6
+    assert r["predicted_kw"] == pytest.approx(want, abs=0.15)
+    after = freqlimit.decide(st2, 8000.0, on=True, sending=True, demand_kw=want, temp=-3.0, dhw_on=False,
+                             f_low=25.0, prof=prof, evap=-3.0 - 3.0)          # clean after a defrost: lower at once
+    assert after["hz"] < clean["hz"] and after["ice_extra_hz"] < 0
+
+
+def test_smallest_frequency_is_learned_per_degree():
+    """0.46.0: owner – a 25-Hz cap at −2 °C runs at 30 Hz; export 07.12. 06:00: cap 26–31 Hz, 32 Hz at −6 °C."""
+    prof = _profile()
+    st = {"run_since": -7200.0}
+    for k in range(6):
+        freqlimit.learn(st, 600.0 * k, 32.3, _heat(32, -6.0), -6.0, False, prof, cap=26.0)
+    assert freqlimit.floor_learned(st, -6.0) == 32 and isinstance(st["floor"]["-6"], int)   # whole Hz
+    assert freqlimit.floor_hz(31.0, -6.0, st) == 32
+    assert freqlimit.floor_learned(st, -4.5) == 32                         # nearest within 3 K
+    assert freqlimit.floor_learned(st, 0.0) is None and freqlimit.floor_hz(20.0, 3.0, st) == 20.0
+    lim = {"min_kw": [_heat(31, -6.0)], "max_kw": [6.0], "f_min_hz": [31.0]}
+    out = freqlimit.adjust_limits(lim, [-6.0], st, prof)
+    assert out["f_min_hz"][0] == 32
+    assert out["min_kw"][0] == pytest.approx(_heat(32, -6.0), abs=0.1)        # the real smallest heat
+    r = freqlimit.decide(st, 4000.0, on=True, sending=True, demand_kw=_heat(30, -6.0), temp=-6.0,
+                         dhw_on=False, f_low=31.0, prof=prof)
+    assert r["mode"] == "smallest" and r["floor_learned"] is True
+    # it runs at a cap below the learned value → the learned value comes down
+    st["prev_f"], st["learn"] = None, {}
+    for k in range(10):
+        freqlimit.learn(st, 7200.0 + 600.0 * k, 27.0, _heat(27, -6.0), -6.0, False, prof, cap=27.0)
+    assert freqlimit.floor_learned(st, -6.0) == 27                         # 1 Hz per observation down to the cap
+    # at the cap or without a cap: nothing learned
+    st3 = {"run_since": -7200.0}
+    for k in range(6):
+        freqlimit.learn(st3, 600.0 * k, 40.0, _heat(40, -6.0), -6.0, False, prof, cap=40.0)
+        freqlimit.learn(st3, 600.0 * k + 1, 40.0, _heat(40, -6.0), -6.0, False, prof)
+    assert not st3.get("floor")
+
+
+def test_learning_fits_between_two_defrosts():
+    """0.46.0: the open defrost balance no longer blocks; only the defrost and 20 min after it."""
+    prof = _profile()
+    st = {}
+    freqlimit.learn(st, 0.0, 60.0, -4.0, -4.0, True, prof, why="defrost")
+    got = None
+    for k in range(1, 7):                                                 # 10…60 min after the defrost
+        r = freqlimit.learn(st, 600.0 * k, 60.0, _heat(60, -4.0) - 0.4, -4.0, False, prof)
+        if k == 1:
+            assert freqlimit.learn_status(st, 600.0)["blocked"] == "start"
+        got = r or got
+    assert got and got["changed"] is True
+    st2 = {"run_since": -7200.0}
+    freqlimit.learn(st2, 0.0, 60.0, -4.0, -4.0, True, prof, why="defrost")
+    freqlimit.learn(st2, 600.0, 80.0, 7.0, -4.0, False, prof)
+    assert freqlimit.learn_status(st2, 600.0)["blocked"] == "after_defrost"
+
+
+def test_ice_and_floor_texts_on_the_dashboard():
+    from floortwin.dashboard.app import freqlimit_learn_text, ice_text
+    fl = {"gap_k": 12.5, "gap_ref_k": 6.5, "ice_factor": 0.81, "ice_extra_hz": 6}
+    txt = ice_text(fl)
+    assert "12,5 K unter außen (Mittel 6,5 K)" in txt and "mehr Eis" in txt and "19 %" in txt and "+6 Hz" in txt
+    assert ice_text({"gap_k": None}) == ""
+    txt = freqlimit_learn_text({"learn": {"last": None, "blocked": "after_defrost", "floor": {"-6": 32.3, "-3": 28.3}}})
+    assert "nach der Abtauung" in txt and "-6 °C 32 Hz".replace("-", "−") in txt.replace("-", "−")
 
 
 def test_drive_in_limit_mode_steers_the_gm_without_wind_up():
@@ -302,3 +394,43 @@ def test_ha_set_number_posts_without_return_response(monkeypatch):
     url, kw = calls[0]
     assert url == "http://ha/api/services/number/set_value" and "params" not in kw
     assert kw["json"] == {"entity_id": "number.nibe_max_cpr_hz", "value": 47}
+
+
+def test_dashboard_shows_the_learning_charts(tmp_path, monkeypatch):
+    """0.46.0: page Wärmepumpe – cap vs real frequency, heat, icing, profile vs measurement, floor."""
+    import json
+    import os
+    from datetime import datetime, timedelta, timezone
+
+    from streamlit.testing.v1 import AppTest
+
+    from floortwin import cycle, state
+    config.set_option("hp_compressor_frequency_entity", "sensor.cpr_hz")
+    fst = {"log": [{"kind": "heat", "predicted_kw": 6.1, "measured_kw": 5.9, "changed": False, "freq_hz": 78,
+                    "temp_c": -3.5, "at": 0},
+                   {"kind": "heat", "predicted_kw": 3.0, "measured_kw": 2.6, "changed": True, "freq_hz": 38,
+                    "temp_c": -3.0, "at": 600}],
+           "ice": {"gap": {"-4": 6.5}, "gap_all": 6.5, "a": 0.031,
+                   "samples": [[k, (k % 9) - 4.0, -0.031 * ((k % 9) - 4.0), -3.0] for k in range(30)]},
+           "floor": {"-6": 32.3, "-3": 28.3}, "offset": {"-4": -0.12}}
+    state.save({"freqlimit": fst})
+    now = datetime.now(timezone.utc)
+    with open(os.path.join(str(config.DATA_DIR), cycle.LOG_FILE), "w", encoding="utf-8") as fh:
+        for k in range(6):
+            fh.write(json.dumps({"type": "cycle", "ts": (now - timedelta(minutes=10 * (6 - k))).isoformat(),
+                                 "freqlimit": {"hz": 78, "freq_now_hz": 78.0 - k, "status": "limiting", "wanted_kw": 6.1,
+                                               "predicted_kw": 6.0, "delivered_kw": 6.4 - 0.2 * k, "gap_k": 6.0 + k,
+                                               "gap_ref_k": 6.5, "ice_factor": 1.0, "ice_extra_hz": 0}}) + "\n")
+    opts_file = tmp_path / "options.json"
+    opts_file.write_text(json.dumps(config.OPTIONS))
+    monkeypatch.setenv("FLOORTWIN_OPTIONS", str(opts_file))
+    monkeypatch.setattr(config, "OPTIONS_FILE", str(opts_file))
+    monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
+    at = AppTest.from_file(os.path.join(os.path.dirname(cycle.__file__), "dashboard", "app.py"), default_timeout=60)
+    at.session_state["page"] = "Wärmepumpe"
+    at.run()
+    assert not at.exception
+    assert any(s.value.startswith("Verdichtergrenze: Lernfortschritt") for s in at.subheader)
+    caps = " ".join(c.value for c in at.caption)
+    assert "Zusammenhang Vereisung" in caps and "kleinste Frequenz je °C" in caps and "20-min-Abgleich" in caps
+    config.set_option("hp_compressor_frequency_entity", "")

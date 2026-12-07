@@ -29,8 +29,9 @@ def test_airing_dip_is_flagged_until_the_room_is_back():
     rt = np.full(60, 22.0)
     rt[20:24] = [21.8, 21.6, 21.6, 21.7]
     rt[24:30] = np.linspace(21.8, 21.97, 6)
-    m = tdd.dip_mask(rt, 0.25)
+    m = tdd.dip_mask(rt, 0.25, steps=6)                    # one-hour window (before 0.46.0)
     assert not m[:21].any() and m[21:29].any() and not m[30:].any()
+    assert not tdd.dip_mask(rt, 0.25, steps=1).any()      # 0.2 K per 10 min: not with a 10-min window
     assert not tdd.dip_mask(rt, 0.0).any()
 
 
@@ -80,6 +81,33 @@ def test_observer_ignores_an_airing_dip_and_keeps_the_disturbance():
     t += 600.0
     res = o.observe(t, _m(21.98), p, 2.5)
     assert res["airing"] is False and res["room_measured"] is True and o.x[0] == pytest.approx(21.98, abs=0.01)
+
+
+def test_airing_needs_the_fall_within_the_window():
+    """0.46.0: export 2026-12-07 – 22.66 → 22.58 °C over 40 min after a sunny afternoon is cooling."""
+    config.set_option("two_node_airing_drop_k", 0.15)
+    try:
+        o, p = Observer(), TRUE
+        t = 0.0
+        for room in (22.0,) * 8 + (21.95, 21.90, 21.86, 21.84):        # 0.16 K in 40 min: no airing
+            res = o.observe(t, _m(room), p, 2.5)
+            t += 600.0
+        assert res["airing"] is False
+        res = o.observe(t, _m(21.66), p, 2.5)                          # 0.18 K in 10 min: airing
+        assert res["airing"] is True
+        config.set_option("two_node_airing_window_min", 60)          # the old one-hour window
+        o2 = Observer()
+        t = 0.0
+        for room in (22.0,) * 8 + (21.95, 21.90, 21.86, 21.84):
+            res = o2.observe(t, _m(room), p, 2.5)
+            t += 600.0
+        assert res["airing"] is True
+        rt = np.array([22.0] * 8 + [21.95, 21.90, 21.86, 21.84] + [21.84] * 3)
+        assert not tdd.dip_mask(rt, 0.15, steps=1).any() and tdd.dip_mask(rt, 0.15, steps=6).any()
+        assert tdd.window_steps(10) == 1 and tdd.window_steps(25) == 2 and tdd.window_steps(90) == 6
+    finally:
+        config.set_option("two_node_airing_drop_k", 0.25)
+        config.set_option("two_node_airing_window_min", 10)
 
 
 def test_observer_skips_a_single_room_jump_once():

@@ -142,6 +142,42 @@ def test_learning_waits_for_settling_and_ignores_sensor_steps():
     assert freqlimit.offset_kw(st3, 0.0) == 0.0
 
 
+def test_learn_status_tells_why_and_when_the_next_comparison_comes():
+    prof = _profile()
+    st = {}
+    freqlimit.learn(st, 0.0, 50.0, _heat(50, 0.0), 0.0, False, prof)
+    ls = freqlimit.learn_status(st, 480.0)
+    assert ls["blocked"] == "start" and ls["start_left_min"] == 12 and ls["last"] is None
+    freqlimit.learn(st, 600.0, 50.0, 1.0, 0.0, True, prof, why="dhw")
+    assert freqlimit.learn_status(st, 600.0)["blocked"] == "dhw"
+    st = {}
+    _learn(st, prof, 0.0, 4, 50.0, _heat(50, 0.0))                        # 0–30 min: start, then reference
+    ls = freqlimit.learn_status(st, 1800.0)
+    assert ls["ref_hz"] == 50.0 and ls["steady_min"] == 10 and ls["next_in_min"] == 35
+    _learn(st, prof, 2400.0, 4, 50.0, _heat(50, 0.0) - 0.05)              # settled + averaged: one block
+    ls = freqlimit.learn_status(st, 4200.0)
+    assert ls["last"]["changed"] is False and ls["last"]["measured_kw"] > 0
+    freqlimit.learn(st, 4800.0, 60.0, 3.0, 0.0, False, prof)
+    ls = freqlimit.learn_status(st, 4800.0)
+    assert ls["blocked"] == "freq_change" and ls["ref_hz"] == 60.0 and ls["steady_min"] == 0
+    freqlimit.learn(st, 5400.0, None, None, 0.0, False, prof)
+    assert freqlimit.learn_status(st, 5400.0)["blocked"] == "off"
+
+
+def test_learn_text_on_the_dashboard():
+    from floortwin.dashboard.app import freqlimit_learn_text
+    assert freqlimit_learn_text({}) == ""
+    last = {"freq_hz": 78.0, "measured_kw": 5.92, "predicted_kw": 6.05, "error_kw": -0.13, "changed": False,
+            "at": 0.0}
+    txt = freqlimit_learn_text({"learn": {"last": last, "ref_hz": 78.0, "steady_min": 22, "next_in_min": 23}})
+    assert "gemessen 5,92 kW gegen 6,05 kW" in txt and "im Totband" in txt and "nächster Abgleich in ~23 min" in txt
+    txt = freqlimit_learn_text({"learn": {"last": dict(last, changed=True, offset_kw=-0.3), "blocked": "start",
+                                          "start_left_min": 12}})
+    assert "übernommen, Korrektur jetzt -0,30 kW" in txt.replace("−", "-") and "noch 12 min" in txt
+    txt = freqlimit_learn_text({"learn": {"last": None, "blocked": "freq_change", "ref_hz": 60.0, "steady_min": 0}})
+    assert "noch kein Abgleich" in txt and "Frequenz hat sich geändert" in txt
+
+
 def test_drive_in_limit_mode_steers_the_gm_without_wind_up():
     st = {"corr": 3.0}
     est = {"gm_now": -200.0, "gm_start": -200.0, "status": "running"}
@@ -169,6 +205,7 @@ def test_hot_water_releases_the_cap_in_the_cycle(monkeypatch):
     monkeypatch.setattr(storage, "plan", lambda *a, **k: _fake_plan([2.0]))
     row = ft.run_cycle(t0)
     assert row["freqlimit"]["reason"] == "dhw"
+    assert row["freqlimit"]["learn"]["blocked"] == "dhw"                  # 0.45.1: learning state shown
     assert ha.written["sensor.floortwin_compressor_max_hz"][0] == 120
 
 

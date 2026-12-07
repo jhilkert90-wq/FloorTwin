@@ -22,7 +22,8 @@ brine temperature) from the Home Assistant history – for any heat pump that re
 frequency, air or ground source – and recognises on/off, stepped or modulating compressors.
 Optionally FloorTwin publishes the compressor frequency cap that gives the wanted heat, for heat
 pumps such as a NIBE that accept a maximum frequency (optionally it sets the heat pump's number
-entity itself), and learns from settled operation where the heat differs.
+entity itself), and learns from settled operation where the heat differs – the status line shows
+the last comparison with the measured heat and when the next one comes.
 
 The page **Datenimport** takes a long InfluxDB history over (several CSV files): it finds every
 column (also the legacy `sensordaten` / `RT` exports and HA history CSVs), cleans gaps and

@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.45.1)
+- Storage plan follows controller C in hours without PV when the price offsets are ≤ 0.05 K;
+  frequency-limit learning state in the status line. Not yet seen on the owner's installation.
+
 ## Works (0.45.0)
 - Optional control entity for the frequency limit (direct `set_value`). Not yet used on the owner's
   heat pump.

@@ -183,10 +183,13 @@ def offset_kw(st: Dict[str, Any], temp: float) -> float:
 
 
 def learn(st: Dict[str, Any], now: float, freq: Optional[float], delivered_kw: Optional[float],
-          temp: Optional[float], blocked: bool, prof: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
+          temp: Optional[float], blocked: bool, prof: Optional[Dict[str, Any]] = None,
+          why: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """One cycle of learning; returns the update when a block was taken over.
 
-    ``blocked``: hot water, defrost (and its recovery), a fresh start – the settling restarts."""
+    ``blocked``: hot water, defrost (and its recovery), a fresh start – the settling restarts.
+    ``why``: the caller's reason for ``blocked`` (``dhw`` / ``defrost``); the reason the learning
+    waits is kept in ``st["learn"]["blocked"]`` for the status line (0.45.1)."""
     running = freq is not None and freq > 5.0
     if not running:
         st["run_since"] = None
@@ -196,14 +199,22 @@ def learn(st: Dict[str, Any], now: float, freq: Optional[float], delivered_kw: O
     st["learn"] = lt
     last_t = lt.get("t")
     lt["t"] = float(now)
-    if running and now - float(st["run_since"]) < START_MIN * 60.0:
-        blocked = True
-    if blocked or freq is None or freq <= 5.0 or delivered_kw is None or temp is None:
-        st["learn"] = {"t": float(now)}
+    reason = None
+    if blocked:
+        reason = why or "blocked"
+    elif not running:
+        reason = "off"
+    elif now - float(st["run_since"]) < START_MIN * 60.0:
+        reason = "start"
+    elif delivered_kw is None or temp is None:
+        reason = "no_data"
+    if reason:
+        st["learn"] = {"t": float(now), "blocked": reason}
         return None
     ref = lt.get("ref")
     if ref is None or abs(float(freq) - float(ref)) > STEADY_HZ:
-        st["learn"] = {"t": float(now), "ref": float(freq), "since": float(now), "kwh": 0.0, "h": 0.0, "ta": 0.0}
+        st["learn"] = {"t": float(now), "ref": float(freq), "since": float(now), "kwh": 0.0, "h": 0.0, "ta": 0.0,
+                       "blocked": "freq_change" if ref is not None else None}
         return None
     if now - float(lt.get("since") or now) < SETTLE_MIN * 60.0 or last_t is None:
         return None
@@ -242,6 +253,20 @@ def gm_target(est: Optional[Dict[str, Any]], mode: str) -> Optional[float]:
     aux = start - float(config.HP_GM_AUX_START_DIFFERENCE)
     want = start - SHALLOW_GM_BELOW_START if mode == "smallest" else float(config.HP_FREQ_LIMIT_GM_TARGET)
     return max(want, aux + AUX_MARGIN_GM)
+
+
+def learn_status(st: Dict[str, Any], now: float) -> Dict[str, Any]:
+    """Where the learning stands (0.45.1): for the status line, read-only."""
+    lt = st.get("learn") or {}
+    out: Dict[str, Any] = {"blocked": lt.get("blocked"), "last": st.get("last_learn")}
+    if lt.get("blocked") == "start" and st.get("run_since") is not None:
+        out["start_left_min"] = round(max(0.0, START_MIN - (now - float(st["run_since"])) / 60.0), 0)
+    if lt.get("ref") is not None and lt.get("since") is not None:
+        steady = max(0.0, (now - float(lt["since"])) / 60.0)
+        avg = float(lt.get("h") or 0.0) * 60.0
+        out.update(ref_hz=round(float(lt["ref"]), 1), steady_min=round(steady, 0), avg_min=round(avg, 0),
+                   next_in_min=round(max(0.0, SETTLE_MIN - steady) + max(0.0, AVERAGE_MIN - avg), 0))
+    return out
 
 
 def decide(st: Dict[str, Any], now: float, *, on: bool, sending: bool, demand_kw: float,

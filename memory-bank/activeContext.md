@@ -1,6 +1,16 @@
 # Active context
 
-_Last updated: 2026-12-06 (0.45.0)_
+_Last updated: 2026-12-07 (0.45.1)_
+
+## 0.45.1 (2026-12-07) – no-PV hours follow controller C, frequency-limit learning shown
+- Owner: control entity works (78 Hz for 6.08 kW gross). Asked (1) whether powers are learned live –
+  yes, gated; now shown in the status line and attribute `learn`; (2) why the plan wants 4.25 kW at
+  night while C wants 4.00 with price offsets ±0.01 K – owner chose "without PV like controller C":
+  baseline tracking when both price offsets ≤ 0.05 K.
+- Deviation from the approved plan: tracking instead of a penalty above the grid band (see
+  decisions).
+- Next: owner's next night – plan heat ≈ C; is the learning line plausible (first comparisons,
+  start-programme waits)?
 
 ## 0.45.0 (2026-12-06) – frequency limit control entity
 - Owner: optionally an output entity to drive the compressor through HA. Option

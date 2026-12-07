@@ -211,6 +211,14 @@ this much above the lower edge, so a disturbance the plan cannot foresee (airing
 water charge) does not take the room below the band at once. It applies to the planning only and
 is never larger than `price_expensive_offset_k`; 0 plans right to the edge as before.
 
+**Tiny price band = controller C without PV (0.45.1):** when both price offsets are at most
+0.05 K, prices are not meant to move the room. The planner then makes the heat of every hour
+without PV surplus and without a fixed hot-water charge follow controller C's heat (each kWh off
+costs 0.05 € in the plan). Before, the plan could still ride on C's own overshoot above the target
+and shift a little heat to cheaper hours (e.g. 4.25 instead of 4.00 kW at night with ±0.01 K).
+PV charging up to `pv_offset_k` is unchanged. The status line says when this applies; a small
+remaining gap between the plan (hour mean) and C (value now) is normal.
+
 **Plan vs reality (0.23.0):** the storage page has a section "Plan gegen Wirklichkeit" for the last
 1–14 days: room predicted vs measured after 1/3/6 h (mean error and bias), heat of the next hour
 planned vs delivered, time in the band, and per day the real compressor starts, mean and longest
@@ -454,6 +462,13 @@ maximum). With the frequency limit FloorTwin publishes the cap for the wanted he
   0.1-K step of the flow/return sensors is about 0.09 kW at 12.7 l/min, so single cycles would only
   learn the sensor steps. Deviations below 0.15 kW change nothing; larger ones move the offset by a
   fifth. The nightly profile learning adds the capped minutes to the bins as usual.
+- **Learning state (0.45.1):** the status line adds "Abgleich mit der Messung": the last
+  comparison (time, measured vs profile heat at which Hz, deviation, "im Totband – nichts
+  geändert" or "übernommen" with the new correction), and either how long the frequency has been
+  steady and when the next comparison comes, or why the learning waits (start programme with the
+  minutes left, hot water, defrost, compressor off, frequency changed). The sensor attribute
+  `learn` holds the same values (`ref_hz`, `steady_min`, `avg_min`, `next_in_min`, `blocked`,
+  `start_left_min`, `last`).
 - **Try it in shadow first:** with `mode: shadow` (or the switch off with the option on, which
   shows `switched_off`) compare `would_hz` with the actual compressor frequency before passing the
   number on.

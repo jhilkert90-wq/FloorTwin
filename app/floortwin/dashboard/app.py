@@ -124,7 +124,8 @@ def render_status() -> None:
     c4.metric("Vorlauf", f"{rep._f(c.get('outlet'), 1)} °C",
               help="gesendet" if config.MODE == "active" else "berechnet, nicht gesendet")
     if row.get("freqlimit"):
-        st.caption(freqlimit_text(row["freqlimit"]) + freqlimit_control_text(row["freqlimit"]))
+        st.caption(freqlimit_text(row["freqlimit"]) + freqlimit_control_text(row["freqlimit"])
+                   + freqlimit_learn_text(row["freqlimit"]))
     with st.expander("Was der Regler gerade rechnet"):
         lines = []
         if c.get("source") == "fallback":
@@ -137,14 +138,17 @@ def render_status() -> None:
                 gross_txt = (f"; der Verdichter liefert dafür beim Laufen {rep._f(c.get('power_kw'), 2)} kW brutto, "
                              "weil Abtauungen Wärme zurückholen")
             lines.append(f"**Speicherplan aktiv:** für diese Stunde sind {rep._f(net, 2)} kW Wärme geplant "
-                         f"(wie im Diagramm){gross_txt} → Vorlauf {rep._f(c.get('outlet_raw'), 1)} °C"
+                         f"(Mittel der Stunde, wie im Diagramm){gross_txt} → Vorlauf {rep._f(c.get('outlet_raw'), 1)} °C"
                          + (" (keine Wärme: Vorlauf unter dem Estrich)" if c.get("off") else "") + ".")
             lines.append(f"Geplanter Raum am Ende der Stunde {rep._f(c.get('plan_room_end_of_hour'), 2)} °C, Estrich "
                          f"{rep._f(c.get('plan_screed_end_of_hour'), 1)} °C. Der Plan "
                          "wird alle 10 Minuten mit dem aktuellen Zustand neu gerechnet; die Preis-/PV-Offsets sind nur "
                          "noch das Komfortband.")
-            lines.append(f"Regler C allein würde {rep._f(c.get('power_c_kw'), 2)} kW bzw. Vorlauf "
+            lines.append(f"Regler C allein würde jetzt {rep._f(c.get('power_c_kw'), 2)} kW bzw. Vorlauf "
                          f"{rep._f(c.get('outlet_c'), 1)} °C wählen" + (" (ohne Abtau-Zuschlag)." if gross_txt else "."))
+            if (row.get("storage") or {}).get("track_c_hours"):
+                lines.append("Preis-Offsets ≤ 0,05 K: in Stunden ohne PV-Überschuss folgt der Plan der Wärme von "
+                             "Regler C; ein kleiner Rest-Unterschied kommt vom Stundenmittel gegenüber dem Wert jetzt.")
         else:
             lines.append(f"Damit der Raum das Ziel hält, müsste der Estrich bei den erwarteten Bedingungen "
                          f"(Außentemperatur {rep._f(c.get('ta_ff'), 1)} °C, Sonne/Kamin/Personen "
@@ -198,6 +202,41 @@ def freqlimit_text(fl: dict) -> str:
     if status == "shadow":
         return f"Verdichtergrenze (nur angezeigt, nicht gesendet): wäre {fl.get('would_hz')} Hz {core}."
     return f"Verdichtergrenze: {hz} Hz {core}."
+
+
+LEARN_WAIT = {"start": "Verdichter erst kurz an (Startprogramm{left})", "dhw": "Warmwasser läuft",
+              "defrost": "Abtauung", "off": "Verdichter aus", "freq_change": "Frequenz hat sich geändert",
+              "no_data": "keine Leistungsmessung", "inactive": "Regelung nicht aktiv", "blocked": "gesperrt"}
+
+
+def freqlimit_learn_text(fl: dict) -> str:
+    """0.45.1: where the live comparison of profile and measured heat stands."""
+    ln = (fl or {}).get("learn")
+    if not isinstance(ln, dict):
+        return ""
+    last = ln.get("last") or {}
+    if last.get("measured_kw") is not None:
+        at = last.get("at")
+        when = f" {datetime.fromtimestamp(float(at)).astimezone().strftime('%H:%M')}" if at else ""
+        verdict = (f"übernommen, Korrektur jetzt {rep._f(last.get('offset_kw'), 2)} kW" if last.get("changed")
+                   else "im Totband – nichts geändert")
+        err = float(last.get("error_kw") or 0.0)
+        part = (f"zuletzt{when} gemessen {rep._f(last['measured_kw'], 2)} kW gegen "
+                f"{rep._f(last.get('predicted_kw'), 2)} kW laut Profil bei {rep._f(last.get('freq_hz'), 0)} Hz "
+                f"({'+' if err >= 0 else '−'}{rep._f(abs(err), 2)} kW, {verdict})")
+    else:
+        part = "noch kein Abgleich"
+    blocked = ln.get("blocked")
+    if ln.get("ref_hz") is not None and (ln.get("steady_min") or blocked != "freq_change"):
+        now_part = (f"eingeschwungen seit {rep._f(ln.get('steady_min'), 0)} min bei {rep._f(ln['ref_hz'], 0)} Hz, "
+                    f"nächster Abgleich in ~{rep._f(ln.get('next_in_min'), 0)} min")
+    elif blocked:
+        left = ln.get("start_left_min")
+        now_part = "wartet: " + LEARN_WAIT.get(blocked, blocked).format(
+            left=f", noch {rep._f(left, 0)} min" if left is not None else "")
+    else:
+        now_part = ""
+    return f" Abgleich mit der Messung: {part}" + (f"; {now_part}" if now_part else "") + "."
 
 
 def freqlimit_control_text(fl: dict) -> str:

@@ -448,3 +448,11 @@
   the aux start).
 - (0.44.0) DHW "Vorwärmung 2 min (aus 82 Ladungen)": 49 of 83 charges from 0 Hz had 0–3 min (all
   winter ones), 26 had 9–18 min (summer) – the direct starts must be filtered, not averaged.
+- (0.45.1) Why the plan wanted 4.25 kW at night while C wanted 4.00 (±0.01 K price band): the
+  comfort term only charges below target and the room may go up to max(band, baseline room), so the
+  plan rode on C's own overshoot (planned room 22.34 at target 22.3) and moved heat to cheaper
+  hours; also the plan shows the hour mean, C the value now. Test with band ±0.01: deviation from C
+  3.4–10.3 kWh without tracking, 0.0–0.02 kWh with; PV savings 1.395 vs 1.412 €.
+- (0.45.1) A penalty on grid-funded room above the band (slack on tr_free + Rt·Qg) broke the
+  fireplace case (savings −0.08 €) and the smoothing test (zig-zag) – tracking the baseline heat
+  only in tracked hours avoids both. In storage.plan the name `iT` is taken (iG, iT, iS, iD).

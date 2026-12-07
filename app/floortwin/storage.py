@@ -7,6 +7,8 @@ and a **PV** part, at the lowest electricity cost:
     min  Σ_h  price_h · Qg_h / COP_h  +  feed_in · Qpv_h / COP_h
          + comfort_weight · (K·h below target) + large penalty · (band violations)
          + smoothing · Σ_h |Q_h − Q_h−1|                         (no zig-zag, fewer starts)
+         + TRACK_EUR_PER_KWH · Σ_h |Q_h − baseline_h|  (0.45.1: only hours without PV surplus, and
+           only when both price offsets ≤ TRACK_BAND_K – then the night plan is controller C)
 
 subject to (two-node model, linear in the heat; checked every 10 minutes)
 
@@ -48,6 +50,8 @@ from .observer import rnd
 LOGGER = logging.getLogger(__name__)
 STEPS_PER_H = int(round(1.0 / tn.STEP_H))
 VIOLATION_EUR_PER_KH = 5.0       # soft-constraint penalty (keeps the LP feasible)
+TRACK_BAND_K = 0.05              # 0.45.1: both price offsets at most this = prices do not move the plan ...
+TRACK_EUR_PER_KWH = 0.05         # ... then hours without PV surplus follow controller C's heat (per kWh off)
 FLAT_PRICE_EUR_KWH = 0.30        # used for the grid when no prices are known
 VIOLATION_REPORT_KH = 0.01
 HEAT_ON_KW = 0.05                # below this planned heat the heat pump is off (no supply to show)
@@ -290,10 +294,19 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     nv += nZ
     iU = nv                                               # U[nZ]: DHW charge from standstill (start)
     nv += nZ
+    # 0.45.1: owner 2026-12-06 – with the price offsets at ±0.01 K and only PV at +0.4 K the night plan
+    # wanted 4.25 kW against controller C's 4.00 kW (the plan may ride up to C's own overshoot and
+    # shifts heat by price there).  Hours without PV surplus then track the baseline heat; the weight
+    # is above a price shift (Δprice / COP ≈ 0.03 €/kWh) and below what stored PV heat saves later.
+    track = exp_k <= TRACK_BAND_K + 1e-9 and cheap_k <= TRACK_BAND_K + 1e-9
+    track_h = [h for h in range(H) if track and surplus[h] <= 1e-6 and fixed_occ[h] <= 1e-9]
+    iK = nv                                               # K[H] ≥ |Q_h − baseline_h| (tracked hours)
+    nv += H
     dhw_in = (occ_c > 1e-9).astype(float)                 # DHW touches hour h
     fixed_in = (fixed_occ > 1e-9).astype(float)
     c = np.zeros(nv)
     c[iV:iV + H] = w_change
+    c[iK:iK + H] = [TRACK_EUR_PER_KWH if h in track_h else 0.0 for h in range(H)]
     if nZ:
         from .dhw import KEEP_EUR as KEEP_START_EUR, candidate_cost
         for j, cd in enumerate(cands):
@@ -420,6 +433,12 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
             r[iQg + h] = r[iQp + h] = sign
             r[iV + h] = -1.0
             extra_A.append(r); extra_b.append(sign * prev_h[h])
+    for h in track_h:                                     # K_h ≥ ±(Q_h − baseline_h)
+        for sign in (1.0, -1.0):
+            r = np.zeros(nv)
+            r[iQg + h] = r[iQp + h] = sign
+            r[iK + h] = -1.0
+            extra_A.append(r); extra_b.append(sign * float(base_h[h]))
     keep_on = int(np.ceil(max(0.0, float(run_hours_left)) - 1e-6)) if running_now else 0
     for h in range(min(H, keep_on)):                      # a young run lasts its minimum run (on_h ≥ 1)
         r = np.zeros(nv)
@@ -441,7 +460,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         A_eq[h, iQg + h] = -1.0; A_eq[h, iQp + h] = -1.0
     bounds = ([(0.0, float(pmax_h[h])) for h in range(H)] * 2 + [(0.0, w) for _, w, _ in seg_index]
               + [(0.0, float(surplus[h])) for h in range(H)] + [(0.0, None)] * (5 * n + nW)
-              + [(0.0, 1.0)] * (2 * H) + [(0.0, None)] * H + [(0.0, 1.0)] * (2 * nZ))
+              + [(0.0, 1.0)] * (2 * H) + [(0.0, None)] * H + [(0.0, 1.0)] * (2 * nZ) + [(0.0, None)] * H)
     b_eq = np.zeros(H)
     if nZ:                                                # exactly one DHW start
         zrow = np.zeros((1, nv))
@@ -466,7 +485,8 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         LOGGER.debug("Storage MILP failed", exc_info=True)
     if x is None:                                         # continuous plan without on/off (as before 0.20)
         solver = "lp_fallback"
-        lp_bounds = bounds[:iOn] + [(0.0, 1.0)] * (2 * H) + [(0.0, None)] * H + [(0.0, 1.0)] * (2 * nZ)
+        lp_bounds = bounds[:iOn] + [(0.0, 1.0)] * (2 * H) + [(0.0, None)] * H + [(0.0, 1.0)] * (2 * nZ) \
+            + [(0.0, None)] * H
         res = linprog(c, A_ub=A, b_ub=b, A_eq=A_eq, b_eq=b_eq, bounds=lp_bounds, method="highs")
         if res.status != 0:
             return {"status": "failed", "message": str(res.message)}
@@ -536,7 +556,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         "plan_cost_eur": round(plan_cost, 3), "baseline_cost_eur": round(base_cost, 3),
         "savings_eur": round(base_cost - plan_cost, 3),
         "savings_eur_per_day": round((base_cost - plan_cost) * 24.0 / H, 3),
-        "band_violation_kh": round(viol, 3),
+        "band_violation_kh": round(viol, 3), "track_c_hours": len(track_h),
         "heat_changes_kw": rnd(float(np.sum(np.abs(np.diff(q))))),
         "baseline_heat_changes_kw": rnd(float(np.sum(np.abs(np.diff(base_h))))),
         "band": {"low": rnd(low, 2), "low_planned": rnd(low_plan, 2), "reserve_k": rnd(reserve, 3), "grid_high": rnd(up_grid, 2), "pv_high": rnd(up_pv, 2)},

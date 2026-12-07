@@ -53,7 +53,8 @@ airing windows left out); the store is not changed.
    - cooling → planner log, status 9;
    - blocking → status 2.
 4. Target = target entity. The price/PV offsets are only the storage planner's comfort band
-   (0.13.0); they never shift the target, in any `storage_mode`.
+   (0.13.0); they never shift the target, in any `storage_mode`. Since 0.45.1 a price band ≤ 0.05 K
+   on both sides means "prices do not move the room": hours without PV follow controller C's heat.
 5. Controller C, or the model heating curve when the observer is not ready or outside
    `active_hours`.
 6. Safety chain: clamp → step limit → dead band → round → clamp again.
@@ -197,3 +198,5 @@ above the target. A steady screed below the room only means "gains exceed losses
 - 0.45.0: the optional control entity (`hp_freq_limit_control_entity`) is a real actuator, so it
   follows the "never send while the legacy add-on is active" invariant like the outlet setpoint:
   written only with `pub.active`, only on change.
+- 0.45.1: the learning keeps why it waits (`st["learn"]["blocked"]`); `learn_status` is read-only
+  and feeds the status line / attribute `learn`.

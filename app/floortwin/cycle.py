@@ -177,12 +177,13 @@ class FloorTwin:
         return num(self.ha.get_state(config.HP_COMPRESSOR_FREQUENCY_ENTITY, states))
 
     def _freqlimit(self, pub, row: Dict[str, Any], now: float, states: Dict[str, Any], *, demand_kw: float,
-                   temp: Optional[float], dhw_on: bool, blocked: bool, hold: bool = False) -> Dict[str, Any]:
+                   temp: Optional[float], dhw_on: bool, blocked: bool, hold: bool = False,
+                   why: Optional[str] = None) -> Dict[str, Any]:
         """Compressor frequency limit (0.44.0): learn, decide, publish; returns the decision."""
         st = self.state.setdefault("freqlimit", {})
         on = freqlimit.enabled(self.ha, states)
         try:
-            learned = freqlimit.learn(st, now, self._freq_now(states), self._delivered, temp, blocked)
+            learned = freqlimit.learn(st, now, self._freq_now(states), self._delivered, temp, blocked, why=why)
             if learned:
                 LOGGER.info("Frequency limit learned: %s", learned)
         except Exception:
@@ -201,6 +202,11 @@ class FloorTwin:
             except Exception:
                 LOGGER.warning("Frequency limit failed – released", exc_info=True)
                 info = {"enabled": on, "hz": freqlimit.max_hz(), "mode": None, "status": "error"}
+        if on:
+            try:
+                info["learn"] = freqlimit.learn_status(st, now)
+            except Exception:
+                LOGGER.debug("Frequency-limit learning status failed", exc_info=True)
         try:
             info.update(self._freqlimit_control(pub, states, info, now, on))
         except Exception:
@@ -577,7 +583,8 @@ class FloorTwin:
             want = 0.0 if c.get("off") else float(c.get("power_kw") or 0.0)
             fl = self._freqlimit(pub, row, now, states, demand_kw=min(want, max_now) if max_now else want,
                                  temp=self._source_temp(m.outdoor, states), dhw_on=bool(m.dhw),
-                                 blocked=bool(dfr.get("open")) or bool(m.dhw))
+                                 blocked=bool(dfr.get("open")) or bool(m.dhw),
+                                 why="dhw" if m.dhw else "defrost")
             raw, hp_info = hpdrive.drive(raw, float(c.get("power_kw") or 0.0), bool(c.get("off")),
                                          supply=m.outlet, est=est, delivered_kw=delivered,
                                          st=self.ctrl.setdefault("hp", {}), now=now,
@@ -627,7 +634,7 @@ class FloorTwin:
                                config.PV_FORECAST_ENTITY)
         if (outside_hours or not ready) and "freqlimit" not in row:
             self._freqlimit(pub, row, now, states, demand_kw=0.0, temp=self._source_temp(m.outdoor, states),
-                            dhw_on=bool(m.dhw), blocked=True)
+                            dhw_on=bool(m.dhw), blocked=True, why="dhw" if m.dhw else "inactive")
         if outside_hours or not ready:
             gain_now = float(tn.gains_kw(p, m.pv_kw, m.sun, m.fireplace, afternoon_share=tn.afternoon(now)))
             raw = controller.emergency_curve(p, target_eff, m.outdoor, gain_now)
@@ -856,8 +863,8 @@ class FloorTwin:
                 "band_violation_kh", "prices_known_hours", "solve_ms", "solver", "plan_starts",
                 "plan_longest_run_h", "baseline_starts", "baseline_longest_run_h", "min_heat_kw",
                 "start_cost_eur", "min_run_hours", "heat_limits_source", "running_now",
-                "plan_change_kwh", "plan_change_eur_per_kwh", "run_hours_left")
-        row["storage"] = {k: result[k] for k in keys}
+                "plan_change_kwh", "plan_change_eur_per_kwh", "run_hours_left", "track_c_hours")
+        row["storage"] = {k: result.get(k) for k in keys}
         row["storage"]["start_withdrawn"] = withdrawn
         if result.get("price_source"):
             row["storage"]["price_source"] = result["price_source"][:24]
@@ -1157,7 +1164,7 @@ class FloorTwin:
         base = num(row.get("published_outlet")) if pub.active else num(self.state.get("last_calc"))
         self._freqlimit(pub, row, float(getattr(self, "_now", time.time())), states, demand_kw=0.0 if dhw_on else demand,
                         temp=self._source_temp(m.outdoor, states), dhw_on=dhw_on, blocked=True,
-                        hold=not dhw_on)
+                        hold=not dhw_on, why="dhw" if dhw_on else "defrost")
         est = hpdrive.read_start_estimate(self.ha, states) if dhw_on and not off else None
         gm_now, gm_start = (est or {}).get("gm_now"), (est or {}).get("gm_start")
         gm: Dict[str, Any] = {}

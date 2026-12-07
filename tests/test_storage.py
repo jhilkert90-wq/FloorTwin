@@ -561,3 +561,24 @@ def test_warmer_hours_with_a_higher_cop_get_the_heat():
     assert sum(r["heat_kw"][warm]) > sum(r["baseline_heat_kw"][warm]) + 1.0
     assert r["plan_cost_eur"] < r["baseline_cost_eur"]
     assert r["outdoor"][9] == 8.0
+
+
+def test_tiny_price_band_follows_controller_c_without_pv():
+    """0.45.1, owner: price offsets ±0.01 K, PV +0.4 K – the night plan must be controller C."""
+    for k, v in (("price_cheap_offset_k", 0.01), ("price_expensive_offset_k", 0.01), ("pv_offset_k", 0.4)):
+        config.set_option(k, v)
+    for room in (22.3, 22.38):                               # also with C's own overshoot to ride on
+        r = _plan([0.30] * 4 + [0.55] * 20, room=room)
+        assert r["status"] == "ok" and r["track_c_hours"] == H
+        assert np.allclose(r["heat_kw"], r["baseline_heat_kw"], atol=0.05)
+    # PV still charges, and the stored heat still lowers the grid heat afterwards
+    surplus = [0.0] * 3 + [2.0] * 4 + [0.0] * 17
+    r = _plan([0.45] * H, surplus)
+    heat, base = np.array(r["heat_kw"]), np.array(r["baseline_heat_kw"])
+    assert np.allclose(heat[:3], base[:3], atol=0.05) and heat[3:7].sum() > base[3:7].sum() + 10
+    assert heat[7:12].sum() < base[7:12].sum() - 2 and r["savings_eur"] > 1.0
+    assert r["track_c_hours"] == H - 4
+    # a real price band (0.1 K) keeps shifting by price as before
+    config.set_option("price_cheap_offset_k", 0.1)
+    config.set_option("price_expensive_offset_k", 0.1)
+    assert _plan([0.30] * 4 + [0.55] * 20)["track_c_hours"] == 0

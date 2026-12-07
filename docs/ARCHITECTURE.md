@@ -187,6 +187,9 @@ An hourly LP (scipy HiGHS, about 40 ms):
   `storage_comfort_weight` per K·h below the target, a large penalty for band violations and
   `storage_smoothing_eur_per_kw` per kW change of the heat between hours (auxiliary variables
   W_h ≥ |Q_h − Q_h−1|; no zig-zag plans from ~1 ct price differences).
+  0.45.1: with both price offsets ≤ `TRACK_BAND_K` (0.05 K), hours without PV surplus and without
+  fixed DHW occupancy get K_h ≥ |Q_h − baseline_h| at `TRACK_EUR_PER_KWH` (0.05 €/kWh), so the plan
+  follows controller C there (result `track_c_hours`).
 - **COP:** heat above the baseline costs more electricity (`storage_cop_per_k` per K of supply);
   this is convex and modelled exactly with 0.5-kW segments. A screed above (below) the baseline
   also raises (lowers) the supply of the ordinary heat: linear cost k · Qb/COP · ΔTs per hour
@@ -519,6 +522,10 @@ sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
   release during DHW, fallback path released): learn, decide, publish `hp_freq_limit_entity`.
   `_heat_limits` applies `freqlimit.adjust_limits` while enabled (plan min heat at `floor_hz`,
   `heat_limits_source` + `+freqlimit`).
+- 0.45.1: `freqlimit.learn(..., why=)` keeps the reason it waits in `st["learn"]["blocked"]`
+  (`start`, `dhw`, `defrost`, `off`, `no_data`, `inactive`, `freq_change`); `freqlimit.learn_status`
+  (read-only) gives `ref_hz`, `steady_min`, `avg_min`, `next_in_min`, `start_left_min`, `last` for
+  `info["learn"]` and the dashboard's `freqlimit_learn_text`.
 - 0.45.0: `cycle._freqlimit_control` sets `hp_freq_limit_control_entity` via `HAClient.set_number`
   (`<domain>/set_value`, no `return_response`) to `info["hz"]` clamped to the entity's min / max /
   step; only with `pub.active`, only when |state − target| ≥ 0.5; switched off: one release write

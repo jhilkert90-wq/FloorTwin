@@ -8,6 +8,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.45.1] - 2026-12-07
+
+### Added
+- Compressor frequency limit: the status line and the sensor attribute `learn` show the live
+  comparison of the profile with the measured heat – the last result (in the deadband or taken
+  over), how long the frequency has been steady and when the next comparison comes, or why the
+  learning waits (start programme, hot water, defrost, frequency changed).
+
+### Changed
+- Storage plan: with both price offsets at most 0.05 K, hours without PV surplus follow controller
+  C's heat instead of riding on C's overshoot to shift heat to cheaper hours. PV charging is
+  unchanged. The status line says when this applies and that the plan shows the hour mean while C
+  shows the value now.
+
 ## [0.45.0] - 2026-12-06
 
 ### Added
@@ -1106,7 +1120,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.45.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.45.1...HEAD
+[0.45.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.45.0...v0.45.1
 [0.45.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.44.0...v0.45.0
 [0.44.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.43.2...v0.44.0
 [0.43.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.43.1...v0.43.2

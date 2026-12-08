@@ -174,7 +174,14 @@ only throttle all the other circuits (owner's data: 12.75 → 10.1 l/min, supply
   rooms get less, cold circuits that are not fully open get more, a remaining spread is accepted
   (owner's data: three circuits −0.05 l/min, supply +0.16 K, spread 0.68 → 0.51 K at the full step);
 - **ausgewogen**: in between (spread 0.33 K, supply +0.44 K);
-- **genau angleichen**: the exact balance as before 0.49.0.
+- **genau angleichen**: the exact balance. Since 0.51.0 in two steps: first the smallest possible
+  spread, then, at that spread, the flows that throttle least. Why: FloorTwin holds the mean of the
+  regulated rooms with the supply, so only the *ratios* of the flows decide which room is warmer;
+  "every circuit 20 % less and a warmer supply" and "today's flows" give almost the same spread.
+  Before 0.51.0 the level was left to chance and ended throttled (owner's data 2026-12-08: 16
+  circuits less, 12.75 → 10.1 l/min, supply +1.2 K). Now the same spread (0.03 K) is reached with
+  K1/K2 opened and the others about where they are (16.9 l/min, supply −0.4 K). Only when the
+  coldest rooms are fully open must the others be throttled – then the supply rises.
 There is no cap on the total flow (throttling gives the others nothing); a room of *niedrige
 Priorität* is never opened beyond today's flow; except for *genau angleichen* the circuits of one
 room keep their shares (no circuit of a room throttled for another). The caption under the

@@ -8,6 +8,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.51.0] - 2026-12-08
+
+### Changed
+- Page Heizkreise, goal "genau angleichen": the circuits now stay as open as possible at the same
+  equalisation. Before, the exact balance could throttle almost every circuit and raise the supply,
+  because only the ratios of the flows decide the room temperatures (the controller makes up the
+  level with the supply); the level was left to chance. On the owner's data: the same spread with
+  K1/K2 opened instead of 16 circuits throttled, supply −0.4 K instead of +1.2 K.
+
 ## [0.50.0] - 2026-12-08
 
 ### Added
@@ -1196,7 +1205,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.50.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.51.0...HEAD
+[0.51.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.50.0...v0.51.0
 [0.50.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.49.0...v0.50.0
 [0.49.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.48.0...v0.49.0
 [0.48.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.47.0...v0.48.0

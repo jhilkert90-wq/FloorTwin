@@ -496,3 +496,8 @@
 - (0.50.0) Learning the circuit coupling is limited by the flow meters (0.05 l/min): untouched
   circuits are summed per distributor (≥ 0.5 l/min) and only states with ≥ 2 % total change count;
   a prefilled form would teach eps = 0, hence the explicit "alle Kreise neu abgelesen" box.
+
+- (0.51.0) The exact balance is almost scale-free: with the mean held by the supply only flow
+  ratios matter. Owner's store 2026-12-08: stage 1 gave 10.1 l/min, supply +1.23 K, spread 0.026 K;
+  at the same spread (0.032 K) the open solution has 16.9 l/min, supply −0.39 K (K1/K2 at 3.0, the
+  max). The RMS tolerance barely moves it (0.005 → 0.05 K spread, 0.02 → 0.10 K).

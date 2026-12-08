@@ -28,8 +28,9 @@ GOAL_HELP = {"open": "Nur deutlich zu warme Räume werden gedrosselt, kalte Krei
                      "voll offen sind. Eine Restspreizung bleibt, wenn die kältesten Räume schon voll offen sind.",
              "balanced": "Drosseln kostet etwas: die Räume werden weiter angeglichen, dafür werden mehr Kreise "
                          "etwas gedrosselt und der Vorlauf steigt etwas.",
-             "equal": "Alle Räume genau auf den Mittelwert – sind die kältesten Räume voll offen, werden dafür alle "
-                      "anderen Kreise gedrosselt und der Vorlauf steigt."}
+             "equal": "Alle Räume genau auf den Mittelwert. Unter allen Lösungen mit dieser Angleichung wird die "
+                      "gewählt, bei der die Kreise am offensten bleiben (der Vorlauf gleicht das Niveau aus). "
+                      "Nur wenn die kältesten Räume voll offen sind, müssen die anderen gedrosselt werden."}
 ROLE_DE = {"regulate": "regeln", "low_priority": "niedrige Priorität", "ignore": "ignorieren", "passive": "passiv"}
 ROLE_EN = {v: k for k, v in ROLE_DE.items()}
 ROOM_COLS = ["Raum", "Fühler", "Rolle", "Fläche m²", "Ziel-Offset K", "Gewicht"]

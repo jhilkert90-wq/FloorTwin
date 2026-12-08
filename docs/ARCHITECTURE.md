@@ -264,6 +264,9 @@ recommendation. A new revision (owner's readings) settles for 36 h.
   as `data["goal"]`) adds λ·Σ((q_today − q)₊ / q_today)² to the spread cost (open 1.0, balanced 0.3,
   equal 0); no cap on the total (constant Δp); low-priority rooms ≤ today's flow; room shares by
   today's flows except `equal` (by length). Output `goal`, `throttled`, `opened`.
+  0.51.0: `equal` solves twice – minimal spread, then the least throttling with the weighted RMS
+  room deviation ≤ stage 1 + `EQUAL_RMS_TOL_K` (`optimise(..., as_open=False)` stops after stage 1;
+  the result carries `stage`).
 - 0.50.0: pressure coupling. `balance.apply_pressure(setup, settings, eps, q0)`: actual flow =
   setting · (1 + eps_d · (Q − Q0)/Q0), Q solved linearly (Q = (X − A·Q0)/(1 − A), A = Σ eps_d·x/Q0).
   `optimise(pressure=)` keeps the settings as variables, the room model sees the actual flows

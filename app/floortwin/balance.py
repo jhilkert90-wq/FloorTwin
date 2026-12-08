@@ -44,6 +44,10 @@ FIRE_LOOKBACK_H = 3.0
 # keep the circuits as open as possible instead.
 GOALS = {"open": 1.0, "balanced": 0.3, "equal": 0.0}
 DEFAULT_GOAL = "open"
+# 0.51.0: ``equal`` is almost scale-free (the controller holds the mean via the supply, so only the
+# flow ratios decide), so a second stage keeps the circuits as open as possible at the exact
+# balance: weighted RMS room deviation at most this much above the stage-1 minimum [K].
+EQUAL_RMS_TOL_K = 0.005
 
 
 # ---------------------------------------------------------------------------
@@ -406,11 +410,14 @@ def _round(v: float) -> float:
 
 def optimise(setup: Setup, summary: Dict[str, Any], *, coupling: float = 3.0,
              speed_factor: float = 1.0, caps: bool = True, goal: str = DEFAULT_GOAL,
-             pressure: Optional[Dict[str, float]] = None) -> Dict[str, Any]:
+             pressure: Optional[Dict[str, float]] = None, as_open: bool = True) -> Dict[str, Any]:
     """Flows that make the rooms equal relative to their targets (full step, unrounded).
 
     ``goal`` (0.49.0, :data:`GOALS`): ``equal`` balances exactly (every room on the mean, even if
-    all other circuits must be throttled for a fully open cold one); ``balanced`` and ``open``
+    all other circuits must be throttled for a fully open cold one); since 0.51.0 in two stages:
+    the minimal spread first, then, within :data:`EQUAL_RMS_TOL_K` of it, the flows that throttle
+    least (the spread hardly depends on the level of the flows, the supply makes up for it;
+    ``as_open=False`` stops after the first stage); ``balanced`` and ``open``
     weigh throttling a circuit below today's flow against the spread – ``open`` keeps the circuits
     as open as possible and accepts a remaining spread.  Throttling does not give the other
     circuits more water (constant Δp, see below), so there is no cap on the total; a low-priority
@@ -462,27 +469,48 @@ def optimise(setup: Setup, summary: Dict[str, Any], *, coupling: float = 3.0,
     def actual(q):
         return apply_pressure(setup, q, pressure, q0)
 
-    def objective(z):
+    wsum = sum(rooms[r].weight for r in reg) or 1.0
+
+    def spread_cost(t):
+        mean = float(np.mean([t[r] - target[r] for r in reg]))
+        return sum(rooms[r].weight * (t[r] - target[r] - mean) ** 2 for r in reg)
+
+    def wish_cost(t):
+        # low priority: no target, only "up to HEADROOM warmer than now" as a weak wish
+        return sum(rooms[r].weight * max(0.0, model.t0[r] + LOW_PRIORITY_HEADROOM_K - t[r]) ** 2
+                   for r in model.rooms if rooms[r].role == "low_priority")
+
+    def throttle_cost(q):                             # throttling below today's flow costs
+        return sum(max(0.0, (q_ref[c] - q[c]) / q_ref[c]) ** 2 for c in q if q_ref[c] > 0)
+
+    def objective(z, lam_=lam, with_spread=True):
         q, vl = flows_of(z[:-1]), z[-1]
         t = model.temps(actual(q), vl)
-        dev = [t[r] - target[r] for r in model.rooms]
-        mean = float(np.mean([t[r] - target[r] for r in reg]))
-        cost = sum(rooms[r].weight * (d - mean) ** 2 for r, d in zip(model.rooms, dev)
-                   if rooms[r].role == "regulate")
-        # low priority: no target, only "up to HEADROOM warmer than now" as a weak wish
-        cost += sum(rooms[r].weight * max(0.0, model.t0[r] + LOW_PRIORITY_HEADROOM_K - t[r]) ** 2
-                    for r in model.rooms if rooms[r].role == "low_priority")
-        if lam > 0:                                   # throttling below today's flow costs
-            cost += lam * sum(max(0.0, (q_ref[c] - q[c]) / q_ref[c]) ** 2 for c in q if q_ref[c] > 0)
+        cost = (spread_cost(t) if with_spread else 0.0) + wish_cost(t)
+        if lam_ > 0:
+            cost += lam_ * throttle_cost(q)
         return cost + 1e-4 * sum((q[c] - q_ref[c]) ** 2 for c in q)
 
     cons = [{"type": "eq", "fun": lambda z: float(np.mean([model.temps(actual(flows_of(z[:-1])), z[-1])[r] - target[r]
                                                            for r in reg])) - mean_now}]
-    res = minimize(objective, x0 + [model.vl0], bounds=bounds + [(model.vl0 - 15, model.vl0 + 15)],
+    zb = bounds + [(model.vl0 - 15, model.vl0 + 15)]
+    res = minimize(objective, x0 + [model.vl0], bounds=zb,
                    constraints=cons, method="SLSQP", options={"maxiter": 500, "ftol": 1e-10})
+    stage = 1
+    if goal == "equal" and reg and as_open:
+        # 0.51.0: as open as possible at (almost) the minimal spread
+        rms1 = float(np.sqrt(spread_cost(model.temps(actual(flows_of(res.x[:-1])), res.x[-1])) / wsum))
+        limit = (rms1 + EQUAL_RMS_TOL_K) ** 2 * wsum
+        cons2 = cons + [{"type": "ineq", "fun": lambda z: limit - spread_cost(
+            model.temps(actual(flows_of(z[:-1])), z[-1]))}]
+        res2 = minimize(lambda z: objective(z, GOALS["open"], False), x0 + [model.vl0], bounds=zb,
+                        constraints=cons2, method="SLSQP", options={"maxiter": 500, "ftol": 1e-10})
+        if res2.success and spread_cost(model.temps(actual(flows_of(res2.x[:-1])), res2.x[-1])) <= limit * 1.01:
+            res, stage = res2, 2
     q = flows_of(res.x[:-1])
     return {"flows": q, "actual": actual(q), "supply": float(res.x[-1]), "ok": bool(res.success), "model": model,
-            "reg": reg, "mean_now": mean_now, "target": target, "goal": goal, "pressure": pressure, "q0": q0}
+            "reg": reg, "mean_now": mean_now, "target": target, "goal": goal, "pressure": pressure, "q0": q0,
+            "stage": stage}
 
 
 def _predict(model: RoomModel, flows: Dict[str, float], reg: List[str], target: Dict[str, float],

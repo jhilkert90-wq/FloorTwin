@@ -135,6 +135,9 @@ the list is empty.
      with a constant-Δp source throttling frees nothing; instead a goal weighs throttling below
      today's flow against the spread, default "möglichst offen", owner 2026-12-08. 0.50.0: the
      pressure coupling between the circuits is learned from re-read untouched circuits.)
+   - 0.51.0: goal `equal` in two stages – the spread hardly depends on the level of the flows
+     (the supply makes up for it), so after the minimal spread a second solve minimises throttling
+     below today's flow with the weighted RMS deviation ≤ stage 1 + `EQUAL_RMS_TOL_K` (0.005 K).
 4. **Damping:** recommend a step of 50 % towards the optimum, rounded to 0.05 l/min; skip changes
    < 0.05 l/min. The damping rises (to ~0.8) when earlier steps were predicted well.
 5. Output: table circuit → now / new / Δ, predicted night temperatures, predicted supply change,

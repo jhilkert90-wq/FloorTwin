@@ -215,3 +215,27 @@ def test_pressure_coupling_moves_the_other_circuits(owner):
     assert moved and all(c["expected"] > c["new"] for c in moved)      # the total falls: the others get more
     assert r["total_after"] == pytest.approx(sum(c["expected"] for c in r["circuits"]), abs=0.05)
     assert all(c["expected"] == c["new"] for c in r0["circuits"])
+
+
+def test_equal_keeps_the_circuits_open_at_the_same_spread(owner):
+    """0.51.0, owner 2026-12-08: the exact balance throttled every circuit – the controller holds the
+    mean via the supply, so only the flow ratios matter and the level was left to chance.  The second
+    stage reaches (almost) the same spread with the circuits as open as possible."""
+    setup, _, summary = owner
+    free = b.Setup.from_dict(setup.to_dict())
+    for c in free.circuits:
+        c.fully_open = False                          # the cold rooms could be opened
+    one = b.optimise(free, summary, goal="equal", as_open=False)
+    two = b.optimise(free, summary, goal="equal")
+    assert one["stage"] == 1 and two["stage"] == 2
+    q_now = sum(c.flow_lpm for c in free.circuits)
+    assert sum(one["flows"].values()) < q_now < sum(two["flows"].values())
+    assert two["supply"] < one["supply"] - 0.5                     # no warmer supply needed
+
+    def rms(res):
+        t = res["model"].temps(res["actual"], res["supply"])
+        dev = [t[r] - res["target"][r] for r in res["reg"]]
+        return float(np.sqrt(np.mean((np.array(dev) - np.mean(dev)) ** 2)))
+    assert rms(two) <= rms(one) + 2 * b.EQUAL_RMS_TOL_K
+    by = {c["circuit"]: c for c in b.recommend(free, summary, goal="equal")["circuits"]}
+    assert by["k1"]["delta"] > 0 and by["k2"]["delta"] > 0           # the coldest rooms are opened

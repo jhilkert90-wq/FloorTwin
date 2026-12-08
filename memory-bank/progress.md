@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.51.0)
+- Goal "genau angleichen" two-stage: same spread, circuits as open as possible. Tested on the
+  fixture and the owner's store of 2026-12-08; not yet seen by the owner.
+
 ## Works (0.50.0)
 - Pressure coupling learned from re-read untouched circuits; until learned eps = 0 (as before).
 

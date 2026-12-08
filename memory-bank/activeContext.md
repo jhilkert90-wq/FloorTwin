@@ -1,6 +1,16 @@
 # Active context
 
-_Last updated: 2026-12-08 (0.50.0)_
+_Last updated: 2026-12-08 (0.51.0)_
+
+## 0.51.0 (2026-12-08) – "genau angleichen" keeps the circuits open
+- Owner (exports 16:02/16:03, goal equal, 4 valid nights, 07.12. locked without note) did not
+  understand why throttling everything equalises all rooms. Explained: the controller holds the
+  mean via the supply, so throttled warm rooms are pulled down, the cold ones gain from the warmer
+  supply; only flow ratios matter. Found that this makes `equal` scale-free – the level was left to
+  chance (16 circuits throttled). Done: two-stage `equal` (min spread, then least throttling).
+- Raw ZIP checked: complete (6 nights × 73 window rows, no gaps).
+- Next: owner's view of the new "genau angleichen" (K1/K2 to 2.1 l/min at the half step); SZ is
+  `ignore` at −1.47 K – ask whether it should be regulated; pressure coupling still unlearned.
 
 ## 0.50.0 (2026-12-08) – pressure coupling of the circuits
 - Owner asked whether opening an EG circuit gives the OG less – no, the model assumed constant Δp.

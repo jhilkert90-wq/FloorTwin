@@ -173,6 +173,8 @@ def test_dashboard_page_with_owner_data(tmp_path, monkeypatch):
     assert len(data["revisions"]) == 2 and data["recommendation"] is None
     assert data["revisions"][1]["flows"]["kueche_1"] == pytest.approx(0.5)    # the recommended value ("open")
     assert set(data["revisions"][1]["fully_open"]) == {"k1", "k2", "bad_allg", "bad_dusche", "bad_wc"}
+    assert "kueche_1" in data["revisions"][1]["adjusted"] and "k1" not in data["revisions"][1]["adjusted"]
+    assert data["revisions"][1]["all_read"] is False                  # 0.50.0: the box was not ticked
 
 
 def test_page_without_setup_and_csv_import(tmp_path, monkeypatch):
@@ -336,3 +338,22 @@ def test_export_tables_and_raw_nights(opts):
     from floortwin.dashboard import balance_page
     z = zipfile.ZipFile(io.BytesIO(balance_page.export_zip(data, raw)))
     assert f"raw/{key}.csv" in z.namelist() and "nights.csv" in z.namelist()
+
+
+def test_pressure_coupling_is_learned_from_the_readings(opts):
+    data = bj.load()
+    bj.save_setup(data, _setup(), datetime(2026, 11, 25, tzinfo=timezone.utc))
+    now = datetime(2026, 12, 2, 7, 0, tzinfo=timezone.utc)
+    assert bj.learn_pressure(data) == {"D": 0.0}
+    # ca opened 0.5 → 1.0, cb untouched but read 0.47: the pressure fell
+    bj.new_revision(data, {"ca": 1.0, "cb": 0.47}, ["cb"], now=now, adjusted=["ca"], all_read=False)
+    assert bj.learn_pressure(data) == {"D": 0.0}                       # not all meters read: nothing
+    data["revisions"][-1]["all_read"] = True
+    eps = bj.learn_pressure(data)["D"]
+    assert -0.2 < eps < -0.08 and data["pressure"]["D"]["samples"][0]["circuits"] == 1
+    # a tiny change of the total teaches nothing; the learned value goes into the recommendation
+    bj.new_revision(data, {"ca": 1.01, "cb": 0.47}, ["cb"], now=now + timedelta(days=3), adjusted=["ca"], all_read=True)
+    bj.learn_pressure(data)
+    assert len(data["pressure"]["D"]["samples"]) == 1
+    files = bj.export_tables(data)
+    assert "pressure_samples.csv" in files and "adjusted" in files["revisions.csv"]

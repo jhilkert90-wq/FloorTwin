@@ -180,6 +180,18 @@ Priorität* is never opened beyond today's flow; except for *genau angleichen* t
 room keep their shares (no circuit of a room throttled for another). The caption under the
 recommendation says how many circuits get less and more and what the full step would give.
 
+**Coupling of the circuits (0.50.0):** opening a circuit raises the total flow, the pressure at the
+distributors falls a little and the other circuits – mostly those on the other distributor – get
+less water (and throttling gives them more). Until learned, the model assumes independent circuits
+(constant pressure, true on the flat part of the pump curve). When you take over a new state, tick
+*verstellt* for the valves you turned (prefilled from the recommendation) and *Alle Kreise nach dem
+Einstellen neu abgelesen* after reading every meter again. From the untouched circuits FloorTwin
+learns per distributor how many % flow they lose per % more total (states with a total change ≥ 2 %
+and ≥ 0.5 l/min untouched on that distributor; pulled towards 0 with few data). With it the model
+works with the flows at the end, and the recommendation shows *am Ende erwartet* – the reading when
+all valves are set – also for circuits marked *nicht verstellen*. The caption under the table shows
+the learned values; the samples are in the export (`pressure_samples.csv`).
+
 **Lock nights (0.49.0):** in *Nächte (sperren)* tick *sperren* (and optionally a note, e.g. "15
 Personen im WZ") for nights that do not fit the normal case and press *Sperren übernehmen*. Locked
 nights stay in the list and in the export but do not count for the means and the recommendation; a

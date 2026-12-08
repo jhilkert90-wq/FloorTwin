@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.50.0)
+- Pressure coupling learned from re-read untouched circuits; until learned eps = 0 (as before).
+
 ## Works (0.49.0)
 - Heizkreise: goal "möglichst offen" (default), locked nights, ZIP export (+ raw nights from HA).
   Tested on the fixture and the owner's store of 2026-12-08; not yet seen by the owner.

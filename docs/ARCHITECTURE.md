@@ -264,6 +264,13 @@ recommendation. A new revision (owner's readings) settles for 36 h.
   as `data["goal"]`) adds λ·Σ((q_today − q)₊ / q_today)² to the spread cost (open 1.0, balanced 0.3,
   equal 0); no cap on the total (constant Δp); low-priority rooms ≤ today's flow; room shares by
   today's flows except `equal` (by length). Output `goal`, `throttled`, `opened`.
+- 0.50.0: pressure coupling. `balance.apply_pressure(setup, settings, eps, q0)`: actual flow =
+  setting · (1 + eps_d · (Q − Q0)/Q0), Q solved linearly (Q = (X − A·Q0)/(1 − A), A = Σ eps_d·x/Q0).
+  `optimise(pressure=)` keeps the settings as variables, the room model sees the actual flows
+  (`actual`); `recommend` gives `expected` per circuit and the actual `total_after`.
+  `balance_job.learn_pressure(data)`: revisions with `adjusted` + `all_read`; per distributor x =
+  total change, r = change of its untouched sum (≥ 0.5 l/min, |x| ≥ 2 %), eps = Σw·r·x / (Σw·x² +
+  0.02²) in [−1, 0], stored in `data["pressure"]`; used by `refresh_recommendation`.
 - 0.49.0: `data["excluded_nights"]` (date → note, kept apart from the night records so a redo keeps
   it); `nights_of` leaves them out (`with_excluded=True` for the list); `refresh_recommendation`
   withdraws the advice below `MIN_NIGHTS`. `export_tables(data)` (CSV / JSON texts + README) and

@@ -8,6 +8,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.50.0] - 2026-12-08
+
+### Added
+- Page Heizkreise: the coupling of the circuits is learned – how much flow the other circuits of a
+  distributor lose when the total rises (opening a circuit in the EG gives the OG less). When taking
+  over a new state, tick the valves you turned and confirm that all meters were read again. The
+  model then works with the flows at the end, and the recommendation shows the expected reading
+  of every circuit when all valves are set.
+
 ## [0.49.0] - 2026-12-08
 
 ### Added
@@ -1187,7 +1196,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.49.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.50.0...HEAD
+[0.50.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.49.0...v0.50.0
 [0.49.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.48.0...v0.49.0
 [0.48.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.47.0...v0.48.0
 [0.47.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.46.0...v0.47.0

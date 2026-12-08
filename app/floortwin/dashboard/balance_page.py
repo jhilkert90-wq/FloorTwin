@@ -567,6 +567,20 @@ def render_export(data: Dict[str, Any]) -> None:
                "Mittelwerte, die Empfehlung und eine README mit allen Spalten.")
 
 
+def pressure_text(data: Dict[str, Any]) -> str:
+    """0.50.0: what is known about the pressure coupling between the circuits."""
+    pr = data.get("pressure") or {}
+    learned = {d: v for d, v in pr.items() if v.get("samples")}
+    if not learned:
+        return ("Kopplung der Kreise noch nicht gelernt: das Modell nimmt an, dass Öffnen eines Kreises die anderen "
+                "nicht ändert. Lies nach dem Einstellen alle Kreise neu ab (auch die nicht verstellten) – daraus "
+                "lernt FloorTwin, wie viel Wasser die anderen verlieren, wenn die Summe steigt.")
+    parts = [f"{d}: {_f(-v['eps'] * 100, 0)} % je % mehr Summe ({len(v['samples'])} Stand"
+             f"{'' if len(v['samples']) == 1 else 'e'})" for d, v in sorted(learned.items())]
+    return ("Kopplung der Kreise gelernt – so viel Durchfluss verlieren die übrigen Kreise eines Verteilers, wenn "
+            "die Summe steigt: " + "; ".join(parts) + ". „Am Ende erwartet“ = Ablesung, wenn alle Ventile stehen.")
+
+
 def render_recommendation(data: Dict[str, Any], setup: balance.Setup) -> None:
     rec = data.get("recommendation")
     rev = bj.current_revision(data)
@@ -585,10 +599,16 @@ def render_recommendation(data: Dict[str, Any], setup: balance.Setup) -> None:
                    f"weniger, {rec.get('opened', 0)} mehr; voller Schritt: Spreizung {_f(rec.get('spread_full'))} K, "
                    f"Vorlauf {'+' if (rec.get('supply_change_full') or 0) >= 0 else ''}"
                    f"{_f(rec.get('supply_change_full'), 2)} K.")
-        df = pd.DataFrame([{"Kreis": c["circuit"], "Raum": c["room"], "jetzt": _f(c["now"]), "neu": _f(c["new"]),
-                            "Δ": ("+" if c["delta"] > 0 else "") + _f(c["delta"]), "Hinweis": c["note"]}
-                           for c in rec["circuits"] if c["delta"] or c["note"]])
+        press = rec.get("pressure") or {}
+        shown = [c for c in rec["circuits"]
+                 if c["delta"] or c["note"] or (press and abs(c.get("expected", c["new"]) - c["new"]) >= 0.03)]
+        df = pd.DataFrame([dict({"Kreis": c["circuit"], "Raum": c["room"], "jetzt": _f(c["now"]),
+                                 "einstellen": _f(c["new"]) if c["delta"] else "nicht verstellen",
+                                 "Δ": ("+" if c["delta"] > 0 else "") + _f(c["delta"])},
+                                **({"am Ende erwartet": _f(c.get("expected", c["new"]))} if press else {}),
+                                Hinweis=c["note"]) for c in shown])
         st.dataframe(df, hide_index=True, width="stretch")
+        st.caption(pressure_text(data))
         if rec["order"]:
             st.caption("Reihenfolge: erst drosseln, dann öffnen, zum Schluss alle Durchflüsse ablesen – "
                        + " → ".join(rec["order"]))
@@ -606,20 +626,29 @@ def render_recommendation(data: Dict[str, Any], setup: balance.Setup) -> None:
         st.success(f"Abgeglichen: Spreizung {_f(rec['spread_now'])} K – keine Änderung nötig.")
 
     with st.expander("Ventile eingestellt? Neue Ablesung übernehmen", expanded=bool(rec and not rec.get("balanced"))):
-        suggested = {c["circuit"]: c["new"] for c in (rec or {}).get("circuits", [])} \
-            if rec and rec.get("revision") == rev["id"] else {}
+        cur = rec if rec and rec.get("revision") == rev["id"] else {}
+        by = {c["circuit"]: c for c in (cur or {}).get("circuits", [])}
         form = pd.DataFrame([{"Kreis": c.name, "Raum": c.room, "bisher": c.flow_lpm,
-                              "abgelesen": suggested.get(c.name, c.flow_lpm), "voll offen": c.fully_open}
+                              "verstellt": bool(by.get(c.name, {}).get("delta")),
+                              "abgelesen": by.get(c.name, {}).get("expected", by.get(c.name, {}).get("new", c.flow_lpm)),
+                              "voll offen": c.fully_open}
                              for c in setup.circuits])
         edited = st.data_editor(form, key="bal_reading", hide_index=True, width="stretch",
                                 disabled=["Kreis", "Raum", "bisher"],
                                 column_config={"abgelesen": st.column_config.NumberColumn(min_value=0.0, step=0.05,
-                                                                                          format="%.2f")})
+                                                                                          format="%.2f"),
+                                               "verstellt": st.column_config.CheckboxColumn(
+                                                   help="Ventil dieses Kreises wurde gedreht.")})
+        all_read = st.checkbox("Alle Kreise nach dem Einstellen neu abgelesen (auch die nicht verstellten)",
+                               key="bal_all_read",
+                               help="Ändern sich nicht verstellte Kreise, weil andere geöffnet oder gedrosselt "
+                                    "wurden, lernt FloorTwin daraus die Kopplung der Kreise.")
         note = st.text_input("Notiz (optional)", key="bal_note")
         if st.button("Übernommen – neuer Stand", type="primary", key="bal_adopt"):
             flows = {r["Kreis"]: float(r["abgelesen"]) for _, r in edited.iterrows()}
             fully = [r["Kreis"] for _, r in edited.iterrows() if bool(r["voll offen"])]
-            new = bj.new_revision(data, flows, fully, note=note)
+            adjusted = [r["Kreis"] for _, r in edited.iterrows() if bool(r["verstellt"])]
+            new = bj.new_revision(data, flows, fully, note=note, adjusted=adjusted, all_read=bool(all_read))
             bj.save(data)
             st.success(f"Stand {new['id']} gespeichert. Einschwingen {bj.SETTLE_HOURS} h, danach wird wieder "
                        "beobachtet.")

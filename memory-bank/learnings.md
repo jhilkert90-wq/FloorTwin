@@ -492,3 +492,7 @@
   +0.16 (three circuits −0.05 after the half step); 2.0 → 0.59 / +0.08. Without the total cap the
   low-priority wish opened the Ankleide to 3 l/min – hence its cap at today's flow. A deadband
   (±0.15 K free) made SLSQP throttle more (supply +1.7 K), not less.
+
+- (0.50.0) Learning the circuit coupling is limited by the flow meters (0.05 l/min): untouched
+  circuits are summed per distributor (≥ 0.5 l/min) and only states with ≥ 2 % total change count;
+  a prefilled form would teach eps = 0, hence the explicit "alle Kreise neu abgelesen" box.

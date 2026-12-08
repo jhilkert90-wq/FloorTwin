@@ -373,6 +373,24 @@ def _split(setup: Setup, room: str) -> Dict[str, float]:
     return {c.name: c.length_m / tot for c in cs}
 
 
+def apply_pressure(setup: Setup, settings: Dict[str, float], eps: Optional[Dict[str, float]],
+                   q0: float) -> Dict[str, float]:
+    """Actual flows for valve ``settings`` (flows read at today's total ``q0``) when the distributor
+    pressure falls with the total flow (0.50.0): every circuit of distributor d changes by
+    ``eps[d]`` × the relative change of the total (eps ≤ 0, learned from the readings, see
+    :func:`floortwin.balance_job.learn_pressure`).  Linear, solved for the total:
+    Q = (X − A·Q0) / (1 − A) with X = Σ settings, A = Σ eps_d·x_c / Q0.  eps all 0 → identity."""
+    if not eps or q0 <= 0 or not any(float(v or 0.0) for v in eps.values()):
+        return dict(settings)
+    dist = {c.name: c.distributor for c in setup.circuits}
+    e = {c: float(eps.get(dist.get(c, ""), 0.0) or 0.0) for c in settings}
+    x_sum = float(sum(settings.values()))
+    a = sum(e[c] * q for c, q in settings.items()) / q0
+    total = (x_sum - a * q0) / (1.0 - a)
+    rel = (total - q0) / q0
+    return {c: q * (1.0 + e[c] * rel) for c, q in settings.items()}
+
+
 def _today_split(setup: Setup, room: str) -> Dict[str, float]:
     """Today's shares of a room's circuits (0.49.0: no circuit of a room throttled for another)."""
     cs = setup.circuits_of(room)
@@ -387,7 +405,8 @@ def _round(v: float) -> float:
 
 
 def optimise(setup: Setup, summary: Dict[str, Any], *, coupling: float = 3.0,
-             speed_factor: float = 1.0, caps: bool = True, goal: str = DEFAULT_GOAL) -> Dict[str, Any]:
+             speed_factor: float = 1.0, caps: bool = True, goal: str = DEFAULT_GOAL,
+             pressure: Optional[Dict[str, float]] = None) -> Dict[str, Any]:
     """Flows that make the rooms equal relative to their targets (full step, unrounded).
 
     ``goal`` (0.49.0, :data:`GOALS`): ``equal`` balances exactly (every room on the mean, even if
@@ -398,6 +417,11 @@ def optimise(setup: Setup, summary: Dict[str, Any], *, coupling: float = 3.0,
     room is never opened beyond today's flow (its wish only keeps it from being throttled).  With
     ``equal`` a room's flow is shared by length, otherwise by today's shares (no throttling of one
     circuit of a room for another).
+
+    ``pressure`` (0.50.0): per distributor the learned share by which its circuits lose flow when
+    the total rises (:func:`apply_pressure`); the variables stay the valve settings (what the
+    meters show at today's total), the rooms see the actual flows.  Returned as ``flows``
+    (settings) and ``actual``.
 
     ``speed_factor`` scales all flows, caps and the total.  NIBE VVM 500 GP1 runs on the flat
     part of its curve here (0.21 l/s of 0.7; IHB DE 2321-1 p. 33), so the distributor acts
@@ -433,10 +457,14 @@ def optimise(setup: Setup, summary: Dict[str, Any], *, coupling: float = 3.0,
     x0 = [min(max(sum(c.flow_lpm for c in setup.circuits_of(r)) * speed_factor, b[0]), b[1])
           for r, b in zip(free, bounds)]
     q_ref = {c.name: c.flow_lpm * speed_factor for c in setup.circuits}
+    q0 = float(sum(q_ref.values()))
+
+    def actual(q):
+        return apply_pressure(setup, q, pressure, q0)
 
     def objective(z):
         q, vl = flows_of(z[:-1]), z[-1]
-        t = model.temps(q, vl)
+        t = model.temps(actual(q), vl)
         dev = [t[r] - target[r] for r in model.rooms]
         mean = float(np.mean([t[r] - target[r] for r in reg]))
         cost = sum(rooms[r].weight * (d - mean) ** 2 for r, d in zip(model.rooms, dev)
@@ -448,13 +476,13 @@ def optimise(setup: Setup, summary: Dict[str, Any], *, coupling: float = 3.0,
             cost += lam * sum(max(0.0, (q_ref[c] - q[c]) / q_ref[c]) ** 2 for c in q if q_ref[c] > 0)
         return cost + 1e-4 * sum((q[c] - q_ref[c]) ** 2 for c in q)
 
-    cons = [{"type": "eq", "fun": lambda z: float(np.mean([model.temps(flows_of(z[:-1]), z[-1])[r] - target[r]
+    cons = [{"type": "eq", "fun": lambda z: float(np.mean([model.temps(actual(flows_of(z[:-1])), z[-1])[r] - target[r]
                                                            for r in reg])) - mean_now}]
     res = minimize(objective, x0 + [model.vl0], bounds=bounds + [(model.vl0 - 15, model.vl0 + 15)],
                    constraints=cons, method="SLSQP", options={"maxiter": 500, "ftol": 1e-10})
     q = flows_of(res.x[:-1])
-    return {"flows": q, "supply": float(res.x[-1]), "ok": bool(res.success), "model": model, "reg": reg,
-            "mean_now": mean_now, "target": target, "goal": goal}
+    return {"flows": q, "actual": actual(q), "supply": float(res.x[-1]), "ok": bool(res.success), "model": model,
+            "reg": reg, "mean_now": mean_now, "target": target, "goal": goal, "pressure": pressure, "q0": q0}
 
 
 def _predict(model: RoomModel, flows: Dict[str, float], reg: List[str], target: Dict[str, float],
@@ -466,14 +494,15 @@ def _predict(model: RoomModel, flows: Dict[str, float], reg: List[str], target: 
 
 
 def recommend(setup: Setup, summary: Dict[str, Any], *, coupling: float = 3.0,
-              damping: float = 0.5, goal: str = DEFAULT_GOAL) -> Dict[str, Any]:
+              damping: float = 0.5, goal: str = DEFAULT_GOAL,
+              pressure: Optional[Dict[str, float]] = None) -> Dict[str, Any]:
     """Damped, rounded recommendation per circuit plus the pump check (``goal``: :data:`GOALS`).
 
     Returns ``circuits`` (now / new / delta / fully_open / note), ``rooms`` (now / predicted),
     ``supply_change``, ``spread_now``, ``spread_after``, ``order`` and ``pump``.
     """
     goal = goal if goal in GOALS else DEFAULT_GOAL
-    full = optimise(setup, summary, coupling=coupling, goal=goal)
+    full = optimise(setup, summary, coupling=coupling, goal=goal, pressure=pressure)
     model, reg, target, mean_now = full["model"], full["reg"], full["target"], full["mean_now"]
     now = {c.name: c.flow_lpm for c in setup.circuits}
     step: Dict[str, float] = {}
@@ -486,8 +515,9 @@ def recommend(setup: Setup, summary: Dict[str, Any], *, coupling: float = 3.0,
             new = now[c.name]
         step[c.name] = max(c.min_flow_lpm, new)
     pred_now = _predict(model, now, reg, target, mean_now)
-    pred = _predict(model, step, reg, target, mean_now)
-    pred_full = _predict(model, full["flows"], reg, target, mean_now)
+    end = apply_pressure(setup, step, pressure, full["q0"])          # 0.50.0: what the meters show at the end
+    pred = _predict(model, end, reg, target, mean_now)
+    pred_full = _predict(model, full["actual"], reg, target, mean_now)
 
     circuits = []
     for c in setup.circuits:
@@ -498,6 +528,7 @@ def recommend(setup: Setup, summary: Dict[str, Any], *, coupling: float = 3.0,
             # the distributor pressure, so more flow only comes from a higher pump speed.
             note = "voll offen – mehr nur über die Pumpendrehzahl"
         circuits.append({"circuit": c.name, "room": c.room, "now": now[c.name], "new": step[c.name],
+                         "expected": round(float(end[c.name]), 2),
                          "delta": round(float(d), 2), "optimum": round(float(full["flows"][c.name]), 3),
                          "fully_open": c.fully_open, "note": note})
     order = ([x["circuit"] for x in sorted(circuits, key=lambda x: x["delta"]) if x["delta"] < 0]
@@ -511,7 +542,8 @@ def recommend(setup: Setup, summary: Dict[str, Any], *, coupling: float = 3.0,
            "supply_change": pred["supply"] - pred_now["supply"],
            "spread_now": pred_now["spread"], "spread_after": pred["spread"],
            "spread_full": pred_full["spread"], "supply_change_full": pred_full["supply"] - pred_now["supply"],
-           "total_now": sum(now.values()), "total_after": sum(step.values()),
+           "total_now": sum(now.values()), "total_after": float(sum(end.values())),
+           "pressure": {k: v for k, v in (pressure or {}).items() if v},
            "pump": pump_check(setup, summary, full, pred_now, coupling)}
     return out
 
@@ -528,15 +560,16 @@ def pump_check(setup: Setup, summary: Dict[str, Any], full: Dict[str, Any], pred
         res["reason"] = "kein voll offener Kreis begrenzt den Abgleich"
         return res
     model, reg, target, mean_now = full["model"], full["reg"], full["target"], full["mean_now"]
-    capped = _predict(model, full["flows"], reg, target, mean_now)
+    capped = _predict(model, full["actual"], reg, target, mean_now)
     res["capped"] = {"spread": capped["spread"], "supply_change": capped["supply"] - pred_now["supply"]}
     if not s0 or not smax or smax <= s0:
         res["reason"] = "keine höhere Pumpenstufe angegeben"
         return res
     gain = float(setup.pump_flow_gain) if setup.pump_flow_gain else smax / s0
     res["gain"], res["gain_measured"] = gain, bool(setup.pump_flow_gain)
-    faster = optimise(setup, summary, coupling=coupling, speed_factor=gain, goal=full.get("goal", DEFAULT_GOAL))
-    fast = _predict(faster["model"], faster["flows"], reg, target, mean_now)
+    faster = optimise(setup, summary, coupling=coupling, speed_factor=gain, goal=full.get("goal", DEFAULT_GOAL),
+                      pressure=full.get("pressure"))
+    fast = _predict(faster["model"], faster["actual"], reg, target, mean_now)
     res["faster"] = {"speed_pct": smax, "spread": fast["spread"], "supply_change": fast["supply"] - pred_now["supply"]}
     gain_supply = res["capped"]["supply_change"] - res["faster"]["supply_change"]
     gain_spread = res["capped"]["spread"] - res["faster"]["spread"]

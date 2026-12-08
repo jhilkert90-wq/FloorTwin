@@ -175,6 +175,8 @@ above the target. A steady screed below the room only means "gains exceed losses
   per circuit water side and floor side in series; coupling g·A to the room mean (3 W/m²K);
   low priority = only "up to +0.5 K warmer"; fully open = cap; total ≤ today's (dropped in 0.49.0); half step, 0.05.
 - GP1 (VVM 500) is on the flat part of its curve: the distributor is a constant-Δp source.
+- 0.50.0: the optimiser's variables are valve settings (meter readings at today's total); the room
+  model sees the actual flows after the learned pressure coupling.
 - 0.49.0: throttling has a price (goal λ, default "möglichst offen"); no total cap; locked nights
   live in `excluded_nights`, never in the night records.
 

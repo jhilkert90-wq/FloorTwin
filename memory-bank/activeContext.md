@@ -1,6 +1,15 @@
 # Active context
 
-_Last updated: 2026-12-08 (0.49.0)_
+_Last updated: 2026-12-08 (0.50.0)_
+
+## 0.50.0 (2026-12-08) – pressure coupling of the circuits
+- Owner asked whether opening an EG circuit gives the OG less – no, the model assumed constant Δp.
+  Owner agreed to learn it from the readings: new-state form has *verstellt* per circuit and "alle
+  Kreise neu abgelesen"; `learn_pressure` per distributor, `apply_pressure` in the optimiser,
+  recommendation shows "am Ende erwartet".
+- Next: owner's next valve step – tick *verstellt* honestly and re-read all meters (0.05-l/min
+  meters: a 2 % total change on ~6 l/min untouched is ~0.1 l/min, at the meter's resolution, so
+  expect a few states before eps settles).
 
 ## 0.49.0 (2026-12-08) – Heizkreise: export, locked nights, "keep the circuits open"
 - Owner: wants an export of the Heizkreise tab incl. the night data the analysis uses; the result

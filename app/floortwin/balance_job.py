@@ -34,6 +34,10 @@ MIN_NIGHTS = 3
 SETTLE_HOURS = 36
 BALANCED_K = 0.15
 BACKFILL_DAYS = 7
+# 0.50.0: pressure coupling between the circuits (opening one gives the others less)
+PRESSURE_MIN_REL = 0.02       # a new state counts when the total changed by at least 2 %
+PRESSURE_MIN_LPM = 0.5        # ... and the untouched circuits of a distributor carry this much (0.05-l/min meters)
+PRESSURE_PRIOR = 0.02 ** 2    # shrinks towards 0 (= no coupling) like one 2-% sample
 GRID = "5min"
 
 
@@ -128,14 +132,18 @@ def save_setup(data: Dict[str, Any], setup: balance.Setup, since: Optional[datet
 
 
 def new_revision(data: Dict[str, Any], flows: Dict[str, float], fully_open: List[str],
-                 now: Optional[datetime] = None, note: str = "") -> Dict[str, Any]:
+                 now: Optional[datetime] = None, note: str = "", adjusted: Optional[List[str]] = None,
+                 all_read: bool = False) -> Dict[str, Any]:
     """The owner set the valves: the readings become the new state; nights during the
-    next SETTLE_HOURS do not count."""
+    next SETTLE_HOURS do not count.  ``adjusted`` (the valves turned) and ``all_read`` (every meter
+    was read again, also the untouched ones) let :func:`learn_pressure` learn the coupling."""
     now = now or datetime.now(timezone.utc)
     prev = current_revision(data)
     rev = {"id": (prev["id"] + 1) if prev else 1, "since": now.isoformat(),
            "settle_until": (now + timedelta(hours=SETTLE_HOURS)).isoformat(),
            "flows": {k: float(v) for k, v in flows.items()}, "fully_open": list(fully_open), "note": note}
+    if adjusted is not None:
+        rev.update(adjusted=sorted(adjusted), all_read=bool(all_read))
     if data.get("recommendation"):
         rev["prediction"] = {k: v for k, v in data["recommendation"].items()
                              if k in ("rooms", "spread_after", "supply_change", "revision")}
@@ -344,7 +352,8 @@ def refresh_recommendation(data: Dict[str, Any], now: Optional[datetime] = None)
         if (data.get("recommendation") or {}).get("revision") == rev["id"]:
             data["recommendation"] = None             # 0.49.0: nights were locked – no stale advice
         return None
-    rec = balance.recommend(setup, summary, coupling=coupling(data), goal=str(data.get("goal") or balance.DEFAULT_GOAL))
+    rec = balance.recommend(setup, summary, coupling=coupling(data), goal=str(data.get("goal") or balance.DEFAULT_GOAL),
+                            pressure=learn_pressure(data))
     rec.update(revision=rev["id"], created=now.isoformat(), nights=len(valid),
                balanced=bool(summary["spread"] <= BALANCED_K or
                              all(c["delta"] == 0 for c in rec["circuits"])))
@@ -370,9 +379,13 @@ def export_tables(data: Dict[str, Any]) -> Dict[str, str]:
         out["setup_rooms.csv"] = _csv([dict(r.__dict__) for r in setup.rooms])
         out["setup_circuits.csv"] = _csv([dict(c.__dict__) for c in setup.circuits])
         out["setup_distributors.csv"] = _csv([dict(d.__dict__) for d in setup.distributors])
+    out["pressure_samples.csv"] = _csv([dict(distributor=d, eps=v.get("eps"), **s)
+                                        for d, v in (data.get("pressure") or {}).items() for s in v.get("samples") or []])
     out["revisions.csv"] = _csv([{"revision": r["id"], "since": r.get("since"), "settle_until": r.get("settle_until"),
                                   "note": r.get("note", ""), "circuit": c, "flow_lpm": q,
-                                  "fully_open": c in (r.get("fully_open") or [])}
+                                  "fully_open": c in (r.get("fully_open") or []),
+                                  "adjusted": (c in r["adjusted"]) if r.get("adjusted") is not None else None,
+                                  "all_read": r.get("all_read")}
                                  for r in data.get("revisions", []) for c, q in sorted(r["flows"].items())])
     nights, rooms, circuits = [], [], []
     for key, n in sorted((data.get("nights") or {}).items()):
@@ -406,6 +419,8 @@ balance.json            the whole store: setup, revisions (valve states), night 
                         goal, summary and recommendation
 setup_*.csv             rooms (sensor, role, area, target offset, weight), circuits (room, distributor,
                         return sensor, length, flow l/min, fully open, min/max), distributors (supply sensor)
+pressure_samples.csv    (once learned) per distributor and new state: relative change of the total flow and of
+                        the untouched circuits; eps = learned share (opening elsewhere gives these less)
 revisions.csv           flow per circuit and revision (valve state since ...; nights during settle_until
                         do not count)
 nights.csv              one row per evaluated night: valid / reason, excluded (locked by you) with note,
@@ -440,6 +455,52 @@ def raw_nights(ha: Any, data: Dict[str, Any], days: Optional[List[str]] = None,
             continue
         if f is not None and len(f):
             out[key] = f
+    return out
+
+
+def learn_pressure(data: Dict[str, Any]) -> Dict[str, float]:
+    """Pressure coupling per distributor from the readings (0.50.0).
+
+    Between two states the owner turned some valves (``adjusted``) and read every meter again
+    (``all_read``); the circuits he did not touch changed only because the pressure changed.  Per
+    distributor: x = relative change of the total flow, r = relative change of the sum of its
+    untouched circuits; eps = Σ w·r·x / (Σ w·x² + prior), clipped to [−1, 0] (0 = independent
+    circuits, the assumption before 0.50.0).  Stored in ``data["pressure"]`` with the samples."""
+    setup = setup_of(data)
+    revs = data.get("revisions") or []
+    if setup is None:
+        return {}
+    dist_of = {c.name: c.distributor for c in setup.circuits}
+    samples: Dict[str, List[Dict[str, Any]]] = {d.name: [] for d in setup.distributors}
+    for a, b in zip(revs, revs[1:]):
+        if b.get("adjusted") is None or not b.get("all_read"):
+            continue
+        common = [c for c in b["flows"] if c in a["flows"]]
+        qa = sum(float(a["flows"][c]) for c in common)
+        qb = sum(float(b["flows"][c]) for c in common)
+        if qa <= 0:
+            continue
+        x = qb / qa - 1.0
+        if abs(x) < PRESSURE_MIN_REL:
+            continue
+        adj = set(b["adjusted"])
+        for d in samples:
+            un = [c for c in common if dist_of.get(c) == d and c not in adj and float(a["flows"][c]) > 0]
+            sa = sum(float(a["flows"][c]) for c in un)
+            if not un or sa < PRESSURE_MIN_LPM:
+                continue
+            sb = sum(float(b["flows"][c]) for c in un)
+            samples[d].append({"revision": b["id"], "total_rel": round(x, 4), "untouched_rel": round(sb / sa - 1.0, 4),
+                               "untouched_lpm": round(sa, 2), "circuits": len(un)})
+    out, store = {}, {}
+    for d, ss in samples.items():
+        w = [min(1.0, s["untouched_lpm"] / 1.0) for s in ss]
+        num = sum(wi * s["untouched_rel"] * s["total_rel"] for wi, s in zip(w, ss))
+        den = sum(wi * s["total_rel"] ** 2 for wi, s in zip(w, ss)) + PRESSURE_PRIOR
+        eps = float(np.clip(num / den, -1.0, 0.0)) if ss else 0.0
+        out[d] = round(eps, 3)
+        store[d] = {"eps": out[d], "samples": ss}
+    data["pressure"] = store
     return out
 
 

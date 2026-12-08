@@ -189,3 +189,29 @@ def test_measured_pump_gain_is_used(owner):
     s.pump_flow_gain = 1.05
     r = b.recommend(s, summary)
     assert r["pump"]["gain"] == 1.05 and r["pump"]["gain_measured"] is True
+
+
+def test_pressure_coupling_moves_the_other_circuits(owner):
+    """0.50.0, owner: opening a circuit in the EG gives the OG circuits less water."""
+    setup, _, summary = owner
+    now = {c.name: c.flow_lpm for c in setup.circuits}
+    q0 = sum(now.values())
+    assert b.apply_pressure(setup, now, {"EG": -0.5, "OG": -0.5}, q0) == pytest.approx(now)
+    assert b.apply_pressure(setup, dict(now, essen=now["essen"] + 1.0), None, q0)["k1"] == now["k1"]
+    eg = next(c.name for c in setup.circuits if c.distributor == "EG")
+    og = next(c.name for c in setup.circuits if c.distributor == "OG")
+    opened = dict(now, **{eg: now[eg] + 1.0})
+    act = b.apply_pressure(setup, opened, {"EG": -0.3, "OG": -0.6}, q0)
+    rel = sum(act.values()) / q0 - 1.0
+    assert 0 < rel < 1.0 / q0                                          # the total rises less than the opening
+    assert act[og] == pytest.approx(now[og] * (1 - 0.6 * rel))         # OG loses more than EG
+    eg2 = next(c.name for c in setup.circuits if c.distributor == "EG" and c.name != eg)
+    assert act[og] / now[og] < act[eg2] / now[eg2] < 1.0
+    # in the recommendation: untouched circuits are expected to change at the end, the total too
+    r0 = b.recommend(setup, summary, goal="equal")
+    r = b.recommend(setup, summary, goal="equal", pressure={"EG": -0.8, "OG": -0.8})
+    assert r["pressure"] == {"EG": -0.8, "OG": -0.8} and not r0["pressure"]
+    moved = [c for c in r["circuits"] if c["delta"] == 0 and abs(c["expected"] - c["new"]) >= 0.01]
+    assert moved and all(c["expected"] > c["new"] for c in moved)      # the total falls: the others get more
+    assert r["total_after"] == pytest.approx(sum(c["expected"] for c in r["circuits"]), abs=0.05)
+    assert all(c["expected"] == c["new"] for c in r0["circuits"])

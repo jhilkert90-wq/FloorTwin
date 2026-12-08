@@ -501,3 +501,7 @@
   ratios matter. Owner's store 2026-12-08: stage 1 gave 10.1 l/min, supply +1.23 K, spread 0.026 K;
   at the same spread (0.032 K) the open solution has 16.9 l/min, supply −0.39 K (K1/K2 at 3.0, the
   max). The RMS tolerance barely moves it (0.005 → 0.05 K spread, 0.02 → 0.10 K).
+
+- (0.52.0) Imported nights that overlap the last seven days are already evaluated by the live job
+  through the overlay; the import evaluation only takes days not stored yet. A night counts only
+  when its whole window lies inside the import (an import starting at 01:00 skips that night).

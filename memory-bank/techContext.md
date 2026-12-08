@@ -16,7 +16,8 @@
   `/config/floortwin` (the add-on config folder). Legacy data is read from
   `/addon_configs/*_ml_heating_underfloor` (map `all_addon_configs:ro`).
 - **Hydraulic balancing:** `/config/floortwin/balance.json` (store) and `balance_run_now` (flag
-  from the dashboard); page module `app/floortwin/dashboard/balance_page.py` (imported by `app.py`).
+  from the dashboard); page module `app/floortwin/dashboard/balance_page.py` (imported by `app.py`);
+  0.52.0 heating-circuit CSV import in `/config/floortwin/balance_import/` (`balance_import.py`).
   `app/floortwin/valves.py` (0.42.0): return valves (entities, open share, hourly profile).
   `app/floortwin/gains.py` (0.43.0): daily gain curve (harmonics fit, validation gate, forecast).
   `app/floortwin/freqlimit.py` (0.44.0): compressor frequency cap (profile inverse, learned offset, decision).

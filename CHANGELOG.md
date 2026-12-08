@@ -8,6 +8,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.52.0] - 2026-12-08
+
+### Added
+- Page Heizkreise, *Heizverteiler-Import (CSV)*: upload several CSV files with the history of the
+  room, return and supply sensors, choose which series are used and which sensor each one stands
+  for. The nights of that period appear under *Nächte* (source "Import") and count for the analysis.
+- *Ausgangsstand gilt seit*: the day from which the first valve state held; imported nights before
+  it are listed but not used (valve state unknown).
+
 ## [0.51.0] - 2026-12-08
 
 ### Changed
@@ -1205,7 +1214,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.51.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.52.0...HEAD
+[0.52.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.51.0...v0.52.0
 [0.51.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.50.0...v0.51.0
 [0.50.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.49.0...v0.50.0
 [0.49.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.48.0...v0.49.0

@@ -34,6 +34,9 @@ MIN_NIGHTS = 3
 SETTLE_HOURS = 36
 BALANCED_K = 0.15
 BACKFILL_DAYS = 7
+# 0.52.0: nights from the heating-circuit import (balance_import)
+IMPORT_NIGHTS_PER_RUN = 60          # per evaluation run; the rest follows with the next run
+BEFORE_START = "vor dem Ausgangsstand – Ventilstand unbekannt"
 # 0.50.0: pressure coupling between the circuits (opening one gives the others less)
 PRESSURE_MIN_REL = 0.02       # a new state counts when the total changed by at least 2 %
 PRESSURE_MIN_LPM = 0.5        # ... and the untouched circuits of a distributor carry this much (0.05-l/min meters)
@@ -293,6 +296,29 @@ def revision_for(data: Dict[str, Any], night_start: datetime) -> Optional[int]:
     return None
 
 
+def _evaluate_day(ha: Any, data: Dict[str, Any], day: pd.Timestamp, target_fallback: float, tz: str,
+                  source: str = "") -> bool:
+    """Evaluate one night (``day`` = local midnight) and store its record; False when it cannot be
+    read (no revision: settling; no history)."""
+    setup = setup_of(data)
+    h0, m0 = (int(x) for x in setup.night_start.split(":"))
+    key = day.strftime("%Y-%m-%d")
+    rev_id = revision_for(data, (day + pd.Timedelta(hours=h0, minutes=m0)).to_pydatetime())
+    if rev_id is None:
+        return False
+    frame = night_frame(ha, setup_of_revision(data, rev_id), day.to_pydatetime(), tz)
+    if frame is None:
+        return False
+    target = float(frame["target"].median()) if "target" in frame and frame["target"].notna().any() \
+        else target_fallback
+    rec = balance.night_record(frame, setup_of_revision(data, rev_id), target)
+    rec.update(date=key, revision=rev_id, target=target)
+    if source:
+        rec["source"] = source
+    data["nights"][key] = rec
+    return True
+
+
 def evaluate_nights(ha: Any, data: Dict[str, Any], now: datetime, target_fallback: float,
                     tz: str = "Europe/Berlin", redo: bool = False) -> int:
     """Evaluate the nights of the last BACKFILL_DAYS that are over and not stored yet."""
@@ -300,29 +326,93 @@ def evaluate_nights(ha: Any, data: Dict[str, Any], now: datetime, target_fallbac
     if setup is None or setup.validate():
         return 0
     h1, m1 = (int(x) for x in setup.night_end.split(":"))
-    h0, m0 = (int(x) for x in setup.night_start.split(":"))
     local_now = pd.Timestamp(now).tz_convert(tz)
     done = 0
     for back in range(BACKFILL_DAYS, -1, -1):
         day = (local_now - pd.Timedelta(days=back)).normalize()
         key = day.strftime("%Y-%m-%d")
-        if key in data["nights"] and not redo:
+        if key in data["nights"] and not redo and data["nights"][key].get("reason") != BEFORE_START:
             continue
         if local_now < day + pd.Timedelta(hours=h1, minutes=m1 + 15):
             continue                                   # night not over yet
-        rev_id = revision_for(data, (day + pd.Timedelta(hours=h0, minutes=m0)).to_pydatetime())
-        if rev_id is None:
-            continue
-        frame = night_frame(ha, setup_of_revision(data, rev_id), day.to_pydatetime(), tz)
-        if frame is None:
-            continue
-        target = float(frame["target"].median()) if "target" in frame and frame["target"].notna().any() \
-            else target_fallback
-        rec = balance.night_record(frame, setup_of_revision(data, rev_id), target)
-        rec.update(date=key, revision=rev_id, target=target)
-        data["nights"][key] = rec
-        done += 1
+        if _evaluate_day(ha, data, day, target_fallback, tz):
+            done += 1
     return done
+
+
+def first_since(data: Dict[str, Any]) -> Optional[datetime]:
+    revs = data.get("revisions") or []
+    return datetime.fromisoformat(revs[0]["since"]) if revs else None
+
+
+def import_days(data: Dict[str, Any], cov: Optional[tuple], now: datetime,
+                tz: str = "Europe/Berlin") -> List[pd.Timestamp]:
+    """Local midnights of the nights the heating-circuit import covers (window inside the import,
+    the night over), oldest first."""
+    setup = setup_of(data)
+    if setup is None or not cov:
+        return []
+    h0, m0 = (int(x) for x in setup.night_start.split(":"))
+    h1, m1 = (int(x) for x in setup.night_end.split(":"))
+    lo = pd.Timestamp(cov[0], unit="s", tz="UTC").tz_convert(tz)
+    hi = min(pd.Timestamp(cov[1], unit="s", tz="UTC").tz_convert(tz), pd.Timestamp(now).tz_convert(tz))
+    out = []
+    day = lo.normalize()
+    while day <= hi:
+        if day + pd.Timedelta(hours=h0, minutes=m0) >= lo and day + pd.Timedelta(hours=h1, minutes=m1) <= hi:
+            out.append(day)
+        day = (day + pd.Timedelta(days=1, hours=3)).normalize()      # DST-safe next midnight
+    return out
+
+
+def evaluate_imported(ha: Any, data: Dict[str, Any], now: datetime, target_fallback: float,
+                      cov: Optional[tuple], tz: str = "Europe/Berlin",
+                      limit: Optional[int] = None) -> Dict[str, int]:
+    """0.52.0: the nights of the heating-circuit import that are not stored yet.  A night before the
+    first state ("Ausgangsstand gilt seit") is listed as invalid – its valve settings are unknown."""
+    setup = setup_with_revision(data)
+    if setup is None or setup.validate():
+        return {"done": 0, "left": 0}
+    limit = IMPORT_NIGHTS_PER_RUN if limit is None else limit
+    start = first_since(data)
+    h0, m0 = (int(x) for x in setup.night_start.split(":"))
+    todo = [d for d in import_days(data, cov, now, tz) if d.strftime("%Y-%m-%d") not in data["nights"]]
+    done = 0
+    for day in todo[:limit]:
+        key = day.strftime("%Y-%m-%d")
+        if start is not None and (day + pd.Timedelta(hours=h0, minutes=m0)).to_pydatetime() < start:
+            data["nights"][key] = {"date": key, "valid": False, "reason": BEFORE_START, "revision": None,
+                                   "source": "import"}
+        elif not _evaluate_day(ha, data, day, target_fallback, tz, source="import"):
+            continue
+        done += 1
+    return {"done": done, "left": max(0, len(todo) - limit)}
+
+
+def set_initial_since(data: Dict[str, Any], day: Any, tz: str = "Europe/Berlin") -> None:
+    """0.52.0: from when the first state (Ausgangsstand) held – imported nights from then on count.
+    Nights before it are marked invalid, nights marked so that now lie after it are evaluated anew
+    with the next run."""
+    revs = data.get("revisions") or []
+    if not revs:
+        return
+    since = pd.Timestamp(day).tz_localize(tz) if pd.Timestamp(day).tzinfo is None else pd.Timestamp(day)
+    since = since.normalize().tz_convert("UTC").to_pydatetime()
+    if len(revs) > 1 and since >= datetime.fromisoformat(revs[1]["since"]):
+        raise ValueError("Der Ausgangsstand muss vor dem zweiten Stand beginnen.")
+    revs[0]["since"] = since.isoformat()
+    revs[0]["settle_until"] = since.isoformat()
+    setup = setup_of(data)
+    h0, m0 = (int(x) for x in setup.night_start.split(":")) if setup else (0, 0)
+    for key in list(data.get("nights") or {}):
+        n = data["nights"][key]
+        start = pd.Timestamp(key).tz_localize(tz) + pd.Timedelta(hours=h0, minutes=m0)
+        before = start.to_pydatetime() < since
+        if before and n.get("revision") == revs[0]["id"]:
+            data["nights"][key] = {"date": key, "valid": False, "reason": BEFORE_START, "revision": None,
+                                   "source": n.get("source", "")}
+        elif not before and n.get("reason") == BEFORE_START:
+            del data["nights"][key]                   # evaluated with the next run
 
 
 def setup_of_revision(data: Dict[str, Any], rev_id: int) -> balance.Setup:
@@ -517,11 +607,16 @@ def run(ha: Any, now: Optional[datetime] = None, redo: bool = False) -> Dict[str
         return {"status": "skipped", "reason": "setup missing or invalid"}
     fallback = float(ha.get_state(config.TARGET_INDOOR_TEMP_ENTITY, ha.get_all_states()) or 22.0) \
         if config.TARGET_INDOOR_TEMP_ENTITY else 22.0
+    from . import balance_import
+    ha = balance_import.wrap(ha)
     n = evaluate_nights(ha, data, now, fallback, redo=redo)
+    imp = evaluate_imported(ha, data, now, fallback, balance_import.coverage())
     rec = refresh_recommendation(data, now)
     data["last_run"] = now.isoformat()
+    data["import_left"] = imp["left"]
     save(data)
-    return {"status": "ok", "nights": n, "recommendation": bool(rec)}
+    return {"status": "ok", "nights": n, "imported": imp["done"], "import_left": imp["left"],
+            "recommendation": bool(rec)}
 
 
 def maybe_run(ha: Any, now_local: datetime) -> Optional[Dict[str, Any]]:
@@ -539,7 +634,8 @@ def maybe_run(ha: Any, now_local: datetime) -> Optional[Dict[str, Any]]:
     due = now_local >= due_at
     if last:
         due = due and datetime.fromisoformat(last).astimezone(now_local.tzinfo).date() < now_local.date()
-    if not (forced or due):
+    more = bool(data.get("import_left"))           # 0.52.0: imported nights left from the last run
+    if not (forced or due or more):
         return None
     if forced:
         try:

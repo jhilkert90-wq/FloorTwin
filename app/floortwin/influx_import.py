@@ -141,8 +141,8 @@ def _write_json(path: str, obj: Any) -> None:
     os.replace(path + ".tmp", path)
 
 
-def list_files() -> List[Dict[str, Any]]:
-    d = files_dir()
+def list_files(directory: Optional[str] = None) -> List[Dict[str, Any]]:
+    d = directory or files_dir()
     if not os.path.isdir(d):
         return []
     return [{"name": n, "bytes": os.path.getsize(os.path.join(d, n))} for n in sorted(os.listdir(d))
@@ -153,11 +153,12 @@ def list_files() -> List[Dict[str, Any]]:
 UPLOAD_BLOCK = 1 << 20
 
 
-def save_upload(name: str, data: Any) -> str:
+def save_upload(name: str, data: Any, directory: Optional[str] = None) -> str:
     """Store an upload in ``files/``: bytes or a file-like object (copied in 1 MB blocks, so a large
     upload is not held in memory a second time); written to ``.part`` first, then renamed."""
-    os.makedirs(files_dir(), exist_ok=True)
-    path = os.path.join(files_dir(), os.path.basename(name) or "upload.csv")
+    d = directory or files_dir()
+    os.makedirs(d, exist_ok=True)
+    path = os.path.join(d, os.path.basename(name) or "upload.csv")
     tmp = path + ".part"
     with open(tmp, "wb") as fh:
         if isinstance(data, (bytes, bytearray, memoryview)):
@@ -170,9 +171,9 @@ def save_upload(name: str, data: Any) -> str:
     return path
 
 
-def remove_file(name: str) -> None:
+def remove_file(name: str, directory: Optional[str] = None) -> None:
     try:
-        os.remove(os.path.join(files_dir(), os.path.basename(name)))
+        os.remove(os.path.join(directory or files_dir(), os.path.basename(name)))
     except OSError:
         pass
 

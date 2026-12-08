@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.52.0)
+- Heizverteiler-Import (CSV) → imported nights under Nächte; "Ausgangsstand gilt seit". Tested with
+  synthetic HA-history CSVs; not yet used by the owner.
+
 ## Works (0.51.0)
 - Goal "genau angleichen" two-stage: same spread, circuits as open as possible. Tested on the
   fixture and the owner's store of 2026-12-08; not yet seen by the owner.

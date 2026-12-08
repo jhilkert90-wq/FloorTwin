@@ -13,6 +13,7 @@ import os
 import sys
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -21,6 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import charts  # noqa: E402  (dashboard/charts.py)
 
 from floortwin import balance
+from floortwin import balance_import as bi
 from floortwin import balance_job as bj
 
 GOAL_DE = {"open": "möglichst offen", "balanced": "ausgewogen", "equal": "genau angleichen"}
@@ -329,7 +331,8 @@ def nights_table(data: Dict[str, Any]) -> pd.DataFrame:
     ex = data.get("excluded_nights") or {}
     for key, n in sorted(data["nights"].items(), reverse=True):
         rows.append({"Nacht": key, "sperren": key in ex, "Notiz": ex.get(key, ""),
-                     "Stand": n.get("revision"), "gültig": "✔" if n.get("valid") else "✘",
+                     "Stand": n.get("revision"), "Quelle": "Import" if n.get("source") == "import" else "HA",
+                     "gültig": "✔" if n.get("valid") else "✘",
                      "Grund": n.get("reason") or "", "ruhig": _f((n.get("coverage") or 0) * 100, 0) + " %",
                      "Energiebilanz": _f((n.get("energy_ratio") or 0) * 100, 0) + " %"
                      if n.get("energy_ratio") else "–",
@@ -557,7 +560,7 @@ def render_export(data: Dict[str, Any]) -> None:
                       "(so, wie die Auswertung ihn liest). Dauert je Nacht einige Sekunden."):
         from floortwin.ha import create_ha_client
         with st.spinner("Lese die Nächte aus dem Home-Assistant-Verlauf …"):
-            raw = bj.raw_nights(create_ha_client(), data)
+            raw = bj.raw_nights(bi.wrap(create_ha_client()), data)
         st.session_state["bal_export_raw_zip"] = (export_zip(data, raw), len(raw))
     stored = st.session_state.get("bal_export_raw_zip")
     if stored:
@@ -566,6 +569,117 @@ def render_export(data: Dict[str, Any]) -> None:
                            key="bal_export_raw_dl")
     st.caption("Enthält Einrichtung, Stände, jede Nacht (auch gesperrte, mit Notiz) je Raum und Kreis, die "
                "Mittelwerte, die Empfehlung und eine README mit allen Spalten.")
+
+
+NO_SENSOR = "– nicht verwenden –"
+
+
+def _day(ts: Any) -> str:
+    try:
+        return datetime.fromtimestamp(float(ts)).strftime("%d.%m.%Y")
+    except (TypeError, ValueError):
+        return ""
+
+
+def import_frame(analysis: Dict[str, Any], mapping: Dict[str, Dict[str, Any]], labels: Dict[str, str]) -> pd.DataFrame:
+    """One row per series of the analysis: use, sensor, period and values."""
+    rows = []
+    for r in analysis.get("series", []):
+        m = mapping.get(r["id"]) or {}
+        ent = m.get("entity") or ""
+        rows.append({"verwenden": bool(m.get("use")) and ent in labels, "Serie": r["id"],
+                     "Sensor": f"{labels[ent]} – {ent}" if ent in labels else NO_SENSOR,
+                     "Einheit": r.get("unit") or "", "von": _day(r["from"]), "bis": _day(r["to"]),
+                     "Punkte": r["points"], "min": r.get("min"), "max": r.get("max"),
+                     "Dateien": ", ".join(r.get("files") or [])})
+    return pd.DataFrame(rows)
+
+
+def mapping_from_frame(df: pd.DataFrame, labels: Dict[str, str]) -> Dict[str, Dict[str, Any]]:
+    back = {f"{lab} – {e}": e for e, lab in labels.items()}
+    out = {}
+    for _, r in df.iterrows():
+        ent = back.get(str(r["Sensor"]), "")
+        out[str(r["Serie"])] = {"use": bool(r["verwenden"]) and bool(ent), "entity": ent}
+    return out
+
+
+def render_import(data: Dict[str, Any], setup: balance.Setup) -> None:
+    """0.52.0: CSV history of the heating circuits → nights (like the data import: several files,
+    pick the series and the sensor each one stands for)."""
+    st.caption("CSV-Dateien mit dem Verlauf der Raum-, Rücklauf- und Vorlauffühler (HA-Verlaufsexport "
+               "`entity_id,state,last_changed`, InfluxDB-CSV, breite Tabellen; auch .gz / .zip). Außentemperatur, "
+               "Kamin, Warmwasser und Wärmeleistung kommen wie gewohnt aus Home Assistant bzw. dem Datenimport.")
+    up = st.file_uploader("Dateien hochladen", accept_multiple_files=True, type=["csv", "gz", "zip", "txt"],
+                          key="bal_imp_upload")
+    if up:
+        seen = st.session_state.setdefault("bal_imp_seen", set())
+        for f in up:
+            if (f.name, f.size) not in seen:
+                bi.save_upload(f.name, f)
+                seen.add((f.name, f.size))
+    files = bi.list_files()
+    for f in files:
+        c1, c2 = st.columns([5, 1])
+        c1.write(f"`{f['name']}` – {f['bytes'] / 1e6:.2f} MB")
+        if c2.button("Löschen", key=f"bal_imp_del_{f['name']}"):
+            bi.remove_file(f["name"])
+            st.rerun()
+    if files and st.button("Dateien einlesen", key="bal_imp_analyse"):
+        with st.spinner("Dateien werden gelesen …"):
+            try:
+                res = bi.analyse(setup)
+                st.success(f"{len(res['series'])} Reihen in {len(res['layouts'])} Dateien gefunden.")
+            except Exception as exc:                      # shown, never fatal for the dashboard
+                st.error(f"Einlesen fehlgeschlagen: {exc}")
+    labels = bi.targets(setup)
+    analysis = bi.load_analysis()
+    if analysis and analysis.get("series"):
+        st.markdown("**Reihen zuordnen** – nur angehakte Reihen mit Fühler werden verwendet; mehrere Reihen "
+                    "für denselben Fühler werden zusammengesetzt.")
+        df = st.data_editor(import_frame(analysis, bi.load_mapping(analysis), labels), key="bal_imp_map",
+                            hide_index=True, width="stretch",
+                            disabled=["Serie", "Einheit", "von", "bis", "Punkte", "min", "max", "Dateien"],
+                            column_config={"verwenden": st.column_config.CheckboxColumn(),
+                                           "Sensor": st.column_config.SelectboxColumn(
+                                               options=[NO_SENSOR] + [f"{lab} – {e}" for e, lab in labels.items()],
+                                               required=True)})
+        if st.button("Übernehmen und Nächte auswerten", type="primary", key="bal_imp_apply"):
+            man = bi.apply(mapping_from_frame(df, labels))
+            bj.request_run()
+            st.success(f"{len(man['entities'])} Fühler übernommen – die Nächte erscheinen mit dem nächsten "
+                       "Regelzyklus unter „Nächte“ (bis zu 60 je Lauf).")
+    man = bi.load_manifest()
+    if man and man.get("entities"):
+        ents = man["entities"]
+        lo = min(v["from"] for v in ents.values())
+        hi = max(v["to"] for v in ents.values())
+        st.info(f"Import aktiv: {len(ents)} von {len(labels)} Fühlern, {_day(lo)} – {_day(hi)}."
+                + (f" Noch {data['import_left']} Nächte offen." if data.get("import_left") else ""))
+        missing = [f"{lab} ({e})" for e, lab in labels.items() if e not in ents]
+        if missing:
+            st.caption("Ohne Import (aus Home Assistant): " + ", ".join(missing))
+        if st.button("Import zurücknehmen", key="bal_imp_clear"):
+            bi.clear()
+            st.rerun()
+    revs = data.get("revisions") or []
+    if revs:
+        cur = datetime.fromisoformat(revs[0]["since"]).astimezone(ZoneInfo("Europe/Berlin")).date()
+        c1, c2 = st.columns([3, 1])
+        new = c1.date_input("Ausgangsstand gilt seit", value=cur, format="DD.MM.YYYY", key="bal_imp_since",
+                            help="Ab diesem Tag waren die Ventile so eingestellt wie im ersten Stand. Ältere "
+                                 "Nächte werden angezeigt, aber nicht verwendet (Ventilstand unbekannt).")
+        if c2.button("Speichern", key="bal_imp_since_save") and new != cur:
+            try:
+                bj.set_initial_since(data, new)
+            except ValueError as exc:
+                st.error(str(exc))
+            else:
+                bj.refresh_recommendation(data)
+                bj.save(data)
+                bj.request_run()
+                st.success("Gespeichert – betroffene Nächte werden mit dem nächsten Regelzyklus ausgewertet.")
+                st.rerun()
 
 
 def pressure_text(data: Dict[str, Any]) -> str:
@@ -702,6 +816,8 @@ def render() -> None:
         st.dataframe(pd.DataFrame([{"Stand": r["id"], "seit": r["since"][:16].replace("T", " "),
                                     "Notiz": r.get("note", ""), "Summe l/min": _f(sum(r["flows"].values()))}
                                    for r in reversed(data["revisions"])]), hide_index=True, width="stretch")
+    with st.expander("Heizverteiler-Import (CSV)"):
+        render_import(data, setup)
     with st.expander("Export für externe Analyse"):
         render_export(data)
     render_setup_editor(data)

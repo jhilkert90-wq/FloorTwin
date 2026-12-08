@@ -212,6 +212,26 @@ summary, the recommendation and a README with all columns. *Mit Rohdaten aus Hom
 adds `raw/<night>.csv`: the 5-min history of every sensor for each evaluated night, as the analysis
 reads it (a few seconds per night).
 
+**Heizverteiler-Import (0.52.0):** older nights can come from CSV files, for example a Home
+Assistant history export or an InfluxDB export of the room, return and supply sensors. In
+*Heizverteiler-Import (CSV)*:
+1. Upload one or more files (`entity_id,state,last_changed`, InfluxDB CSV, wide tables; also .gz / .zip).
+2. Press *Dateien einlesen*. Every series is listed with its period, number of points and min / max.
+3. Tick *verwenden* and pick the *Sensor* for each series: a room, the return of a circuit or the
+   supply of a distributor. A series whose name matches a sensor is pre-assigned. Several series
+   for one sensor are joined.
+4. Press *Übernehmen und Nächte auswerten*. With the next control cycle the nights of the imported
+   period appear under *Nächte* (column *Quelle* = Import, up to 60 per run, the rest with the
+   following cycles) and count like any other night.
+
+The import is used only inside the time it covers. Outdoor temperature, fireplace, DHW and thermal
+power still come from Home Assistant or from the data import (page *Datenimport*).
+
+**Ausgangsstand gilt seit:** a night needs a known valve state. Set the day from which the valves
+were as in the first state (*Ausgangsstand*). Imported nights before that day are listed as
+„vor dem Ausgangsstand – Ventilstand unbekannt“ and do not count. Moving the day earlier evaluates
+them with the next cycle. *Import zurücknehmen* switches the import off; the files stay.
+
 **After setting the valves** enter the readings in *Neue Ablesung übernehmen* (prefilled with the
 recommendation) and press *Übernommen – neuer Stand*. The next 36 h are settling time; then the
 page observes again. When the spread is ≤ 0.15 K the page shows *Abgeglichen* and keeps watching.

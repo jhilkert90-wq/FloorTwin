@@ -278,6 +278,16 @@ recommendation. A new revision (owner's readings) settles for 36 h.
   it); `nights_of` leaves them out (`with_excluded=True` for the list); `refresh_recommendation`
   withdraws the advice below `MIN_NIGHTS`. `export_tables(data)` (CSV / JSON texts + README) and
   `raw_nights(ha, data)` (the `night_frame`s) feed the page's ZIP export.
+- 0.52.0: `balance_import.py` – heating-circuit CSV import under `<DATA_DIR>/balance_import/`
+  (`files/`, `series/`, `analysis.json`, `mapping.json` series → {use, entity}, `applied/`,
+  `manifest.json`). It reads with `influx_import.read_files`; the targets are the setup's room,
+  return and supply sensors (`targets`, `suggest`). `Overlay` / `wrap(client)` serve the applied
+  series through `get_history_bulk` inside their time (HA outside), laid over the
+  `HistoryOverlay`. `balance_job.run` wraps the client and calls `evaluate_imported` (the days of
+  `balance_import.coverage()`, ≤ `IMPORT_NIGHTS_PER_RUN` per run, `data["import_left"]` makes
+  `maybe_run` go on next cycle; records carry `source="import"`; nights before the first state get
+  `BEFORE_START`). `set_initial_since(data, day)` moves the first state's `since` and marks or
+  frees the nights before / after it.
 - Page setup: the tables are edited on a session working copy (`bal_work`, editor keys carry a
   version) that is only replaced on save, a changed store or a CSV import; `parse_setup_csv` /
   `setup_to_csv` read and write the whole setup as one sectioned CSV (0.32.0).

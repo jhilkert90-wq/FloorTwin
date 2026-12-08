@@ -191,6 +191,12 @@ None (owner: the dashboard is enough).
 
 Each phase is a minor release with docs, changelog and memory bank.
 
+## Heating-circuit import (0.52.0)
+Owner 2026-12-08: the nights should also come from CSV data. Several files are read, each series is
+used or not and assigned to a room, return or supply sensor (as in the data import). The nights of the
+imported period are evaluated like live nights. A valve state is needed: the first state's start
+date can be set ("Ausgangsstand gilt seit"); earlier nights are listed but do not count.
+
 ## Open points
 - None from the owner. Technical: the coupling g is assumed (3 W/m²K) until the first valve
   change shows the real response.

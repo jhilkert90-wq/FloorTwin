@@ -1,6 +1,16 @@
 # Active context
 
-_Last updated: 2026-12-08 (0.51.0)_
+_Last updated: 2026-12-08 (0.52.0)_
+
+## 0.52.0 (2026-12-08) – Heizverteiler-Import (CSV)
+- Owner: learn from CSV data too; the days should appear under Nächte and be used. There was no
+  import for the distributor sensors yet – wanted on the Heizkreise tab, like the data import
+  (several files, choose used / not used, assign each to a sensor).
+- Owner's choice for older nights: a settable "Ausgangsstand gilt seit" (earlier imported nights
+  listed but not used).
+- Done: `balance_import.py` (read, map, apply, overlay), `evaluate_imported` in the daily job.
+- Next: owner uploads his HA / InfluxDB export of the hv_rl_*, hv_vl_* and rt_* sensors and sets
+  the start date; check the night count and whether the recommendation changes.
 
 ## 0.51.0 (2026-12-08) – "genau angleichen" keeps the circuits open
 - Owner (exports 16:02/16:03, goal equal, 4 valid nights, 07.12. locked without note) did not

@@ -8,6 +8,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.53.2] - 2026-12-08
+
+### Changed
+- Status card: the compressor cap is shown in paragraphs (cap, icing, minute loop, comparison with
+  the measurement, smallest frequency). The icing paragraph says by how many Hz the cap was raised
+  for the ice; the comparison shows the ice share and the ice-free profile and whether it was taken
+  before the last defrost.
+
+### Fixed
+- The 10-minute comparison of the frequency cap stored the heat ice-corrected and the profile
+  ice-free, the minute loop the other way round; both now store the heat as measured against the
+  profile with the ice (the chart axis is labelled accordingly).
+
 ## [0.53.1] - 2026-12-08
 
 ### Added
@@ -1237,7 +1250,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.53.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.53.2...HEAD
+[0.53.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.53.1...v0.53.2
 [0.53.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.53.0...v0.53.1
 [0.53.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.52.0...v0.53.0
 [0.52.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.51.0...v0.52.0

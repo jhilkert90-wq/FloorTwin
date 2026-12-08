@@ -127,8 +127,7 @@ def render_status() -> None:
     c4.metric("Vorlauf", f"{rep._f(c.get('outlet'), 1)} °C",
               help="gesendet" if config.MODE == "active" else "berechnet, nicht gesendet")
     if row.get("freqlimit"):
-        st.caption(freqlimit_text(row["freqlimit"]) + freqlimit_control_text(row["freqlimit"])
-                   + freqlimit_learn_text(row["freqlimit"]))
+        st.caption("\n\n".join(freqlimit_block(row["freqlimit"])))
     with st.expander("Was der Regler gerade rechnet"):
         lines = []
         if c.get("source") == "fallback":
@@ -180,7 +179,7 @@ DHW_REASON = {"mandatory_open": "Pflichtladung offen", "extra_top_low": "Extra-L
               "{below} °C)", "tank_warm": "Speicher warm genug", "done": "erledigt"}
 
 
-def freqlimit_text(fl: dict) -> str:
+def freqlimit_text(fl: dict, details: bool = True) -> str:
     """Status line of the compressor frequency limit (0.44.0)."""
     if not fl:
         return ""
@@ -195,7 +194,7 @@ def freqlimit_text(fl: dict) -> str:
     if status == "held":
         return f"Verdichtergrenze: {hz} Hz ({why['defrost']})."
     off = fl.get("offset_kw")
-    learned = f", gelernt {rep._f(off, 2)} kW" if off else ""
+    learned = f" (inkl. gelernter Korrektur {'+' if float(off) >= 0 else '−'}{rep._f(abs(float(off)), 2)} kW)" if off else ""
     if fl.get("mode") == "low":
         core = (f"– 20–25 Hz regelt die WP selbst: {rep._f(fl.get('wanted_kw'), 2)} kW brutto gewünscht, weniger als "
                 f"bei {freqlimit_min()} Hz ({rep._f(fl.get('low_cap_kw'), 2)} kW); FloorTwin führt nur die Gradminuten "
@@ -207,9 +206,11 @@ def freqlimit_text(fl: dict) -> str:
         core = (f"kleinste Stufe reicht ({rep._f(fl.get('wanted_kw'), 2)} kW brutto gewünscht, kleinste Stufe "
                 f"{rep._f(fl.get('floor_kw'), 2)} kW bei {rep._f(fl.get('floor_hz'), 0)} Hz{learned_floor}) – Gradminuten flach")
     else:
-        core = (f"für {rep._f(fl.get('wanted_kw'), 2)} kW brutto ({rep._f(fl.get('predicted_kw'), 2)} kW laut Profil"
-                f"{learned}) – Gradminuten tief, die Grenze bestimmt die Leistung")
-    core += ice_text(fl) + trim_text(fl)
+        core = (f"für {rep._f(fl.get('wanted_kw'), 2)} kW Wärme (brutto, solange der Verdichter läuft); das Profil gibt "
+                f"bei dieser Frequenz {rep._f(fl.get('predicted_kw'), 2)} kW{learned} – Gradminuten tief, die Grenze "
+                "bestimmt die Leistung")
+    if details:
+        core += ice_text(fl) + trim_text(fl)
     if status == "shadow":
         return f"Verdichtergrenze (nur angezeigt, nicht gesendet): wäre {fl.get('would_hz')} Hz {core}."
     return f"Verdichtergrenze: {hz} Hz {core}."
@@ -230,6 +231,99 @@ def trim_text(fl: dict) -> str:
     if tick.get("phase"):
         parts.append(f"Minutenregler: {TICK_PHASE.get(tick['phase'], tick['phase'])}")
     return "; " + "; ".join(parts) if parts else ""
+
+
+def ice_paragraph(fl: dict) -> str:
+    """0.53.2: the icing as a paragraph – and that it raises the cap so the heat still comes."""
+    gap, ref, fac = fl.get("gap_k"), fl.get("gap_ref_k"), fl.get("ice_factor")
+    if gap is None or ref is None or fac is None:
+        return ""
+    pct = (float(fac) - 1.0) * 100.0
+    extra = int(fl.get("ice_extra_hz") or 0)
+    if pct < -0.5:
+        state = f"mehr Eis als üblich, Leistung −{rep._f(abs(pct), 0)} %"
+    elif pct > 0.5:
+        state = f"Verdampfer freier als üblich, Leistung +{rep._f(pct, 0)} %"
+    else:
+        state = "Eis wie üblich"
+    txt = (f"**Vereisung:** Verdampfer {rep._f(gap, 1)} K unter außen (üblich {rep._f(ref, 1)} K) – {state}.")
+    hz = fl.get("would_hz") if fl.get("status") == "shadow" else fl.get("hz")
+    if extra > 0:
+        txt += (f" Damit trotzdem genug Wärme kommt, ist die Grenze um {extra} Hz angehoben"
+                + (f" (ohne Eis wären es {int(hz) - extra} Hz)" if hz is not None else "") + ".")
+    elif extra < 0:
+        txt += (f" Weil der Verdampfer freier ist, liegt die Grenze {abs(extra)} Hz tiefer"
+                + (f" (sonst {int(hz) - extra} Hz)" if hz is not None else "") + ".")
+    return txt
+
+
+def learn_paragraph(fl: dict) -> str:
+    """0.53.2: the last comparison with the measurement – with the icing it was taken at."""
+    ln = (fl or {}).get("learn")
+    if not isinstance(ln, dict):
+        return ""
+    last = ln.get("last") or {}
+    if last.get("measured_kw") is not None:
+        at = last.get("at")
+        when = datetime.fromtimestamp(float(at)).astimezone().strftime("%H:%M") if at else "zuletzt"
+        ld = ln.get("last_defrost")
+        before = " (vor der letzten Abtauung)" if at and ld and float(at) < float(ld) else ""
+        fac = last.get("ice_factor")
+        pred = last.get("predicted_kw")
+        ice = ""
+        if fac and pred is not None and abs(float(fac) - 1.0) >= 0.03:
+            pct = (float(fac) - 1.0) * 100.0
+            ice = (f" (mit Vereisung {'+' if pct >= 0 else '−'}{rep._f(abs(pct), 0)} %, eisfrei "
+                   f"{rep._f(float(pred) / float(fac), 2)} kW)")
+        err = float(last.get("error_kw") or 0.0)
+        verdict = (f"übernommen, Korrektur jetzt {rep._f(last.get('offset_kw'), 2)} kW" if last.get("changed")
+                   else "im Totband – nichts geändert")
+        part = (f"{when}{before}: gemessen {rep._f(last['measured_kw'], 2)} kW bei {rep._f(last.get('freq_hz'), 0)} Hz, "
+                f"laut Profil {rep._f(pred, 2)} kW{ice} → {'+' if err >= 0 else '−'}{rep._f(abs(err), 2)} kW, {verdict}.")
+    else:
+        part = "noch kein Abgleich."
+    blocked = ln.get("blocked")
+    now_part = ""
+    if ln.get("ref_hz") is not None and (ln.get("steady_min") or blocked != "freq_change"):
+        now_part = (f" Jetzt: eingeschwungen seit {rep._f(ln.get('steady_min'), 0)} min bei {rep._f(ln['ref_hz'], 0)} Hz, "
+                    f"nächster Abgleich in ~{rep._f(ln.get('next_in_min'), 0)} min.")
+    elif blocked:
+        left = ln.get("start_left_min")
+        now_part = " Jetzt: wartet – " + LEARN_WAIT.get(blocked, blocked).format(
+            left=f", noch {rep._f(left, 0)} min" if left is not None else "") + "."
+    return "**Abgleich mit der Messung:** " + part + now_part
+
+
+def freqlimit_block(fl: dict) -> list:
+    """0.53.2: the compressor cap as paragraphs (cap, icing, minute loop, comparison, smallest
+    frequency) instead of one long line."""
+    if not fl:
+        return []
+    head = freqlimit_text(fl, details=False)
+    head = head.replace("Verdichtergrenze", "**Verdichtergrenze**", 1)
+    out = [head + freqlimit_control_text(fl)]
+    if fl.get("status") in ("limiting", "shadow"):
+        ice = ice_paragraph(fl)
+        if ice:
+            out.append(ice)
+        tick = fl.get("tick") or {}
+        trim = float(fl.get("trim_kw") or 0.0)
+        parts = []
+        if tick.get("phase"):
+            parts.append(TICK_PHASE.get(tick["phase"], tick["phase"]))
+        if abs(trim) >= 0.05:
+            parts.append(f"Leistungsabgleich {'+' if trim > 0 else '−'}{rep._f(abs(trim), 2)} kW "
+                         f"({'die Messung lag darunter – Grenze höher' if trim > 0 else 'die Messung lag darüber – Grenze tiefer'})")
+        if parts:
+            out.append("**Minutenregler:** " + "; ".join(parts) + ".")
+    lp = learn_paragraph(fl)
+    if lp:
+        out.append(lp)
+    floors = ((fl.get("learn") or {}).get("floor") or {}) if isinstance(fl.get("learn"), dict) else {}
+    if floors:
+        out.append("**Kleinste Frequenz gelernt:** " + ", ".join(
+            f"{rep._f(float(k), 0)} °C {rep._f(v, 0)} Hz" for k, v in floors.items()) + ".")
+    return out
 
 
 def ice_text(fl: dict) -> str:
@@ -1598,7 +1692,7 @@ def render_freqlimit_learning() -> None:
                                          customdata=[[e.get("freq_hz"), e.get("temp_c")] for e in pts],
                                          hovertemplate="%{customdata[0]:.0f} Hz bei %{customdata[1]:.1f} °C: Profil %{x:.2f} kW, "
                                                        "gemessen %{y:.2f} kW<extra></extra>"))
-        _fl_layout(fig, 300, "laut Profil kW", "gemessen (eisbereinigt) kW")
+        _fl_layout(fig, 300, "laut Profil (mit Vereisung) kW", "gemessen kW")
         charts.show(fig)
         st.caption(f"Jeder Punkt ein Abgleich aus 5 eingeschwungenen Minuten ({label}). Punkte auf der Linie: das Profil stimmt; größere Abweichungen "
                    "verschieben die Korrektur des Temperaturbereichs um ein Fünftel.")

@@ -512,3 +512,8 @@
   return −0.09 K. The room-temperature fit cannot identify kv: 0, 0.13 and 0.29 kW give 4-h errors
   of 0.0893–0.0927 K, and without a prior q0 jumps to 0.69. In the last three mild months
   (97 open h) the effect is not measurable – use the long history.
+
+- (0.53.2) Owner's NIBE on 2026-12-08 at −1.7 °C: ice factor fell 0.98 → 0.78 within 20 minutes
+  before a defrost (evaporator gap up to ~7 K vs 5.7 K usual); the cap rose +7 Hz for it. At 52 Hz
+  the measured heat was 3.35 kW against 4.31 kW ice-free. Pitfall: `freqlimit.learn` and
+  `freqctl` stored `last_learn` with opposite ice conventions (fixed: both raw vs profile with ice).

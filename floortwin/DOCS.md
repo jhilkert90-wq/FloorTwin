@@ -589,7 +589,16 @@ maximum). With the frequency limit FloorTwin publishes the cap for the wanted he
   minutes left, hot water, defrost, after a defrost, compressor off, frequency changed) and the
   smallest frequencies learned. The sensor attribute
   `learn` holds the same values (`ref_hz`, `steady_min`, `avg_min`, `next_in_min`, `blocked`,
-  `start_left_min`, `last`).
+  `start_left_min`, `last`, since 0.53.2 `last_defrost`).
+- **Status card in paragraphs (0.53.2):** the cap is shown as short paragraphs – *Verdichtergrenze*
+  (Hz, wanted heat while running, the profile's heat at that Hz with the learned correction),
+  *Vereisung* (evaporator gap, heat effect, and by how many Hz the cap was raised or lowered for it,
+  with the cap without ice), *Minutenregler* (phase, heat trim), *Abgleich mit der Messung* and
+  *Kleinste Frequenz gelernt*. The comparison always shows the heat as measured against the profile
+  **with the icing of that moment**; when the ice deviates by 3 % or more it adds the ice share and
+  the ice-free profile, and it says when it was taken before the last defrost. Example: 52 Hz just
+  before a defrost, ice −23 %: measured 3,35 kW against 3,31 kW (ice-free 4,30 kW) – the same
+  compressor gives about 4,4 kW at 53 Hz once the evaporator is free again.
 - **Try it in shadow first:** with `mode: shadow` (or the switch off with the option on, which
   shows `switched_off`) compare `would_hz` with the actual compressor frequency before passing the
   number on.

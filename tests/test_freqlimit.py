@@ -484,3 +484,23 @@ def test_low_range_20_to_25_hz_above_the_outdoor_threshold():
     out, info = hpdrive.drive(35.0, 2.0, False, supply=30.0, est={"gm_now": -150.0, "gm_start": -200.0, "running": True},
                               delivered_kw=2.0, st=hp, now=0.0, freq_mode="low", gm_target=-220.0)
     assert info.get("freq_mode") == "low" and info.get("gm_target") == -220
+
+
+def test_cap_block_in_paragraphs_with_the_ice_of_the_comparison():
+    """0.53.2 (owner 2026-12-08): '53 Hz mit 4,2 kW und 52 Hz mit 3,35 kW können ja nicht sein' –
+    the comparison was taken iced just before a defrost; the block says so, in paragraphs."""
+    from floortwin.dashboard.app import freqlimit_block
+    fl = {"enabled": True, "hz": 53, "mode": "cap", "status": "limiting", "wanted_kw": 4.196, "predicted_kw": 4.278,
+          "offset_kw": 0.057, "ice_factor": 0.963, "ice_extra_hz": 3, "trim_kw": 0.0, "gap_k": 6.8, "gap_ref_k": 5.7,
+          "tick": {"phase": "defrost"},
+          "learn": {"blocked": "after_defrost", "last_defrost": 2000.0, "floor": {"-5": 31, "-2": 28},
+                    "last": {"freq_hz": 52, "temp_c": -1.7, "measured_kw": 3.35, "predicted_kw": 3.313,
+                             "error_kw": 0.046, "changed": False, "ice_factor": 0.77, "at": 1000.0}}}
+    paras = freqlimit_block(fl)
+    assert len(paras) == 5
+    assert paras[0].startswith("**Verdichtergrenze**: 53 Hz") and "+0,06 kW" in paras[0]
+    assert "−4 %" in paras[1] and "um 3 Hz angehoben (ohne Eis wären es 50 Hz)" in paras[1]
+    assert paras[2] == "**Minutenregler:** Abtauung."
+    assert "vor der letzten Abtauung" in paras[3] and "−23 %, eisfrei 4,30 kW" in paras[3]
+    assert "nach der Abtauung" in paras[3] and paras[4].startswith("**Kleinste Frequenz gelernt:**")
+    assert freqlimit_block({}) == []

@@ -422,16 +422,22 @@ def learn(st: Dict[str, Any], now: float, freq: Optional[float], delivered_kw: O
     dt_h = min(0.5, max(0.0, (now - float(last_t)) / 3600.0))
     lt["kwh"] = float(lt.get("kwh") or 0.0) + float(delivered_kw) / fac * dt_h
     lt["pred"] = float(lt.get("pred") or 0.0) + float(base) * dt_h
+    lt["raw"] = float(lt.get("raw") or 0.0) + float(delivered_kw) * dt_h        # 0.53.2: as measured
+    lt["pred_ice"] = float(lt.get("pred_ice") or 0.0) + float(base) * fac * dt_h  # profile with the ice
     lt["ta"] = float(lt.get("ta") or 0.0) + float(temp) * dt_h
     lt["h"] = float(lt.get("h") or 0.0) + dt_h
     if lt["h"] * 60.0 < AVERAGE_MIN - 1e-6:
         return floor and {"floor": floor}
     mean_kw, pred, ta = lt["kwh"] / lt["h"], lt["pred"] / lt["h"], lt["ta"] / lt["h"]
-    lt.update(kwh=0.0, pred=0.0, h=0.0, ta=0.0)
+    raw = float(lt.get("raw") or 0.0) / lt["h"]
+    pred_ice = float(lt.get("pred_ice") or 0.0) / lt["h"]
+    lt.update(kwh=0.0, pred=0.0, h=0.0, ta=0.0, raw=0.0, pred_ice=0.0)
     err = mean_kw - pred
-    out = {"freq_hz": int(freq), "temp_c": round(ta, 1), "measured_kw": round(mean_kw, 3),
-           "predicted_kw": round(pred, 3), "error_kw": round(err, 3), "changed": False,
-           "ice_factor": round(fac, 3)}
+    # 0.53.2: like the minute loop – the heat as measured against the profile with the ice (the
+    # error stays ice-free); the mean ice factor lets the page show the ice-free profile too
+    out = {"freq_hz": int(freq), "temp_c": round(ta, 1), "measured_kw": round(raw, 3),
+           "predicted_kw": round(pred_ice, 3), "error_kw": round(err, 3), "changed": False,
+           "ice_factor": round(pred_ice / pred, 3) if pred > 0 else round(fac, 3)}
     if abs(err) > DEADBAND_KW:
         offs = st.setdefault("offset", {})
         k = _tkey(ta)
@@ -473,7 +479,7 @@ def learn_status(st: Dict[str, Any], now: float) -> Dict[str, Any]:
     out: Dict[str, Any] = {"blocked": lt.get("blocked"), "last": st.get("last_learn"),
                            "ice_slope": round(ice_slope(st), 4), "ice_learned": "a" in ice,
                            "floor": dict(sorted(((st.get("floor") or {}).items()), key=lambda kv: int(kv[0]))),
-                           "last_floor": st.get("last_floor")}
+                           "last_floor": st.get("last_floor"), "last_defrost": st.get("last_defrost")}
     if lt.get("blocked") == "start" and st.get("run_since") is not None:
         out["start_left_min"] = round(max(0.0, START_MIN - (now - float(st["run_since"])) / 60.0), 0)
     if lt.get("ref") is not None and lt.get("since") is not None:

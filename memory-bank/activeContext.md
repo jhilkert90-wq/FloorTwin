@@ -1,6 +1,15 @@
 # Active context
 
-_Last updated: 2026-12-08 (0.53.1)_
+_Last updated: 2026-12-08 (0.53.2)_
+
+## 0.53.2 (2026-12-08) – compressor-cap text in paragraphs, ice of the comparison
+- Owner (export 20:04): "53 Hz with 4.2 kW and 52 Hz with 3.35 kW cannot both be true"; asked if the
+  heat pump should not raise the frequency when ice costs heat. Both numbers were right: the
+  comparison (20:38 local, 52 Hz, −1.7 °C) was taken with ice factor 0.77 right before a defrost
+  (ice-free profile 4.31 kW); the cap after the defrost had ice 0.96. The cap did rise with the ice
+  (49 → 52 → 56 Hz, ice 0.98 → 0.85 → 0.78) until the defrost began.
+- Done: `freqlimit_block` (paragraphs), `ice_paragraph`, `learn_paragraph`; `learn_status` gives
+  `last_defrost`; the 10-min learning stores raw heat vs profile with ice like the minute loop.
 
 ## 0.53.1 (2026-12-08) – Heizverteiler-Import reads the data-import folder too
 - Owner: the heating-circuit import should also use the import folder of the model data import;

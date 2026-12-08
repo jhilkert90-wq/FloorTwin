@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.53.2)
+- Compressor-cap status in paragraphs; the comparison shows its ice share and the ice-free profile.
+
 ## Works (0.53.1)
 - Heizverteiler-Import offers own uploads and the data-import folder, files can be unticked.
 

@@ -173,6 +173,15 @@ configuration:
   hp_freq_limit_gm_target:
     name: '[HP] Degree minutes while limiting'
     description: 'While the cap sets the power, FloorTwin steers the degree minutes to this depth so the heat pump wants a high stage. Kept at least 20 GM above gm_start minus the aux start difference (NIBE: stage 3 below gm_start minus 3/4 of it, e.g. -312).'
+  hp_freq_limit_low_zone_above_c:
+    name: '[HP] 20–25 Hz range from outdoor temperature'
+    description: 'From this outdoor temperature the heat pump may run between its minimum frequency and the lowest cap (25 Hz). In this range the heat pump sets the frequency itself: FloorTwin only steers the degree minutes to gm_start minus the tolerance. Below it the lowest cap is the lower bound. When more heat is needed than at 25 Hz, the frequency cap applies again.'
+  hp_freq_limit_low_min_hz:
+    name: '[HP] Minimum frequency of the heat pump'
+    description: 'The smallest compressor frequency set in the heat pump (e.g. 20 Hz). Lower bound from the outdoor temperature above.'
+  hp_freq_limit_low_gm_tolerance:
+    name: '[HP] Degree-minute tolerance below 25 Hz'
+    description: 'In the 20–25 Hz range FloorTwin steers the degree minutes of the running compressor to gm_start minus this value (shallow: the heat pump stays in its smallest stage). Kept at least 20 GM above gm_start minus the aux start difference.'
   hp_heat_feedback_k_per_kwh:
     name: '[HP] Delivered-heat feedback (K/kWh)'
     description: 'While the compressor runs, the outlet rises by this per kWh of heat short (deeper degree minutes, higher stage) and falls when there is too much. 0 = off.'

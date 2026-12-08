@@ -175,6 +175,15 @@ configuration:
   hp_freq_limit_gm_target:
     name: '[WP] Gradminuten während der Begrenzung'
     description: 'Während die Grenze die Leistung bestimmt, führt FloorTwin die Gradminuten auf diese Tiefe, damit die Wärmepumpe eine hohe Stufe will. Mindestens 20 GM über GM-Start minus Startdifferenz Zusatzheizung (NIBE: Stufe 3 unter GM-Start minus 3/4 davon, z. B. -312).'
+  hp_freq_limit_low_zone_above_c:
+    name: '[WP] Bereich 20–25 Hz ab Außentemperatur'
+    description: 'Ab dieser Außentemperatur darf die Wärmepumpe zwischen ihrer Mindestfrequenz und der kleinsten Grenze (25 Hz) laufen. In diesem Bereich regelt die Wärmepumpe die Frequenz selbst: FloorTwin führt nur die Gradminuten auf GM-Start minus Toleranz. Darunter ist die kleinste Grenze die Untergrenze. Wird mehr Wärme gebraucht als bei 25 Hz, gilt wieder die Frequenzgrenze.'
+  hp_freq_limit_low_min_hz:
+    name: '[WP] Mindestfrequenz der Wärmepumpe'
+    description: 'Die in der Wärmepumpe eingestellte kleinste Verdichterfrequenz (z. B. 20 Hz). Untergrenze ab der Außentemperatur oben.'
+  hp_freq_limit_low_gm_tolerance:
+    name: '[WP] Gradminuten-Toleranz unter 25 Hz'
+    description: 'Im Bereich 20–25 Hz führt FloorTwin die Gradminuten bei laufendem Verdichter auf GM-Start minus diesen Wert (flach: die Wärmepumpe bleibt in ihrer kleinsten Stufe). Mindestens 20 GM über GM-Start minus Startdifferenz Zusatzheizung.'
   hp_heat_feedback_k_per_kwh:
     name: '[WP] Rückführung gelieferte Wärme (K/kWh)'
     description: 'Läuft der Verdichter, wird der Vorlauf um diesen Wert je fehlender kWh angehoben (tiefere Gradminuten, höhere Stufe) bzw. bei zu viel Wärme gesenkt. 0 = aus.'

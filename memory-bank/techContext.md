@@ -35,7 +35,7 @@
   with curves, mean curve, energy, start hours); runtime fire in `floortwin_state.json` →
   `fire_run`.
 - **Dashboard modules:** `dashboard/app.py` (pages), `balance_page.py`, `charts.py` (common chart
-  output); analysis export in `floortwin/export.py` (0.29.0).
+  output), `timerange.py` (time range selector, 0.48.0); analysis export in `floortwin/export.py` (0.29.0).
 - **Developer tool:** `scripts/plan_stability_sim.py` (closed-loop stability test on exported plan
   inputs, 0.30.0).
 - **COP map history job:** `two_node_data/cop_map_relearn` (flag from the dashboard),

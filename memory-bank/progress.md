@@ -1,5 +1,11 @@
 # Progress
 
+## Works (0.48.0)
+- 20–25 Hz range above an outdoor threshold (mode `low`, GM-led) and a time range selector for all
+  time charts (24 h default on Wärmepumpe / Verlauf). Not yet seen live.
+- 0.47.0 confirmed live (export 2026-12-08 10:02): floor 31 Hz at −5 °C within minutes, trim
+  +0.23/+0.36 kW without oscillation, 38 samples in 3.5 h, ice slope 3.2 %/K.
+
 ## Works (0.47.0)
 - Minute loop of the frequency limit (live floor, heat trim, 5-min samples). Replay only, not yet
   live.

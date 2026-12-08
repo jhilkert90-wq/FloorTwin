@@ -234,7 +234,8 @@ Steps:
     state is shown. 0.46.0 (export 2026-12-07): icing from BT16 (cap rises with the ice), smallest
     frequency learned per °C, learning no longer blocked by the defrost balance, learning charts,
     airing window 10 min. Next: check on the owner's next export; maybe a low cap during the
-    "stopping" phase. 0.47.0: minute loop – live floor and heat trim (owner 2026-12-08).
+    "stopping" phase. 0.47.0: minute loop – live floor and heat trim (owner 2026-12-08). 0.48.0: 20–25 Hz range
+    above an outdoor threshold (GM-led, the NIBE sets the Hz) and a time range for all charts.
 
 ## Open points
 - Summer data export (cooling operation 2026) for the cooling phase.

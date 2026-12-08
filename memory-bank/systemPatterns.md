@@ -123,6 +123,8 @@ and its own previous calculation in shadow.
   learned line → Tibber 24 h earlier → mean in `storage.plan`); fit pairs live in the state
   (`price_fit_pairs`); `prices_known_hours` counts Tibber hours only, `price_source` per hour.
 - All dashboard charts go through `dashboard/charts.show` (no zoom/pan, legend below, HH:MM axis).
+- 0.48.0: every chart over past log data takes its range from `dashboard/timerange.pick(key,
+  default)` (presets or a date / range); readers take `since` and `until`.
 - `export.py` is read-only and builds the analysis ZIP on demand (button), never on render.
 
 ## Defrost profile (0.28.0, `dfprofile.py`)
@@ -198,6 +200,10 @@ above the target. A steady screed below the room only means "gains exceed losses
 - 0.45.0: the optional control entity (`hp_freq_limit_control_entity`) is a real actuator, so it
   follows the "never send while the legacy add-on is active" invariant like the outlet setpoint:
   written only with `pub.active`, only on change.
+- 0.48.0: between `hp_freq_limit_low_min_hz` and the lowest cap no cap acts – mode `low` only
+  shapes the GM (gm_start − tolerance) and the NIBE picks the frequency; only that range is GM-led,
+  everything at ≥ 25 Hz stays cap mode. The minute loop may leave `low` (heat short at 25 Hz) but
+  never enter it; entering is the cycle's decision.
 - 0.47.0: the minute loop acts only on the last cycle's decision (limiting + sending, no blocking);
   the cycle stays the only place that plans and decides the mode.
 - 0.46.0: the profile stays the mean over all icing states (plan); only the live cap is scaled by

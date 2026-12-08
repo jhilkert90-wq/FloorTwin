@@ -97,8 +97,9 @@ def _local(ts: Any) -> str:
 # ---------------------------------------------------------------------------
 # Shadow log
 # ---------------------------------------------------------------------------
-def load_log(path: str, since: Optional[pd.Timestamp] = None) -> Tuple[pd.DataFrame, pd.DataFrame]:
-    """Read a two-node JSONL log (and its rotated ``.1`` part)."""
+def load_log(path: str, since: Optional[pd.Timestamp] = None,
+             until: Optional[pd.Timestamp] = None) -> Tuple[pd.DataFrame, pd.DataFrame]:
+    """Read a two-node JSONL log (and its rotated ``.1`` part), ``since`` … ``until`` (0.48.0)."""
     rows: List[Dict[str, Any]] = []
     for p in (path + ".1", path):
         if not os.path.exists(p):
@@ -142,6 +143,9 @@ def load_log(path: str, since: Optional[pd.Timestamp] = None) -> Tuple[pd.DataFr
     if since is not None:
         res = res[res.ts >= since] if len(res) else res
         cyc = cyc[cyc.ts >= since] if len(cyc) else cyc
+    if until is not None:
+        res = res[res.ts <= until] if len(res) else res
+        cyc = cyc[cyc.ts <= until] if len(cyc) else cyc
     return res, cyc
 
 

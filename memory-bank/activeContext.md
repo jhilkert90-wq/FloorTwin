@@ -1,6 +1,20 @@
 # Active context
 
-_Last updated: 2026-12-08 (0.47.0)_
+_Last updated: 2026-12-08 (0.48.0)_
+
+## 0.48.0 (2026-12-08) – 20–25 Hz range above an outdoor threshold, time range for all charts
+- Owner on export 10:02 (0.47.0 since ~05:30): is it controlled as wanted? → yes (floor 31 Hz at
+  −5 °C at 06:12, trims +0.23/+0.36 kW without oscillation, 38 samples, slope 3.2 %/K); limit seen:
+  cap 69–79 while the NIBE stayed at 63 Hz (cap is only a max). Asked for 24 h default on the
+  Wärmepumpe charts and a date / range selection for all time charts – done (`timerange`).
+- Owner in the plan review: an outdoor threshold – below it 25 Hz is the lower bound (top stage +
+  Hz cap); above it the NIBE's set minimum (20 Hz), the GM steered to gm_start − tolerance while
+  the compressor runs. Between 20 and 25 Hz FloorTwin cannot set the Hz, only the NIBE; only this
+  range changes; more heat → back to the cap. Done as mode `low` + 3 options.
+- Next: owner sets the threshold / minimum / tolerance (defaults +1 °C, 20 Hz, 20 GM) and checks
+  on a mild day: does the NIBE go to 20–24 Hz with GM gm_start − 20, are floors < 25 learned, does
+  the minute loop leave the range correctly when heat is short at 25 Hz? Open: is +1 °C right for
+  the owner's NIBE (earlier statement "20 Hz from about +1 °C")?
 
 ## 0.47.0 (2026-12-08) – minute loop for the frequency limit
 - Owner (export 05:11, first night of 0.46.0): learning far too slow; detect the minimum frequency

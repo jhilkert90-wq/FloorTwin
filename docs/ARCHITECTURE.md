@@ -522,6 +522,22 @@ sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
   release during DHW, fallback path released): learn, decide, publish `hp_freq_limit_entity`.
   `_heat_limits` applies `freqlimit.adjust_limits` while enabled (plan min heat at `floor_hz`,
   `heat_limits_source` + `+freqlimit`).
+- 0.48.0: 20–25 Hz range. `freqlimit.low_zone(st, temp)` (≥ `hp_freq_limit_low_zone_above_c`,
+  hysteresis `LOW_ZONE_HYST_K` 0.5 in `st["low_zone"]`), `low_min_hz()`; `floor_hz(f_low, temp, st,
+  low=)` = learned floor or `low_min_hz` in the zone, `min_hz` / learned floor below (the profile
+  P10 `f_low` is no longer used). `decide`: in the zone mode `low` when demand + trim ≤ heat at
+  `min_hz` (× ice factor, entered `LOW_HYST_KW` 0.2 below, not before `st["low_block_until"]`),
+  else `cap`; `low` publishes `min_hz`, trim 0, predicted = heat at the floor; `st["last_mode"]`.
+  `gm_target(est, "low")` = gm_start − `hp_freq_limit_low_gm_tolerance` (≥ aux + 20). `freqctl`: in
+  `low` a settled f below the cap lowers / sets the floor (≥ low min); settled at the cap with the
+  4-min heat > 0.2 kW short → `mode_switch="cap"`, cap ≤ min + 4 Hz, `low_block_until` = now +
+  `LOW_BLOCK_MIN` 30; `freq_tick` writes it and sets `_fl_ctx["mode"]`. `adjust_limits`: plan min
+  heat = heat at `floor_hz` per hour.
+- 0.48.0: dashboard `timerange.py` – `resolve(choice, dates, now)` (presets end now; `Datum` = whole
+  Europe/Berlin days, end ≤ now) and `pick(key, default)` (segmented control + `date_input`, state
+  `tr_<key>`). `report.load_log(path, since, until)`, `planeval.read_rows(path, since, until)`,
+  `app._freqlimit_series(start, end)`; used by Verlauf, Wärmepumpe (freqlimit), Speicher savings,
+  Plan gegen Wirklichkeit, Log-Auswertung (`PERIODS` removed).
 - 0.47.0: `freqctl.tick` (pure) from `FloorTwin.freq_tick`, called by `run_forever`'s 15-s poll at most
   every `TICK_S`; context `_fl_ctx` from the last `_freqlimit` (status, mode, cap + since, wanted,
   temp, sending, blocking). State `st["ctl"]` (ring buffer, run_since, recovery, last sample /

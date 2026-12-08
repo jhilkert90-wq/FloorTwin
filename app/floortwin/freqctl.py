@@ -12,6 +12,10 @@ three live sensors (compressor frequency, thermal power, evaporator) once a minu
   measured heat (4-min mean) moves a trim [kW]; the cap for wanted + trim is written (≤ 4 Hz per
   step, one step per 4 min).  The trim is dropped after a defrost (the ice is gone; the icing
   factor from the evaporator takes over) and on a new start;
+* **leaves the 20–25 Hz range** (0.48.0, low mode: the NIBE sets the frequency, FloorTwin only the
+  shallow GM) – settled at the lowest cap with the measured heat more than the deadband below the
+  wanted heat: it writes a cap above the lowest one and the next cycles decide in cap mode (deep
+  GM) for ``freqlimit.LOW_BLOCK_MIN``; the lowest frequency it runs in low mode is learned as floor;
 * **learns from settled minutes** – one sample per 5 settled minutes (instant heat with instant
   evaporator gap) for the icing slope and the per-bin offset.
 
@@ -133,6 +137,11 @@ def tick(st: Dict[str, Any], now: float, *, ctx: Dict[str, Any], freq: Optional[
         new = None
         if f_med >= float(cap) + FLOOR_ABOVE_HZ:
             new = int(round(f_med))
+        elif ctx.get("mode") == "low" and f_med <= float(cap) - 0.5:
+            # 0.48.0: 20–25 Hz, the NIBE sets the frequency with shallow GM – the lowest it runs
+            # is its smallest frequency here (never below its configured minimum)
+            low = int(max(round(f_med), freqlimit.low_min_hz()))
+            new = low if old is None or low < int(old) else None
         elif old is not None and f_med <= float(cap) + 0.5 and float(cap) < float(old):
             new = int(max(float(cap), freqlimit.min_hz()))
         if new is not None and new != old:
@@ -170,8 +179,25 @@ def tick(st: Dict[str, Any], now: float, *, ctx: Dict[str, Any], freq: Optional[
                                     dict(sample, kind="heat", at=round(now), offset_now_kw=freqlimit.offset_kw(st, temp),
                                          ice_slope=round(freqlimit.ice_slope(st), 4)), freqlimit.LOG_KEEP)
         out["sample"] = sample
-    # -- trim -------------------------------------------------------------------------------------
+    # -- low mode (0.48.0): back to the cap when the NIBE at the lowest cap gives too little --------
     wanted = ctx.get("wanted_kw")
+    if ctx.get("mode") == "low":
+        if not cap_ok or wanted is None or f_med < float(cap) - STEADY_HZ:
+            return out
+        recent = [b[2] for b in _window(win, now, MEAN_MIN) if b[2] is not None]
+        if not recent or float(wanted) - float(np.mean(recent)) <= TRIM_DEADBAND_KW:
+            return out
+        fac = freqlimit.ice_factor(st, temp, g)
+        r = freqlimit.hz_for_heat(float(wanted) / fac, temp, st, prof)
+        want = int(np.clip(int(r["hz"]) if r else int(cap) + TRIM_STEP_HZ,
+                           int(cap) + 1, int(cap) + TRIM_STEP_HZ))
+        st["low_block_until"] = float(now) + freqlimit.LOW_BLOCK_MIN * 60.0
+        st["last_mode"] = "cap"
+        c["last_trim"] = float(now)
+        out.update(mode_switch="cap", cap=int(np.clip(want, freqlimit.min_hz(), freqlimit.max_hz())),
+                   error_kw=round(float(wanted) - float(np.mean(recent)), 3))
+        return out
+    # -- trim -------------------------------------------------------------------------------------
     if ctx.get("mode") != "cap" or wanted is None or not cap_ok or abs(f_med - float(cap)) > STEADY_HZ:
         return out
     if now - float(c.get("last_trim") or 0.0) < TRIM_EVERY_MIN * 60.0:

@@ -76,6 +76,9 @@ DEFAULTS: Dict[str, Any] = {
     "hp_freq_limit_max_hz": 120,            # published when the limit is not used (= no limit)
     "hp_freq_limit_control_entity": "",     # optional number./input_number. FloorTwin sets directly (0.45.0)
     "hp_freq_limit_gm_target": -325,        # GM depth while limiting (NIBE stage 3 below gm_start − 3/4 · 150)
+    "hp_freq_limit_low_zone_above_c": 1.0,  # 0.48.0: from this outdoor °C the NIBE itself runs 20–25 Hz (GM-led)
+    "hp_freq_limit_low_min_hz": 20,         # ... down to its configured minimum frequency
+    "hp_freq_limit_low_gm_tolerance": 20,   # ... with the GM steered to gm_start − this
     # --- compressor power profile (0.24.0) -------------------------------------------
     "hp_compressor_frequency_entity": "",   # e.g. sensor.nibe_eb101_ep14_actual_cpr_frequency_outdoor_unit
     "hp_source_temperature_entity": "",     # ground source: brine in; empty = outdoor temperature

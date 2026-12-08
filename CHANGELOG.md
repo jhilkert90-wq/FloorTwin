@@ -8,6 +8,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.48.0] - 2026-12-08
+
+### Added
+- Compressor frequency limit: from an outdoor temperature (`hp_freq_limit_low_zone_above_c`,
+  default +1 °C) the heat pump may run between its own minimum frequency
+  (`hp_freq_limit_low_min_hz`, default 20 Hz) and 25 Hz. There it sets the frequency itself;
+  FloorTwin only keeps the degree minutes at gm_start − `hp_freq_limit_low_gm_tolerance`. When more
+  heat is wanted than at 25 Hz, the frequency cap applies again. Below the threshold 25 Hz stays
+  the lower bound.
+- Dashboard: every time chart has a time range selection – 24 h, 3, 7 or 14 days, or a date /
+  date range from a calendar.
+
+### Changed
+- Page Wärmepumpe: the frequency-limit charts show the last 24 h by default (was 48 h); page
+  Verlauf also starts at 24 h.
+- The storage plan's smallest heat with the frequency limit on follows the outdoor threshold
+  (20 Hz above, 25 Hz or the learned smallest frequency below) instead of the profile's P10.
+
 ## [0.47.0] - 2026-12-08
 
 ### Added
@@ -1149,7 +1167,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.47.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.48.0...HEAD
+[0.48.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.47.0...v0.48.0
 [0.47.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.46.0...v0.47.0
 [0.46.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.45.1...v0.46.0
 [0.45.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.45.0...v0.45.1

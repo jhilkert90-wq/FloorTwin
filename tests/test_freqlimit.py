@@ -29,6 +29,9 @@ def fl_options():
     config.set_option("hp_freq_limit_min_hz", 25)
     config.set_option("hp_freq_limit_max_hz", 120)
     config.set_option("hp_freq_limit_gm_target", -325)
+    config.set_option("hp_freq_limit_low_zone_above_c", 1.0)
+    config.set_option("hp_freq_limit_low_min_hz", 20)
+    config.set_option("hp_freq_limit_low_gm_tolerance", 20)
     yield
     config.set_option("hp_freq_limit_enabled", False)
 
@@ -94,19 +97,20 @@ def test_switch_entity_turns_it_off_live():
 def test_smallest_stage_when_it_is_enough():
     prof = _profile()
     st = {}
-    r = freqlimit.decide(st, 0.0, on=True, sending=True, demand_kw=_heat(19.5, 3.0), temp=3.0, dhw_on=False,
+    r = freqlimit.decide(st, 0.0, on=True, sending=True, demand_kw=_heat(24.5, -3.0), temp=-3.0, dhw_on=False,
                          f_low=20.0, prof=prof)
-    assert r["mode"] == "smallest" and r["hz"] == 25 and r["floor_hz"] == 20.0
+    assert r["mode"] == "smallest" and r["hz"] == 25 and r["floor_hz"] == 25 and not r["low_zone"]
     est = {"gm_now": -150.0, "gm_start": -200.0}
     assert freqlimit.gm_target(est, "smallest") == -220.0
     assert freqlimit.gm_target(est, "cap") == -325.0                      # NIBE stage 3 below −312
     config.set_option("hp_freq_limit_gm_target", -500)                    # never closer than 20 GM to the aux start
     assert freqlimit.gm_target(est, "cap") == -330.0
     # frost: the NIBE's own smallest stage is 31 Hz, the 25-Hz cap goes below it
-    assert freqlimit.floor_hz(31.0) == 25.0 and freqlimit.floor_hz(20.0) == 20.0
+    assert freqlimit.floor_hz(31.0) == 25.0 and freqlimit.floor_hz(20.0) == 25.0     # no temperature: lowest cap
+    assert freqlimit.floor_hz(20.0, 3.0) == 20.0 and freqlimit.floor_hz(20.0, -3.0) == 25.0
     lim = {"min_kw": [_heat(20, 6.0), _heat(31, -6.0)], "max_kw": [7.0, 6.0], "f_min_hz": [20.0, 31.0]}
     out = freqlimit.adjust_limits(lim, [6.0, -6.0], {}, prof)
-    assert out["freqlimit"] and out["f_min_hz"] == [20.0, 25.0]
+    assert out["freqlimit"] and out["f_min_hz"] == [20, 25]
     assert out["min_kw"][0] == pytest.approx(_heat(20, 6.0), abs=0.05)
     assert out["min_kw"][1] < lim["min_kw"][1]
 
@@ -221,7 +225,7 @@ def test_smallest_frequency_is_learned_per_degree():
     assert freqlimit.floor_learned(st, -6.0) == 32 and isinstance(st["floor"]["-6"], int)   # whole Hz
     assert freqlimit.floor_hz(31.0, -6.0, st) == 32
     assert freqlimit.floor_learned(st, -4.5) == 32                         # nearest within 3 K
-    assert freqlimit.floor_learned(st, 0.0) is None and freqlimit.floor_hz(20.0, 3.0, st) == 20.0
+    assert freqlimit.floor_learned(st, 0.0) is None and freqlimit.floor_hz(20.0, 3.0, st) == 20.0   # 20–25 Hz range
     lim = {"min_kw": [_heat(31, -6.0)], "max_kw": [6.0], "f_min_hz": [31.0]}
     out = freqlimit.adjust_limits(lim, [-6.0], st, prof)
     assert out["f_min_hz"][0] == 32
@@ -406,10 +410,13 @@ def test_dashboard_shows_the_learning_charts(tmp_path, monkeypatch):
 
     from floortwin import cycle, state
     config.set_option("hp_compressor_frequency_entity", "sensor.cpr_hz")
+    t_now = datetime.now(timezone.utc).timestamp()               # 0.48.0: the scatter follows the time range
     fst = {"log": [{"kind": "heat", "predicted_kw": 6.1, "measured_kw": 5.9, "changed": False, "freq_hz": 78,
-                    "temp_c": -3.5, "at": 0},
+                    "temp_c": -3.5, "at": t_now - 1200},
                    {"kind": "heat", "predicted_kw": 3.0, "measured_kw": 2.6, "changed": True, "freq_hz": 38,
-                    "temp_c": -3.0, "at": 600}],
+                    "temp_c": -3.0, "at": t_now - 600},
+                   {"kind": "heat", "predicted_kw": 2.0, "measured_kw": 9.9, "changed": True, "freq_hz": 30,
+                    "temp_c": -3.0, "at": t_now - 5 * 86400}],
            "ice": {"gap": {"-4": 6.5}, "gap_all": 6.5, "a": 0.031,
                    "samples": [[k, (k % 9) - 4.0, -0.031 * ((k % 9) - 4.0), -3.0] for k in range(30)]},
            "floor": {"-6": 32.3, "-3": 28.3}, "offset": {"-4": -0.12}}
@@ -434,3 +441,46 @@ def test_dashboard_shows_the_learning_charts(tmp_path, monkeypatch):
     caps = " ".join(c.value for c in at.caption)
     assert "Zusammenhang Vereisung" in caps and "kleinste Frequenz je °C" in caps and "5 eingeschwungenen Minuten" in caps
     config.set_option("hp_compressor_frequency_entity", "")
+
+
+def test_low_range_20_to_25_hz_above_the_outdoor_threshold():
+    """0.48.0, owner 2026-12-08: from the threshold up the NIBE itself runs 20–25 Hz (GM-led); FloorTwin
+    cannot set a frequency there, only the GM (gm_start − tolerance). More heat → back to the cap."""
+    prof = _profile()
+    st = {}
+    kw = dict(on=True, sending=True, dhw_on=False, f_low=None, prof=prof)
+    r = freqlimit.decide(st, 0.0, demand_kw=_heat(22, 3.0), temp=3.0, **kw)
+    assert r["mode"] == "low" and r["hz"] == 25 and r["low_zone"] and r["floor_hz"] == 20
+    assert r["predicted_kw"] == pytest.approx(_heat(20, 3.0), abs=0.05)
+    assert r["low_cap_kw"] == pytest.approx(_heat(25, 3.0), abs=0.05)
+    est = {"gm_now": -150.0, "gm_start": -200.0}
+    assert freqlimit.gm_target(est, "low") == -220.0
+    config.set_option("hp_freq_limit_low_gm_tolerance", 60)
+    assert freqlimit.gm_target(est, "low") == -260.0
+    config.set_option("hp_freq_limit_low_gm_tolerance", 140)                 # never closer than 20 GM to the aux start
+    assert freqlimit.gm_target(est, "low") == -330.0
+    # more heat than at 25 Hz → cap mode with deep GM
+    r = freqlimit.decide(st, 600.0, demand_kw=_heat(35, 3.0), temp=3.0, **kw)
+    assert r["mode"] == "cap" and abs(r["hz"] - 35) <= 1
+    # back into the range only clearly below the 25-Hz heat (0.2 kW), staying in it up to it
+    assert freqlimit.decide(st, 1200.0, demand_kw=_heat(25, 3.0) - 0.1, temp=3.0, **kw)["mode"] == "cap"
+    assert freqlimit.decide(st, 1800.0, demand_kw=_heat(25, 3.0) - 0.3, temp=3.0, **kw)["mode"] == "low"
+    assert freqlimit.decide(st, 2400.0, demand_kw=_heat(25, 3.0) - 0.1, temp=3.0, **kw)["mode"] == "low"
+    # the outdoor threshold with 0.5 K hysteresis; below it the lowest cap is the bound again
+    assert freqlimit.decide(st, 3000.0, demand_kw=_heat(22, 0.7), temp=0.7, **kw)["mode"] == "low"
+    r = freqlimit.decide(st, 3600.0, demand_kw=_heat(22, 0.3), temp=0.3, **kw)
+    assert r["mode"] == "smallest" and r["floor_hz"] == 25 and not r["low_zone"]
+    assert freqlimit.decide(st, 4200.0, demand_kw=_heat(22, 0.8), temp=0.8, **kw)["mode"] == "smallest"
+    # the plan: smallest heat at 20 Hz above the threshold, at 25 Hz below
+    lim = {"min_kw": [3.0, 3.0], "max_kw": [7.0, 7.0], "f_min_hz": [22.0, 22.0]}
+    out = freqlimit.adjust_limits(lim, [3.0, -2.0], {}, prof)
+    assert out["f_min_hz"] == [20, 25] and out["min_kw"][0] == pytest.approx(_heat(20, 3.0), abs=0.05)
+    # the minute loop left the range (heat short): no return for LOW_BLOCK_MIN
+    st["low_block_until"] = 9000.0
+    assert freqlimit.decide(st, 6000.0, demand_kw=_heat(22, 3.0), temp=3.0, **kw)["mode"] == "cap"
+    assert freqlimit.decide(st, 9600.0, demand_kw=_heat(22, 3.0), temp=3.0, **kw)["mode"] == "low"
+    # the drive steers the GM in low mode like in the other limit modes
+    hp = {}
+    out, info = hpdrive.drive(35.0, 2.0, False, supply=30.0, est={"gm_now": -150.0, "gm_start": -200.0, "running": True},
+                              delivered_kw=2.0, st=hp, now=0.0, freq_mode="low", gm_target=-220.0)
+    assert info.get("freq_mode") == "low" and info.get("gm_target") == -220

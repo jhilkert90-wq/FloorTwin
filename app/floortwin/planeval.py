@@ -33,9 +33,11 @@ def _ts(row: Dict[str, Any]) -> Optional[float]:
         return None
 
 
-def read_rows(path: str, since: Optional[datetime] = None) -> List[Dict[str, Any]]:
-    """Cycle rows of the log (oldest first), from ``since`` on."""
+def read_rows(path: str, since: Optional[datetime] = None,
+              until: Optional[datetime] = None) -> List[Dict[str, Any]]:
+    """Cycle rows of the log (oldest first), from ``since`` to ``until`` (0.48.0)."""
     t0 = since.timestamp() if since else None
+    t1 = until.timestamp() if until else None
     out = []
     try:
         with open(path, encoding="utf-8") as fh:
@@ -47,7 +49,7 @@ def read_rows(path: str, since: Optional[datetime] = None) -> List[Dict[str, Any
                 except ValueError:
                     continue
                 t = _ts(row)
-                if t is None or (t0 is not None and t < t0):
+                if t is None or (t0 is not None and t < t0) or (t1 is not None and t > t1):
                     continue
                 row["_t"] = t
                 out.append(row)

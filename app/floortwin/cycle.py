@@ -275,6 +275,9 @@ class FloorTwin:
         if cap is not None and ctx.get("sending") and ctx.get("status") == "limiting":
             st["held"] = {"hz": int(cap), "since": float(now)}
             ctx.update(hz=int(cap), cap_since=float(now))
+            if res.get("mode_switch"):                 # 0.48.0: left the 20–25 Hz range
+                ctx["mode"] = res["mode_switch"]
+                ctx["attrs"] = dict(ctx.get("attrs") or {}, mode_switch=res["mode_switch"])
             res.update(self._freqlimit_control(_Active(), states, {"hz": int(cap)}, now, True))
             try:
                 attrs = dict(ctx.get("attrs") or {}, trim_kw=res.get("trim_kw"), tick=res)
@@ -283,7 +286,8 @@ class FloorTwin:
                                        mode=config.MODE), round_digits=None)
             except Exception:
                 LOGGER.debug("Frequency limit publish (tick) failed", exc_info=True)
-            LOGGER.info("Frequency loop: cap %s Hz (trim %+.2f kW, missing %+.2f kW)", cap,
+            LOGGER.info("Frequency loop: cap %s Hz%s (trim %+.2f kW, missing %+.2f kW)", cap,
+                        " – heat short at the lowest cap, back to the cap" if res.get("mode_switch") else "",
                         float(res.get("trim_kw") or 0.0), float(res.get("error_kw") or 0.0))
         if res.get("floor"):
             LOGGER.info("Frequency loop: smallest frequency learned %s", res["floor"])

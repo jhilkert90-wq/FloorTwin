@@ -12,6 +12,8 @@ def fl_options():
     config.set_option("hp_freq_limit_enabled", True)
     config.set_option("hp_freq_limit_min_hz", 25)
     config.set_option("hp_freq_limit_max_hz", 120)
+    config.set_option("hp_freq_limit_low_zone_above_c", 1.0)
+    config.set_option("hp_freq_limit_low_min_hz", 20)
     yield
     config.set_option("hp_freq_limit_enabled", False)
 
@@ -170,9 +172,42 @@ def test_main_loop_calls_the_tick_and_survives_its_errors():
     assert ft.ticks >= 30
 
 
+def test_low_mode_learns_the_floor_below_25_and_leaves_the_range_when_heat_is_short():
+    """0.48.0: 20–25 Hz – the NIBE runs 21 Hz at +3 °C with shallow GM: floor 21; at −5 °C never below 25."""
+    prof = _profile()
+    st = {}
+    want = _heat(22, 3.0)
+    ctx = _ctx(mode="low", hz=25, temp=3.0, wanted_kw=want)
+    res = _run(st, prof, ctx, 30, 21.0, _heat(21, 3.0) + 0.1)
+    assert st["floor"]["3"] == 21 and not any(r.get("cap") for r in res)
+    assert freqlimit.floor_hz(None, 3.0, st) == 21
+    _run(st, prof, ctx, 10, 20.0, _heat(20, 3.0), t0=1800.0)               # it went lower: the floor follows
+    assert st["floor"]["3"] == 20
+    _run(st, prof, ctx, 10, 23.0, _heat(23, 3.0), t0=2400.0)               # higher with the GM: no change
+    assert st["floor"]["3"] == 20
+    # at the lowest cap and still short of heat: back to the cap (above 25 Hz), no return for 30 min
+    st2 = {}
+    want = _heat(30, 3.0)
+    res = _run(st2, prof, _ctx(mode="low", hz=25, temp=3.0, wanted_kw=want), 30, 25.0, _heat(25, 3.0))
+    sw = [r for r in res if r.get("mode_switch")]
+    assert sw and sw[0]["cap"] > 25 and sw[0]["cap"] - 25 <= freqctl.TRIM_STEP_HZ
+    assert st2["low_block_until"] > 0 and st2["last_mode"] == "cap"
+    # no switch while the NIBE runs below 25 Hz (it raises the frequency itself) or in the deadband
+    st3 = {}
+    res = _run(st3, prof, _ctx(mode="low", hz=25, temp=3.0, wanted_kw=_heat(25, 3.0) + 0.1), 30, 25.0, _heat(25, 3.0))
+    assert not any(r.get("mode_switch") for r in res)
+    st4 = {}
+    res = _run(st4, prof, _ctx(mode="low", hz=25, temp=3.0, wanted_kw=want), 30, 22.0, _heat(22, 3.0))
+    assert not any(r.get("mode_switch") for r in res)
+
+
 def test_trim_text_on_the_dashboard():
     from floortwin.dashboard.app import trim_text
     assert trim_text({}) == ""
     txt = trim_text({"trim_kw": 0.42, "tick": {"phase": "settled"}})
     assert "+0,42 kW" in txt and "Grenze höher" in txt and "eingeschwungen" in txt
     assert "Grenze tiefer" in trim_text({"trim_kw": -0.3})
+    from floortwin.dashboard.app import freqlimit_text
+    txt = freqlimit_text({"status": "limiting", "mode": "low", "hz": 25, "wanted_kw": 2.1, "low_cap_kw": 2.4,
+                          "floor_hz": 20, "floor_kw": 2.0})
+    assert "20–25 Hz regelt die WP selbst" in txt and "GM-Start" in txt and "Frequenzgrenze" in txt

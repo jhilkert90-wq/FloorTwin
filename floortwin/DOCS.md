@@ -448,14 +448,27 @@ maximum). With the frequency limit FloorTwin publishes the cap for the wanted he
   up until −275; never closer than 20 GM to the aux start gm_start − `hp_gm_aux_start_difference`): up to
   6 K above the supply while the GM are above it (the target in about 20 min), at the supply
   within ±10 GM, 0.5 K below it when deeper. The heat pump wants a high stage, the cap sets the power.
-- **Smallest-stage mode** (owner: on mild days the smallest stage is usually enough): the lowest
-  reachable frequency is the NIBE's own smallest stage when it is below the lowest cap (20 Hz from
-  about +1 °C on the owner's NIBE – it goes there by itself, a 25-Hz cap does not stop it), else
-  the 25-Hz cap (in frost its own smallest stage is 29–37 Hz). When the wanted heat is not above
-  the heat there, the cap is 25 Hz and the GM are kept just past `gm_start` (−20 GM), so the heat
-  pump stays in its first stage; less heat runs in blocks (storage plan start / minimum-run logic).
-  While the limit is on, the storage plan's smallest continuous heat is the heat at that frequency
-  (`heat_limits_source` … `+freqlimit`).
+- **Smallest-stage mode** (below `hp_freq_limit_low_zone_above_c`): the lowest reachable
+  frequency is the 25-Hz cap or the smallest frequency learned at this °C (in frost the NIBE's own
+  smallest stage is 28–37 Hz). When the wanted heat is not above the heat there, the cap is 25 Hz
+  and the GM are kept just past `gm_start` (−20 GM), so the heat pump stays in its first stage;
+  less heat runs in blocks (storage plan start / minimum-run logic). While the limit is on, the
+  storage plan's smallest continuous heat is the heat at that frequency (`heat_limits_source` …
+  `+freqlimit`).
+- **20–25 Hz range (0.48.0, low mode):** from the outdoor temperature
+  `hp_freq_limit_low_zone_above_c` (default +1 °C; it ends 0.5 K below) the lower bound is the
+  heat pump's own minimum frequency `hp_freq_limit_low_min_hz` (default 20 Hz). Between it and the
+  lowest cap (25 Hz) **no cap can act – the heat pump sets the frequency itself**: when less heat
+  is wanted than at 25 Hz (entered 0.2 kW below that heat), FloorTwin publishes 25 Hz and steers
+  the degree minutes of the running compressor to gm_start − `hp_freq_limit_low_gm_tolerance`
+  (default 20; at least 20 GM above the aux start), so the heat pump runs between 20 and 25 Hz.
+  This concerns only 20–25 Hz: as soon as more heat is wanted than at 25 Hz, the mode goes back to
+  the cap (deep GM, cap sets the power). The minute loop also leaves the range when the heat pump
+  already runs at 25 Hz and the measured heat stays more than 0.2 kW short: it writes a cap above
+  25 Hz and the next cycles stay in cap mode for 30 min. The lowest frequency the heat pump runs in
+  this range is learned per °C (never below the minimum); the plan's smallest heat above the
+  threshold is the heat at that frequency (20 Hz until learned). Attributes: `mode` `low`,
+  `low_zone`, `low_min_hz`, `low_cap_kw` (heat at 25 Hz).
 - **Learning:** an offset [kW] per 2-K temperature bin. Only settled operation counts: not within
   20 min of a compressor start, not during hot water or a defrost balance, frequency within ±1 Hz
   for 15 min (the return ΔT lags a frequency change), then the heat averaged over 30 min – one
@@ -498,7 +511,8 @@ maximum). With the frequency limit FloorTwin publishes the cap for the wanted he
   settled when the frequency is within 2.5 Hz of the previous cycle's; 10 min settling, 20 min
   average. Frequencies are whole Hz.
 - **Charts (0.46.0):** page Wärmepumpe, "Verdichtergrenze: Lernfortschritt": cap vs real
-  frequency, wanted / predicted / measured heat and the evaporator gap over 48 h, the icing
+  frequency, wanted / predicted / measured heat and the evaporator gap (0.48.0: 24 h by default,
+  or a chosen date / range), the icing
   relation (heat vs gap above the mean with the learned slope), profile vs measurement for every
   comparison, the learned correction per 2-K bin and the smallest frequency per °C.
 - **Learning state (0.45.1):** the status line adds "Abgleich mit der Messung": the last
@@ -512,6 +526,15 @@ maximum). With the frequency limit FloorTwin publishes the cap for the wanted he
 - **Try it in shadow first:** with `mode: shadow` (or the switch off with the option on, which
   shows `switched_off`) compare `would_hz` with the actual compressor frequency before passing the
   number on.
+
+## Time range of the charts (0.48.0)
+Every chart over past log data has a time range selector: **24 h**, **3 Tage**, **7 Tage**,
+**14 Tage** or **Datum** – a calendar for one day or a date range (whole local days, up to now).
+It is on the pages Verlauf (default 24 h), Wärmepumpe → Verdichtergrenze (24 h; the time charts
+and the profile-vs-measurement points), Speicher → expected savings (3 days) and Plan gegen
+Wirklichkeit (3 days), and Log-Auswertung (7 days, also "alles"). Each chart group keeps its own
+choice while the dashboard is open. Not included: the storage plan (the future) and the profile,
+COP and defrost maps (no time axis).
 
 ## Defrost profile (dashboard page "Wärmepumpe", 0.28.0)
 An air source heat pump in frost weather delivers less than its compressor profile says: every

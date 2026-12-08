@@ -477,3 +477,11 @@
   minute loop: 834 settled minutes, 132 samples, ice slope 3.3 %/K (the 10-min samples gave 1.5–2),
   floors −6 °C 32 Hz, −3 °C 29 Hz; the "follows a lower cap" rule needs f ≤ cap + 0.5 (32 Hz at a
   31 cap is still the floor).
+
+- (0.48.0) Export 2026-12-08 10:02 (0.47.0 since 05:30, −5…−3.5 °C): floor −5 °C = 31 Hz at 06:12
+  (cap 26); trims +0.23 kW (cap 78, 07:36) and +0.36 kW (cap 79, 09:00), reset after each defrost
+  (06:52, 08:16, 09:20, 10:50); 38 samples, slope 0.0316, errors mostly within ±0.15 kW, ice factor
+  0.76–1.10, ice extra −9 Hz right after a defrost and +4 Hz before the next. 07:46–08:06 the cap
+  was 69–79 but the NIBE stayed at 63 Hz (heat 4.3–4.9 vs 5.2–5.6 kW wanted): the cap is only a
+  maximum – the NIBE's own GM logic decided; the trim correctly did not act (f not at the cap).
+  Pitfall: in a test, learning-log entries with `at` 0 fall out of the new 24-h time range.

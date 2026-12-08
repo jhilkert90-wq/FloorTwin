@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import sys
 from datetime import datetime, timedelta, timezone
+from typing import Optional
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -24,9 +25,11 @@ from floortwin import outputs  # noqa: E402
 from floortwin import report as rep  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import charts  # noqa: E402  (dashboard/charts.py)
+import timerange  # noqa: E402  (dashboard/timerange.py, 0.48.0)
 
-PERIODS = {"letzte 24 Stunden": timedelta(hours=24), "letzte 3 Tage": timedelta(days=3),
-           "letzte 7 Tage": timedelta(days=7), "letzte 14 Tage": timedelta(days=14), "alles": None}
+
+def _ts(t):
+    return None if t is None else pd.Timestamp(t)
 
 
 def _log_path() -> str:
@@ -193,7 +196,13 @@ def freqlimit_text(fl: dict) -> str:
         return f"Verdichtergrenze: {hz} Hz ({why['defrost']})."
     off = fl.get("offset_kw")
     learned = f", gelernt {rep._f(off, 2)} kW" if off else ""
-    if fl.get("mode") == "smallest" or (status == "shadow" and (fl.get("would_hz") or 0) <= freqlimit_min()):
+    if fl.get("mode") == "low":
+        core = (f"– 20–25 Hz regelt die WP selbst: {rep._f(fl.get('wanted_kw'), 2)} kW brutto gewünscht, weniger als "
+                f"bei {freqlimit_min()} Hz ({rep._f(fl.get('low_cap_kw'), 2)} kW); FloorTwin führt nur die Gradminuten "
+                f"flach auf GM-Start − {int(config.HP_FREQ_LIMIT_LOW_GM_TOLERANCE)}, die WP läuft bis hinab zu "
+                f"{rep._f(fl.get('floor_hz'), 0)} Hz ({rep._f(fl.get('floor_kw'), 2)} kW). Braucht es mehr Wärme, "
+                "gilt wieder die Frequenzgrenze")
+    elif fl.get("mode") == "smallest" or (status == "shadow" and (fl.get("would_hz") or 0) <= freqlimit_min()):
         learned_floor = " (gelernt)" if fl.get("floor_learned") else ""
         core = (f"kleinste Stufe reicht ({rep._f(fl.get('wanted_kw'), 2)} kW brutto gewünscht, kleinste Stufe "
                 f"{rep._f(fl.get('floor_kw'), 2)} kW bei {rep._f(fl.get('floor_hz'), 0)} Hz{learned_floor}) – Gradminuten flach")
@@ -502,8 +511,8 @@ def render_dhw() -> None:
 
 def render_trend() -> None:
     st.subheader("Verlauf")
-    hours = st.select_slider("Zeitraum", options=[12, 24, 48, 96, 168], value=48, format_func=lambda h: f"{h} h")
-    res, cyc = rep.load_log(_log_path(), pd.Timestamp(datetime.now(timezone.utc) - timedelta(hours=hours)))
+    t0, t1, _label = timerange.pick("trend", "24 h")
+    res, cyc = rep.load_log(_log_path(), _ts(t0), _ts(t1))
     if not len(cyc):
         st.info("Noch keine Daten.")
         return
@@ -733,9 +742,8 @@ def render_plan_vs_reality() -> None:
     from floortwin import observer as obs_mod
     from floortwin import planeval
     with st.expander("Plan gegen Wirklichkeit"):
-        days = st.segmented_control("Zeitraum", [1, 3, 7, 14], default=3, key="pv_days",
-                                    format_func=lambda d: f"{d} Tag" + ("" if d == 1 else "e")) or 3
-        rows = planeval.read_rows(_log_path(), datetime.now(timezone.utc) - timedelta(days=days))
+        t0, t1, _label = timerange.pick("pv", "3 Tage")
+        rows = planeval.read_rows(_log_path(), t0, t1)
         ev = planeval.evaluate(rows)
         if not ev["plans"]:
             st.info("Im Zeitraum gibt es noch keine Speicherpläne im Log.")
@@ -1017,13 +1025,16 @@ def render_storage() -> None:
         st.caption("Simulationsläufe")
         st.dataframe(pd.DataFrame(sim["runs"]), hide_index=True, width="stretch")
     if not sim:
-        res_log, cyc = rep.load_log(_log_path(), pd.Timestamp(datetime.now(timezone.utc) - timedelta(days=3)))
+        st.caption("Erwartete Ersparnis je Plan")
+        t0, t1, label = timerange.pick("savings", "3 Tage")
+        res_log, cyc = rep.load_log(_log_path(), _ts(t0), _ts(t1))
         if len(cyc) and "storage_savings_day" in cyc and cyc.storage_savings_day.notna().any():
             t = cyc.ts.dt.tz_convert("Europe/Berlin")
             fig3 = go.Figure(go.Scatter(x=t, y=cyc.storage_savings_day, name="erwartete Ersparnis"))
             fig3.update_layout(height=220, margin=dict(l=10, r=10, t=10, b=10), yaxis_title="€/Tag")
-            st.caption("Erwartete Ersparnis je Plan über die letzten 3 Tage")
             charts.show(fig3)
+        else:
+            st.caption(f"Keine Pläne im Zeitraum ({label}).")
     render_cop_map()
     render_plan_vs_reality()
     if str(config.STORAGE_MODE) == "active":
@@ -1138,12 +1149,11 @@ def render_evaluation() -> None:
     st.subheader("Log-Auswertung")
     st.caption("Fasst das FloorTwin-Log in Worten zusammen: Genauigkeit, Komfort, Vergleich mit Legacy (im Shadow) "
                "und ob die Kriterien für den nächsten Schritt erfüllt sind.")
-    period = st.selectbox("Zeitraum", list(PERIODS), index=2, key="ft_period")
+    t0, t1, period = timerange.pick("eval", "7 Tage", ("24 h", "3 Tage", "7 Tage", "14 Tage", timerange.ALL,
+                                                      timerange.DATE))
     exists = os.path.exists(_log_path()) or os.path.exists(_log_path() + ".1")
     if st.button("📊 Log auswerten", key="ft_eval", disabled=not exists):
-        delta = PERIODS[period]
-        since = pd.Timestamp(datetime.now(timezone.utc) - delta) if delta else None
-        res, cyc = rep.load_log(_log_path(), since)
+        res, cyc = rep.load_log(_log_path(), _ts(t0), _ts(t1))
         st.session_state["ft_eval_result"] = (period, rep.summarize_floortwin(res, cyc))
     stored = st.session_state.get("ft_eval_result")
     if stored:
@@ -1421,11 +1431,13 @@ def render_hp_profile() -> None:
 FL_BLUE, FL_ORANGE, FL_RED, FL_GREY = "#1f5fbf", "#e08a1e", "#c0504d", "#7f7f7f"
 
 
-def _freqlimit_series(hours: float = 48.0) -> pd.DataFrame:
-    """Per cycle of the last ``hours``: cap, real frequency, heat and icing (0.46.0, for the charts)."""
+def _freqlimit_series(start: Optional[datetime] = None, end: Optional[datetime] = None) -> pd.DataFrame:
+    """Per cycle from ``start`` to ``end`` (default: the last 24 h): cap, real frequency, heat and icing
+    (0.46.0, for the charts; 0.48.0: time range)."""
     import json
     path = _log_path()
-    cut = datetime.now(timezone.utc) - timedelta(hours=hours)
+    if start is None and end is None:
+        start = datetime.now(timezone.utc) - timedelta(hours=24)
     rows = []
     for p in (path + ".1", path):
         if not os.path.exists(p):
@@ -1444,7 +1456,7 @@ def _freqlimit_series(hours: float = 48.0) -> pd.DataFrame:
                 ts = pd.Timestamp(r.get("ts"))
                 if ts.tzinfo is None:
                     ts = ts.tz_localize("UTC")
-                if ts < cut:
+                if not timerange.in_range(ts, start, end):
                     continue
                 rows.append({"ts": ts, "hz": fl.get("hz"), "freq": fl.get("freq_now_hz"),
                              "status": fl.get("status"), "wanted": fl.get("wanted_kw"),
@@ -1488,7 +1500,10 @@ def render_freqlimit_learning() -> None:
     floors = fst.get("floor") or {}
     c3.metric("Kleinste Frequenz gelernt", f"{len(floors)} °C-Stufen")
 
-    df = _freqlimit_series()
+    t0, t1, label = timerange.pick("freqlimit", "24 h")
+    df = _freqlimit_series(t0 or datetime(1970, 1, 1, tzinfo=timezone.utc), t1)
+    if not len(df):
+        st.caption(f"Im Zeitraum ({label}) keine Zyklen mit Verdichtergrenze im Log.")
     if len(df) and df["freq"].notna().any():
         fig = go.Figure()
         fig.add_trace(go.Scatter(x=df["ts"], y=df["hz"], name="Grenze (gesendet)", line=dict(shape="hv", color=FL_BLUE, width=2)))
@@ -1496,7 +1511,7 @@ def render_freqlimit_learning() -> None:
                                  line=dict(color=FL_ORANGE, width=2, dash="dot"), marker=dict(size=5)))
         _fl_layout(fig, 260, "", "Hz")
         charts.show(fig)
-        st.caption("Grenze und tatsächliche Verdichterfrequenz der letzten 48 h. Liegt die Ist-Frequenz dauerhaft "
+        st.caption(f"Grenze und tatsächliche Verdichterfrequenz ({label}). Liegt die Ist-Frequenz dauerhaft "
                    "über einer niedrigen Grenze, kann die Wärmepumpe dort nicht tiefer – daraus lernt FloorTwin die "
                    "kleinste Frequenz je °C. Direkt nach dem Abtauen läuft sie ~15 min frei hoch.")
         fig = go.Figure()
@@ -1541,6 +1556,8 @@ def render_freqlimit_learning() -> None:
         charts.show(fig)
         st.caption("Zusammenhang Vereisung → Leistung: jeder Punkt 5 eingeschwungene Minuten (ohne Start, "
                    "Abtauung und das freie Hochlaufen danach). Die Steigung nutzt die Grenze, um bei Eis nachzuregeln.")
+    lo_t = t0.timestamp() if t0 else None
+    heat = [e for e in heat if e.get("at") is None or timerange.in_range(float(e["at"]), lo_t, t1.timestamp())]
     if heat:
         mx = [e.get("predicted_kw") for e in heat]
         my = [e.get("measured_kw") for e in heat]
@@ -1557,7 +1574,7 @@ def render_freqlimit_learning() -> None:
                                                        "gemessen %{y:.2f} kW<extra></extra>"))
         _fl_layout(fig, 300, "laut Profil kW", "gemessen (eisbereinigt) kW")
         charts.show(fig)
-        st.caption("Jeder Punkt ein Abgleich aus 5 eingeschwungenen Minuten. Punkte auf der Linie: das Profil stimmt; größere Abweichungen "
+        st.caption(f"Jeder Punkt ein Abgleich aus 5 eingeschwungenen Minuten ({label}). Punkte auf der Linie: das Profil stimmt; größere Abweichungen "
                    "verschieben die Korrektur des Temperaturbereichs um ein Fünftel.")
     offs = fst.get("offset") or {}
     if offs:
@@ -1576,10 +1593,16 @@ def render_freqlimit_learning() -> None:
                                  hovertemplate="%{x} °C: %{y:.1f} Hz<extra></extra>"))
         fig.add_hline(y=freqlimit.min_hz(), line=dict(color=FL_GREY, dash="dash", width=1),
                       annotation_text=f"kleinste Grenze {freqlimit.min_hz()} Hz", annotation_position="bottom right")
+        if freqlimit.min_hz() > freqlimit.low_min_hz():
+            thr = float(config.HP_FREQ_LIMIT_LOW_ZONE_ABOVE_C)
+            fig.add_vline(x=thr, line=dict(color=FL_ORANGE, dash="dot", width=1),
+                          annotation_text=f"ab {rep._f(thr, 1)} °C: 20–25 Hz regelt die WP", annotation_position="top left")
         _fl_layout(fig, 240, "Außentemperatur °C", "Hz")
         charts.show(fig)
         st.caption("Unter dieser Frequenz kann die Wärmepumpe bei der jeweiligen Temperatur nicht laufen – der Plan "
-                   "rechnet dort mit der Wärme bei dieser Frequenz als kleinster Dauerleistung.")
+                   "rechnet dort mit der Wärme bei dieser Frequenz als kleinster Dauerleistung. Rechts der orangen Linie "
+                   f"darf sie bis {freqlimit.low_min_hz()} Hz hinab; zwischen {freqlimit.low_min_hz()} und "
+                   f"{freqlimit.min_hz()} Hz regelt sie die Frequenz selbst (FloorTwin führt nur die Gradminuten).")
     if not (heat or floors or samples or len(df)):
         st.caption("Noch nichts gelernt – die Diagramme erscheinen nach den ersten eingeschwungenen Zyklen.")
 

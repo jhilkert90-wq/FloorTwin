@@ -1,6 +1,6 @@
 # FloorTwin add-on. Options must match app/floortwin/config.py DEFAULTS (tests/test_addon_config.py).
 name: FloorTwin
-version: "0.47.0"
+version: "0.48.0"
 slug: floortwin
 image: ghcr.io/jhilkert90-wq/floortwin-{arch}
 description: Underfloor heating control with a two-node room + screed model (controller C). Runs next to or instead of ML
@@ -71,6 +71,9 @@ options:
   hp_freq_limit_max_hz: 120
   hp_freq_limit_control_entity: ""
   hp_freq_limit_gm_target: -325
+  hp_freq_limit_low_zone_above_c: 1.0
+  hp_freq_limit_low_min_hz: 20
+  hp_freq_limit_low_gm_tolerance: 20
   hp_heat_feedback_k_per_kwh: 1.0
   hp_compressor_frequency_entity: ""
   hp_source_temperature_entity: ""
@@ -221,6 +224,9 @@ schema:
   hp_freq_limit_max_hz: int(40,200)
   hp_freq_limit_control_entity: str?
   hp_freq_limit_gm_target: int(-2000,0)
+  hp_freq_limit_low_zone_above_c: float(-20,20)
+  hp_freq_limit_low_min_hz: int(10,40)
+  hp_freq_limit_low_gm_tolerance: int(5,140)
   hp_heat_feedback_k_per_kwh: float(0.0,5.0)
   hp_compressor_frequency_entity: str?
   hp_source_temperature_entity: str?

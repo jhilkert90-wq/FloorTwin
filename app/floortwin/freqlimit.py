@@ -8,9 +8,14 @@ minutes so that the heat pump *wants* a high stage – the cap then sets the pow
 * **cap mode** – the wanted gross heat is above what the smallest stage gives: cap = the
   frequency that gives that heat (learned compressor profile, inverted), GM steered to
   ``hp_freq_limit_gm_target``;
-* **smallest-stage mode** – the smallest stage is enough (owner: on mild days usually; the
-  NIBE's own lowest steady frequency is 20 Hz from about +1 °C up): cap = the lowest settable
-  cap and the GM kept shallow just past ``gm_start``, so the heat pump stays in its first stage.
+* **smallest-stage mode** – below ``hp_freq_limit_low_zone_above_c``: the smallest stage is
+  enough: cap = the lowest settable cap (25 Hz, the NIBE runs its own minimum there – 25–33 Hz in
+  frost) and the GM kept shallow just past ``gm_start``;
+* **low mode** (0.48.0) – from ``hp_freq_limit_low_zone_above_c`` up and less heat wanted than at
+  the lowest cap: between ``hp_freq_limit_low_min_hz`` (20 Hz) and 25 Hz no cap can act, the NIBE
+  sets the frequency itself.  FloorTwin publishes the lowest cap and steers the GM of the running
+  compressor to gm_start − ``hp_freq_limit_low_gm_tolerance``.  As soon as more heat is wanted
+  than the lowest cap gives, the mode goes back to the cap.
 
 Heat per frequency comes from the steady bin means of :mod:`floortwin.hpprofile` near the source
 temperature (shifted to it with the fit's temperature slope, made monotone), the linear fit as
@@ -45,6 +50,9 @@ HOLD_HZ = 2                 # publish a new cap only when it differs this much .
 HOLD_MIN = 30.0             # ... or the held one is this old
 SHALLOW_GM_BELOW_START = 20.0   # smallest stage: GM just past gm_start
 AUX_MARGIN_GM = 20.0        # GM target at least this far above the aux start (gm_start − difference)
+LOW_ZONE_HYST_K = 0.5       # 0.48.0: the 20–25 Hz range ends only this far below its threshold
+LOW_HYST_KW = 0.2           # ... and is entered only this far below the heat at the lowest cap
+LOW_BLOCK_MIN = 30.0        # after the minute loop left the range (heat short), it stays off this long
 TEMP_BIN_K = 2.0
 # Icing (0.46.0): owner's data 2026-12-05…07 – heat ∝ 1 − 3.2 %/K · (gap − mean gap) at every
 # frequency (25–82 Hz), gap = outdoor − evaporator (BT16); model error 0.44 → 0.28 kW
@@ -92,6 +100,28 @@ def min_hz() -> int:
 
 def max_hz() -> int:
     return int(config.HP_FREQ_LIMIT_MAX_HZ)
+
+
+def low_min_hz() -> int:
+    """The NIBE's own minimum frequency (0.48.0), never above the lowest cap."""
+    return int(min(int(config.HP_FREQ_LIMIT_LOW_MIN_HZ), min_hz()))
+
+
+def low_zone_at(temp: Optional[float]) -> bool:
+    """From ``hp_freq_limit_low_zone_above_c`` up the NIBE may run below the lowest cap (0.48.0)."""
+    return temp is not None and min_hz() > low_min_hz() \
+        and float(temp) >= float(config.HP_FREQ_LIMIT_LOW_ZONE_ABOVE_C)
+
+
+def low_zone(st: Dict[str, Any], temp: Optional[float]) -> bool:
+    """:func:`low_zone_at` with a hysteresis of ``LOW_ZONE_HYST_K`` (kept in ``st["low_zone"]``)."""
+    if temp is None or min_hz() <= low_min_hz():
+        st["low_zone"] = False
+        return False
+    thr = float(config.HP_FREQ_LIMIT_LOW_ZONE_ABOVE_C)
+    on = float(temp) >= (thr - LOW_ZONE_HYST_K if st.get("low_zone") else thr)
+    st["low_zone"] = bool(on)
+    return bool(on)
 
 
 # ---------------------------------------------------------------------------
@@ -171,34 +201,35 @@ def hz_for_heat(q_kw: float, temp: float, st: Optional[Dict[str, Any]] = None,
             "top_hz": round(float(f[-1]), 1)}
 
 
-def floor_hz(f_low: Optional[float], temp: Optional[float] = None,
-             st: Optional[Dict[str, Any]] = None) -> float:
-    """The lowest reachable frequency: the NIBE's own smallest stage when it is lower than the lowest
-    settable cap (it goes there by itself, a cap does not stop it), else the cap – or, since 0.46.0,
-    the smallest frequency learned at this temperature (in frost the NIBE runs 28–33 Hz with a
-    25-Hz cap)."""
-    m = float(min_hz())
+def floor_hz(f_low: Optional[float] = None, temp: Optional[float] = None,
+             st: Optional[Dict[str, Any]] = None, low: Optional[bool] = None) -> float:
+    """The lowest reachable frequency (0.48.0): below ``hp_freq_limit_low_zone_above_c`` the lowest
+    settable cap – or the smallest frequency learned at this temperature (in frost the NIBE runs
+    28–33 Hz with a 25-Hz cap); from there up the NIBE's own minimum ``hp_freq_limit_low_min_hz``
+    or the learned smallest frequency.  ``low`` overrides the threshold test (hysteresis of
+    :func:`decide`); ``f_low`` (profile P10) is no longer used – kept for the callers."""
+    zone = low_zone_at(temp) if low is None else bool(low)
+    lo = float(low_min_hz()) if zone else float(min_hz())
     learned = floor_learned(st, temp)
-    if learned is not None and learned > m:
+    if learned is not None and learned > lo:
         return float(round(learned))
-    return m if f_low is None else float(round(min(float(f_low), m)))
+    return lo
 
 
 def adjust_limits(lim: Optional[Dict[str, Any]], temps: List[float], st: Optional[Dict[str, Any]] = None,
                   prof: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
     """Plan limits while the limit is on: the smallest continuous heat is the heat at
-    :func:`floor_hz` (20 Hz on mild days, the 25-Hz cap in frost)."""
+    :func:`floor_hz` (20 Hz from ``hp_freq_limit_low_zone_above_c`` up, the 25-Hz cap or the learned
+    smallest frequency below)."""
     if not lim or not lim.get("min_kw"):
         return lim
     prof = prof if prof is not None else hpprofile.load()
     out = dict(lim)
     lo, flo = [], []
     for i, t in enumerate(temps):
-        f_low = (lim.get("f_min_hz") or [None] * len(temps))[i]
-        fl = floor_hz(f_low, float(t), st)
+        fl = floor_hz(None, float(t), st)
         q = heat_at(fl, float(t), st, prof)
-        learned = floor_learned(st, float(t)) is not None and fl > float(min_hz())
-        q = lim["min_kw"][i] if q is None else (float(q) if learned else min(float(q), float(lim["min_kw"][i])))
+        q = lim["min_kw"][i] if q is None else float(q)
         lo.append(round(q, 3))
         flo.append(int(round(fl)))
     out.update(min_kw=lo, f_min_hz=flo, freqlimit=True)
@@ -419,13 +450,19 @@ def learn(st: Dict[str, Any], now: float, freq: Optional[float], delivered_kw: O
 # Decision per cycle
 # ---------------------------------------------------------------------------
 def gm_target(est: Optional[Dict[str, Any]], mode: str) -> Optional[float]:
-    """GM the drive steers to: deep in cap mode, just past gm_start in smallest-stage mode – never
+    """GM the drive steers to: deep in cap mode, just past gm_start in smallest-stage mode,
+    gm_start − ``hp_freq_limit_low_gm_tolerance`` in low mode (20–25 Hz, 0.48.0) – never
     closer than ``AUX_MARGIN_GM`` to the aux start (gm_start − ``hp_gm_aux_start_difference``)."""
     if not est or est.get("gm_start") is None:
         return None
     start = float(est["gm_start"])
     aux = start - float(config.HP_GM_AUX_START_DIFFERENCE)
-    want = start - SHALLOW_GM_BELOW_START if mode == "smallest" else float(config.HP_FREQ_LIMIT_GM_TARGET)
+    if mode == "low":
+        want = start - float(config.HP_FREQ_LIMIT_LOW_GM_TOLERANCE)
+    elif mode == "smallest":
+        want = start - SHALLOW_GM_BELOW_START
+    else:
+        want = float(config.HP_FREQ_LIMIT_GM_TARGET)
     return max(want, aux + AUX_MARGIN_GM)
 
 
@@ -472,12 +509,14 @@ def decide(st: Dict[str, Any], now: float, *, on: bool, sending: bool, demand_kw
         reason = None
     if reason:
         st["held"] = None
+        st["last_mode"] = None
         st["ice_extra"] = 0
         st["trim_kw"] = 0.0
         out.update(status="released", reason=reason)
         return out
     prof = prof if prof is not None else hpprofile.load()
-    fl = floor_hz(f_low, float(temp), st)
+    zone = low_zone(st, float(temp))
+    fl = floor_hz(f_low, float(temp), st, low=zone)
     gap = float(temp) - float(evap) if evap is not None else None
     fac = ice_factor(st, float(temp), gap)
     q_floor_mean = heat_at(fl, float(temp), st, prof)
@@ -488,14 +527,29 @@ def decide(st: Dict[str, Any], now: float, *, on: bool, sending: bool, demand_kw
         st["held"] = None
         out.update(status="released", reason="no_profile")
         return out
-    mode = "smallest" if demand_kw <= q_floor + 1e-9 else "cap"
+    q_cap_low = None
+    if zone:                                          # 0.48.0: 20–25 Hz – the NIBE sets the frequency
+        q_min = heat_at(float(min_hz()), float(temp), st, prof)
+        q_cap_low = None if q_min is None else max(q_min * fac, q_floor)
+        blocked = now < float(st.get("low_block_until") or 0.0)
+        limit = (q_cap_low or 0.0) - (0.0 if st.get("last_mode") == "low" else LOW_HYST_KW)
+        mode = "low" if q_cap_low is not None and not blocked and demand_kw + trim <= limit + 1e-9 else "cap"
+        if mode == "cap" and q_cap_low is None and demand_kw <= q_floor + 1e-9:
+            mode = "smallest"
+    else:
+        mode = "smallest" if demand_kw <= q_floor + 1e-9 else "cap"
+    st["last_mode"] = mode
+    if mode == "low":
+        trim = 0.0
+        st["trim_kw"] = 0.0
+        r = hz_for_heat(demand_kw, float(temp), st, prof) or r
     extra = 0
     if mode == "cap" and abs(fac - 1.0) > 1e-6:
         r_ice = hz_for_heat((demand_kw + trim) / fac, float(temp), st, prof)
         extra = int(r_ice["hz"]) - int(r["hz"]) if r_ice else 0
         extra = min(extra, int(st.get("ice_extra") or 0) + ICE_STEP_HZ)
     st["ice_extra"] = extra
-    want = min_hz() if mode == "smallest" else int(np.clip(int(r["hz"]) + extra, min_hz(), max_hz()))
+    want = min_hz() if mode in ("smallest", "low") else int(np.clip(int(r["hz"]) + extra, min_hz(), max_hz()))
     held = st.get("held") or {}
     hz = want
     if held.get("hz") is not None and abs(want - int(held["hz"])) < HOLD_HZ \
@@ -504,9 +558,11 @@ def decide(st: Dict[str, Any], now: float, *, on: bool, sending: bool, demand_kw
     else:
         st["held"] = {"hz": hz, "since": float(now)}
     out.update(mode=mode, wanted_kw=round(float(demand_kw), 3), would_hz=hz, source=r["source"],
-               predicted_kw=round(q_floor if mode == "smallest" else (heat_at(hz, float(temp), st, prof) or 0.0) * fac, 3),
+               predicted_kw=round(q_floor if mode in ("smallest", "low") else (heat_at(hz, float(temp), st, prof) or 0.0) * fac, 3),
                floor_hz=int(round(fl)), floor_kw=round(q_floor, 3), offset_kw=round(offset_kw(st, float(temp)), 3),
-               floor_learned=floor_learned(st, float(temp)) is not None and fl > float(min_hz()),
+               floor_learned=floor_learned(st, float(temp)) is not None and fl > float(low_min_hz() if zone else min_hz()),
+               low_zone=bool(zone), low_min_hz=low_min_hz() if zone else None,
+               low_cap_kw=None if q_cap_low is None else round(q_cap_low, 3),
                ice_factor=round(fac, 3), ice_extra_hz=extra, trim_kw=round(trim, 3),
                gap_k=None if gap is None else round(gap, 1),
                gap_ref_k=None if gap_ref(st, float(temp)) is None else round(gap_ref(st, float(temp)), 1))

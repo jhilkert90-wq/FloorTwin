@@ -471,3 +471,9 @@
 - (0.46.0) "band_violated" with ±0.01 K price offsets: the reserve is capped at the expensive
   offset, so the lower planning edge is the target and any 0.01 K·h below counts; the plan is
   still executed (status only).
+
+- (0.47.0) Night 2026-12-08 (−4…−5 °C): defrosts 00:47, 01:26, 02:34, 03:20, 04:18, 05:10; cap 26 →
+  31 Hz real (smallest mode, wanted 1.15 kW, measured 2.31 kW). Replay of the 2-day CSV through the
+  minute loop: 834 settled minutes, 132 samples, ice slope 3.3 %/K (the 10-min samples gave 1.5–2),
+  floors −6 °C 32 Hz, −3 °C 29 Hz; the "follows a lower cap" rule needs f ≤ cap + 0.5 (32 Hz at a
+  31 cap is still the floor).

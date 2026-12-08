@@ -198,6 +198,8 @@ above the target. A steady screed below the room only means "gains exceed losses
 - 0.45.0: the optional control entity (`hp_freq_limit_control_entity`) is a real actuator, so it
   follows the "never send while the legacy add-on is active" invariant like the outlet setpoint:
   written only with `pub.active`, only on change.
+- 0.47.0: the minute loop acts only on the last cycle's decision (limiting + sending, no blocking);
+  the cycle stays the only place that plans and decides the mode.
 - 0.46.0: the profile stays the mean over all icing states (plan); only the live cap is scaled by
   the icing factor. Learned floor and frequencies are whole Hz.
 - 0.45.1: the learning keeps why it waits (`st["learn"]["blocked"]`); `learn_status` is read-only

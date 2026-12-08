@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.47.0)
+- Minute loop of the frequency limit (live floor, heat trim, 5-min samples). Replay only, not yet
+  live.
+
 ## Works (0.46.0)
 - Icing factor + rising cap, learned smallest Hz per °C, learning no longer blocked by the defrost
   balance (replay of the owner's export: 24 comparisons instead of 0), learning charts, airing

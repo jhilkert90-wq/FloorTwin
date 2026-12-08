@@ -1,6 +1,16 @@
 # Active context
 
-_Last updated: 2026-12-07 (0.46.0)_
+_Last updated: 2026-12-08 (0.47.0)_
+
+## 0.47.0 (2026-12-08) – minute loop for the frequency limit
+- Owner (export 05:11, first night of 0.46.0): learning far too slow; detect the minimum frequency
+  actively (31 Hz real, 26 assumed) and move the cap when the heat does not match. Night: defrost
+  every ~50 min, cap changed nearly every cycle, the frequency lagged a cycle → 1 comparison, 5 ice
+  samples, no floor.
+- Done: `freqctl` minute loop (live floor, heat trim, 5-min samples) from the 15-s poll.
+- Next: owner's next export – trim size and how often it writes, floors per °C, whether the trim
+  oscillates (4-min step vs return-ΔT lag) and whether the cap rising with ice shortens the
+  defrost interval.
 
 ## 0.46.0 (2026-12-07) – icing, learned smallest Hz, learning fix, charts, airing window
 - Export 23:02 (0.45.0, 3 days) + CSV (frequency, BT16, heat, operating mode): the frequency-limit

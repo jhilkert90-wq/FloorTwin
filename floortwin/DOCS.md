@@ -462,6 +462,22 @@ maximum). With the frequency limit FloorTwin publishes the cap for the wanted he
   0.1-K step of the flow/return sensors is about 0.09 kW at 12.7 l/min, so single cycles would only
   learn the sensor steps. Deviations below 0.15 kW change nothing; larger ones move the offset by a
   fifth. The nightly profile learning adds the capped minutes to the bins as usual.
+- **Minute loop (0.47.0):** between the 10-min cycles FloorTwin reads the compressor frequency,
+  the thermal power (`thermal_power_entity`) and the evaporator once a minute. The 10-min cycle
+  was too slow: on the night of 2026-12-08 (a defrost every ~50 min, the cap changing almost every
+  cycle) it learned once. Phases: off, start programme (20 min), defrost (heat < 0 or blocking),
+  after the defrost until the frequency is back at the cap for 2 min, settled (frequency within
+  ±1 Hz for 5 min). When settled:
+  - **smallest frequency live:** at least 2.5 Hz above a cap of at most 40 Hz → that frequency is
+    the floor at this °C at once (whole Hz); following a cap below it lowers it. In smallest-stage
+    mode the cap stays at the lowest value, so the floor is read every minute;
+  - **heat trim:** at the cap, the gap between the wanted and the measured heat (4-min mean,
+    deadband 0.2 kW) moves a trim [kW, ±2.5]; the cap for wanted + trim is written – at most 4 Hz
+    per step, one step per 4 min, only while FloorTwin sends. The trim is dropped after a defrost
+    and on a new start; the next cycle keeps it (`trim_kw`);
+  - **learning:** one sample per 5 settled minutes for the icing slope and the correction per 2-K
+    bin (a replay of the owner's 2-day CSV: 132 samples, slope 3.3 %/K, floors −6 °C 32 Hz,
+    −3 °C 29 Hz).
 - **Icing (0.46.0, needs `hp_evaporator_temperature_entity`):** the more ice on the evaporator,
   the colder it gets against outside and the less heat every frequency gives – on the owner's data
   3.2 % less heat per K of gap (outdoor − evaporator) above its mean, at every frequency (at 78 Hz

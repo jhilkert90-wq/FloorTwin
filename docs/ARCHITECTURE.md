@@ -522,6 +522,11 @@ sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
   release during DHW, fallback path released): learn, decide, publish `hp_freq_limit_entity`.
   `_heat_limits` applies `freqlimit.adjust_limits` while enabled (plan min heat at `floor_hz`,
   `heat_limits_source` + `+freqlimit`).
+- 0.47.0: `freqctl.tick` (pure) from `FloorTwin.freq_tick`, called by `run_forever`'s 15-s poll at most
+  every `TICK_S`; context `_fl_ctx` from the last `_freqlimit` (status, mode, cap + since, wanted,
+  temp, sending, blocking). State `st["ctl"]` (ring buffer, run_since, recovery, last sample /
+  trim), `st["trim_kw"]` used by `decide` (hz_for_heat(demand + trim)); a written cap updates
+  `st["held"]`, the control entity (`_freqlimit_control` with `_Active`) and the cap sensor.
 - 0.46.0: `freqlimit.learn(..., evap=, cap=)`: frequencies rounded to whole Hz; settled = within
   `STEADY_HZ` (2.5) of the previous cycle; blocked only by DHW, the defrost and
   `DEFROST_RECOVERY_MIN` after it (`st["last_defrost"]`), no longer by the defrost balance.

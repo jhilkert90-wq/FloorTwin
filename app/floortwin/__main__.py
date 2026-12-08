@@ -44,6 +44,12 @@ def run_forever(ft: Any, interval_s: float, *, max_cycles: Optional[int] = None,
             break
         while clock() - started < interval_s:
             sleep(min(POLL_S, max(1.0, interval_s - (clock() - started))))
+            tick = getattr(ft, "freq_tick", None)
+            if tick is not None:
+                try:
+                    tick(clock())                      # 0.47.0: minute loop of the frequency limit
+                except Exception:
+                    LOG.debug("Frequency loop failed", exc_info=True)
             if ft.blocking_changed():
                 LOG.info("Blocking state changed – running a cycle now")
                 break

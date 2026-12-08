@@ -8,6 +8,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.47.0] - 2026-12-08
+
+### Added
+- Compressor frequency limit: a minute loop between the cycles detects the smallest frequency
+  live (within about 5 settled minutes instead of hours) and trims the cap up or down when the
+  measured heat does not match the wanted heat (at most 4 Hz per 4 min, only in active mode).
+  Learning uses every 5 settled minutes; the status line and a chart show the trim.
+
+### Changed
+- The smallest frequency is taken at once (whole Hz) instead of step by step.
+
 ## [0.46.0] - 2026-12-07
 
 ### Added
@@ -1138,7 +1149,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.46.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.47.0...HEAD
+[0.47.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.46.0...v0.47.0
 [0.46.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.45.1...v0.46.0
 [0.45.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.45.0...v0.45.1
 [0.45.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.44.0...v0.45.0

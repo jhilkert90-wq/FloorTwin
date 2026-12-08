@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
-from . import balance_job, import_job, blocking, copmap_job, building, config, dfprofile, freqlimit, hpdrive, hpprofile, controller, cooling, fit, fireplace, forecast, legacy_import, loadforecast, outputs, dhw, dhw_calib, pricefill, pricing, storage
+from . import balance_job, import_job, blocking, copmap_job, building, config, dfprofile, freqctl, freqlimit, hpdrive, hpprofile, controller, cooling, fit, fireplace, forecast, legacy_import, loadforecast, outputs, dhw, dhw_calib, pricefill, pricing, storage
 from . import model as tn
 from . import state as state_store
 from .observer import LEADS_H, MAX_GAP_S, Observer, active_params, iso, num, read_measurement, rnd
@@ -64,6 +64,11 @@ def in_active_hours(spec: str, now_local: datetime) -> bool:
     return start <= t < end if start < end else (t >= start or t < end)
 
 
+class _Active:
+    """Publisher stand-in for the minute loop: it only writes while the last cycle was sending."""
+    active = True
+
+
 class FloorTwin:
     def __init__(self, ha: Any):
         self.ha = ha
@@ -82,6 +87,9 @@ class FloorTwin:
         self.dhw_el: Optional[List[float]] = None
         self.dhw_choice: Optional[Dict[str, Any]] = None
         self._defrost_on = False
+        self._fl_ctx: Optional[Dict[str, Any]] = None        # 0.47.0: last cycle's cap decision for freq_tick
+        self._fl_tick_t = 0.0
+        self._fl_tick: Optional[Dict[str, Any]] = None
         # expected heat pump power survives restarts (PV offset does not jump to the fallback)
         saved = self.state.get("hp_power_samples")
         restored = get_hp_power_tracker().load(saved) if saved else 0
@@ -223,6 +231,14 @@ class FloorTwin:
             info.update(self._freqlimit_control(pub, states, info, now, on))
         except Exception:
             LOGGER.warning("Frequency limit control entity failed", exc_info=True)
+        held = st.get("held") or {}
+        self._fl_ctx = {"enabled": bool(on), "status": info.get("status"), "mode": info.get("mode"),
+                        "hz": info.get("hz"), "cap_since": held.get("since") if held.get("hz") == info.get("hz") else now,
+                        "wanted_kw": info.get("wanted_kw"), "temp": temp, "sending": bool(pub.active),
+                        "blocking": bool(blocked and why in ("dhw", "defrost")) or bool(hold),
+                        "attrs": {k: v for k, v in info.items() if k not in ("hz", "learn")}}
+        if self._fl_tick:
+            info["tick"] = self._fl_tick
         if on or config.HP_FREQ_LIMIT_ENABLED or info.get("control_written"):
             row["freqlimit"] = info
             try:
@@ -231,6 +247,48 @@ class FloorTwin:
             except Exception:
                 LOGGER.debug("Frequency limit publish failed", exc_info=True)
         return info
+
+    def freq_tick(self, now: float) -> Optional[Dict[str, Any]]:
+        """The minute loop of the frequency limit (0.47.0, :mod:`floortwin.freqctl`), called from the
+        main loop's 15-s poll: read frequency, thermal power and evaporator, learn the floor and the
+        icing from settled minutes, and write a trimmed cap while FloorTwin sends."""
+        ctx = self._fl_ctx
+        if not ctx or not ctx.get("enabled") or not config.HP_COMPRESSOR_FREQUENCY_ENTITY:
+            return None
+        if now - self._fl_tick_t < freqctl.TICK_S - 1.0:
+            return None
+        self._fl_tick_t = float(now)
+        ents = [e for e in (config.HP_COMPRESSOR_FREQUENCY_ENTITY, config.THERMAL_POWER_ENTITY,
+                            config.HP_EVAPORATOR_TEMPERATURE_ENTITY, config.HP_FREQ_LIMIT_CONTROL_ENTITY) if e]
+        if hasattr(self.ha, "get_entity"):
+            states = {e: s for e in ents for s in [self.ha.get_entity(e)] if s}
+        else:
+            states = self.ha.get_all_states()
+        freq = num(self.ha.get_state(config.HP_COMPRESSOR_FREQUENCY_ENTITY, states))
+        pw = num(self.ha.get_state(config.THERMAL_POWER_ENTITY, states)) if config.THERMAL_POWER_ENTITY else None
+        evap = None
+        if freq is not None and freq > 5.0 and config.HP_EVAPORATOR_TEMPERATURE_ENTITY:
+            evap = num(self.ha.get_state(config.HP_EVAPORATOR_TEMPERATURE_ENTITY, states))
+        st = self.state.setdefault("freqlimit", {})
+        res = freqctl.tick(st, now, ctx=ctx, freq=freq, power_kw=None if pw is None else pw / 1000.0, evap=evap)
+        cap = res.get("cap")
+        if cap is not None and ctx.get("sending") and ctx.get("status") == "limiting":
+            st["held"] = {"hz": int(cap), "since": float(now)}
+            ctx.update(hz=int(cap), cap_since=float(now))
+            res.update(self._freqlimit_control(_Active(), states, {"hz": int(cap)}, now, True))
+            try:
+                attrs = dict(ctx.get("attrs") or {}, trim_kw=res.get("trim_kw"), tick=res)
+                self.ha.set_state(str(config.HP_FREQ_LIMIT_ENTITY), int(cap),
+                                  dict(outputs.OWN.get(str(config.HP_FREQ_LIMIT_ENTITY), {}), **attrs,
+                                       mode=config.MODE), round_digits=None)
+            except Exception:
+                LOGGER.debug("Frequency limit publish (tick) failed", exc_info=True)
+            LOGGER.info("Frequency loop: cap %s Hz (trim %+.2f kW, missing %+.2f kW)", cap,
+                        float(res.get("trim_kw") or 0.0), float(res.get("error_kw") or 0.0))
+        if res.get("floor"):
+            LOGGER.info("Frequency loop: smallest frequency learned %s", res["floor"])
+        self._fl_tick = dict(res, at=float(now))
+        return res
 
     def _freqlimit_control(self, pub, states: Dict[str, Any], info: Dict[str, Any], now: float,
                            on: bool) -> Dict[str, Any]:

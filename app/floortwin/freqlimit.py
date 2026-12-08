@@ -56,7 +56,7 @@ ICE_DECAY = 0.995           # forgetting of the slope regression per settled cyc
 ICE_MIN_SAMPLES = 30
 ICE_PRIOR_SAMPLES = 100.0   # the slope is pulled to the prior with this weight: 10-min samples pair an
                             # instant gap with an interval-mean heat, which flattens the slope
-ICE_MIN_GAP_SAMPLES = 12    # the factor acts once the mean gap has this many settled cycles
+ICE_MIN_GAP_SAMPLES = 6     # the factor acts once the mean gap has this many samples (0.47.0: 5-min samples)
 ICE_MIN_SPREAD_K = 1.5      # the slope is learned only when the gap varied this much
 ICE_STEP_HZ = 2             # the icing part of the cap rises at most this much per cycle
 # Smallest frequency per 1 °C (0.46.0): owner – a 25-Hz cap at −2 °C runs at 30 Hz
@@ -314,8 +314,7 @@ def _learn_floor(st: Dict[str, Any], temp: float, freq: float, cap: float) -> Op
         obs = int(max(cap, min_hz()))
     else:
         return None
-    # whole Hz only (the heat pump knows no fractions): the first observation, then 1 Hz per observation
-    new = obs if old is None else int(old) + int(np.sign(obs - int(old)))
+    new = obs                                     # whole Hz, taken at once (0.47.0: owner – far too slow)
     fl[k] = int(max(min_hz(), min(new, max_hz())))
     return {"temp_c": int(k), "floor_hz": fl[k], "freq_hz": int(round(freq)), "cap_hz": int(cap)}
 
@@ -474,6 +473,7 @@ def decide(st: Dict[str, Any], now: float, *, on: bool, sending: bool, demand_kw
     if reason:
         st["held"] = None
         st["ice_extra"] = 0
+        st["trim_kw"] = 0.0
         out.update(status="released", reason=reason)
         return out
     prof = prof if prof is not None else hpprofile.load()
@@ -482,7 +482,8 @@ def decide(st: Dict[str, Any], now: float, *, on: bool, sending: bool, demand_kw
     fac = ice_factor(st, float(temp), gap)
     q_floor_mean = heat_at(fl, float(temp), st, prof)
     q_floor = None if q_floor_mean is None else q_floor_mean * fac
-    r = hz_for_heat(demand_kw, float(temp), st, prof)
+    trim = float(st.get("trim_kw") or 0.0)           # 0.47.0: from the minute loop (freqctl)
+    r = hz_for_heat(demand_kw + trim, float(temp), st, prof)
     if r is None or q_floor is None:
         st["held"] = None
         out.update(status="released", reason="no_profile")
@@ -490,7 +491,7 @@ def decide(st: Dict[str, Any], now: float, *, on: bool, sending: bool, demand_kw
     mode = "smallest" if demand_kw <= q_floor + 1e-9 else "cap"
     extra = 0
     if mode == "cap" and abs(fac - 1.0) > 1e-6:
-        r_ice = hz_for_heat(demand_kw / fac, float(temp), st, prof)
+        r_ice = hz_for_heat((demand_kw + trim) / fac, float(temp), st, prof)
         extra = int(r_ice["hz"]) - int(r["hz"]) if r_ice else 0
         extra = min(extra, int(st.get("ice_extra") or 0) + ICE_STEP_HZ)
     st["ice_extra"] = extra
@@ -506,7 +507,7 @@ def decide(st: Dict[str, Any], now: float, *, on: bool, sending: bool, demand_kw
                predicted_kw=round(q_floor if mode == "smallest" else (heat_at(hz, float(temp), st, prof) or 0.0) * fac, 3),
                floor_hz=int(round(fl)), floor_kw=round(q_floor, 3), offset_kw=round(offset_kw(st, float(temp)), 3),
                floor_learned=floor_learned(st, float(temp)) is not None and fl > float(min_hz()),
-               ice_factor=round(fac, 3), ice_extra_hz=extra,
+               ice_factor=round(fac, 3), ice_extra_hz=extra, trim_kw=round(trim, 3),
                gap_k=None if gap is None else round(gap, 1),
                gap_ref_k=None if gap_ref(st, float(temp)) is None else round(gap_ref(st, float(temp)), 1))
     if not sending:

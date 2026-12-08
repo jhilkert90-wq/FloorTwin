@@ -200,10 +200,27 @@ def freqlimit_text(fl: dict) -> str:
     else:
         core = (f"für {rep._f(fl.get('wanted_kw'), 2)} kW brutto ({rep._f(fl.get('predicted_kw'), 2)} kW laut Profil"
                 f"{learned}) – Gradminuten tief, die Grenze bestimmt die Leistung")
-    core += ice_text(fl)
+    core += ice_text(fl) + trim_text(fl)
     if status == "shadow":
         return f"Verdichtergrenze (nur angezeigt, nicht gesendet): wäre {fl.get('would_hz')} Hz {core}."
     return f"Verdichtergrenze: {hz} Hz {core}."
+
+
+TICK_PHASE = {"settled": "eingeschwungen", "settling": "schwingt ein", "start": "Startprogramm",
+              "after_defrost": "nach der Abtauung", "defrost": "Abtauung", "off": "Verdichter aus"}
+
+
+def trim_text(fl: dict) -> str:
+    """0.47.0: the minute loop – heat trim and its phase."""
+    trim = float(fl.get("trim_kw") or 0.0)
+    tick = fl.get("tick") or {}
+    parts = []
+    if abs(trim) >= 0.05:
+        parts.append(f"Leistungsabgleich {'+' if trim > 0 else '−'}{rep._f(abs(trim), 2)} kW "
+                     f"({'Messung lag darunter – Grenze höher' if trim > 0 else 'Messung lag darüber – Grenze tiefer'})")
+    if tick.get("phase"):
+        parts.append(f"Minutenregler: {TICK_PHASE.get(tick['phase'], tick['phase'])}")
+    return "; " + "; ".join(parts) if parts else ""
 
 
 def ice_text(fl: dict) -> str:
@@ -1433,7 +1450,8 @@ def _freqlimit_series(hours: float = 48.0) -> pd.DataFrame:
                              "status": fl.get("status"), "wanted": fl.get("wanted_kw"),
                              "predicted": fl.get("predicted_kw"), "delivered": fl.get("delivered_kw"),
                              "gap": fl.get("gap_k"), "gap_ref": fl.get("gap_ref_k"),
-                             "factor": fl.get("ice_factor"), "extra": fl.get("ice_extra_hz")})
+                             "factor": fl.get("ice_factor"), "extra": fl.get("ice_extra_hz"),
+                             "trim": fl.get("trim_kw")})
     df = pd.DataFrame(rows)
     if len(df):
         df["ts"] = pd.to_datetime(df["ts"], utc=True).dt.tz_convert(datetime.now().astimezone().tzinfo)
@@ -1491,6 +1509,13 @@ def render_freqlimit_learning() -> None:
         charts.show(fig)
         st.caption("Gewünschte, vorhergesagte und gemessene Wärmeleistung. Mit wachsendem Eis fällt die gemessene "
                    "Leistung bis zur nächsten Abtauung – die Grenze steigt dann mit (höchstens 2 Hz je Zyklus).")
+    if len(df) and "trim" in df and df["trim"].fillna(0).abs().max() >= 0.05:
+        fig = go.Figure(go.Bar(x=df["ts"], y=df["trim"], name="Leistungsabgleich", marker_color=FL_BLUE,
+                               hovertemplate="%{x|%H:%M}: %{y:+.2f} kW<extra></extra>"))
+        _fl_layout(fig, 200, "", "kW")
+        charts.show(fig)
+        st.caption("Leistungsabgleich des Minutenreglers: positiv = die gemessene Wärme lag unter der gewünschten, "
+                   "die Grenze wurde angehoben (höchstens 4 Hz je 4 min); nach jeder Abtauung beginnt er bei 0.")
     if len(df) and df["gap"].notna().any():
         fig = go.Figure()
         fig.add_trace(go.Scatter(x=df["ts"], y=df["gap"], name="außen − Verdampfer", mode="lines+markers",
@@ -1514,8 +1539,8 @@ def render_freqlimit_learning() -> None:
                                  name=f"gelernt: −{rep._f(a * 100.0, 1)} % je K", line=dict(color=FL_RED, width=2)))
         _fl_layout(fig, 280, "Vereisung: Abstand über dem Mittel K", "Wärme gegenüber Profil %")
         charts.show(fig)
-        st.caption("Zusammenhang Vereisung → Leistung: jeder Punkt ein eingeschwungener 10-min-Zyklus (ohne Start, "
-                   "Abtauung und 20 min danach). Die Steigung nutzt die Grenze, um bei Eis nachzuregeln.")
+        st.caption("Zusammenhang Vereisung → Leistung: jeder Punkt 5 eingeschwungene Minuten (ohne Start, "
+                   "Abtauung und das freie Hochlaufen danach). Die Steigung nutzt die Grenze, um bei Eis nachzuregeln.")
     if heat:
         mx = [e.get("predicted_kw") for e in heat]
         my = [e.get("measured_kw") for e in heat]
@@ -1532,7 +1557,7 @@ def render_freqlimit_learning() -> None:
                                                        "gemessen %{y:.2f} kW<extra></extra>"))
         _fl_layout(fig, 300, "laut Profil kW", "gemessen (eisbereinigt) kW")
         charts.show(fig)
-        st.caption("Jeder Punkt ein 20-min-Abgleich. Punkte auf der Linie: das Profil stimmt; größere Abweichungen "
+        st.caption("Jeder Punkt ein Abgleich aus 5 eingeschwungenen Minuten. Punkte auf der Linie: das Profil stimmt; größere Abweichungen "
                    "verschieben die Korrektur des Temperaturbereichs um ein Fünftel.")
     offs = fst.get("offset") or {}
     if offs:

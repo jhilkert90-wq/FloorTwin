@@ -432,5 +432,5 @@ def test_dashboard_shows_the_learning_charts(tmp_path, monkeypatch):
     assert not at.exception
     assert any(s.value.startswith("Verdichtergrenze: Lernfortschritt") for s in at.subheader)
     caps = " ".join(c.value for c in at.caption)
-    assert "Zusammenhang Vereisung" in caps and "kleinste Frequenz je °C" in caps and "20-min-Abgleich" in caps
+    assert "Zusammenhang Vereisung" in caps and "kleinste Frequenz je °C" in caps and "5 eingeschwungenen Minuten" in caps
     config.set_option("hp_compressor_frequency_entity", "")

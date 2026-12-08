@@ -59,6 +59,14 @@ RT_JUMP_STEPS = 3
 MIN_KNOWN_SHARE = 0.5
 
 
+def grid_columns() -> List[str]:
+    """Store columns: :data:`GRID_COLUMNS` plus ``valve_<i>`` per switched circuit when there are
+    several (0.53.0; one circuit is the column ``valve``)."""
+    from . import valves
+    n = len(valves.entities())
+    return GRID_COLUMNS + ([f"valve_{i}" for i in range(n)] if n > 1 else [])
+
+
 def utc(t) -> pd.Timestamp:
     t = pd.Timestamp(t)
     return t.tz_localize("UTC") if t.tzinfo is None else t.tz_convert("UTC")
@@ -143,9 +151,13 @@ def grid_from_events(
     for col in ("dhw", "fireplace", "sun"):
         if col in m:
             g[col], _ = minutes_to_grid(m[col], idx)
-    valves = [m[k].fillna(0.0) for k in m if k.startswith("valve")]
+    keys = sorted((k for k in m if k.startswith("valve") and k[5:].isdigit()), key=lambda k: int(k[5:]))
+    valves = [m[k].fillna(0.0) for k in keys]
     if valves:                                   # 0.42.0: any return valve open
         g["valve"], _ = minutes_to_grid(pd.concat(valves, axis=1).max(axis=1).clip(0.0, 1.0), idx)
+    if len(valves) > 1:                          # 0.53.0: each switched circuit on its own
+        for k, v in zip(keys, valves):
+            g[f"valve_{k[5:]}"], _ = minutes_to_grid(v.clip(0.0, 1.0), idx)
     g["ok"] = np.all([s.to_numpy() >= MIN_KNOWN_SHARE for s in shares], axis=0)
     return finalize(g)
 

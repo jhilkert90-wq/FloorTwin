@@ -175,6 +175,8 @@ above the target. A steady screed below the room only means "gains exceed losses
   per circuit water side and floor side in series; coupling g·A to the room mean (3 W/m²K);
   low priority = only "up to +0.5 K warmer"; fully open = cap; total ≤ today's (dropped in 0.49.0); half step, 0.05.
 - GP1 (VVM 500) is on the flat part of its curve: the distributor is a constant-Δp source.
+- 0.53.0: a quantity the room temperature cannot identify (kv) is measured directly from the heat
+  balance and used as prior and start of the fit; it may be taken alone when the forecast stays as good.
 - 0.52.0: imported history (data import, heating-circuit import) is always served through
   `get_history_bulk` overlays, so every evaluation reads it like HA history.
 - 0.51.0: goal `equal` is two-stage (min spread, then least throttling within RMS + 0.005 K): the

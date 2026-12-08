@@ -894,16 +894,17 @@ def derive(built: Dict[str, Tuple[np.ndarray, np.ndarray]], flags: Dict[str, boo
         flag = valve_from_basement(temp, float(cfg["cold_c"]), float(cfg["hyst_k"]), float(cfg["drop_k"]),
                                    int(cfg["drop_min"]), int(cfg["max_min"]))
         src = f"Kellertemperatur < {cfg['cold_c']:g} °C oder schneller Abfall (Lüften)"
-        agreement = None
+        agreement = real_from = None
         if "return_valve_entities" in built and len(built["return_valve_entities"][0]):
             rt, rv = built["return_valve_entities"]
             agreement = valve_agreement(to_minutes(rt, rv, *sp), flag)
+            real_from = float(np.nanmin(rt))                  # 0.53.0: learning starts here
             t_d, v_d = changes(flag, 0)
             t, v = join_series([(rt, rv), (t_d, v_d)])        # the real valve wins in its own time
             src = "Ventil-Spalte, davor " + src
         else:
             t, v = changes(flag, 0)
-        out["return_valve_entities"] = {"t": t, "v": v, "from": src, "agreement": agreement,
+        out["return_valve_entities"] = {"t": t, "v": v, "from": src, "agreement": agreement, "real_from": real_from,
                                         "open_share": round(float(np.nanmean(flag.to_numpy())), 3)
                                         if flag.notna().any() else None}
     return out
@@ -1024,7 +1025,7 @@ def build(mapping: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         built[target] = (d["t"], d["v"])
         stats[target] = {"columns": stats.get(target, {}).get("columns", []), "derived_from": d["from"],
                          "outliers": 0, "gaps": 0}
-        for key in ("agreement", "open_share"):
+        for key in ("agreement", "open_share", "real_from"):
             if d.get(key) is not None:
                 stats[target][key] = d[key]
     classes = classify_days(built)

@@ -502,7 +502,20 @@ The shared sensor contract with the legacy add-on is frozen in
 loop against a simulated house, cooling planner, legacy import, add-on file
 sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
 
-## Return valves (`valves.py`, 0.42.0)
+## Switched circuits (`valves.py`, 0.42.0, per circuit since 0.53.0)
+- 0.53.0: per entity `valves.matched_effect(store, i)` (heating rows, no DHW / fireplace, the other
+  circuits shut, outdoor 1 K × supply 0.5 K bins with ≥ 3 rows per state, ≥ 20 open h, ≥ 5 bins):
+  `kv` = weighted mean of P_open − P_shut, clipped [0, 4]; `ret` = the same for the return, clipped
+  [−2, 2]. For entity 0, rows before `known_from()` are left out (the data import's derived valve,
+  manifest `real_from`). `learn_profile` stores `entities` (kv, ret, open_h, share, no_effect),
+  `kv_total` and the hourly share of the *effective* share `effective(store)` = Σ kv_i·v_i / Σ kv_i
+  (any open while nothing is learned or with one entity). With several entities the grid keeps
+  `valve_<i>` (`data.grid_columns`). `fit_once` replaces `valve` with the effective share and, with
+  a `kv_total`, uses it as prior and start for `kv` (`kv_anchor`; `limit_step(free=("kv",))`).
+  Observer: `heating_floor` no longer depends on the valve; z = inlet − shift + s0 with shift =
+  `Measurement.valve_ret_k` (Σ ret_i·open_i, runtime) or `valves.return_shift(share=)` (replay);
+  σ × `VALVE_SIGMA_FACTOR` within `HOLD_S` of a flowing circuit; result `valve_return_corr_k`.
+  `Measurement.valve` is the effective share, `valve_open` the list (dashboard `valve_lines`).
 - Option `return_valve_entities` (comma list). `fit.entity_map` adds them as `valve0`, `valve1`, …;
   `data.grid_from_events` writes the grid column `valve` (10-min mean of "any open"); grids and
   seeds without it get 0 (`fit.upsert`, `fit.load_store`, `data.finalize`).

@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 import sys
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import Any, Dict, List, Optional
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -397,27 +397,53 @@ def fire_text(now: dict, learned: dict) -> list:
     return lines
 
 
+def valve_lines(meas: Dict[str, Any], prof: Dict[str, Any], kv_fit: float, ents: List[str]) -> List[str]:
+    """0.53.0: one line per switched circuit (state now, open share, learned effects)."""
+    opened = meas.get("valve_open") or []
+    per = {e.get("entity"): e for e in prof.get("entities") or []}
+    lines = []
+    for i, ent in enumerate(ents):
+        e = per.get(ent) or {}
+        now = (f"**{'offen' if opened[i] >= 0.5 else 'zu'}**" if i < len(opened) and opened[i] is not None
+               else "–")
+        parts = [f"`{ent}`: {now}"]
+        if e.get("share") is not None:
+            parts.append(f"offen {100 * float(e['share']):.0f} % der letzten {prof.get('days', 14)} Tage")
+        if e.get("status") == "ok":
+            if e.get("no_effect"):
+                parts.append("kein messbarer Einfluss – bleibt unberücksichtigt")
+            else:
+                parts.append(f"zweigt {float(e['kv']):.2f} kW ab, Rücklauf {float(e['ret']):+.2f} K "
+                             f"(direkt aus {float(e.get('open_h') or 0):.0f} offenen Heizstunden)")
+        else:
+            from floortwin.valves import MIN_OPEN_HOURS
+            parts.append(f"noch nicht gelernt ({float(e.get('open_h') or 0):.0f} von "
+                         f"{MIN_OPEN_HOURS:.0f} offenen Heizstunden)")
+        lines.append(" · ".join(parts))
+    if kv_fit > 0 or prof.get("kv_total") is not None:
+        lines.append(f"Im Modell: **{kv_fit:.2f} kW** abgezweigt, solange alle Kreise offen sind (Fit, angelehnt an die "
+                     f"direkte Schätzung {float(prof.get('kv_total') or 0):.2f} kW)")
+    ret_now = meas.get("valve_ret_k")
+    lines.append("Estrichmessung läuft weiter" + (f" – Rücklauf gerade um {-float(ret_now):+.2f} K korrigiert"
+                                                   if ret_now else "") + "; während ein Kreis schaltet, zählt "
+                 "sie etwas weniger.")
+    return lines
+
+
 def render_valves() -> None:
-    """Status of the return valves and the learned diverted heat (0.42.0)."""
+    """Switched circuits (return valves, room thermostats): state and learned effects (0.42.0 / 0.53.0)."""
     from floortwin import valves
     if not valves.configured():
         return
     row = _last_cycle() or {}
-    st.subheader("Rücklauf-Ventile")
-    open_now = float((row.get("meas") or {}).get("valve") or 0.0) >= 0.5
+    st.subheader("Geschaltete Kreise (Rücklauf-Ventile / Raumthermostate)")
     auto = _auto_params() or {}
     kv = float(auto.get("kv", config.TWO_NODE_KV) or 0.0)
     prof = valves.load_profile() or {}
-    lines = [f"Ventile: {', '.join(valves.entities())}",
-             f"Jetzt: **{'offen' if open_now else 'zu'}**"
-             + (" – der Rücklauf zählt gerade nicht als Estrichmessung" if open_now else ""),
-             f"Gelernte abgezweigte Leistung: **{kv:.2f} kW**" if kv > 0 else
-             "Abgezweigte Leistung: noch nicht gelernt (Ventile müssen im Trainingszeitraum mindestens "
-             "20 Stunden offen gewesen sein – mit dem Influx-Import der Ventil-Historie geht das sofort)"]
-    if prof.get("mean_share") is not None:
-        lines.append(f"Offen im Mittel der letzten {prof.get('days', 14)} Tage: {100 * float(prof['mean_share']):.0f} %")
+    lines = valve_lines(row.get("meas") or {}, prof, kv, valves.entities())
     st.markdown("\n".join(f"- {line}" for line in lines))
     if prof.get("hourly_share"):
+        st.caption("Wirksamer Offen-Anteil je Tagesstunde (für die Vorhersage)")
         st.bar_chart(pd.DataFrame({"offen (%)": [100 * v for v in prof["hourly_share"]]},
                                   index=[f"{h:02d}" for h in range(24)]), height=180)
 

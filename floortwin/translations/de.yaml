@@ -92,12 +92,12 @@ configuration:
     name: '[Kern] Sonnenschutz'
     description: Binärsensor, an während die Beschattung unten ist (optional).
   return_valve_entities:
-    name: '[Kern] Rücklauf-Ventile'
+    name: '[Kern] Geschaltete Kreise (Rücklauf-Ventile, Raumthermostate)'
     description: >-
-      Binärsensoren von Ventilen, die Wärme aus dem Fußbodenkreis abzweigen und den Rücklauf
-      senken, z. B. das Heizventil im Keller; mehrere mit Komma trennen. FloorTwin lernt die
-      abgezweigte Leistung, rechnet sie in Fit und Plan ein und verwendet den Rücklauf nicht,
-      solange ein Ventil offen ist.
+      Binärsensoren von Ventilen oder Raumthermostaten, die Kreise des WP-Wassers schalten (an =
+      Kreis durchströmt), z. B. das Heizventil im Keller; mehrere mit Komma trennen. FloorTwin
+      lernt für jeden Kreis, wie viel Wärme er abzweigt und wie stark er den Rücklauf verschiebt,
+      rechnet beides in Fit und Plan ein und misst den Estrich weiter.
   dhw_status_entity:
     name: '[Sperren] Warmwasser-Heizstatus-Entität'
     description: Binary sensor that is 'on' when Domestic Hot Water (DHW) is being heated. ML Heating

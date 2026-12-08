@@ -41,9 +41,9 @@ or median), keeps heating, cooling and neutral days apart and relearns the fit d
 profiles from it, every day with the same weight. The fit page then compares a 60-day fit with a
 fit over all heating days, and you choose.
 
-Valves that take heat from the floor loop (e.g. a basement heating valve) can be entered as
-**return valves**: FloorTwin learns the heat they divert, plans with it and does not read the
-return while one is open. Airing is recognised (the room falling faster than any heating effect),
+Valves and room thermostats that switch circuits (e.g. a basement heating valve) can be entered as
+**switched circuits**: FloorTwin learns for each the heat it diverts and how it shifts the return,
+plans with it and keeps measuring the screed. Airing is recognised (the room falling faster than any heating effect),
 a daily profile of people and household heat is learned, and the afternoon sun can count
 differently from the morning sun.
 

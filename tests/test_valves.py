@@ -102,14 +102,43 @@ def _m(valve, inlet=24.0):
                        pv_kw=0.0, sun=0.0, fireplace=0.0, dhw=False, valve=valve)
 
 
-def test_observer_ignores_the_return_while_a_valve_is_open_and_shortly_after():
+def test_observer_keeps_measuring_the_screed_while_a_valve_is_open(tmp_path, monkeypatch):
+    """0.53.0, owner 2026-12-08: the cold basement return lowers the water of all rooms – the screed
+    measurement goes on, shifted by the learned return effect and with a wider error."""
+    import json, os
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
+    config.set_option("return_valve_entities", "binary_sensor.keller_ug_hkv")
+    try:
+        os.makedirs(fit.data_dir(), exist_ok=True)
+        with open(os.path.join(fit.data_dir(), valves.PROFILE_FILE), "w") as fh:
+            json.dump({"entities": [{"entity": "binary_sensor.keller_ug_hkv", "kv": 0.2, "ret": -0.4,
+                                     "status": "ok"}]}, fh)
+        o = Observer()
+        p = tn.TwoNodeParams()
+        o.observe(0.0, _m(0.0), p, 2.0)
+        r0 = o.observe(300.0, _m(0.0), p, 2.0)
+        assert r0["screed_measured"] is True and r0["valve_return_corr_k"] is None
+        r1 = o.observe(600.0, _m(1.0, inlet=23.6), p, 2.0)
+        assert r1["screed_measured"] is True and r1["valve_return_corr_k"] == pytest.approx(-0.4)
+        # the corrected return (23.6 + 0.4) is the same screed as before: hardly a jump
+        a, b = Observer(), Observer()
+        for o2, inlet, v in ((a, 24.0, 0.0), (b, 23.6, 1.0)):
+            o2.observe(0.0, _m(0.0), p, 2.0)
+            o2.observe(300.0, _m(v, inlet=inlet), p, 2.0)
+        assert b.x[1] == pytest.approx(a.x[1], abs=0.02)
+        # just closed: measured, but with the wider error (the step pulls less)
+        assert o.observe(900.0, _m(0.0), p, 2.0)["valve_return_corr_k"] == pytest.approx(0.0)
+        assert o.observe(900.0 + valves.HOLD_S + 400.0, _m(0.0), p, 2.0)["valve_return_corr_k"] is None
+    finally:
+        config.set_option("return_valve_entities", "")
+
+
+def test_without_a_learned_shift_the_return_is_used_as_it_is():
     o = Observer()
     p = tn.TwoNodeParams()
     o.observe(0.0, _m(0.0), p, 2.0)
-    assert o.observe(300.0, _m(0.0), p, 2.0)["screed_measured"] is True
-    assert o.observe(600.0, _m(1.0, inlet=21.0), p, 2.0)["screed_measured"] is False
-    assert o.observe(900.0, _m(0.0), p, 2.0)["screed_measured"] is False          # just closed
-    assert o.observe(900.0 + valves.HOLD_S + 400.0, _m(0.0), p, 2.0)["screed_measured"] is True
+    r = o.observe(300.0, _m(1.0, inlet=23.0), p, 2.0)
+    assert r["screed_measured"] is True and r["valve_return_corr_k"] == pytest.approx(0.0)
 
 
 def test_observer_books_the_diverted_heat_on_the_screed():
@@ -168,3 +197,145 @@ def test_old_auto_params_without_kv_still_load(tmp_path, monkeypatch):
         json.dump({"params": params}, fh)
     p = fit.load_auto_params()
     assert p is not None and p.kv == 0.0
+
+
+# ---------------------------------------------------------------------------
+# 0.53.0: every switched circuit on its own (return valves, room thermostats)
+# ---------------------------------------------------------------------------
+def _two_circuit_store(days=30, seed=7):
+    """Heating rows: circuit 0 (basement) takes 0.3 kW and lowers the return by 0.4 K, circuit 1
+    (a room thermostat) moves only the return (+0.2 K); outdoor and supply vary."""
+    rng = np.random.default_rng(seed)
+    n = days * 144
+    idx = pd.date_range("2026-11-01", periods=n, freq="10min", tz="UTC")
+    h = np.arange(n) / 6.0
+    at = 2.0 + 5.0 * np.sin(2 * np.pi * h / 24) + rng.normal(0, 0.3, n)
+    vl = 30.0 - 0.3 * at + rng.normal(0, 0.3, n)
+    v0 = ((h % 7) < 2).astype(float)
+    v1 = (((h + 3) % 5) < 1.5).astype(float) * (1 - v0)
+    p = 4.0 - 0.15 * at + 0.3 * v0 + rng.normal(0, 0.05, n)
+    rl = vl - 3.0 - 0.4 * v0 + 0.2 * v1 + rng.normal(0, 0.05, n)
+    return pd.DataFrame({"RT": 22.0, "AT": at, "VLT": vl, "RLT": rl, "P": p, "PV": 0.0, "sun": 0.0,
+                         "fireplace": 0.0, "dhw": 0.0, "heating": 1.0, "ok": True,
+                         "valve": np.maximum(v0, v1), "valve_0": v0, "valve_1": v1}, index=idx)
+
+
+def test_each_circuit_gets_its_own_direct_estimate(valve_cfg):
+    store = _two_circuit_store()
+    e0, e1 = valves.matched_effect(store, 0), valves.matched_effect(store, 1)
+    assert e0["status"] == "ok" and e0["kv"] == pytest.approx(0.3, abs=0.05) and e0["ret"] == pytest.approx(-0.4, abs=0.05)
+    assert e1["status"] == "ok" and e1["kv"] == pytest.approx(0.0, abs=0.05) and e1["ret"] == pytest.approx(0.2, abs=0.05)
+    prof = valves.learn_profile(store, now=store.index[-1])
+    ents = {e["entity"]: e for e in prof["entities"]}
+    assert not ents["binary_sensor.keller_ug_hkv"]["no_effect"] and prof["kv_total"] == pytest.approx(0.3, abs=0.05)
+    assert ents["binary_sensor.other"]["no_effect"] is False                # it moves the return
+    # the model's share: only the circuit that takes heat counts
+    eff = valves.effective(store, prof)
+    assert eff[store.valve_1 > 0.5].max() < 0.2 and eff[store.valve_0 > 0.5].min() > 0.8
+    assert valves.effective_now([1.0, 0.0], prof) > 0.8 and valves.effective_now([0.0, 1.0], prof) < 0.2
+    assert valves.return_shift([1.0, 1.0], prof=prof) == pytest.approx(-0.2, abs=0.08)
+
+
+def test_too_little_open_time_learns_nothing(valve_cfg):
+    store = _two_circuit_store(days=2)
+    e = valves.matched_effect(store, 0)
+    assert e["status"] == "too_little" and e["kv"] == 0.0 and e["open_h"] < valves.MIN_OPEN_HOURS
+    assert valves.kv_total({"entities": [e]}) is None
+
+
+def test_derived_valve_rows_do_not_teach(valve_cfg, monkeypatch):
+    """Rows of the data import derived from the basement temperature (0.43.1) are left out."""
+    from floortwin import influx_import as ii
+    store = _two_circuit_store()
+    cut = store.index[len(store) // 2]
+    full = valves.matched_effect(store, 0)
+    monkeypatch.setattr(ii, "load_manifest", lambda: {"targets": {"return_valve_entities": {
+        "derived_from": "Kellertemperatur", "real_from": cut.timestamp()}}})
+    assert valves.known_from() == cut
+    later = valves.matched_effect(store, 0)
+    assert later["open_h"] < full["open_h"]
+
+
+def test_grid_keeps_each_circuit_with_several(valve_cfg):
+    t0 = pd.Timestamp("2026-12-01T00:00Z")
+    ev = {k: [(t0, 21.0)] for k in ("room", "outdoor", "outlet", "inlet")}
+    ev["power_w"] = [(t0, 2000.0)]
+    ev["valve0"] = [(t0, 0.0), (t0 + pd.Timedelta(minutes=10), 1.0), (t0 + pd.Timedelta(minutes=15), 0.0)]
+    ev["valve1"] = [(t0, 0.0), (t0 + pd.Timedelta(minutes=30), 1.0), (t0 + pd.Timedelta(minutes=40), 0.0)]
+    g = tdd.grid_from_events(ev, t0, t0 + pd.Timedelta(hours=1))
+    assert g.loc[t0 + pd.Timedelta(minutes=20), "valve_0"] == pytest.approx(0.5)
+    assert g.loc[t0 + pd.Timedelta(minutes=40), "valve_1"] == pytest.approx(1.0)
+    assert "valve_1" in tdd.grid_columns()
+    stored = fit.upsert(fit.empty_store(), g)
+    assert "valve_0" in stored and "valve_1" in stored
+
+
+def test_fit_starts_kv_at_the_direct_estimate(monkeypatch, tmp_path):
+    """0.53.0 diagnosis: the room temperature cannot tell kv from q0 (owner's data: 0 … 0.3 kW
+    fit equally well), so the fit is anchored at the direct estimate and not left at 0."""
+    import json, os
+    true = replace(tn.TwoNodeParams(), kv=1.2)
+    g = _valve_grid(true, days=12.0)
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(fit, "_now", lambda: END.to_pydatetime())
+    config.set_option("return_valve_entities", "binary_sensor.keller_ug_hkv")
+    config.set_option("two_node_fit_validation_days", 2)
+    try:
+        os.makedirs(fit.data_dir(), exist_ok=True)
+        with open(os.path.join(fit.data_dir(), valves.PROFILE_FILE), "w") as fh:
+            json.dump({"entities": [{"entity": "binary_sensor.keller_ug_hkv", "kv": 1.1, "ret": 0.0,
+                                     "status": "ok"}]}, fh)
+        res = fit.fit_once(g, now=END)
+    finally:
+        config.set_option("two_node_fit_validation_days", 4)
+        config.set_option("return_valve_entities", "")
+    assert res["kv_anchor"] == pytest.approx(1.1)
+    assert res["params_raw"]["kv"] == pytest.approx(1.2, abs=0.3)
+    assert "kv" not in (res.get("clipped") or {})
+
+
+def test_dashboard_lines_per_circuit():
+    from floortwin.dashboard import app
+    prof = {"days": 14, "kv_total": 0.21, "entities": [
+        {"entity": "binary_sensor.keller_ug_hkv", "status": "ok", "kv": 0.21, "ret": -0.2, "open_h": 703, "share": 0.29,
+         "no_effect": False},
+        {"entity": "binary_sensor.thermostat_az", "status": "ok", "kv": 0.0, "ret": 0.02, "open_h": 50, "share": 0.8,
+         "no_effect": True},
+        {"entity": "binary_sensor.neu", "status": "too_little", "kv": 0.0, "ret": 0.0, "open_h": 4}]}
+    lines = app.valve_lines({"valve_open": [1.0, 0.0, 0.0], "valve_ret_k": -0.2}, prof, 0.2,
+                            ["binary_sensor.keller_ug_hkv", "binary_sensor.thermostat_az", "binary_sensor.neu"])
+    assert "**offen**" in lines[0] and "0.21 kW" in lines[0] and "29 %" in lines[0]
+    assert "kein messbarer Einfluss" in lines[1]
+    assert "noch nicht gelernt (4 von 20" in lines[2]
+    assert "Estrichmessung läuft weiter" in lines[-1] and "+0.20 K" in lines[-1]
+
+
+def test_measured_kv_is_taken_alone_when_the_rest_is_not(monkeypatch, tmp_path):
+    """0.53.0: on the owner's data the whole set was rejected for "no real improvement" – the
+    measured kv is then taken alone, as long as the forecast does not get worse."""
+    import json, os
+    true = replace(tn.TwoNodeParams(), kv=0.3)
+    g = _valve_grid(true, days=12.0)
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(fit, "_now", lambda: END.to_pydatetime())
+    monkeypatch.setattr(fit, "MIN_GAIN", 10.0)                    # nothing could beat the current set
+    config.set_option("return_valve_entities", "binary_sensor.keller_ug_hkv")
+    config.set_option("two_node_fit_validation_days", 2)
+    try:
+        os.makedirs(fit.data_dir(), exist_ok=True)
+        cur = {k: getattr(replace(true, kv=0.0), k) for k in tdd.PARAM_KEYS}
+        with open(os.path.join(fit.data_dir(), fit.PARAMS_FILE), "w") as fh:
+            json.dump({"params": cur}, fh)
+        with open(os.path.join(fit.data_dir(), valves.PROFILE_FILE), "w") as fh:
+            json.dump({"entities": [{"entity": "binary_sensor.keller_ug_hkv", "kv": 0.3, "ret": 0.0,
+                                     "status": "ok"}]}, fh)
+        res = fit.fit_once(g, now=END)
+    finally:
+        config.set_option("two_node_fit_validation_days", 4)
+        config.set_option("return_valve_entities", "")
+    assert res["status"] == "kv_updated", res.get("reasons")
+    assert res["params_new"]["kv"] == pytest.approx(0.3) and res["params_new"]["cr"] == pytest.approx(cur["cr"], rel=1e-3)
+    assert fit.load_auto_params().kv == pytest.approx(0.3)
+    from floortwin import report
+    kind, text = report.fit_headline({"fit": res, "finished_at": END.isoformat()})
+    assert kind == "success" and "abgezweigte Leistung" in text and "0.30 kW" in text.replace(",", ".")

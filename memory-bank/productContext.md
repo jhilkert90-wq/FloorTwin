@@ -127,3 +127,6 @@ Facts stated by the user unless marked otherwise.
   preheats about 45 min in winter, probably depending on the outdoor temperature.
 - (Owner 2026-12-06) Optionally FloorTwin should write the frequency itself to an HA output entity
   to drive the compressor (besides the sensor for an own automation).
+- (2026-12-08) Basement heating valve `binary_sensor.keller_ug_hkv` open about 29 % of the time
+  (14 days); owner: its cold return lowers the heat pump's return and so all rooms. The handling
+  must also work for anyone with several room thermostats.

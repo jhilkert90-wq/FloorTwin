@@ -91,11 +91,12 @@ configuration:
     name: '[Core] Sun protection'
     description: Binary sensor, on while the blinds are down (optional).
   return_valve_entities:
-    name: '[Core] Return valves'
+    name: '[Core] Switched circuits (return valves, room thermostats)'
     description: >-
-      Binary sensors of valves that take heat from the floor loop and lower the return, e.g. the
-      basement heating valve; separate several with commas. FloorTwin learns the diverted heat,
-      includes it in the fit and the plan, and does not use the return while a valve is open.
+      Binary sensors of valves or room thermostats that switch circuits of the heat pump's water
+      (on = the circuit flows), e.g. the basement heating valve; separate several with commas.
+      FloorTwin learns for each circuit the heat it diverts and how it shifts the return, uses
+      both in the fit and the plan, and keeps measuring the screed.
   dhw_status_entity:
     name: '[Blocking] DHW Heating Status Entity'
     description: Binary sensor that is 'on' when Domestic Hot Water (DHW) is being heated. ML Heating

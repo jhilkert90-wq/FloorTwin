@@ -105,19 +105,23 @@ class Measurement:
     fireplace: float
     dhw: bool
     fire_temp: Optional[float] = None   # fireplace temperature (0.35.0); fireplace = its heat share
-    valve: float = 0.0                  # 0.42.0: a return valve is open (1.0) or not
+    valve: float = 0.0                  # 0.42.0: effective open share of the switched circuits (0.53.0)
+    valve_ret_k: Optional[float] = None  # 0.53.0: shift of the return by the open circuits [K]
+    valve_open: Optional[List[float]] = None  # 0.53.0: 1 / 0 per switched circuit (for the dashboard)
 
     @property
     def heating_floor(self) -> bool:
-        """The return stands for the screed: floor heating, no DHW, no return valve open."""
+        """The return stands for the screed: floor heating, no DHW.  Since 0.53.0 also while a
+        switched circuit flows (its shift is taken off, see :meth:`Observer.observe`)."""
         return (not self.dhw and self.outlet is not None and self.inlet is not None
-                and self.outlet - self.inlet >= 1.0 and self.valve < 0.5)
+                and self.outlet - self.inlet >= 1.0)
 
     def as_log(self) -> Dict[str, Any]:
         return {"room": rnd(self.room), "outdoor": rnd(self.outdoor, 2), "outlet": rnd(self.outlet, 2),
                 "inlet": rnd(self.inlet, 2), "power_kw": rnd(self.power_kw), "pv_kw": rnd(self.pv_kw),
                 "sun": self.sun, "fireplace": rnd(self.fireplace, 3), "dhw": self.dhw,
-                "fire_temp": rnd(self.fire_temp, 1), "valve": self.valve}
+                "fire_temp": rnd(self.fire_temp, 1), "valve": self.valve, "valve_ret_k": rnd(self.valve_ret_k, 3),
+                "valve_open": self.valve_open}
 
 
 def read_measurement(ha: Any, states: Dict[str, Any]) -> Measurement:
@@ -152,13 +156,25 @@ def read_measurement(ha: Any, states: Dict[str, Any]) -> Measurement:
         pv_kw=max(0.0, pv) / 1000.0 if pv is not None else 0.0,
         sun=1.0 if flag(config.SUN_PROTECTION_ENTITY) else 0.0,
         fireplace=fire,
-        dhw=dhw, fire_temp=fire_temp, valve=_valve_share(ha, states),
+        dhw=dhw, fire_temp=fire_temp, **_valve_state(ha, states),
     )
 
 
-def _valve_share(ha: Any, states: Dict[str, Any]) -> float:
+def _valve_state(ha: Any, states: Dict[str, Any]) -> Dict[str, Any]:
     from . import valves
-    return valves.open_share(ha, states) if valves.configured() else 0.0
+    if not valves.configured():
+        return {"valve": 0.0, "valve_ret_k": None, "valve_open": None}
+    opened = valves.open_states(ha, states)
+    return {"valve": valves.effective_now(opened), "valve_ret_k": valves.return_shift(opened), "valve_open": opened}
+
+
+def _return_shift(m: "Measurement") -> float:
+    if m.valve_ret_k is not None:
+        return float(m.valve_ret_k)
+    if m.valve <= 0.0:
+        return 0.0
+    from . import valves
+    return valves.return_shift(share=m.valve)
 
 
 def interval_mean_power(ha: Any, since: float, until: float) -> Optional[float]:
@@ -226,6 +242,11 @@ def pd_ts(t: Any) -> float:
 def _valve_hold_s() -> float:
     from .valves import HOLD_S
     return HOLD_S
+
+
+def _valve_sigma_factor() -> float:
+    from .valves import VALVE_SIGMA_FACTOR
+    return VALVE_SIGMA_FACTOR
 
 
 def disturbance_series(dist_kw: float, slow_kw: Optional[float], n: int,
@@ -314,7 +335,7 @@ class Observer:
         if m.room is None:
             return False
         if m.inlet is not None and m.heating_floor:
-            screed, var = m.inlet + p.s0, 0.5 ** 2
+            screed, var = m.inlet - _return_shift(m) + p.s0, 0.5 ** 2
         else:
             ta = m.outdoor if m.outdoor is not None else 5.0
             screed, var = tn.steady_state(p, m.room, ta, p.q0)["slab"], 2.0 ** 2
@@ -355,15 +376,20 @@ class Observer:
             remaining -= dt
         room_ok = self._room_usable(now, m, num(inp.get("room")))
         rows, z, r_diag = [], [], []
-        if m.valve >= 0.5 or valve_prev >= 0.5:
+        if m.valve > 0.0 or valve_prev > 0.0:
             self.state["valve_t"] = float(now)
         vt = num(self.state.get("valve_t"))
-        return_ok = m.heating_floor and (vt is None or now - vt > _valve_hold_s())
+        # 0.53.0: the return stays the screed measurement while a circuit flows (owner: its cold
+        # return lowers the water of all rooms) – shifted by the learned effect, with a wider error
+        return_ok = m.heating_floor
+        switching = vt is not None and now - vt <= _valve_hold_s()
+        shift = _return_shift(m) if return_ok else 0.0
         if room_ok:
             rows.append([1.0, 0.0, 0.0]); z.append(m.room); r_diag.append(SIGMA_ROOM ** 2)
         dist_before = x[2]
         if return_ok:
-            rows.append([0.0, 1.0, 0.0]); z.append(m.inlet + p.s0); r_diag.append(SIGMA_RETURN ** 2)
+            sig = SIGMA_RETURN * (_valve_sigma_factor() if switching else 1.0)
+            rows.append([0.0, 1.0, 0.0]); z.append(m.inlet - shift + p.s0); r_diag.append(sig ** 2)
         innovation = None
         if rows:
             h = np.array(rows)
@@ -390,6 +416,7 @@ class Observer:
         self._record_obs(now, m)
         return {"status": "ok", "power_kw": rnd(power), "power_source": source,
                 "screed_measured": bool(return_ok), "room_measured": bool(room_ok),
+                "valve_return_corr_k": rnd(shift, 3) if return_ok and (switching or shift) else None,
                 "airing": self.in_dip,
                 "innovation_room": rnd(innovation[0], 4) if innovation is not None and room_ok else None}
 

@@ -1,6 +1,21 @@
 # Active context
 
-_Last updated: 2026-12-08 (0.52.0)_
+_Last updated: 2026-12-08 (0.53.0)_
+
+## 0.53.0 (2026-12-08) – switched circuits per entity, screed measured the whole time
+- Owner (export 17:55): `binary_sensor.keller_ug_hkv` open 29 %; the return was ignored while open
+  (+30 min) – "the screed measurement must go on, the cold basement return lowers the return of
+  the heat pump and so the other rooms too"; why does the diverted heat stay at 0.01 kW? It must be
+  universal (several room thermostats, even where they make little sense).
+- Diagnosis: kv 0 … 0.3 kW fit the room temperature equally well (val 4 h 0.0893 / 0.0894), so the
+  prior on the current set (kv 0) kept it at 0.02. Direct estimate from the heat-pump heat (open vs
+  shut, same outdoor 1 K / supply 0.5 K bin): +0.23 kW, return −0.21 K (703 open h, 218 bins).
+  The full fit with the anchor gave kv 0.23 but the set was rejected for "no real improvement" →
+  new status `kv_updated` takes the measured kv alone when the forecast stays as good.
+- Done: per-entity estimates, effective share, kv anchor, observer keeps the return (shift −ret,
+  σ × 2 while switching), Status card per circuit, option text.
+- Next: owner's next nightly fit (expect `kv_updated`, kv ≈ 0.23) and the observer's screed while
+  the valve is open; the MQTT idea was dropped by the owner.
 
 ## 0.52.0 (2026-12-08) – Heizverteiler-Import (CSV)
 - Owner: learn from CSV data too; the days should appear under Nächte and be used. There was no

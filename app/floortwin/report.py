@@ -394,6 +394,12 @@ def fit_headline(status: Optional[Dict[str, Any]]) -> Tuple[str, str]:
                            f"{_f((fit.get('val_mae_new') or {}).get('4h'), 3)} K Abweichung nach 4 h voraus "
                            f"(vorher {_f((fit.get('val_mae_current') or {}).get('4h'), 3)} K)."
                            + (f" {note}" if note else ""))
+    if fit.get("status") == "kv_updated":
+        return "success", (f"Letzter Lauf {when}: Modellwerte bestätigt, die abgezweigte Leistung der geschalteten "
+                           f"Kreise wurde aus der Wärmeleistung übernommen ({_f((fit.get('params_current') or {}).get('kv'))} "
+                           f"→ {_f((fit.get('params_new') or {}).get('kv'))} kW). Abweichung nach 4 h "
+                           f"{_f((fit.get('val_mae_new') or {}).get('4h'), 3)} K (vorher "
+                           f"{_f((fit.get('val_mae_current') or {}).get('4h'), 3)} K). " + " ".join(fit_reasons(fit)))
     if fit.get("status") == "s0_updated":
         return "success", (f"Letzter Lauf {when}: Modellwerte bestätigt, nur der Abgleich Estrich/Rücklauf (s0) "
                            f"wurde nachgeführt ({_f(fit.get('s0_previous'))} → {_f(fit.get('s0_estimated'))} K). "
@@ -470,6 +476,7 @@ def history_table(path: str, limit: int = 60) -> pd.DataFrame:
         rows.append({
             "Lauf": _local(r.get("finished_at") or r.get("started_at")),
             "Ergebnis": {"accepted": "✅ übernommen", "s0_updated": "✅ bestätigt, s0 nachgeführt",
+                         "kv_updated": "✅ bestätigt, abgezweigte Leistung übernommen",
                          "rejected": "⚠️ nicht übernommen",
                          "error": "❌ Fehler"}.get(fit.get("status"), "– (nur Daten)"),
             "Abweichung 4 h vorher (K)": _round((fit.get("val_mae_current") or {}).get("4h")),

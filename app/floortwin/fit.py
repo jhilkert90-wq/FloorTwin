@@ -33,7 +33,7 @@ import time
 import sys
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -52,6 +52,7 @@ STATUS_FILE = "fit_status.json"
 LAST_RUN_FILE = "fit_last_run.json"
 FLAG_FILE_NAME = "fit_flag"
 PRIOR_WEIGHT = 0.05
+KV_MIN_CHANGE = 0.02      # 0.53.0: a measured kv this far from the current one is taken on its own
 MIN_TRAIN_WINDOWS = 200
 MIN_VAL_WINDOWS = 50
 MIN_AT_RANGE_K = 5.0
@@ -105,7 +106,7 @@ def _now() -> datetime:
 # ---------------------------------------------------------------------------
 def empty_store() -> pd.DataFrame:
     idx = pd.DatetimeIndex([], tz="UTC", name="ts")
-    df = pd.DataFrame({c: pd.Series(dtype=float) for c in tdd.GRID_COLUMNS}, index=idx)
+    df = pd.DataFrame({c: pd.Series(dtype=float) for c in tdd.grid_columns()}, index=idx)
     df["ok"] = df["ok"].astype(bool)
     return df
 
@@ -142,7 +143,7 @@ def fill_single_holes(df: pd.DataFrame) -> pd.DataFrame:
         return df
     num = [c for c in df.columns if c != "ok"]
     interp = g[num].astype(float).interpolate(limit=1, limit_area="inside")
-    for col in ("sun", "fireplace", "dhw", "heating", "valve"):
+    for col in ["sun", "fireplace", "dhw", "heating", "valve"] + [c for c in interp if c.startswith("valve_")]:
         if col in interp:
             interp[col] = g[col].ffill(limit=1)
     filled = g.copy()
@@ -189,7 +190,7 @@ def save_store(df: pd.DataFrame, fresh_fit_pending: bool = False) -> None:
     keep_days = history_days() + 7
     cutoff = pd.Timestamp(_now()) - pd.Timedelta(days=keep_days)
     df = df[df.index >= cutoff].sort_index()
-    out = df.reindex(columns=tdd.GRID_COLUMNS)
+    out = df.reindex(columns=tdd.grid_columns())
     out["valve"] = out["valve"].fillna(0.0)
     out.index.name = "ts"
     tmp = _path(STORE_FILE + ".tmp")
@@ -226,7 +227,7 @@ def sensor_changes(meta: Dict[str, Any]) -> Dict[str, List[Optional[str]]]:
 def upsert(store: pd.DataFrame, new: pd.DataFrame, prefer_new: bool = True) -> pd.DataFrame:
     if new is None or not len(new):
         return store
-    new = new.reindex(columns=tdd.GRID_COLUMNS)
+    new = new.reindex(columns=tdd.grid_columns())
     new["valve"] = new["valve"].fillna(0.0)           # grids and seeds before 0.42.0
     if not len(store):
         return new.sort_index()
@@ -458,11 +459,14 @@ def load_auto_params() -> Optional[tn.TwoNodeParams]:
         return None
 
 
-def limit_step(new: tn.TwoNodeParams, cur: tn.TwoNodeParams, max_step: float) -> Tuple[tn.TwoNodeParams, Dict[str, float]]:
-    """Clip each parameter change to ``max_step`` of max(|current|, scale)."""
+def limit_step(new: tn.TwoNodeParams, cur: tn.TwoNodeParams, max_step: float,
+               free: Iterable[str] = ()) -> Tuple[tn.TwoNodeParams, Dict[str, float]]:
+    """Clip each parameter change to ``max_step`` of max(|current|, scale); ``free`` keys (kv with
+    a direct estimate, 0.53.0) go straight to the new value."""
     changes, clipped = {}, {}
+    free = set(free)
     for k in tdd.PARAM_KEYS:
-        if k == "s0" or (k in tdd.NEW_PARAM_KEYS and getattr(cur, k) == 0.0):
+        if k == "s0" or k in free or (k in tdd.NEW_PARAM_KEYS and getattr(cur, k) == 0.0):
             # s0: observer consistency offset, re-estimated every run; kv, dpv: first learned value
             changes[k] = getattr(new, k)
             continue
@@ -535,6 +539,14 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = 
     except Exception:  # pragma: no cover - logged, never fatal
         LOGGER.warning("Fireplace temperature not applied to the fit", exc_info=True)
     g = tdd.prepare(g, airing_drop_k())               # 0.43.0: room dropouts, airing dips
+    kv_anchor = None
+    try:                                              # 0.53.0: switched circuits
+        from . import valves
+        if valves.configured() and "valve" in g:
+            g = g.assign(valve=valves.effective(g))
+            kv_anchor = valves.kv_total()
+    except Exception:  # pragma: no cover - logged, never fatal
+        LOGGER.warning("Switched circuits not applied to the fit", exc_info=True)
     result: Dict[str, Any] = {"ts": now.isoformat(), "status": "rejected", "reasons": [],
                               "reason_codes": [], "fireplace_from_temp": fire_temp}
     if fresh:
@@ -567,9 +579,16 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = 
     fixed, info = fixed_params(g[g.index < val_from], train, fire_temp)
     result.update(info, fixed=sorted(fixed))
     result["airing_rows"] = int(g["dip"].sum())
+    # 0.53.0: the room temperature barely tells kv from q0 (owner's data: kv 0 … 0.3 kW fit equally
+    # well), so the prior and the start of kv are the direct estimate from the heat-pump heat.
+    prior = current
+    if kv_anchor is not None and "kv" not in fixed:
+        prior = replace(current, kv=kv_anchor)
+        result["kv_anchor"] = kv_anchor
+    x0 = prior
 
-    raw = tdd.fit(train, current, fire, prior=current, prior_weight=PRIOR_WEIGHT,
-                  fixed=fixed, x0=current)
+    raw = tdd.fit(train, current, fire, prior=prior, prior_weight=PRIOR_WEIGHT,
+                  fixed=fixed, x0=x0)
     names = [n for n in tdd.FIT_NAMES if n not in fixed]
     # eta = 1 is the physical limit (water leaves at screed temperature) and
     # is reached by every fit so far; it is not a sign of a bad fit.
@@ -580,13 +599,14 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = 
         # rest instead of rejecting the whole set (owner 2026-12-06: kv at its bound blocked the fit)
         fixed |= set(bound_fixed)
         result.update(fixed=sorted(fixed), bound_fixed=bound_fixed)
-        raw = tdd.fit(train, current, fire, prior=current, prior_weight=PRIOR_WEIGHT, fixed=fixed, x0=current)
+        raw = tdd.fit(train, current, fire, prior=prior, prior_weight=PRIOR_WEIGHT, fixed=fixed, x0=x0)
         names = [n for n in tdd.FIT_NAMES if n not in fixed]
         hits = bound_hits(raw, names, fire, fixed)
     if fresh:
         limited, clipped = raw, {}
     else:
-        limited, clipped = limit_step(raw, current, float(config.TWO_NODE_FIT_MAX_STEP))
+        limited, clipped = limit_step(raw, current, float(config.TWO_NODE_FIT_MAX_STEP),
+                                      free=("kv",) if "kv_anchor" in result else ())
 
     mae_cur = tdd.metrics(tdd.predict(current, val), val.obs)
     mae_new = tdd.metrics(tdd.predict(limited, val), val.obs)
@@ -617,6 +637,16 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = 
         codes.append({"code": "invalid"})
     dynamic_ok = not reasons
     chosen = limited if dynamic_ok else current
+    kv_only = False
+    if (not dynamic_ok and kv_anchor is not None and "kv" not in fixed
+            and abs(kv_anchor - current.kv) >= KV_MIN_CHANGE):
+        # 0.53.0: kv is measured from the heat-pump heat, not identified by the room temperature –
+        # take it alone when the rest of the set is not taken and the forecast stays as good
+        cand = replace(current, kv=kv_anchor)
+        mae_kv = tdd.metrics(tdd.predict(cand, val), val.obs)["4h"][0]
+        result["val_mae_4h_kv_only"] = round(mae_kv, 4)
+        if mae_kv <= cur4 * VAL_TOLERANCE and cand.valid():
+            chosen, kv_only = cand, True
 
     # s0: observer consistency for the chosen set (training data only), then
     # the mean observer disturbance on the validation days as a check.
@@ -649,6 +679,10 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = 
     )
     if dynamic_ok and dist_ok:
         result["status"] = "accepted"
+    elif kv_only and (dist_ok or dist_val_old is None or abs(dist_val) < abs(dist_val_old)):
+        result["status"] = "kv_updated"                # dynamics kept, the measured kv (and s0) taken
+        result["params_new"] = {k: round(getattr(chosen, k), 4) for k in tdd.PARAM_KEYS}
+        result["val_mae_new"] = dict(result["val_mae_current"], **{"4h": result["val_mae_4h_kv_only"]})
     elif s0_changed and chosen.valid() and (dist_ok or dist_val_old is None or abs(dist_val) < abs(dist_val_old)):
         # dynamics kept, only the observer offset is corrected
         result["status"] = "s0_updated"

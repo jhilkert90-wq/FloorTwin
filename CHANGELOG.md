@@ -8,6 +8,23 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.53.0] - 2026-12-08
+
+### Changed
+- Switched circuits (`return_valve_entities`): valves and room thermostats are now learned each on
+  its own, with the heat it diverts and the shift of the return. A circuit without a measurable
+  effect is left out. The Status card shows one line per circuit.
+- The screed measurement goes on while a circuit flows. The learned shift of the return is taken
+  off, and the reading counts somewhat less while a circuit switches. Before, the return was
+  ignored the whole time the basement valve was open (about a third of the time).
+
+### Fixed
+- The diverted heat of a return valve stayed at about 0 kW. The room temperature alone cannot
+  tell it from the base heat, so the fit kept the old value 0. It is now estimated directly from
+  the heat-pump heat (open against shut, at the same outdoor and supply temperature), and the fit
+  starts from and leans on that value. Valve rows that the data import derived from the basement
+  temperature no longer count.
+
 ## [0.52.0] - 2026-12-08
 
 ### Added
@@ -1214,7 +1231,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.52.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.53.0...HEAD
+[0.53.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.52.0...v0.53.0
 [0.52.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.51.0...v0.52.0
 [0.51.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.50.0...v0.51.0
 [0.50.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.49.0...v0.50.0

@@ -1016,6 +1016,34 @@ commas, e.g. `binary_sensor.keller_ug_hkv`. Then FloorTwin:
 
 The page **Status** shows the valves, their state, the learned kv and the open share per hour.
 
+**Since 0.53.0: every switched circuit on its own, and the screed is measured the whole time.**
+`return_valve_entities` takes any valves or room thermostats that switch circuits of the heat
+pump's water (on = the circuit flows). You do not set a role: for each one FloorTwin learns two
+values from the history:
+- **abgezweigte Leistung** (kW): how much more heat the heat pump delivers while the circuit
+  flows, at the same outdoor and supply temperature. It is heat that leaves the modelled rooms,
+  e.g. a basement circuit.
+- **Rücklauf-Verschiebung** (K): how much colder or warmer the common return gets while the
+  circuit flows.
+
+A circuit with neither effect is shown as „kein messbarer Einfluss“ and is left out. This is
+typical for a thermostat of a room that is part of the room mean: its heat stays in the screed.
+An estimate needs 20 open heating hours with the other circuits shut. Rows the data import
+derived from the basement temperature do not count.
+
+The return now stays the **screed measurement** also while a circuit flows. The cold basement
+return lowers the water of all rooms, so it matters. The learned shift is taken off, and while a
+circuit switches (and 30 min after) the reading counts somewhat less.
+
+Why kv stayed at about 0: the room temperature alone cannot tell the diverted heat from the base
+heat. On the owner's data a kv between 0 and 0.3 kW fitted equally well, and the fit kept the old
+value 0. The fit now starts from the direct estimate and is pulled towards it; the owner's data
+give about 0.21 kW and a return 0.2 K colder.
+
+With several circuits the fit data keep one column per circuit, and the model works with their
+effective share (weighted by each circuit's diverted heat). The page shows one line per circuit:
+state now, open share, learned values, and the return correction applied right now.
+
 kv is fixed when the valves were open more than half of the training time (0.43.2): then it
 cannot be told apart from the base heat. If kv ends at the edge of its range (4 kW), it is kept at
 its value and the rest of the fit is judged as usual; kv = 0 counts as "no measurable effect", not

@@ -505,3 +505,10 @@
 - (0.52.0) Imported nights that overlap the last seven days are already evaluated by the live job
   through the overlay; the import evaluation only takes days not stored yet. A night counts only
   when its whole window lies inside the import (an import starting at 01:00 skips that night).
+
+- (0.53.0) Owner's basement valve (grid since 2025-06, 703 open heating hours): at the same outdoor
+  and supply temperature the heat pump delivers +0.23 kW and the return is 0.21 K colder while it
+  is open; the room mean does not change. In the first 10-min steps after opening: supply −0.31 K,
+  return −0.09 K. The room-temperature fit cannot identify kv: 0, 0.13 and 0.29 kW give 4-h errors
+  of 0.0893–0.0927 K, and without a prior q0 jumps to 0.69. In the last three mild months
+  (97 open h) the effect is not measurable – use the long history.

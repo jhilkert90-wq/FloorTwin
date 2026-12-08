@@ -1,5 +1,10 @@
 # Progress
 
+## Works (0.53.0)
+- Switched circuits learned per entity (kv, return shift), the screed measured while a circuit
+  flows, kv anchored at the direct estimate (`kv_updated`). Checked on the owner's grid (kv 0.23,
+  ret −0.21); not yet seen live.
+
 ## Works (0.52.0)
 - Heizverteiler-Import (CSV) → imported nights under Nächte; "Ausgangsstand gilt seit". Tested with
   synthetic HA-history CSVs; not yet used by the owner.

@@ -6,7 +6,8 @@ read with :func:`floortwin.influx_import.read_files` (InfluxDB CSV, HA history e
 .gz / .zip).  The targets are the sensors of the balancing setup: room sensors, return sensors of
 the circuits, supply sensors of the distributors.
 
-Store ``<DATA_DIR>/balance_import/``: ``files/`` (uploads), ``series/`` (one .npz per series of the
+Store ``<DATA_DIR>/balance_import/``: ``files/`` (uploads; 0.53.1: the data-import folder
+``import/files`` is read too, ``selection.json`` says which files are used), ``series/`` (one .npz per series of the
 last analysis), ``analysis.json``, ``mapping.json`` (series → {use, entity}), ``applied/`` (one .npz
 per sensor) and ``manifest.json``.  :class:`Overlay` serves the applied series through
 ``get_history_bulk`` as if they came from Home Assistant (inside the time they cover; HA outside),
@@ -48,8 +49,30 @@ def _p(*names: str) -> str:
     return os.path.join(base_dir(), *names)
 
 
+def _dirs() -> Dict[str, str]:
+    return {"upload": files_dir(), "import": ii.files_dir()}
+
+
+def load_selection() -> Dict[str, bool]:
+    return {str(k): bool(v) for k, v in (_read_json(_p("selection.json")) or {}).items()}
+
+
+def save_selection(sel: Dict[str, bool]) -> None:
+    _write_json(_p("selection.json"), {str(k): bool(v) for k, v in sel.items()})
+
+
 def list_files() -> List[Dict[str, Any]]:
-    return ii.list_files(files_dir())
+    """0.53.1: own uploads and the files of the data-import folder (``import/files``, where large
+    files are copied with Samba), each with its key ``<source>/<name>`` and whether it is used
+    (selected unless deselected on the page)."""
+    sel = load_selection()
+    out = []
+    for src, d in _dirs().items():
+        for f in ii.list_files(d):
+            key = f"{src}/{f['name']}"
+            out.append({"key": key, "name": f["name"], "source": src, "path": os.path.join(d, f["name"]),
+                        "bytes": f["bytes"], "use": sel.get(key, True)})
+    return out
 
 
 def save_upload(name: str, data: Any) -> str:
@@ -57,6 +80,8 @@ def save_upload(name: str, data: Any) -> str:
 
 
 def remove_file(name: str) -> None:
+    """Remove an own upload; files of the data-import folder belong to the model import and are
+    never deleted from here."""
     ii.remove_file(name, files_dir())
 
 
@@ -112,9 +137,10 @@ def suggest(sid: str, entities: List[str]) -> Optional[str]:
 
 
 # -- analysis and mapping --------------------------------------------------------------------------
-def analyse(setup: Any) -> Dict[str, Any]:
-    """Read all files, keep every series and describe it (``analysis.json``)."""
-    paths = [os.path.join(files_dir(), f["name"]) for f in list_files()]
+def analyse(setup: Any, keys: Optional[List[str]] = None) -> Dict[str, Any]:
+    """Read the selected files (or ``keys``), keep every series and describe it (``analysis.json``)."""
+    files = [f for f in list_files() if (f["key"] in keys if keys is not None else f["use"])]
+    paths = [f["path"] for f in files]
     series, layouts = ii.read_files(paths)
     sdir = _p("series")
     os.makedirs(sdir, exist_ok=True)
@@ -132,7 +158,8 @@ def analyse(setup: Any) -> Dict[str, Any]:
                      "step_s": round(ii.median_step(t), 1),
                      "min": float(fin.min()) if len(fin) else None, "max": float(fin.max()) if len(fin) else None,
                      "suggested": suggest(sid, ents)})
-    out = {"analysed_at": datetime.now(timezone.utc).isoformat(), "layouts": layouts, "series": rows}
+    out = {"analysed_at": datetime.now(timezone.utc).isoformat(), "files": [f["key"] for f in files],
+           "layouts": layouts, "series": rows}
     _write_json(_p("analysis.json"), out)
     LOGGER.info("Heating-circuit import: %d series from %d files", len(rows), len(layouts))
     return out

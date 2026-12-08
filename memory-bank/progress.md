@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.53.1)
+- Heizverteiler-Import offers own uploads and the data-import folder, files can be unticked.
+
 ## Works (0.53.0)
 - Switched circuits learned per entity (kv, return shift), the screed measured while a circuit
   flows, kv anchored at the direct estimate (`kv_updated`). Checked on the owner's grid (kv 0.23,

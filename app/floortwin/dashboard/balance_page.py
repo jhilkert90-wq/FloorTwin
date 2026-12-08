@@ -619,13 +619,27 @@ def render_import(data: Dict[str, Any], setup: balance.Setup) -> None:
                 bi.save_upload(f.name, f)
                 seen.add((f.name, f.size))
     files = bi.list_files()
+    if files:
+        st.markdown("**Dateien** – nur angehakte Dateien werden eingelesen.")
+    sel = bi.load_selection()
     for f in files:
-        c1, c2 = st.columns([5, 1])
-        c1.write(f"`{f['name']}` – {f['bytes'] / 1e6:.2f} MB")
-        if c2.button("Löschen", key=f"bal_imp_del_{f['name']}"):
+        c0, c1, c2 = st.columns([1, 5, 1])
+        use = c0.checkbox("verwenden", value=f["use"], key=f"bal_imp_use_{f['key']}", label_visibility="collapsed")
+        if use != f["use"]:
+            sel[f["key"]] = use
+            bi.save_selection(sel)
+            f["use"] = use
+        origin = "Upload" if f["source"] == "upload" else "Datenimport-Ordner"
+        c1.write(f"`{f['name']}` – {f['bytes'] / 1e6:.2f} MB · {origin}")
+        if f["source"] == "upload" and c2.button("Löschen", key=f"bal_imp_del_{f['name']}"):
             bi.remove_file(f["name"])
             st.rerun()
-    if files and st.button("Dateien einlesen", key="bal_imp_analyse"):
+    if files:
+        st.caption("Große Dateien können auch per Samba nach `addon_configs/<slug>/floortwin/import/files` kopiert "
+                   "werden – sie erscheinen hier und im Datenimport. Dateien aus diesem Ordner werden hier nur "
+                   "abgewählt, nie gelöscht.")
+    n_use = sum(1 for f in files if f["use"])
+    if files and st.button(f"Dateien einlesen ({n_use})", key="bal_imp_analyse", disabled=not n_use):
         with st.spinner("Dateien werden gelesen …"):
             try:
                 res = bi.analyse(setup)

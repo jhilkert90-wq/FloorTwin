@@ -216,6 +216,9 @@ reads it (a few seconds per night).
 Assistant history export or an InfluxDB export of the room, return and supply sensors. In
 *Heizverteiler-Import (CSV)*:
 1. Upload one or more files (`entity_id,state,last_changed`, InfluxDB CSV, wide tables; also .gz / .zip).
+   Files in the data-import folder `addon_configs/<slug>/floortwin/import/files` (copied with
+   Samba) are listed too (since 0.53.1, marked *Datenimport-Ordner*). Untick the files that are not
+   needed; only ticked files are read. Files of that folder are never deleted from here.
 2. Press *Dateien einlesen*. Every series is listed with its period, number of points and min / max.
 3. Tick *verwenden* and pick the *Sensor* for each series: a room, the return of a circuit or the
    supply of a distributor. A series whose name matches a sensor is pre-assigned. Several series

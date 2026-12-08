@@ -1,6 +1,12 @@
 # Active context
 
-_Last updated: 2026-12-08 (0.53.0)_
+_Last updated: 2026-12-08 (0.53.1)_
+
+## 0.53.1 (2026-12-08) – Heizverteiler-Import reads the data-import folder too
+- Owner: the heating-circuit import should also use the import folder of the model data import;
+  files not needed are deselected in the dashboard before reading. Done: `balance_import.list_files`
+  lists both folders (key `upload/…` / `import/…`), `selection.json`, `analyse` reads the ticked
+  files only; files of the data-import folder are never deleted from the Heizkreise page.
 
 ## 0.53.0 (2026-12-08) – switched circuits per entity, screed measured the whole time
 - Owner (export 17:55): `binary_sensor.keller_ug_hkv` open 29 %; the return was ignored while open

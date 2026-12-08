@@ -130,3 +130,5 @@ Facts stated by the user unless marked otherwise.
 - (2026-12-08) Basement heating valve `binary_sensor.keller_ug_hkv` open about 29 % of the time
   (14 days); owner: its cold return lowers the heat pump's return and so all rooms. The handling
   must also work for anyone with several room thermostats.
+- (2026-12-08) The owner keeps the import files in the data-import folder and wants the heating-circuit
+  import to use them too, unticking the files it does not need.

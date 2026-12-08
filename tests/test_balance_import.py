@@ -173,3 +173,21 @@ def test_page_assigns_series_and_applies(opts, tmp_path, monkeypatch):
     at.button(key="bal_imp_since_save").click().run()
     assert not at.exception
     assert bj.load()["revisions"][0]["since"].startswith("2026-11-21T23:00")
+
+
+def test_files_of_the_data_import_folder_are_listed_and_can_be_deselected():
+    """0.53.1: the data-import folder is read too; a deselected file is not read."""
+    from floortwin import influx_import as ii
+    _csv(os.path.join(bi.files_dir(), "kreise.csv"), {"sensor.ra": 25.0}, START, END)
+    _csv(os.path.join(ii.files_dir(), "gross.csv"), {"sensor.rb": 26.0}, START, END)
+    files = {f["key"]: f for f in bi.list_files()}
+    assert set(files) == {"upload/kreise.csv", "import/gross.csv"}
+    assert files["import/gross.csv"]["source"] == "import" and all(f["use"] for f in files.values())
+    ids = {r["id"] for r in bi.analyse(_setup())["series"]}
+    assert ids == {"sensor.ra", "sensor.rb"}
+    bi.save_selection({"upload/kreise.csv": False})
+    assert {f["key"]: f["use"] for f in bi.list_files()} == {"upload/kreise.csv": False, "import/gross.csv": True}
+    res = bi.analyse(_setup())
+    assert {r["id"] for r in res["series"]} == {"sensor.rb"} and res["files"] == ["import/gross.csv"]
+    bi.remove_file("gross.csv")                       # never deletes from the data-import folder
+    assert os.path.exists(os.path.join(ii.files_dir(), "gross.csv"))

@@ -8,6 +8,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.53.1] - 2026-12-08
+
+### Added
+- Heizverteiler-Import: the files of the data-import folder (`import/files`, e.g. large files copied
+  with Samba) are offered too, and every file can be unticked before reading.
+
 ## [0.53.0] - 2026-12-08
 
 ### Changed
@@ -1231,7 +1237,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.53.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.53.1...HEAD
+[0.53.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.53.0...v0.53.1
 [0.53.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.52.0...v0.53.0
 [0.52.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.51.0...v0.52.0
 [0.51.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.50.0...v0.51.0

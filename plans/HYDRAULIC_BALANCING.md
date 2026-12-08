@@ -131,7 +131,9 @@ the list is empty.
    - Room flow split to its circuits by length; a room with a fully open circuit keeps today's
      shares (a length split could need more than "open").
    - Bounds: min flow, max flow; `fully_open` → upper bound = current flow.
-   - Total flow ≤ current total (constant pump); `ignore` rooms keep their flow.
+   - Total flow ≤ current total (constant pump); `ignore` rooms keep their flow. (0.49.0: dropped –
+     with a constant-Δp source throttling frees nothing; instead a goal weighs throttling below
+     today's flow against the spread, default "möglichst offen", owner 2026-12-08.)
 4. **Damping:** recommend a step of 50 % towards the optimum, rounded to 0.05 l/min; skip changes
    < 0.05 l/min. The damping rises (to ~0.8) when earlier steps were predicted well.
 5. Output: table circuit → now / new / Δ, predicted night temperatures, predicted supply change,

@@ -24,7 +24,7 @@ def owner():
 @pytest.fixture(scope="module")
 def rec(owner):
     setup, _, summary = owner
-    return b.recommend(setup, summary)
+    return b.recommend(setup, summary, goal="equal")          # the exact balance (before 0.49.0 the only one)
 
 
 def test_setup_roundtrip_and_valid(owner):
@@ -82,6 +82,28 @@ def test_recommendation_reduces_spread_and_respects_limits(owner, rec):
     deltas = [by[c]["delta"] for c in rec["order"]]
     first_up = next(i for i, d in enumerate(deltas) if d > 0)
     assert all(d < 0 for d in deltas[:first_up]) and all(d > 0 for d in deltas[first_up:])
+
+
+def test_goal_open_keeps_the_circuits_open(owner, rec):
+    """0.49.0, owner 2026-12-08: the exact balance throttles every circuit because the coldest rooms
+    (K1, K2) are fully open – "open" throttles only the clearly warm rooms and opens the cold ones."""
+    setup, _, summary = owner
+    op = b.recommend(setup, summary)                                 # default goal: open
+    bal = b.recommend(setup, summary, goal="balanced")
+    assert op["goal"] == "open" and b.DEFAULT_GOAL == "open"
+    assert op["throttled"] < bal["throttled"] < rec["throttled"]
+    assert op["total_after"] > bal["total_after"] > rec["total_after"]
+    assert op["supply_change_full"] < bal["supply_change_full"] < rec["supply_change_full"]
+    assert rec["spread_full"] < bal["spread_full"] < op["spread_full"] < op["spread_now"]
+    by = {c["circuit"]: c for c in op["circuits"]}
+    assert by["k3"]["delta"] > 0                                     # cold and not fully open: opened
+    assert all(by[c]["delta"] == 0 for c in ("wohnen_1", "wohnen_2", "essen", "bad_dusche", "ankleide_1", "wf"))
+    assert by["flur_og"]["delta"] < 0                                # the warmest room still gets less
+    for c in setup.circuits:                                         # no throttling inside a room by length
+        if c.fully_open:
+            assert by[c.name]["new"] <= c.flow_lpm + 1e-9
+    # a low-priority room is never opened beyond today's flow
+    assert all(by[c]["new"] <= by[c]["now"] for c in ("ankleide_1", "ankleide_2", "wf"))
 
 
 def test_without_caps_the_cold_rooms_get_more(owner):

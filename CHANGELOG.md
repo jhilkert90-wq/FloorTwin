@@ -8,6 +8,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.49.0] - 2026-12-08
+
+### Added
+- Page Heizkreise: export of everything on the page and the night data the analysis uses (ZIP with
+  CSV tables, `balance.json` and a README), optionally with the raw 5-min history of every night
+  from Home Assistant.
+- Page Heizkreise: nights that do not fit the normal case (e.g. visitors) can be locked with a
+  note; they stay in the list and the export but do not count for the analysis.
+- Page Heizkreise: goal of the balancing – "möglichst offen" (default), "ausgewogen" or "genau
+  angleichen".
+
+### Changed
+- The balancing recommendation keeps the circuits as open as possible by default: only clearly
+  warm rooms are throttled and cold circuits that are not fully open are opened, instead of
+  throttling every circuit when the coldest rooms are already fully open. The total flow is no
+  longer capped at today's, and a low-priority room is no longer opened beyond today's flow.
+
+### Fixed
+- Page Heizkreise: a recommendation is withdrawn when fewer than 3 valid nights are left.
+
 ## [0.48.0] - 2026-12-08
 
 ### Added
@@ -1167,7 +1187,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.48.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.49.0...HEAD
+[0.49.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.48.0...v0.49.0
 [0.48.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.47.0...v0.48.0
 [0.47.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.46.0...v0.47.0
 [0.46.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.45.1...v0.46.0

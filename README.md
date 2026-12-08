@@ -15,7 +15,9 @@ pump's degree minutes so the heat pump goes straight on heating afterwards, with
 
 The dashboard page **Heizkreise** balances the floor-heating circuits room by room: every night it
 evaluates the return sensors at the distributors and the room sensors and recommends a flow per
-circuit (manual valves; nothing is actuated).
+circuit (manual valves; nothing is actuated). By default it keeps the circuits as open as possible
+(only clearly warm rooms are throttled); nights that do not fit (e.g. visitors) can be locked, and
+everything incl. the raw night data can be exported for an external analysis.
 
 The page **Wärmepumpe** learns the compressor's power profile (heat vs frequency and outdoor or
 brine temperature) from the Home Assistant history – for any heat pump that reports its compressor

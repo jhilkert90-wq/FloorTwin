@@ -159,11 +159,19 @@ def test_dashboard_page_with_owner_data(tmp_path, monkeypatch):
     at.run()
     assert not at.exception
     assert any("Empfehlung bereit" in i.value for i in at.info)
+    assert any(b_.label == "Heizkreis-Daten exportieren (ZIP)" for b_ in at.get("download_button"))
+    at.session_state["bal_goal"] = "equal"                        # 0.49.0: goal switch recomputes
+    at.run()
+    assert not at.exception and bj.load()["goal"] == "equal"
+    assert bj.load()["recommendation"]["goal"] == "equal"
+    at.session_state["bal_goal"] = "open"
+    at.run()
+    assert bj.load()["recommendation"]["goal"] == "open"
     at.button(key="bal_adopt").click().run()
     assert not at.exception
     data = bj.load()
     assert len(data["revisions"]) == 2 and data["recommendation"] is None
-    assert data["revisions"][1]["flows"]["kueche_1"] == pytest.approx(0.45)   # the recommended value
+    assert data["revisions"][1]["flows"]["kueche_1"] == pytest.approx(0.5)    # the recommended value ("open")
     assert set(data["revisions"][1]["fully_open"]) == {"k1", "k2", "bad_allg", "bad_dusche", "bad_wc"}
 
 
@@ -262,3 +270,69 @@ def test_page_csv_import_survives_save(tmp_path, monkeypatch):
     assert len(setup.rooms) == 12 and len(setup.circuits) == 18 and setup.pump_speed_pct == 90
     assert data["revisions"][0]["since"].startswith("2026-11-2")   # local midnight of 27.11. in UTC
     assert data["revisions"][0]["flows"]["k1"] == pytest.approx(1.2)
+
+
+def test_locked_nights_do_not_count_and_survive_a_reevaluation(opts):
+    """0.49.0, owner: lock nights that do not fit (e.g. 15 guests in the living room)."""
+    data = bj.load()
+    bj.save_setup(data, _setup(), datetime(2026, 11, 25, tzinfo=timezone.utc))
+    bj.save(data)
+    now = datetime(2026, 12, 2, 7, 0, tzinfo=timezone.utc)
+    ha = HistHA(VALUES)
+    bj.run(ha, now)
+    data = bj.load()
+    valid = [k for k, n in data["nights"].items() if n["valid"]]
+    assert len(valid) >= 5 and data["summary"]["nights"] == len(valid)
+    for k in valid[:len(valid) - 2]:
+        bj.set_excluded(data, k, True, "Besuch")
+    bj.refresh_recommendation(data)
+    assert data["summary"]["nights"] == 2 and data["recommendation"] is None    # fewer than MIN_NIGHTS
+    assert bj.phase(data, now)["text"].endswith("2/3 gültige Nächte")
+    bj.save(data)
+    bj.run(ha, now, redo=True)                                     # re-evaluation keeps the locks
+    data = bj.load()
+    assert data["excluded_nights"][valid[0]] == "Besuch" and data["summary"]["nights"] == 2
+    bj.set_excluded(data, valid[0], False)
+    bj.refresh_recommendation(data)
+    assert data["summary"]["nights"] == 3 and data["recommendation"]
+    assert len(bj.nights_of(data, 1, with_excluded=True)) > len(bj.nights_of(data, 1))
+
+
+def test_goal_is_stored_and_used(opts):
+    with open(FIX, encoding="utf-8") as fh:
+        fx = json.load(fh)
+    data = bj.load()
+    assert data["goal"] == "open"
+    bj.save_setup(data, b.Setup.from_dict(fx["setup"]), datetime(2026, 11, 27, 8, 30, tzinfo=timezone.utc))
+    for n in fx["nights"]:
+        data["nights"][n["date"]] = dict(n, revision=1, target=fx["target"])
+    open_rec = bj.refresh_recommendation(data)
+    data["goal"] = "equal"
+    eq = bj.refresh_recommendation(data)
+    assert open_rec["goal"] == "open" and eq["goal"] == "equal" and eq["throttled"] > open_rec["throttled"]
+
+
+def test_export_tables_and_raw_nights(opts):
+    import io
+    import zipfile
+
+    data = bj.load()
+    bj.save_setup(data, _setup(), datetime(2026, 11, 25, tzinfo=timezone.utc))
+    bj.save(data)
+    ha = HistHA(VALUES)
+    bj.run(ha, datetime(2026, 12, 2, 7, 0, tzinfo=timezone.utc))
+    data = bj.load()
+    key = sorted(k for k, n in data["nights"].items() if n["valid"])[0]
+    bj.set_excluded(data, key, True, "15 Personen im WZ")
+    files = bj.export_tables(data)
+    for name in ("balance.json", "setup_rooms.csv", "setup_circuits.csv", "revisions.csv", "nights.csv",
+                 "nights_rooms.csv", "nights_circuits.csv", "summary_rooms.csv", "README.txt"):
+        assert name in files, name
+    assert "15 Personen im WZ" in files["nights.csv"] and "slope_rel_last" in files["nights_rooms.csv"]
+    assert "heat_w" in files["nights_circuits.csv"] and "sensor.ra" in files["setup_circuits.csv"]
+    raw = bj.raw_nights(ha, data, [key])
+    f = raw[key]
+    assert {"sensor.ra", "sensor.vl", "sensor.a", "window", "outdoor"} <= set(f.columns) and f["window"].any()
+    from floortwin.dashboard import balance_page
+    z = zipfile.ZipFile(io.BytesIO(balance_page.export_zip(data, raw)))
+    assert f"raw/{key}.csv" in z.namelist() and "nights.csv" in z.namelist()

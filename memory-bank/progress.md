@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.49.0)
+- Heizkreise: goal "möglichst offen" (default), locked nights, ZIP export (+ raw nights from HA).
+  Tested on the fixture and the owner's store of 2026-12-08; not yet seen by the owner.
+
 ## Works (0.48.0)
 - 20–25 Hz range above an outdoor threshold (mode `low`, GM-led) and a time range selector for all
   time charts (24 h default on Wärmepumpe / Verlauf). Not yet seen live.

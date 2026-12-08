@@ -168,6 +168,31 @@ runs on the flat part of its curve: throttling other circuits does **not** give 
 ones more flow, so the colder rooms get warmer through a slightly higher supply. A higher pump speed
 is only suggested as the last resort.
 
+**Ziel des Abgleichs (0.49.0):** when the coldest rooms are already fully open, an exact balance can
+only throttle all the other circuits (owner's data: 12.75 → 10.1 l/min, supply +0.9 K). Choose:
+- **möglichst offen** (default): throttling a circuit below today's flow costs; only clearly warm
+  rooms get less, cold circuits that are not fully open get more, a remaining spread is accepted
+  (owner's data: three circuits −0.05 l/min, supply +0.16 K, spread 0.68 → 0.51 K at the full step);
+- **ausgewogen**: in between (spread 0.33 K, supply +0.44 K);
+- **genau angleichen**: the exact balance as before 0.49.0.
+There is no cap on the total flow (throttling gives the others nothing); a room of *niedrige
+Priorität* is never opened beyond today's flow; except for *genau angleichen* the circuits of one
+room keep their shares (no circuit of a room throttled for another). The caption under the
+recommendation says how many circuits get less and more and what the full step would give.
+
+**Lock nights (0.49.0):** in *Nächte (sperren)* tick *sperren* (and optionally a note, e.g. "15
+Personen im WZ") for nights that do not fit the normal case and press *Sperren übernehmen*. Locked
+nights stay in the list and in the export but do not count for the means and the recommendation; a
+re-evaluation keeps the lock. When fewer than 3 valid nights are left, the recommendation is
+withdrawn until new nights come.
+
+**Export (0.49.0):** *Export für externe Analyse* → *Heizkreis-Daten exportieren (ZIP)*: the whole
+`balance.json`, the setup (rooms, circuits, distributors), the revisions, every night (also the
+locked ones with their note) per room and per circuit – the values the analysis averages –, the
+summary, the recommendation and a README with all columns. *Mit Rohdaten aus Home Assistant laden*
+adds `raw/<night>.csv`: the 5-min history of every sensor for each evaluated night, as the analysis
+reads it (a few seconds per night).
+
 **After setting the valves** enter the readings in *Neue Ablesung übernehmen* (prefilled with the
 recommendation) and press *Übernommen – neuer Stand*. The next 36 h are settling time; then the
 page observes again. When the spread is ≤ 0.15 K the page shows *Abgeglichen* and keeps watching.

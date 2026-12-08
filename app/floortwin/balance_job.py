@@ -58,6 +58,8 @@ def load() -> Dict[str, Any]:
     data.setdefault("revisions", [])
     data.setdefault("nights", {})
     data.setdefault("recommendation", None)
+    data.setdefault("excluded_nights", {})              # 0.49.0: date -> owner's note
+    data.setdefault("goal", balance.DEFAULT_GOAL)
     return data
 
 
@@ -145,8 +147,21 @@ def new_revision(data: Dict[str, Any], flows: Dict[str, float], fully_open: List
 # ---------------------------------------------------------------------------
 # Phase
 # ---------------------------------------------------------------------------
-def nights_of(data: Dict[str, Any], revision_id: int) -> List[Dict[str, Any]]:
-    return [n for _, n in sorted(data["nights"].items()) if n.get("revision") == revision_id]
+def nights_of(data: Dict[str, Any], revision_id: int, *, with_excluded: bool = False) -> List[Dict[str, Any]]:
+    """Night records of a revision; nights the owner locked are left out (0.49.0)."""
+    ex = data.get("excluded_nights") or {}
+    return [n for k, n in sorted(data["nights"].items())
+            if n.get("revision") == revision_id and (with_excluded or k not in ex)]
+
+
+def set_excluded(data: Dict[str, Any], day: str, excluded: bool, note: str = "") -> None:
+    """Lock a night out of the analysis (e.g. 15 guests in the living room) or release it.  The
+    lock is kept apart from the night record, so a re-evaluation does not lose it."""
+    ex = data.setdefault("excluded_nights", {})
+    if excluded:
+        ex[str(day)] = str(note or "")
+    else:
+        ex.pop(str(day), None)
 
 
 def phase(data: Dict[str, Any], now: Optional[datetime] = None) -> Dict[str, Any]:
@@ -159,7 +174,7 @@ def phase(data: Dict[str, Any], now: Optional[datetime] = None) -> Dict[str, Any
     if now < settle:
         return {"phase": "settling", "text": f"Einschwingen bis {settle.astimezone():%d.%m. %H:%M}",
                 "until": rev["settle_until"]}
-    valid = [n for n in nights_of(data, rev["id"]) if n.get("valid")]
+    valid = [n for n in nights_of(data, rev["id"]) if n.get("valid")]     # locked nights left out
     rec = data.get("recommendation")
     if rec and rec.get("balanced"):
         return {"phase": "balanced", "text": "Abgeglichen – Überwachung läuft", "nights": len(valid)}
@@ -326,13 +341,106 @@ def refresh_recommendation(data: Dict[str, Any], now: Optional[datetime] = None)
     data["summary"] = {k: v for k, v in summary.items()}
     data["summary"]["revision"] = rev["id"]
     if len(valid) < MIN_NIGHTS:
+        if (data.get("recommendation") or {}).get("revision") == rev["id"]:
+            data["recommendation"] = None             # 0.49.0: nights were locked – no stale advice
         return None
-    rec = balance.recommend(setup, summary, coupling=coupling(data))
+    rec = balance.recommend(setup, summary, coupling=coupling(data), goal=str(data.get("goal") or balance.DEFAULT_GOAL))
     rec.update(revision=rev["id"], created=now.isoformat(), nights=len(valid),
                balanced=bool(summary["spread"] <= BALANCED_K or
                              all(c["delta"] == 0 for c in rec["circuits"])))
     data["recommendation"] = rec
     return rec
+
+
+# ---------------------------------------------------------------------------
+# Export for an external analysis (0.49.0)
+# ---------------------------------------------------------------------------
+def _csv(rows: List[Dict[str, Any]]) -> str:
+    return pd.DataFrame(rows).to_csv(index=False) if rows else ""
+
+
+def export_tables(data: Dict[str, Any]) -> Dict[str, str]:
+    """Everything the page shows and the analysis uses, as CSV / JSON texts (file name -> text):
+    the setup, the revisions, one row per night (and per night × room / circuit, the values the
+    summary averages), the locked nights, the summary and the recommendation."""
+    ex = data.get("excluded_nights") or {}
+    out: Dict[str, str] = {"balance.json": json.dumps(data, indent=1, ensure_ascii=False, default=_default)}
+    setup = setup_of(data)
+    if setup is not None:
+        out["setup_rooms.csv"] = _csv([dict(r.__dict__) for r in setup.rooms])
+        out["setup_circuits.csv"] = _csv([dict(c.__dict__) for c in setup.circuits])
+        out["setup_distributors.csv"] = _csv([dict(d.__dict__) for d in setup.distributors])
+    out["revisions.csv"] = _csv([{"revision": r["id"], "since": r.get("since"), "settle_until": r.get("settle_until"),
+                                  "note": r.get("note", ""), "circuit": c, "flow_lpm": q,
+                                  "fully_open": c in (r.get("fully_open") or [])}
+                                 for r in data.get("revisions", []) for c, q in sorted(r["flows"].items())])
+    nights, rooms, circuits = [], [], []
+    for key, n in sorted((data.get("nights") or {}).items()):
+        base = {"night": key, "revision": n.get("revision")}
+        nights.append(dict(base, valid=n.get("valid"), reason=n.get("reason", ""), excluded=key in ex,
+                           excluded_note=ex.get(key, ""), target=n.get("target"), coverage=n.get("coverage"),
+                           supply=n.get("supply"), outdoor=n.get("outdoor"), mean_slope=n.get("mean_slope"),
+                           heat_sum_w=n.get("heat_sum_w"), energy_ratio=n.get("energy_ratio")))
+        for r, v in (n.get("rooms") or {}).items():
+            rooms.append(dict(base, room=r, **v))
+        for c, v in (n.get("circuits") or {}).items():
+            circuits.append(dict(base, circuit=c, **v))
+    out["nights.csv"] = _csv(nights)
+    out["nights_rooms.csv"] = _csv(rooms)
+    out["nights_circuits.csv"] = _csv(circuits)
+    summ = data.get("summary") or {}
+    out["summary_rooms.csv"] = _csv([dict(room=k, **v) for k, v in (summ.get("rooms") or {}).items()])
+    out["summary_circuits.csv"] = _csv([dict(circuit=k, **v) for k, v in (summ.get("circuits") or {}).items()])
+    rec = data.get("recommendation") or {}
+    if rec:
+        out["recommendation_circuits.csv"] = _csv(rec.get("circuits") or [])
+        out["recommendation_rooms.csv"] = _csv([dict(room=k, **v) for k, v in (rec.get("rooms") or {}).items()])
+    out = {k: v for k, v in out.items() if v}
+    out["README.txt"] = EXPORT_README
+    return out
+
+
+EXPORT_README = """FloorTwin – hydraulic balancing export (page Heizkreise)
+
+balance.json            the whole store: setup, revisions (valve states), night records, locked nights,
+                        goal, summary and recommendation
+setup_*.csv             rooms (sensor, role, area, target offset, weight), circuits (room, distributor,
+                        return sensor, length, flow l/min, fully open, min/max), distributors (supply sensor)
+revisions.csv           flow per circuit and revision (valve state since ...; nights during settle_until
+                        do not count)
+nights.csv              one row per evaluated night: valid / reason, excluded (locked by you) with note,
+                        target, share of quiet values, mean supply, outdoor, heat of all circuits, energy
+                        ratio (circuits / heat pump)
+nights_rooms.csv        per night and room: temp (mean of the last hour of the window – the value used),
+                        temp_mean, slope (K/h), slope_rel (vs the mean of the regulated rooms), slope_rel_last
+                        (last 2 h), trend, weight (1 / 0.5 / 0.25 by drift), heat_w
+nights_circuits.csv     per night and circuit: heat_w = 69.77 W/(l/min·K) · flow · (supply − return), return
+summary_*.csv           weighted means over the valid, not locked nights of the current revision; bias =
+                        temp − target, bias_rel = bias − mean bias of the regulated rooms
+recommendation_*.csv    per circuit now / new (half step, 0.05 l/min) / optimum; per room now / predicted
+raw/<night>.csv         (only with "mit Rohdaten") the 5-min history of the night as the analysis reads it:
+                        window column = the night window, the 3 h before it are only used for the fireplace
+"""
+
+
+def raw_nights(ha: Any, data: Dict[str, Any], days: Optional[List[str]] = None,
+               tz: str = "Europe/Berlin") -> Dict[str, pd.DataFrame]:
+    """The 5-min frames of the stored nights from the HA history (what :func:`evaluate_nights` read)."""
+    out: Dict[str, pd.DataFrame] = {}
+    for key in sorted(days or (data.get("nights") or {}).keys()):
+        n = (data.get("nights") or {}).get(key) or {}
+        rev = n.get("revision")
+        setup = setup_of_revision(data, rev) if rev else setup_of(data)
+        if setup is None:
+            continue
+        try:
+            f = night_frame(ha, setup, datetime.strptime(key, "%Y-%m-%d"), tz)
+        except Exception:
+            LOGGER.warning("Raw night %s for the export failed", key, exc_info=True)
+            continue
+        if f is not None and len(f):
+            out[key] = f
+    return out
 
 
 def coupling(data: Dict[str, Any]) -> float:

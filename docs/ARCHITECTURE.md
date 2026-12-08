@@ -259,8 +259,15 @@ recommendation. A new revision (owner's readings) settles for 36 h.
 - `summarize`: weighted means, bias to the target and to the room mean, spread.
 - `RoomModel`: circuit water side and floor side in series, room loss, coupling to the room mean;
   the supply is solved so the regulated mean stays (the controller's job).
-- `recommend`: SLSQP optimum of the flows (caps for fully open circuits, total ≤ today's flow),
-  damped half step rounded to 0.05 l/min, order of work, pump check (affinity law).
+- `recommend`: SLSQP optimum of the flows (caps for fully open circuits), damped half step rounded
+  to 0.05 l/min, order of work, pump check (affinity law). 0.49.0: `goal` (`balance.GOALS`, stored
+  as `data["goal"]`) adds λ·Σ((q_today − q)₊ / q_today)² to the spread cost (open 1.0, balanced 0.3,
+  equal 0); no cap on the total (constant Δp); low-priority rooms ≤ today's flow; room shares by
+  today's flows except `equal` (by length). Output `goal`, `throttled`, `opened`.
+- 0.49.0: `data["excluded_nights"]` (date → note, kept apart from the night records so a redo keeps
+  it); `nights_of` leaves them out (`with_excluded=True` for the list); `refresh_recommendation`
+  withdraws the advice below `MIN_NIGHTS`. `export_tables(data)` (CSV / JSON texts + README) and
+  `raw_nights(ha, data)` (the `night_frame`s) feed the page's ZIP export.
 - Page setup: the tables are edited on a session working copy (`bal_work`, editor keys carry a
   version) that is only replaced on save, a changed store or a CSV import; `parse_setup_csv` /
   `setup_to_csv` read and write the whole setup as one sectioned CSV (0.32.0).

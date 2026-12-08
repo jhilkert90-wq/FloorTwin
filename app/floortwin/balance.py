@@ -38,6 +38,12 @@ TREND_STRONG = 0.05
 MIN_COVERAGE = 0.6
 LOW_PRIORITY_HEADROOM_K = 0.5          # low-priority rooms: warmer by up to this, if flow is left
 FIRE_LOOKBACK_H = 3.0
+# 0.49.0: goal of the balancing = weight of throttling a circuit below today's flow (relative,
+# squared) against the room spread [K²]. Owner 2026-12-08: the exact balance throttled every
+# circuit (12.75 → 10.1 l/min, supply +0.9 K) because the coldest rooms were already fully open –
+# keep the circuits as open as possible instead.
+GOALS = {"open": 1.0, "balanced": 0.3, "equal": 0.0}
+DEFAULT_GOAL = "open"
 
 
 # ---------------------------------------------------------------------------
@@ -367,13 +373,31 @@ def _split(setup: Setup, room: str) -> Dict[str, float]:
     return {c.name: c.length_m / tot for c in cs}
 
 
+def _today_split(setup: Setup, room: str) -> Dict[str, float]:
+    """Today's shares of a room's circuits (0.49.0: no circuit of a room throttled for another)."""
+    cs = setup.circuits_of(room)
+    tot = sum(c.flow_lpm for c in cs)
+    if tot <= 0:
+        return _split(setup, room)
+    return {c.name: c.flow_lpm / tot for c in cs}
+
+
 def _round(v: float) -> float:
     return round(round(v / FLOW_STEP) * FLOW_STEP, 2)
 
 
 def optimise(setup: Setup, summary: Dict[str, Any], *, coupling: float = 3.0,
-             speed_factor: float = 1.0, caps: bool = True) -> Dict[str, Any]:
+             speed_factor: float = 1.0, caps: bool = True, goal: str = DEFAULT_GOAL) -> Dict[str, Any]:
     """Flows that make the rooms equal relative to their targets (full step, unrounded).
+
+    ``goal`` (0.49.0, :data:`GOALS`): ``equal`` balances exactly (every room on the mean, even if
+    all other circuits must be throttled for a fully open cold one); ``balanced`` and ``open``
+    weigh throttling a circuit below today's flow against the spread – ``open`` keeps the circuits
+    as open as possible and accepts a remaining spread.  Throttling does not give the other
+    circuits more water (constant Δp, see below), so there is no cap on the total; a low-priority
+    room is never opened beyond today's flow (its wish only keeps it from being throttled).  With
+    ``equal`` a room's flow is shared by length, otherwise by today's shares (no throttling of one
+    circuit of a room for another).
 
     ``speed_factor`` scales all flows, caps and the total.  NIBE VVM 500 GP1 runs on the flat
     part of its curve here (0.21 l/s of 0.7; IHB DE 2321-1 p. 33), so the distributor acts
@@ -384,14 +408,14 @@ def optimise(setup: Setup, summary: Dict[str, Any], *, coupling: float = 3.0,
     from scipy.optimize import minimize
 
     model = RoomModel(setup, summary, coupling)
+    rooms = {r.name: r for r in setup.rooms}
     free = [r.name for r in setup.rooms if r.name in model.rooms and r.role in ("regulate", "low_priority")]
     fixed = {c.name: c.flow_lpm * speed_factor for c in setup.circuits if c.room not in free}
     reg = [r.name for r in setup.rooms if r.role == "regulate" and r.name in model.rooms]
-    rooms = {r.name: r for r in setup.rooms}
     target = {r: summary["rooms"][r]["target"] for r in model.rooms}
     mean_now = float(np.mean([model.t0[r] - target[r] for r in reg]))
-    shares = {r: _split(setup, r) for r in free}
-    total = setup.total_flow() * speed_factor
+    lam = float(GOALS.get(goal, GOALS[DEFAULT_GOAL]))
+    shares = {r: (_split(setup, r) if goal == "equal" else _today_split(setup, r)) for r in free}
 
     def flows_of(x):
         q = dict(fixed)
@@ -403,8 +427,8 @@ def optimise(setup: Setup, summary: Dict[str, Any], *, coupling: float = 3.0,
     bounds = []
     for r in free:
         lo = max(c.min_flow_lpm / shares[r][c.name] for c in setup.circuits_of(r))
-        hi = min((c.flow_lpm * speed_factor if (caps and c.fully_open) else c.max_flow_lpm * speed_factor)
-                 / shares[r][c.name] for c in setup.circuits_of(r))
+        hi = min((c.flow_lpm * speed_factor if ((caps and c.fully_open) or rooms[r].role == "low_priority")
+                  else c.max_flow_lpm * speed_factor) / shares[r][c.name] for c in setup.circuits_of(r))
         bounds.append((lo, max(lo, hi)))
     x0 = [min(max(sum(c.flow_lpm for c in setup.circuits_of(r)) * speed_factor, b[0]), b[1])
           for r, b in zip(free, bounds)]
@@ -420,16 +444,17 @@ def optimise(setup: Setup, summary: Dict[str, Any], *, coupling: float = 3.0,
         # low priority: no target, only "up to HEADROOM warmer than now" as a weak wish
         cost += sum(rooms[r].weight * max(0.0, model.t0[r] + LOW_PRIORITY_HEADROOM_K - t[r]) ** 2
                     for r in model.rooms if rooms[r].role == "low_priority")
+        if lam > 0:                                   # throttling below today's flow costs
+            cost += lam * sum(max(0.0, (q_ref[c] - q[c]) / q_ref[c]) ** 2 for c in q if q_ref[c] > 0)
         return cost + 1e-4 * sum((q[c] - q_ref[c]) ** 2 for c in q)
 
-    cons = [{"type": "ineq", "fun": lambda z: total - sum(flows_of(z[:-1]).values()) + 1e-9},
-            {"type": "eq", "fun": lambda z: float(np.mean([model.temps(flows_of(z[:-1]), z[-1])[r] - target[r]
+    cons = [{"type": "eq", "fun": lambda z: float(np.mean([model.temps(flows_of(z[:-1]), z[-1])[r] - target[r]
                                                            for r in reg])) - mean_now}]
     res = minimize(objective, x0 + [model.vl0], bounds=bounds + [(model.vl0 - 15, model.vl0 + 15)],
                    constraints=cons, method="SLSQP", options={"maxiter": 500, "ftol": 1e-10})
     q = flows_of(res.x[:-1])
     return {"flows": q, "supply": float(res.x[-1]), "ok": bool(res.success), "model": model, "reg": reg,
-            "mean_now": mean_now, "target": target}
+            "mean_now": mean_now, "target": target, "goal": goal}
 
 
 def _predict(model: RoomModel, flows: Dict[str, float], reg: List[str], target: Dict[str, float],
@@ -441,13 +466,14 @@ def _predict(model: RoomModel, flows: Dict[str, float], reg: List[str], target: 
 
 
 def recommend(setup: Setup, summary: Dict[str, Any], *, coupling: float = 3.0,
-              damping: float = 0.5) -> Dict[str, Any]:
-    """Damped, rounded recommendation per circuit plus the pump check.
+              damping: float = 0.5, goal: str = DEFAULT_GOAL) -> Dict[str, Any]:
+    """Damped, rounded recommendation per circuit plus the pump check (``goal``: :data:`GOALS`).
 
     Returns ``circuits`` (now / new / delta / fully_open / note), ``rooms`` (now / predicted),
     ``supply_change``, ``spread_now``, ``spread_after``, ``order`` and ``pump``.
     """
-    full = optimise(setup, summary, coupling=coupling)
+    goal = goal if goal in GOALS else DEFAULT_GOAL
+    full = optimise(setup, summary, coupling=coupling, goal=goal)
     model, reg, target, mean_now = full["model"], full["reg"], full["target"], full["mean_now"]
     now = {c.name: c.flow_lpm for c in setup.circuits}
     step: Dict[str, float] = {}
@@ -479,6 +505,8 @@ def recommend(setup: Setup, summary: Dict[str, Any], *, coupling: float = 3.0,
     rooms = {r: {"now": float(model.t0[r]), "predicted": float(pred["temps"][r]), "target": float(target[r])}
              for r in model.rooms}
     out = {"circuits": circuits, "rooms": rooms, "order": order, "damping": damping, "coupling": coupling,
+           "goal": goal, "throttled": sum(1 for x in circuits if x["delta"] < 0),
+           "opened": sum(1 for x in circuits if x["delta"] > 0),
            "supply_now": pred_now["supply"], "supply_after": pred["supply"],
            "supply_change": pred["supply"] - pred_now["supply"],
            "spread_now": pred_now["spread"], "spread_after": pred["spread"],
@@ -507,7 +535,7 @@ def pump_check(setup: Setup, summary: Dict[str, Any], full: Dict[str, Any], pred
         return res
     gain = float(setup.pump_flow_gain) if setup.pump_flow_gain else smax / s0
     res["gain"], res["gain_measured"] = gain, bool(setup.pump_flow_gain)
-    faster = optimise(setup, summary, coupling=coupling, speed_factor=gain)
+    faster = optimise(setup, summary, coupling=coupling, speed_factor=gain, goal=full.get("goal", DEFAULT_GOAL))
     fast = _predict(faster["model"], faster["flows"], reg, target, mean_now)
     res["faster"] = {"speed_pct": smax, "spread": fast["spread"], "supply_change": fast["supply"] - pred_now["supply"]}
     gain_supply = res["capped"]["supply_change"] - res["faster"]["supply_change"]

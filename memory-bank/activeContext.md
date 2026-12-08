@@ -1,6 +1,18 @@
 # Active context
 
-_Last updated: 2026-12-08 (0.48.0)_
+_Last updated: 2026-12-08 (0.49.0)_
+
+## 0.49.0 (2026-12-08) – Heizkreise: export, locked nights, "keep the circuits open"
+- Owner: wants an export of the Heizkreise tab incl. the night data the analysis uses; the result
+  throttled every circuit instead of opening some – goal: keep the circuits as open as possible;
+  wants to lock nights that do not fit (e.g. 15 visitors in the WZ).
+- Cause (export 10:02, 5 nights): K1/K2 coldest (−0.37/−0.34 K vs the mean) and fully open → the
+  exact balance throttled all others (12.75 → 10.07 l/min, supply +0.94 K).
+- Done: goal (open default / balanced / equal), no total cap, low-priority ≤ today, today's shares
+  per room; locked nights; ZIP export with optional raw 5-min nights.
+- Next: owner's view of "möglichst offen" on his data (three circuits −0.05, spread 0.68 → 0.51 K
+  at the full step); K1/K2 stay cooler – a higher pump speed (100 %) or a smaller target offset for
+  them would be the remaining levers.
 
 ## 0.48.0 (2026-12-08) – 20–25 Hz range above an outdoor threshold, time range for all charts
 - Owner on export 10:02 (0.47.0 since ~05:30): is it controlled as wanted? → yes (floor 31 Hz at

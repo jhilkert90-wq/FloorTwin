@@ -485,3 +485,10 @@
   was 69–79 but the NIBE stayed at 63 Hz (heat 4.3–4.9 vs 5.2–5.6 kW wanted): the cap is only a
   maximum – the NIBE's own GM logic decided; the trim correctly did not act (f not at the cap).
   Pitfall: in a test, learning-log entries with `at` 0 fall out of the new 24-h time range.
+
+- (0.49.0) Owner's balance store 2026-12-08 (5 nights, −3.7 °C, supply 28.8 °C): bias to the mean K1
+  −0.37, K2 −0.34 (both fully open), SZ −1.44 (ignored), Flur OG +0.31, Bad OG +0.18. Goal λ on the
+  relative throttle: 0 → spread 0 / supply +0.94 K / total 10.1; 0.3 → 0.33 / +0.44; 1.0 → 0.51 /
+  +0.16 (three circuits −0.05 after the half step); 2.0 → 0.59 / +0.08. Without the total cap the
+  low-priority wish opened the Ankleide to 3 l/min – hence its cap at today's flow. A deadband
+  (±0.15 K free) made SLSQP throttle more (supply +1.7 K), not less.

@@ -23,6 +23,13 @@ import charts  # noqa: E402  (dashboard/charts.py)
 from floortwin import balance
 from floortwin import balance_job as bj
 
+GOAL_DE = {"open": "möglichst offen", "balanced": "ausgewogen", "equal": "genau angleichen"}
+GOAL_HELP = {"open": "Nur deutlich zu warme Räume werden gedrosselt, kalte Kreise geöffnet, soweit sie nicht schon "
+                     "voll offen sind. Eine Restspreizung bleibt, wenn die kältesten Räume schon voll offen sind.",
+             "balanced": "Drosseln kostet etwas: die Räume werden weiter angeglichen, dafür werden mehr Kreise "
+                         "etwas gedrosselt und der Vorlauf steigt etwas.",
+             "equal": "Alle Räume genau auf den Mittelwert – sind die kältesten Räume voll offen, werden dafür alle "
+                      "anderen Kreise gedrosselt und der Vorlauf steigt."}
 ROLE_DE = {"regulate": "regeln", "low_priority": "niedrige Priorität", "ignore": "ignorieren", "passive": "passiv"}
 ROLE_EN = {v: k for k, v in ROLE_DE.items()}
 ROOM_COLS = ["Raum", "Fühler", "Rolle", "Fläche m²", "Ziel-Offset K", "Gewicht"]
@@ -318,8 +325,10 @@ def circuit_table(data: Dict[str, Any], setup: balance.Setup, dist: str) -> pd.D
 
 def nights_table(data: Dict[str, Any]) -> pd.DataFrame:
     rows = []
+    ex = data.get("excluded_nights") or {}
     for key, n in sorted(data["nights"].items(), reverse=True):
-        rows.append({"Nacht": key, "Stand": n.get("revision"), "gültig": "✔" if n.get("valid") else "✘",
+        rows.append({"Nacht": key, "sperren": key in ex, "Notiz": ex.get(key, ""),
+                     "Stand": n.get("revision"), "gültig": "✔" if n.get("valid") else "✘",
                      "Grund": n.get("reason") or "", "ruhig": _f((n.get("coverage") or 0) * 100, 0) + " %",
                      "Energiebilanz": _f((n.get("energy_ratio") or 0) * 100, 0) + " %"
                      if n.get("energy_ratio") else "–",
@@ -328,7 +337,8 @@ def nights_table(data: Dict[str, Any]) -> pd.DataFrame:
 
 
 def trend_figure(data: Dict[str, Any], setup: balance.Setup) -> Optional[go.Figure]:
-    nights = [n for _, n in sorted(data["nights"].items()) if n.get("valid")]
+    ex = data.get("excluded_nights") or {}
+    nights = [n for k, n in sorted(data["nights"].items()) if n.get("valid") and k not in ex]
     reg = [r.name for r in setup.rooms if r.role == "regulate"]
     if len(nights) < 2 or not reg:
         return None
@@ -486,6 +496,77 @@ def render_setup_editor(data: Dict[str, Any]) -> None:
                            file_name="floortwin_heizkreise.csv", mime="text/csv", key="bal_csv_export")
 
 
+def render_goal(data: Dict[str, Any]) -> None:
+    """0.49.0: how hard to balance – keep the circuits open or make the rooms exactly equal."""
+    cur = str(data.get("goal") or balance.DEFAULT_GOAL)
+    goal = st.segmented_control("Ziel des Abgleichs", list(GOAL_DE), default=cur, format_func=GOAL_DE.get,
+                                key="bal_goal") or cur
+    st.caption(GOAL_HELP[goal])
+    if goal != cur:
+        data["goal"] = goal
+        bj.refresh_recommendation(data)
+        bj.save(data)
+        st.rerun()
+
+
+def render_nights(data: Dict[str, Any]) -> None:
+    """Night list; the owner locks nights that do not fit (e.g. 15 guests in the living room)."""
+    df = nights_table(data)
+    if df.empty:
+        st.caption("Noch keine Nächte ausgewertet.")
+        return
+    edited = st.data_editor(df, key="bal_nights", hide_index=True, width="stretch",
+                            disabled=[c for c in df.columns if c not in ("sperren", "Notiz")],
+                            column_config={"sperren": st.column_config.CheckboxColumn(
+                                help="Nacht passt nicht zum Normalfall (z. B. Besuch, offenes Fenster, Kamin "
+                                     "unbemerkt) – sie zählt nicht für die Auswertung."),
+                                "Notiz": st.column_config.TextColumn(help="Warum gesperrt, z. B. „15 Personen im WZ“.")})
+    st.caption("Gesperrte Nächte bleiben in der Liste und im Export, zählen aber nicht für Mittelwerte und Empfehlung.")
+    if st.button("Sperren übernehmen", key="bal_lock"):
+        for _, r in edited.iterrows():
+            bj.set_excluded(data, str(r["Nacht"]), bool(r["sperren"]), str(r["Notiz"] or ""))
+        bj.refresh_recommendation(data)
+        bj.save(data)
+        st.success("Gespeichert – Mittelwerte und Empfehlung sind neu gerechnet.")
+        st.rerun()
+
+
+def export_zip(data: Dict[str, Any], raw: Optional[Dict[str, pd.DataFrame]] = None) -> bytes:
+    """ZIP of :func:`floortwin.balance_job.export_tables` plus, optionally, the raw 5-min nights."""
+    import zipfile
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, text in bj.export_tables(data).items():
+            z.writestr(name, text)
+        for key, frame in (raw or {}).items():
+            out = frame.copy()
+            out.index.name = "time"
+            z.writestr(f"raw/{key}.csv", out.to_csv())
+    return buf.getvalue()
+
+
+def render_export(data: Dict[str, Any]) -> None:
+    """0.49.0: everything of this page and the data the analysis uses, for an external analysis."""
+    stamp = datetime.now().strftime("%Y%m%d_%H%M")
+    c1, c2 = st.columns(2)
+    c1.download_button("Heizkreis-Daten exportieren (ZIP)", export_zip(data),
+                       file_name=f"floortwin_heizkreise_{stamp}.zip", mime="application/zip", key="bal_export")
+    if c2.button("Mit Rohdaten aus Home Assistant laden", key="bal_export_raw",
+                 help="Holt für jede ausgewertete Nacht den 5-min-Verlauf aller Fühler aus dem HA-Verlauf "
+                      "(so, wie die Auswertung ihn liest). Dauert je Nacht einige Sekunden."):
+        from floortwin.ha import create_ha_client
+        with st.spinner("Lese die Nächte aus dem Home-Assistant-Verlauf …"):
+            raw = bj.raw_nights(create_ha_client(), data)
+        st.session_state["bal_export_raw_zip"] = (export_zip(data, raw), len(raw))
+    stored = st.session_state.get("bal_export_raw_zip")
+    if stored:
+        st.download_button(f"ZIP mit Rohdaten herunterladen ({stored[1]} Nächte)", stored[0],
+                           file_name=f"floortwin_heizkreise_roh_{stamp}.zip", mime="application/zip",
+                           key="bal_export_raw_dl")
+    st.caption("Enthält Einrichtung, Stände, jede Nacht (auch gesperrte, mit Notiz) je Raum und Kreis, die "
+               "Mittelwerte, die Empfehlung und eine README mit allen Spalten.")
+
+
 def render_recommendation(data: Dict[str, Any], setup: balance.Setup) -> None:
     rec = data.get("recommendation")
     rev = bj.current_revision(data)
@@ -500,6 +581,10 @@ def render_recommendation(data: Dict[str, Any], setup: balance.Setup) -> None:
         c3.metric("Summe jetzt → danach", f"{_f(rec['total_now'])} → {_f(rec['total_after'])} l/min",
                   help="Die Pumpe läuft im flachen Teil ihrer Kennlinie: drosseln senkt die Summe, die voll "
                        "offenen Kreise bekommen dadurch kaum mehr.")
+        st.caption(f"Ziel „{GOAL_DE.get(rec.get('goal'), rec.get('goal') or '')}“: {rec.get('throttled', 0)} Kreise "
+                   f"weniger, {rec.get('opened', 0)} mehr; voller Schritt: Spreizung {_f(rec.get('spread_full'))} K, "
+                   f"Vorlauf {'+' if (rec.get('supply_change_full') or 0) >= 0 else ''}"
+                   f"{_f(rec.get('supply_change_full'), 2)} K.")
         df = pd.DataFrame([{"Kreis": c["circuit"], "Raum": c["room"], "jetzt": _f(c["now"]), "neu": _f(c["new"]),
                             "Δ": ("+" if c["delta"] > 0 else "") + _f(c["delta"]), "Hinweis": c["note"]}
                            for c in rec["circuits"] if c["delta"] or c["note"]])
@@ -567,6 +652,7 @@ def render() -> None:
         bj.request_run()
         st.success("Angestoßen – das Ergebnis kommt mit dem nächsten Regelzyklus (≤ 10 min).")
     if ph["phase"] in ("recommendation", "balanced", "observing", "settling"):
+        render_goal(data)
         render_recommendation(data, setup)
     st.subheader("Räume")
     st.dataframe(room_table(data, setup), hide_index=True, width="stretch")
@@ -579,10 +665,13 @@ def render() -> None:
     for d in setup.distributors:
         st.subheader(f"Verteiler {d.name}")
         st.dataframe(circuit_table(data, setup, d.name), hide_index=True, width="stretch")
-    with st.expander("Nächte"):
-        st.dataframe(nights_table(data), hide_index=True, width="stretch")
+    ex = data.get("excluded_nights") or {}
+    with st.expander(f"Nächte (sperren){f' – {len(ex)} gesperrt' if ex else ''}"):
+        render_nights(data)
     with st.expander("Stände (Ventileinstellungen)"):
         st.dataframe(pd.DataFrame([{"Stand": r["id"], "seit": r["since"][:16].replace("T", " "),
                                     "Notiz": r.get("note", ""), "Summe l/min": _f(sum(r["flows"].values()))}
                                    for r in reversed(data["revisions"])]), hide_index=True, width="stretch")
+    with st.expander("Export für externe Analyse"):
+        render_export(data)
     render_setup_editor(data)

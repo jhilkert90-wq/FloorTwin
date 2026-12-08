@@ -173,8 +173,10 @@ above the target. A steady screed below the room only means "gains exceed losses
   regulated mean; weights 1 / 0.5 / 0.25 by drift.
 - Optimiser balances the bias to the room mean with the regulated mean held (supply solved);
   per circuit water side and floor side in series; coupling g·A to the room mean (3 W/m²K);
-  low priority = only "up to +0.5 K warmer"; fully open = cap; total ≤ today's; half step, 0.05.
+  low priority = only "up to +0.5 K warmer"; fully open = cap; total ≤ today's (dropped in 0.49.0); half step, 0.05.
 - GP1 (VVM 500) is on the flat part of its curve: the distributor is a constant-Δp source.
+- 0.49.0: throttling has a price (goal λ, default "möglichst offen"); no total cap; locked nights
+  live in `excluded_nights`, never in the night records.
 
 ## History overlay (0.40.0, `history_overlay.py`)
 - `ha.create_ha_client()` always wraps the client in `HistoryOverlay`; without an applied import

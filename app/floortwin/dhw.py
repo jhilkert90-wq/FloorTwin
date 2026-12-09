@@ -62,6 +62,8 @@ KEEP_EUR = 0.05                # the start chosen before stays unless another is
 QUARTER_START_H = 4.0          # 0.39.0: starts on quarter hours in the next hours, full hours beyond
 QUARTER_MIN_GAP_H = 10.0 / 60.0  # a later start at least one cycle after the first possible one
 KEEP_MATCH_S = 300.0           # a candidate within 5 min of the start chosen before is "the same start"
+LOCK_H = 0.5                   # 0.55.2: a start chosen this close ahead no longer moves (the hourly plan
+                               # always found a start split over two hours 5–7 ct cheaper than "now")
 
 FORMATS = {"on_off": ("on", "off"), "true_false": ("true", "false"), "1_0": ("1", "0")}
 
@@ -518,7 +520,8 @@ def prepare(st: Dict[str, Any], now: float, dem: Dict[str, Any], ta_hourly: Sequ
         if s > first and s + dur > we_h + 1e-6:
             break
         pre = preheat_at(st, t_at(s))
-        kept = keep is not None and abs(now + s * 3600.0 - float(keep)) <= KEEP_MATCH_S
+        kept = keep is not None and (abs(now + s * 3600.0 - float(keep)) <= KEEP_MATCH_S
+                                     or (s == first and float(keep) <= now + KEEP_MATCH_S))   # 0.55.2: arrived
         base = {"start_h": round(s, 4), "heat_kwh": round(heat, 3), "charge_h": round(dur, 3)}
         if kept:
             base["kept"] = True
@@ -537,6 +540,9 @@ def prepare(st: Dict[str, Any], now: float, dem: Dict[str, Any], ta_hourly: Sequ
             cands.append(dict(base, duration_h=round(dur, 3), occ=occ, el_kwh=el_of(occ, rate)))
         if s + dur >= we_h - 1e-6:                  # no later start fits: this one is the last
             break
+    if keep is not None and float(keep) - now <= LOCK_H * 3600.0 and any(c.get("kept") for c in cands):
+        cands = [c for c in cands if c.get("kept")]          # 0.55.2: locked
+        out["locked"] = True
     out["candidates"] = cands
     return out
 

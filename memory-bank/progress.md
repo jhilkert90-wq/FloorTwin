@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.55.2)
+- DHW start locked 30 min ahead; low mode reaches its GM in ~20 min; no 25-Hz floors in the range.
+
 ## Works (0.55.1)
 - The 20–25 Hz range follows a lowered threshold at once; no false floors after a lowered cap;
   thin humidity bins pooled for the plan's net COP.

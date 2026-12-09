@@ -585,6 +585,11 @@ sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
 - 0.55.1: `floor_hz` ignores a learned value of exactly `min_hz` inside the zone (it was learned at
   the 25-Hz cap before the threshold moved). A floor above the cap is learned only when the cap has
   held `freqctl.FLOOR_CAP_SINCE_MIN` 10 (minute loop) / `SETTLE_MIN` (`learn`, `st["cap_since"]`).
+- 0.55.2: `low_zone` drops entries ≤ `min_hz` at or above the threshold; lowering to ≤ `min_hz` in
+  the zone pops the entry. `hpdrive.gm_steer(mode="low")` rises with −clip(gap/20, 0.5, 3) K.
+  `dhw.prepare`: `LOCK_H` 0.5 – a kept start this close keeps only its candidates (`locked`); a kept
+  start in the past matches the first candidate; `_dhw_decide` confirms only when the previous
+  start is more than `KEEP_MATCH_S` ahead.
 - 0.48.0: dashboard `timerange.py` – `resolve(choice, dates, now)` (presets end now; `Datum` = whole
   Europe/Berlin days, end ≤ now) and `pick(key, default)` (segmented control + `date_input`, state
   `tr_<key>`). `report.load_log(path, since, until)`, `planeval.read_rows(path, since, until)`,

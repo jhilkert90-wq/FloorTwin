@@ -147,6 +147,9 @@ def tick(st: Dict[str, Any], now: float, *, ctx: Dict[str, Any], freq: Optional[
             new = low if old is None or low < int(old) else None
         elif old is not None and f_med <= float(cap) + 0.5 and float(cap) < float(old):
             new = int(max(float(cap), freqlimit.min_hz()))
+            if new <= freqlimit.min_hz() and freqlimit.low_zone_at(temp):
+                new = None                               # 0.55.2: in the 20–25 Hz range 25 is no floor
+                fl.pop(k, None)
         if new is not None and new != old:
             fl[k] = int(new)
             out["floor"] = {"temp_c": int(k), "floor_hz": int(new), "freq_hz": int(round(f_med)), "cap_hz": int(cap)}

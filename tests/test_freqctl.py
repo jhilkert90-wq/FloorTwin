@@ -226,3 +226,19 @@ def test_floor_waits_until_a_lowered_cap_has_held():
     assert not st.get("floor") and not any(r.get("floor") for r in res)
     _run(st, prof, ctx, 3, 32.0, _heat(32, -1.0), t0=1800.0 + 9 * 60.0)   # held 10 min: a real floor
     assert st["floor"]["-1"] == 32
+
+
+def test_following_the_lowest_cap_in_the_20_25_hz_range_removes_the_entry():
+    """0.55.2: 15:17 the minute loop wrote 25 Hz at 0 °C again (following a cap below 39 Hz)."""
+    config.set_option("hp_freq_limit_low_zone_above_c", -1.0)
+    config.set_option("hp_freq_limit_low_min_hz", 20)
+    try:
+        prof = _profile()
+        st = {"floor": {"0": 39}}
+        _run(st, prof, _ctx(mode="cap", hz=25, temp=0.0), 30, 25.0, _heat(25, 0.0))
+        assert "0" not in st["floor"]
+        st = {"floor": {"-5": 39}}                                         # below the range: as before
+        _run(st, prof, _ctx(mode="cap", hz=25, temp=-5.0), 30, 25.0, _heat(25, -5.0))
+        assert st["floor"]["-5"] == 25
+    finally:
+        config.set_option("hp_freq_limit_low_zone_above_c", 1.0)

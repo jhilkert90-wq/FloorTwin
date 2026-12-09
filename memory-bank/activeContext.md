@@ -1,6 +1,18 @@
 # Active context
 
-_Last updated: 2026-12-09 (0.55.1)_
+_Last updated: 2026-12-09 (0.55.2)_
+
+## 0.55.2 (2026-12-09) – hot water postponed all day; low mode GM
+- Owner (export 14:52): hot water moved from 06:45 to 15:23; the 20–25 Hz mode showed but did not
+  seem to reach its GM; 0 °C showed 25 Hz again.
+- Causes: the hourly plan prices a start split over two hours 5–7 ct below "now" (> KEEP_EUR), so the
+  start stayed 0.5 h ahead every cycle; a confirmed "now" lost its kept match 10 min later. GM rose
+  0.8 GM/min at the 0.5 K push (target −220 from −289). 25 Hz was written by the minute loop's
+  "follow the cap" at 15:17.
+- Done: DHW lock 30 min ahead, arrived start kept, confirm within 5 min; low-mode GM rise up to
+  3 K; 25-Hz entries removed in the range.
+- Next: check the next DHW day (start should hold) and whether the NIBE runs 20–24 Hz at the
+  shallow GM.
 
 ## 0.55.1 (2026-12-09) – 20–25 Hz range from −1 °C, false floors, thin humidity bins
 - Owner moved `hp_freq_limit_low_zone_above_c` from +1 to −1 °C and asked for anomalies (export

@@ -8,6 +8,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.55.2] - 2026-12-09
+
+### Fixed
+- Hot water: the start no longer moves with the clock all day. A start less than 30 min ahead is
+  locked, and a start that has arrived goes in the same cycle (owner 2026-12-09: planned 06:45,
+  charged at 15:23 at the end of the window).
+- Compressor limit, 20–25 Hz range: the degree minutes now reach the shallow target in about 20 min
+  (up to 3 K below the supply) instead of 1.5 h; learned 25-Hz entries in the range are removed.
+
 ## [0.55.1] - 2026-12-09
 
 ### Fixed
@@ -1289,7 +1298,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.55.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.55.2...HEAD
+[0.55.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.55.1...v0.55.2
 [0.55.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.55.0...v0.55.1
 [0.55.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.54.0...v0.55.0
 [0.54.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.53.3...v0.54.0

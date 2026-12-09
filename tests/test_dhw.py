@@ -248,3 +248,22 @@ def test_dashboard_dhw_text_and_plan_shading():
                 screed_end_of_hour=[24] * 4, dhw_occ=[0, 1.0, 0.2, 0], dhw_start_h=1.0)
     fig = _storage_figures(x, plan)[0]
     assert any(getattr(s, "type", None) == "rect" for s in fig.layout.shapes)
+
+
+def test_a_start_less_than_30_min_ahead_is_locked_and_an_arrived_start_is_kept():
+    """0.55.2, owner 2026-12-09: the hourly plan found a start split over two hours 5–7 ct cheaper
+    than "now" in every cycle – the charge moved from 06:45 to 15:23, the end of the window."""
+    st = {}
+    now = _t(9, 0)
+    dem = dhw.demand(st, now, 36.0, 50.0)
+    free = dhw.prepare(st, now, dem, [0.0] * 24, 24, False, 36.0)
+    assert len({c["start_h"] for c in free["candidates"]}) > 3 and not free.get("locked")
+    st["choice"] = {"start": now + 15 * 60.0, "at": now}                    # 15 min ahead
+    prep = dhw.prepare(st, now, dem, [0.0] * 24, 24, False, 36.0)
+    assert prep.get("locked") and all(c.get("kept") for c in prep["candidates"])
+    assert {round(c["start_h"], 3) for c in prep["candidates"]} == {0.25}
+    st["choice"] = {"start": now + 3 * 3600.0, "at": now}                   # far ahead: free
+    assert not dhw.prepare(st, now, dem, [0.0] * 24, 24, False, 36.0).get("locked")
+    st["choice"] = {"start": now - 8 * 60.0, "at": now - 600.0}             # arrived (confirm before)
+    prep = dhw.prepare(st, now, dem, [0.0] * 24, 24, False, 36.0)
+    assert prep.get("locked") and [c["start_h"] for c in prep["candidates"]] == [0.0]

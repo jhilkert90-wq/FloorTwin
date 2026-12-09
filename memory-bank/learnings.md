@@ -539,3 +539,9 @@
   NIBE does run 20 Hz there. Pitfall: the minute loop's 5-min settled window plus a 2-min
   `CAP_SINCE_MIN` learned the pre-trim frequency as floor (08:11 32 Hz at cap 28, 09:02 36 at 32,
   10:56 33 at 29). Wet 20-Hz bin at −2 °C: 5 cycles, net COP 2.68 vs 3.3 over all classes.
+
+- (0.55.2) Owner's export 09.12. 14:52: plan cost per DHW start (warm) now 11.561 €, +0.26 h 11.531,
+  +0.51 h 11.512, +0.76 h 11.496 – a start split over two plan hours lets the floor catch up at lower
+  power on the convex electricity curve. Pitfall: a receding horizon with an hourly grid moves such
+  a start with the clock forever; it needs a lock. GM rise at a 0.5 K push: ≈ 0.8 GM/min
+  (−289 → −276 in 17 min).

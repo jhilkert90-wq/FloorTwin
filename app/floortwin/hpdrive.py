@@ -140,9 +140,10 @@ def too_much(info: Dict[str, Any]) -> bool:
 GM_TARGET_BAND = 10.0      # 0.44.0: GM within this of the target = hold (setpoint at the supply)
 GM_TARGET_MIN = 20.0       # reach the target in about this many minutes ...
 GM_PUSH_MIN_K, GM_PUSH_MAX_K = 0.5, 6.0   # ... with a push of at least / at most this
+GM_RISE_MAX_K = 3.0        # 0.55.2: 20–25 Hz range – the GM rise to the shallow target this fast at most
 
 
-def gm_steer(supply: float, gm_now: float, target: float) -> tuple:
+def gm_steer(supply: float, gm_now: float, target: float, mode: Optional[str] = None) -> tuple:
     """(setpoint, push K) that moves the degree minutes to ``target`` (0.44.0, frequency limit).
 
     GM fall by (setpoint − supply) per minute: above the target the setpoint goes up to
@@ -152,6 +153,10 @@ def gm_steer(supply: float, gm_now: float, target: float) -> tuple:
     gap = gm_now - target
     if gap > GM_TARGET_BAND:
         push = min(GM_PUSH_MAX_K, max(GM_PUSH_MIN_K, gap / GM_TARGET_MIN))
+    elif gap < -GM_TARGET_BAND and mode == "low":
+        # 0.55.2: the 20–25 Hz range only works at its shallow GM – at 0.5 K the GM rose 0.8 GM/min,
+        # 70 GM took 1.5 h (owner 2026-12-09); now in about GM_TARGET_MIN, never deeper than 3 K
+        push = -min(GM_RISE_MAX_K, max(RUN_FLOOR_BELOW_K, -gap / GM_TARGET_MIN))
     elif gap < -GM_TARGET_BAND:
         push = -RUN_FLOOR_BELOW_K
     else:
@@ -220,7 +225,7 @@ def drive(raw: float, demand_kw: float, off: bool, *, supply: Optional[float],
     if running and freq_mode and supply is not None and gm_target is not None \
             and (est or {}).get("gm_now") is not None:
         st.update(wait_since=None, deficit_kwh=0.0, corr=0.0)
-        out, push = gm_steer(supply, float(est["gm_now"]), float(gm_target))
+        out, push = gm_steer(supply, float(est["gm_now"]), float(gm_target), mode=freq_mode)
         info.update(phase="running", correction_k=0.0, feedback_p_k=0.0, freq_mode=freq_mode,
                     gm_target=round(float(gm_target)), gm_push_k=round(push, 2))
         return out, info

@@ -1042,7 +1042,7 @@ class FloorTwin:
             prev_start = (st.get("choice") or {}).get("start")
             # 0.37.0: go only when "now" was already chosen before (or the planned time arrived) –
             # a single cycle's flip to "now" is not enough; the last possible start goes at once
-            if later and (prev_start is None or float(prev_start) > now + 60.0):
+            if later and (prev_start is None or float(prev_start) > now + dhw.KEEP_MATCH_S):
                 hold = "confirm"
             elif later and source == "storage_plan":
                 alt = self._dhw_comfort_check(cands)

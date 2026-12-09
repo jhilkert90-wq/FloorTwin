@@ -121,6 +121,9 @@ def low_zone(st: Dict[str, Any], temp: Optional[float]) -> bool:
     thr = float(config.HP_FREQ_LIMIT_LOW_ZONE_ABOVE_C)
     on = float(temp) >= (thr - LOW_ZONE_HYST_K if st.get("low_zone") else thr)
     st["low_zone"] = bool(on)
+    fl = st.get("floor") or {}
+    for k in [k for k, v in fl.items() if int(k) >= thr - 1e-9 and int(v) <= min_hz()]:
+        fl.pop(k)                                         # 0.55.2: learned at the 25-Hz cap, no floor here
     return bool(on)
 
 
@@ -345,6 +348,9 @@ def _learn_floor(st: Dict[str, Any], temp: float, freq: float, cap: float) -> Op
         obs = int(round(freq))
     elif old is not None and freq <= cap + 0.5 and cap < int(old):
         obs = int(max(cap, min_hz()))
+        if obs <= min_hz() and low_zone_at(temp):       # 0.55.2: in the 20–25 Hz range no 25-Hz floor
+            fl.pop(k, None)
+            return None
     else:
         return None
     new = obs                                     # whole Hz, taken at once (0.47.0: owner – far too slow)

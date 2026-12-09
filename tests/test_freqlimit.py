@@ -534,3 +534,18 @@ def test_floor_is_learned_only_once_the_cap_has_held():
     assert not st.get("floor")
     freqlimit.learn(st, 2400.0, 32.0, _heat(32, -6.0), -6.0, False, prof, cap=28.0)    # held 10 min
     assert freqlimit.floor_learned(st, -6.0) == 32
+
+
+def test_gm_rise_fast_only_in_the_20_25_hz_range():
+    """0.55.2, owner 2026-12-09: GM −289 → −276 in 17 min with target −220 – the low mode never acted."""
+    out, push = hpdrive.gm_steer(28.0, -289.0, -220.0, mode="low")
+    assert push == pytest.approx(-3.0) and out == pytest.approx(25.0)
+    assert hpdrive.gm_steer(28.0, -235.0, -220.0, mode="low")[1] == pytest.approx(-0.75)
+    assert hpdrive.gm_steer(28.0, -289.0, -220.0, mode="cap")[1] == pytest.approx(-hpdrive.RUN_FLOOR_BELOW_K)
+
+
+def test_25_hz_entries_are_dropped_in_the_20_25_hz_range():
+    config.set_option("hp_freq_limit_low_zone_above_c", -1.0)
+    st = {"floor": {"-5": 31, "-2": 25, "-1": 25, "0": 25, "1": 28}}
+    assert freqlimit.low_zone(st, 0.2)
+    assert st["floor"] == {"-5": 31, "-2": 25, "1": 28}                     # below the threshold kept

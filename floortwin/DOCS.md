@@ -536,7 +536,11 @@ maximum). With the frequency limit FloorTwin publishes the cap for the wanted he
   this range is learned per °C (never below the minimum); the plan's smallest heat above the
   threshold is the heat at that frequency (20 Hz until learned). A value of exactly 25 Hz learned
   while that temperature was still below the threshold (it only says "ran at the 25-Hz cap") is
-  ignored in this range (0.55.1), so moving the threshold down takes effect at once. Attributes: `mode` `low`,
+  ignored in this range (0.55.1), so moving the threshold down takes effect at once; since 0.55.2
+such entries are removed, and following the 25-Hz cap there removes an entry instead of writing
+25 Hz. When the degree minutes are deeper than the range's shallow target, the setpoint goes up to
+3 K below the supply (the target in about 20 min; at 0.5 K the GM rose only 0.8 GM/min, 70 GM took
+1.5 h); the cap modes keep the slow 0.5 K rise. Attributes: `mode` `low`,
   `low_zone`, `low_min_hz`, `low_cap_kw` (heat at 25 Hz).
 - **Learning:** an offset [kW] per 2-K temperature bin. Only settled operation counts: not within
   20 min of a compressor start, not during hot water or a defrost balance, frequency within ±1 Hz
@@ -872,8 +876,11 @@ as before.
 start; 0.39.0: on quarter hours in the next 4 h, at least 10 min after the first possible start,
 priced with the 15-min prices of the quarters the charge really uses), so a planned start keeps its time from cycle to cycle instead of moving with the clock
 ("always in 3 h"). The start chosen before stays unless another one is at least 5 ct cheaper in
-the whole plan. The go is given only when "start now" is chosen in two cycles in a row (or the
-planned time has arrived); the last possible start in the window goes at once. Before the go, if
+the whole plan. **0.55.2:** a start less than 30 min ahead is locked – the plan can no longer move
+it. The hourly plan found a start split over two plan hours 5–7 ct cheaper than "now" in every
+cycle, so the start moved with the clock (owner 2026-12-09: 06:45 → 15:23). The go is given only
+when "start now" is chosen in two cycles in a row (or the planned time has arrived, within 5 min);
+the last possible start in the window goes at once. Before the go, if
 the plan with the charge now leaves the comfort band, FloorTwin re-plans with the later starts and
 takes one of them when it keeps the room clearly better inside the band. A charge during a heating
 run (compressor already running) starts without preheat and costs no compressor start; a charge

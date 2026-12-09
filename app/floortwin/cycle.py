@@ -368,6 +368,28 @@ class FloorTwin:
         self._save()
         return row
 
+    def _actual_outlet(self, states: Dict[str, Any], m: Any, sending: bool,
+                       published: Optional[float]) -> tuple:
+        """(outlet, source) the heating really runs with – controller "A" of the comparison (0.57.0).
+
+        Sending: FloorTwin's own setpoint in HA.  Shadow: the heat pump's own supply setpoint
+        (``hp_supply_setpoint_entity``), else the legacy add-on's outlet only while it really runs
+        (a stale ``sensor.ml_vorlauftemperatur`` is ignored), else the measured supply while the
+        floor loop heats.  Shadow needs nothing from the legacy add-on."""
+        if sending:
+            return published, "floortwin"
+        if config.HP_SUPPLY_SETPOINT_ENTITY:
+            v = num(self.ha.get_state(config.HP_SUPPLY_SETPOINT_ENTITY, states))
+            if v is not None:
+                return v, "hp_setpoint"
+        if published is not None and outputs.legacy_active(states):
+            return published, "legacy"
+        heating = m is not None and m.outlet is not None and (
+            m.heating_floor or (m.inlet is None and m.power_kw is not None and m.power_kw > 0.3 and not m.dhw))
+        if heating:
+            return m.outlet, "measured_supply"
+        return None, None
+
     # -- main ------------------------------------------------------------------
     def run_cycle(self, now: Optional[float] = None) -> Dict[str, Any]:
         now = float(now if now is not None else time.time())
@@ -522,7 +544,8 @@ class FloorTwin:
                 row["building_load_kw"] = rnd(b, 3)
         except Exception:
             LOGGER.warning("Building load sensor failed", exc_info=True)
-        row["A"] = {"outlet": row["published_outlet"]}
+        a_out, a_src = self._actual_outlet(states, m, pub.active, row.get("published_outlet"))
+        row["A"] = {"outlet": a_out, "source": a_src}
         if row_rebased:
             row["observer_rebased"] = row_rebased
         if x is not None:
@@ -768,7 +791,7 @@ class FloorTwin:
             row["pred"] = {k: rnd(v) for k, v in leads.items()}
             # Accuracy is checked for the outlet that really reaches the heat
             # pump: FloorTwin's own when it sends, otherwise the legacy one.
-            sent = outlet if pub.active else num(row.get("published_outlet"))
+            sent = outlet if pub.active else num((row.get("A") or {}).get("outlet"))
             if sent is not None:
                 tracked = leads if sent == outlet else leads_for(sent)
                 self.observer.add_prediction(now, sent, tracked)
@@ -794,7 +817,8 @@ class FloorTwin:
         attrs_c = {k: v for k, v in c.items() if k not in ("outlet",)}
         try:
             pub.own("sensor.floortwin_outlet", outlet, {"target": rnd(target_eff, 2), "sent": pub.active,
-                                                        "legacy_outlet": row.get("published_outlet"),
+                                                        "actual_outlet": (row.get("A") or {}).get("outlet"),
+                                                        "actual_outlet_source": (row.get("A") or {}).get("source"),
                                                         "params_source": p_source}, digits=digits)
             pub.own("sensor.floortwin_controller", c.get("slab_target"), attrs_c)
             pub.shared(config.TARGET_OUTLET_TEMP_ENTITY, outlet, digits=digits)

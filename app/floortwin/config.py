@@ -53,6 +53,7 @@ DEFAULTS: Dict[str, Any] = {
     "disinfection_status_entity": "",
     "dhw_boost_heater_entity": "",
     "target_outlet_temp_entity": "sensor.ml_vorlauftemperatur",
+    "hp_supply_setpoint_entity": "",        # 0.57.0: the heat pump's own supply setpoint (shadow comparison)
     # --- outlet limits -----------------------------------------------------
     "clamp_min_abs": 18.0,
     "clamp_max_abs": 35.0,

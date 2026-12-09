@@ -69,7 +69,7 @@ def _last_cycle(need: str = ""):
 def render_status() -> None:
     st.subheader("Jetzt")
     row = _last_cycle()
-    mode_txt = "aktiv – FloorTwin regelt" if config.MODE == "active" else "Shadow – nur Beobachtung, Legacy regelt"
+    mode_txt = "aktiv – FloorTwin regelt" if config.MODE == "active" else "Shadow – nur Beobachtung, die Heizung regelt selbst"
     if config.MODE == "active" and config.ACTIVE_HOURS:
         mode_txt += f" (nur {config.ACTIVE_HOURS})"
     if not row:
@@ -618,7 +618,7 @@ def render_trend() -> None:
     fig2 = go.Figure()
     fig2.add_trace(go.Scatter(x=t, y=cyc.C, name="Vorlauf FloorTwin"))
     if config.MODE != "active":
-        fig2.add_trace(go.Scatter(x=t, y=cyc.published, name="Vorlauf Legacy (gesendet)", line=dict(dash="dot")))
+        fig2.add_trace(go.Scatter(x=t, y=cyc.published, name="Vorlauf Ist (Heizung)", line=dict(dash="dot")))
     fig2.add_trace(go.Scatter(x=t, y=cyc.screed, name="Estrich"))
     plan_on = cyc.plan_screed.notna() if "plan_screed" in cyc else pd.Series(False, index=cyc.index)
     fig2.add_trace(go.Scatter(x=t, y=cyc.slab_target.where(~plan_on), name="Estrich-Soll (Regler C)",
@@ -1240,7 +1240,7 @@ def render_fit_compare() -> None:
 
 def render_evaluation() -> None:
     st.subheader("Log-Auswertung")
-    st.caption("Fasst das FloorTwin-Log in Worten zusammen: Genauigkeit, Komfort, Vergleich mit Legacy (im Shadow) "
+    st.caption("Fasst das FloorTwin-Log in Worten zusammen: Genauigkeit, Komfort, Vergleich mit der laufenden Heizung (im Shadow) "
                "und ob die Kriterien für den nächsten Schritt erfüllt sind.")
     t0, t1, period = timerange.pick("eval", "7 Tage", ("24 h", "3 Tage", "7 Tage", "14 Tage", timerange.ALL,
                                                       timerange.DATE))

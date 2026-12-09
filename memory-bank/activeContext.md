@@ -1,6 +1,19 @@
 # Active context
 
-_Last updated: 2026-12-09 (0.56.0)_
+_Last updated: 2026-12-09 (0.57.0)_
+
+## 0.57.0 (2026-12-09) – shadow independent of ml_heating_underfloor
+- Owner: "Sind alle Abhängigkeiten von ml heating underfloor entfernt? Shadow-Modus soll auf Basis
+  der aktuellen Heizungsdaten funktionieren."
+- Found: shadow compared and tracked predictions against `sensor.ml_vorlauftemperatur`, i.e. the
+  legacy add-on's outlet, even when it was stale.
+- Done: `cycle._actual_outlet` and the option `hp_supply_setpoint_entity`; texts say
+  "laufende Heizung".
+- Next: the owner may set `hp_supply_setpoint_entity` to the NIBE's calculated supply S1 sensor
+  (owner to choose the entity).
+- Remaining legacy pieces are optional by design: one-off legacy import (skipped without legacy
+  data), legacy lock (active only), shared `ml_heating_*` sensors (active only, contract), the
+  `all_addon_configs:ro` map for the import.
 
 ## 0.56.0 (2026-12-09) – clean-up, fresh install, complete sensor metadata
 - Owner asked: what is superfluous in the config and code; does a fresh install work with only the

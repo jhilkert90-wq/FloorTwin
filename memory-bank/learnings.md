@@ -550,3 +550,4 @@
   boolean of a string option back to `"off"`. Home Assistant rejects `device_class: energy` with
   `state_class: measurement` in statistics. Without a heat measurement the drive saw the compressor
   as "off" forever and the deficit push reached `clamp_max_abs`.
+- (0.57.0) Shadow's comparison used `sensor.ml_vorlauftemperatur` without a freshness check; after the legacy add-on stops, that sensor keeps its last value forever, so predictions were tracked against a frozen outlet.

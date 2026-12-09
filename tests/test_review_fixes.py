@@ -274,7 +274,7 @@ def test_report_floortwin_texts(mode):
     text = " ".join(lines)
     assert "Zeitraum" in text and "Bewertung" in text
     if mode == "shadow":
-        assert "FloorTwin gegen Legacy" in text
+        assert "FloorTwin gegen die laufende Heizung" in text
     else:
         assert "Komfort (FloorTwin)" in text and "Ruhe im Stellsignal" in text
     assert rep.explain_floortwin(rep.summarize_floortwin(pd.DataFrame(), pd.DataFrame()))[0].startswith("Im gewählten")

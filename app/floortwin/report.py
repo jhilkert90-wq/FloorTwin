@@ -425,12 +425,12 @@ def explain_floortwin(summary: Dict[str, Any]) -> List[str]:
     if not summary.get("n_cycles") and not summary.get("n_resolved"):
         return ["Im gewählten Zeitraum liegen noch keine Daten vor."]
     mode = summary.get("mode", "shadow")
-    who = "FloorTwin" if mode == "active" else "die Legacy-Regelung"
+    who = "FloorTwin" if mode == "active" else "die laufende Heizung"
     lines: List[str] = []
     if "from" in summary:
         lines.append(f"**Zeitraum:** {_local(summary['from'])} bis {_local(summary['to'])} – "
                      f"{summary['n_cycles']} Zyklen, {summary['n_resolved']} überprüfte Vorhersagen. "
-                     f"Betriebsart: **{'aktiv (FloorTwin regelt)' if mode == 'active' else 'Shadow (Legacy regelt)'}**.")
+                     f"Betriebsart: **{'aktiv (FloorTwin regelt)' if mode == 'active' else 'Shadow (die Heizung regelt selbst)'}**.")
     shares = summary.get("status_share") or {}
     if shares:
         parts = [f"{STATUS_NAMES.get(k, k)} {_f(v * 100, 0)} %" for k, v in sorted(shares.items(), key=lambda kv: -kv[1])]
@@ -461,7 +461,7 @@ def explain_floortwin(summary: Dict[str, Any]) -> List[str]:
         lines.append(s + ".")
     c = summary.get("C")
     if c and mode != "active":
-        lines.append(f"**FloorTwin gegen Legacy:** FloorTwin hätte im Mittel {_diff_words(c['mean'])} Vorlauf "
+        lines.append(f"**FloorTwin gegen die laufende Heizung:** FloorTwin hätte im Mittel {_diff_words(c['mean'])} Vorlauf "
                      f"gesendet (in {_f(c['higher'] * 100, 0)} % der Zyklen mehr als 0,2 K höher, in "
                      f"{_f(c['lower'] * 100, 0)} % mehr als 0,2 K niedriger)"
                      + (f"; nachts im Mittel {_diff_words(c['night_mean'])}" if c.get("night_mean") is not None else "")

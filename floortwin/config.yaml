@@ -1,6 +1,6 @@
 # FloorTwin add-on. Options must match app/floortwin/config.py DEFAULTS (tests/test_addon_config.py).
 name: FloorTwin
-version: "0.56.0"
+version: "0.57.0"
 slug: floortwin
 image: ghcr.io/jhilkert90-wq/floortwin-{arch}
 description: Underfloor heating control with a two-node room + screed model (controller C). Runs next to or instead of ML
@@ -52,6 +52,7 @@ options:
   disinfection_status_entity: ""
   dhw_boost_heater_entity: ""
   target_outlet_temp_entity: sensor.ml_vorlauftemperatur
+  hp_supply_setpoint_entity: ""
   clamp_min_abs: 18.0
   clamp_max_abs: 35.0
   max_step_up_k: 1.0
@@ -206,6 +207,7 @@ schema:
   disinfection_status_entity: str?
   dhw_boost_heater_entity: str?
   target_outlet_temp_entity: str?
+  hp_supply_setpoint_entity: str?
   clamp_min_abs: float
   clamp_max_abs: float
   max_step_up_k: float

@@ -115,8 +115,13 @@ configuration:
       to avoid disturbing the thermal model during high-demand electrical events.
   target_outlet_temp_entity:
     name: '[Core] Target Outlet Temperature Output Entity'
-    description: The entity ML Heating writes its calculated target outlet temperature to. In active mode
-      this directly controls the heat pump setpoint. In shadow mode a '_shadow' suffix is appended automatically.
+    description: FloorTwin writes its outlet setpoint here in active mode only; an automation passes it to
+      the heat pump. In shadow mode nothing is written.
+  hp_supply_setpoint_entity:
+    name: '[Core] Heat pump supply setpoint (optional)'
+    description: The supply setpoint the heat pump currently uses (e.g. its calculated supply temperature).
+      In shadow mode FloorTwin compares its outlet and checks its predictions against it. Empty = the
+      legacy add-on's outlet while it runs, otherwise the measured supply while the floor loop heats.
   clamp_min_abs:
     name: '[Outlet] Minimum (°C)'
     description: Lowest outlet setpoint sent.

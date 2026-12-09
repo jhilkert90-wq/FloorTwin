@@ -91,3 +91,30 @@ def test_yaml_boolean_off_and_empty_data_dir():
     assert config.DATA_DIR == config.DEFAULTS["data_dir"]
     config.apply({"storage_mode": "shadow"})
     assert config.STORAGE_MODE == "shadow"
+
+
+def _actual(ha, mode="shadow"):
+    config.set_option("mode", mode)
+    return cycle.FloorTwin(ha).run_cycle(T0)["A"]
+
+
+def test_shadow_compares_with_the_running_heating(tmp_path):
+    # 0.57.0: shadow does not depend on the legacy add-on
+    _fresh(tmp_path, "shadow")
+    vals = dict(MINIMAL, **{"sensor.return": 24.0, "sensor.ml_vorlauftemperatur": 31.0})
+    config.set_option("inlet_temp_entity", "sensor.return")
+    a = _actual(FakeHA(vals))                    # stale legacy outlet, legacy not running
+    assert a == {"outlet": 27.0, "source": "measured_supply"}
+    config.set_option("hp_supply_setpoint_entity", "sensor.hp_calc_supply")
+    a = _actual(FakeHA(dict(vals, **{"sensor.hp_calc_supply": 28.5})))
+    assert a == {"outlet": 28.5, "source": "hp_setpoint"}
+    config.set_option("hp_supply_setpoint_entity", "")
+    a = _actual(FakeHA(dict(vals, **{"sensor.ml_heating_state": 0})))   # legacy really runs
+    assert a == {"outlet": 31.0, "source": "legacy"}
+
+
+def test_shadow_without_heating_has_no_actual_outlet(tmp_path):
+    _fresh(tmp_path, "shadow")
+    config.set_option("inlet_temp_entity", "sensor.return")
+    a = _actual(FakeHA(dict(MINIMAL, **{"sensor.return": 26.8})))   # loop not heating
+    assert a == {"outlet": None, "source": None}

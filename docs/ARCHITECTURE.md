@@ -12,7 +12,11 @@ knowledge: `memory-bank/`.
    turns inactive before any path that publishes (off, cooling, blocking, missing sensors). Climate
    mode from `heating_control_entity` (heat/auto → heating, cool → cooling; empty → always heating,
    0.56.0). A missing outdoor temperature takes `forecast.outdoor_now` (the weather forecast's
-   value now, None without a forecast); still missing → status 4.
+   value now, None without a forecast); still missing → status 4. Controller "A" of the comparison
+   (`row["A"]`, 0.57.0) is `cycle._actual_outlet`: FloorTwin's setpoint while sending; in shadow
+   `hp_supply_setpoint_entity`, else the legacy outlet only while `legacy_active`, else the measured
+   supply while the floor loop heats (no return sensor: heat > 0.3 kW and no DHW), else none.
+   Prediction tracking and the report's "FloorTwin vs running heating" use it.
 2. Observer update every cycle (Kalman filter on room, screed, disturbance;
    interval-mean thermal power from HA history; DHW minutes = 0). It also keeps `dist_slow`, an
    EWMA of the disturbance over `two_node_disturbance_slow_hours` (0.41.3, reset with `rebase`);

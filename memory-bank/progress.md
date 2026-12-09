@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.57.0)
+- Shadow works on the current heating data alone (heat pump setpoint or measured supply).
+
 ## Works (0.56.0)
 - Fresh install with only room / target / outdoor / supply runs in shadow and active mode (test).
 - All own sensors fully described; legacy lock covers every publishing path; dead code removed.

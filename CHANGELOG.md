@@ -8,6 +8,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.57.0] - 2026-12-09
+
+### Added
+- Option `hp_supply_setpoint_entity`: the supply setpoint the heat pump really uses (for example
+  its calculated supply temperature). Shadow mode compares FloorTwin's outlet with it and checks
+  its predictions against it.
+
+### Changed
+- Shadow mode no longer depends on the legacy add-on. The comparison ("actual" outlet) is taken
+  from three sources, in this order:
+  - the heat pump's supply setpoint;
+  - otherwise the legacy outlet, but only while the legacy add-on really runs (a stale
+    `sensor.ml_vorlauftemperatur` is ignored);
+  - otherwise the measured supply while the floor loop heats.
+- `sensor.floortwin_outlet` shows `actual_outlet` / `actual_outlet_source` instead of
+  `legacy_outlet`.
+- Dashboard and summary texts say "laufende Heizung" instead of "Legacy".
+- Fixed the description of `target_outlet_temp_entity`: there is no `_shadow` suffix, and in
+  shadow mode nothing is written. The German description is now German.
+
 ## [0.56.0] - 2026-12-09
 
 ### Added
@@ -1332,7 +1352,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.56.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.57.0...HEAD
+[0.57.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.56.0...v0.57.0
 [0.56.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.55.2...v0.56.0
 [0.55.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.55.1...v0.55.2
 [0.55.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.55.0...v0.55.1

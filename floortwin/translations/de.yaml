@@ -116,8 +116,14 @@ configuration:
       to avoid disturbing the thermal model during high-demand electrical events.
   target_outlet_temp_entity:
     name: '[Kern] Ausgabe-Entität für Ziel-Vorlauftemperatur'
-    description: The entity ML Heating writes its calculated target outlet temperature to. In active mode
-      this directly controls the heat pump setpoint. In shadow mode a '_shadow' suffix is appended automatically.
+    description: Hier schreibt FloorTwin seinen Vorlauf-Sollwert, nur im aktiven Modus; eine Automation gibt
+      ihn an die Wärmepumpe weiter. Im Shadow-Modus wird nichts geschrieben.
+  hp_supply_setpoint_entity:
+    name: '[Kern] Vorlauf-Sollwert der Wärmepumpe (optional)'
+    description: Der Vorlauf-Sollwert, mit dem die Wärmepumpe gerade arbeitet (z. B. berechnete
+      Vorlauftemperatur). Im Shadow-Modus vergleicht FloorTwin seinen Vorlauf und prüft seine Vorhersagen
+      damit. Leer = der Vorlauf des Legacy-Add-ons, solange es läuft, sonst der gemessene Vorlauf, während
+      der Fußbodenkreis heizt.
   clamp_min_abs:
     name: '[Vorlauf] Minimum (°C)'
     description: Kleinster gesendeter Vorlauf.

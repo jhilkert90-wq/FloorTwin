@@ -64,6 +64,11 @@ airing windows left out); the store is not changed.
 The baseline for the step limit and grace is the setpoint currently in HA when FloorTwin sends,
 and its own previous calculation in shadow.
 
+## Shadow without the legacy add-on (0.57.0)
+- The "actual" outlet (`row["A"]`) comes from `hp_supply_setpoint_entity`, the legacy outlet only
+  while the legacy add-on runs, or the measured supply while heating. Nothing in shadow needs the
+  legacy add-on; legacy import, the legacy lock and the shared sensors stay for switching.
+
 ## Outputs (0.56.0)
 - REST `POST /api/states` like the legacy add-on; every write goes through `outputs.Publisher`.
 - Own sensors: full metadata in `OWN` (name, icon, unique_id, unit, device_class, valid

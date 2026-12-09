@@ -100,7 +100,10 @@ Then:
 1. Open the dashboard page **Einrichtung** and enter the house data; *Übernehmen* writes the first
    model values and sets `two_node_params_source: auto`, so the nightly fit takes over.
 2. Run in `mode: shadow` for a few days and compare `sensor.floortwin_outlet` with your heating
-   curve.
+   curve. Shadow needs nothing from the legacy add-on: FloorTwin compares itself with the outlet
+   the heating really runs with – `hp_supply_setpoint_entity` (the heat pump's own supply
+   setpoint, recommended), else the legacy add-on's outlet only while it really runs, else the
+   measured supply while the floor loop heats (attribute `actual_outlet_source`).
 3. `mode: active` writes `target_outlet_temp_entity` (default `sensor.ml_vorlauftemperatur`); an
    automation of yours passes it to the heat pump's supply setpoint.
 
@@ -1189,7 +1192,7 @@ sensor too.
 | `sensor.ml_heating_two_node_predicted_indoor` | room temperature in 4 h |
 | `sensor.ml_heating_two_node_outlet_cascade` | outlet of controller C |
 | `sensor.ml_heating_two_node_mae` / `_fit` | prediction accuracy / nightly fit |
-| `sensor.floortwin_outlet` | outlet (also in shadow); attribute `legacy_outlet` for comparison |
+| `sensor.floortwin_outlet` | outlet (also in shadow); attributes `actual_outlet` / `actual_outlet_source` (what the heating really runs with: `hp_setpoint`, `legacy`, `measured_supply`, or `floortwin` while sending) |
 | `sensor.floortwin_controller` | screed target and controller details |
 | `sensor.floortwin_status` | status text; attribute `code`: 0 controller C, 2 blocking, 3 network, 4 sensors, 5 hold after blocking, 6 off, 7 error, 8 heating curve, 9 cooling not active |
 | `sensor.floortwin_storage_plan` | screed-storage plan (shadow): heat this hour, plan per hour, expected savings |

@@ -715,6 +715,18 @@ Inputs:
   0 switches it off;
 - the two-node model.
 
+**Electricity from the measured net COP (0.55.0):** in frost (up to 7 °C) and with a learned
+defrost profile, the plan prices every kW of heat with the net COP of whole defrost cycles per
+compressor frequency (`storage_cop_from_defrost_profile`, default on). For each frequency the
+net heat is the steady heat × the net factor and the electricity is that heat / the net COP; the
+cheapest way to make each kW (lower convex hull) gives the cost per kWh. Defrosts and the supply
+of that power are inside the measurement, so the COP line, the defrost marginal factor and
+`storage_cop_per_k` are not added on top in those hours; elsewhere the COP line stays. Example
+(owner's NIBE, −1 °C): up to ~3.4 kW about 0.32 kWh electricity per kWh (COP ≈ 3.1), above that
+≈ 0.6 kWh per extra kWh (COP ≈ 1.7) – the old line assumed COP 4.2. Checked against the
+measurement: the expected heating cost of 07./08./09.12.2026 was 28–37 % too low with the COP
+line and −7…+3 % with the net COP. The Speicher page names the source above the COP chart.
+
 **Intermediate step (0.54.0):** the plan is computed again every cycle with hour 0 = the next
 60 min, so a power jump shows up as a jump of the current hour's heat. When it differs from the
 heat applied in the previous cycle by more than 0.8 kW, the middle is applied for that cycle; this

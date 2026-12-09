@@ -44,6 +44,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 
 from . import config
+from . import dfprofile
 from . import model as tn
 from .observer import rnd
 
@@ -145,6 +146,19 @@ def _segments(q_base: float, cop0: float, kw: float, p_max: float, cop_per_k: fl
         mid = (a + b) / 2.0
         base = 1.0 / cop0 if b <= qb + 1e-9 else (1.0 + cop_per_k * (2.0 * mid - qb) / kw) / cop0
         segs.append((w, base * _factor_at(mid, marginal)))
+    return segs
+
+
+def _curve_segments(curve: Sequence[Sequence[float]], p_max: float) -> List[tuple]:
+    """(width, kWh_el per kWh) pieces of a measured net-COP curve up to ``p_max`` (0.55.0)."""
+    segs, prev = [], 0.0
+    for upto, m in curve:
+        b = min(float(upto), p_max)
+        if b > prev + 1e-9:
+            segs.append((b - prev, float(m)))
+            prev = b
+    if p_max > prev + 1e-9:
+        segs.append((p_max - prev, float(curve[-1][1])))
     return segs
 
 
@@ -272,7 +286,20 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     marg_all = list(lim.get("marginal") or [])[:H] if config.STORAGE_DEFROST_MARGINAL_COST else []
     marg_h = [marg_all[h] if h < len(marg_all) else None for h in range(H)]
     marginal_source = "defrost_profile" if any(marg_h) else "off" if not config.STORAGE_DEFROST_MARGINAL_COST else "none"
-    segs = [_segments(base_h[h], cop0[h], kw, float(pmax_h[h]), float(k_cop[h]), marg_h[h]) for h in range(H)]
+    # 0.55.0: in frost the electricity comes from the measured net COP per frequency (defrost
+    # profile) – defrosts and the supply of that power included, so no COP line, defrost factor
+    # or supply piece on top; cop0 becomes the curve's mean COP at the baseline heat
+    elc_all = list(lim.get("el_curve") or [])[:H] if config.STORAGE_COP_FROM_DEFROST_PROFILE else []
+    elc_h = [elc_all[h] if h < len(elc_all) and elc_all[h] else None for h in range(H)]
+    for h in range(H):
+        if elc_h[h]:
+            qref = max(float(base_h[h]), float(elc_h[h][0][0]))
+            cop0[h] = float(np.clip(qref / max(dfprofile.el_of(qref, elc_h[h]), 1e-9),
+                                    float(config.COP_MIN_VALUE), float(config.COP_MAX_VALUE)))
+    n_curve = sum(1 for v in elc_h if v)
+    cop_source = "defrost_profile" if n_curve == H else ("mixed" if n_curve else "cop_line")
+    segs = [_curve_segments(elc_h[h], float(pmax_h[h])) if elc_h[h] else
+            _segments(base_h[h], cop0[h], kw, float(pmax_h[h]), float(k_cop[h]), marg_h[h]) for h in range(H)]
     seg_index = []                                       # (hour, width, marginal)
     for h in range(H):
         for w, m in segs[h]:
@@ -557,7 +584,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         "heat_pv_kw": [rnd(max(0.0, v)) for v in qp],
         "el_grid_kwh": [rnd(v) for v in el_grid], "el_pv_kwh": [rnd(v) for v in el_pv],
         "price": [rnd(v, 4) for v in price], "pv_surplus_kw": [rnd(v) for v in surplus],
-        "cop": [rnd(v, 2) for v in cop0], "supply": [rnd(v, 1) for v in ts_start + q / kw],
+        "cop": [rnd(v, 2) for v in cop0], "cop_source": cop_source, "el_curve_hours": n_curve, "supply": [rnd(v, 1) for v in ts_start + q / kw],
         "room_end_of_hour": [rnd(tr_plan[i], 2) for i in end_idx],
         "screed_end_of_hour": [rnd(ts_plan[i], 2) for i in end_idx],
         "baseline_heat_kw": [rnd(v) for v in base_h],

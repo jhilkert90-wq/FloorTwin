@@ -204,6 +204,9 @@ configuration:
   storage_defrost_marginal_cost:
     name: '[Storage] Defrost marginal cost of high power'
     description: 'With a learned defrost profile every extra kW in the plan costs the electricity it really needs over whole defrost cycles: in wet frost weather high frequencies defrost much more often (e.g. 60 → 70 Hz only +0.13 kW net for +0.16 kW electricity). Full power is then planned only when the price or the comfort band pays for it, otherwise longer at medium power.'
+  storage_cop_from_defrost_profile:
+    name: '[Storage] Electricity from the net COP per frequency'
+    description: 'In frost the plan prices the electricity of every kW of heat with the measured net COP per compressor frequency from the defrost profile (whole defrost cycles, defrosts and supply included) instead of the COP line. High power then costs what it really costs (e.g. up to 3.4 kW about COP 3.1, above only ≈ 1.7 per extra kWh), and the expected costs match the measurement better. Off = COP line as before.'
   storage_heat_limits_from_profile:
     name: '[Storage] Heat limits from the compressor profile'
     description: 'With a calibrated compressor profile (hp_compressor_frequency_entity) the storage plan takes the smallest and the largest continuous heat of every hour from the profile at the forecast outdoor temperature instead of hp_min_heat_kw and the fixed maximum; the start delay of controller C uses the smallest heat at the current outdoor temperature.'

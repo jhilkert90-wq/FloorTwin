@@ -675,7 +675,7 @@ SIM_KEYS = {"sim_expensive_k": ("expensive_k", "PRICE_EXPENSIVE_OFFSET_K", "pric
 
 
 COMFORT_MAX = 0.5          # €/(K·h): above this the plan practically never goes below the target
-SMOOTHING_MAX = 0.02       # €/kW: 0.01 already suppressed real shifts worth a few cents
+SMOOTHING_MAX = 0.2        # €/kW, as the option schema (0.55.0: was 0.02 and cut the 0.03 default)
 
 
 def _de(v: float) -> str:
@@ -855,7 +855,10 @@ def _storage_figures(x, plan: dict, sim: dict = None, target=None, band: dict = 
         fig4.add_trace(go.Scatter(x=xm[:n], y=show["outdoor"][:n], name="Außentemperatur (°C)",
                                   line=dict(color="#1f77b4")))
         fig4.add_trace(go.Scatter(x=xm[:n], y=show["cop"][:n], name="COP", yaxis="y2", line=dict(color="#2ca02c")))
-        fig4.update_layout(height=260, margin=dict(l=10, r=10, t=30, b=10), title="Außentemperatur und COP",
+        src = {"defrost_profile": " (Netto-COP aus den Abtaudaten je Frequenz)",
+               "mixed": " (bei Frost Netto-COP aus den Abtaudaten, sonst COP-Kennlinie)",
+               "cop_line": " (COP-Kennlinie)"}.get(show.get("cop_source"), "")
+        fig4.update_layout(height=260, margin=dict(l=10, r=10, t=30, b=10), title="Außentemperatur und COP" + src,
                            yaxis=dict(title="°C"), yaxis2=dict(title="COP", overlaying="y", side="right"),
                            legend=dict(orientation="h"))
     return fig, fig2, fig3, fig4

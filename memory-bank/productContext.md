@@ -135,3 +135,5 @@ Facts stated by the user unless marked otherwise.
 - (2026-12-09) The owner wants 12 h settling after a valve change on the heating circuits.
 - (2026-12-09) The owner finds 70+ Hz at single-digit frost and the energy use too high and wants
   intermediate steps between planned hours rather than jumps (e.g. 5 kW → 3 kW).
+- (2026-12-09) The owner wants the plan to price high power with the measured net COP per frequency
+  from the defrost data.

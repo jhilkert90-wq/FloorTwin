@@ -205,6 +205,9 @@ configuration:
   storage_defrost_marginal_cost:
     name: '[Speicher] Abtau-Grenzkosten der hohen Leistung'
     description: 'Mit gelerntem Abtau-Profil kostet im Plan jedes zusätzliche kW so viel Strom, wie es über ganze Abtauzyklen wirklich braucht: bei Frost und Feuchte tauen hohe Frequenzen viel öfter ab (z. B. 60 → 70 Hz nur +0,13 kW netto für +0,16 kW Strom). Volle Leistung wird dann nur geplant, wenn Preis oder Komfortband es wert sind, sonst länger mit mittlerer Leistung.'
+  storage_cop_from_defrost_profile:
+    name: '[Speicher] Stromkosten aus dem Netto-COP je Frequenz'
+    description: 'Bei Frost rechnet der Plan den Strom jeder kW Wärme mit dem gemessenen Netto-COP je Verdichterfrequenz aus dem Abtau-Profil (ganze Abtauzyklen, Abtauungen und Vorlauf inklusive) statt mit der COP-Kennlinie. Hohe Leistung kostet dann, was sie wirklich kostet (z. B. bis 3,4 kW etwa COP 3,1, darüber nur noch ≈ 1,7 je zusätzlicher kWh), und die erwarteten Kosten passen besser zur Messung. Aus = COP-Kennlinie wie bisher.'
   storage_heat_limits_from_profile:
     name: '[Speicher] Leistungsgrenzen aus dem Verdichterprofil'
     description: 'Mit kalibriertem Verdichterprofil (hp_compressor_frequency_entity) nimmt der Speicherplan die kleinste und größte Dauerleistung jeder Stunde aus dem Profil bei der vorhergesagten Außentemperatur statt hp_min_heat_kw und der festen Maximalleistung; die Startverzögerung von Regler C nutzt die kleinste Leistung bei der aktuellen Außentemperatur.'

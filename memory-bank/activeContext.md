@@ -1,6 +1,19 @@
 # Active context
 
-_Last updated: 2026-12-09 (0.54.0)_
+_Last updated: 2026-12-09 (0.55.0)_
+
+## 0.55.0 (2026-12-09) – plan electricity from the measured net COP per frequency
+- Owner chose: put the measured net COP per frequency of the defrost data directly into the cost of
+  high power. Also: "die Glättung ist auf 0,02 begrenzt" – the Speicher page's simulation field
+  (`SMOOTHING_MAX`) was still 0.02; now 0.2 like the schema (0.54.0). If HA still shows 0.02 in
+  the add-on configuration, the add-on is older than 0.54.0.
+- Done: `dfprofile.el_curve` / `el_of`, `net_limits` → `el_curve`, `storage.plan` uses it in frost
+  hours (option `storage_cop_from_defrost_profile`, default on), `cop_source` on the Speicher page.
+- Checked on the export of 09.12. 05:50: plan cost of the stored inputs 8.9 → 11.5 € (48 h);
+  expected heating cost per day vs measured: 07.12. −29 % → −7 %, 08.12. −28 % → +2 %,
+  09.12. −37 % → +3 % (03./04.12. now too high: planned heat there was far above the delivered).
+- Next: watch the next days' expected vs actual cost; the planned-vs-delivered heat gap of early
+  December is a separate question.
 
 ## 0.54.0 (2026-12-09) – storage plan: intermediate step, smoothing 0.03
 - Owner (export 05:50): why 70+ Hz at −1…−5 °C, why so much energy, does it fit the heat load; wants

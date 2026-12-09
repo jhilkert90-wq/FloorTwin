@@ -1,9 +1,13 @@
 # Progress
 
+## Works (0.55.0)
+- Frost hours of the storage plan priced with the measured net COP per frequency; expected heating
+  costs within a few percent on 07.–09.12. Speicher page smoothing up to 0.2.
+
 ## Works (0.54.0)
 - Rolling intermediate step for plan jumps > 0.8 kW; smoothing default 0.03 €/kW.
 
-## Known gap (0.54.0)
+## Known gap (0.54.0, addressed in 0.55.0)
 - Planner COP 35–40 % too optimistic in frost at high Hz (expected vs measured costs, 07./08.12).
 
 ## Works (0.53.3)

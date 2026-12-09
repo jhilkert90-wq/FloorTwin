@@ -527,3 +527,8 @@
 - (0.54.0) Expected vs actual cost: the cycle log has `energy.el_heat_kwh` per interval and the
   plan's `storage.price[0]` / `storage.cop[0]`; 07./08.12. expected 8.4 / 8.6 € vs actual
   11.9 / 11.9 € (heating). Planner COP 3.7–4.3 vs measured 2.3–2.6.
+
+- (0.55.0) Owner's net COP curve at −1 °C, humidity 95 % (wet bins): ≈ 0.373 kWh_el/kWh up to
+  2.45 kW, 0.41 to 2.9 kW, 0.54 to 4.0 kW (marginal COP ≈ 1.9 at the top); dry bins give COP ≈ 3.1
+  below 55 Hz. Pitfall: the Speicher page had its own smoothing cap (`SMOOTHING_MAX`) besides the
+  option schema – raise both together.

@@ -8,6 +8,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.55.0] - 2026-12-09
+
+### Changed
+- Storage plan: in frost the electricity of the heat comes from the measured net COP per compressor
+  frequency of the defrost profile (defrosts and supply included) instead of the COP line; high
+  power costs what it really costs. New option `storage_cop_from_defrost_profile` (default on).
+
+### Fixed
+- The expected costs of the storage plan were 28–37 % too low in frost (COP line 4.2 at −1 °C,
+  measured 2.3–2.6); with the net COP they are within a few percent on the owner's days.
+- Speicher page: the smoothing field was still limited to 0.02 and cut the new default 0.03; it now
+  goes up to 0.2 like the option.
+
 ## [0.54.0] - 2026-12-09
 
 ### Changed
@@ -1265,7 +1278,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.54.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.55.0...HEAD
+[0.55.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.54.0...v0.55.0
 [0.54.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.53.3...v0.54.0
 [0.53.3]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.53.2...v0.53.3
 [0.53.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.53.1...v0.53.2

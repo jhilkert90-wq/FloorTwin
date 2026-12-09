@@ -190,6 +190,11 @@ An hourly LP (scipy HiGHS, about 40 ms):
   0.45.1: with both price offsets ≤ `TRACK_BAND_K` (0.05 K), hours without PV surplus and without
   fixed DHW occupancy get K_h ≥ |Q_h − baseline_h| at `TRACK_EUR_PER_KWH` (0.05 €/kWh), so the plan
   follows controller C there (result `track_c_hours`).
+- **Net COP per frequency (0.55.0):** hours with an `el_curve` (from `dfprofile.el_curve`: net heat
+  and net COP of whole defrost cycles per 5 Hz, lower convex hull of (net kW, el kW)) take its
+  slopes as the segments' kWh_el per kWh; cop0 of the hour becomes the curve's mean COP at the
+  baseline heat (screed term, PV heat, reported COP). No COP line, defrost factor or
+  `storage_cop_per_k` in those hours. Result `cop_source`, `el_curve_hours`.
 - **COP:** heat above the baseline costs more electricity (`storage_cop_per_k` per K of supply);
   this is convex and modelled exactly with 0.5-kW segments. A screed above (below) the baseline
   also raises (lowers) the supply of the ordinary heat: linear cost k · Qb/COP · ΔTs per hour

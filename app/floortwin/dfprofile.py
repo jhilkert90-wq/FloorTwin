@@ -346,7 +346,7 @@ def net_limits(temps: Sequence[float], humidity: Sequence[Optional[float]],
     st, res = load(), hpprofile.fit(hpprofile.load())
     f_high = float(gross.get("f_high_hz") or 0.0)
     f_lows = list(gross.get("f_min_hz") or [])
-    lo, hi, fl, fh, marg = [], [], [], [], []
+    lo, hi, fl, fh, marg, elc = [], [], [], [], [], []
     for h, t in enumerate(temps):
         rh = humidity[h] if h < len(humidity) else None
         f_low = float(f_lows[h]) if h < len(f_lows) else f_high
@@ -365,9 +365,10 @@ def net_limits(temps: Sequence[float], humidity: Sequence[Optional[float]],
         fl.append(round(k_lo, 3))
         fh.append(round(k_hi, 3))
         marg.append(m)
+        elc.append(el_curve(float(t), rh, f_low, max(f_high, f_low), st, res))     # 0.55.0
     out = dict(gross)
     out.update(min_kw=lo, max_kw=hi, gross_min_kw=list(gross["min_kw"]), gross_max_kw=list(gross["max_kw"]),
-               defrost_factor_min=fl, defrost_factor_max=fh, marginal=marg)
+               defrost_factor_min=fl, defrost_factor_max=fh, marginal=marg, el_curve=elc)
     return out
 
 
@@ -436,6 +437,63 @@ def marginal_factors(t: Optional[float], rh: Optional[float], f_low: float, f_hi
         last = min(MARGINAL_MAX, max(last, m))
         out.append([round(qb, 3), round(last, 3)])
     return out
+
+
+def el_curve(t: Optional[float], rh: Optional[float], f_low: float, f_high: float,
+             st: Optional[Dict[str, Any]] = None,
+             res: Optional[Dict[str, Any]] = None) -> Optional[List[List[float]]]:
+    """Electricity of net heat in one hour from the measured net COP per frequency (0.55.0).
+
+    Owner 2026-12-09: price high power with what it really costs.  Over ``f_low``…``f_high`` each
+    frequency gives net heat ``q = steady heat × net factor`` and electricity ``e = q / net COP``
+    (whole defrost cycles: defrosts and the supply of that power included).  The lower convex hull
+    of (q, e) is the cheapest way to make each net kW; returned as ``[[q_upto, kWh_el per kWh], …]``
+    – the first piece 0…q₀ at e₀/q₀, then the hull slopes (non-decreasing, within 1/COP_MAX …
+    1/COP_MIN).  None above ``FROST_MAX_C``, uncalibrated or with fewer than two points."""
+    if t is None or t > FROST_MAX_C or f_high is None or f_low is None:
+        return None
+    st = st if st is not None else load()
+    res = res if res is not None else hpprofile.fit(hpprofile.load())
+    if not res.get("calibrated") or not calibrated(st):
+        return None
+    lo_slope, hi_slope = 1.0 / float(config.COP_MAX_VALUE), 1.0 / float(config.COP_MIN_VALUE)
+    freqs = list(np.arange(float(f_low), float(f_high), MARGINAL_STEP_HZ)) + [float(f_high)]
+    pts = []
+    for f in freqs:
+        g = hpprofile.heat_kw(res, float(f), float(t))
+        k = net_factor(float(f), float(t), rh, st, res)
+        c = net_cop(float(f), float(t), rh, st)
+        if g is None or k is None or c is None or g <= 0 or c <= 0:
+            continue
+        q = float(g) * float(k)
+        pts.append((q, q / float(c)))
+    eff, best = [], -1.0                              # drop points with less heat for more electricity
+    for q, e in sorted(pts, key=lambda v: v[1]):
+        if q > best + 1e-9:
+            eff.append((q, e))
+            best = q
+    if len(eff) < 2:
+        return None
+    hull = _lower_hull(eff)
+    if len(hull) < 2 or hull[0][0] <= 0:
+        return None
+    last = min(hi_slope, max(lo_slope, hull[0][1] / hull[0][0]))
+    out: List[List[float]] = [[round(hull[0][0], 3), round(last, 4)]]
+    for (qa, ea), (qb, eb) in zip(hull, hull[1:]):
+        last = min(hi_slope, max(last, (eb - ea) / (qb - qa)))
+        out.append([round(qb, 3), round(last, 4)])
+    return out
+
+
+def el_of(q: float, curve: Sequence[Sequence[float]]) -> float:
+    """Electricity [kW] of ``q`` net kW along an :func:`el_curve` (the last slope beyond it)."""
+    el, prev, rest = 0.0, 0.0, max(0.0, float(q))
+    for upto, m in curve:
+        w = min(rest, max(0.0, float(upto) - prev))
+        el += w * float(m)
+        rest -= w
+        prev = float(upto)
+    return el + rest * float(curve[-1][1])
 
 
 def gross_for_net(q_net: float, t: Optional[float], rh: Optional[float] = None,

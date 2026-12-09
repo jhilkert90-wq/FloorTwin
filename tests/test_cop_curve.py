@@ -59,6 +59,7 @@ PRICES = [0.31] * 4 + [0.43] * 8
 
 
 def test_plan_uses_the_curve_costs_more_and_peaks_lower():
+    config.set_option("storage_deviation_cost_eur_per_kwh", 0.0)   # the curve alone (0.58.0 damps both)
     with_curve = _plan(CURVE, PRICES)
     line = _plan(None, PRICES)
     assert with_curve["cop_source"] == "defrost_profile" and with_curve["el_curve_hours"] == 12

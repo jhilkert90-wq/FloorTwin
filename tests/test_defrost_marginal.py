@@ -78,6 +78,7 @@ def test_flat_prices_keep_the_plan_below_the_expensive_top():
 
 
 def test_a_large_price_spread_still_uses_the_top():
+    config.set_option("storage_deviation_cost_eur_per_kwh", 0.0)   # the marginal cost alone (0.58.0 off)
     prices = [0.05] * 4 + [0.80] * 8
     r = _plan(MARG, prices)
     assert max(r["heat_kw"][:4]) > 3.95

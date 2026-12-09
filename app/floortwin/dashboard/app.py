@@ -637,7 +637,9 @@ SIM_KEYS = {"sim_expensive_k": ("expensive_k", "PRICE_EXPENSIVE_OFFSET_K", "pric
             "sim_smoothing": ("smoothing", "STORAGE_SMOOTHING_EUR_PER_KW", "storage_smoothing_eur_per_kw"),
             "sim_start_cost": ("start_cost", "STORAGE_START_COST_EUR", "storage_start_cost_eur"),
             "sim_min_run": ("min_run_hours", "STORAGE_MIN_RUN_HOURS", "storage_min_run_hours"),
-            "sim_plan_change": ("plan_change", "STORAGE_PLAN_CHANGE_EUR_PER_KWH", "storage_plan_change_eur_per_kwh")}
+            "sim_plan_change": ("plan_change", "STORAGE_PLAN_CHANGE_EUR_PER_KWH", "storage_plan_change_eur_per_kwh"),
+            "sim_deviation": ("deviation_cost", "STORAGE_DEVIATION_COST_EUR_PER_KWH",
+                              "storage_deviation_cost_eur_per_kwh")}
 
 
 COMFORT_MAX = 0.5          # €/(K·h): above this the plan practically never goes below the target
@@ -1010,7 +1012,13 @@ def render_storage() -> None:
             e4.number_input(f"Mindestlaufzeit h (Standard {config.DEFAULTS['storage_min_run_hours']})",
                             0.0, 8.0, step=1.0, format="%.0f", key="sim_min_run", on_change=_freeze,
                             help="Startet der Plan die Wärmepumpe, läuft sie mindestens so lange. Obergrenze 8.")
-            e5, _ = st.columns(2)
+            e5, e6 = st.columns(2)
+            e6.number_input("Abweichungskosten €/kWh (Standard "
+                            f"{_de(config.DEFAULTS['storage_deviation_cost_eur_per_kwh'])})",
+                            0.0, 0.2, step=0.01, key="sim_deviation", on_change=_freeze,
+                            help="Gestaffelte Kosten für mehr oder weniger Wärme als Regler C in Stunden ohne "
+                                 "PV-Überschuss: bis 0,5 kW einfach, bis 1,5 kW dreifach, darüber 7,5-fach. Höher = "
+                                 "näher an Regler C, kein Pendeln zwischen Vollgas und Aus; 0 = aus.")
             e5.number_input("Kosten je kWh Planänderung € (Standard "
                             f"{_de(config.DEFAULTS['storage_plan_change_eur_per_kwh'])})",
                             0.0, 0.2, step=0.01, key="sim_plan_change", on_change=_freeze,

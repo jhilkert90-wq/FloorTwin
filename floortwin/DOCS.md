@@ -321,6 +321,16 @@ and shift a little heat to cheaper hours (e.g. 4.25 instead of 4.00 kW at night 
 PV charging up to `pv_offset_k` is unchanged. The status line says when this applies; a small
 remaining gap between the plan (hour mean) and C (value now) is normal.
 
+**Graduated deviation cost (0.58.0, `storage_deviation_cost_eur_per_kwh`, default 0.02 €):** the plan
+is linear in the heat, so with a wider price band it went to its corners – full power in cheap hours,
+off in expensive ones. Now each kWh the plan differs from controller C's heat in an hour without PV
+surplus costs this value up to 0.5 kW, three times it from 0.5 to 1.5 kW and 7.5 times above.
+Small shifts stay cheap, full power or off becomes expensive. On the owner's 11 saved plans
+(02.–09.12.) at ±0.3 K: full-power hours 1.4 → 0.55 and off hours 1.6 → 0.6 per 48 h, the
+deviation from C 23.6 → 12.3 kWh, the expected saving 1.13 → 0.94 € (at ±0.01 K: 0.43 €). With
+±0.2–0.3 K the plan is about as calm as with ±0.01 K and saves about twice as much. PV hours are
+not affected. The Speicher page's simulation has the field "Abweichungskosten" to try it; 0 = off.
+
 **Plan vs reality (0.23.0):** the storage page has a section "Plan gegen Wirklichkeit" for the last
 1–14 days: room predicted vs measured after 1/3/6 h (mean error and bias), heat of the next hour
 planned vs delivered, time in the band, and per day the real compressor starts, mean and longest

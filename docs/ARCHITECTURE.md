@@ -199,6 +199,11 @@ An hourly LP (scipy HiGHS, about 40 ms):
   0.45.1: with both price offsets ≤ `TRACK_BAND_K` (0.05 K), hours without PV surplus and without
   fixed DHW occupancy get K_h ≥ |Q_h − baseline_h| at `TRACK_EUR_PER_KWH` (0.05 €/kWh), so the plan
   follows controller C there (result `track_c_hours`).
+  0.58.0: graduated deviation cost (`storage_deviation_cost_eur_per_kwh`, band key `deviation_cost`):
+  in hours without PV surplus and without fixed DHW occupancy K_h ≥ |Q_h − baseline_h| costs
+  max(track, d), K2_h ≥ |Q_h − baseline_h| − 0.5 costs 2d and K3_h ≥ |Q_h − baseline_h| − 1.5 costs
+  4.5d (`DEV_TIERS`: ×1 / ×3 / ×7.5, a convex piecewise-linear cost, still an LP / MILP). Result
+  `deviation_cost_hours`, `deviation_from_c_kwh`.
 - **Net COP per frequency (0.55.0):** hours with an `el_curve` (from `dfprofile.el_curve`: net heat
   and net COP of whole defrost cycles per 5 Hz, lower convex hull of (net kW, el kW)) take its
   slopes as the segments' kWh_el per kWh; cop0 of the hour becomes the curve's mean COP at the

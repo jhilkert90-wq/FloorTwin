@@ -551,3 +551,19 @@
   `state_class: measurement` in statistics. Without a heat measurement the drive saw the compressor
   as "off" forever and the deficit push reached `clamp_max_abs`.
 - (0.57.0) Shadow's comparison used `sensor.ml_vorlauftemperatur` without a freshness check; after the legacy add-on stops, that sensor keeps its last value forever, so predictions were tracked against a frozen outlet.
+- (0.58.0) Offline analyses on the owner's grid (266 heating days) and logs 01.–09.12.:
+  - Room-node residual by hour: weekend daytime +0.13 ± 0.05 kW (people), evening no effect – people
+    do not explain a heat deficit. Sunny mornings 8–10 h up to +1.6 kW more heat than modelled,
+    afternoons less: the sun reaches the rooms earlier than the PV peak; shifting the PV gain 30 min
+    earlier lowers the daily-profile RMS 0.50 → 0.43 kW (small for the 4-h MAE; the fit's own gain
+    profile was rejected as no gain). 16–17 h −0.5…−1.0 kW on all sky types, cause open.
+  - The current observer's disturbance is flat (≈ −0.03 kW); the −0.9 kW of early December is gone.
+  - Before 06.12. (wide offsets) 3.3 real compressor stops a day and 24 % off; after (±0.01 K) 1.0
+    and 9 %. Defrost flags cover ~20 % of the cycles (10-min sampling overcounts short defrosts).
+  - Plan execution: delivered minus C follows plan minus C with slope 0.58 (before 06.12.) / 0.78.
+  - Fit: cr, u, gpv identified to 3–5 %, cs/r 9 % (correlated −0.83), q0, kv, dpv not identified.
+    Joint refit, two-stage (building on measured heat, then eta), Huber loss and a long window all
+    give validation MAE 4 h 0.080–0.082 K – the method is not the limit. Driving the room with the
+    measured heat is worse (0.094) than with the outlet model. Offline (measured inputs) MAE 4 h
+    0.081 / 8 h 0.090; live (forecasts, constant outlet) 0.097 / 0.186 with bias −0.085 K at 8 h –
+    the live inputs dominate the long-horizon error.

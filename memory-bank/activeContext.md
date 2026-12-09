@@ -1,6 +1,18 @@
 # Active context
 
-_Last updated: 2026-12-09 (0.57.0)_
+_Last updated: 2026-12-09 (0.58.0)_
+
+## 0.58.0 (2026-12-09) – graduated deviation cost; offline analyses
+- Owner asked whether the afternoon disturbance is heat from people and asked to test all proposed
+  points on the existing data; then asked for points 1 (graduated cost) and 2 (blocking times in the
+  planner) and for fit alternatives.
+- Done: `storage_deviation_cost_eur_per_kwh` (0.02, tiers ×1 / ×3 / ×7.5 at 0.5 / 1.5 kW).
+- Point 2 not built: a closer look showed defrost is already in the planner's net limits and net
+  COP; the plan is executed at 60–80 %, and since 0.55.0 the delivered heat is −0.05 kW from C on
+  average. Told the owner.
+- Fit alternatives tested offline (see learnings); shown to the owner, nothing changed yet.
+- Next: owner sets the price offsets to about ±0.2–0.3 K and checks the plan; owner decides on the
+  fit / live-prediction proposals.
 
 ## 0.57.0 (2026-12-09) – shadow independent of ml_heating_underfloor
 - Owner: "Sind alle Abhängigkeiten von ml heating underfloor entfernt? Shadow-Modus soll auf Basis

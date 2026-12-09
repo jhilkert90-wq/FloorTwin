@@ -19,6 +19,7 @@ N = H * 6
 def offsets():
     for k, v in (("price_cheap_offset_k", 0.1), ("price_expensive_offset_k", 0.1), ("pv_offset_k", 0.5)):
         config.set_option(k, v)
+    config.set_option("storage_deviation_cost_eur_per_kwh", 0.0)   # the LP mechanics; 0.58.0 tests set it
 
 
 def _plan(prices, surplus=None, ta=0.0, room=22.3, target=22.3, gain=None):
@@ -606,3 +607,32 @@ def test_more_smoothing_lowers_the_peak_and_the_jumps():
         r = _plan(prices, ta=-3.0)
         peaks[sm] = (max(r["heat_kw"][:24]), r["heat_changes_kw"])
     assert peaks[0.03][0] <= peaks[0.003][0] and peaks[0.03][1] < peaks[0.003][1]
+
+
+def test_graduated_deviation_cost_keeps_the_plan_near_c():
+    # 0.58.0 (owner 2026-12-09): with wider bands the plan swung between full power and off
+    prices = [0.25] * 6 + [0.55] * 6 + [0.40] * 12
+    cop = [2.6] * H                                           # frost: a shift is worth ~11 ct/kWh
+    ss = tn.steady_state(P, 22.3, 0.0, P.q0)
+    ta_a, gain_a = np.full(N, 0.0), np.full(N, P.q0)
+    base = lf.simulate_heat(P, 22.3, ss["slab"], ta_a, gain_a, 22.3)
+
+    def run(dev):
+        return storage.plan(P, room=22.3, screed=ss["slab"], ta=ta_a, gain=gain_a, target=22.3, prices=prices,
+                            pv_surplus_kw=[0.0] * H, cop=cop, baseline_heat=base,
+                            band={"cheap_k": 0.3, "expensive_k": 0.3, "deviation_cost": dev})
+    free, grad = run(0.0), run(0.02)
+    assert free["status"] == grad["status"] == "ok"
+    assert grad["deviation_cost_hours"] == H and free["deviation_cost_hours"] == 0
+    assert grad["deviation_from_c_kwh"] < free["deviation_from_c_kwh"]
+    q, b = np.array(grad["heat_kw"]), np.array(grad["baseline_heat_kw"])
+    qf = np.array(free["heat_kw"])
+    assert np.abs(q - b).max() < np.abs(qf - b).max()       # no corner solution any more
+    assert 0 < grad["savings_eur"] <= free["savings_eur"]    # still shifts, saves a bit less
+
+
+def test_graduated_deviation_cost_leaves_pv_hours_free():
+    surplus = [0.0] * 10 + [3.0] * 4 + [0.0] * 10
+    config.set_option("storage_deviation_cost_eur_per_kwh", 0.02)
+    r = _plan([0.40] * H, surplus=surplus)
+    assert r["deviation_cost_hours"] == H - 4

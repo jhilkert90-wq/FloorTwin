@@ -8,6 +8,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.58.0] - 2026-12-09
+
+### Added
+- Storage plan: a graduated deviation cost (`storage_deviation_cost_eur_per_kwh`, default 0.02 €).
+  Small shifts against controller C stay cheap; full power or off becomes expensive. The plan no
+  longer swings between both with a wider price band. The cost is also adjustable in the Speicher
+  page's simulation ("Abweichungskosten").
+  - Tested on 11 saved plans at ±0.3 K: about 60 % fewer full-power and off hours; 83 % of the
+    saving is kept.
+  - Recommendation: set the price offsets back to about ±0.2–0.3 K.
+
 ## [0.57.0] - 2026-12-09
 
 ### Added
@@ -1352,7 +1363,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.57.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.58.0...HEAD
+[0.58.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.57.0...v0.58.0
 [0.57.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.56.0...v0.57.0
 [0.56.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.55.2...v0.56.0
 [0.55.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.55.1...v0.55.2

@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.58.0)
+- Storage plan with graduated deviation cost: wide price bands no longer give on/off plans.
+
 ## Works (0.57.0)
 - Shadow works on the current heating data alone (heat pump setpoint or measured supply).
 

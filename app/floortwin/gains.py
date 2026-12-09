@@ -79,13 +79,13 @@ def fit_coefficients(p: tn.TwoNodeParams, w: Any) -> np.ndarray:
 def learn_profile(store: pd.DataFrame, p: tn.TwoNodeParams, now: Optional[datetime] = None) -> Dict[str, Any]:
     """Fit, check and save the curve on the fit window; returns a summary for the fit status."""
     from . import data as tdd
-    from .fit import airing_drop_k, stride, window_days
+    from .fit import prepare_fit_grid, stride, window_days
 
     if store is None or not len(store):
         return {"status": "skipped", "reason": "no data"}
     now_ts = pd.Timestamp(now or store.index.max())
     wdays = window_days(now_ts)
-    g = tdd.prepare(store[store.index >= now_ts - pd.Timedelta(days=wdays)], airing_drop_k())
+    g = prepare_fit_grid(store[store.index >= now_ts - pd.Timedelta(days=wdays)])
     if len(g) < tdd.HORIZON + tdd.WARMUP + 50:
         return {"status": "skipped", "reason": "no data"}
     end = g.index.max()

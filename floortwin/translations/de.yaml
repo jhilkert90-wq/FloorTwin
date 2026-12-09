@@ -287,13 +287,20 @@ configuration:
     name: '[Modell] Lüften erkennen ab Abfall (K)'
     description: >-
       Fällt die Raumtemperatur innerhalb des Lüftungsfensters um so viel, gilt das als Lüften:
-      Der Beobachter ignoriert den Einbruch, und der Fit lässt diese Zeitfenster weg. 0 = aus.
+      Der Beobachter ignoriert den Einbruch. 0 = aus. Der nächtliche Fit hat eine eigene
+      Einstellung (unten).
   two_node_airing_window_min:
     name: '[Modell] Lüftungsfenster (min)'
     description: >-
       Innerhalb so vieler Minuten muss der Abfall passieren (10–60). Lüften senkt den Raum in
       etwa 10 Minuten; das langsame Auskühlen nach einem sonnigen Nachmittag dauert länger und
       zählt nicht.
+  two_node_fit_airing_drop_k:
+    name: '[Modell] Fit: Lüften weglassen ab Abfall (K)'
+    description: >-
+      Der nächtliche Fit lässt Zeitfenster weg, in denen der Raum innerhalb einer Stunde um so
+      viel gefallen ist. Getrennt von der Lüftungserkennung des Beobachters, die viel
+      empfindlicher eingestellt sein darf. 0 = aus.
   two_node_params_source:
     name: '[Modell] Parametersatz'
     description: config = feste Werte oben; auto = nächtlich gefittet (nur übernommen, wenn besser).

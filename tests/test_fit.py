@@ -221,3 +221,31 @@ def test_weak_parameter_keeps_its_value_unless_the_change_is_significant(store_c
     monkeypatch.setattr(tdd, "fit", lambda train, base, *a, fixed=(), **k: replace(base, q0=0.0 if "q0" not in fixed else base.q0))
     r = fit.fit_once(synthetic_grid(TRUE))
     assert "weak_kept" not in r
+
+
+def test_fit_uses_its_own_airing_filter_with_a_one_hour_fall():
+    # 0.60.0: the observer's sensitive setting (owner: 0.07 K in 20 min) does not reach the fit
+    config.set_option("two_node_airing_drop_k", 0.07)
+    config.set_option("two_node_airing_window_min", 20)
+    config.set_option("two_node_fit_airing_drop_k", 0.25)
+    g = synthetic_grid(TRUE, days=3)
+    rt = g["RT"].to_numpy().copy()
+    rt[200:204] -= np.array([0.04, 0.08, 0.10, 0.10])        # 0.1 K fall: observer airing, not the fit's
+    rt[300:306] -= np.array([0.1, 0.2, 0.3, 0.35, 0.35, 0.35])   # 0.35 K within an hour: airing for both
+    g = g.assign(RT=rt)
+    dip = fit.prepare_fit_grid(g)["dip"].to_numpy()
+    assert not dip[200:204].any() and dip[302:306].all()
+    config.set_option("two_node_fit_airing_drop_k", 0.0)
+    assert not fit.prepare_fit_grid(g)["dip"].any()
+
+
+def test_fit_reports_the_validation_over_all_windows(store_cfg, monkeypatch):
+    config.set_option("two_node_params_source", "auto")
+    _write_auto(TRUE)
+    monkeypatch.setattr(tdd, "fit", lambda train, base, *a, **k: replace(base, cr=base.cr * 1.0001))
+    r = fit.fit_once(synthetic_grid(TRUE))
+    assert r["val_mae_all_new"]["4h"] is not None and r["n_val_all"] >= r["n_val"]
+    assert r["airing_windows_dropped"] == pytest.approx(0.0, abs=0.05)
+    assert "Über alle Zeitfenster" in rep.fit_headline({"finished_at": END.isoformat(), "fit": r})[1]
+    note = rep.all_windows_note({"val_mae_all_new": {"4h": 0.11}, "airing_windows_dropped": 0.3})
+    assert "0.110 K" in note.replace(",", ".") and "30 %" in note

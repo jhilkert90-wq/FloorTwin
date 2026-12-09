@@ -8,6 +8,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.60.0] - 2026-12-09
+
+### Added
+- Option `two_node_fit_airing_drop_k` (default 0.25 K): the nightly fit's own airing filter (fall
+  within one hour). The observer's airing detection keeps its own, possibly much more sensitive,
+  setting.
+- The fit page also shows the forecast error over all time windows (airing included) and warns
+  when the airing filter drops more than 20 % of the training windows.
+
+### Changed
+- The nightly fit no longer uses the observer's airing setting. On the owner's data the fit now
+  learns from 1999 instead of 1359 windows (5.7 % instead of 30 % dropped).
+
 ## [0.59.0] - 2026-12-09
 
 ### Changed
@@ -1371,7 +1384,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.59.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.60.0...HEAD
+[0.60.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.59.0...v0.60.0
 [0.59.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.58.0...v0.59.0
 [0.58.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.57.0...v0.58.0
 [0.57.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.56.0...v0.57.0

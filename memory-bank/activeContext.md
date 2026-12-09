@@ -1,6 +1,19 @@
 # Active context
 
-_Last updated: 2026-12-09 (0.59.0)_
+_Last updated: 2026-12-09 (0.60.0)_
+
+## 0.60.0 (2026-12-09) – the fit's own airing filter
+- Owner agreed to test a model variant for the sun heat leaving in the late afternoon ("Ja"); none
+  helped (see learnings). The analysis showed the fit's airing filter dropped 30 % of the windows;
+  owner chose "Filter entschärfen".
+- Owner asked about HA's notice "Die Entität hat keine Zustandsklasse" for
+  `sensor.floortwin_wp_load_forecast`: caused by 0.56.0 (state class removed because energy +
+  measurement is invalid). Owner chose to delete the old statistics; no code change.
+- Done: `two_node_fit_airing_drop_k` (0.25), all-window validation on the fit page.
+- Owner's observer setting stays at 0.07 K / 20 min (`two_node_airing_drop_k` /
+  `two_node_airing_window_min`); only the fit is decoupled.
+- Next: watch the next nightly fits (dropped share, all-window MAE); open: the sun-heat dip is
+  not a model-structure problem in the predictions (1-h error −0.01 K).
 
 ## 0.59.0 (2026-12-09) – prediction along the plan; weak fit parameters kept
 - Owner: "1+2 bauen" (prediction along the planned heat; pin q0/kv/dpv). Also asked whether the

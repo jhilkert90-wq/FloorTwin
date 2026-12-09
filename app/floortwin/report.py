@@ -28,6 +28,7 @@ VARIANT_LABELS = {"config": "fester Satz (Add-on-Optionen)", "auto": "nächtlich
 # Readiness criteria from plans/p3b_two_node_model.md
 READY_MAE_4H = 0.15
 READY_RATIO = 0.5
+AIRING_DROPPED_WARN = 0.2      # 0.60.0: the fit page notes a filter that drops more training windows
 MIN_SAMPLES = 20
 
 PARAM_INFO: Dict[str, Tuple[str, str, str]] = {
@@ -271,6 +272,19 @@ def valve_note(fit: Dict[str, Any]) -> Optional[str]:
     return base + "."
 
 
+def all_windows_note(fit: Dict[str, Any]) -> str:
+    """0.60.0: the validation over all time windows (airing included) and the dropped share."""
+    mae_all = (fit.get("val_mae_all_new") or {}).get("4h")
+    dropped = fit.get("airing_windows_dropped")
+    if mae_all is None:
+        return ""
+    text = f" Über alle Zeitfenster (auch mit Lüften): {_f(mae_all, 3)} K nach 4 h."
+    if dropped is not None and dropped > AIRING_DROPPED_WARN:
+        text += (f" Der Lüftungsfilter des Fits ließ {dropped * 100:.0f} % der Trainingsfenster weg – "
+                 "„Fit: Lüften weglassen ab Abfall“ ist eventuell zu empfindlich.")
+    return text
+
+
 def fit_headline(status: Optional[Dict[str, Any]]) -> Tuple[str, str]:
     """(level, text) with level in success / warning / info / error."""
     if not status:
@@ -279,26 +293,27 @@ def fit_headline(status: Optional[Dict[str, Any]]) -> Tuple[str, str]:
     fit = status.get("fit") or {}
     when = _local(status.get("finished_at"))
     note = valve_note(fit)
+    allw = all_windows_note(fit)
     if fit.get("status") == "accepted":
         return "success", (f"Letzter Lauf {when}: neue Werte übernommen. Sie sagen die zurückgehaltenen Tage mit "
                            f"{_f((fit.get('val_mae_new') or {}).get('4h'), 3)} K Abweichung nach 4 h voraus "
                            f"(vorher {_f((fit.get('val_mae_current') or {}).get('4h'), 3)} K)."
-                           + (f" {note}" if note else ""))
+                           + (f" {note}" if note else "") + allw)
     if fit.get("status") == "kv_updated":
         return "success", (f"Letzter Lauf {when}: Modellwerte bestätigt, die abgezweigte Leistung der geschalteten "
                            f"Kreise wurde aus der Wärmeleistung übernommen ({_f((fit.get('params_current') or {}).get('kv'))} "
                            f"→ {_f((fit.get('params_new') or {}).get('kv'))} kW). Abweichung nach 4 h "
                            f"{_f((fit.get('val_mae_new') or {}).get('4h'), 3)} K (vorher "
-                           f"{_f((fit.get('val_mae_current') or {}).get('4h'), 3)} K). " + " ".join(fit_reasons(fit)))
+                           f"{_f((fit.get('val_mae_current') or {}).get('4h'), 3)} K). " + " ".join(fit_reasons(fit)) + allw)
     if fit.get("status") == "s0_updated":
         return "success", (f"Letzter Lauf {when}: Modellwerte bestätigt, nur der Abgleich Estrich/Rücklauf (s0) "
                            f"wurde nachgeführt ({_f(fit.get('s0_previous'))} → {_f(fit.get('s0_estimated'))} K). "
                            f"Unerklärte Wärme an den Prüftagen: {_f(fit.get('observer_dist_val_kw_previous'))} → "
-                           f"{_f(fit.get('observer_dist_val_kw'))} kW. " + " ".join(fit_reasons(fit)))
+                           f"{_f(fit.get('observer_dist_val_kw'))} kW. " + " ".join(fit_reasons(fit)) + allw)
     if fit.get("status") == "error":
         return "error", f"Letzter Lauf {when}: Fehler. " + " ".join(fit_reasons(fit))
     return "warning", (f"Letzter Lauf {when}: keine neuen Werte übernommen. " + " ".join(fit_reasons(fit))
-                       + (f" {note}" if note else ""))
+                       + (f" {note}" if note else "") + allw)
 
 
 def param_table(sets: Dict[str, Optional[Dict[str, float]]]) -> pd.DataFrame:
@@ -358,6 +373,7 @@ def history_table(path: str, limit: int = 60) -> pd.DataFrame:
                          "error": "❌ Fehler"}.get(fit.get("status"), "– (nur Daten)"),
             "Abweichung 4 h vorher (K)": _round((fit.get("val_mae_current") or {}).get("4h")),
             "Abweichung 4 h neu (K)": _round((fit.get("val_mae_new") or {}).get("4h")),
+            "Abweichung 4 h alle Fenster (K)": _round((fit.get("val_mae_all_new") or {}).get("4h")),
             "Daten (Tage)": round((pd.Timestamp(r["store_to"]) - pd.Timestamp(r["store_from"])).total_seconds() / 86400, 1)
             if r.get("store_from") and r.get("store_to") else None,
             "Begründung": " ".join(fit_reasons(fit)) if fit.get("status") != "accepted" else "",

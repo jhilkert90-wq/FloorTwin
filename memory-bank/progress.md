@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.60.0)
+- Nightly fit with its own airing filter (owner: 5.7 % instead of 30 % windows dropped) and the
+  validation over all windows on the fit page.
+
 ## Works (0.59.0)
 - Live prediction follows the planned heat after the first hour (8-h MAE 0.21 → 0.12 K offline).
 - Nightly fit keeps parameters the data cannot tell from zero (q0, kv, dpv on the owner's grid).

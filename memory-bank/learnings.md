@@ -579,3 +579,13 @@
   0.111/0.112; hybrid (1 h outlet, then 0.5-blend) –/0.075/0.108/0.119, bias −0.003.
 - (0.59.0) Standard errors on the owner's 60-day window: q0 0.046, kv 0.052, dpv 0.048 kW around
   values −0.002 / 0.011 / −0.049; the joint fit moves q0 to +0.03 with no validation gain.
+- (0.60.0) Sun-dip variants on the owner's grid (train 60 d, validation (a) last 4 d, (b) 28 held-out
+  sunny days, 237 sunny afternoons): 4-h MAE today 0.080 / 0.082 / 0.089 K; solar into the screed
+  fs → 0; fast air node 0.090 / 0.087 / 0.093 (ca at its bound); insulating blinds 0.077 / 0.082 /
+  0.110 (ub at its bound 0.5). The −1.26 kW in the hourly energy balance (measured heat) is only
+  −0.01 K in the 1-h prediction at 15–17 h – with ~28 kWh/K of mass it barely matters.
+- (0.60.0) The airing filter flags 17–20 % of the time at 8–10 h and 14–18 % at 17–19 h with
+  0.07 K / 20 min; at one hour the same 0.07 K would drop 77 % of the windows. Validation over all
+  windows (airing included) 4 h 0.110 K vs 0.080 K on the filtered ones.
+- (0.60.0) HA rejects `device_class: energy` with `state_class: measurement`; removing the state
+  class (0.56.0) makes HA offer to delete the old long-term statistics – expected.

@@ -1175,8 +1175,19 @@ every day. Three additions:
   cooling after a sunny afternoon (22.66 → 22.58 °C in 40 min) was taken as airing and the room
   reading ignored for 3 hours. Until the room is back within 0.05 K of the value
   before, at most 3 hours, the observer does not use the room reading and keeps its unexplained
-  heat; the plan then expects the room to come back. The fit leaves windows with airing out. The
-  page Status shows "Gerade wird gelüftet".
+  heat; the plan then expects the room to come back. The page Status shows "Gerade wird gelüftet".
+- **Airing in the nightly fit** (0.60.0, `two_node_fit_airing_drop_k`, default 0.25 K, 0 = off):
+  the fit leaves out time windows in which the room fell this much **within one hour**. Until
+  0.59.0 it used the observer's setting above. With the owner's sensitive observer setting
+  (0.07 K in 20 min) the fit lost 30 % of its training windows, mostly around 8–10 h and 17–19 h,
+  although they were predicted only a little worse (4-h MAE 0.104 vs 0.093 K). Calibrated on the
+  owner's grid (validation over all windows, all horizons): 0.07 K / 20 min 0.0998 K, 0.15 K
+  0.1000, **0.25 K 0.0992**, 0.40 K 0.0991, off 0.0987 – 0.25 K keeps real airing out in other
+  houses at almost no cost. Replay of the owner's nightly fit: 5.7 % of the windows dropped
+  instead of 30 %, new set accepted (4 h 0.112 → 0.110 K).
+- **Fit page:** besides the validation on the filtered windows it shows the error over **all**
+  windows (airing included) – the owner's was 0.110 K at 4 h while the filtered value read 0.080 K
+  – and warns when the fit's airing filter drops more than 20 % of the training windows.
 - **Daily profile** (`two_node_gain_profile`, default on): a smooth daily curve of extra heat
   (24-h, 12-h and 8-h waves, no daily mean) is fitted every night to the forecast errors of the
   fit data and added to the forecasts. It is only used when it lowers the forecast error on the

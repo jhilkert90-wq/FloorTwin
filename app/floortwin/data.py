@@ -261,12 +261,14 @@ def dip_mask(rt: np.ndarray, drop_k: float, steps: Optional[int] = None) -> np.n
     return out
 
 
-def prepare(g: pd.DataFrame, drop_k: float) -> pd.DataFrame:
-    """Grid for fits (0.43.0): room dropouts repaired, airing rows flagged (column ``dip``)."""
+def prepare(g: pd.DataFrame, drop_k: float, steps: Optional[int] = None) -> pd.DataFrame:
+    """Grid for fits (0.43.0): room dropouts repaired, airing rows flagged (column ``dip``).
+
+    ``steps``: rows the fall may take (0.60.0: the fit uses a fixed hour, ``DIP_LOOKBACK``)."""
     if g.empty:
         return g.assign(dip=False)
     rt = repair_rt_dropouts(g["RT"].to_numpy(dtype=float))
-    return g.assign(RT=rt, dip=dip_mask(rt, drop_k))
+    return g.assign(RT=rt, dip=dip_mask(rt, drop_k, steps))
 
 
 class Windows:

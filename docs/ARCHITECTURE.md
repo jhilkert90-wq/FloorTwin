@@ -647,7 +647,12 @@ sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
   more per cycle). Floor: `_learn_floor` per 1 °C (whole Hz) from caps ≤ min + 15 Hz with a settled
   frequency > cap + 2.5 Hz; `floor_hz(f_low, temp, st)` and `adjust_limits` use it. History for the
   charts: `st["log"]`, `st["ice"]["samples"]`; the cycle row adds `freq_now_hz`, `delivered_kw`.
-  Airing: `data.window_steps()` from `two_node_airing_window_min`; observer and `dip_mask` use it.
+  Airing: `data.window_steps()` from `two_node_airing_window_min`; the observer uses it. The fit
+  (0.60.0) has its own threshold: `fit.prepare_fit_grid` = `data.prepare(g,
+  two_node_fit_airing_drop_k, steps=DIP_LOOKBACK)` (one hour), used by `fit_once`,
+  `compare_windows` and `gains`. `fit_once` adds `val_mae_all_current/new` (validation windows
+  with `dip=False`, information only), `n_val_all` and `airing_windows_dropped`;
+  `report.all_windows_note` shows them (warning above `AIRING_DROPPED_WARN` 20 %).
 - 0.45.1: `freqlimit.learn(..., why=)` keeps the reason it waits in `st["learn"]["blocked"]`
   (`start`, `dhw`, `defrost`, `off`, `no_data`, `inactive`, `freq_change`); `freqlimit.learn_status`
   (read-only) gives `ref_hz`, `steady_min`, `avg_min`, `next_in_min`, `start_left_min`, `last` for

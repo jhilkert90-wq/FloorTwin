@@ -104,6 +104,9 @@ and its own previous calculation in shadow.
   - later sets: ≥ 0.5 % better;
   - plus bounds, curve ≤ 1 K, time constants, step ≤ 15 %, validation disturbance within ±0.5 kW.
 - Status: `accepted` | `s0_updated` (dynamics kept, s0 corrected) | `rejected` | `error`.
+- 0.60.0: the fit's airing filter is `two_node_fit_airing_drop_k` (fall within one hour,
+  `fit.prepare_fit_grid`), independent of the observer's airing detection; `val_mae_all_*` is
+  information only (acceptance stays on the filtered windows).
 - 0.59.0: weak parameters (standard error > |value| and change < 2 standard errors) are fixed at the
   prior and the rest refitted (`weak_kept`).
 - Live prediction (0.59.0): first hour on the outlet model, then the plan's hourly heat

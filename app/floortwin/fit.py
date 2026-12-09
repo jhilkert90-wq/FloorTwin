@@ -482,7 +482,15 @@ def limit_step(new: tn.TwoNodeParams, cur: tn.TwoNodeParams, max_step: float,
 
 
 def airing_drop_k() -> float:
-    return float(getattr(config, "TWO_NODE_AIRING_DROP_K", 0.0) or 0.0)
+    """The fit's own airing filter (0.60.0, ``two_node_fit_airing_drop_k``, fall within an hour).
+
+    Until 0.59.0 the fit used the observer's ``two_node_airing_drop_k`` / airing window; the owner's
+    0.07 K in 20 min dropped 30 % of the training windows and made the fit slightly worse."""
+    return float(getattr(config, "TWO_NODE_FIT_AIRING_DROP_K", 0.0) or 0.0)
+
+
+def prepare_fit_grid(g: pd.DataFrame) -> pd.DataFrame:
+    return tdd.prepare(g, airing_drop_k(), steps=tdd.DIP_LOOKBACK)
 
 
 def fixed_params(g_train: pd.DataFrame, train: "tdd.Windows", fire_temp: bool) -> Tuple[set, Dict[str, Any]]:
@@ -540,7 +548,7 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = 
             g = g2
     except Exception:  # pragma: no cover - logged, never fatal
         LOGGER.warning("Fireplace temperature not applied to the fit", exc_info=True)
-    g = tdd.prepare(g, airing_drop_k())               # 0.43.0: room dropouts, airing dips
+    g = prepare_fit_grid(g)                           # 0.43.0: room dropouts, airing dips
     kv_anchor = None
     try:                                              # 0.53.0: switched circuits
         from . import valves
@@ -565,6 +573,13 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = 
     fire = tdd.Windows(g, tdd.window_starts(g, g.index.min(), end, with_fireplace=True))
     result.update(data_from=g.index.min().isoformat(), data_to=end.isoformat(),
                   n_train=len(train), n_val=len(val), n_fireplace=len(fire))
+    # 0.60.0: the validation over all windows, airing included (information only – the acceptance
+    # stays on the filtered windows), and the share of training windows the airing filter drops
+    g_all = g.assign(dip=False)
+    val_all = tdd.Windows(g_all, tdd.window_starts(g_all, val_from - pd.Timedelta(hours=8), end))
+    n_train_all = len(tdd.window_starts(g_all, g.index.min(), val_from, every=stride(wdays)))
+    result.update(n_val_all=len(val_all), airing_windows_dropped=round(1.0 - len(train) / n_train_all, 3)
+                  if n_train_all else 0.0)
     if len(train) < MIN_TRAIN_WINDOWS or len(val) < MIN_VAL_WINDOWS:
         codes.append({"code": "few_windows", "train": len(train), "min_train": MIN_TRAIN_WINDOWS,
                       "val": len(val), "min_val": MIN_VAL_WINDOWS})
@@ -627,6 +642,8 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = 
 
     mae_cur = tdd.metrics(tdd.predict(current, val), val.obs)
     mae_new = tdd.metrics(tdd.predict(limited, val), val.obs)
+    mae_all_cur = tdd.metrics(tdd.predict(current, val_all), val_all.obs)
+    mae_all_new = tdd.metrics(tdd.predict(limited, val_all), val_all.obs)
     curve_cur, curve_new = tdd.heating_curve(current), tdd.heating_curve(limited)
     curve_change = max(abs(curve_new[t] - curve_cur[t]) for t in curve_cur)
     taus = tdd.eigen_time_constants(limited)
@@ -690,6 +707,8 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = 
         clipped=clipped if dynamic_ok else {}, bounds_hit=hits,
         val_mae_current={k: round(v[0], 4) for k, v in mae_cur.items()},
         val_mae_new={k: round(v[0], 4) for k, v in mae_new.items()},
+        val_mae_all_current={k: round(v[0], 4) for k, v in mae_all_cur.items()},
+        val_mae_all_new={k: round(v[0], 4) for k, v in mae_all_new.items()},
         curve_current={str(k): round(v, 2) for k, v in curve_cur.items()},
         curve_new={str(k): round(v, 2) for k, v in curve_new.items()},
         time_constants_h=[round(t, 1) for t in taus],
@@ -705,6 +724,7 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = 
         result["status"] = "s0_updated"
         result["params_new"] = {k: round(getattr(replace(current, s0=chosen.s0), k), 4) for k in tdd.PARAM_KEYS}
         result["val_mae_new"] = result["val_mae_current"]
+        result["val_mae_all_new"] = result["val_mae_all_current"]
     else:
         return result
     _write_json(_path(PARAMS_FILE), {
@@ -715,6 +735,8 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = 
         "observer_dist_val_kw": result["observer_dist_val_kw"],
         "fixed": result["fixed"], "clipped": result["clipped"],
         "weak_kept": result.get("weak_kept", []), "std_err": result.get("std_err", {}),
+        "val_mae_4h_all_windows": result["val_mae_all_new"]["4h"],
+        "airing_windows_dropped": result.get("airing_windows_dropped"),
     })
     return result
 
@@ -750,7 +772,7 @@ def compare_windows(store: pd.DataFrame, now: Optional[datetime] = None) -> Dict
             g = g2
     except Exception:  # pragma: no cover - logged, never fatal
         LOGGER.warning("Fireplace temperature not applied to the comparison", exc_info=True)
-    g = tdd.prepare(g, airing_drop_k())
+    g = prepare_fit_grid(g)
     if len(g) < tdd.HORIZON + tdd.WARMUP + 50:
         out["reason"] = "not enough data in store"
         _write_json(_path(COMPARE_FILE), out)

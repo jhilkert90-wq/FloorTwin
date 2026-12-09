@@ -567,3 +567,15 @@
     measured heat is worse (0.094) than with the outlet model. Offline (measured inputs) MAE 4 h
     0.081 / 8 h 0.090; live (forecasts, constant outlet) 0.097 / 0.186 with bias −0.085 K at 8 h –
     the live inputs dominate the long-horizon error.
+- (0.59.0) Sun protection `binary_sensor.sonnenschutz_aktiv` is configured and on until 17–18 h
+  local (share 0.40 at 14–15 h, 0.16 at 17 h). The model uses it only as `pv·(1 − bl·sun)`, so it
+  has no effect once PV is gone. Hourly room residual 15–17 h: with the protection still on +0.1…+0.5
+  kW, with it off −0.5…−0.8 kW; on days with protection at 12–15 h the dip after it opens is −1.26 /
+  −1.27 kW at 16 / 17 h, on days without −0.52 / −0.36. Owner's idea fits: the sun's heat stored in
+  air and furniture leaves after sunset faster than a two-node model lets it (and/or open blinds
+  lose more through the glass). Outdoor sensor is east/north (owner), so it is not sun-warmed then.
+- (0.59.0) Live prediction errors 01.–09.12. by trajectory (1300 cycles): constant outlet 1/2/4/8 h
+  0.047/0.075/0.114/0.210 K; the plan's room course 0.054/0.080/0.114/0.130; C's 0.054/0.080/
+  0.111/0.112; hybrid (1 h outlet, then 0.5-blend) –/0.075/0.108/0.119, bias −0.003.
+- (0.59.0) Standard errors on the owner's 60-day window: q0 0.046, kv 0.052, dpv 0.048 kW around
+  values −0.002 / 0.011 / −0.049; the joint fit moves q0 to +0.03 with no validation gain.

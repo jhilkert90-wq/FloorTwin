@@ -477,6 +477,13 @@ FloorTwin adapts the outlet of controller C (or of the storage plan) to this (0.
   the charge the GM rise above 0 and the heat pump stops (as before). Phase `gm_steer` in the
   log row `blocking_setpoint` (GM, target, floor, supply, push) and a line in the Warmwasser block.
 - The 1/2/4-h predictions assume no heat until the predicted start.
+- **Prediction along the planned heat (0.59.0):** while FloorTwin sends and a storage plan exists,
+  the 1-h prediction still uses today's outlet, but after that the room follows the hourly heat
+  the plan expects (controller C's heat; an executed storage plan counts half of its difference
+  to C, as the heat pump followed it 58–78 % in the owner's logs). Before, the outlet of now was
+  assumed for 8 h. Owner's logs 01.–09.12. (plan executed): MAE 2 h 0.075 K unchanged, 4 h 0.114 → 0.108 K,
+  8 h 0.210 → 0.119 K, bias at 8 h +0.074 → −0.003 K. In shadow mode (FloorTwin does not send)
+  the prediction keeps the constant outlet. Log field `pred_path`.
 - Where to see it: attribute `hp` of `sensor.floortwin_controller` (phase, wanted/delivered kW,
   GM, minutes to start, correction) and the log line `Heat pump: …`.
 
@@ -1140,6 +1147,14 @@ cannot be told apart from the base heat. If kv ends at the edge of its range (4 
 its value and the rest of the fit is judged as usual; kv = 0 counts as "no measurable effect", not
 as a bound. The fit page shows the valve hours and why kv was kept. The import page warns when
 the valve derived from the basement temperature is open most of the time.
+
+**Weakly determined parameters (0.59.0):** after the nightly fit FloorTwin computes the standard
+error of every parameter from the data. A parameter whose standard error is larger than its value
+(the data cannot tell it from zero) keeps its previous value unless the fit moves it by more than
+two standard errors; the rest is fitted again around it. On the owner's grid these are q0, kv and
+dpv (about ±0.05 kW around values near 0); validation MAE unchanged (0.0802 → 0.0803 K), but q0 no
+longer wanders by a few hundredths of a kW from night to night. The fit page lists them under
+"fixed"; `params_auto.json` keeps `weak_kept` and `std_err`.
 
 kv is learned once the valves were open for **20 hours** in the training data (0.43.0; before:
 2 % of the time, which a long fit window with only a few weeks of valve history never reaches).

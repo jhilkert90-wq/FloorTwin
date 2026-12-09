@@ -8,6 +8,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.59.0] - 2026-12-09
+
+### Changed
+- Room prediction: after the first hour it follows the heat the plan expects instead of today's
+  outlet for 8 hours (while FloorTwin sends). Owner's logs: 8-h error 0.21 → 0.12 K.
+- Nightly fit: parameters the data cannot tell from zero (here q0, kv, dpv) keep their value unless
+  the change is significant (two standard errors); the rest is fitted around them.
+
 ## [0.58.0] - 2026-12-09
 
 ### Added
@@ -1363,7 +1371,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.58.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.59.0...HEAD
+[0.59.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.58.0...v0.59.0
 [0.58.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.57.0...v0.58.0
 [0.57.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.56.0...v0.57.0
 [0.56.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.55.2...v0.56.0

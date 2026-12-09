@@ -104,6 +104,10 @@ and its own previous calculation in shadow.
   - later sets: ≥ 0.5 % better;
   - plus bounds, curve ≤ 1 K, time constants, step ≤ 15 %, validation disturbance within ±0.5 kW.
 - Status: `accepted` | `s0_updated` (dynamics kept, s0 corrected) | `rejected` | `error`.
+- 0.59.0: weak parameters (standard error > |value| and change < 2 standard errors) are fixed at the
+  prior and the rest refitted (`weak_kept`).
+- Live prediction (0.59.0): first hour on the outlet model, then the plan's hourly heat
+  (`power=`), only while FloorTwin sends; executed plans count with `PLAN_FOLLOW_SHARE` 0.5.
 
 ## Background history jobs (0.24.0/0.25.0)
 - Long HA-history reads run in daemon threads started from the cycle, retried hourly on errors;

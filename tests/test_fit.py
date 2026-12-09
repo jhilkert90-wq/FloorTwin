@@ -188,3 +188,36 @@ def test_legacy_last_run_is_not_imported(tmp_path, monkeypatch):
     monkeypatch.setenv("FLOORTWIN_ADDON_CONFIGS", str(tmp_path / "c"))
     s = legacy_import.run({})
     assert "fit_last_run.json" not in s["files"] and "fit_history.jsonl" in s["files"]
+
+
+def test_standard_errors_small_for_identified_and_infinite_without_effect():
+    g = synthetic_grid(TRUE, days=4)
+    g = tdd.prepare(g, 0.0)
+    w = tdd.Windows(g, tdd.window_starts(g, g.index.min(), g.index.max(), every=3))
+    se = tdd.standard_errors(w, TRUE, ["cr", "u", "kv"])
+    assert se["cr"] < 0.2 * TRUE.cr and se["u"] < 0.2 * TRUE.u
+    assert se["kv"] == float("inf")                     # no valve in the data: kv has no effect
+
+
+def test_weak_parameter_keeps_its_value_unless_the_change_is_significant(store_cfg, monkeypatch):
+    # 0.59.0: q0 cannot be told from zero → it keeps the previous value and the rest is refitted
+    config.set_option("two_node_params_source", "auto")
+    current = replace(TRUE, q0=0.05)
+    _write_auto(current)
+    calls = []
+
+    def fake_fit(train, base, *a, fixed=(), **k):
+        calls.append(set(fixed))
+        return replace(base, q0=-0.02 if "q0" not in fixed else base.q0, cr=TRUE.cr * 1.0001)
+
+    monkeypatch.setattr(tdd, "fit", fake_fit)
+    monkeypatch.setattr(tdd, "standard_errors", lambda train, p, names: {n: (0.05 if n == "q0" else 0.0) for n in names})
+    r = fit.fit_once(synthetic_grid(TRUE))
+    assert r["weak_kept"] == ["q0"] and "q0" in r["fixed"] and "q0" in calls[-1]
+    assert r["params_new"]["q0"] == pytest.approx(0.05)
+    # a change of more than two standard errors is taken
+    calls.clear()
+    monkeypatch.setattr(tdd, "standard_errors", lambda train, p, names: {n: (0.01 if n == "q0" else 0.0) for n in names})
+    monkeypatch.setattr(tdd, "fit", lambda train, base, *a, fixed=(), **k: replace(base, q0=0.0 if "q0" not in fixed else base.q0))
+    r = fit.fit_once(synthetic_grid(TRUE))
+    assert "weak_kept" not in r

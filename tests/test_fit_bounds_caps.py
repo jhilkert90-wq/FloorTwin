@@ -46,7 +46,7 @@ def test_kv_at_its_bound_is_kept_and_the_fit_judged_as_usual(monkeypatch):
         res = fit.fit_once(g, now=END)
     finally:
         config.set_option("two_node_fit_validation_days", 4)
-    assert len(calls) == 2 and "kv" in calls[1]
+    assert len(calls) >= 2 and "kv" in calls[1]          # 0.59.0: a third fit may keep weak ones
     assert res.get("bound_fixed") == ["kv"]
     assert not any(c["code"] == "bounds" for c in res["reason_codes"])
     assert "nicht bestimmbar" in report.valve_note(res)

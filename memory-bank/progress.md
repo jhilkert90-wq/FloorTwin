@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.59.0)
+- Live prediction follows the planned heat after the first hour (8-h MAE 0.21 → 0.12 K offline).
+- Nightly fit keeps parameters the data cannot tell from zero (q0, kv, dpv on the owner's grid).
+
 ## Works (0.58.0)
 - Storage plan with graduated deviation cost: wide price bands no longer give on/off plans.
 

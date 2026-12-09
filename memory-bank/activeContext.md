@@ -1,6 +1,17 @@
 # Active context
 
-_Last updated: 2026-12-09 (0.58.0)_
+_Last updated: 2026-12-09 (0.59.0)_
+
+## 0.59.0 (2026-12-09) – prediction along the plan; weak fit parameters kept
+- Owner: "1+2 bauen" (prediction along the planned heat; pin q0/kv/dpv). Also asked whether the
+  16–17 h dip could be the sun protection and whether the model uses it, said the outdoor sensor is
+  on the east/north side, airing at that time is rare except the front door, and suggested the room
+  temperature drops once the heat from outside (sun) is gone.
+- Done: `cycle._heat_path` / `pred_path`; `data.standard_errors` + weak-parameter rule in `fit_once`.
+- Shading answer: the sun protection is used, but only as a factor on PV heat; the dip is largest
+  after shaded (sunny) afternoons (see learnings). Not modelled yet.
+- Next / open: test a model term for the sun heat leaving after sunset (e.g. part of the solar gain
+  into the screed, or a third light node) on the grid; owner to watch `pred_path` and the 8-h MAE.
 
 ## 0.58.0 (2026-12-09) – graduated deviation cost; offline analyses
 - Owner asked whether the afternoon disturbance is heat from people and asked to test all proposed

@@ -52,6 +52,8 @@ STATUS_FILE = "fit_status.json"
 LAST_RUN_FILE = "fit_last_run.json"
 FLAG_FILE_NAME = "fit_flag"
 PRIOR_WEIGHT = 0.05
+WEAK_REL_SE = 1.0          # 0.59.0: standard error above the value = not told from zero ...
+WEAK_SIGNIFICANCE = 2.0    # ... then it changes only by more than this many standard errors
 KV_MIN_CHANGE = 0.02      # 0.53.0: a measured kv this far from the current one is taken on its own
 MIN_TRAIN_WINDOWS = 200
 MIN_VAL_WINDOWS = 50
@@ -602,6 +604,21 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = 
         raw = tdd.fit(train, current, fire, prior=prior, prior_weight=PRIOR_WEIGHT, fixed=fixed, x0=x0)
         names = [n for n in tdd.FIT_NAMES if n not in fixed]
         hits = bound_hits(raw, names, fire, fixed)
+    # 0.59.0: a parameter the data cannot tell from zero (standard error above its value) keeps
+    # its previous value unless the change is significant (WEAK_SIGNIFICANCE standard errors);
+    # the rest is refitted around it.  Owner's grid: q0, kv, dpv (±0.05 kW around ~0).
+    if not fresh and names:
+        se = tdd.standard_errors(train, raw, names)
+        weak = sorted(n for n, e in se.items()
+                      if e > WEAK_REL_SE * abs(getattr(raw, n))
+                      and abs(getattr(raw, n) - getattr(prior, n)) < WEAK_SIGNIFICANCE * e)
+        result["std_err"] = {n: round(e, 4) for n, e in se.items()}
+        if weak:
+            fixed |= set(weak)
+            result.update(fixed=sorted(fixed), weak_kept=weak)
+            raw = tdd.fit(train, prior, fire, prior=prior, prior_weight=PRIOR_WEIGHT, fixed=fixed, x0=x0)
+            names = [n for n in tdd.FIT_NAMES if n not in fixed]
+            hits = bound_hits(raw, names, fire, fixed)
     if fresh:
         limited, clipped = raw, {}
     else:
@@ -697,6 +714,7 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = 
         "val_mae_4h": result["val_mae_new"]["4h"], "val_mae_4h_previous": result["val_mae_current"]["4h"],
         "observer_dist_val_kw": result["observer_dist_val_kw"],
         "fixed": result["fixed"], "clipped": result["clipped"],
+        "weak_kept": result.get("weak_kept", []), "std_err": result.get("std_err", {}),
     })
     return result
 

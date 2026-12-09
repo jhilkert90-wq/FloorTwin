@@ -378,6 +378,35 @@ def fit(
     return p
 
 
+def standard_errors(train: Windows, p: tn.TwoNodeParams, names: Iterable[str]) -> Dict[str, float]:
+    """Standard error of each parameter from the Jacobian of the prediction errors (0.59.0).
+
+    Gauss-Newton covariance ``(JᵀJ)⁺ · σ²`` at ``p``; the prior rows are left out, so this is what
+    the data alone say.  Owner's grid (60 days): cr, u 3 %, gpv 5 %, cs, r 9 % – q0, kv, dpv about
+    ±0.05 kW around values near 0.
+    """
+    names = list(names)
+    if not names or not len(train):
+        return {}
+    r0 = (train.obs - predict(p, train)).ravel()
+    jac = np.empty((r0.size, len(names)))
+    for j, n in enumerate(names):
+        v = getattr(p, n)
+        h = 1e-3 * max(abs(v), 0.01)
+        if v + h > FIT_UB[n]:
+            h = -h
+        jac[:, j] = ((train.obs - predict(replace(p, **{n: v + h}), train)).ravel() - r0) / h
+    dof = max(1, r0.size - len(names))
+    seen = np.linalg.norm(jac, axis=0) > 1e-12          # a parameter without effect is not determined
+    out = {n: float("inf") for n, s in zip(names, seen) if not s}
+    if seen.any():
+        js = jac[:, seen]
+        cov = np.linalg.pinv(js.T @ js) * float(r0 @ r0) / dof
+        out.update({n: float(np.sqrt(max(0.0, c))) for n, c in zip([n for n, s in zip(names, seen) if s],
+                                                                    np.diag(cov))})
+    return out
+
+
 def at_bounds(p: tn.TwoNodeParams, names: Iterable[str]) -> List[str]:
     hits = []
     for n in names:

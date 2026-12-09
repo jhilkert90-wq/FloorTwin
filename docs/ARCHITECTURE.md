@@ -47,6 +47,10 @@ the legacy `sensor.ml_heating_cost_offset` stays). `price.py` keeps the
    `hp_off_below_supply_k`). State in `controller.hp`. The start push skips the upward step limit.
    Predictions use `heating = 0` until the predicted start. With the storage plan executed the start
    deadline is the first plan hour ≥ `hp_min_heat_kw` (`plan_heat_kw`, 0.19.2).
+   0.59.0: while FloorTwin sends and a storage plan exists, the prediction runs the first hour on
+   the outlet model and then follows the plan's hourly heat (`_heat_path`: `baseline_heat_kw`, or
+   C + `PLAN_FOLLOW_SHARE` 0.5 · (plan − C) when the plan is executed) with `tn.simulate(power=)`.
+   Log row `pred_path` = `C` / `plan` / null (constant outlet: shadow, tracked legacy outlet, no plan).
    Running with heat wanted: setpoint ≥ supply − 0.5 K (≥ supply when GM > −60), correction
    anti-windup – the drive never steers the GM to the stop while heat is wanted (0.20.0).
    `hpdrive.step_limit_free` skips the step limit for start push (up, waiting), stopping (down,
@@ -405,6 +409,10 @@ The legacy `heat_forecast_state.json` (`cop_bins` at half weight, `daily_energy`
    q0, eta, and gfp on the fireplace windows (with `fireplace_temp_entity`: gfp fixed, learned by
    `fireplace.learn`). Warm start and a weak prior; U is fixed when the
    outdoor range is < 5 K.
+   0.59.0: after the fit `data.standard_errors` (Gauss-Newton, data rows only; a parameter without
+   effect = inf) marks *weak* parameters: standard error > |value| (`WEAK_REL_SE`) and change from
+   the prior < 2 standard errors (`WEAK_SIGNIFICANCE`). They are fixed at the prior and the rest is
+   refitted (`weak_kept`, `std_err` in the result and in `params_auto.json`).
 3. **Acceptance:**
    - the first auto set may be up to 2 % worse than the options;
    - later sets must improve the validation MAE after 4 h by at least 0.5 % (`MIN_GAIN`);

@@ -34,6 +34,7 @@ GM_STEER_MAX_K = 10.0            # ... with the setpoint at most this far from t
 COMFORT_CHECK_KH = 0.02          # a later DHW start must cut the band violation by at least this
 AFTER_DHW_H = 0.5                # heat planned up to this long after the expected DHW end counts
 GM_DEADBAND = 10.0               # GM this close to the target: setpoint = supply (hold)
+PLAN_FOLLOW_SHARE = 0.5        # 0.59.0: share of (plan − C) the prediction expects the heat pump to deliver
 LOGGER = logging.getLogger(__name__)
 LOG_FILE = "floortwin_log.jsonl"
 LOG_MAX_BYTES = 20 * 1024 * 1024
@@ -782,10 +783,20 @@ class FloorTwin:
                     wait = hpdrive.minutes_to_start(est_now, m.outlet, value)
                     if wait is not None:
                         heating[:min(n, int(math.ceil(wait / (tn.STEP_H * 60.0))) if math.isfinite(wait) else n)] = 0.0
-                tr, _ = tn.simulate(p, m.room, x[1], ta, gain, outlet=np.full(n, value), heating=heating)
+                tr, ts_ = tn.simulate(p, m.room, x[1], ta, gain, outlet=np.full(n, value), heating=heating)
+                path = heat_path if value == outlet else None
+                k1 = int(round(1.0 / tn.STEP_H))
+                if path is not None and n > k1:
+                    # 0.59.0: after the first hour the room follows the planned heat, not a
+                    # constant outlet (owner's logs: 8-h MAE 0.21 → 0.12 K, bias +0.07 → 0.00 K)
+                    tr2, _ = tn.simulate(p, tr[k1 - 1], ts_[k1 - 1], ta[k1:], gain[k1:],
+                                         power=path[k1:n] * heating[k1:])
+                    tr = np.concatenate([tr[:k1], tr2])
                 return {f"{lead:g}": float(tr[int(round(lead / tn.STEP_H)) - 1])
                         for lead in LEADS_H if int(round(lead / tn.STEP_H)) <= n}
 
+            heat_path = self._heat_path(n, source) if pub.active else None
+            row["pred_path"] = None if heat_path is None else ("plan" if source == "storage" else "C")
             leads = leads_for(outlet)
             pred4 = leads.get("4")
             row["pred"] = {k: rnd(v) for k, v in leads.items()}
@@ -1391,6 +1402,27 @@ class FloorTwin:
         result["supply_gross_expected"] = [
             None if s is None else rnd(float(s) + (float(g or 0.0) - float(q or 0.0)) / kw, 1)
             for s, g, q in zip(sup, gross, heat)]
+
+    def _heat_path(self, n: int, source: str) -> Optional[np.ndarray]:
+        """Heat per model step the prediction follows after its first hour (0.59.0), or None.
+
+        The storage plan holds controller C's hourly heat (``baseline_heat_kw``) and the plan's
+        (``heat_kw``).  Executed plans reach the heat pump only partly (owner's logs: 58–78 % of
+        plan − C), so an executed plan counts with ``PLAN_FOLLOW_SHARE``.
+        """
+        plan = self.plan_now or {}
+        base = plan.get("baseline_heat_kw")
+        if not base:
+            return None
+        base = np.array([float(v or 0.0) for v in base], dtype=float)
+        hourly = base
+        if source == "storage" and plan.get("heat_kw"):
+            heat = np.array([float(v or 0.0) for v in plan["heat_kw"]], dtype=float)[:len(base)]
+            hourly = base[:len(heat)] + PLAN_FOLLOW_SHARE * (heat - base[:len(heat)])
+        steps = np.repeat(hourly, int(round(1.0 / tn.STEP_H)))
+        if len(steps) < n:
+            steps = np.concatenate([steps, np.full(n - len(steps), steps[-1] if len(steps) else 0.0)])
+        return steps[:n]
 
     def _plan_for_drive(self, key: str) -> Optional[list]:
         """Plan heat (or minimum) per hour as the compressor has to deliver it while running."""

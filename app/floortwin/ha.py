@@ -71,7 +71,9 @@ class HAClient:
 
     def set_state(self, entity_id: str, value: Any, attributes: Optional[Dict[str, Any]] = None,
                   round_digits: Optional[int] = 1) -> bool:
-        if isinstance(value, float) and round_digits is not None:
+        if isinstance(value, float) and not math.isfinite(value):
+            state = "unknown"                       # 0.56.0: not "nan" / "inf"
+        elif isinstance(value, float) and round_digits is not None:
             state = f"{round(value, round_digits):.{round_digits}f}"
         else:
             state = "unknown" if value is None else str(_json_safe(value))

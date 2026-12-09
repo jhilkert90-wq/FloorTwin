@@ -44,7 +44,7 @@ def test_floor_is_detected_within_minutes_and_follows_a_lower_cap():
     res = _run(st, prof, ctx, 6, lambda k: 31.4 if k % 2 else 30.8, _heat(31, -5.0), t0=1200.0)
     floors = [r["floor"] for r in res if r.get("floor")]
     assert floors and floors[0]["floor_hz"] == 31 and st["floor"]["-5"] == 31
-    assert freqlimit.floor_hz(25.0, -5.0, st) == 31
+    assert freqlimit.floor_hz(-5.0, st) == 31
     # warmer later: it follows the 26-Hz cap → the floor comes down to 26
     res = _run(st, prof, ctx, 7, 26.0, _heat(26, -5.0), t0=3000.0)
     assert st["floor"]["-5"] == 26
@@ -180,7 +180,7 @@ def test_low_mode_learns_the_floor_below_25_and_leaves_the_range_when_heat_is_sh
     ctx = _ctx(mode="low", hz=25, temp=3.0, wanted_kw=want)
     res = _run(st, prof, ctx, 30, 21.0, _heat(21, 3.0) + 0.1)
     assert st["floor"]["3"] == 21 and not any(r.get("cap") for r in res)
-    assert freqlimit.floor_hz(None, 3.0, st) == 21
+    assert freqlimit.floor_hz(3.0, st) == 21
     _run(st, prof, ctx, 10, 20.0, _heat(20, 3.0), t0=1800.0)               # it went lower: the floor follows
     assert st["floor"]["3"] == 20
     _run(st, prof, ctx, 10, 23.0, _heat(23, 3.0), t0=2400.0)               # higher with the GM: no change

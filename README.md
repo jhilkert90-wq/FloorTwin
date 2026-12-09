@@ -57,8 +57,10 @@ the same entity ids in both add-ons, so you can switch between them in either di
 ## Installation
 1. In Home Assistant open *Settings → Add-ons → Add-on Store → ⋮ → Repositories* and add
    `https://github.com/jhilkert90-wq/FloorTwin`.
-2. Install **FloorTwin** and start it in `mode: shadow` (default). It then only computes and writes
-   `sensor.floortwin_*`.
+2. Install **FloorTwin**, set at least the room, room target, outdoor and supply temperature
+   entities (all entity options start empty; see "Fresh install" in the documentation), and
+   start it in `mode: shadow` (default). It then only computes and writes `sensor.floortwin_*`.
+   NIBE-specific features (degree minutes, compressor frequency, defrost, hot water) are optional.
 3. Open the dashboard: on the first start the page **Einrichtung** computes the model's start
    values from your house data (heat load, areas, screed, floor covering, construction).
 4. Follow the step-by-step introduction in the add-on's **Documentation** tab

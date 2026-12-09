@@ -182,8 +182,8 @@ def test_page_without_setup_and_csv_import(tmp_path, monkeypatch):
     import sys
     sys.path.insert(0, os.path.join(os.path.dirname(bj.__file__), "dashboard"))
     import balance_page as bp
-    df = bp.import_circuits_csv("Heizkreis;Etage;Raum;Länge geschätzt [m];Durchfluss [l/min];voll offen\n"
-                                "K1;OG;Kind 1;110;1,2;ja\nAZ;EG;AZ;108;0,65;\n".encode())
+    df = bp.parse_setup_csv("Heizkreis;Etage;Raum;Länge geschätzt [m];Durchfluss [l/min];voll offen\n"
+                                "K1;OG;Kind 1;110;1,2;ja\nAZ;EG;AZ;108;0,65;\n".encode())["circuits"]
     assert list(df["Kreis"]) == ["K1", "AZ"] and list(df["Durchfluss l/min"]) == [1.2, 0.65]
     assert list(df["voll offen"]) == [True, False] and list(df["Verteiler"]) == ["OG", "EG"]
     setup = bp.setup_from_frames(bp.rooms_frame(None), df, bp.dists_frame(None), {})
@@ -224,7 +224,7 @@ def test_full_setup_csv_roundtrip():
     assert setup.room("Ankleide/WF").role == "low_priority" and setup.room("Ankleide/WF").weight == 0.1
     assert setup.room("Flur EG").role == "passive" and setup.room("SZ").role == "ignore"
     assert {c.name for c in setup.circuits if c.fully_open} == {"k1", "k2", "bad_allg", "bad_dusche", "bad_wc"}
-    assert setup.pump_speed_pct == 90 and setup.pump_speed_max_pct == 100 and setup.total_flow() == pytest.approx(12.75)
+    assert setup.pump_speed_pct == 90 and setup.pump_speed_max_pct == 100 and sum(c.flow_lpm for c in setup.circuits) == pytest.approx(12.75)
     with open(FIX, encoding="utf-8") as fh:
         owner = b.Setup.from_dict(json.load(fh)["setup"])
     assert setup.to_dict()["circuits"] == owner.to_dict()["circuits"]

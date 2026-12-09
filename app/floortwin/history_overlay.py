@@ -20,7 +20,6 @@ from typing import Any, Dict, Iterable, Iterator, List, Optional, Tuple
 
 import numpy as np
 
-from . import config
 
 LOGGER = logging.getLogger(__name__)
 
@@ -99,10 +98,6 @@ def _state() -> Optional[Dict[str, Any]]:
         state = {"manifest": man, "arrays": arrays, "intervals": intervals}
         _CACHE.update(mtime=mtime, state=state)
         return state
-
-
-def active() -> bool:
-    return _state() is not None
 
 
 def _entity_of(target: str) -> str:
@@ -281,5 +276,3 @@ class HistoryOverlay:
                 out.append((_iso(tt), float(v)))
         out.sort(key=lambda x: _ts(x[0]))
         return out
-
-

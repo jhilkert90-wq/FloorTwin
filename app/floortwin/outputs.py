@@ -116,30 +116,43 @@ OWN: Dict[str, Dict[str, Any]] = {
     "sensor.floortwin_wp_load_forecast": {"unique_id": "floortwin_wp_load_forecast",
                                           "friendly_name": "FloorTwin WP Load Forecast",
                                           "unit_of_measurement": "kWh", "device_class": "energy",
-                                          "icon": "mdi:chart-timeline-variant", "state_class": "measurement"},
+                                          "icon": "mdi:chart-timeline-variant"},   # energy: no "measurement"
     "sensor.floortwin_hp_expected_power": {"unique_id": "floortwin_hp_expected_power",
                                            "friendly_name": "FloorTwin Expected HP + Household Power",
                                            "unit_of_measurement": "kW", "device_class": "power",
                                            "icon": "mdi:heat-pump", "state_class": "measurement"},
-    "sensor.floortwin_target_offset": {"unique_id": "floortwin_target_offset",
-                                       "friendly_name": "FloorTwin Target Offset (price / PV)",
-                                       "unit_of_measurement": "°C", "icon": "mdi:thermometer-plus",
-                                       "state_class": "measurement"},
     "sensor.floortwin_storage_plan": {"unique_id": "floortwin_storage_plan",
                                       "friendly_name": "FloorTwin Speicherplan (Wärme diese Stunde)",
-                                      "unit_of_measurement": "kW", "icon": "mdi:battery-heart-variant",
-                                      "state_class": "measurement"},
+                                      "unit_of_measurement": "kW", "device_class": "power",
+                                      "icon": "mdi:battery-heart-variant", "state_class": "measurement"},
     "sensor.floortwin_building_load_kw": {"unique_id": "floortwin_building_load_kw",
                                           "friendly_name": "FloorTwin Gebäudeheizlast (Soll-RT, ohne Gewinne)",
                                           "unit_of_measurement": "kW", "device_class": "power",
                                           "icon": "mdi:home-thermometer", "state_class": "measurement"},
     "sensor.floortwin_compressor_max_hz": {"unique_id": "floortwin_compressor_max_hz", "icon": "mdi:sine-wave",
                                            "friendly_name": "FloorTwin Verdichter-Maximalfrequenz",
-                                           "unit_of_measurement": "Hz", "state_class": "measurement"},
+                                           "unit_of_measurement": "Hz", "device_class": "frequency",
+                                           "state_class": "measurement"},
     "sensor.floortwin_cooling_plan": {"unique_id": "floortwin_cooling_plan", "icon": "mdi:snowflake",
                                       "friendly_name": "FloorTwin Kühlplaner (vorbereitet)",
-                                      "unit_of_measurement": "h", "state_class": "measurement"},
+                                      "unit_of_measurement": "h", "device_class": "duration",
+                                      "state_class": "measurement"},
+    "sensor.floortwin_dhw_go": {"unique_id": "floortwin_dhw_go", "icon": "mdi:water-boiler",
+                                "friendly_name": "FloorTwin Warmwasser-Freigabe"},
 }
+FREQ_LIMIT_DEFAULT = "sensor.floortwin_compressor_max_hz"
+DHW_GO_DEFAULT = "sensor.floortwin_dhw_go"
+
+
+def own_meta(entity: str) -> Dict[str, Any]:
+    """Metadata of an own sensor (0.56.0): also for the configurable ids (``hp_freq_limit_entity``,
+    ``dhw_go_entity``), so a renamed entity keeps its name, icon, unit and device class."""
+    if entity in OWN:
+        return dict(OWN[entity])
+    for option, default in ((config.HP_FREQ_LIMIT_ENTITY, FREQ_LIMIT_DEFAULT), (config.DHW_GO_ENTITY, DHW_GO_DEFAULT)):
+        if entity and entity == str(option):
+            return dict(OWN[default], unique_id=entity.split(".", 1)[-1])
+    return {}
 
 
 def _now_iso() -> str:
@@ -162,7 +175,7 @@ class Publisher:
 
     def own(self, entity: str, value: Any, attrs: Optional[Dict[str, Any]] = None,
             digits: Optional[int] = 2) -> None:
-        meta = dict(OWN.get(entity, {}))
+        meta = own_meta(entity)
         meta.update(attrs or {})
         meta.update(mode=config.MODE, last_updated=_now_iso())
         self.ha.set_state(entity, value, meta, round_digits=digits)
@@ -182,7 +195,7 @@ class Publisher:
         self.own("sensor.floortwin_status", text, {"code": code, **extra}, digits=None)
 
 
-def legacy_active(ha: Any, states: Dict[str, Any], now: Optional[datetime] = None) -> bool:
+def legacy_active(states: Dict[str, Any], now: Optional[datetime] = None) -> bool:
     """True when the legacy add-on updated ``sensor.ml_heating_state`` recently."""
     st = states.get(STATE_ENTITY) if states else None
     if not st:

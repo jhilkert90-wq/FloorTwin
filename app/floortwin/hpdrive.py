@@ -59,7 +59,7 @@ def _num(v: Any) -> Optional[float]:
     return f if math.isfinite(f) else None
 
 
-def read_start_estimate(ha: Any, states: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+def read_start_estimate(states: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """State and attributes of ``hp_start_estimate_entity`` (e.g. sensor.wp_minuten_bis_start_heizen)."""
     entity = str(config.HP_START_ESTIMATE_ENTITY or "")
     st = states.get(entity) if entity and states else None
@@ -288,7 +288,13 @@ def drive(raw: float, demand_kw: float, off: bool, *, supply: Optional[float],
     if st.get("wait_since") is None:
         st["wait_since"] = float(now)
         st["deficit_kwh"] = 0.0
-    st["deficit_kwh"] = float(st.get("deficit_kwh") or 0.0) + demand_kw * dt_h
+    if delivered_kw is not None:
+        st["deficit_kwh"] = float(st.get("deficit_kwh") or 0.0) + demand_kw * dt_h
+    else:
+        # 0.56.0: without a heat measurement a running compressor looks like "off" forever –
+        # no growing deficit (it would push the setpoint to clamp_max), only the fixed push
+        st["deficit_kwh"] = 0.0
+        info["heat_unknown"] = True
     waited = (now - float(st["wait_since"])) / 60.0
     p_min = max(0.1, float(min_heat_kw if min_heat_kw is not None else config.HP_MIN_HEAT_KW))
     info["min_heat_kw"] = round(p_min, 2)

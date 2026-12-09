@@ -545,3 +545,8 @@
   power on the convex electricity curve. Pitfall: a receding horizon with an hourly grid moves such
   a start with the clock forever; it needs a lock. GM rise at a 0.5 K push: ≈ 0.8 GM/min
   (−289 → −276 in 17 min).
+- (0.56.0) YAML 1.1 reads an unquoted `off` in `config.yaml` as `false`; for a `list(off|…)`
+  option this either fails the schema or arrives as a boolean. Quote it; `config._coerce` maps a
+  boolean of a string option back to `"off"`. Home Assistant rejects `device_class: energy` with
+  `state_class: measurement` in statistics. Without a heat measurement the drive saw the compressor
+  as "off" forever and the deficit push reached `clamp_max_abs`.

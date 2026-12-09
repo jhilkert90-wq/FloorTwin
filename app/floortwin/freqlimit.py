@@ -204,13 +204,13 @@ def hz_for_heat(q_kw: float, temp: float, st: Optional[Dict[str, Any]] = None,
             "top_hz": round(float(f[-1]), 1)}
 
 
-def floor_hz(f_low: Optional[float] = None, temp: Optional[float] = None,
+def floor_hz(temp: Optional[float] = None,
              st: Optional[Dict[str, Any]] = None, low: Optional[bool] = None) -> float:
     """The lowest reachable frequency (0.48.0): below ``hp_freq_limit_low_zone_above_c`` the lowest
     settable cap – or the smallest frequency learned at this temperature (in frost the NIBE runs
     28–33 Hz with a 25-Hz cap); from there up the NIBE's own minimum ``hp_freq_limit_low_min_hz``
     or the learned smallest frequency.  ``low`` overrides the threshold test (hysteresis of
-    :func:`decide`); ``f_low`` (profile P10) is no longer used – kept for the callers."""
+    :func:`decide`)."""
     zone = low_zone_at(temp) if low is None else bool(low)
     lo = float(low_min_hz()) if zone else float(min_hz())
     learned = floor_learned(st, temp)
@@ -232,7 +232,7 @@ def adjust_limits(lim: Optional[Dict[str, Any]], temps: List[float], st: Optiona
     out = dict(lim)
     lo, flo = [], []
     for i, t in enumerate(temps):
-        fl = floor_hz(None, float(t), st)
+        fl = floor_hz(float(t), st)
         q = heat_at(fl, float(t), st, prof)
         q = lim["min_kw"][i] if q is None else float(q)
         lo.append(round(q, 3))
@@ -533,7 +533,7 @@ def decide(st: Dict[str, Any], now: float, *, on: bool, sending: bool, demand_kw
         return out
     prof = prof if prof is not None else hpprofile.load()
     zone = low_zone(st, float(temp))
-    fl = floor_hz(f_low, float(temp), st, low=zone)
+    fl = floor_hz(float(temp), st, low=zone)
     gap = float(temp) - float(evap) if evap is not None else None
     fac = ice_factor(st, float(temp), gap)
     q_floor_mean = heat_at(fl, float(temp), st, prof)

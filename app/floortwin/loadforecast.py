@@ -38,7 +38,6 @@ import numpy as np
 
 from . import config, controller
 from . import model as tn
-from .observer import rnd
 
 LOGGER = logging.getLogger(__name__)
 STEPS_PER_H = int(round(1.0 / tn.STEP_H))

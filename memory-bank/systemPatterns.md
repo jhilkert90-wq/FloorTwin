@@ -46,7 +46,8 @@ airing windows left out); the store is not changed.
   fireplace burns, during blocking, during grace, and outside `active_hours`.
 
 ## Cycle (app/floortwin/cycle.py)
-1. Read states and the climate mode.
+1. Read states; the legacy lock comes first (0.56.0: before every path that publishes); then the
+   climate mode (empty `heating_control_entity` = heating).
 2. Update the observer (every cycle).
 3. Route by state:
    - off → status 6;
@@ -62,6 +63,14 @@ airing windows left out); the store is not changed.
 
 The baseline for the step limit and grace is the setpoint currently in HA when FloorTwin sends,
 and its own previous calculation in shadow.
+
+## Outputs (0.56.0)
+- REST `POST /api/states` like the legacy add-on; every write goes through `outputs.Publisher`.
+- Own sensors: full metadata in `OWN` (name, icon, unique_id, unit, device_class, valid
+  state_class); configurable ids resolve through `outputs.own_meta`. Checked by
+  `tests/test_outputs_meta.py`.
+- Entity option defaults are empty (fresh install); only `target_outlet_temp_entity` keeps the
+  legacy id.
 
 ## Load forecast (EOS Connect)
 - Output contract = the legacy `sensor.ml_heating_wp_load_forecast`: state = current-hour kWh;

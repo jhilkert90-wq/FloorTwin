@@ -73,7 +73,7 @@ def test_cycle_publishes_expected_power_and_offset_sensors():
     assert {"source", "heat_pump_power_kw", "household_power_offset_kw", "sample_count",
             "window_hours", "fallback_kw"} <= set(attrs)
     assert "sensor.floortwin_hp_expected_power" in ha.written
-    value, attrs = ha.written["sensor.floortwin_target_offset"]
+    value, attrs = ha.written["sensor.ml_heating_cost_offset"]              # legacy contract, active mode
     assert value == 0.0 and attrs["source"] == "not_applied" and attrs["applied"] is False
     assert attrs["band_pv_high_k"] == 0.5
     _set(mode="shadow")

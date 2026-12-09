@@ -558,7 +558,7 @@ def thresholds(st: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     }
 
 
-def live(ha_client: Any, states: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+def live(states: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """Current evaporator temperature and minutes to the next defrost (if the sensors exist)."""
     out = {}
     for key, ent in (("evaporator_c", config.HP_EVAPORATOR_TEMPERATURE_ENTITY),

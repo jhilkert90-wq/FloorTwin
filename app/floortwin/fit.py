@@ -32,7 +32,7 @@ import subprocess
 import time
 import sys
 from dataclasses import replace
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 import numpy as np
@@ -973,7 +973,7 @@ def maybe_start(now_local: Optional[datetime] = None) -> Optional[str]:
     Returns a short status string (for logging) or None when nothing happened.
     """
     global _PROC
-    if config.TWO_NODE_MODE != "shadow" or not config.TWO_NODE_FIT_ENABLED:
+    if not config.TWO_NODE_FIT_ENABLED:
         return None
     if _PROC is not None:
         code = _PROC.poll()

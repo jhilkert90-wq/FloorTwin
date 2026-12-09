@@ -241,14 +241,6 @@ def heat_kw(res: Dict[str, Any], freq_hz: float, temp_c: float) -> Optional[floa
     return max(0.0, c["a"] + c["b"] * freq_hz + c["c"] * temp_c + c["d"] * freq_hz * temp_c)
 
 
-def _hist_total(st: Dict[str, Any]) -> Dict[int, float]:
-    tot: Dict[int, float] = {}
-    for h in (st.get("hist") or {}).values():
-        for k, v in h.items():
-            tot[int(k)] = tot.get(int(k), 0.0) + float(v)
-    return tot
-
-
 def _quantile(h: Dict[int, float], q: float) -> Optional[float]:
     total = sum(h.values())
     if total <= 0:

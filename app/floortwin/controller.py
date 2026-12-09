@@ -120,11 +120,3 @@ def finalize(raw: float, last_sent: Optional[float], bounds: tuple) -> Dict[str,
     digits = int(config.OUTLET_ROUND_DIGITS)
     value = float(np.clip(round(bounded, digits), lo, hi))
     return {"outlet": value, "steps": steps}
-
-
-def hold(value: float, bounds: tuple) -> Dict[str, Any]:
-    """Keep the previous outlet (grace after blocking), within the bounds."""
-    lo, hi = float(bounds[0]), float(bounds[1])
-    held = float(np.clip(value, lo, hi))
-    return {"outlet": round(held, int(config.OUTLET_ROUND_DIGITS)),
-            "steps": ["grace"] + (["clamp"] if held != value else [])}

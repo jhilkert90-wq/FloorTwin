@@ -70,11 +70,6 @@ def open_states(ha: Any, states: Dict[str, Any]) -> List[float]:
     return out
 
 
-def open_share(ha: Any, states: Dict[str, Any]) -> float:
-    """Effective open share now (:func:`effective_now`); 1.0 / 0.0 for a single entity."""
-    return effective_now(open_states(ha, states))
-
-
 def columns(store: pd.DataFrame) -> List[pd.Series]:
     """Open share per entity from the grid: ``valve_<i>`` with several entities, else ``valve``."""
     n = len(entities())

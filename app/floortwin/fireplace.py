@@ -29,8 +29,8 @@ import json
 import logging
 import os
 from dataclasses import replace
-from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional, Sequence
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 import pandas as pd

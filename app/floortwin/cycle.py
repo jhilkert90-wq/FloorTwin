@@ -281,9 +281,8 @@ class FloorTwin:
             res.update(self._freqlimit_control(_Active(), states, {"hz": int(cap)}, now, True))
             try:
                 attrs = dict(ctx.get("attrs") or {}, trim_kw=res.get("trim_kw"), tick=res)
-                self.ha.set_state(str(config.HP_FREQ_LIMIT_ENTITY), int(cap),
-                                  dict(outputs.OWN.get(str(config.HP_FREQ_LIMIT_ENTITY), {}), **attrs,
-                                       mode=config.MODE), round_digits=None)
+                outputs.Publisher(self.ha, False).own(str(config.HP_FREQ_LIMIT_ENTITY), int(cap), attrs,
+                                                      digits=None)
             except Exception:
                 LOGGER.debug("Frequency limit publish (tick) failed", exc_info=True)
             LOGGER.info("Frequency loop: cap %s Hz%s (trim %+.2f kW, missing %+.2f kW)", cap,
@@ -392,6 +391,12 @@ class FloorTwin:
             row.update(status=outputs.STATE_NETWORK, error=str(exc))
             self._log(row)
             return row
+        # 0.56.0: the legacy lock comes first – the off / cooling / blocking / missing paths
+        # below also publish (status, blocking setpoint) and must not write while it runs.
+        if pub.active and outputs.legacy_active(states):
+            LOGGER.warning("Legacy add-on still active – FloorTwin does not send (stop the legacy add-on)")
+            pub.active = False
+            row["legacy_lock"] = True
 
         if config.TWO_NODE_FIT_ENABLED:
             try:
@@ -423,11 +428,17 @@ class FloorTwin:
         except Exception:
             LOGGER.warning("Hydraulic balancing evaluation failed", exc_info=True)
 
-        raw_mode = self.ha.get_state(config.HEATING_CONTROL_ENTITY, states)
-        mode = config.climate_mode(raw_mode)
+        if config.HEATING_CONTROL_ENTITY:
+            raw_mode = self.ha.get_state(config.HEATING_CONTROL_ENTITY, states)
+            mode = config.climate_mode(raw_mode)
+        else:                                    # 0.56.0: no heating control entity = always heating
+            raw_mode, mode = None, "heating"
         if mode in ("heating", "cooling"):
             self.state["last_active_mode"] = mode
         m = read_measurement(self.ha, states)
+        if m.outdoor is None:                    # 0.56.0: outdoor sensor missing – the forecast's "now"
+            m.outdoor = forecast.outdoor_now(self.ha, datetime.fromtimestamp(now, tz=timezone.utc))
+            row["outdoor_from_forecast"] = m.outdoor is not None
         p, p_source = active_params(m.flow_lpm)
         fire_info = None
         if m.fire_temp is not None:                    # 0.35.0: follow the fire by its temperature
@@ -522,7 +533,7 @@ class FloorTwin:
         self.plan_missing = "observer not ready" if x is None or (self.observer.age_s(now) or 0) > MAX_GAP_S \
             else ("indoor temperature missing" if m.room is None else None)
         try:                                          # evaporator / countdown (0.28.0)
-            dl = dfprofile.live(self.ha, states)
+            dl = dfprofile.live(states)
             if dl:
                 row["defrost_live"] = dl
         except Exception:
@@ -555,11 +566,11 @@ class FloorTwin:
         # after the plan: the forecast contains the planned heat only when the plan really controls
         # (storage active, FloorTwin sends: mode active, inside active_hours, legacy add-on stopped)
         plan_controls = bool(self.storage_active() and self.plan_now is not None and want_active
-                             and not outside_hours and not outputs.legacy_active(self.ha, states))
+                             and not outside_hours and not outputs.legacy_active(states))
         row["load_forecast_from_plan"] = plan_controls
         try:
             self._dhw_decide(pub, now, states, m, row,
-                             allowed=want_active and not outputs.legacy_active(self.ha, states))
+                             allowed=want_active and not outputs.legacy_active(states))
         except Exception:
             LOGGER.warning("DHW decision failed", exc_info=True)
         if config.HEAT_FORECAST_ENABLED:
@@ -581,9 +592,11 @@ class FloorTwin:
             return self._finish(row, pub, outputs.STATE_BLOCKING, extra)
 
         target = num(self.ha.get_state(config.TARGET_INDOOR_TEMP_ENTITY, states))
-        if target is None or m.room is None:
-            missing = [e for e, v in ((config.TARGET_INDOOR_TEMP_ENTITY, target),
-                                      (config.INDOOR_TEMP_ENTITY, m.room)) if v is None]
+        if target is None or m.room is None or m.outdoor is None:
+            missing = [e or n for e, n, v in ((config.TARGET_INDOOR_TEMP_ENTITY, "target_indoor_temp_entity", target),
+                                              (config.INDOOR_TEMP_ENTITY, "indoor_temp_entity", m.room),
+                                              (config.OUTDOOR_TEMP_ENTITY, "outdoor_temp_entity", m.outdoor))
+                       if v is None]
             return self._finish(row, pub, outputs.STATE_MISSING_SENSORS, {"missing": missing})
 
         price_info: Dict[str, Any] = {}
@@ -614,11 +627,6 @@ class FloorTwin:
                         float(config.PV_OFFSET_K), config.STORAGE_MODE,
                         ", plan executed" if use_plan else "", pw["total_kw"], pw["source"])
         row.update(target=rnd(target, 2), target_offset=rnd(offset, 3), target_eff=rnd(target_eff, 2))
-
-        if pub.active and outputs.legacy_active(self.ha, states):
-            LOGGER.warning("Legacy add-on still active – FloorTwin does not send (stop the legacy add-on)")
-            pub.active = False
-            row["legacy_lock"] = True
 
         bounds = (float(config.CLAMP_MIN_ABS), float(config.CLAMP_MAX_ABS))
         # Baseline for step limit and grace: when FloorTwin sends, the value
@@ -651,7 +659,7 @@ class FloorTwin:
             if use_plan:
                 raw, source = self._plan_outlet(p, x[1], c), "storage"
             # 0.16.0: adapt the outlet to the heat pump's degree-minute logic (start, stages, off)
-            est = hpdrive.read_start_estimate(self.ha, states)
+            est = hpdrive.read_start_estimate(states)
             c["outlet_model"] = rnd(raw, 2)
             max_now = self._max_heat_now(m.outdoor, states)
             want = 0.0 if c.get("off") else float(c.get("power_kw") or 0.0)
@@ -741,7 +749,7 @@ class FloorTwin:
         if ready:
             n = len(ta)
 
-            est_now = hpdrive.read_start_estimate(self.ha, states)
+            est_now = hpdrive.read_start_estimate(states)
             running_now = hpdrive.is_running(est_now, delivered)
 
             def leads_for(value: float) -> Dict[str, float]:
@@ -770,7 +778,7 @@ class FloorTwin:
         if pub.active:
             self.state["last_sent"] = outlet
         row["sent"] = bool(pub.active)
-        self._publish(pub, row, p, p_source, x, m, outlet, c, pred4, price_info, target_eff)
+        self._publish(pub, row, p_source, x, m, outlet, c, pred4, price_info, target_eff)
         extra = {"outlet": outlet, "target": rnd(target_eff, 2), "controller": source,
                  "legacy_lock": row.get("legacy_lock", False)}
         if self.storage_active():
@@ -780,7 +788,7 @@ class FloorTwin:
         return self._finish(row, pub, code, extra)
 
     # -- outputs ---------------------------------------------------------------
-    def _publish(self, pub, row, p, p_source, x, m, outlet, c, pred4, price_info, target_eff) -> None:
+    def _publish(self, pub, row, p_source, x, m, outlet, c, pred4, price_info, target_eff) -> None:
         digits = int(config.OUTLET_ROUND_DIGITS)
         acc = self.observer.accuracy()
         attrs_c = {k: v for k, v in c.items() if k not in ("outlet",)}
@@ -833,7 +841,8 @@ class FloorTwin:
                        "window_hours": config.HP_POWER_WINDOW_HOURS, "fallback_kw": config.HP_EXPECTED_POWER_FALLBACK_KW}
             pub.own("sensor.floortwin_hp_expected_power", power.get("total_kw"), p_attrs, digits=3)
             pub.shared("sensor.ml_heating_hp_expected_power", power.get("total_kw"), p_attrs, digits=3)
-        # the offsets are only the storage band (0.13.0): the offset sensors stay for compatibility at 0
+        # the offsets are only the storage band (0.13.0): the legacy offset sensor stays at 0 (contract);
+        # 0.56.0: the always-0 sensor.floortwin_target_offset is gone
         parts = {"source": info.get("band_source", "not_applied"), "applied": False,
                  "storage_mode": str(config.STORAGE_MODE),
                  "note": "the offsets are only the storage planner's comfort band",
@@ -841,7 +850,6 @@ class FloorTwin:
                  "band_grid_high_k": float(config.PRICE_CHEAP_OFFSET_K), "band_pv_high_k": float(config.PV_OFFSET_K),
                  "price_level": info.get("price_level"), "prices_available": bool(info.get("prices")),
                  "price_status": info.get("price_status", "ok" if info.get("prices") else "off")}
-        pub.own("sensor.floortwin_target_offset", 0.0, parts, digits=2)
         pub.shared("sensor.ml_heating_cost_offset", 0.0, parts, digits=2)
         if info.get("prices"):
             pub.shared("sensor.ml_heating_price_effective", info.get("p_eff_now"), {
@@ -885,7 +893,7 @@ class FloorTwin:
                 LOGGER.warning("Price fill failed; missing hours use the mean", exc_info=True)
         prices = filled["prices"] if filled else storage.hourly_prices(now_dt, hours)
         surplus = storage.hourly_pv_surplus_kw(states, now_dt, hours, m.pv_kw)
-        running = hpdrive.is_running(hpdrive.read_start_estimate(self.ha, states), self._delivered,
+        running = hpdrive.is_running(hpdrive.read_start_estimate(states), self._delivered,
                                      defrost=self._defrost_on)
         run_left = self._run_hours_left(now, running)
         prev = self.state.get("plan_prev") or {}
@@ -990,7 +998,7 @@ class FloorTwin:
         now_dt = datetime.fromtimestamp(now, tz=timezone.utc)
         ta_h = forecast.outdoor_hourly(self.ha, H, m.outdoor, now_dt)
         running = (freq > 0.5) if freq is not None else hpdrive.is_running(
-            hpdrive.read_start_estimate(self.ha, states), self._delivered, defrost=self._defrost_on)
+            hpdrive.read_start_estimate(states), self._delivered, defrost=self._defrost_on)
         prep = dhw.prepare(st, now, dem, ta_h, H, dhw_on, load_t, running=running)
         prep.update(dhw_on=dhw_on, load_temp=load_t, top_temp=top_t, demand=dem, outdoor=m.outdoor,
                     compressor_hz=freq)
@@ -1231,14 +1239,14 @@ class FloorTwin:
         off = demand < PLAN_OFF_KW
         defrost_only = bool(config.DEFROST_STATUS_ENTITY) and reasons <= {config.DEFROST_STATUS_ENTITY}
         defrost_now = bool(config.DEFROST_STATUS_ENTITY and config.DEFROST_STATUS_ENTITY in reasons)
-        if pub.active and outputs.legacy_active(self.ha, states):
+        if pub.active and outputs.legacy_active(states):
             pub.active = False
             row["legacy_lock"] = True
         base = num(row.get("published_outlet")) if pub.active else num(self.state.get("last_calc"))
         self._freqlimit(pub, row, float(getattr(self, "_now", time.time())), states, demand_kw=0.0 if dhw_on else demand,
                         temp=self._source_temp(m.outdoor, states), dhw_on=dhw_on, blocked=True,
                         hold=not dhw_on, why="dhw" if dhw_on else "defrost")
-        est = hpdrive.read_start_estimate(self.ha, states) if dhw_on and not off else None
+        est = hpdrive.read_start_estimate(states) if dhw_on and not off else None
         gm_now, gm_start = (est or {}).get("gm_now"), (est or {}).get("gm_start")
         gm: Dict[str, Any] = {}
         if off:
@@ -1383,7 +1391,7 @@ class FloorTwin:
                                                        disturbance_kw=x[2], disturbance_slow_kw=self.observer.slow_dist)
                     plan = cooling.plan(p, m.room, x[1], target, ta, gain)
                     row["cooling_plan"] = plan
-                    pub.own("sensor.floortwin_cooling_plan", plan.get("start_in_h") if plan["need"] else -1, plan)
+                    pub.own("sensor.floortwin_cooling_plan", plan.get("start_in_h") if plan["need"] else None, plan)
                 except Exception:
                     LOGGER.warning("Cooling planner failed", exc_info=True)
         return self._finish(row, pub, outputs.STATE_COOLING_INACTIVE)

@@ -77,8 +77,6 @@ def test_finalize_bounds_win_over_step_limit():
     assert r["outlet"] == 35.0 and "clamp" in r["steps"]
     r = controller.finalize(17.0, 17.5, (18.0, 35.0))
     assert r["outlet"] == 18.0
-    h = controller.hold(40.0, (18.0, 35.0))
-    assert h["outlet"] == 35.0 and h["steps"] == ["grace", "clamp"]
 
 
 def test_shared_state_uses_legacy_codes_only():
@@ -150,11 +148,11 @@ def test_legacy_lock_expires():
     old = (datetime.now(timezone.utc) - timedelta(minutes=config.LEGACY_LOCK_MINUTES + 1)).isoformat()
     fresh = datetime.now(timezone.utc).isoformat()
     st = {"sensor.ml_heating_state": {"state": "0", "attributes": {}, "last_updated": old}}
-    assert not outputs.legacy_active(None, st)
+    assert not outputs.legacy_active(st)
     st["sensor.ml_heating_state"]["last_updated"] = fresh
-    assert outputs.legacy_active(None, st)
+    assert outputs.legacy_active(st)
     st["sensor.ml_heating_state"]["attributes"]["producer"] = "floortwin"
-    assert not outputs.legacy_active(None, st)
+    assert not outputs.legacy_active(st)
 
 
 # ---------------------------------------------------------------------------
@@ -204,22 +202,6 @@ def test_horizon_inputs_with_fireplace_and_disturbance():
     n_fire = int(round(config.FIREPLACE_DURATION_HOURS / tn.STEP_H))
     assert len(ta) == 72 and gain[0] == pytest.approx(P.gfp + P.q0 + 0.5 * np.exp(-1 / 12 / 3), rel=1e-3)
     assert gain[n_fire] < gain[n_fire - 1] - 1.0
-
-
-def test_interval_mean_power_from_history():
-    start, end = T0 - 600, T0
-
-    class HA(FakeHA):
-        def get_history_bulk(self, ids, s, e=None, timeout=120):
-            iso = lambda t: datetime.fromtimestamp(t, tz=timezone.utc).isoformat()
-            return [[{"entity_id": "sensor.pth", "state": "3000", "last_changed": iso(start - 60)},
-                     {"state": "-1000", "last_changed": iso(start + 300)}],
-                    [{"entity_id": "binary_sensor.dhw", "state": "off", "last_changed": iso(start - 60)}]]
-
-    v = obs.interval_mean_power(HA(), start, end)
-    assert v == pytest.approx(1.0, abs=0.05)                     # 5 min 3 kW, 5 min -1 kW
-    assert obs.interval_mean_power(FakeHA(), start, end) is None
-    assert obs.interval_mean_power(HA(), start, start + 10) is None
 
 
 def test_ha_client_requests(monkeypatch):

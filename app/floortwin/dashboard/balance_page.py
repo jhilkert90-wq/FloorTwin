@@ -245,12 +245,6 @@ def parse_setup_csv(raw: bytes) -> Dict[str, Any]:
     return out
 
 
-def import_circuits_csv(raw: bytes) -> pd.DataFrame:
-    """Circuit list from a CSV (plain list or the ``[Heizkreise]`` section of a full setup)."""
-    circuits = parse_setup_csv(raw)["circuits"]
-    return circuits if circuits is not None else pd.DataFrame(columns=CIRCUIT_COLS)
-
-
 def setup_to_csv(setup: balance.Setup, since: Optional[date] = None) -> str:
     """The setup as one CSV in the import format (``;``, decimal comma)."""
     def n(v: Any) -> str:

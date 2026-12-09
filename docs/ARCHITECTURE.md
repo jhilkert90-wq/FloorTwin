@@ -8,7 +8,11 @@ FloorTwin depends on nothing there.  Plan and phases: `plans/ROADMAP.md`; releas
 knowledge: `memory-bank/`.
 
 ## Cycle
-1. Read all states; climate mode from `heating_control_entity` (heat/auto → heating, cool → cooling).
+1. Read all states. Legacy lock first (0.56.0): when `outputs.legacy_active(states)` the publisher
+   turns inactive before any path that publishes (off, cooling, blocking, missing sensors). Climate
+   mode from `heating_control_entity` (heat/auto → heating, cool → cooling; empty → always heating,
+   0.56.0). A missing outdoor temperature takes `forecast.outdoor_now` (the weather forecast's
+   value now, None without a forecast); still missing → status 4.
 2. Observer update every cycle (Kalman filter on room, screed, disturbance;
    interval-mean thermal power from HA history; DHW minutes = 0). It also keeps `dist_slow`, an
    EWMA of the disturbance over `two_node_disturbance_slow_hours` (0.41.3, reset with `rebase`);
@@ -20,7 +24,8 @@ knowledge: `memory-bank/`.
    `pv_offset_k` above). `pricing.current_info` runs for the expected heat pump power and
    the price sensors; it fetches Tibber prices only with `electricity_price_enabled` and
    `storage_mode` ≠ off and computes no offsets (0.14.0); the offset sensors are published as 0
-   (`applied: false`, band in the attributes). `price.py` keeps the
+   (`applied: false`, band in the attributes; `sensor.floortwin_target_offset` was removed in 0.56.0,
+the legacy `sensor.ml_heating_cost_offset` stays). `price.py` keeps the
    Tibber cache and the HP power tracker.
 5. Controller C (`floortwin/controller.py`):
    * steady-state screed for the target at outdoor/gain averaged over
@@ -499,6 +504,22 @@ s0 from observer consistency). `tests/test_addon_config.py` keeps the three in s
 `floortwin_state.json`, `floortwin_log.jsonl` (+ `.1`), `two_node_data/`
 (store, auto parameters, fit history/status, `fit_flag`, `hp_profile.json`), `legacy_import.json`.
 
+## Outputs (`outputs.py`, `ha.py`)
+All outputs go through `outputs.Publisher` and `HAClient.set_state` (REST `POST /api/states`,
+like the legacy add-on): `shared` (legacy contract, active mode only), `own` (every mode),
+`status`. `outputs.own_meta(entity)` gives the metadata of an own sensor, also for the configured
+ids `hp_freq_limit_entity` / `dhw_go_entity` (`unique_id` from the object id). The frequency minute
+loop writes through `Publisher.own` too. `set_state` writes NaN / inf / None as `unknown`.
+`tests/test_outputs_meta.py` checks every `OWN` entry (name, icon, unique id, unit, device class /
+state class pairs as Home Assistant allows them).
+
+## Fresh install (0.56.0)
+Entity defaults are empty (except `target_outlet_temp_entity`). `config._coerce` maps a YAML
+boolean of a string option back (`False` → `"off"`), and `apply` replaces an empty `data_dir` by
+the default. `hpdrive.drive` adds no deficit while the delivered heat is unknown (no thermal power,
+no return): the start push stays at `NO_SENSOR_BASE_K`. `tests/test_fresh_install.py` runs the
+cycle with only room / target / outdoor / supply.
+
 ## Taken over from the legacy add-on
 `model.py`, `data.py`, `fit.py`, `report.py`, `price.py` started as copies of
 the legacy `src/two_node_model.py`, `two_node_data.py`, `two_node_fit.py`,
@@ -613,7 +634,7 @@ sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
 - 0.45.1: `freqlimit.learn(..., why=)` keeps the reason it waits in `st["learn"]["blocked"]`
   (`start`, `dhw`, `defrost`, `off`, `no_data`, `inactive`, `freq_change`); `freqlimit.learn_status`
   (read-only) gives `ref_hz`, `steady_min`, `avg_min`, `next_in_min`, `start_left_min`, `last` for
-  `info["learn"]` and the dashboard's `freqlimit_learn_text`.
+  `info["learn"]` and the dashboard's learning paragraphs.
 - 0.45.0: `cycle._freqlimit_control` sets `hp_freq_limit_control_entity` via `HAClient.set_number`
   (`<domain>/set_value`, no `return_response`) to `info["hz"]` clamped to the entity's min / max /
   step; only with `pub.active`, only when |state − target| ≥ 0.5; switched off: one release write

@@ -137,9 +137,9 @@ def test_thresholds_from_evaporator_and_countdown():
 def test_live_countdown():
     config.set_option("hp_time_to_defrost_entity", "sensor.cd")
     config.set_option("hp_evaporator_temperature_entity", "sensor.bt16")
-    live = dp.live(None, {"sensor.cd": {"state": "25"}, "sensor.bt16": {"state": "-7.5"}})
+    live = dp.live({"sensor.cd": {"state": "25"}, "sensor.bt16": {"state": "-7.5"}})
     assert live == {"evaporator_c": -7.5, "countdown_running": True, "minutes_to_defrost": 25.0}
-    live = dp.live(None, {"sensor.cd": {"state": "65535"}, "sensor.bt16": {"state": "1.0"}})
+    live = dp.live({"sensor.cd": {"state": "65535"}, "sensor.bt16": {"state": "1.0"}})
     assert not live["countdown_running"] and live["minutes_to_defrost"] is None
 
 

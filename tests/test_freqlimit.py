@@ -106,8 +106,8 @@ def test_smallest_stage_when_it_is_enough():
     config.set_option("hp_freq_limit_gm_target", -500)                    # never closer than 20 GM to the aux start
     assert freqlimit.gm_target(est, "cap") == -330.0
     # frost: the NIBE's own smallest stage is 31 Hz, the 25-Hz cap goes below it
-    assert freqlimit.floor_hz(31.0) == 25.0 and freqlimit.floor_hz(20.0) == 25.0     # no temperature: lowest cap
-    assert freqlimit.floor_hz(20.0, 3.0) == 20.0 and freqlimit.floor_hz(20.0, -3.0) == 25.0
+    assert freqlimit.floor_hz() == 25.0                                     # no temperature: lowest cap
+    assert freqlimit.floor_hz(3.0) == 20.0 and freqlimit.floor_hz(-3.0) == 25.0
     lim = {"min_kw": [_heat(20, 6.0), _heat(31, -6.0)], "max_kw": [7.0, 6.0], "f_min_hz": [20.0, 31.0]}
     out = freqlimit.adjust_limits(lim, [6.0, -6.0], {}, prof)
     assert out["freqlimit"] and out["f_min_hz"] == [20, 25]
@@ -170,20 +170,6 @@ def test_learn_status_tells_why_and_when_the_next_comparison_comes():
     assert freqlimit.learn_status(st, 5400.0)["blocked"] == "off"
 
 
-def test_learn_text_on_the_dashboard():
-    from floortwin.dashboard.app import freqlimit_learn_text
-    assert freqlimit_learn_text({}) == ""
-    last = {"freq_hz": 78.0, "measured_kw": 5.92, "predicted_kw": 6.05, "error_kw": -0.13, "changed": False,
-            "at": 0.0}
-    txt = freqlimit_learn_text({"learn": {"last": last, "ref_hz": 78.0, "steady_min": 22, "next_in_min": 23}})
-    assert "gemessen 5,92 kW gegen 6,05 kW" in txt and "im Totband" in txt and "nächster Abgleich in ~23 min" in txt
-    txt = freqlimit_learn_text({"learn": {"last": dict(last, changed=True, offset_kw=-0.3), "blocked": "start",
-                                          "start_left_min": 12}})
-    assert "übernommen, Korrektur jetzt -0,30 kW" in txt.replace("−", "-") and "noch 12 min" in txt
-    txt = freqlimit_learn_text({"learn": {"last": None, "blocked": "freq_change", "ref_hz": 60.0, "steady_min": 0}})
-    assert "noch kein Abgleich" in txt and "Frequenz hat sich geändert" in txt
-
-
 def test_icing_factor_is_learned_and_lifts_the_cap_step_by_step():
     """0.46.0: heat ∝ 1 − a · (gap − mean gap); the owner's data give a ≈ 3.2 %/K at every frequency."""
     prof = _profile()
@@ -223,9 +209,9 @@ def test_smallest_frequency_is_learned_per_degree():
     for k in range(6):
         freqlimit.learn(st, 600.0 * k, 32.3, _heat(32, -6.0), -6.0, False, prof, cap=26.0)
     assert freqlimit.floor_learned(st, -6.0) == 32 and isinstance(st["floor"]["-6"], int)   # whole Hz
-    assert freqlimit.floor_hz(31.0, -6.0, st) == 32
+    assert freqlimit.floor_hz(-6.0, st) == 32
     assert freqlimit.floor_learned(st, -4.5) == 32                         # nearest within 3 K
-    assert freqlimit.floor_learned(st, 0.0) is None and freqlimit.floor_hz(20.0, 3.0, st) == 20.0   # 20–25 Hz range
+    assert freqlimit.floor_learned(st, 0.0) is None and freqlimit.floor_hz(3.0, st) == 20.0   # 20–25 Hz range
     lim = {"min_kw": [_heat(31, -6.0)], "max_kw": [6.0], "f_min_hz": [31.0]}
     out = freqlimit.adjust_limits(lim, [-6.0], st, prof)
     assert out["f_min_hz"][0] == 32
@@ -265,13 +251,11 @@ def test_learning_fits_between_two_defrosts():
 
 
 def test_ice_and_floor_texts_on_the_dashboard():
-    from floortwin.dashboard.app import freqlimit_learn_text, ice_text
+    from floortwin.dashboard.app import ice_text
     fl = {"gap_k": 12.5, "gap_ref_k": 6.5, "ice_factor": 0.81, "ice_extra_hz": 6}
     txt = ice_text(fl)
     assert "12,5 K unter außen (Mittel 6,5 K)" in txt and "mehr Eis" in txt and "19 %" in txt and "+6 Hz" in txt
     assert ice_text({"gap_k": None}) == ""
-    txt = freqlimit_learn_text({"learn": {"last": None, "blocked": "after_defrost", "floor": {"-6": 32.3, "-3": 28.3}}})
-    assert "nach der Abtauung" in txt and "-6 °C 32 Hz".replace("-", "−") in txt.replace("-", "−")
 
 
 def test_drive_in_limit_mode_steers_the_gm_without_wind_up():
@@ -512,14 +496,14 @@ def test_learned_25_hz_does_not_block_the_20_25_hz_range():
     config.set_option("hp_freq_limit_low_zone_above_c", -1.0)
     prof = _profile()
     st = {"floor": {"-5": 31, "-2": 28, "-1": 25, "0": 25}}
-    assert freqlimit.floor_hz(None, 0.4, st) == 20.0
-    assert freqlimit.floor_hz(None, -1.0, st) == 20.0
-    assert freqlimit.floor_hz(None, -2.0, st) == 28.0          # below the range: learned value holds
+    assert freqlimit.floor_hz(0.4, st) == 20.0
+    assert freqlimit.floor_hz(-1.0, st) == 20.0
+    assert freqlimit.floor_hz(-2.0, st) == 28.0          # below the range: learned value holds
     lim = {"min_kw": [1.0, 1.0, 1.0], "max_kw": [6.0] * 3, "f_min_hz": [25.0] * 3}
     out = freqlimit.adjust_limits(lim, [0.4, 2.0, -2.0], st, prof)
     assert out["f_min_hz"] == [20, 20, 28]
     st["floor"]["0"] = 28                                      # a real floor above the cap keeps its effect
-    assert freqlimit.floor_hz(None, 0.0, st) == 28.0
+    assert freqlimit.floor_hz(0.0, st) == 28.0
 
 
 def test_floor_is_learned_only_once_the_cap_has_held():

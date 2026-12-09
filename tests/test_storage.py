@@ -257,8 +257,7 @@ def test_active_storage_executes_the_planned_heat():
     assert c["power_kw"] == pytest.approx(q) and "outlet_c" in c
     _, attrs = ha.written["sensor.floortwin_wp_load_forecast"]
     assert attrs["heat_source"] == "storage_plan"
-    value, attrs = ha.written["sensor.floortwin_target_offset"]
-    assert value == 0.0 and attrs["source"] == "storage_plan" and attrs["applied"] is False
+    assert "sensor.floortwin_target_offset" not in ha.written              # 0.56.0: removed (always 0)
 
 
 def _fake_plan(q0):

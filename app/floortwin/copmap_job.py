@@ -213,7 +213,3 @@ def maybe_start(ha_client: Any, lstate: Dict[str, Any]) -> bool:
         _THREAD = threading.Thread(target=_run, name="cop-map-history", daemon=True)
         _THREAD.start()
     return True
-
-
-def running() -> bool:
-    return _THREAD is not None and _THREAD.is_alive()

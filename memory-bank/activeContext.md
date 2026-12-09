@@ -1,6 +1,21 @@
 # Active context
 
-_Last updated: 2026-12-09 (0.55.2)_
+_Last updated: 2026-12-09 (0.56.0)_
+
+## 0.56.0 (2026-12-09) – clean-up, fresh install, complete sensor metadata
+- Owner asked: what is superfluous in the config and code; does a fresh install work with only the
+  building data and without the NIBE features; all output sensors as fully configured HA sensors.
+- Owner's choices: REST stays (as ml_heating did, `unique_id` only an attribute), only metadata
+  completed; legacy sensors keep the legacy contract; dead code and unused parameters removed
+  after the owner saw the list.
+- Done: removals (aliases, ~20 functions, 6 parameters, `sensor.floortwin_target_offset`); empty
+  entity defaults; empty heating entity = heating; outdoor from the forecast or status 4; no drive
+  runaway without a heat measurement; wizard sets `auto`; legacy-lock order fixed; `OWN` metadata
+  complete; `unknown` instead of `nan`.
+- Next: after the update check in HA that the owner's saved options are unchanged and that the
+  renamed metadata (device classes) does not create statistics warnings.
+- Open: Home Assistant may report a changed unit/device class for the cooling plan and the load
+  forecast statistics once; this is expected.
 
 ## 0.55.2 (2026-12-09) – hot water postponed all day; low mode GM
 - Owner (export 14:52): hot water moved from 06:45 to 15:23; the 20–25 Hz mode showed but did not

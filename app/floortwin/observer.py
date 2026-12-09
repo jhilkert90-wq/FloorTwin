@@ -177,30 +177,6 @@ def _return_shift(m: "Measurement") -> float:
     return valves.return_shift(share=m.valve)
 
 
-def interval_mean_power(ha: Any, since: float, until: float) -> Optional[float]:
-    """Mean heat into the floor [kW] over (since, until] from HA history."""
-    if not config.THERMAL_POWER_ENTITY or until - since < 60 or until - since > MAX_GAP_S:
-        return None
-    try:
-        from .fit import parse_history
-
-        entities = {"power_w": config.THERMAL_POWER_ENTITY}
-        if config.DHW_STATUS_ENTITY:
-            entities["dhw"] = config.DHW_STATUS_ENTITY
-        start = datetime.fromtimestamp(since, tz=timezone.utc)
-        end = datetime.fromtimestamp(until, tz=timezone.utc)
-        raw = ha.get_history_bulk(list(entities.values()), start, end, timeout=15)
-        if not raw:
-            return None
-        ev = parse_history(raw, entities)
-        if not ev.get("power_w"):
-            return None
-        return hold_mean(ev["power_w"], ev.get("dhw") or [], since, until)
-    except Exception:
-        LOGGER.debug("Interval power unavailable", exc_info=True)
-        return None
-
-
 def _hold(events: List[tuple], t: float) -> Optional[float]:
     """Zero-order hold value at epoch ``t`` (None before the first event)."""
     value = None
@@ -209,34 +185,6 @@ def _hold(events: List[tuple], t: float) -> Optional[float]:
             break
         value = v
     return value
-
-
-def hold_mean(power_events: List[tuple], dhw_events: List[tuple], since: float,
-              until: float) -> Optional[float]:
-    """Exact time-weighted mean [kW] of the held power over [since, until).
-
-    DHW time counts as zero heat into the floor; unknown power is left out
-    (None when more than half of the interval is unknown).
-    """
-    pw = sorted(((pd_ts(t), v) for t, v in power_events), key=lambda r: r[0])
-    dh = sorted(((pd_ts(t), v) for t, v in dhw_events), key=lambda r: r[0])
-    cuts = sorted({since, until} | {t for t, _ in pw + dh if since < t < until})
-    energy = known = 0.0
-    for a, b in zip(cuts, cuts[1:]):
-        p = _hold(pw, a)
-        if p is None or not math.isfinite(p):
-            continue
-        d = _hold(dh, a)
-        energy += (0.0 if d is not None and d > 0.5 else p / 1000.0) * (b - a)
-        known += b - a
-    if known < 0.5 * (until - since):
-        return None
-    return energy / known
-
-
-def pd_ts(t: Any) -> float:
-    """Timestamp-like -> epoch seconds."""
-    return t.timestamp() if hasattr(t, "timestamp") else float(t)
 
 
 def _valve_hold_s() -> float:

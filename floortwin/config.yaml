@@ -1,6 +1,6 @@
 # FloorTwin add-on. Options must match app/floortwin/config.py DEFAULTS (tests/test_addon_config.py).
 name: FloorTwin
-version: "0.55.2"
+version: "0.56.0"
 slug: floortwin
 image: ghcr.io/jhilkert90-wq/floortwin-{arch}
 description: Underfloor heating control with a two-node room + screed model (controller C). Runs next to or instead of ML
@@ -28,29 +28,29 @@ options:
   log_level: INFO
   legacy_lock_minutes: 15
   legacy_import: true
-  target_indoor_temp_entity: input_number.soll_rt
+  target_indoor_temp_entity: ""
   target_indoor_temp_cooling_entity: ""
-  indoor_temp_entity: sensor.rt_mittelwert
-  outdoor_temp_entity: sensor.nibe_bt1_outdoor_temperature
-  heating_control_entity: sensor.betriebsmodus_wp
-  outlet_temp_entity: sensor.nibe_bt2_supply_temp_s1
-  inlet_temp_entity: sensor.nibe_eb100_ep14_bt3_return_temp
+  indoor_temp_entity: ""
+  outdoor_temp_entity: ""
+  heating_control_entity: ""
+  outlet_temp_entity: ""
+  inlet_temp_entity: ""
   flow_rate_entity: ""
-  thermal_power_entity: sensor.nibe_th_leistung
-  power_consumption_entity: sensor.nibe_el_leistung
-  pv_power_entity: sensor.pv_leistung_gefiltert
-  pv_forecast_entity: sensor.ml_pv_forecast_watts
+  thermal_power_entity: ""
+  power_consumption_entity: ""
+  pv_power_entity: ""
+  pv_forecast_entity: ""
   openweathermap_temp_entity: weather.home
   outdoor_forecast_bias_correction: true
   outdoor_forecast_bias_decay_hours: 3.0
-  fireplace_status_entity: binary_sensor.kamin_an
-  fireplace_temp_entity: sensor.solarwarme_solarkollektor_bt53_40043
+  fireplace_status_entity: ""
+  fireplace_temp_entity: ""
   sun_protection_entity: ""
   return_valve_entities: ""
-  dhw_status_entity: binary_sensor.warmwassermodus
-  defrost_status_entity: binary_sensor.defrost_wp
-  disinfection_status_entity: binary_sensor.warmwassermodus
-  dhw_boost_heater_entity: binary_sensor.warmwassermodus
+  dhw_status_entity: ""
+  defrost_status_entity: ""
+  disinfection_status_entity: ""
+  dhw_boost_heater_entity: ""
   target_outlet_temp_entity: sensor.ml_vorlauftemperatur
   clamp_min_abs: 18.0
   clamp_max_abs: 35.0
@@ -159,7 +159,7 @@ options:
   dhw_go_entity: sensor.floortwin_dhw_go
   dhw_go_format: on_off
   dhw_go_minutes: 45
-  storage_mode: off
+  storage_mode: "off"
   storage_horizon_hours: 24
   storage_max_screed_c: 29.0
   storage_comfort_weight: 0.05

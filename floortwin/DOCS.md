@@ -78,6 +78,37 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
     the new sensor has enough days, the current parameters stay in use. The fit status shows
     `sensor_change`.
 
+All own sensors (`sensor.floortwin_*`, and the configurable `hp_freq_limit_entity` /
+`dhw_go_entity`) carry `friendly_name`, `icon`, `unique_id`, and where Home Assistant has one a
+unit, `device_class` and a matching `state_class` (0.56.0). Like the legacy add-on, FloorTwin
+writes them through the REST API (`POST /api/states`): they appear in Home Assistant, history and
+the energy-free statistics, but cannot be renamed in the UI (the `unique_id` is only an
+attribute). A missing value is written as `unknown`, never as `nan`.
+
+## Fresh install (0.56.0)
+FloorTwin runs without the owner's NIBE set-up. All entity options start empty; set at least:
+
+| Option | What |
+|---|---|
+| `indoor_temp_entity` | room temperature (mean of the rooms) |
+| `target_indoor_temp_entity` | room target (e.g. an `input_number`) |
+| `outdoor_temp_entity` | outdoor temperature; without it the weather forecast's value now (`openweathermap_temp_entity`), without both the status is "Fühler fehlen" |
+| `outlet_temp_entity` | supply temperature of the floor loop |
+| `thermal_power_entity` or `inlet_temp_entity` | heat into the floor (or the return, then heat = flow × ΔT); recommended – without both the model learns less and the start push stays at a fixed +1 K |
+
+Then:
+1. Open the dashboard page **Einrichtung** and enter the house data; *Übernehmen* writes the first
+   model values and sets `two_node_params_source: auto`, so the nightly fit takes over.
+2. Run in `mode: shadow` for a few days and compare `sensor.floortwin_outlet` with your heating
+   curve.
+3. `mode: active` writes `target_outlet_temp_entity` (default `sensor.ml_vorlauftemperatur`); an
+   automation of yours passes it to the heat pump's supply setpoint.
+
+`heating_control_entity` empty means "always heating". Everything NIBE-specific is optional and
+off while its entity is empty: degree minutes and start estimate, compressor frequency and its
+limit, defrost, hot water (`dhw_*`), operating-mode sensor. An empty `data_dir` falls back to
+`/config/floortwin`. `storage_mode` and `cooling_mode` accept an unquoted YAML `off`.
+
 ## Installation assistant (dashboard page "Einrichtung")
 On the first start (no fitted parameters yet, model values still at their defaults) the dashboard
 opens the page **Einrichtung**. From a few house data it computes the first model parameters; the
@@ -95,8 +126,9 @@ nightly fit refines them from the measurements:
 The page shows the new values next to the current and the fitted ones, plausibility checks
 (time constants, W/m², supply at NAT, heat pump vs heat load), the heating curve and heat load at
 the current room target, and the step response (+2 K supply → room). *Übernehmen* writes the
-values into the configuration; FloorTwin uses them from the next cycle. With
-`two_node_params_source: auto` and an existing fit, the fit stays in charge.
+values into the configuration and sets `two_node_params_source: auto` (0.56.0); FloorTwin uses
+them from the next cycle. Once the nightly fit has run (or when a fit exists already), the fit is
+in charge.
 
 ## Hydraulic balancing (dashboard page "Heizkreise")
 FloorTwin controls the **mean** of your room sensors. The page *Heizkreise* helps to bring the
@@ -353,7 +385,6 @@ They are coupled to `storage_mode`:
 
 `electricity_price_enabled` switches the Tibber prices for the plan; without it the plan only
 shifts heat into PV hours. `price_window_hours` sets the window of the price sensors.
-`sensor.floortwin_target_offset` stays for compatibility and shows 0; its attributes show the band.
 The options of the old flat offsets (`pv_offset_start_share`, `price_lookahead_hours`,
 `pv_lookahead_hours`, `price_min_spread_eur_kwh`) were removed in 0.14.0; saved values are ignored.
 
@@ -695,7 +726,6 @@ How to see whether the plan runs (`storage_mode: active`):
   mit"); without a plan the text ends with "– Speicherplan ungültig, Regler C ohne Offsets". The
   attribute `storage_plan` is `executed` or `not executed: <reason>`, and `controller` is
   `storage`, `C`, `fallback` or `curve_outside_hours`;
-- `sensor.floortwin_target_offset`: 0 with `source: storage_plan` while the plan runs;
 - dashboard status tab: a warning "Speicherplan nicht ausgeführt (reason)";
 - log: `Storage plan executed: …` every cycle, or the warning `Storage active but no valid plan
   this cycle (reason)`.
@@ -1164,10 +1194,10 @@ sensor too.
 | `sensor.floortwin_status` | status text; attribute `code`: 0 controller C, 2 blocking, 3 network, 4 sensors, 5 hold after blocking, 6 off, 7 error, 8 heating curve, 9 cooling not active |
 | `sensor.floortwin_storage_plan` | screed-storage plan (shadow): heat this hour, plan per hour, expected savings |
 | `sensor.floortwin_building_load_kw` | building heat load at the target room temperature [kW] = U · (target − outdoor), without gains (FloorTwin's counterpart of `sensor.ml_heating_building_curve_kw`); attributes: `net_load_now_kw` (minus the current gains: PV, fireplace, base gain, unexplained heat), `load_with_base_gain_kw`, U, balance outdoor temperatures and the curve `heating_outdoor_temps` / `heating_values` / `heating_poly_coeffs` (every cycle, every mode) |
-| `sensor.floortwin_target_offset` | always 0 since 0.13.0 (offsets are only the storage band); attributes show the band and `storage_mode` |
 | `sensor.floortwin_hp_expected_power` | expected heat pump + household power (every mode); in active mode also `sensor.ml_heating_hp_expected_power` |
 | `sensor.floortwin_wp_load_forecast` | heat pump load forecast for EOS Connect, `attributes.forecast` (every mode) |
-| `sensor.floortwin_cooling_plan` | cooling planner (prepared, cooling mode only) |
+| `sensor.floortwin_cooling_plan` | cooling planner (prepared, cooling mode only): hours until the planned start, `unknown` when no cooling is needed |
+| `sensor.floortwin_dhw_go` | hot-water release (`dhw_go_entity`, `dhw_go_format`) |
 | `sensor.floortwin_compressor_max_hz` | compressor frequency limit in Hz (`hp_freq_limit_entity`, 0.44.0); `hp_freq_limit_max_hz` when not limiting; with `hp_freq_limit_control_entity` the same value is set on that number entity (0.45.0) |
 
 ## Cooling

@@ -349,40 +349,6 @@ LEARN_WAIT = {"start": "Verdichter erst kurz an (Startprogramm{left})", "dhw": "
               "no_data": "keine Leistungsmessung", "inactive": "Regelung nicht aktiv", "blocked": "gesperrt"}
 
 
-def freqlimit_learn_text(fl: dict) -> str:
-    """0.45.1: where the live comparison of profile and measured heat stands."""
-    ln = (fl or {}).get("learn")
-    if not isinstance(ln, dict):
-        return ""
-    last = ln.get("last") or {}
-    if last.get("measured_kw") is not None:
-        at = last.get("at")
-        when = f" {datetime.fromtimestamp(float(at)).astimezone().strftime('%H:%M')}" if at else ""
-        verdict = (f"übernommen, Korrektur jetzt {rep._f(last.get('offset_kw'), 2)} kW" if last.get("changed")
-                   else "im Totband – nichts geändert")
-        err = float(last.get("error_kw") or 0.0)
-        part = (f"zuletzt{when} gemessen {rep._f(last['measured_kw'], 2)} kW gegen "
-                f"{rep._f(last.get('predicted_kw'), 2)} kW laut Profil bei {rep._f(last.get('freq_hz'), 0)} Hz "
-                f"({'+' if err >= 0 else '−'}{rep._f(abs(err), 2)} kW, {verdict})")
-    else:
-        part = "noch kein Abgleich"
-    blocked = ln.get("blocked")
-    if ln.get("ref_hz") is not None and (ln.get("steady_min") or blocked != "freq_change"):
-        now_part = (f"eingeschwungen seit {rep._f(ln.get('steady_min'), 0)} min bei {rep._f(ln['ref_hz'], 0)} Hz, "
-                    f"nächster Abgleich in ~{rep._f(ln.get('next_in_min'), 0)} min")
-    elif blocked:
-        left = ln.get("start_left_min")
-        now_part = "wartet: " + LEARN_WAIT.get(blocked, blocked).format(
-            left=f", noch {rep._f(left, 0)} min" if left is not None else "")
-    else:
-        now_part = ""
-    floors = ln.get("floor") or {}
-    floor_part = ""
-    if floors:
-        floor_part = " Kleinste Frequenz gelernt: " + ", ".join(
-            f"{rep._f(float(k), 0)} °C {rep._f(v, 0)} Hz" for k, v in floors.items()) + "."
-    return f" Abgleich mit der Messung: {part}" + (f"; {now_part}" if now_part else "") + "." + floor_part
-
 
 def freqlimit_control_text(fl: dict) -> str:
     """0.45.0: what happened with the control entity."""
@@ -1427,12 +1393,16 @@ def render_setup() -> None:
                        legend=dict(orientation="h", y=-0.3))
     charts.show(fig2)
 
-    if auto and str(config.TWO_NODE_PARAMS_SOURCE) == "auto":
-        st.info("Es gibt bereits gefittete Werte, und `two_node_params_source` steht auf `auto`: FloorTwin rechnet "
-                "mit dem Fit. Die Startwerte werden in die Konfiguration geschrieben, wirken aber erst, wenn du auf "
-                "`config` umstellst oder der Fit zurückgesetzt wird.")
+    if auto:
+        st.info("Es gibt bereits gefittete Werte. *Übernehmen* schreibt die Startwerte in die Konfiguration und "
+                "stellt `two_node_params_source` auf `auto`: FloorTwin rechnet weiter mit dem Fit, die Startwerte "
+                "wirken erst, wenn du auf `config` umstellst oder der Fit zurückgesetzt wird.")
+    else:
+        st.caption("*Übernehmen* schreibt die Startwerte und stellt `two_node_params_source` auf `auto`: sobald der "
+                   "nächtliche Fit gelaufen ist, rechnet FloorTwin mit den gelernten Werten.")
     if st.button("Übernehmen", type="primary", key="wz_apply"):
-        ok, msg = supervisor.save_options(wizard.to_options(new))
+        # 0.56.0: also "auto", so the nightly fit takes over from these start values once it has run
+        ok, msg = supervisor.save_options(dict(wizard.to_options(new), two_node_params_source="auto"))
         (st.success if ok else st.error)(msg)
         if ok:
             config.load()

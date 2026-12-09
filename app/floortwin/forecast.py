@@ -147,6 +147,21 @@ def outdoor_hourly(ha: Any, n: int, now_value: Optional[float],
     return out
 
 
+def outdoor_now(ha: Any, now: Optional[datetime] = None) -> Optional[float]:
+    """Outdoor temperature now from the weather forecast, None without a forecast (0.56.0).
+
+    Used when the outdoor sensor is missing; unlike :func:`outdoor_hourly` it never falls back
+    to a fixed value, so a missing outdoor temperature stays visible."""
+    try:
+        first = outdoor_hourly(ha, 1, None, now)[0]
+    except Exception:
+        LOGGER.debug("Weather forecast for the outdoor temperature failed", exc_info=True)
+        return None
+    if not (_WEATHER_CACHE.get("values") or _WEATHER_CACHE.get("points")):
+        return None
+    return float(first)
+
+
 def humidity_hourly(n: int, now: Optional[datetime] = None) -> List[Optional[float]]:
     """[now, +1 h, ..., +n h] relative humidity from the cached weather forecast (None = unknown)."""
     pts = _WEATHER_CACHE.get("humidity") or []

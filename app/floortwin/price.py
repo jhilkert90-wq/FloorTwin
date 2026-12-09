@@ -306,44 +306,6 @@ class PriceOptimizer:
         return [self.mean_price(now + timedelta(minutes=15 * k), now + timedelta(minutes=15 * (k + 1)))
                 for k in range(4 * max(0, int(hours)))]
 
-    def get_today_prices(
-        self, now: Optional[datetime] = None
-    ) -> List[float]:
-        """Return all prices for today's calendar day.
-
-        Used for percentile-based classification.  Returns 24 hourly entries.
-        Quarter-hourly input is merged to hourly during parsing.
-        """
-        if not self._price_entries:
-            return []
-        if now is None:
-            now = datetime.now(timezone.utc)
-        now_local = self._to_local(now)
-        today = now_local.date()
-
-        return [
-            price
-            for ts, price in self._price_entries
-            if self._to_local(ts).date() == today
-        ]
-
-    def get_price_data_for_features(self) -> Optional[Dict[str, object]]:
-        """Build the ``_electricity_price`` dict consumed by model_wrapper.
-
-        Returns the same format as the deprecated
-        ``HAClient.get_electricity_price()`` so that downstream code
-        (``calculate_optimal_outlet_temp``) needs no changes.
-
-        Returns ``None`` when the cache is empty or the current price
-        cannot be determined.
-        """
-        current = self.get_current_price()
-        if current is None:
-            return None
-        today = self.get_today_prices()
-        if not today:
-            return None
-        return {"current_price": current, "today": today}
 
     # ------------------------------------------------------------------
     # Cost-aware (PV / feed-in) target offset

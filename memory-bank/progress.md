@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.56.0)
+- Fresh install with only room / target / outdoor / supply runs in shadow and active mode (test).
+- All own sensors fully described; legacy lock covers every publishing path; dead code removed.
+
 ## Works (0.55.2)
 - DHW start locked 30 min ahead; low mode reaches its GM in ~20 min; no 25-Hz floors in the range.
 

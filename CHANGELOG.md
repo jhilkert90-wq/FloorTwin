@@ -8,6 +8,40 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.56.0] - 2026-12-09
+
+### Added
+- A "Fresh install" section in the documentation: the minimal entities, the first steps, and
+  which features are optional.
+
+### Changed
+- The entity options start empty on a new installation (no owner-specific NIBE or house
+  entities). Saved options are kept. An empty `heating_control_entity` now means "always heating".
+- The installation assistant's *Übernehmen* also sets `two_node_params_source: auto`, so the
+  nightly fit takes over from the start values.
+- All own sensors are fully described: name, icon, unique id, unit, device class and a valid
+  state class. This covers the storage plan (power), the compressor limit (frequency), the cooling
+  plan (duration, `unknown` instead of −1), the load forecast (energy without "measurement") and
+  the hot-water release (new metadata). Renamed output entities keep their metadata.
+- A missing value is written as `unknown` instead of `nan`.
+
+### Fixed
+- Legacy lock: on the off, cooling, blocking and missing-sensor paths, FloorTwin in active mode
+  could still write `sensor.ml_heating_state` and the blocking setpoint while the legacy add-on
+  was running.
+- A missing outdoor temperature now uses the weather forecast's current value. Without one, the
+  status is "Fühler fehlen" (it was a silent 5 °C).
+- Without a heat measurement (no thermal power, no return) the setpoint no longer climbs to
+  `clamp_max_abs` while waiting for the compressor start.
+- `storage_mode: off` in the add-on defaults is quoted (YAML read it as `false`). An empty
+  `data_dir` falls back to the default instead of a restart loop.
+
+### Removed
+- `sensor.floortwin_target_offset`, which has always been 0 since 0.13.0. The legacy
+  `sensor.ml_heating_cost_offset` stays.
+- Dead code: unused config aliases, about 20 functions nobody called (old CSV import, old reports,
+  ml_heating price features, helper functions), and unused parameters.
+
 ## [0.55.2] - 2026-12-09
 
 ### Fixed
@@ -1298,7 +1332,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.55.2...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.56.0...HEAD
+[0.56.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.55.2...v0.56.0
 [0.55.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.55.1...v0.55.2
 [0.55.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.55.0...v0.55.1
 [0.55.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.54.0...v0.55.0

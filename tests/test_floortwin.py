@@ -113,7 +113,7 @@ def test_options_file(tmp_path):
     f.write_text(json.dumps({"mode": "active", "cascade_kp": "3", "two_node_fit_enabled": "false"}))
     config.load(str(f))
     assert config.MODE == "active" and config.CASCADE_KP == 3.0 and config.TWO_NODE_FIT_ENABLED is False
-    assert config.TWO_NODE_CASCADE_KP == 3.0           # alias for taken-over modules
+    assert config.TWO_NODE_CR == config.DEFAULTS["two_node_cr"]       # alias for taken-over modules
 
 
 def test_measurement_dhw_means_no_heat():

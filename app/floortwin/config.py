@@ -29,15 +29,15 @@ DEFAULTS: Dict[str, Any] = {
     "legacy_lock_minutes": 15,
     "legacy_import": True,
     # --- Home Assistant entities (legacy names) -----------------------------
-    "target_indoor_temp_entity": "input_number.soll_rt",
+    "target_indoor_temp_entity": "",
     "target_indoor_temp_cooling_entity": "",
-    "indoor_temp_entity": "sensor.rt_mittelwert",
-    "outdoor_temp_entity": "sensor.nibe_bt1_outdoor_temperature",
-    "heating_control_entity": "climate.heizung",
-    "outlet_temp_entity": "sensor.nibe_bt2_supply_temp_s1",
-    "inlet_temp_entity": "sensor.nibe_eb100_ep14_bt3_return_temp",
+    "indoor_temp_entity": "",
+    "outdoor_temp_entity": "",
+    "heating_control_entity": "",
+    "outlet_temp_entity": "",
+    "inlet_temp_entity": "",
     "flow_rate_entity": "",
-    "thermal_power_entity": "sensor.nibe_th_leistung",
+    "thermal_power_entity": "",
     "power_consumption_entity": "",
     "pv_power_entity": "",
     "pv_forecast_entity": "",
@@ -202,9 +202,7 @@ ALIASES: Dict[str, str] = {
     "ACTUAL_OUTLET_TEMP_ENTITY_ID": "outlet_temp_entity",
     "INLET_TEMP_ENTITY_ID": "inlet_temp_entity",
     "THERMAL_POWER_ENTITY_ID": "thermal_power_entity",
-    "FLOW_RATE_ENTITY_ID": "flow_rate_entity",
     "PV_POWER_ENTITY_ID": "pv_power_entity",
-    "PV_FORECAST_ENTITY_ID": "pv_forecast_entity",
     "DHW_STATUS_ENTITY_ID": "dhw_status_entity",
     "FIREPLACE_STATUS_ENTITY_ID": "fireplace_status_entity",
     "SUN_PROTECTION_ENTITY_ID": "sun_protection_entity",
@@ -213,17 +211,8 @@ ALIASES: Dict[str, str] = {
     "TWO_NODE_GFP": "two_node_gfp", "TWO_NODE_Q0": "two_node_q0", "TWO_NODE_S0": "two_node_s0",
     "TWO_NODE_ETA": "two_node_eta", "TWO_NODE_KV": "two_node_kv",
     "TWO_NODE_DPV": "two_node_dpv",
-    "TWO_NODE_DATA_DIR": "data_dir",
-    "TWO_NODE_CASCADE_KP": "cascade_kp",
-    "TWO_NODE_CASCADE_TI_HOURS": "cascade_ti_hours",
-    "TWO_NODE_CASCADE_SLAB_HOURS": "cascade_slab_hours",
-    "HEAT_FORECAST_MAX_HEATING_KW": "two_node_p_max_kw",
-    "HEAT_FORECAST_FIREPLACE_DURATION_H": "fireplace_duration_hours",
 }
 
-# The nightly fit module checks TWO_NODE_MODE == "shadow" (legacy meaning:
-# "two-node model enabled").  In FloorTwin the model is always on.
-TWO_NODE_MODE = "shadow"
 OPTIONS_FILE = os.environ.get("FLOORTWIN_OPTIONS", "/data/options.json")
 
 _module = sys.modules[__name__]
@@ -236,6 +225,9 @@ def _coerce(default: Any, value: Any) -> Any:
         if isinstance(value, str):
             return value.strip().lower() in ("1", "true", "yes", "on")
         return bool(value)
+    if isinstance(default, str) and isinstance(value, bool):
+        # YAML 1.1 reads an unquoted ``off`` as false (list options such as storage_mode).
+        return default if value else "off"
     if isinstance(default, int) and not isinstance(default, bool):
         try:
             return int(float(value))
@@ -253,6 +245,8 @@ def apply(options: Dict[str, Any]) -> None:
     """Set the module attributes from ``options`` (missing keys -> defaults)."""
     for key, default in DEFAULTS.items():
         setattr(_module, key.upper(), _coerce(default, options.get(key)))
+    if not str(_module.DATA_DIR).strip():
+        _module.DATA_DIR = DEFAULTS["data_dir"]   # an empty data_dir would crash-loop the add-on
     for alias, key in ALIASES.items():
         setattr(_module, alias, getattr(_module, key.upper()))
     _module.OPTIONS = {k: getattr(_module, k.upper()) for k in DEFAULTS}

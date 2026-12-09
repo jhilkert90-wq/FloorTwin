@@ -10,13 +10,11 @@ from __future__ import annotations
 import json
 import math
 import os
-from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from datetime import datetime, timedelta
+from typing import Any, Dict, List, Optional, Tuple
 
-import numpy as np
 import pandas as pd
 
-from . import model as tn
 
 LEADS = (1.0, 2.0, 4.0, 8.0)
 PRED_KEYS = ("p3b", "p3b_nodist", "p3b_constdist", "legacy")
@@ -201,114 +199,6 @@ def summarize(res: pd.DataFrame, cyc: pd.DataFrame) -> Dict[str, Any]:
     return out
 
 
-def explain(summary: Dict[str, Any], variant: str = "config") -> List[str]:
-    """German sentences that explain the evaluation."""
-    lines: List[str] = []
-    label = VARIANT_LABELS.get(variant, variant)
-    if not summary.get("n_cycles") and not summary.get("n_resolved"):
-        return [f"Für den {label} liegen im gewählten Zeitraum noch keine Daten vor."]
-    if "from" in summary:
-        lines.append(f"**Zeitraum:** {_local(summary['from'])} bis {_local(summary['to'])} – "
-                     f"{summary['n_cycles']} Heizzyklen, {summary['n_resolved']} überprüfte Vorhersagen.")
-    leads = summary.get("leads", {})
-    l4 = leads.get(4.0, {})
-    if l4.get("n", 0) < MIN_SAMPLES:
-        lines.append(f"**Genauigkeit:** Noch zu wenige überprüfte 4-Stunden-Vorhersagen ({l4.get('n', 0)}, "
-                     f"mindestens {MIN_SAMPLES} nötig). Eine Vorhersage wird erst geprüft, wenn ihre Zeit erreicht ist.")
-    else:
-        p, lg = l4.get("p3b"), l4.get("legacy")
-        if p:
-            s = (f"**Genauigkeit nach 4 Stunden:** Das Zwei-Knoten-Modell lag im Mittel {_f(p['mae'])} K "
-                 f"neben der gemessenen Raumtemperatur")
-            if lg:
-                ratio = lg["mae"] / p["mae"] if p["mae"] > 0 else float("nan")
-                s += (f", das aktuelle Regelmodell {_f(lg['mae'])} K. Das Zwei-Knoten-Modell trifft damit "
-                      f"{_f(ratio, 1)}-mal so genau." if ratio >= 1 else
-                      f", das aktuelle Regelmodell {_f(lg['mae'])} K. Hier ist das aktuelle Modell genauer.")
-            else:
-                s += "."
-            lines.append(s)
-            if abs(p["bias"]) >= 0.03:
-                direction = "zu kalt" if p["bias"] > 0 else "zu warm"
-                lines.append(f"**Tendenz:** Das Zwei-Knoten-Modell sagt die Raumtemperatur im Mittel um "
-                             f"{_f(abs(p['bias']))} K {direction} voraus.")
-            else:
-                lines.append("**Tendenz:** Keine nennenswerte systematische Abweichung (unter 0,03 K).")
-            if p.get("mae_night") is not None and p.get("mae_day") is not None:
-                lines.append(f"**Tag und Nacht:** nachts (22–6 Uhr) {_f(p['mae_night'])} K, tagsüber "
-                             f"{_f(p['mae_day'])} K Abweichung nach 4 h.")
-        for lead in (1.0, 8.0):
-            lo = leads.get(lead, {})
-            if lo.get("p3b") and lo.get("n", 0) >= MIN_SAMPLES:
-                txt = f"Nach {int(lead)} h: Zwei-Knoten {_f(lo['p3b']['mae'])} K"
-                if lo.get("legacy"):
-                    txt += f", aktuelles Modell {_f(lo['legacy']['mae'])} K"
-                elif lead > 4:
-                    txt += " (das aktuelle Modell rechnet nicht so weit voraus)"
-                lines.append(txt + ".")
-        variants = {k: l4[k]["mae"] for k in ("p3b", "p3b_nodist", "p3b_constdist") if l4.get(k)}
-        lo8 = leads.get(8.0, {})
-        variants8 = {k: lo8[k]["mae"] for k in ("p3b", "p3b_nodist", "p3b_constdist") if lo8.get(k)}
-        if len(variants8) >= 2 and lo8.get("n", 0) >= MIN_SAMPLES:
-            best = min(variants8, key=variants8.get)
-            lines.append(f"**Zusatzwärme (Personen, Sonne, …):** Über 8 h trifft die Variante "
-                         f"„{PRED_LABELS[best]}“ am besten (" + ", ".join(
-                             f"{PRED_LABELS[k].split('(')[1].rstrip(')')} {_f(v)} K" for k, v in variants8.items()) + ").")
-        elif len(variants) >= 2:
-            best = min(variants, key=variants.get)
-            lines.append(f"**Zusatzwärme:** Nach 4 h trifft „{PRED_LABELS[best]}“ am besten.")
-    for key, name in (("C", "Regler C (Estrich-Kaskade)"), ("B", "Regler B (12-h-Vorausschau)")):
-        c = summary.get(key)
-        if not c:
-            continue
-        s = (f"**{name}:** hätte im Mittel {_diff_words(c['mean'])} Vorlauf gefahren als tatsächlich "
-             f"gesendet (in {_f(c['higher'] * 100, 0)} % der Zyklen mehr als 0,2 K höher, in "
-             f"{_f(c['lower'] * 100, 0)} % mehr als 0,2 K niedriger)")
-        if c.get("night_mean") is not None:
-            s += f"; nachts (22–6 Uhr) im Mittel {_diff_words(c['night_mean'])}"
-        lines.append(s + ".")
-    if summary.get("C_hp_off_share") is not None:
-        lines.append(f"Regler C hätte die Wärmepumpe in {_f(summary['C_hp_off_share'] * 100, 0)} % der "
-                     f"Zyklen pausiert (Raum warm genug, Estrich muss nicht nachgeladen werden).")
-    room = summary.get("room")
-    if room:
-        word = "über" if room["mean"] >= 0 else "unter"
-        lines.append(f"**Komfort (mit der aktuellen Regelung):** Die Raumtemperatur lag im Mittel "
-                     f"{_f(abs(room['mean']))} K {word} dem Ziel, in {_f(room['below_02'] * 100, 0)} % der Zeit "
-                     f"mehr als 0,2 K darunter, in {_f(room['above_03'] * 100, 0)} % mehr als 0,3 K darüber.")
-    dist = summary.get("dist")
-    if dist:
-        sign = "mehr" if dist["mean"] >= 0 else "weniger"
-        lines.append(f"**Unerklärte Wärme:** Das Haus bekam im Mittel {_f(abs(dist['mean']))} kW {sign} Wärme, als "
-                     f"das Modell aus Wärmepumpe, Sonne, Kamin und Grundwärme erwartet (Spanne "
-                     f"{_f(dist['min'])} bis {_f(dist['max'])} kW). Positive Werte entstehen z. B. durch "
-                     f"Personen oder Kochen, negative durch Lüften.")
-    lines.extend(readiness(summary))
-    return lines
-
-
-def readiness(summary: Dict[str, Any]) -> List[str]:
-    l4 = summary.get("leads", {}).get(4.0, {})
-    p, lg = l4.get("p3b"), l4.get("legacy")
-    if not p or l4.get("n", 0) < 100:
-        return ["**Bewertung:** Für eine Empfehlung braucht es mindestens 100 überprüfte 4-h-Vorhersagen "
-                "(etwa 2–3 Tage Heizbetrieb)."]
-    ok_abs = p["mae"] <= READY_MAE_4H
-    ok_rel = lg is not None and p["mae"] <= READY_RATIO * lg["mae"]
-    if ok_abs and ok_rel:
-        return [f"**Bewertung:** ✅ Die Kriterien für den Umstieg sind erfüllt (Abweichung nach 4 h ≤ "
-                f"{_f(READY_MAE_4H)} K und höchstens halb so groß wie beim aktuellen Modell)."]
-    missing = []
-    if not ok_abs:
-        missing.append(f"Abweichung nach 4 h {_f(p['mae'])} K > {_f(READY_MAE_4H)} K")
-    if lg is None:
-        missing.append("Vergleich mit dem aktuellen Modell nicht möglich (keine Werte des aktuellen Modells im Log)")
-    elif not ok_rel:
-        missing.append(f"nicht mindestens doppelt so genau wie das aktuelle Modell "
-                       f"({_f(p['mae'])} K gegenüber {_f(lg['mae'])} K)")
-    return ["**Bewertung:** ⏳ Noch nicht alle Kriterien für den Umstieg erfüllt: " + "; ".join(missing) + "."]
-
-
 def accuracy_table(summary: Dict[str, Any]) -> pd.DataFrame:
     rows = []
     for lead, lo in summary.get("leads", {}).items():
@@ -439,19 +329,6 @@ def describe_changes(old: Optional[Dict[str, float]], new: Optional[Dict[str, fl
         word = "steigt" if b > a else "sinkt"
         out.append(f"{name} {word} von {_f(a, 3)} auf {_f(b, 3)} {unit} ({'+' if rel >= 0 else ''}{_f(rel * 100, 0)} %).")
     return out
-
-
-def derived(params: Dict[str, float], base: Optional[tn.TwoNodeParams] = None) -> Dict[str, Any]:
-    """Heating curve, step response and time constants of a parameter set."""
-    from dataclasses import replace
-    p = replace(base or tn.TwoNodeParams(), **{k: float(v) for k, v in params.items() if k in PARAM_INFO})
-    curve = {ta: float(tn.steady_state(p, 22.3, ta, p.q0)["outlet"]) for ta in range(-15, 21, 5)}
-    d = tn.step_response(p, 2.0, hours=24)
-    t02 = (int(np.argmax(d >= 0.2)) + 1) * tn.STEP_H if np.any(d >= 0.2) else None
-    a = np.array([[-(1 / p.r + p.u) / p.cr, 1 / (p.r * p.cr)],
-                  [1 / (p.r * p.cs), -(1 / p.r + p.kw) / p.cs]])
-    taus = sorted(float(t) for t in -1 / np.linalg.eigvals(a).real)
-    return {"curve": curve, "step_02_h": t02, "step_4h": float(d[23]), "taus": taus}
 
 
 def _round(v: Any, digits: int = 3) -> Optional[float]:

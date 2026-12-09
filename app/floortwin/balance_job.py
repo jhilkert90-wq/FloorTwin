@@ -253,7 +253,7 @@ def build_frame(raw: List[List[Dict[str, Any]]], start: pd.Timestamp, end: pd.Ti
     return frame
 
 
-def _entities(setup: balance.Setup) -> Dict[str, str]:
+def _entities() -> Dict[str, str]:
     """Extra entities from the add-on options: key -> entity id."""
     out = {"outdoor": config.OUTDOOR_TEMP_ENTITY, "pth": config.THERMAL_POWER_ENTITY,
            "dhw": config.DHW_STATUS_ENTITY, "fire": config.FIREPLACE_STATUS_ENTITY,
@@ -268,7 +268,7 @@ def night_frame(ha: Any, setup: balance.Setup, day: datetime, tz: str = "Europe/
     d = pd.Timestamp(day.date() if isinstance(day, datetime) else day).tz_localize(tz)
     w_start, w_end = d + pd.Timedelta(hours=h0, minutes=m0), d + pd.Timedelta(hours=h1, minutes=m1)
     start = w_start - pd.Timedelta(hours=balance.FIRE_LOOKBACK_H)
-    extra = _entities(setup)
+    extra = _entities()
     ids = sorted({c.return_entity for c in setup.circuits} | {x.supply_entity for x in setup.distributors}
                  | {r.entity for r in setup.rooms if r.entity} | set(extra.values()))
     raw = ha.get_history_bulk(ids, (start - pd.Timedelta(hours=6)).to_pydatetime(), w_end.to_pydatetime(),

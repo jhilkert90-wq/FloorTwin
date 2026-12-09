@@ -55,14 +55,6 @@ def _find(name: str) -> Optional[str]:
     return None
 
 
-def _read_json(path: str) -> Optional[Any]:
-    try:
-        with open(path, "r", encoding="utf-8") as fh:
-            return json.load(fh)
-    except (OSError, ValueError):
-        return None
-
-
 def _flatten(d: Any, prefix: str = "") -> Dict[str, Any]:
     """Flat dict of scalars (lists of numbers are skipped; the plan has its own table)."""
     out: Dict[str, Any] = {}

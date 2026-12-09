@@ -112,8 +112,6 @@ class Setup:
     def circuits_of(self, room: str) -> List[Circuit]:
         return [c for c in self.circuits if c.room == room]
 
-    def total_flow(self) -> float:
-        return float(sum(c.flow_lpm for c in self.circuits))
 
     def validate(self) -> List[str]:
         """Plausibility messages (German, shown on the dashboard); empty = fine."""

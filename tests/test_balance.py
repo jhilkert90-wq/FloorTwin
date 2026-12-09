@@ -31,7 +31,7 @@ def test_setup_roundtrip_and_valid(owner):
     setup, data, _ = owner
     assert setup.validate() == []
     assert b.Setup.from_dict(setup.to_dict()) == setup
-    assert setup.total_flow() == pytest.approx(12.75)
+    assert sum(c.flow_lpm for c in setup.circuits) == pytest.approx(12.75)
 
 
 def test_setup_validation_messages():

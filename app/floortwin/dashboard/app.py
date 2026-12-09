@@ -139,9 +139,13 @@ def render_status() -> None:
                     and float(c["power_kw"]) > float(net) + 0.05:
                 gross_txt = (f"; der Verdichter liefert dafür beim Laufen {rep._f(c.get('power_kw'), 2)} kW brutto, "
                              "weil Abtauungen Wärme zurückholen")
+            step_txt = ""
+            if c.get("plan_step_from_kw") is not None:
+                step_txt = (f" Zwischenstufe: der Plan springt von {rep._f(c.get('plan_step_from_kw'), 2)} auf "
+                            f"{rep._f(c.get('plan_step_to_kw'), 2)} kW, für diese 10 Minuten gilt die Mitte.")
             lines.append(f"**Speicherplan aktiv:** für diese Stunde sind {rep._f(net, 2)} kW Wärme geplant "
                          f"(Mittel der Stunde, wie im Diagramm){gross_txt} → Vorlauf {rep._f(c.get('outlet_raw'), 1)} °C"
-                         + (" (keine Wärme: Vorlauf unter dem Estrich)" if c.get("off") else "") + ".")
+                         + (" (keine Wärme: Vorlauf unter dem Estrich)" if c.get("off") else "") + "." + step_txt)
             lines.append(f"Geplanter Raum am Ende der Stunde {rep._f(c.get('plan_room_end_of_hour'), 2)} °C, Estrich "
                          f"{rep._f(c.get('plan_screed_end_of_hour'), 1)} °C. Der Plan "
                          "wird alle 10 Minuten mit dem aktuellen Zustand neu gerechnet; die Preis-/PV-Offsets sind nur "

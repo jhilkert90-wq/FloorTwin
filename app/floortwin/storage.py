@@ -39,7 +39,7 @@ from __future__ import annotations
 import logging
 import time
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -97,6 +97,21 @@ def _factor_at(q: float, marginal: Optional[Sequence[Sequence[float]]]) -> float
         if q <= float(upto) + 1e-9:
             return float(f)
     return float(marginal[-1][1])
+
+
+PLAN_STEP_KW = 0.8      # 0.54.0: a jump of the planned heat above this gets an intermediate step
+PLAN_STEP_MAX_AGE_S = 1200.0
+
+
+def step_heat(q: float, prev: Optional[float], off_kw: float) -> Tuple[float, bool]:
+    """Intermediate step (0.54.0, owner 2026-12-09): the plan is re-planned every cycle with hour 0
+    = the next 60 min, so a power jump shows up as a jump of the current hour's heat.  When it
+    differs from the heat applied in the previous cycle by more than ``PLAN_STEP_KW``, the middle
+    is applied for this cycle (4 → 3 → 2.5 → 2 kW over 20–30 min).  Starts and stops (one side
+    below ``off_kw``) stay direct; the next plan sees the real screed, so nothing is lost."""
+    if prev is None or q < off_kw or float(prev) < off_kw or abs(q - float(prev)) <= PLAN_STEP_KW:
+        return q, False
+    return (q + float(prev)) / 2.0, True
 
 
 def _segments(q_base: float, cop0: float, kw: float, p_max: float, cop_per_k: float,

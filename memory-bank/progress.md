@@ -1,5 +1,11 @@
 # Progress
 
+## Works (0.54.0)
+- Rolling intermediate step for plan jumps > 0.8 kW; smoothing default 0.03 €/kW.
+
+## Known gap (0.54.0)
+- Planner COP 35–40 % too optimistic in frost at high Hz (expected vs measured costs, 07./08.12).
+
 ## Works (0.53.3)
 - Heating-circuit settling 12 h, stored revisions shortened on load.
 

@@ -185,7 +185,7 @@ An hourly LP (scipy HiGHS, about 40 ms):
   - stored heat at the end ≥ the baseline's.
 - **Cost:** grid electricity at the hourly price, PV electricity at the feed-in tariff, plus
   `storage_comfort_weight` per K·h below the target, a large penalty for band violations and
-  `storage_smoothing_eur_per_kw` per kW change of the heat between hours (auxiliary variables
+  `storage_smoothing_eur_per_kw` (default 0.03 since 0.54.0) per kW change of the heat between hours (auxiliary variables
   W_h ≥ |Q_h − Q_h−1|; no zig-zag plans from ~1 ct price differences).
   0.45.1: with both price offsets ≤ `TRACK_BAND_K` (0.05 K), hours without PV surplus and without
   fixed DHW occupancy get K_h ≥ |Q_h − baseline_h| at `TRACK_EUR_PER_KWH` (0.05 €/kWh), so the plan
@@ -242,6 +242,8 @@ An hourly LP (scipy HiGHS, about 40 ms):
   when the plan really controls (FloorTwin `mode: active`, inside `active_hours`, legacy add-on
   stopped – `load_forecast_from_plan` in the log); C
   continues after the plan horizon. Without a valid plan: C on the plain target.
+- 0.54.0: `storage.step_heat` – the cycle applies the middle of the previous and the planned heat
+  when they differ by more than 0.8 kW (rolling intermediate step; starts and stops direct).
 
 ## Hydraulic balancing (`balance.py`, `balance_job.py`, `dashboard/balance_page.py`, 0.20.0)
 Room-by-room balancing assistant (plan: `plans/HYDRAULIC_BALANCING.md`). `balance.py` is the pure

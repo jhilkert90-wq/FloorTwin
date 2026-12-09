@@ -133,3 +133,5 @@ Facts stated by the user unless marked otherwise.
 - (2026-12-08) The owner keeps the import files in the data-import folder and wants the heating-circuit
   import to use them too, unticking the files it does not need.
 - (2026-12-09) The owner wants 12 h settling after a valve change on the heating circuits.
+- (2026-12-09) The owner finds 70+ Hz at single-digit frost and the energy use too high and wants
+  intermediate steps between planned hours rather than jumps (e.g. 5 kW → 3 kW).

@@ -179,7 +179,7 @@ DEFAULTS: Dict[str, Any] = {
     "storage_max_screed_c": 29.0,
     "storage_comfort_weight": 0.05,         # €/(K·h) below the target
     "storage_cop_per_k": 0.025,             # COP loss per K of extra supply temperature
-    "storage_smoothing_eur_per_kw": 0.002,
+    "storage_smoothing_eur_per_kw": 0.03,   # 0.54.0: was 0.002 – steadier heat, fewer 70–80-Hz phases
     "storage_start_cost_eur": 0.15,         # € per compressor start in the plan (fewer starts)
     "storage_min_run_hours": 3,             # a run started by the plan lasts at least this long
     "storage_comfort_reserve_k": 0.05,      # planning reserve above the lower band edge (0.37.0)

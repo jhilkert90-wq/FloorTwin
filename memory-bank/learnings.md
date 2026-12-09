@@ -517,3 +517,13 @@
   before a defrost (evaporator gap up to ~7 K vs 5.7 K usual); the cap rose +7 Hz for it. At 52 Hz
   the measured heat was 3.35 kW against 4.31 kW ice-free. Pitfall: `freqlimit.learn` and
   `freqctl` stored `last_learn` with opposite ice conventions (fixed: both raw vs profile with ice).
+
+- (0.54.0) Owner's NIBE net COP from the defrost bins at −2…−4 °C: ~3.1 at 40–50 Hz, ~2.6 at
+  60 Hz, ~2.4–2.6 at 70–80 Hz; net factor 0.71–0.76 up to 50 Hz, 0.64–0.69 at 60–70 Hz. The
+  marginal heat above ~3 kW costs about twice the electricity per kWh.
+- (0.54.0) Measured heating heat (grid, days without DHW/fireplace, Nov/Dec 2026): ≈ 0.107 kW/K
+  − 0.27 kW, i.e. 2.4 kW at ΔT 25 K; the model's building load 0.122 kW/K × ΔT gives 3.1 kW
+  (no gains). 08.12.: 2.9 kW delivered.
+- (0.54.0) Expected vs actual cost: the cycle log has `energy.el_heat_kwh` per interval and the
+  plan's `storage.price[0]` / `storage.cop[0]`; 07./08.12. expected 8.4 / 8.6 € vs actual
+  11.9 / 11.9 € (heating). Planner COP 3.7–4.3 vs measured 2.3–2.6.

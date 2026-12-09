@@ -340,7 +340,7 @@ While heat is wanted, the heat pump drive does not steer the degree minutes to t
 (setpoint at least supply − 0.5 K, at the supply close to GM 0), also without the storage plan.
 
 `storage_comfort_weight` (default 0.05 €/(K·h), max. 0.5) and `storage_smoothing_eur_per_kw`
-(default 0.002 €/kW, max. 0.02) fine-tune the plan: a higher comfort weight keeps the room closer
+(default 0.03 €/kW since 0.54.0, before 0.002; max. 0.2) fine-tune the plan: a higher comfort weight keeps the room closer
 to the target (less saving); a higher smoothing gives calmer plans with fewer compressor starts but
 skips small price advantages.
 
@@ -705,10 +705,21 @@ Inputs:
 - the PV forecast minus `household_power_offset_kw` (the home battery is ignored);
 - the outdoor forecast, which gives the learned COP;
 - `storage_cop_per_k`, the COP loss for the higher supply needed when charging;
-- `storage_smoothing_eur_per_kw` (default 0.002 €), a cost per kW change of the planned heat from
-  hour to hour. Without it, price differences of about 1 ct between hours produce zig-zag plans
-  (0 / 1.8 / 0 kW), i.e. extra compressor starts for a fraction of a cent. 0 switches it off;
+- `storage_smoothing_eur_per_kw` (default 0.03 € since 0.54.0, before 0.002), a cost per kW change
+  of the planned heat from hour to hour. Without it, price differences of about 1 ct between hours
+  produce zig-zag plans (0 / 1.8 / 0 kW), i.e. extra compressor starts for a fraction of a cent.
+  With 0.002–0.003 the plan still jumped between ~2 and ~4 kW net in frost (evening less, night
+  more): 4 kW net needs 6–6.5 kW gross there (35–39 % goes into defrosting), i.e. 75–80 Hz at a
+  net COP of about 2.5 instead of 3.1 at 40–50 Hz, for a planned saving of ~1 %. 0.03 keeps the heat
+  steadier; an existing installation keeps its stored value, so set it in the configuration.
+  0 switches it off;
 - the two-node model.
+
+**Intermediate step (0.54.0):** the plan is computed again every cycle with hour 0 = the next
+60 min, so a power jump shows up as a jump of the current hour's heat. When it differs from the
+heat applied in the previous cycle by more than 0.8 kW, the middle is applied for that cycle; this
+repeats while the gap is larger (4 → 3 → 2.5 → 2 kW over 20–30 min). Starts and stops stay
+direct. The status card shows "Zwischenstufe" when it applies.
 
 At the end of the horizon at least as much heat must be stored as without storage.
 

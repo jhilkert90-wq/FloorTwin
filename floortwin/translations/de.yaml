@@ -499,8 +499,8 @@ configuration:
     name: '[Speicher] Komfortgewicht €/(K·h) (Standard 0,05, max. 0,5)'
     description: Malus je Kelvin und Stunde unter dem Ziel; größer = bleibt näher am Ziel.
   storage_smoothing_eur_per_kw:
-    name: '[Speicher] Glättung €/kW (Standard 0,002, max. 0,02)'
-    description: Kosten je kW Änderung der geplanten Wärme von Stunde zu Stunde; verhindert Zickzack-Pläne bei kleinen Preisunterschieden (weniger Verdichterstarts). 0 = aus.
+    name: '[Speicher] Glättung €/kW (Standard 0,03, max. 0,2)'
+    description: Kosten je kW Änderung der geplanten Wärme von Stunde zu Stunde. Höher = gleichmäßigere Wärme, weniger Verdichterstarts und weniger Phasen mit 70–80 Hz (dort frisst die Abtauung viel Wärme); kleine Preisvorteile werden dann ausgelassen. 0 = aus.
   storage_start_cost_eur:
     name: '[Speicher] Kosten je Verdichterstart € (Standard 0,15, max. 1)'
     description: 'Jeder Start kostet im Plan diesen Betrag (Verschleiß, schlechter COP beim Anlauf). Höher = weniger Starts, längere Läufe; der Plan heizt jede Stunde entweder gar nicht oder mit mindestens hp_min_heat_kw.'

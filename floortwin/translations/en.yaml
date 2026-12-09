@@ -497,8 +497,8 @@ configuration:
     name: '[Storage] Comfort weight EUR/(K·h) (default 0.05, max. 0.5)'
     description: Penalty per kelvin and hour below the target; larger = stays closer to the target.
   storage_smoothing_eur_per_kw:
-    name: '[Storage] Smoothing EUR/kW (default 0.002, max. 0.02)'
-    description: Cost per kW change of the planned heat from hour to hour; prevents zig-zag plans from small price differences (fewer compressor starts). 0 = off.
+    name: '[Storage] Smoothing EUR/kW (default 0.03, max. 0.2)'
+    description: Cost per kW change of the planned heat from hour to hour. Higher = steadier heat, fewer compressor starts and fewer phases at 70–80 Hz (where defrosting eats much of the heat); small price advantages are skipped. 0 = off.
   storage_start_cost_eur:
     name: '[Storage] Cost per compressor start EUR (default 0.15, max. 1)'
     description: 'Each start costs this much in the plan (wear, poor COP while starting). Higher = fewer starts, longer runs; every hour the plan heats either not at all or with at least hp_min_heat_kw.'

@@ -1,6 +1,21 @@
 # Active context
 
-_Last updated: 2026-12-09 (0.53.3)_
+_Last updated: 2026-12-09 (0.54.0)_
+
+## 0.54.0 (2026-12-09) – storage plan: intermediate step, smoothing 0.03
+- Owner (export 05:50): why 70+ Hz at −1…−5 °C, why so much energy, does it fit the heat load; wants
+  an intermediate step between e.g. 5 and 3 kW; asked how expected and actual costs compare.
+- Findings: the plan heats less in the evening (17–21 h, 1.8–2.3 kW vs load 2.9) and ~4 kW net at
+  night → 6–6.5 kW gross (defrost factor 0.61–0.65) → 75–80 Hz (22 % of the running time on 08.12).
+  Planned saving only 0.05–0.15 €/day. Re-run of the plan inputs: smoothing 0.003 → max 4.8 kW,
+  0.03 → 2.9 kW at almost the same planned saving.
+- Expected vs actual (cycle log, heating only): planner COP 3.7–4.3, measured 2.3–2.6; electricity
+  and cost +37–41 % on 07./08.12. The COP curve comes from a year of cop bins without decay
+  (`cop_half_life_days` 0; −2 °C bin 3.9 over 527 h) and has no frequency dependence.
+- Done: `storage.step_heat` (rolling intermediate step, 0.8 kW), smoothing default 0.03 (max 0.2).
+  The owner's stored 0.003 stays – told them to set 0.03.
+- Next / open: offer a COP that follows recent operation (half-life, or net COP per Hz from the
+  defrost bins in the planner's marginal cost).
 
 ## 0.53.3 (2026-12-09) – heating-circuit settling 12 h
 - Owner: settling time for the heating circuits 12 h. `SETTLE_HOURS` 36 → 12; `load()` shortens

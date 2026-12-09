@@ -8,6 +8,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.54.0] - 2026-12-09
+
+### Changed
+- Storage plan: intermediate step – a jump of the planned heat by more than 0.8 kW is applied in
+  steps (e.g. 4 → 3 → 2.5 → 2 kW over 20–30 min); starts and stops stay direct.
+- Storage plan: smoothing default 0.03 €/kW (was 0.002, maximum now 0.2). Fewer jumps between ~2 and
+  ~4 kW in frost and so fewer 75–80-Hz phases with heavy defrosting. Existing installations keep
+  their value – set 0.03 in the configuration.
+
 ## [0.53.3] - 2026-12-09
 
 ### Changed
@@ -1256,7 +1265,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.53.3...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.54.0...HEAD
+[0.54.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.53.3...v0.54.0
 [0.53.3]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.53.2...v0.53.3
 [0.53.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.53.1...v0.53.2
 [0.53.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.53.0...v0.53.1

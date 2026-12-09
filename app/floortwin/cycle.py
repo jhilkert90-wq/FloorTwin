@@ -1299,6 +1299,13 @@ class FloorTwin:
         """Outlet for the planned heat of the current hour (re-planned every cycle = feedback)."""
         plan = self.plan_now or {}
         q = max(0.0, float(plan["heat_kw"][0]))
+        now = float(getattr(self, "_now", time.time()))
+        last = self.state.get("plan_q_applied") or {}
+        prev = last.get("kw") if now - float(last.get("at") or 0.0) <= storage.PLAN_STEP_MAX_AGE_S else None
+        q, stepped = storage.step_heat(q, prev, PLAN_OFF_KW)       # 0.54.0: intermediate step
+        if stepped:
+            c.update(plan_step_from_kw=rnd(prev), plan_step_to_kw=rnd(float(plan["heat_kw"][0])))
+        self.state["plan_q_applied"] = {"kw": q, "at": now}
         off = q < PLAN_OFF_KW
         q_run = q
         c.update(plan_net_kw=rnd(q))                   # 0.43.2: the net heat, as in the Speicher chart

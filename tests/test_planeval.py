@@ -49,7 +49,8 @@ def test_evaluate_room_error_heat_and_days():
 
 
 def test_replay_storage_vs_without(monkeypatch):
-    for k, v in (("price_cheap_offset_k", 0.1), ("price_expensive_offset_k", 0.1), ("pv_offset_k", 0.4)):
+    for k, v in (("price_cheap_offset_k", 0.1), ("price_expensive_offset_k", 0.1), ("pv_offset_k", 0.4),
+                 ("storage_smoothing_eur_per_kw", 0.002)):      # the replay itself, not the smoothing (0.54.0)
         config.set_option(k, v)
     rows = []
     for k in range(6 * 12):                                          # 12 h, cheap then expensive

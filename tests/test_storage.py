@@ -582,3 +582,28 @@ def test_tiny_price_band_follows_controller_c_without_pv():
     config.set_option("price_cheap_offset_k", 0.1)
     config.set_option("price_expensive_offset_k", 0.1)
     assert _plan([0.30] * 4 + [0.55] * 20)["track_c_hours"] == 0
+
+
+def test_intermediate_step_between_planned_hours():
+    """0.54.0 (owner 2026-12-09): a jump 4 → 2 kW gets intermediate steps; small changes, starts
+    and stops stay direct."""
+    from floortwin.storage import step_heat
+    assert step_heat(2.0, 4.0, 0.05) == (3.0, True)
+    assert step_heat(2.0, 3.0, 0.05) == (2.5, True)
+    assert step_heat(2.0, 2.5, 0.05) == (2.0, False)
+    assert step_heat(4.0, 2.6, 0.05) == (3.3, True)
+    assert step_heat(0.0, 4.0, 0.05) == (0.0, False)          # stop stays a stop
+    assert step_heat(4.0, 0.0, 0.05) == (4.0, False)          # start stays a start
+    assert step_heat(4.0, None, 0.05) == (4.0, False)
+
+
+def test_more_smoothing_lowers_the_peak_and_the_jumps():
+    """0.54.0: a jumpy price day – smoothing 0.03 (new default) gives a lower peak than 0.003."""
+    assert config.DEFAULTS["storage_smoothing_eur_per_kw"] == 0.03
+    prices = ([0.33] * 3 + [0.43] * 4 + [0.40] * 5) * 2          # owner's evening peak, cheaper night
+    peaks = {}
+    for sm in (0.003, 0.03):
+        config.set_option("storage_smoothing_eur_per_kw", sm)
+        r = _plan(prices, ta=-3.0)
+        peaks[sm] = (max(r["heat_kw"][:24]), r["heat_changes_kw"])
+    assert peaks[0.03][0] <= peaks[0.003][0] and peaks[0.03][1] < peaks[0.003][1]

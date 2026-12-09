@@ -250,7 +250,8 @@ runs from the cycle once a day 15 min after the night window (or when the dashbo
 `balance_run_now`): it fetches the night plus 3 h before from the HA history (5-min zero-order
 hold, unavailable breaks the hold), evaluates the nights of the last 7 days that are not stored
 and belong to a settled revision, and refreshes the summary and, with ≥ 3 valid nights, the
-recommendation. A new revision (owner's readings) settles for 36 h.
+recommendation. A new revision (owner's readings) settles for 12 h (0.53.3; stored
+revisions with 36 h are shortened on load).
 - `Setup` (rooms with role regulate / low_priority / ignore / passive, circuits with return
   sensor, length, flow and `fully_open`, distributors with supply sensor, pump speed now/max).
 - `night_record(frame, setup, target)`: per circuit heat c_p·q·(VL − RL); per room the value of the

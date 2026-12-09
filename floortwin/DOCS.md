@@ -236,7 +236,7 @@ were as in the first state (*Ausgangsstand*). Imported nights before that day ar
 them with the next cycle. *Import zurücknehmen* switches the import off; the files stay.
 
 **After setting the valves** enter the readings in *Neue Ablesung übernehmen* (prefilled with the
-recommendation) and press *Übernommen – neuer Stand*. The next 36 h are settling time; then the
+recommendation) and press *Übernommen – neuer Stand*. The next 12 h are settling time (36 h before 0.53.3); then the
 page observes again. When the spread is ≤ 0.15 K the page shows *Abgeglichen* and keeps watching.
 
 ## Introduction, step by step

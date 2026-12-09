@@ -1,6 +1,12 @@
 # Active context
 
-_Last updated: 2026-12-08 (0.53.2)_
+_Last updated: 2026-12-09 (0.53.3)_
+
+## 0.53.3 (2026-12-09) – heating-circuit settling 12 h
+- Owner: settling time for the heating circuits 12 h. `SETTLE_HOURS` 36 → 12; `load()` shortens
+  stored revisions; the nights skipped so far are filled by the next run (still in the backfill).
+- The owner asked whether writing the GM directly would help (answer: only for starts and the DHW →
+  heating switch; the supply would then follow from heat and return) and then dropped the idea.
 
 ## 0.53.2 (2026-12-08) – compressor-cap text in paragraphs, ice of the comparison
 - Owner (export 20:04): "53 Hz with 4.2 kW and 52 Hz with 3.35 kW cannot both be true"; asked if the

@@ -31,7 +31,7 @@ LOGGER = logging.getLogger(__name__)
 STORE_FILE = "balance.json"
 FLAG_FILE = "balance_run_now"
 MIN_NIGHTS = 3
-SETTLE_HOURS = 36
+SETTLE_HOURS = 12           # 0.53.3: owner 2026-12-09 (was 36)
 BALANCED_K = 0.15
 BACKFILL_DAYS = 7
 # 0.52.0: nights from the heating-circuit import (balance_import)
@@ -67,6 +67,13 @@ def load() -> Dict[str, Any]:
     data.setdefault("recommendation", None)
     data.setdefault("excluded_nights", {})              # 0.49.0: date -> owner's note
     data.setdefault("goal", balance.DEFAULT_GOAL)
+    for rev in data["revisions"][1:]:                     # 0.53.3: stored 36-h settling → SETTLE_HOURS
+        try:
+            cap = datetime.fromisoformat(rev["since"]) + timedelta(hours=SETTLE_HOURS)
+            if datetime.fromisoformat(rev["settle_until"]) > cap:
+                rev["settle_until"] = cap.isoformat()
+        except (KeyError, TypeError, ValueError):
+            pass
     return data
 
 

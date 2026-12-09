@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.53.3)
+- Heating-circuit settling 12 h, stored revisions shortened on load.
+
 ## Works (0.53.2)
 - Compressor-cap status in paragraphs; the comparison shows its ice share and the ice-free profile.
 

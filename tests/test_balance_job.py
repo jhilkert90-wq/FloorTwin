@@ -105,8 +105,8 @@ def test_new_revision_settles_and_assigns_nights(opts):
     assert rev["id"] == 2 and rev["prediction"]["spread_after"] == 0.1
     assert data["recommendation"] is None
     assert bj.phase(data, now + timedelta(hours=1))["phase"] == "settling"
-    assert bj.revision_for(data, now + timedelta(hours=20)) is None          # settling night
-    assert bj.revision_for(data, now + timedelta(hours=40)) == 2
+    assert bj.revision_for(data, now + timedelta(hours=11)) is None          # settling (12 h, 0.53.3)
+    assert bj.revision_for(data, now + timedelta(hours=13)) == 2
     assert bj.revision_for(data, now - timedelta(days=2)) == 1
     assert bj.setup_with_revision(data).circuits[0].flow_lpm == 0.4
 
@@ -357,3 +357,17 @@ def test_pressure_coupling_is_learned_from_the_readings(opts):
     assert len(data["pressure"]["D"]["samples"]) == 1
     files = bj.export_tables(data)
     assert "pressure_samples.csv" in files and "adjusted" in files["revisions.csv"]
+
+
+def test_a_stored_36_hour_settling_is_shortened_on_load(opts):
+    """0.53.3: owner 2026-12-09 – 12 h settling; a revision stored with 36 h counts after 12 h."""
+    data = bj.load()
+    bj.save_setup(data, _setup(), datetime(2026, 11, 25, tzinfo=timezone.utc))
+    now = datetime(2026, 12, 8, 9, 0, tzinfo=timezone.utc)
+    rev = bj.new_revision(data, {"ca": 0.4, "cb": 0.5}, ["cb"], now=now)
+    rev["settle_until"] = (now + timedelta(hours=36)).isoformat()        # as stored before 0.53.3
+    bj.save(data)
+    data = bj.load()
+    assert data["revisions"][1]["settle_until"] == (now + timedelta(hours=12)).isoformat()
+    assert data["revisions"][0]["settle_until"] == data["revisions"][0]["since"]
+    assert bj.revision_for(data, datetime(2026, 12, 8, 21, 0, tzinfo=timezone.utc)) == 2   # the same night

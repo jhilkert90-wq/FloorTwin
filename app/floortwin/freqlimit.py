@@ -211,6 +211,8 @@ def floor_hz(f_low: Optional[float] = None, temp: Optional[float] = None,
     zone = low_zone_at(temp) if low is None else bool(low)
     lo = float(low_min_hz()) if zone else float(min_hz())
     learned = floor_learned(st, temp)
+    if zone and learned is not None and abs(learned - float(min_hz())) < 0.5:
+        learned = None          # 0.55.1: a value at the 25-Hz cap says nothing about 20–25 Hz
     if learned is not None and learned > lo:
         return float(round(learned))
     return lo
@@ -411,7 +413,10 @@ def learn(st: Dict[str, Any], now: float, freq: Optional[float], delivered_kw: O
         _learn_ice(st, float(temp), gap, (float(delivered_kw) / base - 1.0) if base and base > 0.3 else None,
                    now=now)
     floor = None
-    if cap is not None and now - float(lt["since"]) >= SETTLE_MIN * 60.0:
+    if cap is not None and (st.get("cap_ref") is None or abs(float(cap) - float(st["cap_ref"])) >= 1.0):
+        st["cap_ref"], st["cap_since"] = float(cap), float(now)   # 0.55.1: the cap must have held too
+    cap_held = cap is not None and now - float(st.get("cap_since") or now) >= SETTLE_MIN * 60.0
+    if cap_held and now - float(lt["since"]) >= SETTLE_MIN * 60.0:
         floor = _learn_floor(st, float(temp), float(freq), float(cap))
         if floor:
             st["last_floor"] = dict(floor, at=float(now))

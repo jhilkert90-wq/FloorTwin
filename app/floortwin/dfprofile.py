@@ -62,6 +62,7 @@ COUNTDOWN_IDLE = 10000.0    # time-to-defrost values above this mean "not counti
 EARLY_CD_MIN = 5.0          # countdown still ≥ this at the defrost start = early (safety) defrost
 FACTOR_RANGE = (0.3, 1.1)
 MIN_BIN_WEIGHT = 1.5        # cycles (faded) a bin needs to count on its own
+POOL_WEIGHT = 12.0          # 0.55.1: a thinner humidity-class bin is topped up with all classes
 MAX_EVENTS = 400
 LOOKBACK_H = MAX_CYCLE_H + 1.0
 
@@ -291,10 +292,16 @@ def _select(st: Dict[str, Any], f: float, t: float, rh: Optional[float]) -> Opti
             parsed.append((int(kf), int(kt), kr, b))
         except ValueError:
             continue
-    tiers = []
     if rc != "na":
-        tiers.append(lambda kf, kt, kr: kf == fb and kt == tb and kr == rc)
-    tiers += [lambda kf, kt, kr: kf == fb and kt == tb,
+        own = _agg([b for kf, kt, kr, b in parsed if kf == fb and kt == tb and kr == rc])
+        if own["w"] >= MIN_BIN_WEIGHT:
+            if own["w"] < POOL_WEIGHT:            # 0.55.1: thin class bin → shrink to all classes
+                rest = _agg([b for kf, kt, kr, b in parsed if kf == fb and kt == tb and kr != rc])
+                if rest["w"] > 0:
+                    k = min(1.0, (POOL_WEIGHT - own["w"]) / rest["w"])
+                    own = {key: own[key] + k * rest[key] for key in SUMS}
+            return own
+    tiers = [lambda kf, kt, kr: kf == fb and kt == tb,
               lambda kf, kt, kr: kf == fb and abs(kt - tb) <= TEMP_BIN_K,
               lambda kf, kt, kr: abs(kf - fb) <= FREQ_BIN_HZ and abs(kt - tb) <= TEMP_BIN_K,
               lambda kf, kt, kr: abs(kf - fb) <= FREQ_BIN_HZ and abs(kt - tb) <= 2 * TEMP_BIN_K]

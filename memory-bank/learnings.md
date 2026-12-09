@@ -532,3 +532,10 @@
   2.45 kW, 0.41 to 2.9 kW, 0.54 to 4.0 kW (marginal COP ≈ 1.9 at the top); dry bins give COP ≈ 3.1
   below 55 Hz. Pitfall: the Speicher page had its own smoothing cap (`SMOOTHING_MAX`) besides the
   option schema – raise both together.
+
+- (0.55.1) Owner's export 09.12. 12:33: learned floor {−5: 31, −2: 28, −1: 25, 0: 25}; with the
+  threshold at −1 °C the 0-°C value (via FLOOR_NEAR_K 3) held the plan at 25 Hz up to +3 °C
+  (minimum 1.7–2.1 kW instead of ≈ 1.3). The defrost profile has 64 cycles at 20 Hz / 0 °C, so the
+  NIBE does run 20 Hz there. Pitfall: the minute loop's 5-min settled window plus a 2-min
+  `CAP_SINCE_MIN` learned the pre-trim frequency as floor (08:11 32 Hz at cap 28, 09:02 36 at 32,
+  10:56 33 at 29). Wet 20-Hz bin at −2 °C: 5 cycles, net COP 2.68 vs 3.3 over all classes.

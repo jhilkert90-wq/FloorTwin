@@ -504,3 +504,33 @@ def test_cap_block_in_paragraphs_with_the_ice_of_the_comparison():
     assert "vor der letzten Abtauung" in paras[3] and "−23 %, eisfrei 4,30 kW" in paras[3]
     assert "nach der Abtauung" in paras[3] and paras[4].startswith("**Kleinste Frequenz gelernt:**")
     assert freqlimit_block({}) == []
+
+
+def test_learned_25_hz_does_not_block_the_20_25_hz_range():
+    """0.55.1, owner 2026-12-09: threshold moved from +1 to −1 °C; values learned at the 25-Hz cap
+    (−1 and 0 °C) kept the plan at 25 Hz up to +3 °C."""
+    config.set_option("hp_freq_limit_low_zone_above_c", -1.0)
+    prof = _profile()
+    st = {"floor": {"-5": 31, "-2": 28, "-1": 25, "0": 25}}
+    assert freqlimit.floor_hz(None, 0.4, st) == 20.0
+    assert freqlimit.floor_hz(None, -1.0, st) == 20.0
+    assert freqlimit.floor_hz(None, -2.0, st) == 28.0          # below the range: learned value holds
+    lim = {"min_kw": [1.0, 1.0, 1.0], "max_kw": [6.0] * 3, "f_min_hz": [25.0] * 3}
+    out = freqlimit.adjust_limits(lim, [0.4, 2.0, -2.0], st, prof)
+    assert out["f_min_hz"] == [20, 20, 28]
+    st["floor"]["0"] = 28                                      # a real floor above the cap keeps its effect
+    assert freqlimit.floor_hz(None, 0.0, st) == 28.0
+
+
+def test_floor_is_learned_only_once_the_cap_has_held():
+    """0.55.1: the minute trim lowered the cap 32 → 28 while the NIBE still ran 32 Hz → false floor."""
+    prof = _profile()
+    st = {"run_since": -7200.0}
+    for k in range(3):
+        freqlimit.learn(st, 600.0 * k, 32.0, _heat(32, -6.0), -6.0, False, prof, cap=32.0)
+    freqlimit.learn(st, 1800.0, 32.0, _heat(32, -6.0), -6.0, False, prof, cap=28.0)    # just lowered
+    assert not st.get("floor")
+    freqlimit.learn(st, 2100.0, 32.0, _heat(32, -6.0), -6.0, False, prof, cap=28.0)    # 5 min later
+    assert not st.get("floor")
+    freqlimit.learn(st, 2400.0, 32.0, _heat(32, -6.0), -6.0, False, prof, cap=28.0)    # held 10 min
+    assert freqlimit.floor_learned(st, -6.0) == 32

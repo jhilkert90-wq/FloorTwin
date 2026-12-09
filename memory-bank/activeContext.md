@@ -1,6 +1,16 @@
 # Active context
 
-_Last updated: 2026-12-09 (0.55.0)_
+_Last updated: 2026-12-09 (0.55.1)_
+
+## 0.55.1 (2026-12-09) – 20–25 Hz range from −1 °C, false floors, thin humidity bins
+- Owner moved `hp_freq_limit_low_zone_above_c` from +1 to −1 °C and asked for anomalies (export
+  12:33). The threshold itself was read everywhere from the option; nothing was hard-coded.
+- Found and fixed: learned 25 Hz at −1/0 °C (from the 25-Hz cap) kept `f_min_hz` 25 at 0…+3 °C;
+  the minute loop learned false floors 32/36/33 Hz right after a lowered cap; the 0.55.0 net COP
+  came from a 5-cycle wet bin (2.68 instead of ≈ 3.1–3.3).
+- Verified on the export: `floor_hz` 20 from −1 °C up (28 at −1.6 °C), wet net COP at −1 °C 3.03.
+- Next: watch whether the NIBE really runs 20–24 Hz at −1…0 °C and the low mode's floor learning
+  there; expected vs actual cost over the next days.
 
 ## 0.55.0 (2026-12-09) – plan electricity from the measured net COP per frequency
 - Owner chose: put the measured net COP per frequency of the defrost data directly into the cost of

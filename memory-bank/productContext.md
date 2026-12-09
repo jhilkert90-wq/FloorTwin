@@ -137,3 +137,5 @@ Facts stated by the user unless marked otherwise.
   intermediate steps between planned hours rather than jumps (e.g. 5 kW → 3 kW).
 - (2026-12-09) The owner wants the plan to price high power with the measured net COP per frequency
   from the defrost data.
+- 2026-12-09: the owner set `hp_freq_limit_low_zone_above_c` from +1 to −1 °C (the NIBE runs
+  20–25 Hz itself from there).

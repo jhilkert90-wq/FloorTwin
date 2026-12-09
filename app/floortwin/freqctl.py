@@ -46,6 +46,8 @@ RECOVER_MAX_MIN = 25.0      # ... or at most this long
 FLOOR_ABOVE_HZ = 2.5        # settled this much above the cap = it cannot go lower (it overshoots by 1–2 Hz)
 FLOOR_CAP_RANGE_HZ = 15.0   # only caps up to min + this teach the floor
 CAP_SINCE_MIN = 2.0         # the cap must be in force this long
+FLOOR_CAP_SINCE_MIN = 10.0  # 0.55.1: ... and this long before a frequency above it is a floor (the settled
+                            # window reached back before a just-lowered cap: false floors 32/36/33 Hz)
 TRIM_DEADBAND_KW = 0.2
 TRIM_MAX_KW = 2.5
 TRIM_EVERY_MIN = 4.0
@@ -136,7 +138,8 @@ def tick(st: Dict[str, Any], now: float, *, ctx: Dict[str, Any], freq: Optional[
         old = fl.get(k)
         new = None
         if f_med >= float(cap) + FLOOR_ABOVE_HZ:
-            new = int(round(f_med))
+            if now - float(ctx.get("cap_since") or now) >= FLOOR_CAP_SINCE_MIN * 60.0:
+                new = int(round(f_med))
         elif ctx.get("mode") == "low" and f_med <= float(cap) - 0.5:
             # 0.48.0: 20–25 Hz, the NIBE sets the frequency with shallow GM – the lowest it runs
             # is its smallest frequency here (never below its configured minimum)

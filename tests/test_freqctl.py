@@ -211,3 +211,18 @@ def test_trim_text_on_the_dashboard():
     txt = freqlimit_text({"status": "limiting", "mode": "low", "hz": 25, "wanted_kw": 2.1, "low_cap_kw": 2.4,
                           "floor_hz": 20, "floor_kw": 2.0})
     assert "20–25 Hz regelt die WP selbst" in txt and "GM-Start" in txt and "Frequenzgrenze" in txt
+
+
+def test_floor_waits_until_a_lowered_cap_has_held():
+    """0.55.1, owner export 09.12.: the trim lowered the cap 32 → 28 while the NIBE still ran 32 Hz;
+    two minutes later 32 Hz was learned as floor and the mode jumped to the smallest stage."""
+    prof = _profile()
+    st = {}
+    ctx = _ctx(mode="cap", hz=32, temp=-1.0)
+    _run(st, prof, ctx, 30, 32.0, _heat(32, -1.0))                       # settled at the cap
+    assert not st.get("floor")
+    ctx.update(hz=28, cap_since=1800.0)                                   # just lowered
+    res = _run(st, prof, ctx, 9, 32.0, _heat(32, -1.0), t0=1800.0)
+    assert not st.get("floor") and not any(r.get("floor") for r in res)
+    _run(st, prof, ctx, 3, 32.0, _heat(32, -1.0), t0=1800.0 + 9 * 60.0)   # held 10 min: a real floor
+    assert st["floor"]["-1"] == 32

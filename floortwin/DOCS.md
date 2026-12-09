@@ -534,7 +534,9 @@ maximum). With the frequency limit FloorTwin publishes the cap for the wanted he
   already runs at 25 Hz and the measured heat stays more than 0.2 kW short: it writes a cap above
   25 Hz and the next cycles stay in cap mode for 30 min. The lowest frequency the heat pump runs in
   this range is learned per °C (never below the minimum); the plan's smallest heat above the
-  threshold is the heat at that frequency (20 Hz until learned). Attributes: `mode` `low`,
+  threshold is the heat at that frequency (20 Hz until learned). A value of exactly 25 Hz learned
+  while that temperature was still below the threshold (it only says "ran at the 25-Hz cap") is
+  ignored in this range (0.55.1), so moving the threshold down takes effect at once. Attributes: `mode` `low`,
   `low_zone`, `low_min_hz`, `low_cap_kw` (heat at 25 Hz).
 - **Learning:** an offset [kW] per 2-K temperature bin. Only settled operation counts: not within
   20 min of a compressor start, not during hot water or a defrost balance, frequency within ±1 Hz
@@ -549,7 +551,9 @@ maximum). With the frequency limit FloorTwin publishes the cap for the wanted he
   after the defrost until the frequency is back at the cap for 2 min, settled (frequency within
   ±1 Hz for 5 min). When settled:
   - **smallest frequency live:** at least 2.5 Hz above a cap of at most 40 Hz → that frequency is
-    the floor at this °C at once (whole Hz); following a cap below it lowers it. In smallest-stage
+    the floor at this °C at once (whole Hz), once that cap has held for 10 min (0.55.1: right
+    after the trim lowered the cap the heat pump still ran the old frequency – false floors of
+    32–36 Hz); following a cap below it lowers it. In smallest-stage
     mode the cap stays at the lowest value, so the floor is read every minute;
   - **heat trim:** at the cap, the gap between the wanted and the measured heat (4-min mean,
     deadband 0.2 kW) moves a trim [kW, ±2.5]; the cap for wanted + trim is written – at most 4 Hz
@@ -624,7 +628,9 @@ dem Verlauf lernen*):
   frequency, outdoor temperature and humidity (the `humidity` attribute of the weather entity
   `openweathermap_temp_entity`), and the steady heat the compressor profile gives at those
   frequencies. Bins of 10 Hz × 2 K × humidity class (dry < 85 %, humid 85–93 %, wet ≥ 93 %), half-life
-  `profile_half_life_days` (default 0 = never).
+  `profile_half_life_days` (default 0 = never). A humidity-class bin with fewer than 12 cycles is
+  topped up with the same bin of all classes to a weight of 12 (0.55.1): five wet cycles alone no
+  longer set the net COP of the plan.
 - Per bin the page shows the runtime to the defrost, the defrost duration, net and steady heat,
   the **factor** net / steady and the **net COP**. On the owner's installation at −2 °C: factor
   about 0.8 at 20–30 Hz and 0.65–0.7 above 65 Hz (4.0–4.5 kW net instead of 6.4 kW).

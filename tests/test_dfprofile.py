@@ -100,8 +100,8 @@ def test_humidity_class_is_preferred():
     calibrate_compressor()
     T1 = T0
     hum = [(T1, 97.0)]
-    ev_wet, end = defrost_events([(25.0, -2.0, 40, 6)])
-    ev_dry, end2 = defrost_events([(25.0, -2.0, 90, 6)], t0=end + pd.Timedelta(hours=13))
+    ev_wet, end = defrost_events([(25.0, -2.0, 40, 14)])              # ≥ POOL_WEIGHT cycles each (0.55.1)
+    ev_dry, end2 = defrost_events([(25.0, -2.0, 90, 14)], t0=end + pd.Timedelta(hours=13))
     hum.append((end + pd.Timedelta(hours=12), 70.0))
     ev = {k: ev_wet[k] + ev_dry[k] for k in ev_wet}
     df = dp.minute_frame(ev, T0, end2, hum)
@@ -263,3 +263,22 @@ def test_dashboard_shows_the_defrost_section(tmp_path, monkeypatch):
     assert not at.exception
     assert any(s.value.startswith("Abtauung") for s in at.subheader)
     assert "Netto-COP" in list(at.dataframe[-1].value.columns)
+
+
+def _bin(w, heat, el, steady=None):
+    b = {k: 0.0 for k in dp.SUMS}
+    b.update(w=w, n=w, minutes=60.0 * w, run_min=55.0 * w, dfr_min=5.0 * w, heat_kwh=heat * w,
+             el_kwh=el * w, el_minutes=60.0 * w)
+    return b
+
+
+def test_thin_humidity_bin_is_pooled_with_all_classes():
+    """0.55.1, owner export 09.12.: 20 Hz −2 °C wet, 5 cycles, net COP 2.68 against 3.3 over all
+    classes – the single thin bin set the plan's price."""
+    st = dp.empty()
+    st["bins"] = {"20|-2|wet": _bin(5.0, 2.68, 1.0), "20|-2|na": _bin(42.0, 3.3, 1.0)}
+    cop = dp.net_cop(25.0, -1.0, 96.0, st)
+    assert 2.9 < cop < 3.3                                     # weighted 5 : 7 → ≈ 3.04
+    assert cop == pytest.approx((5 * 2.68 + 7 * 3.3) / 12, abs=0.01)
+    st["bins"]["20|-2|wet"] = _bin(20.0, 2.68, 1.0)            # well filled: as measured
+    assert dp.net_cop(25.0, -1.0, 96.0, st) == pytest.approx(2.68, abs=0.01)

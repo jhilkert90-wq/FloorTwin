@@ -342,7 +342,8 @@ defrost i−1 … end of defrost i, compressor running and no DHW between, defro
 ≤ 12 h. Bins `f|T|rh` hold sums (w, minutes, heat, el, Σf, ΣT, ΣfT over running minutes) so the
 steady heat is recomputed with the current compressor fit: factor = heat / steady.
 `net_factor` searches the bin, then any humidity class, then neighbouring bins (≥ 1.5 faded
-cycles). `net_limits` scales `hpprofile.heat_limits` (which now also returns `f_min_hz`);
+cycles); a humidity-class bin below `POOL_WEIGHT` (12) is topped up with the other classes of the
+same bin (0.55.1). `net_limits` scales `hpprofile.heat_limits` (which now also returns `f_min_hz`);
 `cycle._heat_limits(net=True)` uses it for the plan (`heat_limits_source: profile+defrost`, factors
 and humidity in the plan output); `_min_heat_now` keeps the gross minimum. `_plan_outlet` and
 `_plan_for_drive` convert the net plan to gross with `gross_for_net`. Thresholds from the
@@ -581,6 +582,9 @@ sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
   4-min heat > 0.2 kW short → `mode_switch="cap"`, cap ≤ min + 4 Hz, `low_block_until` = now +
   `LOW_BLOCK_MIN` 30; `freq_tick` writes it and sets `_fl_ctx["mode"]`. `adjust_limits`: plan min
   heat = heat at `floor_hz` per hour.
+- 0.55.1: `floor_hz` ignores a learned value of exactly `min_hz` inside the zone (it was learned at
+  the 25-Hz cap before the threshold moved). A floor above the cap is learned only when the cap has
+  held `freqctl.FLOOR_CAP_SINCE_MIN` 10 (minute loop) / `SETTLE_MIN` (`learn`, `st["cap_since"]`).
 - 0.48.0: dashboard `timerange.py` – `resolve(choice, dates, now)` (presets end now; `Datum` = whole
   Europe/Berlin days, end ≤ now) and `pick(key, default)` (segmented control + `date_input`, state
   `tr_<key>`). `report.load_log(path, since, until)`, `planeval.read_rows(path, since, until)`,

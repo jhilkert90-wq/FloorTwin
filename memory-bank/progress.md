@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.55.1)
+- The 20–25 Hz range follows a lowered threshold at once; no false floors after a lowered cap;
+  thin humidity bins pooled for the plan's net COP.
+
 ## Works (0.55.0)
 - Frost hours of the storage plan priced with the measured net COP per frequency; expected heating
   costs within a few percent on 07.–09.12. Speicher page smoothing up to 0.2.

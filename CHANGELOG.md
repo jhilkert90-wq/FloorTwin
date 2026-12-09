@@ -8,6 +8,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.55.1] - 2026-12-09
+
+### Fixed
+- Compressor limit: after moving `hp_freq_limit_low_zone_above_c` down (owner: +1 → −1 °C) the
+  smallest frequency learned at the 25-Hz cap (25 Hz at −1 and 0 °C) no longer blocks the
+  20–25 Hz range; the plan's smallest heat at 0…+3 °C is the heat at 20 Hz again instead of 25 Hz.
+- Compressor limit: no false smallest frequency (32–36 Hz) right after the minute loop lowered the
+  cap; a frequency above the cap counts only once the cap has held for 10 min.
+- Storage plan cost: a thin humidity bin of the defrost profile (5 wet cycles, net COP 2.68) no
+  longer sets the price alone; it is topped up with all humidity classes to 12 cycles (≈ 3.0).
+
 ## [0.55.0] - 2026-12-09
 
 ### Changed
@@ -1278,7 +1289,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.55.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.55.1...HEAD
+[0.55.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.55.0...v0.55.1
 [0.55.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.54.0...v0.55.0
 [0.54.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.53.3...v0.54.0
 [0.53.3]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.53.2...v0.53.3

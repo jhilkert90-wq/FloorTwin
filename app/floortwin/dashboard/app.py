@@ -180,7 +180,30 @@ DHW_STATUS = {"running": "Warmwasser läuft", "go": "Go aktiv – wartet auf den
               "planned": "geplant", "no_demand": "kein Bedarf"}
 DHW_REASON = {"mandatory_open": "Pflichtladung offen", "extra_top_low": "Extra-Ladung (oben unter "
               "{below} °C)", "extra_predicted": "Extra-Ladung absehbar (oben fällt in etwa {cross} h unter "
-              "{below} °C)", "tank_warm": "Speicher warm genug", "done": "erledigt"}
+              "{below} °C)", "tank_warm": "Speicher warm genug", "done": "erledigt",
+              "manual_requested": "weitere Ladung von Hand angefordert"}
+DHW_MANUAL = {"pending": "Weitere Ladung angefordert", "done": "weitere Ladung erledigt",
+              "no_demand": "weitere Ladung: Wärmepumpe hat nicht geladen (kein Bedarf)",
+              "expired": "weitere Ladung nicht mehr im Fenster gestartet", "cancelled": "Anforderung zurückgenommen"}
+
+
+def dhw_manual_state(d: dict, now: Optional[datetime] = None) -> dict:
+    """0.61.0: whether "Weitere Ladung heute planen" may be pressed, and why not."""
+    now = now or datetime.now(timezone.utc)
+    try:
+        ws, we = (datetime.fromisoformat(d[k]) for k in ("window_start", "window_end"))
+    except (KeyError, TypeError, ValueError):
+        return {"can": False, "why": "Warmwasserfenster unbekannt."}
+    pending = d.get("manual") == "pending"
+    if pending:
+        return {"can": False, "pending": True, "why": ""}
+    if not ws <= now < we:
+        return {"can": False, "why": f"nur im Warmwasserfenster ({ws.astimezone():%H:%M}–{we.astimezone():%H:%M})"}
+    if not d.get("mandatory_done"):
+        return {"can": False, "why": "die Pflichtladung ist heute noch nicht gelaufen"}
+    if d.get("kind") or d.get("status") in ("running", "go", "planned"):
+        return {"can": False, "why": "es ist bereits eine Ladung geplant oder aktiv"}
+    return {"can": True, "why": ""}
 
 
 def freqlimit_text(fl: dict, details: bool = True) -> str:
@@ -585,6 +608,29 @@ def render_dhw() -> None:
     st.caption(f"Ausgang {config.DHW_GO_ENTITY}: Go bleibt mindestens {config.DHW_GO_MINUTES} min an; startet das "
                "Warmwasser in der Zeit, bis zu dessen Ende. Im Shadow-Modus bleibt er aus. Geplant wird nur im "
                "Fenster; Ladungen von Hand oder durch die Wärmepumpe zählen jederzeit mit.")
+    from floortwin import dhw as dhw_mod
+    ms = dhw_manual_state(d)
+    m1, m2 = st.columns([1, 2])
+    if ms.get("pending"):
+        start = d.get("planned_start")
+        m2.caption(f"{DHW_MANUAL['pending']}"
+                   + (f" – geplant für {datetime.fromisoformat(start):%H:%M}." if start else
+                      " – der Speicher braucht gerade keine Wärme; FloorTwin plant, sobald er abkühlt.")
+                   + ("" if config.MODE == "active" else " Im Shadow-Modus wird kein Go gesendet."))
+        if m1.button("Anforderung zurücknehmen", key="dhw_manual_cancel"):
+            dhw_mod.request_manual(cancel=True)
+            st.success("Wird im nächsten Zyklus zurückgenommen.")
+    else:
+        if m1.button("Weitere Ladung heute planen", key="dhw_manual", disabled=not ms["can"]
+                     or dhw_mod.manual_requested(),
+                     help="Plant heute noch eine Warmwasserladung zur günstigsten Zeit im Warmwasserfenster – "
+                          "auch wenn die Pflichtladung schon lief und keine Extra-Ladung fällig ist. "
+                          "Go nur im Modus active."):
+            dhw_mod.request_manual()
+            st.success("Angefordert – der nächste Zyklus plant die Ladung.")
+        last = DHW_MANUAL.get(d.get("manual") or "")
+        m2.caption(("Nicht möglich: " + ms["why"] + "." if ms["why"] else "")
+                   + (f" Heute: {last}." if last else ""))
     from floortwin import dhw_calib
     at = d.get("calibrated_at")
     c1, c2 = st.columns([1, 2])

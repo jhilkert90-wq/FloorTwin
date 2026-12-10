@@ -85,7 +85,11 @@ pump: FloorTwin's own when active, the legacy outlet in shadow.
 ## Hot water planning (`dhw.py`, `dhw_calib.py`, 0.33.0 / 0.34.0)
 - Every cycle (any climate mode, also while blocked): `track` follows `dhw_status_entity` (start /
   end; a run ≥ 5 min is a charge; heat and electricity integrated from the HA history at the end),
-  `go_step` holds / ends a go, `demand` decides mandatory / extra / none for the next window,
+  `go_step` holds / ends a go, `demand` decides mandatory / manual / extra / none for the next window,
+  (0.61.0: `manual` from the dashboard flag `dhw_manual` – `take_manual_request` sets the day state
+  `manual = pending` inside today's window; it is planned like the mandatory charge, ignores the
+  extra threshold and the daily maximum; `track` → `done`, `go_step` → `no_demand`, the window end →
+  `expired`, flag `dhw_manual_cancel` → `cancelled`),
   `prepare` returns `fixed_occ` / `fixed_el_kwh` (running charge or issued go) and start candidates
   (window start + whole hours, occupancy per plan hour, electricity per hour).
 - The storage MILP gets the candidates as binaries `Z` with Σ Z = 1 (hard), cost per candidate

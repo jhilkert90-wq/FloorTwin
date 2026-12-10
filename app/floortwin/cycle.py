@@ -1028,7 +1028,10 @@ class FloorTwin:
         dhw.track(st, now, dhw_on, load_t, m.outdoor, ha=self.ha, freq=freq)
         dhw.learn_drop(st, now, load_t, top_t, dhw_on)
         dhw.go_step(st, now, dhw_on, False, {}, False)          # hold / end a go issued before
+        manual_event = dhw.take_manual_request(st, now)         # 0.61.0: dashboard button
         dem = dhw.demand(st, now, load_t, top_t)
+        if manual_event:
+            dem["manual_event"] = manual_event
         H = self._dhw_hours()
         now_dt = datetime.fromtimestamp(now, tz=timezone.utc)
         ta_h = forecast.outdoor_hourly(self.ha, H, m.outdoor, now_dt)
@@ -1137,7 +1140,9 @@ class FloorTwin:
                  "charges_today": dem.get("charges_today"), "load_temp": prep.get("load_temp"),
                  "top_temp": prep.get("top_temp"), "go_since": iso(st["go"]["since"]) if st.get("go") else None,
                  "total_wh": int(round(sum(el) * 1000.0)), "deadline_hours": deadline_h, "ttl_minutes": 30,
-                 "extra_from_h": dem.get("extra_from_h"),
+                 "extra_from_h": dem.get("extra_from_h"), "manual": dem.get("manual"),
+                 "manual_event": dem.get("manual_event"), "mandatory_done": bool(
+                     dhw.day_state(st, dhw._local(now).date().isoformat())["mandatory_done"]),
                  "from_standstill": plan.get("dhw_from_standstill") if source == "storage_plan" else None,
                  "calibrated_at": (st.get("calib") or {}).get("at"),
                  "calibration_running": dhw_calib.running(),

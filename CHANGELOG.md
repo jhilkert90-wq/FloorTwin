@@ -8,6 +8,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.61.0] - 2026-12-10
+
+### Added
+- Hot water: button **"Weitere Ladung heute planen"** on the Status page. After the mandatory
+  charge it plans one more charge today at the cheapest start inside the hot-water window (even when
+  the top sensor is still warm); it can be taken back while it is pending.
+
 ## [0.60.0] - 2026-12-09
 
 ### Added
@@ -1384,7 +1391,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.60.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.61.0...HEAD
+[0.61.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.60.0...v0.61.0
 [0.60.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.59.0...v0.60.0
 [0.59.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.58.0...v0.59.0
 [0.58.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.57.0...v0.58.0

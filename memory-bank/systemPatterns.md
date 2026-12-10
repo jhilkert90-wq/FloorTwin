@@ -87,6 +87,10 @@ and its own previous calculation in shadow.
 - Always `sensor.floortwin_wp_load_forecast` (shadow and active); the legacy sensor is never
   written (owner's decision, 2026-12-01).
 
+## Hot water kinds (0.61.0)
+- `dhw.demand` kinds: mandatory (first of the day) → manual (dashboard, pending in today's window)
+  → extra (top threshold, daily maximum) → none. Manual is fulfilled by any counted charge.
+
 ## Screed storage (shadow, `storage.py`)
 - Hourly LP; heat is split into grid and PV parts.
 - Band from the offsets: the grid-only part ≤ +cheap, all heat ≤ +PV, room ≥ −expensive.

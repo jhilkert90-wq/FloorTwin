@@ -20,11 +20,17 @@ into a start of the heat pump's hot water (relay, Node-RED, service call …).
 * **Planning:** the storage plan (when it controls) chooses the start inside its MILP and moves the
   floor heat around it; otherwise the cheapest start is chosen here and controller C raises its
   screed target before the charge (``precharge_k``) so the floor rides through it.
+* **Manual charge (0.61.0):** the dashboard button "Weitere Ladung heute planen" asks for one more
+  charge today once the mandatory one is done.  It is planned like the mandatory charge (cheapest
+  start, whatever it costs) but only inside today's window; it ignores the extra-charge threshold
+  and ``dhw_max_charges_per_day``.  Day state ``manual``: pending → done / no_demand / expired /
+  cancelled.
 """
 
 from __future__ import annotations
 
 import logging
+import os
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -64,6 +70,9 @@ QUARTER_MIN_GAP_H = 10.0 / 60.0  # a later start at least one cycle after the fi
 KEEP_MATCH_S = 300.0           # a candidate within 5 min of the start chosen before is "the same start"
 LOCK_H = 0.5                   # 0.55.2: a start chosen this close ahead no longer moves (the hourly plan
                                # always found a start split over two hours 5–7 ct cheaper than "now")
+
+MANUAL_FLAG = "dhw_manual"             # 0.61.0: dashboard asks for one more charge today
+MANUAL_CANCEL_FLAG = "dhw_manual_cancel"
 
 FORMATS = {"on_off": ("on", "off"), "true_false": ("true", "false"), "1_0": ("1", "0")}
 
@@ -289,6 +298,56 @@ def _local(t: float) -> datetime:
     return datetime.fromtimestamp(t, tz=timezone.utc).astimezone()
 
 
+def _flag(name: str) -> str:
+    from . import fit
+    return os.path.join(fit.data_dir(), name)
+
+
+def request_manual(cancel: bool = False) -> None:
+    """Dashboard: ask for (or take back) one more charge today; the next cycle takes it."""
+    path = _flag(MANUAL_CANCEL_FLAG if cancel else MANUAL_FLAG)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(datetime.now(timezone.utc).isoformat())
+
+
+def manual_requested() -> bool:
+    return os.path.exists(_flag(MANUAL_FLAG))
+
+
+def take_manual_request(st: Dict[str, Any], now: float) -> Optional[str]:
+    """Cycle: turn the dashboard flags into today's ``manual`` state; returns what happened."""
+    out = None
+    for name, cancel in ((MANUAL_FLAG, False), (MANUAL_CANCEL_FLAG, True)):
+        path = _flag(name)
+        if not os.path.exists(path):
+            continue
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+        local = _local(now)
+        ds = day_state(st, local.date().isoformat())
+        if cancel:
+            if ds.get("manual") == "pending":
+                ds["manual"] = "cancelled"
+                LOGGER.info("DHW: manual charge taken back")
+                out = "cancelled"
+            continue
+        ws, we = window(local.date(), local.tzinfo)
+        if not ws <= local < we:
+            LOGGER.info("DHW: manual charge requested outside today's window (%s–%s) – ignored",
+                        ws.strftime("%H:%M"), we.strftime("%H:%M"))
+            out = "outside_window"
+        elif ds.get("manual") == "pending":
+            out = "pending"
+        else:
+            ds["manual"] = "pending"
+            LOGGER.info("DHW: manual charge requested – planned at the cheapest start until %s", we.strftime("%H:%M"))
+            out = "requested"
+    return out
+
+
 def day_state(st: Dict[str, Any], day: str) -> Dict[str, Any]:
     days = st.setdefault("days", {})
     for k in sorted(days)[:-KEEP_DAYS]:
@@ -307,8 +366,14 @@ def demand(st: Dict[str, Any], now: float, load_temp: Optional[float], top_temp:
     ds = day_state(st, day.isoformat())
     heat = heat_needed(st, load_temp)
     kind, reason, extra_from = None, "done", None
+    today = day_state(st, local.date().isoformat())
+    if today.get("manual") == "pending" and day != local.date():      # today's window is over
+        today["manual"] = "expired"
+        LOGGER.info("DHW: manual charge not started before the window ended – expired")
     if not ds["mandatory_done"]:
         kind, reason = ("mandatory", "mandatory_open") if heat >= MIN_HEAT_KWH else (None, "tank_warm")
+    elif ds.get("manual") == "pending":                                # 0.61.0: dashboard button
+        kind, reason = ("manual", "manual_requested") if heat >= MIN_HEAT_KWH else (None, "tank_warm")
     elif ds["charges"] < int(config.DHW_MAX_CHARGES_PER_DAY) and not ds["extra_done"] and day == local.date():
         # 0.34.0: the top sensor's learned cooling says when it falls below the threshold
         left_h = (we - local).total_seconds() / 3600.0
@@ -320,7 +385,7 @@ def demand(st: Dict[str, Any], now: float, load_temp: Optional[float], top_temp:
                 reason = "extra_top_low" if extra_from <= 0 else "extra_predicted"
     return {"kind": kind, "reason": reason, "day": day.isoformat(), "window_start": ws, "window_end": we,
             "heat_kwh": round(heat, 3), "extra_from_h": extra_from,
-            "charges_today": int(day_state(st, local.date().isoformat())["charges"])}
+            "charges_today": int(today["charges"]), "manual": today.get("manual")}
 
 
 # -- charges (start / end from the status sensor) -------------------------------------------
@@ -365,7 +430,9 @@ def track(st: Dict[str, Any], now: float, dhw_on: bool, load_temp: Optional[floa
         day = _local(float(run["start"])).date().isoformat()
         ds = day_state(st, day)
         ds["charges"] += 1
-        if ds["mandatory_done"]:
+        if ds["mandatory_done"] and ds.get("manual") == "pending":
+            ds["manual"] = "done"                  # 0.61.0: a charge by hand fulfils it as well
+        elif ds["mandatory_done"]:
             ds["extra_done"] = ds["charges"] >= int(config.DHW_MAX_CHARGES_PER_DAY) or ds["extra_done"]
         ds["mandatory_done"] = True
         charge = {"start": float(run["start"]), "end": now, "hours": round(minutes / 60.0, 3),
@@ -647,7 +714,10 @@ def go_step(st: Dict[str, Any], now: float, dhw_on: bool, start_now: bool, dem: 
         if not g.get("seen_on") and now - float(g["since"]) >= float(config.DHW_GO_MINUTES) * 60.0:
             st["go"] = None
             ds = day_state(st, g.get("day") or _local(now).date().isoformat())
-            ds["extra_done" if g.get("kind") == "extra" else "mandatory_done"] = True
+            if g.get("kind") == "manual":
+                ds["manual"] = "no_demand"
+            else:
+                ds["extra_done" if g.get("kind") == "extra" else "mandatory_done"] = True
             LOGGER.info("DHW go ended after %s min without a charge – no demand (%s)", config.DHW_GO_MINUTES,
                         g.get("kind"))
             return "no_demand"

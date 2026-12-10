@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.61.0)
+- Manual extra hot-water charge from the dashboard (cheapest start inside today's window).
+
 ## Works (0.60.0)
 - Nightly fit with its own airing filter (owner: 5.7 % instead of 30 % windows dropped) and the
   validation over all windows on the fit page.

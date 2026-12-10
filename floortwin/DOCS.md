@@ -909,6 +909,20 @@ as before.
   the Home Assistant history. It runs in the background; the result is taken over in the next
   cycle. It runs once on its own when nothing is calibrated yet, and then every night at 03:40;
   between calibrations every new charge and every cycle keep learning.
+- **One more charge today (0.61.0):** *Weitere Ladung heute planen* on the Status page (Warmwasser)
+  asks for another charge after the mandatory one, e.g. when more hot water is needed in the
+  evening and the top sensor is still above `dhw_extra_charge_below_c`. FloorTwin plans it like the
+  mandatory charge – at the cheapest start (storage plan or price/PV), whatever it costs – but
+  only **inside today's window**; `dhw_max_charges_per_day` and the top threshold do not apply.
+  - The button is available inside the window, once the mandatory charge ran and nothing else is
+    planned or running.
+  - While requested, the page shows the planned start and *Anforderung zurücknehmen*.
+  - A charge started by hand also fulfils it. A go the heat pump does not answer within
+    `dhw_go_minutes` ends it as "kein Bedarf".
+  - Not started before the window ends: expired.
+  - If the tank is full (needs less than 0.5 kWh) it waits until it has cooled.
+  - As with every go: only in `mode: active` with the legacy add-on stopped.
+  - The go output's attributes show `kind: manual` and `manual` (state of the day).
 
 **When:**
 - with the storage plan in control (`storage_mode: active`), the charge is part of the plan: the

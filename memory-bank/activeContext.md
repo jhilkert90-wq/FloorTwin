@@ -1,6 +1,14 @@
 # Active context
 
-_Last updated: 2026-12-09 (0.60.0)_
+_Last updated: 2026-12-10 (0.61.0)_
+
+## 0.61.0 (2026-12-10) – manual hot-water charge
+- Owner: needs a button to plan hot water again by hand when the mandatory charge is done and
+  nothing more is planned that day. Owner chose: cheapest start, only inside today's window.
+- Done: `dhw.request_manual` / `take_manual_request`, demand kind `manual`, dashboard button
+  "Weitere Ladung heute planen" + "Anforderung zurücknehmen".
+- Next: owner tries it in active mode; open whether a second manual charge on the same day is
+  wanted (the button is offered again once the first is done).
 
 ## 0.60.0 (2026-12-09) – the fit's own airing filter
 - Owner agreed to test a model variant for the sun heat leaving in the late afternoon ("Ja"); none

@@ -267,3 +267,89 @@ def test_a_start_less_than_30_min_ahead_is_locked_and_an_arrived_start_is_kept()
     st["choice"] = {"start": now - 8 * 60.0, "at": now - 600.0}             # arrived (confirm before)
     prep = dhw.prepare(st, now, dem, [0.0] * 24, 24, False, 36.0)
     assert prep.get("locked") and [c["start_h"] for c in prep["candidates"]] == [0.0]
+
+
+# -- 0.61.0: manual extra charge from the dashboard ------------------------------------------
+def _done_today():
+    return {"days": {"2026-12-03": {"charges": 1, "mandatory_done": True, "extra_done": False}}}
+
+
+def test_manual_request_inside_the_window_plans_one_more_charge():
+    st = _done_today()
+    assert dhw.demand(st, _t(13), 38.0, 48.0)["kind"] is None                  # nothing due today
+    dhw.request_manual()
+    assert dhw.manual_requested()
+    assert dhw.take_manual_request(st, _t(13)) == "requested" and not dhw.manual_requested()
+    d = dhw.demand(st, _t(13), 38.0, 48.0)                                     # top warm, still planned
+    assert d["kind"] == "manual" and d["reason"] == "manual_requested" and d["manual"] == "pending"
+    assert d["day"] == "2026-12-03"
+    prep = dhw.prepare(st, _t(13), d, [0.0] * 24, 24, False, 38.0)
+    assert prep["candidates"] and all(c["start_h"] <= 5.0 for c in prep["candidates"])   # before 18:00
+    # a full tank: nothing to plan, the request stays
+    assert dhw.demand(st, _t(13), 44.9, 48.0)["kind"] is None and st["days"]["2026-12-03"]["manual"] == "pending"
+
+
+def test_manual_request_outside_the_window_is_ignored_and_expires_after_it():
+    st = _done_today()
+    dhw.request_manual()
+    assert dhw.take_manual_request(st, _t(19)) == "outside_window"
+    assert "manual" not in st["days"]["2026-12-03"]
+    dhw.request_manual()
+    dhw.take_manual_request(st, _t(17))
+    d = dhw.demand(st, _t(18, 30), 38.0, 48.0)                                 # window over before a start
+    assert d["kind"] != "manual" and st["days"]["2026-12-03"]["manual"] == "expired"
+
+
+def test_manual_request_waits_for_the_mandatory_charge_and_can_be_cancelled():
+    st = {}
+    dhw.request_manual()
+    dhw.take_manual_request(st, _t(9))
+    assert dhw.demand(st, _t(9), 36.0, 44.0)["kind"] == "mandatory"            # the mandatory one first
+    dhw.request_manual(cancel=True)
+    assert dhw.take_manual_request(st, _t(9, 10)) == "cancelled"
+    assert st["days"]["2026-12-03"]["manual"] == "cancelled"
+
+
+def test_manual_charge_is_done_by_a_charge_and_no_demand_by_a_go_without_start():
+    st = _done_today()
+    st["days"]["2026-12-03"]["manual"] = "pending"
+    dhw.track(st, _t(14), True, 38.0, 0.0)
+    dhw.track(st, _t(14, 40), False, 45.0, 0.0)
+    assert st["days"]["2026-12-03"]["manual"] == "done" and st["days"]["2026-12-03"]["charges"] == 2
+    st = _done_today()
+    st["days"]["2026-12-03"]["manual"] = "pending"
+    d = dhw.demand(st, _t(14), 38.0, 48.0)
+    assert dhw.go_step(st, _t(14), False, True, d, True) == "go"
+    assert dhw.go_step(st, _t(14) + 3600 * 2, False, False, {}, True) == "no_demand"
+    assert st["days"]["2026-12-03"]["manual"] == "no_demand"
+    assert dhw.demand(st, _t(16, 30), 38.0, 48.0)["kind"] is None
+
+
+def test_dashboard_button_state():
+    import importlib, sys, os
+    sys.path.insert(0, os.path.join(os.path.dirname(dhw.__file__), "dashboard"))
+    app = importlib.import_module("floortwin.dashboard.app")
+    now = datetime.fromtimestamp(_t(13), tz=timezone.utc)
+    win = {"window_start": datetime.fromtimestamp(_t(6)).astimezone().isoformat(),
+           "window_end": datetime.fromtimestamp(_t(18)).astimezone().isoformat()}
+    assert app.dhw_manual_state(dict(win, mandatory_done=True, kind=None, status="no_demand"), now)["can"]
+    assert not app.dhw_manual_state(dict(win, mandatory_done=False, kind=None), now)["can"]
+    assert not app.dhw_manual_state(dict(win, mandatory_done=True, kind="extra", status="planned"), now)["can"]
+    assert app.dhw_manual_state(dict(win, manual="pending"), now)["pending"]
+    late = datetime.fromtimestamp(_t(19), tz=timezone.utc)
+    assert "Warmwasserfenster" in app.dhw_manual_state(dict(win, mandatory_done=True), late)["why"]
+
+
+def test_cycle_takes_the_dashboard_request():
+    config.set_option("dhw_window_start", "00:00")
+    config.set_option("dhw_window_end", "23:00")
+    t0 = _t(12)
+    ha, ft = _ft(t0)
+    ha.values["sensor.bt7"] = 49.0                                             # top warm: no extra charge
+    ft.state.setdefault("dhw", {}).update(_done_today())
+    row = ft.run_cycle(t0)
+    assert row["dhw"]["kind"] is None and row["dhw"]["mandatory_done"]
+    dhw.request_manual()
+    row = ft.run_cycle(t0 + 600)
+    assert row["dhw"]["kind"] == "manual" and row["dhw"]["manual"] == "pending"
+    assert row["dhw"]["manual_event"] == "requested" and row["dhw"]["planned_start"]

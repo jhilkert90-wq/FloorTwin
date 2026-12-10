@@ -34,6 +34,7 @@ MIN_NIGHTS = 3
 SETTLE_HOURS = 12           # 0.53.3: owner 2026-12-09 (was 36)
 BALANCED_K = 0.15
 BACKFILL_DAYS = 7
+RETRY_MISSING = timedelta(hours=1)   # 0.61.1: a missing newest night is tried again at most hourly
 # 0.52.0: nights from the heating-circuit import (balance_import)
 IMPORT_NIGHTS_PER_RUN = 60          # per evaluation run; the rest follows with the next run
 BEFORE_START = "vor dem Ausgangsstand – Ventilstand unbekannt"
@@ -638,9 +639,17 @@ def maybe_run(ha: Any, now_local: datetime) -> Optional[Dict[str, Any]]:
     h1, m1 = (int(x) for x in setup.night_end.split(":"))
     last = data.get("last_run")
     due_at = now_local.replace(hour=h1, minute=m1, second=0, microsecond=0) + timedelta(minutes=15)
-    due = now_local >= due_at
-    if last:
-        due = due and datetime.fromisoformat(last).astimezone(now_local.tzinfo).date() < now_local.date()
+    last_dt = datetime.fromisoformat(last) if last else None
+    # 0.61.1: due once the night is over and no run happened since then.  Before, any run earlier
+    # the same day counted ("ran today"): a run at 06:10 – the night not over yet – blocked the one
+    # at 06:15 and the night was read a day late (owner 2026-12-10).
+    due = now_local >= due_at and (last_dt is None or last_dt < due_at)
+    if not due and now_local >= due_at and last_dt is not None and now_local - last_dt >= RETRY_MISSING:
+        # today's night still missing (history not there yet, restart …): try again, at most hourly
+        h0, m0 = (int(x) for x in setup.night_start.split(":"))
+        day = datetime.combine(now_local.date(), datetime.min.time(), tzinfo=now_local.tzinfo)
+        due = (now_local.date().isoformat() not in (data.get("nights") or {})
+               and revision_for(data, day + timedelta(hours=h0, minutes=m0)) is not None)
     more = bool(data.get("import_left"))           # 0.52.0: imported nights left from the last run
     if not (forced or due or more):
         return None

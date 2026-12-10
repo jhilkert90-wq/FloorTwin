@@ -8,6 +8,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.61.1] - 2026-12-10
+
+### Fixed
+- Heizkreise: a run shortly before the morning evaluation (e.g. at 06:10 with the night window
+  ending at 06:00) blocked the regular run, so the last night only appeared a day later. The
+  evaluation now runs once the night is over, and a missing night is tried again hourly.
+
 ## [0.61.0] - 2026-12-10
 
 ### Added
@@ -1391,7 +1398,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.61.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.61.1...HEAD
+[0.61.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.61.0...v0.61.1
 [0.61.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.60.0...v0.61.0
 [0.60.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.59.0...v0.60.0
 [0.59.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.58.0...v0.59.0

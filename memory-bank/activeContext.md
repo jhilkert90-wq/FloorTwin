@@ -1,6 +1,12 @@
 # Active context
 
-_Last updated: 2026-12-10 (0.61.0)_
+_Last updated: 2026-12-10 (0.61.1)_
+
+## 0.61.1 (2026-12-10) – balancing night missing
+- Owner: the night of 10.12. did not appear on Heizkreise despite the valve change (revision 3 "WT
+  auf 100%"). Cause: a run at 06:10 local (night window 00:00–06:00, due 06:15) set `last_run` to
+  today and the date check skipped the 06:15 run. Fixed in `balance_job.maybe_run`; told the owner
+  to press "Jetzt auswerten" until the update is installed.
 
 ## 0.61.0 (2026-12-10) – manual hot-water charge
 - Owner: needs a button to plan hot water again by hand when the mandatory charge is done and

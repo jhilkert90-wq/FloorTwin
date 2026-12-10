@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.61.1)
+- Balancing nights are read on the morning they end even after an earlier run that morning.
+
 ## Works (0.61.0)
 - Manual extra hot-water charge from the dashboard (cheapest start inside today's window).
 

@@ -183,7 +183,9 @@ used as well.
   offen" as `ja`/`x`/`1`; *Ziel-Offset K* = how much warmer (+) or cooler (−) than the target the
   room should be, *Gewicht* = how much the room counts (1 normal, 0.1 hardly).
 
-**Each morning** (15 min after the night window, or at once with *Jetzt auswerten*):
+**Each morning** (15 min after the night window, or at once with *Jetzt auswerten*; since 0.61.1 a
+run earlier that morning no longer prevents it, and a night whose history is not there yet is tried
+again hourly):
 - Per circuit the heat = flow × (supply − return); the sum is compared with the heat pump's thermal
   power (*Energiebilanz*, about 100 % = flows and sensors fit).
 - Per room the value of the **last hour** of the window and the **course** (*fällt / steigt /

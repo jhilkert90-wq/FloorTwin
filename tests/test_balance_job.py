@@ -371,3 +371,31 @@ def test_a_stored_36_hour_settling_is_shortened_on_load(opts):
     assert data["revisions"][1]["settle_until"] == (now + timedelta(hours=12)).isoformat()
     assert data["revisions"][0]["settle_until"] == data["revisions"][0]["since"]
     assert bj.revision_for(data, datetime(2026, 12, 8, 21, 0, tzinfo=timezone.utc)) == 2   # the same night
+
+
+def test_an_early_run_does_not_block_the_daily_run(opts):
+    # 0.61.1, owner 2026-12-10: a run at 06:10 (night not over) set last_run, the 06:15 run never came
+    data = bj.load()
+    bj.save_setup(data, _setup(), datetime(2026, 11, 25, tzinfo=timezone.utc))
+    bj.save(data)
+    ha = HistHA(VALUES)
+    tz = timezone(timedelta(hours=1))
+    bj.request_run()
+    assert bj.maybe_run(ha, datetime(2026, 12, 2, 6, 10, tzinfo=tz))["status"] == "ok"   # forced, too early
+    assert "2026-12-02" not in bj.load()["nights"]
+    assert bj.maybe_run(ha, datetime(2026, 12, 2, 6, 20, tzinfo=tz))["status"] == "ok"
+    assert "2026-12-02" in bj.load()["nights"]
+    assert bj.maybe_run(ha, datetime(2026, 12, 2, 7, 30, tzinfo=tz)) is None              # done, stored
+
+
+def test_a_missing_night_is_retried_at_most_hourly(opts):
+    data = bj.load()
+    bj.save_setup(data, _setup(), datetime(2026, 11, 25, tzinfo=timezone.utc))
+    bj.save(data)
+    tz = timezone(timedelta(hours=1))
+    empty = HistHA({})                                                                     # no history yet
+    assert bj.maybe_run(empty, datetime(2026, 12, 2, 6, 20, tzinfo=tz))["status"] == "ok"
+    assert "2026-12-02" not in bj.load()["nights"]
+    assert bj.maybe_run(empty, datetime(2026, 12, 2, 6, 50, tzinfo=tz)) is None            # within the hour
+    assert bj.maybe_run(HistHA(VALUES), datetime(2026, 12, 2, 7, 25, tzinfo=tz))["status"] == "ok"
+    assert "2026-12-02" in bj.load()["nights"]

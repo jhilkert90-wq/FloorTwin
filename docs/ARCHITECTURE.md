@@ -276,7 +276,8 @@ An hourly LP (scipy HiGHS, about 40 ms):
 Room-by-room balancing assistant (plan: `plans/HYDRAULIC_BALANCING.md`). `balance.py` is the pure
 core; `balance_job.py` keeps `balance.json` (setup, revisions, nights, summary, recommendation) and
 runs from the cycle once a day 15 min after the night window (or when the dashboard left
-`balance_run_now`): it fetches the night plus 3 h before from the HA history (5-min zero-order
+`balance_run_now`; 0.61.1: due when no run happened since that time, not "no run today", and
+today's night still missing is retried at most hourly, `RETRY_MISSING`): it fetches the night plus 3 h before from the HA history (5-min zero-order
 hold, unavailable breaks the hold), evaluates the nights of the last 7 days that are not stored
 and belong to a settled revision, and refreshes the summary and, with ≥ 3 valid nights, the
 recommendation. A new revision (owner's readings) settles for 12 h (0.53.3; stored

@@ -533,3 +533,56 @@ def test_25_hz_entries_are_dropped_in_the_20_25_hz_range():
     st = {"floor": {"-5": 31, "-2": 25, "-1": 25, "0": 25, "1": 28}}
     assert freqlimit.low_zone(st, 0.2)
     assert st["floor"] == {"-5": 31, "-2": 25, "1": 28}                     # below the threshold kept
+
+
+def test_lagging_needs_cap_mode_a_clear_gap_and_short_heat():
+    """0.61.2, owner 2026-12-10: cap 49 Hz, compressor 43 Hz, 4.49 of 4.98 kW."""
+    fl = {"mode": "cap", "hz": 49, "freq_now_hz": 43, "wanted_kw": 4.982, "delivered_kw": 4.488}
+    assert freqlimit.lagging(fl)
+    assert not freqlimit.lagging(dict(fl, freq_now_hz=47))             # within LAG_HZ
+    assert not freqlimit.lagging(dict(fl, delivered_kw=5.1))           # heat enough
+    assert not freqlimit.lagging(dict(fl, mode="low"))
+    assert not freqlimit.lagging(dict(fl, freq_now_hz=None))
+    assert not freqlimit.lagging(None)
+
+
+def test_lagging_target_goes_past_the_highest_stage_but_keeps_the_aux_margin():
+    """0.61.2: the NIBE reaches its highest stage at gm_start − 0.75 × aux start difference."""
+    est = {"gm_start": -200.0, "gm_now": -268.0}
+    config.set_option("hp_freq_limit_gm_target", -290)
+    try:
+        config.set_option("hp_gm_aux_start_difference", 100)
+        assert freqlimit.gm_target(est, "cap") == -280.0                   # aux −300 + 20
+        assert freqlimit.gm_target(est, "cap", lagging=True) == -280.0     # past −275, margin holds
+        config.set_option("hp_gm_aux_start_difference", 150)
+        assert freqlimit.gm_target(est, "cap") == -290.0
+        assert freqlimit.gm_target(est, "cap", lagging=True) == pytest.approx(-317.5)
+        assert freqlimit.gm_target(est, "low", lagging=True) == freqlimit.gm_target(est, "low")
+    finally:
+        config.set_option("hp_gm_aux_start_difference", config.DEFAULTS["hp_gm_aux_start_difference"])
+
+
+def test_lagging_pulls_the_gm_to_the_target_without_hold_band():
+    """0.61.2: before, the push stopped 10 GM before the target (GM −270 instead of −280)."""
+    assert hpdrive.gm_steer(30.0, -272.0, -280.0, mode="cap")[1] == 0.0             # hold band
+    out, push = hpdrive.gm_steer(30.0, -272.0, -280.0, mode="cap", lagging=True)
+    assert push == pytest.approx(hpdrive.GM_LAG_PUSH_MIN_K) and out == pytest.approx(31.5)
+    assert hpdrive.gm_steer(30.0, -232.0, -280.0, mode="cap", lagging=True)[1] == pytest.approx(6.0)
+    assert hpdrive.gm_steer(30.0, -260.0, -280.0, mode="cap", lagging=True)[1] == pytest.approx(2.5)
+    # at or below the target nothing changes
+    assert hpdrive.gm_steer(30.0, -285.0, -280.0, mode="cap", lagging=True)[1] == 0.0
+    assert hpdrive.gm_steer(30.0, -295.0, -280.0, mode="cap", lagging=True)[1] == \
+        pytest.approx(-hpdrive.RUN_FLOOR_BELOW_K)
+    # never in the other modes
+    assert hpdrive.gm_steer(30.0, -230.0, -220.0, mode="low", lagging=True)[1] == 0.0
+
+
+def test_drive_passes_the_lag_through():
+    st = {}
+    est = {"gm_now": -268.0, "gm_start": -200.0, "minutes_to_start": 0.0}
+    out, info = hpdrive.drive(30.0, 4.98, False, supply=30.0, est=est, delivered_kw=4.49, st=st, now=1000.0,
+                              freq_mode="cap", gm_target=-280.0, freq_lagging=True)
+    assert info["gm_lagging"] is True and info["gm_push_k"] == pytest.approx(1.5)
+    out, info = hpdrive.drive(30.0, 4.98, False, supply=30.0, est=est, delivered_kw=4.49, st=st, now=1600.0,
+                              freq_mode="cap", gm_target=-280.0)
+    assert info["gm_lagging"] is False and info["gm_push_k"] == pytest.approx(0.6)

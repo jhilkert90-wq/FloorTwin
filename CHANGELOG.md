@@ -8,6 +8,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.61.2] - 2026-12-10
+
+### Changed
+- Compressor frequency limit: when the compressor stays clearly below the published cap while
+  heat is short (for example ramping up after a hot water charge), the degree minutes are now
+  pulled to the target in about 8 minutes instead of stopping 10 GM before it. The target then
+  goes past the GM of the heat pump's highest stage (3/4 of the aux start difference below the
+  start), still at least 20 GM above the aux start.
+
 ## [0.61.1] - 2026-12-10
 
 ### Fixed
@@ -1398,7 +1407,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.61.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.61.2...HEAD
+[0.61.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.61.1...v0.61.2
 [0.61.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.61.0...v0.61.1
 [0.61.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.60.0...v0.61.0
 [0.60.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.59.0...v0.60.0

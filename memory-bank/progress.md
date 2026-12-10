@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.61.2)
+- Frequency cap: the GM are pulled to the highest-stage depth in about 8 min when the compressor
+  stays below the cap with heat short.
+
 ## Works (0.61.1)
 - Balancing nights are read on the morning they end even after an earlier run that morning.
 

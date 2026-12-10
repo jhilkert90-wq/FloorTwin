@@ -591,3 +591,6 @@
   class (0.56.0) makes HA offer to delete the old long-term statistics – expected.
 - (0.61.1) Daily jobs must compare `last_run` with today's due time, not with today's date: any
   earlier run (forced, import rest, restart) otherwise eats the real run (balancing night 10.12.).
+- (0.61.2) After a hot water charge the NIBE restarts the heating compressor at 20 Hz and ramps
+  slowly (20 → 35 → 43 Hz in 30 min with cap 65 → 49). With the aux start difference at 100 the
+  GM stood at −299 after both defrosts on 10.12. (aux start −300); at 150 there was 50 GM room.

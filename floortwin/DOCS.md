@@ -568,6 +568,11 @@ maximum). With the frequency limit FloorTwin publishes the cap for the wanted he
   up until −275; never closer than 20 GM to the aux start gm_start − `hp_gm_aux_start_difference`): up to
   6 K above the supply while the GM are above it (the target in about 20 min), at the supply
   within ±10 GM, 0.5 K below it when deeper. The heat pump wants a high stage, the cap sets the power.
+  When the compressor stays at least 3 Hz below the published cap while the heat is short
+  (e.g. ramping up after a hot water charge), the GM are pulled faster: the target is at least
+  5 GM past gm_start − 3/4 · `hp_gm_aux_start_difference` (highest stage; still never closer than
+  20 GM to the aux start), the setpoint goes (GM − target)/8 K, at least 1.5 K, above the supply,
+  and there is no ±10 GM hold band until the target is reached.
 - **Smallest-stage mode** (below `hp_freq_limit_low_zone_above_c`): the lowest reachable
   frequency is the 25-Hz cap or the smallest frequency learned at this °C (in frost the NIBE's own
   smallest stage is 28–37 Hz). When the wanted heat is not above the heat there, the cap is 25 Hz

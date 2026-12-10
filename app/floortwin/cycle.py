@@ -690,6 +690,7 @@ class FloorTwin:
             fl = self._freqlimit(pub, row, now, states, demand_kw=min(want, max_now) if max_now else want,
                                  temp=self._source_temp(m.outdoor, states), dhw_on=bool(m.dhw),
                                  blocked=bool(m.dhw), why="dhw")    # 0.46.0: not the whole defrost balance
+            lag = freqlimit.lagging(fl)     # 0.61.2: compressor below the cap – pull the GM faster
             raw, hp_info = hpdrive.drive(raw, float(c.get("power_kw") or 0.0), bool(c.get("off")),
                                          supply=m.outlet, est=est, delivered_kw=delivered,
                                          st=self.ctrl.setdefault("hp", {}), now=now,
@@ -698,7 +699,8 @@ class FloorTwin:
                                          plan_min_kw=self._plan_for_drive("min_heat_kw_h") if use_plan and self.plan_now else None,
                                          min_heat_kw=self._min_heat_now(m.outdoor, states),
                                          max_heat_kw=max_now, freq_mode=fl.get("mode"),
-                                         gm_target=freqlimit.gm_target(est, fl["mode"]) if fl.get("mode") else None)
+                                         gm_target=freqlimit.gm_target(est, fl["mode"], lagging=lag)
+                                         if fl.get("mode") else None, freq_lagging=lag)
             hp_info["defrost"] = dfr
             hp_info["defrost_today"] = dict(self.ctrl.get("hp", {}).get("defrost_day") or {})
             c.update(outlet_raw=rnd(raw, 2), hp=hp_info)

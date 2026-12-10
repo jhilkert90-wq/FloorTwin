@@ -1,6 +1,17 @@
 # Active context
 
-_Last updated: 2026-12-10 (0.61.1)_
+_Last updated: 2026-12-10 (0.61.2)_
+
+## 0.61.2 (2026-12-10) – compressor lags the frequency cap
+- Owner: the add-on asks for about 50 Hz, the compressor delivers 43 Hz; suspects the GM are not
+  deep enough for the highest stage. The NIBE aux start difference is now 100 (was 150); the option
+  `hp_gm_aux_start_difference` is already 100. The owner states the NIBE reaches its highest stage
+  only at gm_start − 0.75 × difference (here −275) and wants that target reached faster.
+- Export 13:12: cap 49 Hz, compressor 43 Hz, GM −268 with target −280 after the ramp from 20 Hz
+  following a hot water charge; the ±10 GM hold band often stopped the GM around −270 (stage 2).
+- Done: `freqlimit.lagging`, lagging target past the highest stage, `gm_steer(lagging=True)`.
+- Next: watch the next export (time from start to the cap; GM after defrosts – they stood at −299,
+  1 GM above the aux start at difference 100). Open: whether the NIBE clamps the GM at −299.
 
 ## 0.61.1 (2026-12-10) – balancing night missing
 - Owner: the night of 10.12. did not appear on Heizkreise despite the valve change (revision 3 "WT

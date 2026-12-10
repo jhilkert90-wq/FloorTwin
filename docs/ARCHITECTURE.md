@@ -610,6 +610,11 @@ sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
   (supply + clamp((gm − target)/20, 0.5, 6) above the band, supply within ±10, supply − 0.5 below),
   correction 0. `freqlimit.gm_target` = `hp_freq_limit_gm_target` (cap) or gm_start − 20
   (smallest), at least aux start + 20 (default −325: NIBE stage 3 below gm_start − 3/4 · difference).
+  0.61.2: `freqlimit.lagging(fl)` (cap mode, `freq_now_hz` ≤ cap − `LAG_HZ` 3, delivered < wanted)
+  → `gm_target(..., lagging=True)` = min(option, gm_start − `MAX_STAGE_SHARE` 0.75 · difference −
+  `MAX_STAGE_EXTRA_GM` 5), still ≥ aux + 20; `gm_steer(lagging=True)` pushes
+  clamp(gap/`GM_LAG_TARGET_MIN` 8, `GM_LAG_PUSH_MIN_K` 1.5, 6) while gap > 0 (no hold band);
+  drive info `gm_lagging`.
 - Cycle `_freqlimit` (main path before the drive, blocking path with hold during a defrost and
   release during DHW, fallback path released): learn, decide, publish `hp_freq_limit_entity`.
   `_heat_limits` applies `freqlimit.adjust_limits` while enabled (plan min heat at `floor_hz`,

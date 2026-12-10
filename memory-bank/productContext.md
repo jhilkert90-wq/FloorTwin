@@ -110,6 +110,9 @@ Facts stated by the user unless marked otherwise.
   stages: going down stage 1 from gm_start to gm_start − 150/2, stage 2 to gm_start − 150·3/4,
   stage 3 below; going up stage 3 until gm_start − 150/2, stage 2 until gm_start − 150/4, stage 1
   until 0 (gm_start −200).
+- (Owner 2026-12-10) "Startdifferenz Zusatzheizung" is now 100 (was 150); the option
+  `hp_gm_aux_start_difference` was set to 100 too. The compressor reaches its highest stage only at
+  gm_start − 0.75 × difference (−275).
 - (Owner 2026-12-05) A heating valve for the basement (`binary_sensor.keller_ug_hkv`) opens now and
   then so the basement heats along briefly; then the return temperature and the room mean drop.
   The owner wants a separate section for valves that can affect the return.

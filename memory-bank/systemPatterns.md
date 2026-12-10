@@ -231,6 +231,8 @@ above the target. A steady screed below the room only means "gains exceed losses
   defrost.
 - While a cap is used the drive's delivered-heat feedback is off and the setpoint only steers the
   GM (`hpdrive.gm_steer`); the start / stop / off logic is unchanged.
+- 0.61.2: when the compressor lags the cap (`freqlimit.lagging`), the GM target goes past the
+  highest-stage depth and the push has no hold band above it; the aux margin (20 GM) still bounds it.
 - The plan's smallest continuous heat follows the lowest reachable frequency while enabled.
 - 0.45.0: the optional control entity (`hp_freq_limit_control_entity`) is a real actuator, so it
   follows the "never send while the legacy add-on is active" invariant like the outlet setpoint:

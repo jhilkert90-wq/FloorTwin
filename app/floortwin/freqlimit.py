@@ -50,6 +50,9 @@ HOLD_HZ = 2                 # publish a new cap only when it differs this much .
 HOLD_MIN = 30.0             # ... or the held one is this old
 SHALLOW_GM_BELOW_START = 20.0   # smallest stage: GM just past gm_start
 AUX_MARGIN_GM = 20.0        # GM target at least this far above the aux start (gm_start − difference)
+MAX_STAGE_SHARE = 0.75      # 0.61.2: the NIBE reaches its highest stage at gm_start − this × difference (owner)
+MAX_STAGE_EXTRA_GM = 5.0    # ... and the lagging target goes this far past it
+LAG_HZ = 3                  # 0.61.2: compressor this far below the published cap = lagging
 LOW_ZONE_HYST_K = 0.5       # 0.48.0: the 20–25 Hz range ends only this far below its threshold
 LOW_HYST_KW = 0.2           # ... and is entered only this far below the heat at the lowest cap
 LOW_BLOCK_MIN = 30.0        # after the minute loop left the range (heat short), it stays off this long
@@ -466,10 +469,26 @@ def learn(st: Dict[str, Any], now: float, freq: Optional[float], delivered_kw: O
 # ---------------------------------------------------------------------------
 # Decision per cycle
 # ---------------------------------------------------------------------------
-def gm_target(est: Optional[Dict[str, Any]], mode: str) -> Optional[float]:
+def lagging(fl: Optional[Dict[str, Any]]) -> bool:
+    """0.61.2: cap mode and the compressor clearly below the published cap while the heat is short
+    (owner 2026-12-10: cap 49 Hz, compressor 43 Hz after a hot water charge)."""
+    if not fl or fl.get("mode") != "cap":
+        return False
+    hz, freq = fl.get("hz"), fl.get("freq_now_hz")
+    wanted, got = fl.get("wanted_kw"), fl.get("delivered_kw")
+    if hz is None or freq is None or wanted is None or got is None:
+        return False
+    return float(freq) <= float(hz) - LAG_HZ and float(got) < float(wanted)
+
+
+def gm_target(est: Optional[Dict[str, Any]], mode: str, lagging: bool = False) -> Optional[float]:
     """GM the drive steers to: deep in cap mode, just past gm_start in smallest-stage mode,
     gm_start − ``hp_freq_limit_low_gm_tolerance`` in low mode (20–25 Hz, 0.48.0) – never
-    closer than ``AUX_MARGIN_GM`` to the aux start (gm_start − ``hp_gm_aux_start_difference``)."""
+    closer than ``AUX_MARGIN_GM`` to the aux start (gm_start − ``hp_gm_aux_start_difference``).
+
+    ``lagging`` (0.61.2, cap mode): the compressor stays below the cap, so the target goes at least
+    ``MAX_STAGE_EXTRA_GM`` past the GM of the highest stage (gm_start − ``MAX_STAGE_SHARE`` ×
+    difference) – still never closer than ``AUX_MARGIN_GM`` to the aux start."""
     if not est or est.get("gm_start") is None:
         return None
     start = float(est["gm_start"])
@@ -480,6 +499,9 @@ def gm_target(est: Optional[Dict[str, Any]], mode: str) -> Optional[float]:
         want = start - SHALLOW_GM_BELOW_START
     else:
         want = float(config.HP_FREQ_LIMIT_GM_TARGET)
+        if lagging:
+            diff = float(config.HP_GM_AUX_START_DIFFERENCE)
+            want = min(want, start - MAX_STAGE_SHARE * diff - MAX_STAGE_EXTRA_GM)
     return max(want, aux + AUX_MARGIN_GM)
 
 

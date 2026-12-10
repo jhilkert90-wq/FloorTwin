@@ -140,18 +140,27 @@ def too_much(info: Dict[str, Any]) -> bool:
 GM_TARGET_BAND = 10.0      # 0.44.0: GM within this of the target = hold (setpoint at the supply)
 GM_TARGET_MIN = 20.0       # reach the target in about this many minutes ...
 GM_PUSH_MIN_K, GM_PUSH_MAX_K = 0.5, 6.0   # ... with a push of at least / at most this
+GM_LAG_TARGET_MIN = 8.0    # 0.61.2: compressor lagging the cap – reach the target in about this many minutes
+GM_LAG_PUSH_MIN_K = 1.5    # ... with a push of at least this, and no hold band above the target
 GM_RISE_MAX_K = 3.0        # 0.55.2: 20–25 Hz range – the GM rise to the shallow target this fast at most
 
 
-def gm_steer(supply: float, gm_now: float, target: float, mode: Optional[str] = None) -> tuple:
+def gm_steer(supply: float, gm_now: float, target: float, mode: Optional[str] = None,
+             lagging: bool = False) -> tuple:
     """(setpoint, push K) that moves the degree minutes to ``target`` (0.44.0, frequency limit).
 
     GM fall by (setpoint − supply) per minute: above the target the setpoint goes up to
     ``GM_PUSH_MAX_K`` above the supply (the target in about ``GM_TARGET_MIN`` minutes), within
     ``GM_TARGET_BAND`` it stays at the supply (GM hold), below the target it goes just below the
-    supply so the GM rise slowly – never towards the stop at once."""
+    supply so the GM rise slowly – never towards the stop at once.
+
+    ``lagging`` (0.61.2, cap mode): the compressor stays below the cap – the GM go to the target in
+    about ``GM_LAG_TARGET_MIN`` minutes with at least ``GM_LAG_PUSH_MIN_K`` and no hold band above
+    it (the NIBE reaches its highest stage only deep in the GM; owner 2026-12-10)."""
     gap = gm_now - target
-    if gap > GM_TARGET_BAND:
+    if lagging and mode == "cap" and gap > 0:
+        push = min(GM_PUSH_MAX_K, max(GM_LAG_PUSH_MIN_K, gap / GM_LAG_TARGET_MIN))
+    elif gap > GM_TARGET_BAND:
         push = min(GM_PUSH_MAX_K, max(GM_PUSH_MIN_K, gap / GM_TARGET_MIN))
     elif gap < -GM_TARGET_BAND and mode == "low":
         # 0.55.2: the 20–25 Hz range only works at its shallow GM – at 0.5 K the GM rose 0.8 GM/min,
@@ -169,7 +178,7 @@ def drive(raw: float, demand_kw: float, off: bool, *, supply: Optional[float],
           now: float, frozen: bool = False, plan_heat_kw: Optional[list] = None,
           plan_min_kw: Optional[list] = None, min_heat_kw: Optional[float] = None,
           max_heat_kw: Optional[float] = None, freq_mode: Optional[str] = None,
-          gm_target: Optional[float] = None) -> tuple:
+          gm_target: Optional[float] = None, freq_lagging: bool = False) -> tuple:
     """(adapted outlet, info).  ``st`` is persisted (correction, waiting time).
 
     ``plan_heat_kw`` (storage plan executed, hourly blocks from now): the start is due at the
@@ -186,7 +195,8 @@ def drive(raw: float, demand_kw: float, off: bool, *, supply: Optional[float],
     ``freq_mode`` (0.44.0, compressor frequency limit in use: "cap" or "smallest") with
     ``gm_target``: while the compressor runs, the published frequency cap sets the power, so the
     delivered-heat feedback is off and the setpoint only steers the degree minutes to ``gm_target``
-    (:func:`gm_steer`).
+    (:func:`gm_steer`).  ``freq_lagging`` (0.61.2): the compressor stays below the cap – the
+    GM are pulled to the target faster (:func:`gm_steer` ``lagging``).
     """
     last_t = st.get("t")
     dt_h = min(0.5, max(0.0, (now - float(last_t)) / 3600.0)) if last_t else 0.0
@@ -225,9 +235,11 @@ def drive(raw: float, demand_kw: float, off: bool, *, supply: Optional[float],
     if running and freq_mode and supply is not None and gm_target is not None \
             and (est or {}).get("gm_now") is not None:
         st.update(wait_since=None, deficit_kwh=0.0, corr=0.0)
-        out, push = gm_steer(supply, float(est["gm_now"]), float(gm_target), mode=freq_mode)
+        out, push = gm_steer(supply, float(est["gm_now"]), float(gm_target), mode=freq_mode,
+                             lagging=freq_lagging)
         info.update(phase="running", correction_k=0.0, feedback_p_k=0.0, freq_mode=freq_mode,
-                    gm_target=round(float(gm_target)), gm_push_k=round(push, 2))
+                    gm_target=round(float(gm_target)), gm_push_k=round(push, 2),
+                    gm_lagging=bool(freq_lagging))
         return out, info
     if running:
         st.update(wait_since=None, deficit_kwh=0.0)

@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.62.0)
+- Plan COP from the defrost profile without steps between temperature bins and humidity classes.
+
 ## Works (0.61.2)
 - Frequency cap: the GM are pulled to the highest-stage depth in about 8 min when the compressor
   stays below the cap with heat short.

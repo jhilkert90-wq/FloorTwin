@@ -1,6 +1,21 @@
 # Active context
 
-_Last updated: 2026-12-10 (0.61.2)_
+_Last updated: 2026-12-11 (0.62.0)_
+
+## 0.62.0 (2026-12-11) – smooth plan COP, new humidity classes
+- Owner: the outdoor-temperature and COP chart was choppy and asked why; it must show the COP that
+  is really used and learned. Reproduced on the export of 10.12.: the defrost-profile COP jumped
+  by 0.5 at 2.0 °C (2-K bins) and by up to 0.2 at humidity class edges.
+- Owner chose: 2-K bins with interpolation (not 1 K); humidity classes 90 / 96 % (the forecast was
+  93–99 % all of 10.12., everything was "wet").
+- Done: `dfprofile._select_smooth`, class migration (store version 2), frost-limit blend in
+  `storage.plan`.
+- Open: at 7 °C the COP line (5.6) and the profile (4.2) disagree by 1.3. The blend hides the step,
+  not the gap; check which is right once there is more profile data at 4–7 °C.
+- Earlier the same day (offline only, no code): base temperature from the 9 balancing rooms vs the
+  median `sensor.rt_mittelwert` (Sep–Nov: > 0.2 K apart only 1.1 % of the time); EG/OG zone model
+  not better than two nodes (EG–OG coupling about 1.0 kW/K). Waiting for December room data and an
+  export from about 16.12. for the flow-per-revision test.
 
 ## 0.61.2 (2026-12-10) – compressor lags the frequency cap
 - Owner: the add-on asks for about 50 Hz, the compressor delivers 43 Hz; suspects the GM are not

@@ -8,6 +8,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.62.0] - 2026-12-10
+
+### Changed
+- Defrost profile: the COP the plan uses (and the chart "Außentemperatur und COP" shows) no longer
+  jumps at the 2-K temperature bin edges or humidity class edges. It is blended between
+  neighbouring bins, and between 6 and 7 °C it fades into the COP line used above.
+- Humidity classes of the defrost profile moved to dry < 90 %, humid 90–96 %, wet ≥ 96 % (winter
+  forecasts are mostly 93–99 %). The data learned in the old classes is kept without a humidity
+  class; the new classes are learned afresh.
+
 ## [0.61.2] - 2026-12-10
 
 ### Changed
@@ -1407,7 +1417,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.61.2...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.62.0...HEAD
+[0.62.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.61.2...v0.62.0
 [0.61.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.61.1...v0.61.2
 [0.61.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.61.0...v0.61.1
 [0.61.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.60.0...v0.61.0

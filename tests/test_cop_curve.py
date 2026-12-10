@@ -84,3 +84,20 @@ def test_storage_page_allows_the_smoothing_default():
     from floortwin.dashboard import app
     assert app.SMOOTHING_MAX >= config.DEFAULTS["storage_smoothing_eur_per_kw"]
     assert app._limit("sim_smoothing", 0.1) == 0.1
+
+
+def test_curve_fades_into_the_cop_line_below_the_frost_limit():
+    """0.62.0: over the last FROST_BLEND_K below FROST_MAX_C the profile COP blends into the line."""
+    H, n = 12, 72
+    lim = {"min_kw": [1.7] * H, "max_kw": [4.5] * H, "el_curve": [CURVE] * H}
+    prof = 2.5 / dfprofile.el_of(2.5, CURVE)
+    out = {}
+    for t in (dfprofile.FROST_MAX_C - 2.0, dfprofile.FROST_MAX_C - 0.5, dfprofile.FROST_MAX_C):
+        r = storage.plan(P, room=22.3, screed=24.0, ta=np.full(n, t), gain=np.full(n, P.q0), target=22.3,
+                         prices=PRICES, pv_surplus_kw=[0.0] * H, cop=[5.5] * H, baseline_heat=np.full(n, 2.5),
+                         heat_limits=lim, running_now=True)
+        out[t] = r["cop"][0]
+    lo, mid, hi = out.values()
+    assert lo == pytest.approx(prof, abs=0.02)
+    assert mid == pytest.approx((prof + 5.5) / 2, abs=0.05)
+    assert hi == pytest.approx(5.5, abs=0.02)

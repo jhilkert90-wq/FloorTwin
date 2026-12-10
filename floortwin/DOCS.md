@@ -689,10 +689,16 @@ dem Verlauf lernen*):
   running throughout and no hot water. Per cycle: heat and electricity (defrost included), mean
   frequency, outdoor temperature and humidity (the `humidity` attribute of the weather entity
   `openweathermap_temp_entity`), and the steady heat the compressor profile gives at those
-  frequencies. Bins of 10 Hz × 2 K × humidity class (dry < 85 %, humid 85–93 %, wet ≥ 93 %), half-life
+  frequencies. Bins of 10 Hz × 2 K × humidity class (dry < 90 %, humid 90–96 %, wet ≥ 96 %; until 0.61 85 / 93 %,
+  the old class bins were merged into "unknown" and are learned afresh), half-life
   `profile_half_life_days` (default 0 = never). A humidity-class bin with fewer than 12 cycles is
   topped up with the same bin of all classes to a weight of 12 (0.55.1): five wet cycles alone no
   longer set the net COP of the plan.
+- **No steps between bins (0.62.0):** the value at a temperature is blended linearly between the
+  centres of the two neighbouring 2-K bins, the humidity between the class centres 85 / 93 / 98 %.
+  So the COP in the plan and on the chart "Außentemperatur und COP" changes smoothly with the
+  forecast. Before, it jumped by about 0.5 at every bin edge (e.g. 2.0 °C). Between 6 and 7 °C
+  the profile COP fades into the COP line used above 7 °C.
 - Per bin the page shows the runtime to the defrost, the defrost duration, net and steady heat,
   the **factor** net / steady and the **net COP**. On the owner's installation at −2 °C: factor
   about 0.8 at 20–30 Hz and 0.65–0.7 above 65 Hz (4.0–4.5 kW net instead of 6.4 kW).

@@ -233,6 +233,8 @@ above the target. A steady screed below the room only means "gains exceed losses
   GM (`hpdrive.gm_steer`); the start / stop / off logic is unchanged.
 - 0.61.2: when the compressor lags the cap (`freqlimit.lagging`), the GM target goes past the
   highest-stage depth and the push has no hold band above it; the aux margin (20 GM) still bounds it.
+- 0.62.0: learned bins are read out smoothly (interpolation between bins and classes); the chart
+  shows the planner's own COP, never a separately smoothed one.
 - The plan's smallest continuous heat follows the lowest reachable frequency while enabled.
 - 0.45.0: the optional control entity (`hp_freq_limit_control_entity`) is a real actuator, so it
   follows the "never send while the legacy add-on is active" invariant like the outlet setpoint:

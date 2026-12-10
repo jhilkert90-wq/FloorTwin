@@ -282,3 +282,48 @@ def test_thin_humidity_bin_is_pooled_with_all_classes():
     assert cop == pytest.approx((5 * 2.68 + 7 * 3.3) / 12, abs=0.01)
     st["bins"]["20|-2|wet"] = _bin(20.0, 2.68, 1.0)            # well filled: as measured
     assert dp.net_cop(25.0, -1.0, 96.0, st) == pytest.approx(2.68, abs=0.01)
+
+
+def test_cop_has_no_step_at_the_temperature_bin_edge():
+    """0.62.0, owner 2026-12-11: the plan's COP jumped by 0.5 at 2.0 °C (bins 0–2 / 2–4 °C)."""
+    st = dp.empty()
+    st["bins"] = {"20|0|na": _bin(40.0, 3.6, 1.0), "20|2|na": _bin(40.0, 4.2, 1.0)}
+    c = [dp.net_cop(25.0, t, None, st) for t in (1.0, 1.9, 2.0, 2.1, 3.0)]
+    assert c[0] == pytest.approx(3.6, abs=0.01) and c[-1] == pytest.approx(4.2, abs=0.01)
+    assert all(b >= a - 1e-9 for a, b in zip(c, c[1:]))                 # monotone between the centres
+    assert abs(c[2] - c[1]) < 0.02 * c[1] and abs(c[3] - c[2]) < 0.02 * c[2]
+    assert c[2] == pytest.approx(3.9, abs=0.02)                            # midway between the centres
+
+
+def test_outermost_bin_and_missing_neighbour_are_used_alone():
+    st = dp.empty()
+    st["bins"] = {"20|0|na": _bin(40.0, 3.6, 1.0)}
+    for t in (0.2, 1.0, 1.8):
+        assert dp.net_cop(25.0, t, None, st) == pytest.approx(3.6, abs=0.01)
+
+
+def test_humidity_classes_blend_between_their_centres():
+    """0.62.0: classes 90 / 96 % (owner: winter forecast 93–99 %), linear between 93 and 98 %."""
+    assert dp.rh_class(89.0) == "dry" and dp.rh_class(93.0) == "humid" and dp.rh_class(97.0) == "wet"
+    st = dp.empty()
+    st["bins"] = {"20|0|humid": _bin(20.0, 3.5, 1.0), "20|0|wet": _bin(20.0, 3.0, 1.0)}
+    assert dp.net_cop(25.0, 1.0, 93.0, st) == pytest.approx(3.5, abs=0.01)
+    assert dp.net_cop(25.0, 1.0, 98.0, st) == pytest.approx(3.0, abs=0.01)
+    mid = dp.net_cop(25.0, 1.0, 95.5, st)
+    assert 3.0 < mid < 3.5
+    assert dp.net_cop(25.0, 1.0, 94.0, st) > mid > dp.net_cop(25.0, 1.0, 97.0, st)
+
+
+def test_old_store_class_bins_are_merged_into_na(tmp_path, monkeypatch):
+    import json
+    old = dp.empty()
+    old["version"] = 1
+    old["bins"] = {"20|0|wet": _bin(3.0, 3.0, 1.0), "20|0|dry": _bin(2.0, 3.5, 1.0), "20|0|na": _bin(5.0, 3.3, 1.0),
+                   "30|2|humid": _bin(4.0, 4.0, 1.0)}
+    path = tmp_path / "defrost_profile.json"
+    path.write_text(json.dumps(old))
+    monkeypatch.setattr(dp, "_path", lambda: str(path))
+    st = dp.load()
+    assert st["version"] == dp.VERSION and set(st["bins"]) == {"20|0|na", "30|2|na"}
+    assert st["bins"]["20|0|na"]["w"] == pytest.approx(10.0)
+    assert st["bins"]["20|0|na"]["heat_kwh"] == pytest.approx(3 * 3.0 + 2 * 3.5 + 5 * 3.3)

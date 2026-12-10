@@ -594,3 +594,7 @@
 - (0.61.2) After a hot water charge the NIBE restarts the heating compressor at 20 Hz and ramps
   slowly (20 → 35 → 43 Hz in 30 min with cap 65 → 49). With the aux start difference at 100 the
   GM stood at −299 after both defrosts on 10.12. (aux start −300); at 150 there was 50 GM room.
+- (0.62.0) Defrost-profile COP on the owner's export of 10.12. (2.5 kW net): 3.16 / 3.64 / 4.16 at
+  −1 / 0 / 2 °C with flat stretches inside each 2-K bin; after blending 3.14 / 3.41 / 3.95 with no
+  step. At 7 °C the COP line says 5.6 and the profile 4.2. Plan inputs store the el_curve: a replay
+  must recompute `heat_limits["el_curve"]` with the new code to see a read-out change.

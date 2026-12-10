@@ -121,6 +121,9 @@ def step_heat(q: float, prev: Optional[float], off_kw: float) -> Tuple[float, bo
     return (q + float(prev)) / 2.0, True
 
 
+FROST_BLEND_K = 1.0          # 0.62.0: defrost-profile COP fades into the COP line below FROST_MAX_C
+
+
 def _segments(q_base: float, cop0: float, kw: float, p_max: float, cop_per_k: float,
               marginal: Optional[Sequence[Sequence[float]]] = None) -> List[tuple]:
     """(width kW, marginal kWh_el per kWh_th) of the convex electricity curve of one hour.
@@ -297,11 +300,25 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     # or supply piece on top; cop0 becomes the curve's mean COP at the baseline heat
     elc_all = list(lim.get("el_curve") or [])[:H] if config.STORAGE_COP_FROM_DEFROST_PROFILE else []
     elc_h = [elc_all[h] if h < len(elc_all) and elc_all[h] else None for h in range(H)]
+    cop_line = cop0.copy()
+    try:
+        ta_hourly = list(hourly_means(ta, H))
+    except ValueError:
+        ta_hourly = []
     for h in range(H):
         if elc_h[h]:
             qref = max(float(base_h[h]), float(elc_h[h][0][0]))
             cop0[h] = float(np.clip(qref / max(dfprofile.el_of(qref, elc_h[h]), 1e-9),
                                     float(config.COP_MIN_VALUE), float(config.COP_MAX_VALUE)))
+            # 0.62.0: over the last FROST_BLEND_K below FROST_MAX_C the curve fades into the COP line
+            # used above it – no step when the forecast crosses the frost limit
+            t = float(ta_hourly[h]) if h < len(ta_hourly) and ta_hourly[h] is not None else None
+            if t is not None and t > dfprofile.FROST_MAX_C - FROST_BLEND_K:
+                w = min(1.0, (t - (dfprofile.FROST_MAX_C - FROST_BLEND_K)) / FROST_BLEND_K)
+                want = (1.0 - w) * cop0[h] + w * float(cop_line[h])
+                scale = cop0[h] / max(want, 1e-9)
+                elc_h[h] = [[q, m * scale] for q, m in elc_h[h]]
+                cop0[h] = want
     n_curve = sum(1 for v in elc_h if v)
     cop_source = "defrost_profile" if n_curve == H else ("mixed" if n_curve else "cop_line")
     segs = [_curve_segments(elc_h[h], float(pmax_h[h])) if elc_h[h] else

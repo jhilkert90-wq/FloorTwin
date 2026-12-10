@@ -1758,7 +1758,7 @@ def render_freqlimit_learning() -> None:
         st.caption("Noch nichts gelernt – die Diagramme erscheinen nach den ersten eingeschwungenen Zyklen.")
 
 
-HUM_DE = {"dry": "trocken (< 85 %)", "humid": "feucht (85–93 %)", "wet": "nass (≥ 93 %)", "na": "unbekannt"}
+HUM_DE = {"dry": "trocken (< 90 %)", "humid": "feucht (90–96 %)", "wet": "nass (≥ 96 %)", "na": "unbekannt"}
 
 
 def render_defrost_profile() -> None:

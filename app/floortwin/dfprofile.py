@@ -48,10 +48,11 @@ from . import hpprofile
 LOGGER = logging.getLogger(__name__)
 
 PROFILE_FILE = "defrost_profile.json"
-VERSION = 1
+VERSION = 2                 # 0.62.0: new humidity classes (old class bins merged into "na")
 FREQ_BIN_HZ = 10.0
 TEMP_BIN_K = 2.0
-RH_CLASSES = ((85.0, "dry"), (93.0, "humid"), (101.0, "wet"))      # upper bounds [%]
+RH_CLASSES = ((90.0, "dry"), (96.0, "humid"), (101.0, "wet"))      # upper bounds [%] (0.62.0: was 85 / 93)
+RH_CENTRES = ((85.0, "dry"), (93.0, "humid"), (98.0, "wet"))      # 0.62.0: blended between these
 MAX_CYCLE_H = 12.0          # longer gaps between defrosts are no cycle
 MIN_CYCLE_MIN = 15.0
 MAX_DEFROST_MIN = 45.0      # a longer "defrost" is a stuck sensor or a gap in the data
@@ -86,7 +87,26 @@ def load() -> Dict[str, Any]:
             st = json.load(fh) or {}
     except (OSError, ValueError):
         return empty()
+    if st.get("version") == 1:
+        return migrate_v1(st)
     return st if st.get("version") == VERSION else empty()
+
+
+def migrate_v1(st: Dict[str, Any]) -> Dict[str, Any]:
+    """0.62.0: the humidity classes changed (85 / 93 → 90 / 96 %).  The old class bins are added to
+    the "na" bin of the same frequency and temperature – their data stays, the new classes are
+    learned afresh."""
+    bins: Dict[str, Any] = {}
+    for key, b in (st.get("bins") or {}).items():
+        try:
+            kf, kt, _ = key.split("|")
+        except ValueError:
+            continue
+        tgt = bins.setdefault(f"{kf}|{kt}|na", {k: 0.0 for k in SUMS})
+        for k in SUMS:
+            tgt[k] = float(tgt.get(k, 0.0)) + float(b.get(k, 0.0))
+    out = dict(st, bins=bins, version=VERSION)
+    return out
 
 
 def save(st: Dict[str, Any]) -> None:
@@ -282,8 +302,11 @@ def _agg(bins: List[Dict[str, Any]]) -> Dict[str, float]:
     return out
 
 
-def _select(st: Dict[str, Any], f: float, t: float, rh: Optional[float]) -> Optional[Dict[str, float]]:
-    """Bins for (f, t, rh): same humidity class first, then any class; neighbours if thin."""
+def _select(st: Dict[str, Any], f: float, t: float, rh: Optional[float],
+            exact: bool = False) -> Optional[Dict[str, float]]:
+    """Bins for (f, t, rh): same humidity class first, then any class; neighbours if thin.
+    ``exact`` (0.62.0, the neighbour of the temperature blend): only this frequency and
+    temperature bin – no borrowing from further bins, that is what the blend does itself."""
     fb, tb, rc = _fbin(f), _tbin(t), rh_class(rh)
     parsed = []
     for key, b in st.get("bins", {}).items():
@@ -301,6 +324,13 @@ def _select(st: Dict[str, Any], f: float, t: float, rh: Optional[float]) -> Opti
                     k = min(1.0, (POOL_WEIGHT - own["w"]) / rest["w"])
                     own = {key: own[key] + k * rest[key] for key in SUMS}
             return own
+    if exact:
+        if rc != "na":
+            cls = _agg([b for kf, kt, kr, b in parsed if kf == fb and kt == tb and kr == rc])
+            if cls["w"] >= MIN_BIN_WEIGHT:
+                return cls
+        agg = _agg([b for kf, kt, kr, b in parsed if kf == fb and kt == tb])
+        return agg if agg["w"] >= MIN_BIN_WEIGHT else None
     tiers = [lambda kf, kt, kr: kf == fb and kt == tb,
               lambda kf, kt, kr: kf == fb and abs(kt - tb) <= TEMP_BIN_K,
               lambda kf, kt, kr: abs(kf - fb) <= FREQ_BIN_HZ and abs(kt - tb) <= TEMP_BIN_K,
@@ -311,6 +341,76 @@ def _select(st: Dict[str, Any], f: float, t: float, rh: Optional[float]) -> Opti
         if agg["w"] >= MIN_BIN_WEIGHT:
             return agg
     return None
+
+
+def _mix(parts: List[tuple]) -> Optional[Dict[str, float]]:
+    """Blend aggregates by weight; each is first scaled to unit bin weight so a big bin does not
+    swamp a small neighbour (only the ratios matter to the callers)."""
+    parts = [(a, w) for a, w in parts if a is not None and w > 0 and a.get("w", 0.0) > 0]
+    if not parts:
+        return None
+    tot = sum(w for _, w in parts)
+    out = {k: 0.0 for k in SUMS}
+    for a, w in parts:
+        s = w / tot / float(a["w"])
+        for k in SUMS:
+            out[k] += float(a[k]) * s
+    return out
+
+
+def _select_t(st: Dict[str, Any], f: float, t: float, rh: Optional[float]) -> Optional[Dict[str, float]]:
+    """0.62.0: linear between the centres of the two neighbouring temperature bins."""
+    tb = _tbin(t)
+    c = tb + TEMP_BIN_K / 2.0
+    other = c + TEMP_BIN_K if t >= c else c - TEMP_BIN_K
+    w_other = min(1.0, abs(t - c) / TEMP_BIN_K)
+    a = _select(st, f, c, rh)
+    if w_other <= 0.0:
+        return a
+    b = _select(st, f, other, rh, exact=True)
+    if a is None or b is None:
+        return a if a is not None else b
+    return _mix([(a, 1.0 - w_other), (b, w_other)])
+
+
+def _rh_weights(rh: Optional[float]) -> List[tuple]:
+    """(representative humidity, weight): linear between the class centres (0.62.0)."""
+    if rh is None or not math.isfinite(rh):
+        return [(None, 1.0)]
+    cs = [c for c, _ in RH_CENTRES]
+    if rh <= cs[0]:
+        return [(cs[0], 1.0)]
+    for lo, hi in zip(cs, cs[1:]):
+        if rh <= hi:
+            w = (rh - lo) / (hi - lo)
+            return [(lo, 1.0 - w), (hi, w)]
+    return [(cs[-1], 1.0)]
+
+
+def _select_smooth(st: Dict[str, Any], f: float, t: float, rh: Optional[float]) -> Optional[Dict[str, float]]:
+    """Bins for (f, t, rh) without steps (0.62.0, owner 2026-12-11: the planner's COP jumped by 0.5
+    at the 2-K bin edges): temperature and humidity blended between neighbouring bins / classes."""
+    pairs = _rh_weights(rh)
+    if len(pairs) > 1:                                  # only classes with own data take part
+        own = [(r, w) for r, w in pairs if _has_class(st, f, t, r)]
+        pairs = own or [(rh, 1.0)]
+    parts = [(_select_t(st, f, t, r), w) for r, w in pairs]
+    return _mix(parts)
+
+
+def _has_class(st: Dict[str, Any], f: float, t: float, rh: Optional[float]) -> bool:
+    """A bin of this humidity class at this frequency and near this temperature has data."""
+    rc = rh_class(rh)
+    fb, tb = _fbin(f), _tbin(t)
+    w = 0.0
+    for key, b in st.get("bins", {}).items():
+        try:
+            kf, kt, kr = key.split("|")
+        except ValueError:
+            continue
+        if kr == rc and int(kf) == fb and abs(int(kt) - tb) <= TEMP_BIN_K:
+            w += float(b.get("w", 0.0))
+    return w >= MIN_BIN_WEIGHT
 
 
 def net_factor(f: float, t: float, rh: Optional[float] = None, st: Optional[Dict[str, Any]] = None,
@@ -324,7 +424,7 @@ def net_factor(f: float, t: float, rh: Optional[float] = None, st: Optional[Dict
     res = res if res is not None else hpprofile.fit(hpprofile.load())
     if not res.get("calibrated"):
         return None
-    agg = _select(st, f, t, rh)
+    agg = _select_smooth(st, f, t, rh)
     if agg is None:
         return None
     steady_kwh = _steady_kwh(agg, res)
@@ -335,7 +435,7 @@ def net_factor(f: float, t: float, rh: Optional[float] = None, st: Optional[Dict
 
 def net_cop(f: float, t: float, rh: Optional[float] = None, st: Optional[Dict[str, Any]] = None) -> Optional[float]:
     st = st if st is not None else load()
-    agg = _select(st, f, t, rh)
+    agg = _select_smooth(st, f, t, rh)
     if agg is None or agg["el_kwh"] <= 0 or agg["el_minutes"] <= 0:
         return None
     heat = agg["heat_kwh"] * agg["el_minutes"] / max(agg["minutes"], 1e-9)

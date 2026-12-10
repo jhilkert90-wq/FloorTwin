@@ -217,6 +217,8 @@ An hourly LP (scipy HiGHS, about 40 ms):
   slopes as the segments' kWh_el per kWh; cop0 of the hour becomes the curve's mean COP at the
   baseline heat (screed term, PV heat, reported COP). No COP line, defrost factor or
   `storage_cop_per_k` in those hours. Result `cop_source`, `el_curve_hours`.
+  0.62.0: within `FROST_BLEND_K` (1 K) below `dfprofile.FROST_MAX_C` the curve's slopes are scaled so
+  cop0 blends linearly into the COP line (no step at 7 °C).
 - **COP:** heat above the baseline costs more electricity (`storage_cop_per_k` per K of supply);
   this is convex and modelled exactly with 0.5-kW segments. A screed above (below) the baseline
   also raises (lowers) the supply of the ordinary heat: linear cost k · Qb/COP · ΔTs per hour
@@ -366,7 +368,11 @@ defrost i−1 … end of defrost i, compressor running and no DHW between, defro
 steady heat is recomputed with the current compressor fit: factor = heat / steady.
 `net_factor` searches the bin, then any humidity class, then neighbouring bins (≥ 1.5 faded
 cycles); a humidity-class bin below `POOL_WEIGHT` (12) is topped up with the other classes of the
-same bin (0.55.1). `net_limits` scales `hpprofile.heat_limits` (which now also returns `f_min_hz`);
+same bin (0.55.1). 0.62.0: `net_factor` / `net_cop` read `_select_smooth`: linear between the
+centres of the two neighbouring temperature bins (`_select_t`, the neighbour `exact`, i.e. no
+borrowing) and between the humidity class centres `RH_CENTRES` 85 / 93 / 98 % (only classes with
+own data, `_has_class`); aggregates are scaled to unit weight before mixing (`_mix`). Classes
+`RH_CLASSES` 90 / 96 %; store `VERSION` 2, `migrate_v1` merges the old class bins into "na". `net_limits` scales `hpprofile.heat_limits` (which now also returns `f_min_hz`);
 `cycle._heat_limits(net=True)` uses it for the plan (`heat_limits_source: profile+defrost`, factors
 and humidity in the plan output); `_min_heat_now` keeps the gross minimum. `_plan_outlet` and
 `_plan_for_drive` convert the net plan to gross with `gross_for_net`. Thresholds from the

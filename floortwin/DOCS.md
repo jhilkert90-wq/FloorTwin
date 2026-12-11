@@ -1320,6 +1320,26 @@ The sidebar entry **FloorTwin** opens the new dashboard. On the phone it shows o
     "Warmwasser"; past charges are shaded the same way. The expected fireplace heat, if any, is an
     outline on top of the planned heat;
   - the plan as a table per hour, with the column "WW kW" for planned hot water.
+- **Speicher** (0.68.0, with `storage_mode` shadow or active; "off" shows only the explanation)
+  - Plan jetzt: savings, cost with and without storage, starts, longest run, planner, plan change
+    now, the median plan change and the withdrawn starts over 24 h;
+  - four charts of the newest plan: heat (with hot water, fireplace and PV surplus), price and the
+    heat limits; room with the band lines; screed and expected supply (the diamond is the supply
+    sent now); outdoor temperature and COP. Captions say where the prices and the heat limits come
+    from;
+  - Simulation (through Home Assistant only): the three band values and, under "Erweitert",
+    comfort weight, smoothing, start cost, minimum run, plan change and deviation cost, with the
+    previous dashboard's limits. "Simulieren" recomputes the current plan with these values (same
+    forecasts and prices) and draws it over the plan (current plan dashed); each run adds a row to
+    the runs table. While a simulation is shown the page does not refresh. "Übernehmen" (asks
+    first) writes the nine options, "Zurücksetzen" goes back to the plan;
+  - Erwartete Ersparnis je Plan over 24 h to 14 days;
+  - COP-Kennfeld: the learned COP loss per kelvin of supply, the points outdoor × supply coloured
+    by COP (size = hours), and "Aus dem Verlauf neu lernen";
+  - Plan gegen Wirklichkeit over 24 h to 14 days: room error after 1, 3 and 6 h, time in the band,
+    heat planned against delivered, the charts and the table per day; "Nachspielen" replays the
+    range on the model (storage plan against controller C without storage) in the background and
+    shows its progress and the result.
 - **Modell & Fit**
   - the control loop as a block diagram with live values: inputs → storage plan → controller C →
     degree-minute steering → heat pump → screed → room → observer, with the dashed feedback to
@@ -1398,7 +1418,8 @@ The sidebar entry **FloorTwin** opens the new dashboard. On the phone it shows o
 Buttons (0.65.0): "Jetzt auswerten" (Heizkreise), "Weitere Ladung heute planen" /
 "Anforderung zurücknehmen" and "Warmwasser kalibrieren" (Warmwasser); (0.66.0) "Fit jetzt
 starten", "Vergleich neu rechnen", "Ganzen Zeitraum verwenden" and "N Tage behalten" (Modell & Fit);
-(0.67.0) the forms on Einstellungen and Heizkreise and the file uploads.
+(0.67.0) the forms on Einstellungen and Heizkreise and the file uploads; (0.68.0) "Simulieren",
+"Übernehmen", "Aus dem Verlauf neu lernen" and "Nachspielen" (Speicher).
 - They do exactly what the buttons of the previous dashboard do: they leave a request that the
   next control cycle picks up, or store what the old form stored.
 - The buttons that change an option ask for confirmation first.

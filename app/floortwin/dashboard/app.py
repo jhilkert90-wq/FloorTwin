@@ -648,20 +648,7 @@ def render_trend() -> None:
     charts.show(fig2)
 
 
-SIM_KEYS = {"sim_expensive_k": ("expensive_k", "PRICE_EXPENSIVE_OFFSET_K", "price_expensive_offset_k"),
-            "sim_cheap_k": ("cheap_k", "PRICE_CHEAP_OFFSET_K", "price_cheap_offset_k"),
-            "sim_pv_k": ("pv_k", "PV_OFFSET_K", "pv_offset_k"),
-            "sim_comfort_weight": ("comfort_weight", "STORAGE_COMFORT_WEIGHT", "storage_comfort_weight"),
-            "sim_smoothing": ("smoothing", "STORAGE_SMOOTHING_EUR_PER_KW", "storage_smoothing_eur_per_kw"),
-            "sim_start_cost": ("start_cost", "STORAGE_START_COST_EUR", "storage_start_cost_eur"),
-            "sim_min_run": ("min_run_hours", "STORAGE_MIN_RUN_HOURS", "storage_min_run_hours"),
-            "sim_plan_change": ("plan_change", "STORAGE_PLAN_CHANGE_EUR_PER_KWH", "storage_plan_change_eur_per_kwh"),
-            "sim_deviation": ("deviation_cost", "STORAGE_DEVIATION_COST_EUR_PER_KWH",
-                              "storage_deviation_cost_eur_per_kwh")}
-
-
-COMFORT_MAX = 0.5          # €/(K·h): above this the plan practically never goes below the target
-SMOOTHING_MAX = 0.2        # €/kW, as the option schema (0.55.0: was 0.02 and cut the 0.03 default)
+from floortwin.storage_texts import COMFORT_MAX, SIM_KEYS, SMOOTHING_MAX, price_source_text  # noqa: E402,F401
 
 
 def _de(v: float) -> str:
@@ -692,29 +679,6 @@ def _band_from_widgets() -> dict:
     out = {band_key: float(st.session_state[key]) for key, (band_key, _, _) in SIM_KEYS.items()}
     out["min_run_hours"] = int(round(out["min_run_hours"]))
     return out
-
-
-def price_source_text(source: list, line: dict = None) -> str:
-    """Where the plan's prices come from (0.31.0)."""
-    def _de(v, digits):
-        return f"{round(float(v or 0.0), digits):g}".replace(".", ",")
-    n = {k: list(source).count(k) for k in ("tibber", "forecast", "pattern", "mean")}
-    parts = [f"{n['tibber']} h Tibber"]
-    if n["forecast"]:
-        line = line or {}
-        how = {"linear": f"umgerechnet mit {_de(line.get('factor'), 3)} × Prognose "
-                         f"{'+' if float(line.get('offset') or 0) >= 0 else '−'} "
-                         f"{_de(abs(float(line.get('offset') or 0)) * 100, 1)} ct",
-               "offset": f"Prognose {'+' if float(line.get('offset') or 0) >= 0 else '−'} "
-                         f"{_de(abs(float(line.get('offset') or 0)) * 100, 1)} ct"}.get(
-            line.get("method"), "Prognose ohne Umrechnung (noch zu wenig gemeinsame Stunden)")
-        parts.append(f"{n['forecast']} h Börsenprognose ({how}, gelernt aus {line.get('pairs', 0)} h)")
-    if n["pattern"]:
-        parts.append(f"{n['pattern']} h Preisverlauf vom Vortag")
-    if n["mean"]:
-        parts.append(f"{n['mean']} h Mittelwert der bekannten Preise")
-    return "Preise: " + ", ".join(parts) + ". Gestrichelt = geschätzt, bis Tibber die Preise für morgen " \
-        "liefert (ab 13 Uhr alle 5 Minuten abgefragt)."
 
 
 def _storage_figures(x, plan: dict, sim: dict = None, target=None, band: dict = None, sent=None, now=None):

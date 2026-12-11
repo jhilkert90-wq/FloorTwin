@@ -8,6 +8,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.68.0] - 2026-12-11
+
+### Added
+- Web dashboard, new page **Speicher**: the storage plan with its key figures and four charts,
+  the what-if simulation (change the band, simulate, compare the runs, apply), the expected
+  savings per plan, the COP map with "Aus dem Verlauf neu lernen", and plan against reality with
+  the multi-day replay ("Nachspielen", runs in the background with progress).
+- Simulation, apply, relearn and replay are offered only through Home Assistant.
+
 ## [0.67.0] - 2026-12-11
 
 ### Added
@@ -1504,7 +1513,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.67.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.68.0...HEAD
+[0.68.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.67.0...v0.68.0
 [0.67.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.66.0...v0.67.0
 [0.66.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.65.0...v0.66.0
 [0.65.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.64.0...v0.65.0

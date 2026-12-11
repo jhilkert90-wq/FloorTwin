@@ -268,5 +268,8 @@ above the target. A steady screed below the room only means "gains exceed losses
 - Forms (0.67.0): actions carry a JSON body (validated server-side, `{ok, message}` on bad input);
   uploads are raw octet-stream bodies behind `require_ingress`; logic shared with Streamlit lives
   in plain modules (`balance_csv.py`, `import_texts.py`), never in `dashboard/`.
+- Heavy calculations (0.68.0): a request-sized one (the plan simulation) is an ingress-only POST;
+  a long one (the replay) runs in a daemon thread of the web process with a polled state, one at a
+  time. Plan series go out column-wise so the page can overlay a simulation.
 - Pages not yet rebuilt link to `/legacy/`. A rebuilt page replaces its Streamlit page; Streamlit
   goes away once all pages are rebuilt.

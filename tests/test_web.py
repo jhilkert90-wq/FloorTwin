@@ -778,3 +778,155 @@ def test_settings_page_is_wired():
     for name in server.ACTIONS:
         if name.startswith(("wizard_", "import_", "seed_", "balance_", "forget_")) and name != "balance_run":
             assert f'"{name}"' in js or f"COLLECT.{name}" in js, name
+
+
+# ---------------------------------------------------------------------------- 0.68.0 Speicher
+from floortwin import storage as storage_mod  # noqa: E402
+from floortwin.web import storage as web_storage  # noqa: E402
+
+
+def _inputs():
+    H = 12
+    N = H * storage_mod.STEPS_PER_H
+    return dict(params=storage_mod.tn.TwoNodeParams().as_dict(), room=22.2, screed=24.5, ta=[5.0] * N,
+                gain=[0.0] * N, target=22.3, prices=[0.30] * 6 + [0.40] * 6, pv_surplus_kw=[0.0] * H,
+                cop=[4.0] * H, baseline_heat=[3.0] * N)
+
+
+def test_storage_view_off_no_plan_and_plan(client, monkeypatch):
+    d = client.get("/api/storage").json()
+    assert d["mode"] == "off" and not d["available"] and "storage_mode: shadow" in d["mode_text"]
+    config.set_option("storage_mode", "shadow")
+    d = client.get("/api/storage").json()
+    assert not d["available"] and d["no_plan"].startswith("Noch kein Plan")
+    t0 = datetime(2026, 12, 10, 13, 0, tzinfo=timezone.utc)
+    row = _row(t0)
+    row["storage"].update(savings_eur_per_day=0.586, plan_starts=1, plan_longest_run_h=28, plan_change_kwh=0.51,
+                          plan_change_eur_per_kwh=0.03, price_source=["tibber", "tibber", "forecast", "forecast", "pattern"],
+                          price_fit={"method": "linear", "factor": 1.0, "offset": -0.06, "pairs": 200},
+                          heat_limits_source="profile+defrost+freqlimit", start_withdrawn=True,
+                          screed_end_of_hour=[24.6] * 5, dhw_occ=[0, 0, 0.5, 0.5, 0])
+    _write_log([_row(t0 - timedelta(minutes=10)), row])
+    d = client.get("/api/storage").json()
+    assert d["available"] and d["kpis"]["savings_day"] == 0.59 and d["kpis"]["solver_label"] == "Ein/Aus-Plan"
+    assert d["withdrawn_24h"] == 1 and d["change_median_kwh"] == 0.5
+    assert "Börsenprognose" in d["price_text"] and "netto nach Abtauen" in d["limits_text"]
+    s = d["series"]
+    assert len(s["t"]) == 5 and s["price"][0] == 37.5 and s["screed"][0] == 24.6
+    assert s["dhw_window"] == {"start_h": 2.0, "hours": 1.0}
+    assert set(d["band"]) == {"expensive_k", "cheap_k", "pv_k", "comfort_weight", "smoothing", "start_cost",
+                              "min_run_hours", "plan_change", "deviation_cost"}
+    assert [f["key"] for f in d["fields"] if not f["advanced"]] == ["expensive_k", "cheap_k", "pv_k"]
+    assert d["inputs"] is False
+    config.set_option("storage_mode", "active")
+    assert client.get("/api/storage").json()["mode_text"].startswith("Aktiv")
+
+
+def test_band_clamped():
+    b = web_storage.band_from_body({"band": {"expensive_k": 9, "comfort_weight": 3, "smoothing": -1,
+                                             "min_run_hours": 2.6, "cheap_k": "x"}})
+    assert b["expensive_k"] == 2.0 and b["comfort_weight"] == 0.5 and b["smoothing"] == 0.0
+    assert b["min_run_hours"] == 3 and isinstance(b["min_run_hours"], int) and b["cheap_k"] == 0.0
+    assert b["pv_k"] == pytest.approx(float(config.PV_OFFSET_K))      # missing = configured
+    assert web_storage.band_from_body(None)["start_cost"] == pytest.approx(float(config.STORAGE_START_COST_EUR))
+
+
+def test_simulate_ingress_only_and_on_saved_inputs(monkeypatch, log):
+    c = TestClient(server.create_app())
+    assert c.post("/api/storage/simulate", json={"band": {}}).status_code == 403
+    monkeypatch.setattr(server, "is_ingress", lambda conn: True)
+    c = TestClient(server.create_app())
+    assert c.post("/api/storage/simulate", content=b"{}").status_code == 415
+    assert c.post("/api/storage/simulate", json=[1]).status_code == 400
+    r = c.post("/api/storage/simulate", json={"band": {}}).json()
+    assert not r["ok"] and "Planeingaben" in r["message"]
+    storage_mod.save_inputs(_inputs())
+    r = c.post("/api/storage/simulate", json={"band": {"expensive_k": 0.3, "cheap_k": 5}}).json()
+    want = storage_mod.simulate(_inputs(), web_storage.band_from_body({"band": {"expensive_k": 0.3, "cheap_k": 5}}))
+    assert r["ok"] and r["band"]["cheap_k"] == 2.0 and len(r["series"]["heat"]) == 12
+    assert r["series"]["heat"] == [round(v, 2) for v in want["heat_kw"]]
+    assert r["room_min"] is not None and r["kpis"]["status"] in ("ok", "band_violated")
+
+
+def test_storage_apply_writes_the_nine_options(monkeypatch):
+    from floortwin import supervisor
+    sent = []
+    monkeypatch.setattr(supervisor, "save_options", lambda ch: (sent.append(ch) or (True, "Übernommen")))
+    monkeypatch.setattr(server, "is_ingress", lambda conn: True)
+    c = TestClient(server.create_app())
+    r = c.post("/api/action/storage_apply", json={"band": {"expensive_k": 0.6, "min_run_hours": 4}}).json()
+    assert r == {"ok": True, "message": "Übernommen"}
+    assert len(sent[0]) == 9 and sent[0]["price_expensive_offset_k"] == 0.6 and sent[0]["storage_min_run_hours"] == 4
+
+
+def test_savings_copmap_and_relearn(client, log, monkeypatch):
+    web_storage.clear_cache()
+    rows = log
+    for r in rows:
+        r["storage"]["savings_eur_per_day"] = 0.4
+    _write_log(rows)
+    d = client.get("/api/storage/savings?days=1").json()
+    assert d["days"] == 1 and len(d["points"]) == 6 * 24 + 1 and d["points"][-1]["v"] == 0.4
+    assert web_storage.clamp_days(5) == 3
+    web_storage.clear_cache()
+    cm = client.get("/api/storage/copmap").json()
+    assert cm["level"] == "info" and "Noch nicht kalibriert" in cm["text"] and cm["bins"] == []
+    st = state_store.load() or {}
+    st["load_forecast"] = {"cop_map": {"0:30": {"electric_kwh": 2.0, "heat_kwh": 9.0, "temp_energy_kwh": 1.0,
+                                                "supply_energy_kwh": 60.0, "hours": 3.0}},
+                           "cop_map_history": {"intervals": 120, "from": "2026-01-01T00:00", "until": "2026-02-01T00:00"}}
+    state_store.save(st)
+    cm = client.get("/api/storage/copmap").json()
+    assert cm["bins"] == [{"outdoor": 0.5, "supply": 30.0, "cop": 4.5, "hours": 3.0}] and "120 Heizintervalle" in cm["history"]
+    from floortwin import copmap_job
+    monkeypatch.setattr(server, "is_ingress", lambda conn: True)
+    c = TestClient(server.create_app())
+    monkeypatch.setattr(copmap_job, "configured", lambda: False)
+    assert not c.post("/api/action/cop_relearn", json={}).json()["ok"]
+    monkeypatch.setattr(copmap_job, "configured", lambda: True)
+    assert c.post("/api/action/cop_relearn", json={}).json()["ok"]
+    assert c.get("/api/storage/copmap").json()["pending"] is True
+
+
+def test_planeval_and_replay(client, log, monkeypatch):
+    web_storage.clear_cache()
+    d = client.get("/api/storage/planeval?days=1").json()
+    assert d["days"] == 1 and d["plans"] > 100 and "1h" in d["room"] and d["room_series"]
+    assert d["table"]["columns"][0] == "Tag" and d["table"]["rows"]
+    from floortwin import planeval
+    seen = []
+
+    def fake(rows, p, progress=None):
+        seen.append(len(rows))
+        progress(0.5)
+        return {"hours": 24, "storage": {"cost_eur_per_day": 1.0}, "without_storage": {"cost_eur_per_day": 1.2},
+                "saving_eur_per_day": 0.2}
+    monkeypatch.setattr(planeval, "replay", fake)
+    monkeypatch.setattr(server, "is_ingress", lambda conn: True)
+    c = TestClient(server.create_app())
+    assert c.post("/api/action/storage_replay", json={"days": 1}).json()["ok"]
+    for _ in range(100):
+        st = c.get("/api/storage/replay").json()
+        if not st["running"]:
+            break
+        import time as _t
+        _t.sleep(0.05)
+    assert st["result"]["saving_eur_per_day"] == 0.2 and st["days"] == 1 and st["error"] is None and seen[0] > 100
+    monkeypatch.setattr(planeval, "replay", lambda rows, p, progress=None: None)
+    web_storage._replay_run(1)
+    assert "fehlen Daten" in web_storage.replay_state()["error"]
+
+
+def test_storage_page_is_wired():
+    with open(os.path.join(ROOT, "app/floortwin/web/static/app.js"), encoding="utf-8") as fh:
+        js = fh.read()
+    for needle in ("render: renderStorage", '"./api/storage"', "./api/storage/savings?days=", "./api/storage/copmap",
+                   "./api/storage/planeval?days=", "./api/storage/replay", "./api/storage/simulate", "!!S.stoSim"):
+        assert needle in js
+    for name in ("storage_apply", "cop_relearn", "storage_replay"):
+        assert name in server.ACTIONS and f'"{name}"' in js
+
+
+def test_price_source_text_moved():
+    from floortwin.storage_texts import price_source_text
+    assert "2 h Börsenprognose" in price_source_text(["tibber", "forecast", "forecast"], {"method": "offset", "offset": 0.01, "pairs": 5})

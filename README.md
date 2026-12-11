@@ -19,6 +19,9 @@ Network settings. Its pages:
 - **Übersicht**: the energy flow, the plan as a price strip, and a "Warum?" panel that says in
   words what the controller does now and why.
 - **Plan**: the last 24 h and the next 24 h on one time axis (room with band, heat, price).
+- **Speicher** (0.68.0): the storage plan with its four charts, the what-if simulation (simulate,
+  compare, apply), the expected savings per plan, the COP map and plan against reality with the
+  multi-day replay.
 - **Verlauf** (0.64.0): room, target, plan, supply and screed over 6 h to 7 days.
 - **Wärmepumpe** (0.64.0): the learned compressor profile, the frequency limit and the defrost
   profile.
@@ -31,7 +34,7 @@ Network settings. Its pages:
 - **Einstellungen** (0.67.0): start values from house data with a live preview, the InfluxDB
   history import (upload, analyse, assign, apply) and the start-data upload. The Heizkreise page
   can edit the setup, enter readings, lock nights and choose the goal.
-The previous dashboard ("Altes Dashboard") still holds a few analyses (Speicher, Status extras)
+The previous dashboard ("Altes Dashboard") still holds the Status extras, the Wärmepumpe buttons
 and the balancing import/export.
 
 The dashboard page **Heizkreise** balances the floor-heating circuits room by room: every night it

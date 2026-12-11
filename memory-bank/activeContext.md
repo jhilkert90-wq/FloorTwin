@@ -1,6 +1,21 @@
 # Active context
 
-_Last updated: 2026-12-11 (0.67.0)_
+_Last updated: 2026-12-11 (0.68.0)_
+
+## 0.68.0 (2026-12-11) – Speicher page in the web dashboard
+- Owner asked to continue with the storage analyses and the Status leftovers (plan approved: 0.68.0
+  Speicher, 0.69.0 Status leftovers).
+- Done:
+  - `web/storage.py` with `/api/storage`, savings, COP map, plan against reality (cached 5 min),
+    the ingress-only `POST /api/storage/simulate` and the replay as a background thread;
+  - actions `storage_apply`, `cop_relearn`, `storage_replay`;
+  - texts and limits shared with Streamlit moved to `storage_texts.py`;
+  - page "Speicher" between Plan and Verlauf; a shown simulation freezes the page;
+  - clicked through locally on the export of 10.12. (simulate twice, apply into a scratch options
+    copy, replay over 3 days).
+- Next: 0.69.0 Status leftovers (legacy-lock and plan-not-executed sentences in "Warum?", switched
+  circuits, daily profile and airing, fireplace learned curve and relearn, glossary); then the
+  Wärmepumpe buttons and the balancing import/export; then remove Streamlit and `/legacy`.
 
 ## 0.67.0 (2026-12-11) – Einstellungen and the Heizkreise edits in the web dashboard
 - Second half of the approved plan.

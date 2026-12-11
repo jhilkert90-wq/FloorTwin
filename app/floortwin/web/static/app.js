@@ -2,13 +2,15 @@
  * Pages: Übersicht (energy flow, plan strip, "Warum?", cards), Plan (shared time axis),
  * Verlauf and Wärmepumpe (0.64.0), Heizkreise and Warmwasser (0.65.0, first buttons),
  * Modell & Fit (control-loop diagram; 0.66.0: nightly fit, window comparison, log evaluation, export),
- * Einstellungen (0.67.0: start values, data import, start data) and the Heizkreise edits (0.67.0).
+ * Einstellungen (0.67.0: start values, data import, start data) and the Heizkreise edits (0.67.0),
+ * Speicher (0.68.0: plan, what-if simulation, savings, COP map, plan against reality and replay).
  * All URLs are relative so the page works behind Home Assistant ingress. */
 "use strict";
 
 const PAGES = [
   { id: "uebersicht", label: "Übersicht", render: renderOverview, needs: ["now", "why", "timeline"] },
   { id: "plan", label: "Plan", render: renderPlan, needs: ["now", "timeline"] },
+  { id: "speicher", label: "Speicher", render: renderStorage, needs: ["storage", "stoSav", "stoCop", "stoPe", "stoReplay"] },
   { id: "verlauf", label: "Verlauf", render: renderHistory, needs: ["history"] },
   { id: "waermepumpe", label: "Wärmepumpe", render: renderHeatPump, needs: ["hp", "freqlimit", "defrost"] },
   { id: "heizkreise", label: "Heizkreise", render: renderCircuits, needs: ["circuits"] },
@@ -17,7 +19,7 @@ const PAGES = [
   { id: "einstellungen", label: "Einstellungen", render: renderSettings, needs: ["settings"] },
 ];
 const REFRESH_MS = 60000;
-const S = { meta: null, now: null, why: null, timeline: null, loop: null, history: null, hp: null, freqlimit: null, defrost: null, dhw: null, circuits: null, fit: null, settings: null, wz: null, wzPrev: null, dirty: false, flash: null, evalRes: null, evalDays: 7, expDays: 7, charts: [], sel: "gm", hours: 24 };
+const S = { meta: null, now: null, why: null, timeline: null, loop: null, history: null, hp: null, freqlimit: null, defrost: null, dhw: null, circuits: null, fit: null, settings: null, wz: null, wzPrev: null, dirty: false, flash: null, evalRes: null, evalDays: 7, expDays: 7, storage: null, stoSav: null, stoCop: null, stoPe: null, stoReplay: null, stoSim: null, stoBand: null, stoRuns: [], stoAdv: false, stoSavDays: 3, stoPeDays: 3, charts: [], sel: "gm", hours: 24 };
 
 /* ------------------------------------------------------------------ helpers */
 const $ = (sel) => document.querySelector(sel);
@@ -51,7 +53,9 @@ function width(el, fallback = 600) { return Math.max(260, Math.floor((el && el.c
 async function load(keys) {
   const map = { now: "./api/now", why: "./api/why", timeline: "./api/timeline?hours=24", loop: "./api/loop",
     history: `./api/history?hours=${S.hours}`, freqlimit: `./api/freqlimit?hours=${S.hours}`, hp: "./api/hp", defrost: "./api/defrost",
-    dhw: "./api/dhw?hours=48", circuits: "./api/circuits", fit: "./api/fit", settings: "./api/settings" };
+    dhw: "./api/dhw?hours=48", circuits: "./api/circuits", fit: "./api/fit", settings: "./api/settings",
+    storage: "./api/storage", stoSav: `./api/storage/savings?days=${S.stoSavDays}`, stoCop: "./api/storage/copmap",
+    stoPe: `./api/storage/planeval?days=${S.stoPeDays}`, stoReplay: "./api/storage/replay" };
   const tasks = keys.map(async (k) => { S[k] = await getJSON(map[k]); });
   if (!S.meta) tasks.push(getJSON("./api/meta").then((m) => { S.meta = m; }));
   await Promise.all(tasks);
@@ -948,7 +952,7 @@ function wireActions(root) {
       ok = r.ok && j.ok !== false;
       msg = r.ok ? j.message : (j.detail || `Fehler ${r.status}`);
     } catch (e) { msg = e.message; }
-    if (ok && b.dataset.reload) { S.dirty = false; S.flash = msg; show(); return; }
+    if (ok && b.dataset.reload) { S.dirty = false; stoClear(); S.flash = msg; show(); return; }
     if (!ok) b.disabled = false;
     if (out) { out.textContent = msg || ""; out.classList.toggle("err", !ok); }
   }));
@@ -957,7 +961,8 @@ function wireActions(root) {
 /* ------------------------------------------------------------------ forms (0.67.0) */
 function busy() {
   const a = document.activeElement;
-  return S.dirty || !!(a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName));
+  // 0.68.0: a simulation on the Speicher page freezes the page as well
+  return S.dirty || !!S.stoSim || !!(a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName));
 }
 function numIn(v) {
   if (v == null || String(v).trim() === "") return null;
@@ -1030,6 +1035,273 @@ async function uploadFiles(kind, files, out) {
   }
   S.flash = files.length > 1 ? `${files.length} Dateien hochgeladen.` : msg;
   show();
+}
+
+/* ------------------------------------------------------------------ Speicher (0.68.0) */
+const STO_RANGES = [[1, "24 h"], [3, "3 T"], [7, "7 T"], [14, "14 T"]];
+const H_MS = 3600000;
+function stoTime(v, days) { return days > 1 ? `${String(new Date(v).getDate()).padStart(2, "0")}.${String(new Date(v).getMonth() + 1).padStart(2, "0")}. ${hh(v)}h` : `${hh(v)}h`; }
+function sigEur(v) { return v == null ? "–" : (v > 0 ? "+" : "") + fmt(v, 2); }
+function stoAxisX(extra = {}) {
+  return axisX(Object.assign({ axisLabel: { color: css("--mu"), hideOverlap: true, formatter: (v) => `${hh(v)}h` } }, extra));
+}
+/* plan series → [x, y] pairs: hourly means at the middle of the hour, end-of-hour values at the end
+ * (with the measured start in front), as the old page draws them */
+function stoMid(s, key) { return (s[key] || []).map((v, i) => [new Date(s.t[i]).getTime() + H_MS / 2, v]); }
+function stoEnd(s, key, start) {
+  const pts = (s[key] || []).map((v, i) => [new Date(s.t[i]).getTime() + H_MS, v]);
+  return start == null || !s.t.length ? pts : [[new Date(s.t[0]).getTime(), start]].concat(pts);
+}
+function stoBand() {
+  const D = S.storage || {};
+  return Object.assign({}, D.band || {}, S.stoBand || {});
+}
+function stoKpis(D) {
+  const sim = S.stoSim, k = (sim || {}).kpis || D.kpis || {}, p = D.kpis || {};
+  const lbl = sim ? "Simulation" : "Plan";
+  const delta = sim ? `${sigEur(k.savings_day - (p.savings_day || 0))} gegenüber aktuellem Plan` : "gegenüber Heizen ohne Speicher";
+  let out = `<div class="kpis">${kpi(`Ersparnis (${lbl})`, `${fmt(k.savings_day, 2)} <small>€/Tag</small>`, delta)}
+    ${kpi(`Kosten ${lbl}`, `${fmt(k.plan_cost, 2)} <small>€</small>`)}${kpi("Kosten ohne Speicher", `${fmt(k.baseline_cost, 2)} <small>€</small>`)}`;
+  if (k.starts != null) {
+    out += `${kpi("Verdichterstarts", k.starts, "eine schon laufende WP zählt nicht")}${kpi("Längster Lauf", `${k.longest_run_h} <small>h</small>`)}
+      ${kpi("Planer", esc(k.solver_label || "–"), `Mindestleistung ${fmt(k.min_heat_kw, 2)} kW · ${fmt(k.start_cost_eur, 2)} € je Start · Mindestlauf ${k.min_run_hours} h`)}`;
+  }
+  if (!sim) {
+    out += `${kpi("Planänderung jetzt", p.plan_change_kwh == null ? "–" : `${fmt(p.plan_change_kwh, 1)} <small>kWh</small>`, `nächste 6 h · ${fmt(p.plan_change_eur_per_kwh, 2)} € je kWh`)}
+      ${kpi("Planänderung Median 24 h", D.change_median_kwh == null ? "–" : `${fmt(D.change_median_kwh, 1)} <small>kWh</small>`)}
+      ${kpi("Zurückgezogene Starts 24 h", D.withdrawn_24h, p.run_hours_left ? `laufender Verdichter hält noch ${fmt(p.run_hours_left, 1)} h` : "vor dem Anlaufen wieder abgesagt")}`;
+  }
+  return out + "</div>";
+}
+function stoFormHTML(D) {
+  if (!(S.meta && S.meta.ingress)) return `<div class="card mt"><h3>Simulation</h3>${ingOnly()}</div>`;
+  const band = stoBand();
+  const field = (f) => `<label title="${esc(f.help)}">${esc(f.label)}<input class="in n" inputmode="decimal" data-band="${f.key}" value="${esc(String(band[f.key] == null ? "" : band[f.key]).replace(".", ","))}"><small class="mu">${esc(f.help)}</small></label>`;
+  const main = (D.fields || []).filter((f) => !f.advanced), adv = (D.fields || []).filter((f) => f.advanced);
+  const sim = !!S.stoSim;
+  const runs = S.stoRuns.length ? `<h4>Simulationsläufe</h4>${recTable({ columns: ["Lauf", "Ausrollen −K", "Netz +K", "PV +K", "Ersparnis €/Tag", "Start €", "Mindestlauf h", "Starts", "längster Lauf h", "Raum min °C", "Raum max °C", "Estrich max °C", "Status"], rows: S.stoRuns })}` : "";
+  return `<div class="card mt" id="simcard"><h3>Simulation</h3>
+    <p class="sub">Band ändern, simulieren, vergleichen – die Simulation rechnet den aktuellen Plan mit anderen Werten neu (gleiche Prognosen und Preise). <b>Übernehmen</b> schreibt die Werte in die Konfiguration.</p>
+    <div class="wzgrid">${main.map(field).join("")}</div>
+    <details class="mt"${S.stoAdv ? " open" : ""} id="simadv"><summary><b>Erweitert</b></summary><div class="wzgrid mt">${adv.map(field).join("")}</div></details>
+    <div class="mt"><button class="btn act primary" id="simbtn"${D.inputs ? "" : " disabled"}>Simulieren</button>
+      ${actionBtn("storage_apply", "Übernehmen", { disabled: !sim, reload: true, confirm: "Die Bandwerte in die Konfiguration schreiben? Der Planer rechnet ab dem nächsten Zyklus damit." })}
+      <button class="btn act" id="simreset"${sim || S.stoBand ? "" : " disabled"}>Zurücksetzen</button> <span class="act-msg sub" id="simmsg"></span></div>
+    ${D.inputs ? `<p class="sub">Planeingaben von vor ${fmt(D.inputs_age_min, 0)} min.</p>` : '<p class="sub">Für die Simulation fehlen noch die Planeingaben (nach dem nächsten Zyklus).</p>'}
+    ${sim ? '<p class="msgbox warning">Simulation angezeigt – die Seite aktualisiert sich nicht, bis du sie verlässt, <b>Übernehmen</b> oder <b>Zurücksetzen</b> klickst.</p>' : ""}${runs}</div>`;
+}
+function readBand() {
+  const out = Object.assign({}, stoBand());
+  document.querySelectorAll("[data-band]").forEach((el) => { const v = numIn(el.value); if (v != null) out[el.dataset.band] = v; });
+  return out;
+}
+COLLECT.storage_apply = () => ({ band: readBand() });
+COLLECT.storage_replay = () => ({ days: S.stoPeDays });
+function drawStorage(D) {
+  const plan = D.series, sim = S.stoSim ? S.stoSim.series : null, show = sim || plan;
+  const lbl = sim ? "Simulation" : "Plan";
+  const dash = (col) => ({ lineStyle: { color: col, width: 1.2, type: [6, 4] } });
+  const dot = (col) => ({ lineStyle: { color: col, width: 1.4, type: [2, 3] } });
+  const grid = { left: 44, right: 48, top: 40, bottom: 26 };
+  // 1. heat, price, limits
+  const ser = [{ name: `Wärme ${lbl}`, type: "bar", stack: "q", barWidth: "60%", data: stoMid(show, "heat"), itemStyle: { color: css("--heat"), opacity: 0.85 } }];
+  if (show.fire && show.fire.some((v) => v > 0.01)) ser.push({ name: "Kamin erwartet", type: "bar", stack: "q", data: stoMid(show, "fire"), itemStyle: { color: css("--fire"), opacity: 0.8 } });
+  if (show.dhw && show.dhw.some((v) => v > 0.01)) ser.push({ name: "Warmwasser geplant", type: "bar", barGap: "-100%", data: stoMid(show, "dhw"), itemStyle: { color: css("--dhw"), opacity: 0.6 } });
+  if (show.pv && show.pv.some((v) => v > 0.01)) ser.push({ name: "PV-Überschuss (kW el)", type: "bar", barGap: "-100%", data: stoMid(show, "pv"), itemStyle: { color: css("--cheap"), opacity: 0.35 } });
+  if (sim) ser.push(ln("Wärme aktueller Plan", stoMid(plan, "heat"), css("--heat2"), Object.assign({ step: "middle" }, dash(css("--heat2")))));
+  ser.push(ln("ohne Speicher", stoMid(show, "base"), css("--mu"), dot(css("--mu"))));
+  if (show.min_heat) {
+    ser.push(ln("kleinste Dauerleistung", stoMid(show, "min_heat"), css("--mu"), { step: "middle", lineStyle: { color: css("--mu"), width: 1, type: [2, 3] } }));
+    if (D.net_limits && show.gross_max) ser.push(ln("größte Leistung brutto", stoMid(show, "gross_max"), css("--line"), { step: "middle", lineStyle: { color: css("--mu"), width: 1, type: [1, 4] } }));
+    ser.push(ln(D.net_limits ? "größte Leistung netto (Planer)" : "größte Leistung", stoMid(show, "max_heat"), css("--tx2"), { step: "middle", lineStyle: { color: css("--tx2"), width: 1, type: [2, 3] } }));
+  }
+  const src = plan.price_source || [];
+  const price = stoMid(show, "price");
+  if (src.some((s) => s && s !== "tibber")) {
+    ser.push(ln("Preis Tibber (ct/kWh)", price.map((p, i) => [p[0], src[i] === "tibber" ? p[1] : null]), css("--exp"), { yAxisIndex: 1 }));
+    ser.push(ln("Preis geschätzt (ct/kWh)", price.map((p, i) => [p[0], src[i] !== "tibber" || src[i + 1] !== "tibber" ? p[1] : null]), css("--exp"), Object.assign({ yAxisIndex: 1 }, dash(css("--exp")))));
+  } else {
+    ser.push(ln("Preis (ct/kWh)", price, css("--exp"), { yAxisIndex: 1, lineStyle: { color: css("--exp"), width: 1.4 } }));
+  }
+  if (show.dhw_window && show.t.length) {
+    const a = new Date(show.t[0]).getTime() + show.dhw_window.start_h * H_MS;
+    ser[0].markArea = { silent: true, itemStyle: { color: css("--dhw"), opacity: 0.12 }, label: { color: css("--mu"), fontSize: 10 }, data: [[{ name: "Warmwasser", xAxis: a }, { xAxis: a + show.dhw_window.hours * H_MS }]] };
+  }
+  chart($("#sto1")).setOption({ animation: false, legend: legendOpt(), tooltip: tip(), grid, xAxis: stoAxisX(),
+    yAxis: [axisY({ name: "kW", nameTextStyle: { color: css("--mu") }, scale: false }), axisY({ name: "ct", nameTextStyle: { color: css("--mu") }, position: "right", splitLine: { show: false } })], series: ser });
+  // 2. room with the band
+  const band = sim ? S.stoSim.band : D.band, tg = D.target;
+  const room = [ln(`Raum ${lbl}`, stoEnd(show, "room", D.room_now), css("--room"), { lineStyle: { color: css("--room"), width: 2.2 } })];
+  if (sim) room.push(ln("Raum aktueller Plan", stoEnd(plan, "room", D.room_now), css("--room"), dash(css("--room"))));
+  if (show.base_room) room.push(ln("Raum ohne Speicher", stoEnd(show, "base_room", D.room_now), css("--mu"), dot(css("--mu"))));
+  if (tg != null && band) {
+    room[0].markLine = { silent: true, symbol: "none", lineStyle: { color: css("--tx2"), type: [2, 4], width: 1 }, label: { color: css("--mu"), fontSize: 10, position: "insideEndTop" },
+      data: [{ yAxis: tg - band.expensive_k, name: "Absenken bis" }, { yAxis: tg, name: "Ziel" }].concat(Math.abs(band.cheap_k - band.pv_k) < 0.001
+        ? [{ yAxis: tg + band.cheap_k, name: "Vorheizen (Netz, PV)" }] : [{ yAxis: tg + band.cheap_k, name: "Vorheizen (Netz)" }, { yAxis: tg + band.pv_k, name: "Vorheizen (PV)" }]).map((d) => Object.assign(d, { label: { formatter: d.name } })) };
+  }
+  const ys = [].concat(...room.map((s) => s.data.map((p) => p[1]))).filter((v) => v != null);
+  if (tg != null && band) ys.push(tg - band.expensive_k, tg + Math.max(band.cheap_k, band.pv_k));
+  chart($("#sto2")).setOption({ animation: false, legend: legendOpt(), tooltip: tip(), grid, xAxis: stoAxisX(),
+    yAxis: axisY({ min: Math.min(...ys) - 0.05, max: Math.max(...ys) + 0.05, axisLabel: { color: css("--mu"), formatter: (v) => fmt(v, 1) } }), series: room });
+  // 3. screed and expected supply
+  const sc = [ln(`Estrich ${lbl}`, stoEnd(show, "screed", D.screed_now), css("--warn"), { lineStyle: { color: css("--warn"), width: 2 } })];
+  if (sim && plan.screed) sc.push(ln("Estrich aktueller Plan", stoEnd(plan, "screed", D.screed_now), css("--warn"), dash(css("--warn"))));
+  if (show.base_screed) sc.push(ln("Estrich ohne Speicher", stoEnd(show, "base_screed", D.screed_now), css("--warn"), dot(css("--warn"))));
+  if (show.supply) sc.push(ln(`Vorlauf ${lbl}`, stoMid(show, "supply"), css("--heat"), { showSymbol: true, symbolSize: 4 }));
+  if (sim && plan.supply) sc.push(ln("Vorlauf aktueller Plan", stoMid(plan, "supply"), css("--heat"), dash(css("--heat"))));
+  const gross = show.supply_gross || plan.supply_gross;
+  if (gross && show.supply && gross.some((g, i) => g != null && show.supply[i] != null && g > show.supply[i] + 0.05)) {
+    sc.push(ln("Vorlauf gesendet (brutto, mit Abtau-Zuschlag)", stoMid(Object.assign({}, show, { supply_gross: gross }), "supply_gross"), css("--heat2"), { lineStyle: { color: css("--heat2"), width: 1, type: [6, 2, 2, 2] } }));
+  }
+  if (show.base_supply) sc.push(ln("Vorlauf ohne Speicher", stoMid(show, "base_supply"), css("--heat"), dot(css("--heat"))));
+  if (D.sent != null && show.t.length) sc.push({ name: "gesendet jetzt", type: "scatter", symbol: "diamond", symbolSize: 11, data: [[new Date(show.t[0]).getTime(), D.sent]], itemStyle: { color: css("--heat") } });
+  chart($("#sto3")).setOption({ animation: false, legend: legendOpt(), tooltip: tip(), grid, xAxis: stoAxisX(), yAxis: axisY(), series: sc });
+  // 4. outdoor and COP
+  if ($("#sto4")) {
+    chart($("#sto4")).setOption({ animation: false, legend: legendOpt(), tooltip: tip(), grid, xAxis: stoAxisX(),
+      yAxis: [axisY({ name: "°C", nameTextStyle: { color: css("--mu") } }), axisY({ name: "COP", nameTextStyle: { color: css("--mu") }, position: "right", splitLine: { show: false } })],
+      series: [ln("Außentemperatur", stoMid(show, "outdoor"), css("--dhw")), ln("COP", stoMid(show, "cop"), css("--cheap"), { yAxisIndex: 1 })] });
+  }
+}
+function savingsHTML() {
+  const V = S.stoSav || {};
+  const body = (V.points || []).length ? `<div id="stosav" class="chart" style="height:${chartH(220)}px"></div>` : `<p class="sub">Keine Pläne im Zeitraum.</p>`;
+  return `<div class="card mt"><h3>Erwartete Ersparnis je Plan ${selChips("sav", STO_RANGES, S.stoSavDays)}</h3>${body}</div>`;
+}
+function copHTML() {
+  const C = S.stoCop || {};
+  let btn = "";
+  if (!C.configured) btn = '<p class="sub">Zum Lernen aus dem Verlauf werden Wärme-, Strom-, Außen- und Vorlauf-Entität benötigt.</p>';
+  else if (C.pending) btn = '<p class="sub">Neu lernen aus dem Verlauf ist angefordert – läuft im nächsten Zyklus im Hintergrund.</p>';
+  else btn = `<div>${actionBtn("cop_relearn", "Aus dem Verlauf neu lernen")} <span class="act-msg sub"></span></div>${actionNote()}<p class="sub">Baut das Kennfeld aus dem HA-Verlauf (Fit-Fenster) neu auf: Wärme, Strom, Außentemperatur und Vorlauf je 10 min, nur Heizbetrieb.</p>`;
+  const chartHtml = (C.bins || []).length ? `<div id="stocop" class="chart" style="height:${chartH(320)}px"></div><p class="sub">Punktgröße = Stunden mit Daten; Werte mit Abtauverlusten (netto).</p>`
+    : '<p class="sub">Es werden Laufzeiten mit Vorlauf, Wärme und Strom gesammelt (je 2 K außen × 1 K Vorlauf).</p>';
+  return `<div class="card mt"><h3>COP-Kennfeld (Außentemperatur × Vorlauf)</h3><p class="msgbox ${esc(C.level || "info")}">${md(C.text || "")}</p>
+    ${C.history ? `<p class="sub">${esc(C.history)}</p>` : ""}${btn}${chartHtml}</div>`;
+}
+function replayHTML() {
+  const R = S.stoReplay || {};
+  let out = "";
+  if (R.running) out = `<p class="sub">Läuft … ${fmt(100 * (R.progress || 0), 0)} %</p><progress max="1" value="${R.progress || 0}" style="width:100%"></progress>`;
+  else if (R.error) out = `<p class="msgbox warning">${esc(R.error)}</p>`;
+  else if (R.result) {
+    const r = R.result, row = (n, x) => [n, x.cost_eur_per_day, x.starts, x.mean_run_h, `${fmt(100 * x.in_band_share, 0)} %`, `${fmt(x.room_min, 2)}–${fmt(x.room_max, 2)}`];
+    out = recTable({ columns: ["", "Kosten €/Tag", "Starts", "Ø Lauf h", "Zeit im Band", "Raum min–max °C"], rows: [row("mit Speicher", r.storage), row("ohne Speicher", r.without_storage)] })
+      + `<p class="sub">${r.hours} Stunden (${R.days} ${R.days === 1 ? "Tag" : "Tage"}) · Ersparnis ${fmt(r.saving_eur_per_day, 3)} €/Tag · Modellrechnung mit den echten Eingangsdaten (die Zukunft ist dabei bekannt).</p>`;
+  }
+  return out;
+}
+function planevalHTML() {
+  const E = S.stoPe || {};
+  let body;
+  if (!E.plans) body = '<p class="sub">Im Zeitraum gibt es noch keine Speicherpläne im Log.</p>';
+  else {
+    const rk = ["1h", "3h", "6h"].map((l) => { const r = (E.room || {})[l]; return kpi(`Raum nach ${l.slice(0, -1)} h`, r ? `±${fmt(r.mae, 2)} <small>K</small>` : "–", r ? `Schieflage ${fmt(r.bias, 2)} K · ${r.n} Pläne` : ""); }).join("");
+    body = `<div class="kpis">${rk}${kpi("Zeit im Band", E.in_band_share == null ? "–" : `${fmt(100 * E.in_band_share, 0)} <small>%</small>`)}</div>
+      <p class="sub">Mittlere Abweichung geplanter gegen gemessenen Raum; Schieflage &gt; 0 = Plan zu warm.${E.heat ? ` Wärme der nächsten Stunde: geplant gegen geliefert ±${fmt(E.heat.mae_kw, 2)} kW (Schieflage ${fmt(E.heat.bias_kw, 2)} kW, ${E.heat.n} Stunden).` : ""}</p>
+      ${(E.room_series || []).length ? `<div id="pe1" class="chart" style="height:${chartH(240)}px"></div>` : ""}
+      ${(E.heat_series || []).length ? `<div id="pe2" class="chart" style="height:${chartH(220)}px"></div>` : ""}
+      ${recTable(E.table)}<p class="sub">Starts aus der gelieferten Wärme (≥ 0,3 kW); Kosten gemessen = Heizstrom × Stundenpreis der 24 h nach dem ersten Plan des Tages.</p>`;
+  }
+  const R = S.stoReplay || {};
+  return `<div class="card mt"><h3>Plan gegen Wirklichkeit ${selChips("pe", STO_RANGES, S.stoPeDays)}</h3>${body}
+    <h4>Auswertung mehrerer Tage (Nachspielen)</h4>
+    <p class="sub">Der Zeitraum wird auf dem Modell mit den aufgezeichneten Preisen, PV und Außentemperaturen nachgespielt: Speicherplan mit den aktuellen Einstellungen gegen Regler C ohne Speicher. Dauert je Tag etwa eine halbe Minute.</p>
+    <div>${actionBtn("storage_replay", "Nachspielen", { disabled: R.running })} <span class="act-msg sub"></span></div>${actionNote()}<div id="replayout">${replayHTML()}</div></div>`;
+}
+function drawStorageExtras() {
+  const V = S.stoSav || {};
+  if ($("#stosav")) chart($("#stosav")).setOption({ animation: false, tooltip: tip(), grid: { left: 44, right: 16, top: 12, bottom: 26 },
+    xAxis: axisX({ axisLabel: { color: css("--mu"), hideOverlap: true, formatter: (v) => stoTime(v, S.stoSavDays) } }),
+    yAxis: axisY({ name: "€/Tag", nameTextStyle: { color: css("--mu") } }), series: [ln("erwartete Ersparnis", V.points.map((p) => [p.t, p.v]), css("--cheap"))] });
+  const C = S.stoCop || {};
+  if ($("#stocop")) {
+    const cops = C.bins.map((b) => b.cop);
+    chart($("#stocop")).setOption({ animation: false, grid: { left: 44, right: 70, top: 16, bottom: 40 },
+      tooltip: { trigger: "item", backgroundColor: css("--card2"), borderColor: css("--line"), textStyle: { color: css("--tx"), fontSize: 12 },
+        formatter: (p) => `Außen ${fmt(p.value[0], 1)} °C · Vorlauf ${fmt(p.value[1], 1)} °C<br>COP ${fmt(p.value[2], 2)} · ${fmt(p.value[3], 1)} h` },
+      visualMap: { type: "continuous", dimension: 2, min: Math.min(...cops), max: Math.max(...cops), calculable: false, right: 0, top: "middle", itemHeight: 140,
+        text: ["COP", ""], textStyle: { color: css("--mu") }, inRange: { color: [css("--exp"), css("--warn"), css("--cheap")] }, formatter: (v) => fmt(v, 1) },
+      xAxis: { type: "value", scale: true, name: "Außen °C", nameLocation: "middle", nameGap: 26, nameTextStyle: { color: css("--mu") }, axisLabel: { color: css("--mu") }, splitLine: { lineStyle: { color: css("--line"), type: "dashed" } } },
+      yAxis: axisY({ name: "Vorlauf °C", nameTextStyle: { color: css("--mu") } }),
+      series: [{ type: "scatter", data: C.bins.map((b) => [b.outdoor, b.supply, b.cop, b.hours]), symbolSize: (v) => 8 + Math.min(20, 2 * v[3]) }] });
+  }
+  const E = S.stoPe || {};
+  if ($("#pe1")) chart($("#pe1")).setOption({ animation: false, legend: legendOpt(), tooltip: tip(), grid: { left: 44, right: 16, top: 34, bottom: 26 },
+    xAxis: axisX({ axisLabel: { color: css("--mu"), hideOverlap: true, formatter: (v) => stoTime(v, S.stoPeDays) } }),
+    yAxis: axisY(), series: [ln("Raum gemessen", E.room_series.map((p) => [p.t, p.measured]), css("--room")), ln("Raum geplant (1 h vorher)", E.room_series.map((p) => [p.t, p.planned]), css("--plan"), { lineStyle: { color: css("--plan"), width: 1.4, type: [2, 3] } })] });
+  if ($("#pe2")) chart($("#pe2")).setOption({ animation: false, legend: legendOpt(), tooltip: tip(), grid: { left: 44, right: 16, top: 34, bottom: 26 },
+    xAxis: axisX({ axisLabel: { color: css("--mu"), hideOverlap: true, formatter: (v) => stoTime(v, S.stoPeDays) } }),
+    yAxis: axisY({ name: "kW", nameTextStyle: { color: css("--mu") } }),
+    series: [{ name: "geliefert (kW)", type: "bar", data: E.heat_series.map((p) => [p.t, p.delivered]), itemStyle: { color: css("--heat"), opacity: 0.8 } },
+      ln("geplant (kW)", E.heat_series.map((p) => [p.t, p.planned]), css("--plan"), { showSymbol: true, symbolSize: 4, lineStyle: { color: css("--plan"), width: 1.4, type: [2, 3] } })] });
+}
+let replayT = null;
+function stoClear() { S.stoSim = null; S.stoBand = null; S.stoRuns = []; }
+function pollReplay(tries = 0) {
+  clearTimeout(replayT);
+  replayT = setTimeout(async () => {
+    try { S.stoReplay = await getJSON("./api/storage/replay"); } catch (e) { return; }
+    const out = $("#replayout");
+    if (out) out.innerHTML = replayHTML();
+    if (S.stoReplay.running || tries > 0) pollReplay(S.stoReplay.running ? 0 : tries - 1);
+    else { const b = document.querySelector('button[data-action="storage_replay"]'); if (b) b.disabled = false; }
+  }, 1500);
+}
+function renderStorage(root) {
+  const D = S.storage || {};
+  if (D.mode === "off") { root.innerHTML = `<div class="card"><h3>Estrich als Speicher</h3><p>${md(D.mode_text)}</p></div>`; return; }
+  if (!D.available) { root.innerHTML = `<div class="card"><h3>Estrich als Speicher</h3><p class="msgbox info">${esc(D.no_plan || "Noch kein Plan.")}</p><p class="sub">${md(D.mode_text || "")}</p></div>`; return; }
+  const sim = !!S.stoSim;
+  root.innerHTML = `<div class="card"><h3>Plan jetzt <span class="sub">von ${esc(dayTime(D.ts))}${sim ? " · Simulation" : ""}</span></h3>${stoKpis(D)}</div>
+    ${stoFormHTML(D)}
+    <div class="grid g-why mt">
+      ${chartCard("sto1", "Wärme, Preis und Grenzen", chartH(300), [D.price_text, D.limits_text].filter(Boolean).map(md).join(" "))}
+      ${chartCard("sto2", "Raum", chartH(300), "Linien: Band um das Ziel (Absenken bei teurem Strom, Vorheizen mit Netz- oder PV-Strom).")}
+      ${chartCard("sto3", "Estrich und erwarteter Vorlauf", chartH(320), "Vorlauf: Stundenmittel des erwarteten Vorlaufs (Estrich + Wärme ÷ Wärmeübergang); Lücken = keine Wärme geplant. Gesendet wird zusätzlich die Anpassung an die Wärmepumpe – die Raute zeigt den Wert jetzt.")}
+      ${(D.series.outdoor && D.series.cop) ? chartCard("sto4", "Außentemperatur und COP" + (D.cop_source || ""), chartH(300), "Der Plan rechnet jede Stunde mit dem COP bei der vorhergesagten Außentemperatur – wärmere Stunden sind billiger, dazu kommt der COP-Verlust durch höheren Vorlauf.") : ""}
+    </div>
+    ${sim ? "" : savingsHTML()}${copHTML()}${planevalHTML()}
+    <p class="sub mt">${md(D.mode_text || "")}</p>`;
+  drawStorage(D);
+  drawStorageExtras();
+  wireActions(root);
+  root.querySelectorAll(".chips.sel button").forEach((b) => b.addEventListener("click", async () => {
+    const kind = b.parentElement.dataset.kind, v = Number(b.dataset.v);
+    if (kind === "sav") S.stoSavDays = v; else S.stoPeDays = v;
+    b.parentElement.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+    try { await load([kind === "sav" ? "stoSav" : "stoPe"]); } catch (e) { return; }
+    show();
+  }));
+  root.querySelectorAll("[data-band]").forEach((el) => el.addEventListener("change", () => {
+    const v = numIn(el.value);
+    S.stoBand = Object.assign({}, S.stoBand || {}, v == null ? {} : { [el.dataset.band]: v });
+    const r = $("#simreset");
+    if (r) r.disabled = false;
+  }));
+  const adv = $("#simadv");
+  if (adv) adv.addEventListener("toggle", () => { S.stoAdv = adv.open; });
+  const sb = $("#simbtn");
+  if (sb) sb.addEventListener("click", async () => {
+    const band = readBand();
+    S.stoBand = band;
+    sb.disabled = true;
+    $("#simmsg").textContent = "rechnet …";
+    try {
+      const r = await fetch("./api/storage/simulate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ band }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) { $("#simmsg").textContent = j.message || j.detail || `Fehler ${r.status}`; $("#simmsg").classList.add("err"); sb.disabled = false; return; }
+      S.stoSim = j;
+      S.stoBand = j.band;
+      const b = j.band, k = j.kpis;
+      S.stoRuns.push([S.stoRuns.length + 1, b.expensive_k, b.cheap_k, b.pv_k, k.savings_day, b.start_cost, b.min_run_hours, k.starts, k.longest_run_h, j.room_min, j.room_max, j.screed_max, k.status]);
+      show();
+    } catch (e) { $("#simmsg").textContent = e.message; sb.disabled = false; }
+  });
+  const rs = $("#simreset");
+  if (rs) rs.addEventListener("click", () => { S.stoSim = null; S.stoBand = null; S.stoRuns = []; show(); });
+  root.querySelectorAll('button[data-action="storage_replay"]').forEach((b) => b.addEventListener("click", () => setTimeout(() => pollReplay(4), 300)));
+  if ((S.stoReplay || {}).running) pollReplay();
 }
 
 /* ------------------------------------------------------------------ Warmwasser */
@@ -1463,7 +1735,7 @@ function schedule() {
   clearInterval(timer);
   timer = setInterval(() => { if (!document.hidden && !busy()) show(); }, REFRESH_MS);
 }
-window.addEventListener("hashchange", () => { S.dirty = false; show(); schedule(); });
+window.addEventListener("hashchange", () => { S.dirty = false; stoClear(); show(); schedule(); });
 let resizeT = null;
 // 0.67.0: never re-render while a form is edited (the phone keyboard also fires resize)
 window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (!busy()) show(); }, 250); });

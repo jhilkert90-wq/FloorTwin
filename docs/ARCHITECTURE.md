@@ -364,13 +364,22 @@ Checked on the owner's house: Cr +1 %, Cs +1 %, R +7 %, U −2 % vs the fit.
   `fit_compare.json`), `evaluation(days)` (`load_log` + `summarize_floortwin` +
   `explain_floortwin` + `accuracy_table`; days in 1, 3, 7, 14, 0 = all; cached 5 min per range
   because it reads the whole log) and the fit actions.
+- `web/storage.py` (0.68.0): `storage_view()` (the newest plan row: KPIs, plan calmness over
+  24 h, price and heat-limit captions, the plan as hourly columns `{"t": [...], "heat": [...]}`,
+  the band and the form fields), `simulate(body)` (`storage.simulate` on `plan_inputs.json` with
+  the band clamped to `storage_texts.BAND_LIMITS`), `apply_band`, `savings(days)` and
+  `planeval_view(days)` (cached 5 min per range; ranges count back from the newest log row),
+  `copmap()` and `cop_relearn()`, and the replay: `start_replay` runs `planeval.replay` in a daemon
+  thread of the web process, `replay_state()` gives running / progress / result / error. The
+  texts and limits shared with the Streamlit page live in `storage_texts.py`.
 - Actions (0.65.0): `POST /api/action/<name>`, with `name` one of `dhw_manual`,
   `dhw_manual_cancel`, `dhw_calibrate` or `balance_run`; (0.66.0) `fit_now` (fit flag file),
   `compare_run` (`fit.request_compare`), `fit_window_long` / `fit_window_short`
   (`supervisor.save_options({"two_node_fit_use_import": …})`); (0.67.0) every action gets the
   JSON body (a dict, else 400) and runs in the thread pool: `wizard_apply`, `import_analyse`,
   `import_save`, `import_apply`, `import_remove`, `import_delete_file`, `seed_delete_file`,
-  `forget_off`, `balance_setup`, `balance_goal`, `balance_lock`, `balance_reading`.
+  `forget_off`, `balance_setup`, `balance_goal`, `balance_lock`, `balance_reading`; (0.68.0)
+  `storage_apply`, `cop_relearn`, `storage_replay`.
 - `web/settings.py` (0.67.0): the wizard form and `wizard_preview` (pure, both ports), the import
   view (files, analysis, mapping, job status, manifest, days per month), the mapping validation
   against `analysis.json`, and `upload_target` (allowed kinds and extensions, base name only).
@@ -396,7 +405,9 @@ Checked on the owner's house: Cr +1 %, Cs +1 %, R +7 %, U −2 % vs the fit.
     and (0.66.0) `fit`, `evaluation?days=` and `export?days=` (the ZIP of `export.build_zip`,
     behind `require_ingress` because it holds the options), and (0.67.0) `settings`,
     `POST wizard/preview`, `POST upload/<kind>`, `POST balance/parse-csv` and
-    `balance/setup.csv`;
+    `balance/setup.csv`, and (0.68.0) `storage`, `storage/savings?days=`, `storage/copmap`,
+    `storage/planeval?days=`, `storage/replay` and `POST storage/simulate` (ingress only: a full
+    plan solve);
   - static files under `/static` (ECharts 5.5.1 vendored in `static/vendor/`, Apache-2.0).
 - Ingress guard: `is_ingress` = client in `ingress_hosts()` (172.30.32.2, plus
   `FLOORTWIN_INGRESS_HOSTS`) and server port = `FLOORTWIN_INGRESS_PORT` (3001). `/legacy` and its

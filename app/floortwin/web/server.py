@@ -30,7 +30,7 @@ from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 
 from .. import __version__
-from . import circuits, data, hotwater, hp, model, settings, why
+from . import circuits, data, hotwater, hp, model, settings, storage, why
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 INGRESS_GATEWAY = "172.30.32.2"       # Home Assistant Supervisor ingress proxy
@@ -121,7 +121,10 @@ ACTIONS = {"dhw_manual": _action_dhw_manual, "dhw_manual_cancel": _action_dhw_ma
            "seed_delete_file": lambda b: settings.remove_file(b, seed=True),
            "forget_off": lambda b: settings.forget_off(),
            "balance_setup": circuits.save_setup, "balance_goal": circuits.set_goal,
-           "balance_lock": circuits.set_locks, "balance_reading": circuits.new_reading}
+           "balance_lock": circuits.set_locks, "balance_reading": circuits.new_reading,
+           # 0.68.0: Speicher
+           "storage_apply": storage.apply_band, "cop_relearn": lambda b: storage.cop_relearn(),
+           "storage_replay": storage.start_replay}
 
 
 async def _stream_to(request: Request, folder: str, name: str, limit: int) -> int:
@@ -284,6 +287,40 @@ def create_app(legacy_url: str = LEGACY_URL, transport: Optional[httpx.AsyncBase
     def balance_setup_csv() -> Response:
         return Response(circuits.setup_csv().encode("utf-8-sig"), media_type="text/csv",
                         headers={"Content-Disposition": 'attachment; filename="floortwin_heizkreise.csv"', **no_cache})
+
+    # ------------------------------------------------------------------ 0.68.0: Speicher
+    @app.get("/api/storage")
+    def storage_now() -> JSONResponse:
+        return JSONResponse(storage.storage_view(), headers=no_cache)
+
+    @app.get("/api/storage/savings")
+    def storage_savings(days: int = 3) -> JSONResponse:
+        return JSONResponse(storage.savings(days), headers=no_cache)
+
+    @app.get("/api/storage/copmap")
+    def storage_copmap() -> JSONResponse:
+        return JSONResponse(storage.copmap(), headers=no_cache)
+
+    @app.get("/api/storage/planeval")
+    def storage_planeval(days: int = 3) -> JSONResponse:
+        return JSONResponse(storage.planeval_view(days), headers=no_cache)
+
+    @app.get("/api/storage/replay")
+    def storage_replay() -> JSONResponse:
+        return JSONResponse(storage.replay_state(), headers=no_cache)
+
+    @app.post("/api/storage/simulate", dependencies=[Depends(require_ingress)])
+    async def storage_simulate(request: Request) -> JSONResponse:
+        # a full plan solve (up to seconds): ingress only, as the other heavy calculations
+        if not (request.headers.get("content-type") or "").startswith("application/json"):
+            raise HTTPException(status_code=415, detail="JSON erwartet.")
+        try:
+            body = await request.json()
+        except ValueError:
+            body = None
+        if not isinstance(body, dict):
+            raise HTTPException(status_code=400, detail="JSON-Objekt erwartet.")
+        return JSONResponse(await run_in_threadpool(storage.simulate, body), headers=no_cache)
 
     @app.get("/api/loop")
     def loop() -> JSONResponse:

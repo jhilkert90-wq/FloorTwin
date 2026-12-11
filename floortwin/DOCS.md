@@ -1297,8 +1297,43 @@ Everything is in the add-on config folder under `floortwin/`:
 - `import/`: InfluxDB history import (uploaded files, analysis, saved assignment, the applied
   import and the job status).
 
+## Web dashboard (0.63.0)
+The sidebar entry **FloorTwin** opens the new dashboard. On the phone it shows one column.
+
+**Pages**
+- **Übersicht**
+  - energy flow: outside, heat pump, screed, room, PV;
+  - "Heute geplant": the price of each plan hour (green cheap, red expensive, relative to the
+    day's median) and the planned heat;
+  - "Warum macht der Regler das?": the current decision in a few sentences (storage plan and its
+    pauses, degree-minute steering and frequency cap, room against target, savings, blocking,
+    shadow mode, hot water, airing);
+  - cards for room, heat pump, hot water and the plan's savings.
+- **Plan**
+  - the last 24 h and the next 24 h on one time axis: room with the comfort band (target minus
+    `price_expensive_offset_k` to target plus `price_cheap_offset_k`), the planned room and the
+    room without storage, heat (measured as area, planned as bars) and price;
+  - the plan as a table per hour.
+- **Modell & Fit**
+  - the control loop as a block diagram with live values: inputs → storage plan → controller C →
+    degree-minute steering → heat pump → screed → room → observer, with the dashed feedback to
+    the plan;
+  - tapping a block shows its details and a 24-h chart.
+- **Verlauf, Wärmepumpe, Heizkreise, Warmwasser, Einstellungen** are rebuilt in later versions.
+  Until then they open the previous dashboard (button, or "Altes Dashboard" in the header).
+
+The page refreshes every minute.
+
+**Port 8099**
+- The same dashboard also runs at `http://<home-assistant>:8099`, without a Home Assistant login,
+  for a wall tablet or a browser bookmark.
+- It is **read-only**. The previous dashboard (it has buttons) and anything that changes
+  settings are reachable only through Home Assistant.
+- To switch the port off, open the add-on's *Configuration → Network* and clear the port field.
+  You can also choose another host port there.
+
 ## Dashboard: navigation and refresh
-The pages (Status, Verlauf, Speicher, Heizkreise, Wärmepumpe, Nächtlicher Fit, Log-Auswertung, Datenimport, Einrichtung) refresh by themselves after
+In the previous dashboard ("Altes Dashboard", 0.63.0) the pages (Status, Verlauf, Speicher, Heizkreise, Wärmepumpe, Nächtlicher Fit, Log-Auswertung, Datenimport, Einrichtung) refresh by themselves after
 every control cycle (checked every minute). A storage page with a running simulation stays frozen.
 
 ## Dashboard: the screed value

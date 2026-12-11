@@ -33,5 +33,5 @@ RUN pip3 install --no-cache-dir --upgrade pip \
 COPY app/floortwin/ /app/floortwin/
 RUN chmod +x /app/floortwin/run.sh
 
-EXPOSE 3001
+EXPOSE 3001 8099
 CMD ["/app/floortwin/run.sh"]

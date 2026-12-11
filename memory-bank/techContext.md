@@ -1,7 +1,9 @@
 # Tech context
 
 - **Language and libraries:** Python 3.11, numpy, pandas, scipy (fit), requests, streamlit and
-  plotly (dashboard). No dependency on the legacy repository.
+  plotly (previous dashboard), fastapi, uvicorn, httpx and websockets (web dashboard, 0.63.0).
+  ECharts 5.5.1 is vendored in `app/floortwin/web/static/vendor/` (from the npm registry; no CDN at
+  run time). No dependency on the legacy repository.
 - **Layout:**
   - `app/floortwin/`: Python package;
   - `floortwin/`: add-on folder (`config.yaml`, `DOCS.md`, `README.md`, translations, the
@@ -11,8 +13,9 @@
   - `plans/ROADMAP.md`;
   - `memory-bank/`;
   - `scripts/`: `check_docs.py`, `release.py`.
-- **Runtime:** `floortwin/run.sh` starts the dashboard (Streamlit, ingress port 3001) and the
-  loop `python -m floortwin`. The options come from `/data/options.json`. Data lives in
+- **Runtime:** `app/floortwin/run.sh` starts the web dashboard (`python3 -m floortwin.web`, ingress
+  3001 + direct 8099), the previous dashboard (Streamlit on 127.0.0.1:3002 under `/legacy`, proxied
+  by the web app) and the loop `python -m floortwin`. The options come from `/data/options.json`. Data lives in
   `/config/floortwin` (the add-on config folder). Legacy data is read from
   `/addon_configs/*_ml_heating_underfloor` (map `all_addon_configs:ro`).
 - **Outputs:** REST `POST /api/states` through `outputs.Publisher`; metadata in `outputs.OWN` /

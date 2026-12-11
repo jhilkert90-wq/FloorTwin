@@ -8,6 +8,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.63.0] - 2026-12-11
+
+### Added
+- New web dashboard in the Home Assistant sidebar, built for the phone. Its pages:
+  - **Übersicht**: energy flow, today's plan as a price strip, and "Warum macht der Regler
+    das?", the controller's current decision in words;
+  - **Plan**: the last and the next 24 h on one time axis, plus the plan per hour;
+  - **Modell & Fit**: the control loop as a diagram with live values and details per block.
+- The dashboard also runs on port 8099 without a Home Assistant login. That port is read-only;
+  switch it off or move it in the add-on's Network settings.
+
+### Changed
+- The previous dashboard stays available under "Altes Dashboard" (Home Assistant only) until all
+  pages are rebuilt.
+
 ## [0.62.0] - 2026-12-10
 
 ### Changed
@@ -1417,7 +1432,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.62.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.63.0...HEAD
+[0.63.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.62.0...v0.63.0
 [0.62.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.61.2...v0.62.0
 [0.61.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.61.1...v0.61.2
 [0.61.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.61.0...v0.61.1

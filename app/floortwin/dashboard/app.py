@@ -46,23 +46,8 @@ def _auto_params():
 
 def _last_cycle(need: str = ""):
     """Newest cycle row of the log; with ``need`` the newest one that has this key filled."""
-    path = _log_path()
-    if not os.path.exists(path):
-        return None
-    with open(path, "rb") as fh:
-        fh.seek(0, 2)
-        size = fh.tell()
-        fh.seek(max(0, size - 200_000))
-        tail = fh.read().decode("utf-8", "ignore").splitlines()
-    import json
-    for line in reversed(tail):
-        try:
-            row = json.loads(line)
-        except ValueError:
-            continue
-        if row.get("type") == "cycle" and (not need or (row.get(need) or {}).get("heat_kw")):
-            return row
-    return None
+    from floortwin.web import data as web_data          # 0.63.0: one tail reader for both dashboards
+    return web_data.last_cycle(need)
 
 
 # ---------------------------------------------------------------------------

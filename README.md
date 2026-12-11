@@ -13,6 +13,15 @@ offsets. It can also plan the daily hot water charge in a time window at the che
 announce it with a "go" output for your own automation; during the charge it steers the heat
 pump's degree minutes so the heat pump goes straight on heating afterwards, without a new start.
 
+The **web dashboard** (0.63.0) opens from the Home Assistant sidebar. It also runs on port 8099
+without a Home Assistant login; that port is read-only and can be switched off in the add-on's
+Network settings. Its pages:
+- **Übersicht**: the energy flow, the plan as a price strip, and a "Warum?" panel that says in
+  words what the controller does now and why.
+- **Plan**: the last 24 h and the next 24 h on one time axis (room with band, heat, price).
+- **Modell & Fit**: the control loop as a diagram with live values; tap a block for details.
+Pages that are not rebuilt yet open the previous dashboard through the link "Altes Dashboard".
+
 The dashboard page **Heizkreise** balances the floor-heating circuits room by room: every night it
 evaluates the return sensors at the distributors and the room sensors and recommends a flow per
 circuit (manual valves; nothing is actuated). By default it keeps the circuits as open as possible
@@ -70,7 +79,7 @@ the same entity ids in both add-ons, so you can switch between them in either di
 | Path | Content |
 |---|---|
 | `floortwin/` | add-on folder (config.yaml, translations, changelog, user documentation) |
-| `app/floortwin/` | Python package (control loop, model, observer, controller, nightly fit, dashboard) |
+| `app/floortwin/` | Python package (control loop, model, observer, controller, nightly fit, dashboard; `web/` the new web dashboard) |
 | `tests/` | tests, including a closed loop against a simulated house |
 | `docs/ARCHITECTURE.md` | technical description |
 | `plans/ROADMAP.md` | phases: winter operation (0.4), load forecast (0.5), screed as storage, cooling |

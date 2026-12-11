@@ -249,3 +249,13 @@ above the target. A steady screed below the room only means "gains exceed losses
   the icing factor. Learned floor and frequencies are whole Hz.
 - 0.45.1: the learning keeps why it waits (`st["learn"]["blocked"]`); `learn_status` is read-only
   and feeds the status line / attribute `learn`.
+
+## Web dashboard (0.63.0)
+- The web layer only reads (the cycle log via `web/data.py`). Anything that changes state must go
+  through a flag or the options like the Streamlit buttons, behind `server.require_ingress`.
+- The direct port (8099) never counts as ingress: `is_ingress` checks the gateway address and the
+  ingress port.
+- Every URL in the front end is relative (`./api/...`, `./static/...`), so the page works under the
+  Home Assistant ingress path.
+- Pages not yet rebuilt link to `/legacy/`. A rebuilt page replaces its Streamlit page; Streamlit
+  goes away once all pages are rebuilt.

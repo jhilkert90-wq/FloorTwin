@@ -332,6 +332,31 @@ R = 1/(h·A), Cr = area × construction factor, gfp, gpv, q0 = s0 = 0, η = 1), 
 no fit and model options at their defaults); *Übernehmen* via `supervisor.save_options`.
 Checked on the owner's house: Cr +1 %, Cs +1 %, R +7 %, U −2 % vs the fit.
 
+## Web dashboard (`web/`, 0.63.0)
+- Processes (`run.sh`):
+  - `python3 -m floortwin.web` runs uvicorn with one FastAPI app on 3001 (ingress) and 8099
+    (direct), in one process (`FLOORTWIN_WEB_PORTS`);
+  - Streamlit (the previous dashboard) moved to `127.0.0.1:3002` with `baseUrlPath=legacy`;
+  - the app proxies `/legacy/*` to it, both HTTP (httpx) and the websocket `/legacy/_stcore/stream`
+    (websockets).
+- `web/data.py`: read-only readers over the cycle log.
+  - `_tail_lines` reads the log backwards in chunks; `last_cycle(need)` and
+    `recent_cycles(hours)` build on it. The Streamlit `_last_cycle` uses `last_cycle` too.
+  - Views: `now_view`, `timeline(hours)` (history plus the newest storage plan, band from the
+    price offsets) and `loop_view` (the blocks of the control-loop diagram).
+- `web/why.py`: `explain(row)` turns the cycle row into German sentences (`{"key", "text"}`).
+  Pause hours are shown in the container's local time.
+- `web/server.py`:
+  - `create_app(legacy_url, transport)`;
+  - `GET /api/now|why|timeline|loop|meta|health`;
+  - static files under `/static` (ECharts 5.5.1 vendored in `static/vendor/`, Apache-2.0).
+- Ingress guard: `is_ingress` = client in `ingress_hosts()` (172.30.32.2, plus
+  `FLOORTWIN_INGRESS_HOSTS`) and server port = `FLOORTWIN_INGRESS_PORT` (3001). `/legacy` and its
+  websocket require it, and every future write endpoint must too.
+- Front end: `static/index.html`, `app.css` (dark and light tokens) and `app.js` (hash routing,
+  refresh every 60 s, relative URLs so it works under the ingress path). The SVG flow and loop
+  diagrams are drawn in JS; the timeline uses ECharts with three grids on one time axis.
+
 ## Dashboard what-if simulation (0.18.0)
 - `cycle._storage_plan` saves the plan inputs (`storage.save_inputs` → `plan_inputs.json`: params,
   room, screed, ta/gain per step, target, prices, PV surplus, COP, baseline heat).

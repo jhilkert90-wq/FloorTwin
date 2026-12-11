@@ -598,3 +598,11 @@
   −1 / 0 / 2 °C with flat stretches inside each 2-K bin; after blending 3.14 / 3.41 / 3.95 with no
   step. At 7 °C the COP line says 5.6 and the profile 4.2. Plan inputs store the el_curve: a replay
   must recompute `heat_limits["el_curve"]` with the new code to see a read-out change.
+- (0.63.0) Streamlit runs behind a path prefix with `--server.baseUrlPath=legacy`. A FastAPI proxy
+  must then forward the full path (`/legacy/...`) and the websocket `/legacy/_stcore/stream`
+  including its subprotocol. Hop-by-hop headers and content-length/encoding are not forwarded.
+  On the export of 10.12. the page rendered through the proxy.
+- (0.63.0) The pause hours in "Warum?" are computed on the server, so they follow the container's
+  time zone (Home Assistant passes TZ to add-ons). Without TZ they would be UTC.
+- (0.63.0) Rounding the plan heat to 2 digits before the front end rounds to 1 gives 3.948 → 3.95 →
+  "4,0" while the Python text says "3,9"; kW values go out with 3 digits.

@@ -1,6 +1,25 @@
 # Active context
 
-_Last updated: 2026-12-11 (0.62.0)_
+_Last updated: 2026-12-11 (0.63.0)_
+
+## 0.63.0 (2026-12-11) – new web dashboard
+- Owner asked for a complete dashboard redesign on its own port and was shown three mockups
+  (Leitstand, cards in the evcc style, control-loop diagram) made from the export of 10.12. The
+  owner chose the proposed mix: Übersicht as cards with the "Warum?" panel, Plan with the shared
+  time axis, the control loop as a diagnosis page under Modell & Fit. Technology: FastAPI + JS.
+  Port: 8099, switchable off.
+- Done:
+  - `app/floortwin/web/` (data, why, server, static);
+  - Streamlit moved behind `/legacy`;
+  - 8099 read-only.
+- Next, one minor release each, after the owner's feedback on 0.63.0:
+  1. Verlauf + Wärmepumpe;
+  2. Heizkreise + Warmwasser (with the manual charge button, ingress only);
+  3. Modell & Fit (nightly fit, evaluation, export) + Einstellungen/Import;
+  4. then remove Streamlit.
+- Open:
+  - whether the owner wants a light theme toggle (it follows the device now);
+  - whether 8099 should stay on by default.
 
 ## 0.62.0 (2026-12-11) – smooth plan COP, new humidity classes
 - Owner: the outdoor-temperature and COP chart was choppy and asked why; it must show the COP that

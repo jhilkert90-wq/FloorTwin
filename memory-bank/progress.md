@@ -1,5 +1,10 @@
 # Progress
 
+## Works (0.63.0)
+- Web dashboard with Übersicht, Plan and Modell & Fit (control loop), on ingress and on port 8099
+  (read-only). The previous dashboard is proxied under /legacy, websocket included (checked locally
+  on the export of 10.12.).
+
 ## Works (0.62.0)
 - Plan COP from the defrost profile without steps between temperature bins and humidity classes.
 

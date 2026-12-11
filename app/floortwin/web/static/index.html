@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FloorTwin</title>
+<link rel="stylesheet" href="./static/app.css?v={{VERSION}}">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <span class="logo">🧱 FloorTwin</span>
+    <span id="st-mode" class="pill">…</span>
+    <span id="st-source" class="pill info" hidden></span>
+    <span class="grow"></span>
+    <a id="legacy-link" class="pill link" href="./legacy/" hidden>Altes Dashboard</a>
+    <span id="st-time" class="pill">–</span>
+  </header>
+  <nav id="nav"></nav>
+  <main id="page"><div class="card mu">Lade …</div></main>
+  <footer class="sub">FloorTwin {{VERSION}}</footer>
+</div>
+<script src="./static/vendor/echarts.min.js?v=5.5.1"></script>
+<script src="./static/app.js?v={{VERSION}}"></script>
+</body>
+</html>

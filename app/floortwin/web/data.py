@@ -1,0 +1,247 @@
+"""Read-only data for the web dashboard: condensed views of the cycle log.
+
+Everything here reads the log (``floortwin_log.jsonl`` in the data folder) and returns
+JSON-ready dicts; nothing writes.  The log can be large, so it is read from the end.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional
+
+from .. import config
+
+LOG_FILE = "floortwin_log.jsonl"
+CHUNK = 256_000
+
+
+def log_path() -> str:
+    return os.path.join(str(config.DATA_DIR), LOG_FILE)
+
+
+def _parse_ts(value: Any) -> Optional[datetime]:
+    try:
+        t = datetime.fromisoformat(str(value))
+    except (TypeError, ValueError):
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+
+
+def _tail_lines(path: str, stop):
+    """Lines of ``path`` from the end; ``stop(row)`` True ends the read (that row excluded)."""
+    try:
+        fh = open(path, "rb")
+    except OSError:
+        return
+    with fh:
+        fh.seek(0, 2)
+        pos = fh.tell()
+        rest = b""
+        while pos > 0:
+            step = min(CHUNK, pos)
+            pos -= step
+            fh.seek(pos)
+            buf = fh.read(step) + rest
+            lines = buf.split(b"\n")
+            rest = lines[0] if pos > 0 else b""
+            for raw in reversed(lines[1:] if pos > 0 else lines):
+                try:
+                    row = json.loads(raw.decode("utf-8", "ignore"))
+                except ValueError:
+                    continue
+                if not isinstance(row, dict) or row.get("type") != "cycle":
+                    continue
+                if stop(row):
+                    return
+                yield row
+
+
+def last_cycle(need: str = "") -> Optional[Dict[str, Any]]:
+    """Newest cycle row; with ``need`` the newest one whose ``need`` block has a plan (``heat_kw``)."""
+    for row in _tail_lines(log_path(), lambda r: False):
+        if not need or (row.get(need) or {}).get("heat_kw"):
+            return row
+    return None
+
+
+def recent_cycles(hours: float, now: Optional[datetime] = None) -> List[Dict[str, Any]]:
+    """Cycle rows of the last ``hours`` (relative to the newest row), oldest first."""
+    rows: List[Dict[str, Any]] = []
+    newest: List[datetime] = []
+
+    def stop(row):
+        t = _parse_ts(row.get("ts"))
+        if t is None:
+            return False
+        if not newest:
+            newest.append(now or t)
+        return t < newest[0] - timedelta(hours=hours)
+
+    for row in _tail_lines(log_path(), stop):
+        rows.append(row)
+    rows.reverse()
+    return rows
+
+
+def _f(v: Any, digits: int = 2) -> Optional[float]:
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return None
+    return None if x != x else round(x, digits)
+
+
+def now_view(row: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """The newest cycle condensed for the overview cards."""
+    if not row:
+        return {"available": False}
+    m = row.get("meas") or {}
+    c = row.get("C") or {}
+    hp = c.get("hp") or {}
+    fl = row.get("freqlimit") or {}
+    sto = row.get("storage") or {}
+    dhw = row.get("dhw") or {}
+    cop = sto.get("cop") or []
+    pause = plan_pauses(sto)
+    return {
+        "available": True,
+        "ts": row.get("ts"),
+        "mode": row.get("mode"),
+        "status": row.get("status"),
+        "sent": bool(row.get("sent")),
+        "blocking": row.get("blocking"),
+        "source": c.get("source"),
+        "room": _f(m.get("room")),
+        "target": _f(row.get("target_eff")),
+        "screed": _f(c.get("screed"), 1),
+        "slab_target": _f(c.get("slab_target"), 1),
+        "outlet": _f(m.get("outlet"), 1),
+        "inlet": _f(m.get("inlet"), 1),
+        "setpoint": _f(row.get("published_outlet"), 1),
+        "heat_kw": _f(m.get("power_kw"), 3),
+        "outdoor": _f(m.get("outdoor"), 1),
+        "pv_kw": _f(m.get("pv_kw")),
+        "dhw_running": bool(m.get("dhw")),
+        "hz": fl.get("freq_now_hz"),
+        "cap_hz": fl.get("hz"),
+        "freq_mode": fl.get("mode"),
+        "gm": _f(hp.get("gm_now"), 0),
+        "gm_target": _f(hp.get("gm_target"), 0),
+        "gm_start": _f(hp.get("gm_start"), 0),
+        "gm_push_k": _f(hp.get("gm_push_k")),
+        "hp_phase": hp.get("phase"),
+        "demand_kw": _f(hp.get("demand_kw")),
+        "plan_kw": _f(c.get("plan_net_kw"), 3),
+        "dist_kw": _f(c.get("dist_kw")),
+        "defrost_today": (hp.get("defrost_today") or {}).get("count"),
+        "cop": _f(cop[0]) if cop else None,
+        "plan_status": sto.get("status"),
+        "savings_eur": _f(sto.get("savings_eur")),
+        "plan_cost_eur": _f(sto.get("plan_cost_eur")),
+        "baseline_cost_eur": _f(sto.get("baseline_cost_eur")),
+        "pause": pause,
+        "dhw_status": dhw.get("status"),
+        "dhw_reason": dhw.get("reason"),
+        "dhw_temp": _f(dhw.get("top_temp"), 1),
+        "dhw_charges": dhw.get("charges_today"),
+        "dhw_planned_start": dhw.get("planned_start"),
+        "airing": bool((row.get("observer") or {}).get("airing")),
+        "steps": list(c.get("steps") or []),
+    }
+
+
+def plan_pauses(sto: Dict[str, Any], start_ts: Optional[str] = None) -> List[Dict[str, int]]:
+    """Runs of planned hours with no heat, as hour offsets ``{"from": h0, "to": h1}``."""
+    heat = sto.get("heat_kw") or []
+    out: List[Dict[str, int]] = []
+    h0 = None
+    for h, v in enumerate(heat):
+        off = (v or 0.0) < 0.05
+        if off and h0 is None:
+            h0 = h
+        if not off and h0 is not None:
+            out.append({"from": h0, "to": h})
+            h0 = None
+    if h0 is not None:
+        out.append({"from": h0, "to": len(heat)})
+    return out
+
+
+def timeline(hours: float = 24.0) -> Dict[str, Any]:
+    """History of the last ``hours`` plus the newest storage plan, as series for the charts."""
+    rows = recent_cycles(hours)
+    hist = []
+    for r in rows:
+        m = r.get("meas") or {}
+        c = r.get("C") or {}
+        hp = c.get("hp") or {}
+        fl = r.get("freqlimit") or {}
+        hist.append({
+            "t": r.get("ts"), "room": _f(m.get("room")), "target": _f(r.get("target_eff")),
+            "heat": _f(max(0.0, m.get("power_kw") or 0.0)), "outlet": _f(m.get("outlet"), 1),
+            "setpoint": _f(r.get("published_outlet"), 1), "hz": fl.get("freq_now_hz"), "cap_hz": fl.get("hz"),
+            "gm": _f(hp.get("gm_now"), 0), "outdoor": _f(m.get("outdoor"), 1), "screed": _f(c.get("screed"), 2),
+            "dhw": bool(m.get("dhw")),
+        })
+    row = rows[-1] if rows and (rows[-1].get("storage") or {}).get("heat_kw") else last_cycle("storage")
+    plan = []
+    if row:
+        sto = row.get("storage") or {}
+        start = _parse_ts(row.get("ts"))
+        n = len(sto.get("heat_kw") or [])
+
+        def col(key, h, digits=2):
+            v = sto.get(key) or []
+            return _f(v[h], digits) if h < len(v) else None
+
+        for h in range(n):
+            plan.append({
+                "t": (start + timedelta(hours=h)).isoformat() if start else None,
+                "heat": col("heat_kw", h), "base": col("baseline_heat_kw", h),
+                "price": None if col("price", h, 4) is None else round(col("price", h, 4) * 100, 2),
+                "room": col("room_end_of_hour", h), "base_room": col("baseline_room_end_of_hour", h),
+                "screed": col("screed_end_of_hour", h), "supply": col("supply_expected", h, 1),
+                "outdoor": col("outdoor", h, 1), "cop": col("cop", h), "pv": col("pv_surplus_kw", h),
+                "source": (sto.get("price_source") or [None] * n)[h] if h < len(sto.get("price_source") or []) else None,
+            })
+    band = {"below_k": _f(getattr(config, "PRICE_EXPENSIVE_OFFSET_K", 0.0)),
+            "above_k": _f(getattr(config, "PRICE_CHEAP_OFFSET_K", 0.0))}
+    return {"history": hist, "plan": plan, "plan_ts": row.get("ts") if row else None, "band": band,
+            "costs": {k: _f((row or {}).get("storage", {}).get(k)) for k in
+                      ("plan_cost_eur", "baseline_cost_eur", "savings_eur")} if row else {}}
+
+
+def loop_view(row: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Values of the blocks of the control-loop diagram (page Regelkreis)."""
+    if not row:
+        return {"available": False}
+    n = now_view(row)
+    c = row.get("C") or {}
+    obs = row.get("observer") or {}
+    st = row.get("state") or {}
+    fl = row.get("freqlimit") or {}
+    sto = row.get("storage") or {}
+    price = (sto.get("price") or [None])[0]
+    return {
+        "available": True,
+        "ts": row.get("ts"),
+        "input": {"target": n["target"], "price_ct": None if price is None else round(price * 100, 1),
+                  "outdoor": n["outdoor"], "pv_kw": n["pv_kw"]},
+        "plan": {"status": sto.get("status"), "heat_kw": n["plan_kw"], "savings_eur": n["savings_eur"],
+                 "pauses": n["pause"], "solver": sto.get("solver"), "solve_ms": _f(sto.get("solve_ms"), 0),
+                 "prices_known_hours": sto.get("prices_known_hours")},
+        "controller": {"outlet": _f(c.get("outlet"), 1), "slab_target": n["slab_target"], "error": _f(c.get("error")),
+                       "integral_kh": _f(c.get("integral_kh"), 3), "frozen": c.get("frozen"),
+                       "source": c.get("source"), "steps": n["steps"]},
+        "gm": {"now": n["gm"], "target": n["gm_target"], "start": n["gm_start"], "push_k": n["gm_push_k"],
+               "phase": n["hp_phase"], "cap_hz": n["cap_hz"], "hz": n["hz"], "freq_mode": n["freq_mode"],
+               "freq_status": fl.get("status")},
+        "hp": {"hz": n["hz"], "heat_kw": n["heat_kw"], "cop": n["cop"], "defrost_today": n["defrost_today"],
+               "outlet": n["outlet"], "inlet": n["inlet"]},
+        "screed": {"value": n["screed"], "target": n["slab_target"]},
+        "room": {"value": n["room"], "target": n["target"]},
+        "observer": {"status": obs.get("status"), "dist_kw": _f(st.get("dist_kw")), "airing": bool(obs.get("airing")),
+                     "room": _f(st.get("room")), "screed": _f(st.get("screed")), "innovation": _f(obs.get("innovation_room"), 3)},
+    }

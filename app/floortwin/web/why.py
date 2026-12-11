@@ -1,0 +1,145 @@
+"""The controller's current decision in words ("Warum?" panel of the web dashboard).
+
+``explain(row)`` turns the newest cycle row into a few short German sentences (the dashboard
+UI is German).  Each sentence is a dict ``{"key": topic, "text": ...}`` so the page can put the
+topic in bold.  Pure function: no I/O.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+from typing import Any, Dict, List, Optional
+
+
+def _de(v: Any, digits: int = 1) -> str:
+    try:
+        return f"{float(v):.{digits}f}".replace(".", ",")
+    except (TypeError, ValueError):
+        return "–"
+
+
+def _clock(ts: Optional[str], hour: int) -> Optional[int]:
+    """Local clock hour ``hour`` hours after the cycle time ``ts``."""
+    try:
+        t = datetime.fromisoformat(str(ts))
+    except (TypeError, ValueError):
+        return None
+    return (t.astimezone() + timedelta(hours=hour)).hour
+
+
+def _pauses(sto: Dict[str, Any]) -> List[tuple]:
+    heat = sto.get("heat_kw") or []
+    out, h0 = [], None
+    for h, v in enumerate(heat):
+        off = (v or 0.0) < 0.05
+        if off and h0 is None:
+            h0 = h
+        if not off and h0 is not None:
+            out.append((h0, h))
+            h0 = None
+    if h0 is not None:
+        out.append((h0, len(heat)))
+    return out
+
+
+def _plan_sentence(row: Dict[str, Any]) -> Optional[Dict[str, str]]:
+    sto = row.get("storage") or {}
+    c = row.get("C") or {}
+    status = sto.get("status")
+    if not sto or status is None:
+        return None
+    if status not in ("ok", "band_violated"):
+        return {"key": "Speicherplan", "text": f"nicht nutzbar ({status}) – Regler C regelt ohne Plan."}
+    heat = sto.get("heat_kw") or []
+    now_kw = heat[0] if heat else None
+    parts = []
+    if now_kw is not None and now_kw >= 0.05:
+        parts.append(f"heizt jetzt {_de(now_kw)} kW")
+    else:
+        parts.append("pausiert gerade")
+    pauses = [p for p in _pauses(sto) if p[0] > 0][:2]
+    for h0, h1 in pauses:
+        a, b = _clock(row.get("ts"), h0), _clock(row.get("ts"), h1)
+        if a is not None and b is not None:
+            parts.append(f"Pause {a}–{b} Uhr")
+    text = ", ".join(parts)
+    if status == "band_violated":
+        text += " – das Komfortband wird im Plan verletzt"
+    if c.get("source") != "storage":
+        text += " (Plan rechnet nur mit, Regler C regelt)"
+    return {"key": "Speicherplan", "text": text + "."}
+
+
+def _hp_sentence(row: Dict[str, Any]) -> Optional[Dict[str, str]]:
+    hp = (row.get("C") or {}).get("hp") or {}
+    fl = row.get("freqlimit") or {}
+    phase = hp.get("phase")
+    if not hp:
+        return None
+    gm, tgt, start = hp.get("gm_now"), hp.get("gm_target"), hp.get("gm_start")
+    if phase == "waiting_for_start":
+        return {"key": "Wärmepumpe", "text": f"steht und wartet auf den Start: GM {_de(gm, 0)} bis {_de(start, 0)}"
+                                             f" – der Vorlauf wird angehoben, damit sie früher startet."}
+    if phase == "stopping":
+        return {"key": "Wärmepumpe", "text": "soll ausgehen – der Vorlauf wird gesenkt."}
+    hz, cap = fl.get("freq_now_hz"), fl.get("hz")
+    push = hp.get("gm_push_k")
+    if fl.get("mode") == "cap" and hz is not None and cap is not None and hz <= cap - 3:
+        text = f"läuft {hz} Hz unter der Grenze {cap} Hz"
+        if tgt is not None:
+            text += f" → GM werden auf {_de(tgt, 0)} gezogen"
+        if push:
+            text += f" (Vorlauf +{_de(push, 2)} K)"
+        return {"key": "Wärmepumpe", "text": text + "."}
+    if hz is not None:
+        text = f"läuft {hz} Hz"
+        if cap is not None and fl.get("mode") == "cap":
+            text += f" an der Grenze {cap} Hz"
+        if gm is not None:
+            text += f", GM {_de(gm, 0)}"
+            if tgt is not None:
+                text += f" (Ziel {_de(tgt, 0)})"
+        return {"key": "Wärmepumpe", "text": text + "."}
+    return None
+
+
+def _room_sentence(row: Dict[str, Any]) -> Optional[Dict[str, str]]:
+    m = row.get("meas") or {}
+    c = row.get("C") or {}
+    room, target = m.get("room"), row.get("target_eff")
+    if room is None or target is None:
+        return None
+    diff = float(room) - float(target)
+    where = "im Band" if abs(diff) <= 0.2 else ("zu warm" if diff > 0 else "zu kalt")
+    text = f"{_de(room, 2)} °C, Ziel {_de(target)} °C – {where}."
+    if c.get("screed") is not None and c.get("slab_target") is not None:
+        text += f" Estrich {_de(c['screed'])} → Soll {_de(c['slab_target'])} °C."
+    return {"key": "Raum", "text": text}
+
+
+def explain(row: Optional[Dict[str, Any]]) -> List[Dict[str, str]]:
+    """Short sentences on what the controller does now and why."""
+    if not row:
+        return [{"key": "Noch keine Daten", "text": "der erste Regelzyklus läuft in wenigen Minuten."}]
+    out: List[Dict[str, str]] = []
+    if row.get("blocking"):
+        reasons = ", ".join(str(r) for r in row["blocking"]) if isinstance(row["blocking"], list) else str(row["blocking"])
+        out.append({"key": "Sperre", "text": f"{reasons} – FloorTwin sendet nichts, bis sie endet."})
+    elif row.get("grace"):
+        out.append({"key": "Nach Sperre", "text": "der letzte Vorlauf wird noch kurz gehalten."})
+    if row.get("mode") == "shadow" or row.get("sent") is False and not row.get("blocking"):
+        out.append({"key": "Schattenbetrieb", "text": "FloorTwin rechnet mit, sendet aber nichts."})
+    m = row.get("meas") or {}
+    if m.get("dhw"):
+        out.append({"key": "Warmwasser", "text": "wird gerade geladen."})
+    if (row.get("observer") or {}).get("airing"):
+        out.append({"key": "Lüften", "text": "erkannt – die Störung wird nicht gelernt."})
+    for f in (_plan_sentence, _hp_sentence, _room_sentence):
+        s = f(row)
+        if s:
+            out.append(s)
+    sto = row.get("storage") or {}
+    if sto.get("savings_eur") is not None and sto.get("status") in ("ok", "band_violated"):
+        out.append({"key": "Ersparnis", "text": f"des Plans gegenüber normaler Regelung: {_de(sto['savings_eur'], 2)} € "
+                                                f"in {len(sto.get('heat_kw') or [])} h."})
+    return out

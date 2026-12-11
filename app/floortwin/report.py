@@ -265,10 +265,15 @@ def valve_note(fit: Dict[str, Any]) -> Optional[str]:
     base = f"Rücklauf-Ventil im Training {_f(hours, 0)} h offen ({_f(100 * float(share or 0.0), 0)} % der Zeit)"
     if "kv" in (fit.get("bound_fixed") or []):
         return base + ": Abzweig am Rand des erlaubten Bereichs – nicht bestimmbar, bisheriger Wert festgehalten."
+    if "kv" in (fit.get("weak_kept") or []):
+        # 0.66.0: the 0.59.0 significance rule, not the open hours, kept kv
+        return base + ": Abzweig aus diesen Daten nicht sicher von null zu unterscheiden – bisheriger Wert gehalten."
     if "kv" in (fit.get("fixed") or []):
         if float(share or 0.0) > 0.5:
             return base + ": meist offen, daher nicht von der Grundwärme zu trennen – Abzweig festgehalten."
-        return base + ": noch zu wenig (mindestens 20 h) – Abzweig festgehalten."
+        if float(hours) < 20.0:
+            return base + ": noch zu wenig (mindestens 20 h) – Abzweig festgehalten."
+        return base + ": Abzweig festgehalten."
     return base + "."
 
 

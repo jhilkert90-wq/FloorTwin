@@ -1,5 +1,10 @@
 # Progress
 
+## Works (0.66.0)
+- Web dashboard page Modell & Fit: nightly fit (status, parameter sets, history, start button),
+  fit window comparison with its buttons, log evaluation, analysis export (ingress only).
+- The fit note on the return-valve branch names the real reason.
+
 ## Works (0.65.0)
 - Web dashboard pages Heizkreise and Warmwasser; buttons for the manual charge, its cancel, the
   hot-water calibration and the balancing run (ingress only).

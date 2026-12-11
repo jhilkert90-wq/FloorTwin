@@ -1,6 +1,19 @@
 # Active context
 
-_Last updated: 2026-12-11 (0.65.0)_
+_Last updated: 2026-12-11 (0.66.0)_
+
+## 0.66.0 (2026-12-11) – Modell & Fit in the web dashboard
+- Owner asked to continue with Modell & Fit, then Einstellungen (plan approved: two releases).
+- Done:
+  - `web/model.py` with `/api/fit`, `/api/evaluation` (cached 5 min) and the ingress-only
+    `/api/export`;
+  - actions `fit_now`, `compare_run`, `fit_window_long`, `fit_window_short`;
+  - cards on the Modell & Fit page; checked locally on the export of 10.12.;
+  - fixed the valve note of the fit headline (it said "too few hours" when the 0.59.0
+    significance rule had kept kv).
+- Next: 0.67.0 Einstellungen (wizard with preview, data import with multipart uploads, seed
+  upload, Heizkreise edits); then the Speicher analyses and Status leftovers; then remove
+  Streamlit.
 
 ## 0.65.0 (2026-12-11) – Heizkreise and Warmwasser in the web dashboard
 - Owner checked the overview with the fire burning: it fits. The header time matched the PC

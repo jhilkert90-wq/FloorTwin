@@ -1,0 +1,194 @@
+"""Views for the "Modell & Fit" page of the web dashboard (0.66.0).
+
+The nightly fit (status, parameter sets, run history), the fit window comparison and the log
+evaluation, as plain dicts.  The same texts and numbers as the old pages (``report.fit_headline``,
+``param_table``, ``describe_changes``, ``history_table``, ``explain_floortwin``), with pandas kept
+on the server.  The export ZIP is built by ``export.build_zip``; the server serves it on the
+ingress port only (it holds the options).
+"""
+
+from __future__ import annotations
+
+import math
+import os
+import threading
+import time
+from typing import Any, Dict, List, Optional
+
+import pandas as pd
+
+from .. import config
+from .. import fit as tf
+from .. import report as rep
+from .data import _f, log_path
+
+EVAL_TTL_S = 300.0            # the evaluation reads the whole log: cache it per range
+EVAL_DAYS = (1, 3, 7, 14, 0)  # 0 = the whole log
+_EVAL_CACHE: Dict[int, Any] = {}
+_EVAL_LOCK = threading.Lock()
+
+
+def _clean(v: Any) -> Any:
+    """JSON-safe: NaN/inf → None, numpy scalars → Python."""
+    if isinstance(v, dict):
+        return {str(k): _clean(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [_clean(x) for x in v]
+    if hasattr(v, "item") and not isinstance(v, (str, bytes)):
+        try:
+            v = v.item()
+        except (ValueError, AttributeError):
+            pass
+    if isinstance(v, float) and not math.isfinite(v):
+        return None
+    if v is pd.NaT:
+        return None
+    return v
+
+
+def _records(df: pd.DataFrame) -> Dict[str, Any]:
+    if df is None or df.empty:
+        return {"columns": [], "rows": []}
+    return {"columns": [str(c) for c in df.columns],
+            "rows": [_clean(list(r)) for r in df.astype(object).where(df.notna(), None).itertuples(index=False)]}
+
+
+def config_params() -> Dict[str, float]:
+    return {k: float(getattr(config, f"TWO_NODE_{k.upper()}")) for k in rep.PARAM_INFO
+            if hasattr(config, f"TWO_NODE_{k.upper()}")}
+
+
+def auto_params() -> Optional[Dict[str, float]]:
+    return (tf._read_json(os.path.join(tf.data_dir(), tf.PARAMS_FILE)) or {}).get("params")
+
+
+def _meta_flag(name: str) -> bool:
+    return bool((tf._read_json(os.path.join(tf.data_dir(), tf.META_FILE)) or {}).get(name))
+
+
+def compare_view() -> Dict[str, Any]:
+    """The 60-days-against-all comparison (``fit_compare.json``) and the current choice."""
+    cmp = tf.load_compare()
+    short_days = int(config.TWO_NODE_FIT_WINDOW_DAYS)
+    uses = bool(config.TWO_NODE_FIT_USE_IMPORT)
+    out: Dict[str, Any] = {"available": bool(cmp) or tf.import_start() is not None,
+                           "short_days": short_days, "uses_long": uses,
+                           "current_label": "ganzer Zeitraum" if uses else f"{short_days} Tage",
+                           "status": (cmp or {}).get("status"), "reason": (cmp or {}).get("reason"),
+                           "rows": [], "better": None}
+    if not cmp or cmp.get("status") != "ok":
+        return out
+    names = {"short": f"{short_days} Tage", "long": "ganzer Zeitraum"}
+    for key in ("short", "long"):
+        v = (cmp.get("variants") or {}).get(key) or {}
+        out["rows"].append({"key": key, "name": names[key], "days": v.get("days"), "n_train": v.get("n_train"),
+                            "at_min": _f(v.get("at_min"), 1), "at_max": _f(v.get("at_max"), 1),
+                            "mae_new": _f(v.get("mae_new"), 3), "mae_cold": _f(v.get("mae_cold"), 3),
+                            "duration_s": _f(v.get("duration_s"), 0), "note": v.get("reason") or ""})
+    cur = cmp.get("current") or {}
+    out["rows"].append({"key": "current", "name": "aktueller Satz", "mae_new": _f(cur.get("mae_new"), 3),
+                        "mae_cold": _f(cur.get("mae_cold"), 3)})
+    out["cold_days"] = list(cmp.get("cold_days") or [])
+    out["cold_at"] = _f(cmp.get("cold_at"), 1)
+    out["ts"] = str(cmp.get("ts") or "")[:16].replace("T", " ")
+    better = cmp.get("better")
+    out["better"] = better
+    out["better_label"] = names.get(better) if better else None
+    return out
+
+
+def fit_view() -> Dict[str, Any]:
+    status = tf.status()
+    level, text = rep.fit_headline(status)
+    last = tf._read_json(os.path.join(tf.data_dir(), tf.LAST_RUN_FILE))
+    nxt = rep.next_run(config.TWO_NODE_FIT_TIME, last)
+    days = None
+    if status and status.get("store_from") and status.get("store_to"):
+        days = _f((pd.Timestamp(status["store_to"]) - pd.Timestamp(status["store_from"])).total_seconds() / 86400, 0)
+    auto = auto_params()
+    source = config.TWO_NODE_PARAMS_SOURCE if auto else "config"
+    fitres = (status or {}).get("fit") or {}
+    params = None
+    if fitres:
+        params = _records(rep.param_table({"fest (Optionen)": config_params(), "gefittet": auto,
+                                           "Vorschlag letzter Lauf": fitres.get("params_raw")}))
+    history = rep.history_table(os.path.join(tf.data_dir(), tf.HISTORY_FILE))
+    return _clean({
+        "level": level, "text": text, "data_days": days,
+        "enabled": bool(config.TWO_NODE_FIT_ENABLED),
+        "next_run": nxt.strftime("%d.%m. %H:%M") if config.TWO_NODE_FIT_ENABLED else None,
+        "uses_fitted": source == "auto", "has_fitted": bool(auto),
+        "requested": os.path.exists(tf.flag_file()),
+        "compare_requested": _meta_flag("compare_requested"),
+        "params": params,
+        "changes": rep.describe_changes(fitres.get("params_current"), fitres.get("params_new")),
+        "history": _records(history),
+        "compare": compare_view(),
+    })
+
+
+def clamp_days(days: Any) -> int:
+    try:
+        d = int(float(days))
+    except (TypeError, ValueError):
+        return 7
+    return d if d in EVAL_DAYS else 7
+
+
+def evaluation(days: Any = 7, now: Optional[float] = None) -> Dict[str, Any]:
+    """The log evaluation of the old page (``explain_floortwin`` + ``accuracy_table``), cached 5 min."""
+    d = clamp_days(days)
+    now = time.time() if now is None else now
+    with _EVAL_LOCK:
+        hit = _EVAL_CACHE.get(d)
+        if hit and now - hit[0] < EVAL_TTL_S:
+            return hit[1]
+    path = log_path()
+    if not (os.path.exists(path) or os.path.exists(path + ".1")):
+        out: Dict[str, Any] = {"available": False, "days": d, "lines": [], "table": _records(pd.DataFrame())}
+    else:
+        since = None if d == 0 else pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=d)
+        res, cyc = rep.load_log(path, since, None)
+        summary = rep.summarize_floortwin(res, cyc)
+        out = {"available": True, "days": d, "lines": rep.explain_floortwin(summary),
+               "table": _records(rep.accuracy_table(summary)),
+               "computed": time.strftime("%H:%M", time.localtime(now))}
+    out = _clean(out)
+    with _EVAL_LOCK:
+        _EVAL_CACHE[d] = (now, out)
+    return out
+
+
+def clear_cache() -> None:
+    with _EVAL_LOCK:
+        _EVAL_CACHE.clear()
+
+
+def window_option(long: bool) -> Dict[str, Any]:
+    from .. import supervisor
+    ok, msg = supervisor.save_options({"two_node_fit_use_import": bool(long)})
+    return {"ok": bool(ok), "message": msg}
+
+
+def request_fit() -> Dict[str, Any]:
+    from datetime import datetime, timezone
+    try:
+        os.makedirs(os.path.dirname(tf.flag_file()), exist_ok=True)
+        with open(tf.flag_file(), "w", encoding="utf-8") as fh:
+            fh.write(datetime.now(timezone.utc).isoformat())
+    except OSError as exc:
+        return {"ok": False, "message": f"Konnte den Fit nicht anfordern: {exc}"}
+    return {"ok": True, "message": "Fit angefordert – startet im nächsten Zyklus."}
+
+
+def request_compare() -> Dict[str, Any]:
+    try:
+        tf.request_compare()
+    except OSError as exc:
+        return {"ok": False, "message": f"Konnte den Vergleich nicht anfordern: {exc}"}
+    return {"ok": True, "message": "Vergleich angefordert – läuft mit dem nächsten Fit (startet im nächsten Zyklus)."}
+
+
+def rows_of(table: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Helper for tests: records as dicts."""
+    return [dict(zip(table["columns"], r)) for r in table["rows"]]

@@ -533,3 +533,108 @@ def test_static_pages_wired_065():
     js = open(os.path.join(ROOT, "app", "floortwin", "web", "static", "app.js"), encoding="utf-8").read()
     for name in ("renderDhw", "renderCircuits", "./api/action/", "\"Content-Type\": \"application/json\""):
         assert name in js
+
+
+# ---------------------------------------------------------------------------- 0.66.0 Modell & Fit
+def _fit_files():
+    from floortwin import fit as tf
+    os.makedirs(tf.data_dir(), exist_ok=True)
+    fitres = {"status": "rejected", "reason_codes": [{"code": "no_gain", "new": 0.093, "old": 0.092, "min_gain": 0.005}],
+              "val_mae_current": {"4h": 0.092}, "val_mae_new": {"4h": 0.093}, "val_mae_all_new": {"4h": 0.093},
+              "params_current": {"cr": 28.0, "u": 0.2}, "params_new": {"cr": 26.0, "u": 0.2},
+              "params_raw": {"cr": 26.0, "cs": 6.2}, "valve_hours": 148.0, "valve_share": 0.11,
+              "fixed": ["kv"], "weak_kept": ["kv"]}
+    status = {"finished_at": "2026-12-10T05:10:00+00:00", "store_from": "2025-06-18T00:00:00+00:00",
+              "store_to": "2026-12-10T00:00:00+00:00", "fit": fitres}
+    tf._write_json(os.path.join(tf.data_dir(), tf.STATUS_FILE), status)
+    tf._write_json(os.path.join(tf.data_dir(), tf.PARAMS_FILE), {"params": {"cr": 28.25, "cs": 6.215}})
+    with open(os.path.join(tf.data_dir(), tf.HISTORY_FILE), "w", encoding="utf-8") as fh:
+        for _ in range(3):
+            fh.write(json.dumps(status) + "\n")
+    tf._write_json(os.path.join(tf.data_dir(), tf.COMPARE_FILE), {
+        "status": "ok", "better": "long", "cold_days": ["2026-01-08"], "cold_at": -6.2, "ts": "2026-12-09T05:00:00",
+        "variants": {"short": {"days": 60, "n_train": 900, "at_min": -1.0, "at_max": 9.0, "mae_new": 0.09, "mae_cold": 0.2},
+                     "long": {"days": 540, "n_train": 3000, "at_min": -12.0, "at_max": 20.0, "mae_new": 0.095, "mae_cold": 0.12}},
+        "current": {"mae_new": 0.092, "mae_cold": 0.15}})
+
+
+def test_fit_view_fresh_install(client):
+    d = client.get("/api/fit").json()
+    assert d["level"] == "info" and "noch nicht gelaufen" in d["text"]
+    assert d["params"] is None and d["history"]["rows"] == [] and d["data_days"] is None
+    assert d["compare"]["available"] is False
+
+
+def test_fit_view_with_status_history_and_compare(client):
+    from floortwin.web import model
+    _fit_files()
+    d = client.get("/api/fit").json()
+    assert d["level"] == "warning" and "nicht spürbar besser" in d["text"]
+    assert "nicht sicher von null zu unterscheiden" in d["text"] and "noch zu wenig" not in d["text"]
+    assert d["data_days"] == 540 and d["has_fitted"] is True
+    rows = model.rows_of(d["params"])
+    cr = next(r for r in rows if r["Größe"].startswith("Wärmespeicher Raum"))
+    assert cr["gefittet"] == 28.25 and cr["Vorschlag letzter Lauf"] == 26.0
+    assert any("sinkt" in c for c in d["changes"])
+    assert len(d["history"]["rows"]) == 3 and "Ergebnis" in d["history"]["columns"]
+    cmp = d["compare"]
+    assert cmp["available"] and cmp["better_label"] == "ganzer Zeitraum"
+    assert [r["key"] for r in cmp["rows"]] == ["short", "long", "current"]
+
+
+def test_valve_note_names_the_real_reason():
+    from floortwin import report
+    base = {"valve_hours": 148.0, "valve_share": 0.11, "fixed": ["kv"]}
+    assert "noch zu wenig" not in report.valve_note(base)
+    assert "noch zu wenig" in report.valve_note(dict(base, valve_hours=8.0))
+    assert "von null" in report.valve_note(dict(base, weak_kept=["kv"]))
+
+
+def test_evaluation_reads_the_log_and_caches(client, log):
+    from floortwin.web import model
+    model.clear_cache()
+    d = client.get("/api/evaluation?days=0").json()
+    assert d["available"] and d["days"] == 0 and any("Zeitraum" in x for x in d["lines"])
+    _write_log([])                       # the cache keeps the result for 5 minutes
+    assert client.get("/api/evaluation?days=0").json()["lines"] == d["lines"]
+    assert model.clamp_days(5) == 7 and model.clamp_days("x") == 7
+    model.clear_cache()
+
+
+def test_export_only_through_ingress(monkeypatch, log):
+    import io
+    import zipfile
+    c = TestClient(server.create_app())
+    assert c.get("/api/export?days=1").status_code == 403
+    monkeypatch.setattr(server, "is_ingress", lambda conn: True)
+    c = TestClient(server.create_app())
+    r = c.get("/api/export?days=1")
+    assert r.status_code == 200 and r.headers["content-type"] == "application/zip"
+    assert "attachment" in r.headers["content-disposition"]
+    assert "README.txt" in zipfile.ZipFile(io.BytesIO(r.content)).namelist()
+
+
+def test_fit_actions(monkeypatch):
+    from floortwin import fit as tf
+    from floortwin import supervisor
+    sent = []
+    monkeypatch.setattr(supervisor, "save_options", lambda ch: (sent.append(ch) or (True, "gespeichert")))
+    monkeypatch.setattr(server, "is_ingress", lambda conn: True)
+    c = TestClient(server.create_app())
+    post = lambda n: c.post(f"/api/action/{n}", json={}).json()      # noqa: E731
+    assert post("fit_now")["ok"] and os.path.exists(tf.flag_file())
+    os.remove(tf.flag_file())
+    assert post("compare_run")["ok"] and os.path.exists(tf.flag_file())
+    assert (tf._read_json(os.path.join(tf.data_dir(), tf.META_FILE)) or {}).get("compare_requested") is True
+    assert c.get("/api/fit").json()["compare_requested"] is True
+    assert post("fit_window_long") == {"ok": True, "message": "gespeichert"}
+    assert post("fit_window_short")["ok"]
+    assert sent == [{"two_node_fit_use_import": True}, {"two_node_fit_use_import": False}]
+
+
+def test_model_page_is_wired():
+    with open(os.path.join(ROOT, "app/floortwin/web/static/app.js"), encoding="utf-8") as fh:
+        js = fh.read()
+    for needle in ('fit: "./api/fit"', "./api/evaluation?days=", "./api/export?days=", '"fit_now"', '"compare_run"',
+                   '"fit_window_long"', '"fit_window_short"'):
+        assert needle in js

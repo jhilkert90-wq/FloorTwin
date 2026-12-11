@@ -2,14 +2,15 @@
 
 - ``/`` the single-page dashboard (``static/index.html``, hash routing in ``app.js``);
 - ``/api/...`` read-only JSON built from the cycle log and the learned stores (``web/data.py``,
-  ``web/why.py``, ``web/hp.py``, ``web/hotwater.py``, ``web/circuits.py``);
+  ``web/why.py``, ``web/hp.py``, ``web/hotwater.py``, ``web/circuits.py``, ``web/model.py``);
+- ``/api/export`` (0.66.0) the analysis ZIP, ingress only because it holds the options;
 - ``POST /api/action/<name>`` (0.65.0) the dashboard's buttons, ingress only and JSON only;
 - ``/legacy/...`` reverse proxy to the old Streamlit dashboard (HTTP and its websocket),
   reachable through Home Assistant ingress only.
 
 The app is served on the ingress port and on the direct port (8099).  The direct port has no
 Home Assistant login, so everything that changes something (the legacy dashboard, the action
-endpoints) is limited to requests from the Supervisor's ingress gateway.
+endpoints) or gives out the options (the export) is limited to requests from the Supervisor's ingress gateway.
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from .. import __version__
-from . import circuits, data, hotwater, hp, why
+from . import circuits, data, hotwater, hp, model, why
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 INGRESS_GATEWAY = "172.30.32.2"       # Home Assistant Supervisor ingress proxy
@@ -100,7 +101,11 @@ def _action_balance_run() -> Dict[str, Any]:
 # 0.65.0: write actions. Each only drops the flag file the old dashboard's button drops; the
 # control loop picks it up. Ingress only, and only as JSON (a cross-site form cannot send that).
 ACTIONS = {"dhw_manual": _action_dhw_manual, "dhw_manual_cancel": _action_dhw_manual_cancel,
-           "dhw_calibrate": _action_dhw_calibrate, "balance_run": _action_balance_run}
+           "dhw_calibrate": _action_dhw_calibrate, "balance_run": _action_balance_run,
+           # 0.66.0: nightly fit and fit window
+           "fit_now": model.request_fit, "compare_run": model.request_compare,
+           "fit_window_long": lambda: model.window_option(True),
+           "fit_window_short": lambda: model.window_option(False)}
 
 
 def create_app(legacy_url: str = LEGACY_URL, transport: Optional[httpx.AsyncBaseTransport] = None) -> FastAPI:
@@ -165,6 +170,23 @@ def create_app(legacy_url: str = LEGACY_URL, transport: Optional[httpx.AsyncBase
     @app.get("/api/circuits")
     def heating_circuits() -> JSONResponse:
         return JSONResponse(circuits.circuits_view(), headers=no_cache)
+
+    @app.get("/api/fit")
+    def fit() -> JSONResponse:
+        return JSONResponse(model.fit_view(), headers=no_cache)
+
+    @app.get("/api/evaluation")
+    def evaluation(days: int = 7) -> JSONResponse:
+        return JSONResponse(model.evaluation(days), headers=no_cache)
+
+    @app.get("/api/export", dependencies=[Depends(require_ingress)])
+    def export_zip(days: int = 7) -> Response:
+        # 0.66.0: the ZIP holds the options, so only the ingress port serves it
+        from .. import export
+        d = model.clamp_days(days)
+        name = export.file_name()
+        return Response(export.build_zip(None if d == 0 else float(d)), media_type="application/zip",
+                        headers={"Content-Disposition": f'attachment; filename="{name}"', **no_cache})
 
     @app.post("/api/action/{name}", dependencies=[Depends(require_ingress)])
     def action(name: str, request: Request) -> JSONResponse:

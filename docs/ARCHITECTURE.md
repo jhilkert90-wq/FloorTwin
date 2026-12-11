@@ -359,8 +359,15 @@ Checked on the owner's house: Cr +1 %, Cs +1 %, R +7 %, U −2 % vs the fit.
 - `web/circuits.py` (0.65.0): `circuits_view()` from `balance_job` without pandas: phase, summary,
   recommendation, rooms, circuits per distributor, nights, revisions, the per-night trend and the
   coupling text.
+- `web/model.py` (0.66.0): `fit_view()` (`report.fit_headline`, `next_run`, `param_table`,
+  `describe_changes`, `history_table` as `{columns, rows}`, and `compare_view()` from
+  `fit_compare.json`), `evaluation(days)` (`load_log` + `summarize_floortwin` +
+  `explain_floortwin` + `accuracy_table`; days in 1, 3, 7, 14, 0 = all; cached 5 min per range
+  because it reads the whole log) and the fit actions.
 - Actions (0.65.0): `POST /api/action/<name>`, with `name` one of `dhw_manual`,
-  `dhw_manual_cancel`, `dhw_calibrate` or `balance_run`.
+  `dhw_manual_cancel`, `dhw_calibrate` or `balance_run`; (0.66.0) `fit_now` (fit flag file),
+  `compare_run` (`fit.request_compare`), `fit_window_long` / `fit_window_short`
+  (`supervisor.save_options({"two_node_fit_use_import": …})`).
   - The route depends on `require_ingress` and refuses anything that is not
     `Content-Type: application/json` (415), so a cross-site form cannot trigger it.
   - Each action only writes the flag file the Streamlit button writes.
@@ -371,7 +378,9 @@ Checked on the owner's house: Cr +1 %, Cs +1 %, R +7 %, U −2 % vs the fit.
 - `web/server.py`:
   - `create_app(legacy_url, transport)`;
   - `GET /api/now|why|timeline|loop|meta|health`, and (0.64.0) `history|freqlimit` with
-    `?hours=` (1–168) and `hp|defrost`, and (0.65.0) `dhw|circuits` plus `POST /api/action/<name>`;
+    `?hours=` (1–168) and `hp|defrost`, and (0.65.0) `dhw|circuits` plus `POST /api/action/<name>`,
+    and (0.66.0) `fit`, `evaluation?days=` and `export?days=` (the ZIP of `export.build_zip`,
+    behind `require_ingress` because it holds the options);
   - static files under `/static` (ECharts 5.5.1 vendored in `static/vendor/`, Apache-2.0).
 - Ingress guard: `is_ingress` = client in `ingress_hosts()` (172.30.32.2, plus
   `FLOORTWIN_INGRESS_HOSTS`) and server port = `FLOORTWIN_INGRESS_PORT` (3001). `/legacy` and its

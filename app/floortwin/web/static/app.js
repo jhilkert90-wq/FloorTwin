@@ -1,7 +1,8 @@
 /* FloorTwin web dashboard (0.63.0). Plain JS, no build step.
  * Pages: Übersicht (energy flow, plan strip, "Warum?", cards), Plan (shared time axis),
  * Verlauf and Wärmepumpe (0.64.0), Heizkreise and Warmwasser (0.65.0, first buttons),
- * Modell & Fit (control-loop diagram). Other pages link to the old dashboard for now.
+ * Modell & Fit (control-loop diagram; 0.66.0: nightly fit, window comparison, log evaluation, export).
+ * Other pages link to the old dashboard for now.
  * All URLs are relative so the page works behind Home Assistant ingress. */
 "use strict";
 
@@ -12,11 +13,11 @@ const PAGES = [
   { id: "waermepumpe", label: "Wärmepumpe", render: renderHeatPump, needs: ["hp", "freqlimit", "defrost"] },
   { id: "heizkreise", label: "Heizkreise", render: renderCircuits, needs: ["circuits"] },
   { id: "warmwasser", label: "Warmwasser", render: renderDhw, needs: ["dhw"] },
-  { id: "modell", label: "Modell & Fit", render: renderLoop, needs: ["loop", "why", "timeline"] },
+  { id: "modell", label: "Modell & Fit", render: renderLoop, needs: ["loop", "why", "timeline", "fit"] },
   { id: "einstellungen", label: "Einstellungen", legacy: "Einrichtung / Datenimport" },
 ];
 const REFRESH_MS = 60000;
-const S = { meta: null, now: null, why: null, timeline: null, loop: null, history: null, hp: null, freqlimit: null, defrost: null, dhw: null, circuits: null, charts: [], sel: "gm", hours: 24 };
+const S = { meta: null, now: null, why: null, timeline: null, loop: null, history: null, hp: null, freqlimit: null, defrost: null, dhw: null, circuits: null, fit: null, evalRes: null, evalDays: 7, expDays: 7, charts: [], sel: "gm", hours: 24 };
 
 /* ------------------------------------------------------------------ helpers */
 const $ = (sel) => document.querySelector(sel);
@@ -50,7 +51,7 @@ function width(el, fallback = 600) { return Math.max(260, Math.floor((el && el.c
 async function load(keys) {
   const map = { now: "./api/now", why: "./api/why", timeline: "./api/timeline?hours=24", loop: "./api/loop",
     history: `./api/history?hours=${S.hours}`, freqlimit: `./api/freqlimit?hours=${S.hours}`, hp: "./api/hp", defrost: "./api/defrost",
-    dhw: "./api/dhw?hours=48", circuits: "./api/circuits" };
+    dhw: "./api/dhw?hours=48", circuits: "./api/circuits", fit: "./api/fit" };
   const tasks = keys.map(async (k) => { S[k] = await getJSON(map[k]); });
   if (!S.meta) tasks.push(getJSON("./api/meta").then((m) => { S.meta = m; }));
   await Promise.all(tasks);
@@ -448,7 +449,9 @@ function renderLoop(root) {
   root.innerHTML = `
     <div class="card"><h3>Regelkreis jetzt <span class="sub">– Block antippen für Details</span></h3><div id="loop"></div></div>
     <div class="grid g-why mt"><div class="card" id="detail"></div><div class="card"><h3>Warum?</h3>${whyHTML(S.why && S.why.items)}</div></div>
-    <div class="card mt"><h3>Nächtlicher Fit, Auswertung, Export</h3><p class="sub">Diese Teile von „Modell &amp; Fit“ folgen in einer der nächsten Versionen.</p>${legacyHint("Nächtlicher Fit")}</div>`;
+    ${fitHTML(S.fit)}`;
+  wireActions(root);
+  wireModel(root);
   const draw = () => {
     const el = $("#loop");
     el.innerHTML = loopSVG(Math.min(width(el), 1220), L);
@@ -461,6 +464,110 @@ function renderLoop(root) {
     detailChart();
   };
   draw();
+}
+
+/* ------------------------------------------------------------------ Modell & Fit (0.66.0) */
+function md(s) { return esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>"); }
+function recTable(rec, wide = []) {
+  if (!rec || !rec.rows || !rec.rows.length) return "";
+  const cell = (v, c) => {
+    const w = wide.includes(c) ? ' class="wrap"' : "";
+    if (v == null || v === "") return `<td${w}>–</td>`;
+    return typeof v === "number" ? `<td${w}>${num(v)}</td>` : `<td class="${w ? "wrap" : "txt"}">${esc(v)}</td>`;
+  };
+  return `<div class="scroll"><table class="t"><thead><tr>${rec.columns.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>`
+    + rec.rows.map((r) => `<tr>${r.map((v, i) => cell(v, rec.columns[i])).join("")}</tr>`).join("") + "</tbody></table></div>";
+}
+function selChips(kind, opts, cur) {
+  return `<div class="chips sel" data-kind="${kind}">${opts.map((o) => `<button data-v="${o[0]}" class="${o[0] === cur ? "on" : ""}">${o[1]}</button>`).join("")}</div>`;
+}
+const EVAL_RANGES = [[1, "24 h"], [3, "3 T"], [7, "7 T"], [14, "14 T"], [0, "alles"]];
+function fitHTML(F) {
+  if (!F) return "";
+  const ing = S.meta && S.meta.ingress;
+  const kp = `<div class="kpis">${kpi("Datenbasis", F.data_days != null ? `${fmt(F.data_days, 0)} <small>Tage</small>` : "–")}
+    ${kpi("Nächster Lauf", F.enabled ? esc(F.next_run) : "aus")}
+    ${kpi("Regler nutzt", F.uses_fitted ? "gefitteten Satz" : "festen Satz", "<code>two_node_params_source</code>")}</div>`;
+  const changes = F.changes && F.changes.length ? `<ul class="lines">${F.changes.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>` : "";
+  const params = F.params ? `<details class="mt"><summary><b>Details des letzten Laufs</b> <span class="sub">(Parametersätze)</span></summary>${recTable(F.params, ["Bedeutung"])}${changes}</details>` : "";
+  const hist = F.history && F.history.rows.length ? `<details class="mt"><summary><b>Bisherige Läufe</b> <span class="sub">(${F.history.rows.length})</span></summary>${recTable(F.history, ["Begründung"])}</details>` : "";
+  const fit = `<div class="card mt"><h3>Nächtlicher Fit</h3><p class="msgbox ${esc(F.level)}">${esc(F.text)}</p>${kp}
+    <div>${actionBtn("fit_now", F.requested ? "Fit angefordert" : "Fit jetzt starten", { primary: true, disabled: F.requested })} <span class="act-msg sub"></span></div>${actionNote()}
+    <p class="sub">Startdaten (<code>two_node_seed.csv.gz</code>) hochladen: vorerst im alten Dashboard, Seite „Modell &amp; Fit“.</p>${params}${hist}</div>`;
+  return fit + compareHTML(F.compare) + `<div class="grid g-why mt">${evalHTML()}${exportHTML(ing)}</div>`;
+}
+function compareHTML(C) {
+  if (!C || !C.available) return "";
+  let body;
+  if (C.status === "ok") {
+    const rows = C.rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${r.days == null ? "–" : r.days}</td><td>${r.n_train == null ? "–" : r.n_train}</td>`
+      + `<td>${r.at_min == null ? "–" : `${fmt(r.at_min, 1)} … ${fmt(r.at_max, 1)}`}</td><td>${fmt(r.mae_new, 3)}</td><td>${fmt(r.mae_cold, 3)}</td>`
+      + `<td>${r.duration_s == null ? "–" : fmt(r.duration_s, 0)}</td><td class="wrap">${esc(r.note || "")}</td></tr>`).join("");
+    body = `<div class="scroll"><table class="t"><thead><tr><th>Fenster</th><th>Tage</th><th>Trainings&shy;fenster</th><th>Außen °C</th><th>MAE 4 h neueste Tage</th><th>MAE 4 h kälteste Tage</th><th>Rechenzeit s</th><th>Hinweis</th></tr></thead><tbody>${rows}</tbody></table></div>`
+      + (C.cold_days && C.cold_days.length ? `<p class="sub">Kälteste Heiztage (${fmt(C.cold_at, 1)} °C im Mittel): ${C.cold_days.map(esc).join(", ")} · gerechnet ${esc(C.ts)} UTC</p>` : "")
+      + (C.better_label ? `<p class="msgbox info">Genauer: <b>${esc(C.better_label)}</b> (Mittel aus beiden Prüfungen, kleiner ist besser).</p>` : "");
+  } else if (C.status) {
+    body = `<p class="warnbox">Vergleich nicht möglich: ${esc(C.reason || "–")}</p>`;
+  } else {
+    body = '<p class="sub">Noch kein Vergleich – er läuft nach „Übernehmen“ im Datenimport oder per Knopf.</p>';
+  }
+  return `<div class="card mt"><h3>Fenster-Vergleich</h3>
+    <p class="sub">Fit über ${C.short_days} Tage gegen den Fit über alle Heiztage (Datenimport + HA), geprüft an denselben zurückgehaltenen Tagen: den neuesten und den kältesten. Umgestellt wird nur per Knopf.</p>
+    <p>Aktuell: <b>${esc(C.current_label)}</b></p>${body}
+    <div>${actionBtn("compare_run", S.fit.compare_requested ? "Vergleich angefordert" : "Vergleich neu rechnen", { disabled: S.fit.compare_requested })}
+    ${actionBtn("fit_window_long", "Ganzen Zeitraum verwenden", { disabled: C.uses_long, confirm: "Den Fit künftig über den ganzen Zeitraum rechnen? Das ändert die Option two_node_fit_use_import." })}
+    ${actionBtn("fit_window_short", `${C.short_days} Tage behalten`, { disabled: !C.uses_long, confirm: `Den Fit künftig über ${C.short_days} Tage rechnen? Das ändert die Option two_node_fit_use_import.` })}
+    <span class="act-msg sub"></span></div>${actionNote()}</div>`;
+}
+function evalHTML() {
+  const R = S.evalRes;
+  let out = "";
+  if (R && R.days === S.evalDays) {
+    out = R.available
+      ? `<ul class="lines">${R.lines.map((l) => `<li>${md(l)}</li>`).join("")}</ul>`
+        + (R.table && R.table.rows.length ? `<details class="mt"><summary class="sub">Alle Zahlen</summary>${recTable(R.table)}</details>` : "")
+        + `<p class="sub">gerechnet ${esc(R.computed || "")} (5 min zwischengespeichert)</p>`
+      : '<p class="sub">Noch kein Log vorhanden.</p>';
+  }
+  return `<div class="card" id="evalcard"><h3>Log-Auswertung</h3>
+    <p class="sub">Genauigkeit, Komfort, Zustände und Vergleich mit der laufenden Heizung, in Worten.</p>
+    ${selChips("eval", EVAL_RANGES, S.evalDays)}<div><button class="btn act" id="evalbtn">Auswerten</button> <span class="sub" id="evalmsg"></span></div><div id="evalout">${out}</div></div>`;
+}
+function exportHTML(ing) {
+  const body = ing
+    ? `${selChips("exp", EVAL_RANGES.map((r) => [r[0], r[0] === 1 ? "1 Tag" : r[0] === 0 ? "alles" : `${r[0]} Tage`]), S.expDays)}
+       <div><a class="btn act" id="expbtn" href="./api/export?days=${S.expDays}" download>Export herunterladen</a></div>`
+    : '<p class="sub">Der Export enthält die Optionen und ist nur über Home Assistant (Seitenleiste „FloorTwin“) erreichbar.</p>';
+  return `<div class="card"><h3>Export für die Analyse</h3>
+    <p class="sub">Ein ZIP mit allen gelernten Daten und Kurven, dem aktuellen Speicherplan, den Optionen und dem Regel-Log (JSON und CSV). Die README im ZIP erklärt jede Datei. Enthält keine Passwörter oder Tokens. Zeitraum = Log-Zeitraum.</p>${body}</div>`;
+}
+function wireModel(root) {
+  root.querySelectorAll(".chips.sel button").forEach((b) => b.addEventListener("click", () => {
+    const kind = b.parentElement.dataset.kind, v = Number(b.dataset.v);
+    b.parentElement.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+    if (kind === "eval") {
+      S.evalDays = v;
+      const out = $("#evalout");
+      if (out && !(S.evalRes && S.evalRes.days === v)) out.innerHTML = "";
+    } else {
+      S.expDays = v;
+      const a = $("#expbtn");
+      if (a) a.href = `./api/export?days=${v}`;
+    }
+  }));
+  const btn = $("#evalbtn");
+  if (btn) btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    $("#evalmsg").textContent = "wird ausgewertet …";
+    try {
+      S.evalRes = await getJSON(`./api/evaluation?days=${S.evalDays}`);
+      $("#evalcard").outerHTML = evalHTML();
+      wireModel(root);
+    } catch (e) {
+      $("#evalmsg").textContent = e.message;
+      btn.disabled = false;
+    }
+  });
 }
 
 /* ------------------------------------------------------------------ time range (Verlauf, Wärmepumpe) */
@@ -821,7 +928,7 @@ function actionNote() {
   return S.meta && S.meta.ingress ? "" : '<p class="sub">Knöpfe gibt es nur über Home Assistant (Seitenleiste „FloorTwin“).</p>';
 }
 function wireActions(root) {
-  root.querySelectorAll("button.act").forEach((b) => b.addEventListener("click", async () => {
+  root.querySelectorAll("button.act[data-action]").forEach((b) => b.addEventListener("click", async () => {
     if (b.dataset.confirm && !window.confirm(b.dataset.confirm)) return;
     b.disabled = true;
     let msg;

@@ -619,3 +619,4 @@
 - (0.65.0) `why._plan_sentence` listed only pauses starting after hour 0, so a pause that had
   already begun read "pausiert gerade" with no end. `freqlimit.freq_now_hz` is 0 (not missing)
   while the compressor stands, so "is there a frequency" is no test for running.
+- (0.66.0) Since 0.59.0 `kv` can be kept by the significance rule (`weak_kept`) with plenty of open valve hours (owner's grid: 148 h, 11 %); `report.valve_note` read every kept kv as "too few hours". `wireActions` must select only buttons with `data-action`, or a plain `.btn.act` button posts to `/api/action/undefined`.

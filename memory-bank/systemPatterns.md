@@ -262,5 +262,8 @@ above the target. A steady screed below the room only means "gains exceed losses
 - Readers also in `web/hotwater.py` and `web/circuits.py` (0.65.0).
 - Write actions (0.65.0): `POST /api/action/<name>` behind `require_ingress`, JSON only, and the
   action only drops the flag file the old button drops. New buttons follow this pattern.
+- `web/model.py` (0.66.0): fit, window comparison, evaluation. pandas tables go out as
+  `{columns, rows}`; heavy readers (the whole-log evaluation) are cached per argument for 5 min.
+  Anything that hands out the options (the export ZIP) is a GET behind `require_ingress`.
 - Pages not yet rebuilt link to `/legacy/`. A rebuilt page replaces its Streamlit page; Streamlit
   goes away once all pages are rebuilt.

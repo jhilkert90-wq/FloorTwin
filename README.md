@@ -26,6 +26,8 @@ Network settings. Its pages:
 - **Warmwasser** (0.65.0): the tank over 48 h, the plan, and the buttons for one more charge
   today and for calibrating.
 - **Modell & Fit**: the control loop as a diagram with live values; tap a block for details.
+  Since 0.66.0 also the nightly fit (start it, parameter sets, previous runs), the fit window
+  comparison, the log evaluation and the analysis export.
 Pages that are not rebuilt yet open the previous dashboard through the link "Altes Dashboard".
 
 The dashboard page **Heizkreise** balances the floor-heating circuits room by room: every night it

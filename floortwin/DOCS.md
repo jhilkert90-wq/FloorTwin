@@ -1324,7 +1324,18 @@ The sidebar entry **FloorTwin** opens the new dashboard. On the phone it shows o
   - the control loop as a block diagram with live values: inputs → storage plan → controller C →
     degree-minute steering → heat pump → screed → room → observer, with the dashed feedback to
     the plan;
-  - tapping a block shows its details and a 24-h chart.
+  - tapping a block shows its details and a 24-h chart;
+  - nightly fit (0.66.0): the last run in words, data basis, next run, which parameter set the
+    controller uses, "Fit jetzt starten", the parameter sets (fixed, fitted, last proposal) with
+    the changes, and the previous runs (to expand);
+  - fit window comparison (0.66.0): the fit over `two_node_fit_window_days` against the fit over
+    all heating days, with "Vergleich neu rechnen", "Ganzen Zeitraum verwenden" and "N Tage
+    behalten" (the last two change `two_node_fit_use_import`);
+  - log evaluation (0.66.0): pick 24 h to the whole log, press "Auswerten": accuracy, comfort,
+    states and the comparison in words, all numbers to expand;
+  - export (0.66.0): pick the log range and download the analysis ZIP. It holds the options, so
+    it is offered only through Home Assistant.
+  - Uploading the start data (`two_node_seed.csv.gz`) stays in the previous dashboard for now.
 - **Verlauf** (0.64.0)
   - range chips 6 h · 24 h · 3 T · 7 T (the choice is remembered in the browser);
   - cards: room mean and span, mean distance to the target, heat delivered, outdoor span;
@@ -1371,10 +1382,11 @@ The sidebar entry **FloorTwin** opens the new dashboard. On the phone it shows o
 - **Einstellungen** is rebuilt in a later version.
 
 Buttons (0.65.0): "Jetzt auswerten" (Heizkreise), "Weitere Ladung heute planen" /
-"Anforderung zurücknehmen" and "Warmwasser kalibrieren" (Warmwasser).
+"Anforderung zurücknehmen" and "Warmwasser kalibrieren" (Warmwasser); (0.66.0) "Fit jetzt
+starten", "Vergleich neu rechnen", "Ganzen Zeitraum verwenden" and "N Tage behalten" (Modell & Fit).
 - They do exactly what the buttons of the previous dashboard do: they leave a request that the
   next control cycle picks up.
-- Every button asks for confirmation first.
+- The buttons that change an option ask for confirmation first.
 - They only appear when the dashboard is opened through Home Assistant; on port 8099 there are
   none.
   Until then they open the previous dashboard (button, or "Altes Dashboard" in the header).

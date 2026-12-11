@@ -8,6 +8,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.66.0] - 2026-12-11
+
+### Added
+- Web dashboard, page **Modell & Fit**: the nightly fit (last run in words, data basis, next run,
+  parameter sets with the changes, previous runs), the fit window comparison, the log evaluation
+  (24 h to the whole log) and the analysis export.
+- Buttons (only through Home Assistant): "Fit jetzt starten", "Vergleich neu rechnen", "Ganzen
+  Zeitraum verwenden" and "N Tage behalten". The export download is also offered only through
+  Home Assistant, because the ZIP contains the options.
+
+### Fixed
+- Fit page: when the return-valve branch was kept because the data could not tell it from zero,
+  the note said "noch zu wenig (mindestens 20 h)" even with far more open hours. It now names
+  the real reason.
+
 ## [0.65.0] - 2026-12-11
 
 ### Added
@@ -1479,7 +1494,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.65.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.66.0...HEAD
+[0.66.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.65.0...v0.66.0
 [0.65.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.64.0...v0.65.0
 [0.64.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.63.2...v0.64.0
 [0.63.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.63.1...v0.63.2

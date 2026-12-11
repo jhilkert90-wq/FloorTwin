@@ -29,8 +29,8 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 
-from .. import __version__
-from . import circuits, data, hotwater, hp, model, settings, storage, why
+from .. import __version__, config
+from . import circuits, data, hotwater, hp, model, settings, status, storage, why
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 INGRESS_GATEWAY = "172.30.32.2"       # Home Assistant Supervisor ingress proxy
@@ -124,7 +124,9 @@ ACTIONS = {"dhw_manual": _action_dhw_manual, "dhw_manual_cancel": _action_dhw_ma
            "balance_lock": circuits.set_locks, "balance_reading": circuits.new_reading,
            # 0.68.0: Speicher
            "storage_apply": storage.apply_band, "cop_relearn": lambda b: storage.cop_relearn(),
-           "storage_replay": storage.start_replay}
+           "storage_replay": storage.start_replay,
+           # 0.69.0: status extras
+           "fire_relearn": lambda b: status.fire_relearn()}
 
 
 async def _stream_to(request: Request, folder: str, name: str, limit: int) -> int:
@@ -180,7 +182,11 @@ def create_app(legacy_url: str = LEGACY_URL, transport: Optional[httpx.AsyncBase
 
     @app.get("/api/why")
     def why_now() -> JSONResponse:
-        return JSONResponse({"items": why.explain(data.last_cycle())}, headers=no_cache)
+        return JSONResponse({"items": why.explain(data.last_cycle(), config.LEGACY_LOCK_MINUTES)}, headers=no_cache)
+
+    @app.get("/api/status_extras")
+    def status_extras() -> JSONResponse:
+        return JSONResponse(status.status_extras(), headers=no_cache)
 
     @app.get("/api/timeline")
     def timeline(hours: float = 24.0) -> JSONResponse:

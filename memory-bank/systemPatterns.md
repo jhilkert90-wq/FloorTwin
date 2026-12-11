@@ -271,5 +271,7 @@ above the target. A steady screed below the room only means "gains exceed losses
 - Heavy calculations (0.68.0): a request-sized one (the plan simulation) is an ingress-only POST;
   a long one (the replay) runs in a daemon thread of the web process with a polled state, one at a
   time. Plan series go out column-wise so the page can overlay a simulation.
+- Status texts shared with Streamlit (0.69.0) live in `status_texts.py`, storage texts in
+  `storage_texts.py`; `md()` in the front end renders their `**bold**` and `` `code` ``.
 - Pages not yet rebuilt link to `/legacy/`. A rebuilt page replaces its Streamlit page; Streamlit
   goes away once all pages are rebuilt.

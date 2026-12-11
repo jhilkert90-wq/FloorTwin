@@ -930,3 +930,65 @@ def test_storage_page_is_wired():
 def test_price_source_text_moved():
     from floortwin.storage_texts import price_source_text
     assert "2 h Börsenprognose" in price_source_text(["tibber", "forecast", "forecast"], {"method": "offset", "offset": 0.01, "pairs": 5})
+
+
+# ---------------------------------------------------------------------------- 0.69.0 status extras
+from floortwin.web import status as web_status  # noqa: E402
+
+
+def test_why_legacy_lock_and_plan_not_executed():
+    t0 = datetime(2026, 12, 10, 13, 0, tzinfo=timezone.utc)
+    items = why.explain(_row(t0, legacy_lock=True, storage_fallback="fallback"), 15)
+    assert items[0]["key"] == "Legacy-Add-on aktiv" and "15 Minuten lang" in items[0]["text"]
+    assert items[1]["key"] == "Speicherplan nicht ausgeführt" and "Beobachter nicht bereit" in items[1]["text"]
+    assert "eine Weile" in why.explain(_row(t0, legacy_lock=True))[0]["text"]
+    assert "solver: infeasible" in why.explain(_row(t0, storage_fallback="solver: infeasible"))[0]["text"]
+    assert all(i["key"] not in ("Legacy-Add-on aktiv", "Speicherplan nicht ausgeführt") for i in why.explain(_row(t0)))
+
+
+def test_status_extras_not_configured(client, log):
+    d = client.get("/api/status_extras").json()
+    assert d["valves"] == {"configured": False} and d["fire"] == {"configured": False}
+    assert d["gains"]["airing"] is False and len(d["glossary"]) == 7 and d["glossary"][0].startswith("**Zwei-Knoten")
+
+
+def test_status_extras_valves_gains_fire(client, monkeypatch):
+    from floortwin import fireplace, gains, valves
+    t0 = datetime(2026, 12, 10, 13, 0, tzinfo=timezone.utc)
+    row = _row(t0)
+    row["meas"].update(valve_open=[1.0], fire_temp=23.0)
+    row["observer"]["airing"] = True
+    _write_log([row])
+    config.set_option("return_valve_entities", "binary_sensor.keller_ug_hkv")
+    config.set_option("fireplace_temp_entity", "sensor.kamin")
+    monkeypatch.setattr(valves, "load_profile", lambda: {"days": 14, "kv_total": 0.2, "hourly_share": [0.25] * 24,
+                                                         "entities": [{"entity": "binary_sensor.keller_ug_hkv", "status": "ok",
+                                                                       "kv": 0.21, "ret": -0.2, "open_h": 703, "share": 0.29}]})
+    monkeypatch.setattr(gains, "load_profile", lambda: {"active": True, "range_kw": 0.4, "val_mae_4h_without": 0.12,
+                                                        "val_mae_4h": 0.1, "hourly_kw": [0.1] * 24})
+    monkeypatch.setattr(fireplace, "load", lambda: {"k": 4.0, "learned_at": "2026-12-09T03:20:00+00:00", "fires_learned": 0})
+    d = client.get("/api/status_extras").json()
+    v, g, f = d["valves"], d["gains"], d["fire"]
+    assert v["configured"] and "**offen**" in v["lines"][0] and "0,21 kW" in v["lines"][0] and v["hourly_pct"] == [25.0] * 24
+    assert g["airing"] and g["active"] and "gelüftet" in g["lines"][0] and "0.40 kW" in g["lines"][1] and len(g["hourly_kw"]) == 24
+    assert f["configured"] and f["lines"][0] == "Kamin aus (23,0 °C)." and f["curve"] and f["curve"][0][0] == 0.0
+    assert "Zuletzt gelernt: 2026-12-09 03:20 UTC" in f["note"] and f["requested"] is False
+
+
+def test_fire_relearn_action(monkeypatch):
+    from floortwin import fit as tf
+    monkeypatch.setattr(server, "is_ingress", lambda conn: True)
+    c = TestClient(server.create_app())
+    r = c.post("/api/action/fire_relearn", json={}).json()
+    assert r["ok"] and "nächsten Zyklus" in r["message"] and os.path.exists(tf.flag_file())
+    assert web_status.status_extras({})["fire"] == {"configured": False}
+    os.remove(tf.flag_file())
+
+
+def test_status_extras_are_wired():
+    with open(os.path.join(ROOT, "app/floortwin/web/static/app.js"), encoding="utf-8") as fh:
+        js = fh.read()
+    for needle in ('extras: "./api/status_extras"', '"fire_relearn"', "Gerade gelüftet", "Gelernte Einflüsse",
+                   "Was bedeuten die Begriffe?", 'href="#/einstellungen"'):
+        assert needle in js
+    assert "vorerst im alten Dashboard, Seite „Modell &amp; Fit“" not in js

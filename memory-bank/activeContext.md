@@ -1,6 +1,20 @@
 # Active context
 
-_Last updated: 2026-12-11 (0.68.0)_
+_Last updated: 2026-12-11 (0.69.0)_
+
+## 0.69.0 (2026-12-11) – Status leftovers in the web dashboard
+- Second half of the approved plan.
+- Done:
+  - "Warum?" sentences for the legacy lock and a storage plan that was not executed;
+  - `web/status.py` with `/api/status_extras` (switched circuits, daily profile and airing,
+    fireplace, glossary); `fire_text`, `valve_lines` and the glossary moved to `status_texts.py`;
+  - airing card and fireplace details with "Kamin neu lernen" on Übersicht; "Gelernte Einflüsse"
+    and the glossary on Modell & Fit;
+  - checked locally with placeholder valve and fireplace entities (the export of 10.12. has no
+    valve, fireplace or daily-profile files).
+- Next: the Wärmepumpe buttons (learn now, adopt `hp_min_heat_kw`, reset the frequency
+  distribution) and the balancing import/export as one release; then remove Streamlit and
+  `/legacy`.
 
 ## 0.68.0 (2026-12-11) – Speicher page in the web dashboard
 - Owner asked to continue with the storage analyses and the Status leftovers (plan approved: 0.68.0

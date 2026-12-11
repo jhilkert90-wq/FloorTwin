@@ -304,10 +304,10 @@ def test_dashboard_lines_per_circuit():
         {"entity": "binary_sensor.neu", "status": "too_little", "kv": 0.0, "ret": 0.0, "open_h": 4}]}
     lines = app.valve_lines({"valve_open": [1.0, 0.0, 0.0], "valve_ret_k": -0.2}, prof, 0.2,
                             ["binary_sensor.keller_ug_hkv", "binary_sensor.thermostat_az", "binary_sensor.neu"])
-    assert "**offen**" in lines[0] and "0.21 kW" in lines[0] and "29 %" in lines[0]
+    assert "**offen**" in lines[0] and "0,21 kW" in lines[0] and "29 %" in lines[0]
     assert "kein messbarer Einfluss" in lines[1]
     assert "noch nicht gelernt (4 von 20" in lines[2]
-    assert "Estrichmessung läuft weiter" in lines[-1] and "+0.20 K" in lines[-1]
+    assert "Estrichmessung läuft weiter" in lines[-1] and "+0,20 K" in lines[-1]
 
 
 def test_measured_kv_is_taken_alone_when_the_rest_is_not(monkeypatch, tmp_path):

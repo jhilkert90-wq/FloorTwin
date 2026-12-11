@@ -1311,7 +1311,12 @@ The sidebar entry **FloorTwin** opens the new dashboard. On the phone it shows o
   - "Warum macht der Regler das?": the current decision in a few sentences (storage plan and its
     pauses, degree-minute steering and frequency cap, room against target, savings, blocking,
     shadow mode, hot water, airing);
-  - cards for room, heat pump, hot water and the plan's savings.
+  - cards for room, heat pump, hot water and the plan's savings; (0.69.0) a card "Gerade gelüftet"
+    while airing is detected;
+  - "Warum?" (0.69.0) starts with a warning while the legacy add-on still writes (FloorTwin sends
+    nothing) and when the storage plan was not executed in this cycle (with the reason);
+  - Kamin (0.69.0, with `fireplace_temp_entity`, to expand): what was learned, the typical course
+    of a fire and "Kamin neu lernen" (starts the nightly fit now).
 - **Plan**
   - the last 24 h and the next 24 h on one time axis: room with the comfort band (target minus
     `price_expensive_offset_k` to target plus `price_cheap_offset_k`), the planned room and the
@@ -1356,6 +1361,10 @@ The sidebar entry **FloorTwin** opens the new dashboard. On the phone it shows o
   - export (0.66.0): pick the log range and download the analysis ZIP. It holds the options, so
     it is offered only through Home Assistant.
   - The start data (`two_node_seed.csv.gz`) are uploaded on the Einstellungen page (0.67.0).
+  - Gelernte Einflüsse (0.69.0): the switched circuits (state, open share, learned branch and
+    return effect, the hourly open share) and the daily profile of the unexplained heat (with
+    whether it is used, and the hourly values);
+  - "Was bedeuten die Begriffe?" (0.69.0): the glossary.
 - **Verlauf** (0.64.0)
   - range chips 6 h · 24 h · 3 T · 7 T (the choice is remembered in the browser);
   - cards: room mean and span, mean distance to the target, heat delivered, outdoor span;
@@ -1419,7 +1428,8 @@ Buttons (0.65.0): "Jetzt auswerten" (Heizkreise), "Weitere Ladung heute planen" 
 "Anforderung zurücknehmen" and "Warmwasser kalibrieren" (Warmwasser); (0.66.0) "Fit jetzt
 starten", "Vergleich neu rechnen", "Ganzen Zeitraum verwenden" and "N Tage behalten" (Modell & Fit);
 (0.67.0) the forms on Einstellungen and Heizkreise and the file uploads; (0.68.0) "Simulieren",
-"Übernehmen", "Aus dem Verlauf neu lernen" and "Nachspielen" (Speicher).
+"Übernehmen", "Aus dem Verlauf neu lernen" and "Nachspielen" (Speicher); (0.69.0) "Kamin neu
+lernen" (Übersicht).
 - They do exactly what the buttons of the previous dashboard do: they leave a request that the
   next control cycle picks up, or store what the old form stored.
 - The buttons that change an option ask for confirmation first.

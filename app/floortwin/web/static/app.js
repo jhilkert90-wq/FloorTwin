@@ -3,23 +3,24 @@
  * Verlauf and Wärmepumpe (0.64.0), Heizkreise and Warmwasser (0.65.0, first buttons),
  * Modell & Fit (control-loop diagram; 0.66.0: nightly fit, window comparison, log evaluation, export),
  * Einstellungen (0.67.0: start values, data import, start data) and the Heizkreise edits (0.67.0),
- * Speicher (0.68.0: plan, what-if simulation, savings, COP map, plan against reality and replay).
+ * Speicher (0.68.0: plan, what-if simulation, savings, COP map, plan against reality and replay),
+ * status extras (0.69.0: airing card, fireplace details, learned influences, glossary).
  * All URLs are relative so the page works behind Home Assistant ingress. */
 "use strict";
 
 const PAGES = [
-  { id: "uebersicht", label: "Übersicht", render: renderOverview, needs: ["now", "why", "timeline"] },
+  { id: "uebersicht", label: "Übersicht", render: renderOverview, needs: ["now", "why", "timeline", "extras"] },
   { id: "plan", label: "Plan", render: renderPlan, needs: ["now", "timeline"] },
   { id: "speicher", label: "Speicher", render: renderStorage, needs: ["storage", "stoSav", "stoCop", "stoPe", "stoReplay"] },
   { id: "verlauf", label: "Verlauf", render: renderHistory, needs: ["history"] },
   { id: "waermepumpe", label: "Wärmepumpe", render: renderHeatPump, needs: ["hp", "freqlimit", "defrost"] },
   { id: "heizkreise", label: "Heizkreise", render: renderCircuits, needs: ["circuits"] },
   { id: "warmwasser", label: "Warmwasser", render: renderDhw, needs: ["dhw"] },
-  { id: "modell", label: "Modell & Fit", render: renderLoop, needs: ["loop", "why", "timeline", "fit"] },
+  { id: "modell", label: "Modell & Fit", render: renderLoop, needs: ["loop", "why", "timeline", "fit", "extras"] },
   { id: "einstellungen", label: "Einstellungen", render: renderSettings, needs: ["settings"] },
 ];
 const REFRESH_MS = 60000;
-const S = { meta: null, now: null, why: null, timeline: null, loop: null, history: null, hp: null, freqlimit: null, defrost: null, dhw: null, circuits: null, fit: null, settings: null, wz: null, wzPrev: null, dirty: false, flash: null, evalRes: null, evalDays: 7, expDays: 7, storage: null, stoSav: null, stoCop: null, stoPe: null, stoReplay: null, stoSim: null, stoBand: null, stoRuns: [], stoAdv: false, stoSavDays: 3, stoPeDays: 3, charts: [], sel: "gm", hours: 24 };
+const S = { extras: null, meta: null, now: null, why: null, timeline: null, loop: null, history: null, hp: null, freqlimit: null, defrost: null, dhw: null, circuits: null, fit: null, settings: null, wz: null, wzPrev: null, dirty: false, flash: null, evalRes: null, evalDays: 7, expDays: 7, storage: null, stoSav: null, stoCop: null, stoPe: null, stoReplay: null, stoSim: null, stoBand: null, stoRuns: [], stoAdv: false, stoSavDays: 3, stoPeDays: 3, charts: [], sel: "gm", hours: 24 };
 
 /* ------------------------------------------------------------------ helpers */
 const $ = (sel) => document.querySelector(sel);
@@ -55,7 +56,7 @@ async function load(keys) {
     history: `./api/history?hours=${S.hours}`, freqlimit: `./api/freqlimit?hours=${S.hours}`, hp: "./api/hp", defrost: "./api/defrost",
     dhw: "./api/dhw?hours=48", circuits: "./api/circuits", fit: "./api/fit", settings: "./api/settings",
     storage: "./api/storage", stoSav: `./api/storage/savings?days=${S.stoSavDays}`, stoCop: "./api/storage/copmap",
-    stoPe: `./api/storage/planeval?days=${S.stoPeDays}`, stoReplay: "./api/storage/replay" };
+    stoPe: `./api/storage/planeval?days=${S.stoPeDays}`, stoReplay: "./api/storage/replay", extras: "./api/status_extras" };
   const tasks = keys.map(async (k) => { S[k] = await getJSON(map[k]); });
   if (!S.meta) tasks.push(getJSON("./api/meta").then((m) => { S.meta = m; }));
   await Promise.all(tasks);
@@ -204,6 +205,7 @@ function renderOverview(root) {
   const when = dhwWhen();
   const dhwSub = [when && n.dhw_status === "planned" ? null : DHW_STATUS[n.dhw_status] || n.dhw_status, DHW_REASON[n.dhw_reason] || n.dhw_reason]
     .filter(Boolean).join(" · ") + when;
+  const X = S.extras || {};
   const c = (k, v, sub, extra = "") => `<div class="card"><div class="k">${k}</div><div class="v">${v}</div><div class="sub">${sub}</div>${extra}</div>`;
   const cards = [
     c("Raum", `${fmt(n.room, 2)} <small>°C</small>`, `Ziel ${fmt(n.target)} · ${roomState}`, sparkSVG(hist.map((r) => r.room), css("--room"))),
@@ -213,6 +215,7 @@ function renderOverview(root) {
     ...(n.fire && n.fire.burning ? [c("Kamin", `${fmt(n.fire.kw)} <small>kW</small>`,
       `${fmt(n.fire.temp, 0)} °C · seit ${fmt(n.fire.age_h)} h` + (n.fire.remaining_kwh != null ? ` · noch ≈ ${fmt(n.fire.remaining_kwh)} kWh in ${fmt(n.fire.remaining_h)} h` : ""),
       sparkSVG(hist.map((r) => r.fire), css("--fire")))] : []),
+    ...(X.gains && X.gains.airing ? [c("Gerade gelüftet", "Lüften", "Der Raum ist in einer Stunde deutlich gefallen – das zählt nicht als Wärmeverlust, die Vorhersage erwartet, dass er zurückkommt.")] : []),
     n.savings_eur != null
       ? c("Plan · 24 h", `${fmt(n.savings_eur, 2)} <small>€ gespart</small>`, `${fmt(n.plan_cost_eur, 2)} € statt ${fmt(n.baseline_cost_eur, 2)} €`)
       : c("Plan", "–", "kein Speicherplan"),
@@ -225,10 +228,36 @@ function renderOverview(root) {
         <h3 class="mt">Warum macht der Regler das?</h3>${whyHTML(S.why && S.why.items)}
       </div>
     </div>
-    <div class="grid g-cards mt">${cards.join("")}</div>`;
+    <div class="grid g-cards mt">${cards.join("")}</div>${fireHTML(X.fire)}`;
+  wireActions(root);
+  drawFireCurve(X.fire);
   const flow = $("#flow"), strip = $("#strip");
   flow.innerHTML = flowSVG(Math.min(width(flow), 680));
   strip.innerHTML = stripSVG(Math.min(width(strip), 640));
+}
+
+/* 0.69.0: what was learned about the fireplace, with "Kamin neu lernen" */
+function fireHTML(F) {
+  if (!F || !F.configured) return "";
+  return `<details class="card mt"><summary><b>Kamin</b> <span class="sub">– Typischer Verlauf und was gelernt ist</span></summary>
+    <ul class="lines">${F.lines.map((l) => `<li>${md(l)}</li>`).join("")}</ul>
+    ${F.curve && F.curve.length ? `<div id="firecurve" class="chart" style="height:${chartH(200)}px"></div>` : ""}
+    <p class="sub">Ohne Temperatur (Sensor nicht verfügbar) gilt der Kaminstatus an/aus als Rückfallebene. Ein Feuer, das noch nicht brennt, wird nicht vorhergesagt.</p>
+    <div>${actionBtn("fire_relearn", F.requested ? "Fit angefordert" : "Kamin neu lernen", { disabled: F.requested })} <span class="act-msg sub"></span></div>${actionNote()}
+    <p class="sub">Startet den nächtlichen Fit jetzt: lernt Wärme, Schwelle und Verlauf der Feuer neu und passt danach das Raummodell an. ${esc(F.note)}</p></details>`;
+}
+function drawFireCurve(F) {
+  const el = $("#firecurve");
+  if (!el || !F) return;
+  const det = el.closest("details");
+  const draw = () => {
+    if (el.dataset.drawn) return;
+    el.dataset.drawn = "1";
+    chart(el).setOption({ animation: false, tooltip: tip({ valueFormatter: (v) => `${fmt(v, 1)} kW` }), grid: { left: 40, right: 16, top: 14, bottom: 34 },
+      xAxis: { type: "value", name: "Stunden ab Anzünden", nameLocation: "middle", nameGap: 22, nameTextStyle: { color: css("--mu") }, axisLabel: { color: css("--mu") }, splitLine: { show: false } },
+      yAxis: axisY({ name: "kW", nameTextStyle: { color: css("--mu") }, scale: false }), series: [ln("typischer Verlauf", F.curve, css("--fire"), { areaStyle: { color: css("--fire"), opacity: 0.15 } })] });
+  };
+  if (det && !det.open) det.addEventListener("toggle", () => { if (det.open) draw(); }, { once: true }); else draw();
 }
 
 /* ------------------------------------------------------------------ Plan (shared time axis) */
@@ -453,9 +482,10 @@ function renderLoop(root) {
   root.innerHTML = `
     <div class="card"><h3>Regelkreis jetzt <span class="sub">– Block antippen für Details</span></h3><div id="loop"></div></div>
     <div class="grid g-why mt"><div class="card" id="detail"></div><div class="card"><h3>Warum?</h3>${whyHTML(S.why && S.why.items)}</div></div>
-    ${fitHTML(S.fit)}`;
+    ${fitHTML(S.fit)}${learnedHTML(S.extras)}${glossaryHTML(S.extras)}`;
   wireActions(root);
   wireModel(root);
+  drawLearned(S.extras);
   const draw = () => {
     const el = $("#loop");
     el.innerHTML = loopSVG(Math.min(width(el), 1220), L);
@@ -470,8 +500,33 @@ function renderLoop(root) {
   draw();
 }
 
+/* 0.69.0: switched circuits and the daily profile of the unexplained heat; the glossary */
+function learnedHTML(X) {
+  const V = (X || {}).valves || {}, G = (X || {}).gains || {};
+  if (!V.configured && !G.lines?.length && !(G.hourly_kw || []).length) return "";
+  const li = (lines) => `<ul class="lines">${lines.map((l) => `<li>${md(l)}</li>`).join("")}</ul>`;
+  const v = V.configured ? `<div><h4>Geschaltete Kreise (Rücklauf-Ventile / Raumthermostate)</h4>${li(V.lines)}${(V.hourly_pct || []).length ? `<div id="valvebar" class="chart" style="height:${chartH(170)}px"></div><p class="sub">Wirksamer Offen-Anteil je Tagesstunde (für die Vorhersage).</p>` : ""}</div>` : "";
+  const g = (G.lines || []).length || (G.hourly_kw || []).length ? `<div><h4>Tagesprofil &amp; Lüften</h4>${li(G.lines || [])}${(G.hourly_kw || []).length ? `<div id="gainbar" class="chart" style="height:${chartH(170)}px"></div><p class="sub">Unerklärte Wärme je Stunde (UTC), kW.</p>` : ""}</div>` : "";
+  return `<div class="card mt"><h3>Gelernte Einflüsse</h3><div class="grid g-why">${v}${g}</div></div>`;
+}
+function hourBars(el, vals, col, unit) {
+  chart(el).setOption({ animation: false, tooltip: tip({ valueFormatter: (v) => `${fmt(v, unit === "%" ? 0 : 2)} ${unit}` }), grid: { left: 40, right: 10, top: 10, bottom: 22 },
+    xAxis: { type: "category", data: vals.map((_, h) => String(h).padStart(2, "0")), axisLabel: { color: css("--mu"), interval: 3 }, axisTick: { show: false }, axisLine: { lineStyle: { color: css("--line") } } },
+    yAxis: axisY({ scale: false, axisLabel: { color: css("--mu"), formatter: (v) => fmt(v, unit === "%" ? 0 : 1) } }),
+    series: [{ type: "bar", name: unit, data: vals, itemStyle: { color: col, opacity: 0.85 } }] });
+}
+function drawLearned(X) {
+  if (!X) return;
+  if ($("#valvebar")) hourBars($("#valvebar"), X.valves.hourly_pct, css("--dhw"), "%");
+  if ($("#gainbar")) hourBars($("#gainbar"), X.gains.hourly_kw, css("--fire"), "kW");
+}
+function glossaryHTML(X) {
+  const G = (X || {}).glossary || [];
+  return G.length ? `<details class="card mt"><summary><b>Was bedeuten die Begriffe?</b></summary><ul class="lines">${G.map((l) => `<li>${md(l)}</li>`).join("")}</ul></details>` : "";
+}
+
 /* ------------------------------------------------------------------ Modell & Fit (0.66.0) */
-function md(s) { return esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>"); }
+function md(s) { return esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>"); }
 function recTable(rec, wide = []) {
   if (!rec || !rec.rows || !rec.rows.length) return "";
   const cell = (v, c) => {
@@ -497,7 +552,7 @@ function fitHTML(F) {
   const hist = F.history && F.history.rows.length ? `<details class="mt"><summary><b>Bisherige Läufe</b> <span class="sub">(${F.history.rows.length})</span></summary>${recTable(F.history, ["Begründung"])}</details>` : "";
   const fit = `<div class="card mt"><h3>Nächtlicher Fit</h3><p class="msgbox ${esc(F.level)}">${esc(F.text)}</p>${kp}
     <div>${actionBtn("fit_now", F.requested ? "Fit angefordert" : "Fit jetzt starten", { primary: true, disabled: F.requested })} <span class="act-msg sub"></span></div>${actionNote()}
-    <p class="sub">Startdaten (<code>two_node_seed.csv.gz</code>) hochladen: vorerst im alten Dashboard, Seite „Modell &amp; Fit“.</p>${params}${hist}</div>`;
+    <p class="sub">Startdaten (<code>two_node_seed.csv.gz</code>) hochladen: Seite <a href="#/einstellungen">Einstellungen</a>.</p>${params}${hist}</div>`;
   return fit + compareHTML(F.compare) + `<div class="grid g-why mt">${evalHTML()}${exportHTML(ing)}</div>`;
 }
 function compareHTML(C) {

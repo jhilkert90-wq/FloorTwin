@@ -34,8 +34,9 @@ Network settings. Its pages:
 - **Einstellungen** (0.67.0): start values from house data with a live preview, the InfluxDB
   history import (upload, analyse, assign, apply) and the start-data upload. The Heizkreise page
   can edit the setup, enter readings, lock nights and choose the goal.
-The previous dashboard ("Altes Dashboard") still holds the Status extras, the Wärmepumpe buttons
-and the balancing import/export.
+Since 0.69.0 the Übersicht also shows airing and the learned fireplace, and Modell & Fit the
+switched circuits, the daily profile and the glossary. The previous dashboard ("Altes
+Dashboard") still holds the Wärmepumpe buttons and the balancing import/export.
 
 The dashboard page **Heizkreise** balances the floor-heating circuits room by room: every night it
 evaluates the return sensors at the distributors and the room sensors and recommends a flow per

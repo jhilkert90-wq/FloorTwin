@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.69.0)
+- Web dashboard shows the legacy-lock and plan-not-executed warnings, airing, the learned fireplace
+  with relearn, the switched circuits, the daily profile and the glossary.
+
 ## Works (0.68.0)
 - Web dashboard page Speicher: plan KPIs and charts, what-if simulation with runs table and apply,
   savings per plan, COP map with relearn, plan against reality with the background replay.

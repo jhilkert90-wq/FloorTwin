@@ -8,6 +8,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.69.0] - 2026-12-11
+
+### Added
+- Web dashboard: "Warum?" warns while the legacy add-on still writes and when the storage plan was
+  not executed in this cycle.
+- Übersicht: a card while airing is detected, and the fireplace details (what was learned, the
+  typical course of a fire, "Kamin neu lernen").
+- Modell & Fit: "Gelernte Einflüsse" (switched circuits and the daily profile, each with an hourly
+  chart) and the glossary.
+
+### Fixed
+- Switched-circuit lines use decimal commas like the rest of the dashboard.
+- Modell & Fit no longer says the start data are uploaded in the previous dashboard; it links to
+  Einstellungen.
+
 ## [0.68.0] - 2026-12-11
 
 ### Added
@@ -1513,7 +1528,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.68.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.69.0...HEAD
+[0.69.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.68.0...v0.69.0
 [0.68.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.67.0...v0.68.0
 [0.67.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.66.0...v0.67.0
 [0.66.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.65.0...v0.66.0

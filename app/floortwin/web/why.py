@@ -132,11 +132,25 @@ def _room_sentence(row: Dict[str, Any]) -> Optional[Dict[str, str]]:
     return {"key": "Raum", "text": text}
 
 
-def explain(row: Optional[Dict[str, Any]]) -> List[Dict[str, str]]:
+FALLBACK_DE = {"no plan": "kein gültiger Plan", "fallback": "Beobachter nicht bereit – Heizkurve des Modells",
+               "curve_outside_hours": "außerhalb von active_hours – Heizkurve"}
+
+
+def explain(row: Optional[Dict[str, Any]], lock_minutes: Optional[float] = None) -> List[Dict[str, str]]:
     """Short sentences on what the controller does now and why."""
     if not row:
         return [{"key": "Noch keine Daten", "text": "der erste Regelzyklus läuft in wenigen Minuten."}]
     out: List[Dict[str, str]] = []
+    # 0.69.0: the two warnings of the old status page come first
+    if row.get("legacy_lock"):
+        wait = f"{_de(lock_minutes, 0)} Minuten lang" if lock_minutes is not None else "eine Weile"
+        out.append({"key": "Legacy-Add-on aktiv", "text": "es schreibt noch sensor.ml_heating_state. FloorTwin sendet "
+                                                          f"erst, wenn es {wait} nichts mehr geschrieben hat – "
+                                                          "Legacy-Add-on stoppen."})
+    if row.get("storage_fallback"):
+        why = FALLBACK_DE.get(str(row["storage_fallback"]), str(row["storage_fallback"]))
+        out.append({"key": "Speicherplan nicht ausgeführt", "text": f"({why}). In diesem Zyklus hält Regler C das "
+                                                                    "Ziel ohne Preis-/PV-Offsets."})
     if row.get("blocking"):
         reasons = ", ".join(str(r) for r in row["blocking"]) if isinstance(row["blocking"], list) else str(row["blocking"])
         out.append({"key": "Sperre", "text": f"{reasons} – FloorTwin sendet nichts, bis sie endet."})

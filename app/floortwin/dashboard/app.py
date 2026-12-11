@@ -173,22 +173,9 @@ DHW_MANUAL = {"pending": "Weitere Ladung angefordert", "done": "weitere Ladung e
 
 
 def dhw_manual_state(d: dict, now: Optional[datetime] = None) -> dict:
-    """0.61.0: whether "Weitere Ladung heute planen" may be pressed, and why not."""
-    now = now or datetime.now(timezone.utc)
-    try:
-        ws, we = (datetime.fromisoformat(d[k]) for k in ("window_start", "window_end"))
-    except (KeyError, TypeError, ValueError):
-        return {"can": False, "why": "Warmwasserfenster unbekannt."}
-    pending = d.get("manual") == "pending"
-    if pending:
-        return {"can": False, "pending": True, "why": ""}
-    if not ws <= now < we:
-        return {"can": False, "why": f"nur im Warmwasserfenster ({ws.astimezone():%H:%M}–{we.astimezone():%H:%M})"}
-    if not d.get("mandatory_done"):
-        return {"can": False, "why": "die Pflichtladung ist heute noch nicht gelaufen"}
-    if d.get("kind") or d.get("status") in ("running", "go", "planned"):
-        return {"can": False, "why": "es ist bereits eine Ladung geplant oder aktiv"}
-    return {"can": True, "why": ""}
+    """0.61.0: whether "Weitere Ladung heute planen" may be pressed (0.65.0: in ``dhw.manual_state``)."""
+    from floortwin import dhw as dhw_mod
+    return dhw_mod.manual_state(d, now)
 
 
 def freqlimit_text(fl: dict, details: bool = True) -> str:

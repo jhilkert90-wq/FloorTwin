@@ -1347,7 +1347,36 @@ The sidebar entry **FloorTwin** opens the new dashboard. On the phone it shows o
     factor per frequency and outdoor range, and the full table.
   - Learning on demand, adopting `hp_min_heat_kw` and resetting the frequency distribution stay
     in the previous dashboard for now.
-- **Heizkreise, Warmwasser, Einstellungen** are rebuilt in later versions.
+- **Heizkreise** (0.65.0)
+  - phase, revision, last run and the key figures: spread at night, mean against the target,
+    energy balance, valid nights;
+  - the recommendation, when it is current: spread now and after, supply change, sum of flows,
+    the circuits to change (with "expected at the end" once the coupling is learned), the order,
+    the pump hint, and the expected room temperatures;
+  - the rooms table;
+  - each regulated room's deviation from the mean per night, with lines at new valve
+    revisions;
+  - one table per distributor;
+  - the nights and the revisions (to expand).
+  - Entering a new reading, locking nights, the goal, the setup, the CSV import and the export
+    stay in the previous dashboard for now.
+- **Warmwasser** (0.65.0, with `dhw_plan_enabled`)
+  - cards: tank top and load temperature, status and reason, need, today's charges and the
+    window;
+  - "Weitere Ladung heute planen", or "Anforderung zurücknehmen" while one is requested; a
+    disabled button says why;
+  - learned values (rate, COP, volume, charges) and the cooling per hour of day;
+  - "Warmwasser kalibrieren";
+  - the tank over the last 48 h with past charges and the planned charge.
+- **Einstellungen** is rebuilt in a later version.
+
+Buttons (0.65.0): "Jetzt auswerten" (Heizkreise), "Weitere Ladung heute planen" /
+"Anforderung zurücknehmen" and "Warmwasser kalibrieren" (Warmwasser).
+- They do exactly what the buttons of the previous dashboard do: they leave a request that the
+  next control cycle picks up.
+- Every button asks for confirmation first.
+- They only appear when the dashboard is opened through Home Assistant; on port 8099 there are
+  none.
   Until then they open the previous dashboard (button, or "Altes Dashboard" in the header).
 
 Fireplace (0.63.2, with `fireplace_temp_entity`), shown while a fire burns or still gives heat:

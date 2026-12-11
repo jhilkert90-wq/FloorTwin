@@ -315,6 +315,25 @@ def manual_requested() -> bool:
     return os.path.exists(_flag(MANUAL_FLAG))
 
 
+def manual_state(d: Dict[str, Any], now: Optional[datetime] = None) -> Dict[str, Any]:
+    """Whether "Weitere Ladung heute planen" may be pressed, and why not (0.61.0; moved here in
+    0.65.0 so the web dashboard and the old one share it). ``d`` is the log row's ``dhw`` block."""
+    now = now or datetime.now(timezone.utc)
+    try:
+        ws, we = (datetime.fromisoformat(d[k]) for k in ("window_start", "window_end"))
+    except (KeyError, TypeError, ValueError):
+        return {"can": False, "why": "Warmwasserfenster unbekannt."}
+    if d.get("manual") == "pending":
+        return {"can": False, "pending": True, "why": ""}
+    if not ws <= now < we:
+        return {"can": False, "why": f"nur im Warmwasserfenster ({ws.astimezone():%H:%M}–{we.astimezone():%H:%M})"}
+    if not d.get("mandatory_done"):
+        return {"can": False, "why": "die Pflichtladung ist heute noch nicht gelaufen"}
+    if d.get("kind") or d.get("status") in ("running", "go", "planned"):
+        return {"can": False, "why": "es ist bereits eine Ladung geplant oder aktiv"}
+    return {"can": True, "why": ""}
+
+
 def take_manual_request(st: Dict[str, Any], now: float) -> Optional[str]:
     """Cycle: turn the dashboard flags into today's ``manual`` state; returns what happened."""
     out = None

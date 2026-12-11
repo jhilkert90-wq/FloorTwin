@@ -353,12 +353,25 @@ Checked on the owner's house: Cr +1 %, Cs +1 %, R +7 %, U −2 % vs the fit.
     histogram, `heat_limits` and `dfprofile.net_limits`, the min-heat hint;
   - `defrost_view()`: `dfprofile.summary` and `defrost_live` of the newest row.
   - A broken profile or state file gives `available: false`, never an error.
+- `web/hotwater.py` (0.65.0): `dhw_view(hours)` (the newest `dhw` block, `dhw.manual_state`, the
+  tank history and the planned window) and `notes` (standstill start, preheating, held go, GM
+  steering).
+- `web/circuits.py` (0.65.0): `circuits_view()` from `balance_job` without pandas: phase, summary,
+  recommendation, rooms, circuits per distributor, nights, revisions, the per-night trend and the
+  coupling text.
+- Actions (0.65.0): `POST /api/action/<name>`, with `name` one of `dhw_manual`,
+  `dhw_manual_cancel`, `dhw_calibrate` or `balance_run`.
+  - The route depends on `require_ingress` and refuses anything that is not
+    `Content-Type: application/json` (415), so a cross-site form cannot trigger it.
+  - Each action only writes the flag file the Streamlit button writes.
+  - `dhw.manual_state` moved from the dashboard to `dhw.py`; the server checks it before it
+    requests a manual charge.
 - `web/why.py`: `explain(row)` turns the cycle row into German sentences (`{"key", "text"}`).
   Pause hours are shown in the container's local time.
 - `web/server.py`:
   - `create_app(legacy_url, transport)`;
   - `GET /api/now|why|timeline|loop|meta|health`, and (0.64.0) `history|freqlimit` with
-    `?hours=` (1–168) and `hp|defrost`;
+    `?hours=` (1–168) and `hp|defrost`, and (0.65.0) `dhw|circuits` plus `POST /api/action/<name>`;
   - static files under `/static` (ECharts 5.5.1 vendored in `static/vendor/`, Apache-2.0).
 - Ingress guard: `is_ingress` = client in `ingress_hosts()` (172.30.32.2, plus
   `FLOORTWIN_INGRESS_HOSTS`) and server port = `FLOORTWIN_INGRESS_PORT` (3001). `/legacy` and its

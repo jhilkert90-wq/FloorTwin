@@ -53,11 +53,19 @@ def _plan_sentence(row: Dict[str, Any]) -> Optional[Dict[str, str]]:
     heat = sto.get("heat_kw") or []
     now_kw = heat[0] if heat else None
     parts = []
+    all_pauses = _pauses(sto)
     if now_kw is not None and now_kw >= 0.05:
         parts.append(f"heizt jetzt {_de(now_kw)} kW")
     else:
-        parts.append("pausiert gerade")
-    pauses = [p for p in _pauses(sto) if p[0] > 0][:2]
+        # 0.65.0: a pause that starts now gets its end, and the fire is named when it carries the room
+        first = all_pauses[0] if all_pauses and all_pauses[0][0] == 0 else None
+        end = _clock(row.get("ts"), first[1]) if first and first[1] < len(heat) else None
+        text = f"pausiert bis {end} Uhr" if end is not None else "pausiert gerade"
+        fire = row.get("fire") or {}
+        if fire.get("burning") or (fire.get("kw") or 0.0) > 0.05:
+            text += " – der Kamin heizt"
+        parts.append(text)
+    pauses = [p for p in all_pauses if p[0] > 0][:2]
     for h0, h1 in pauses:
         a, b = _clock(row.get("ts"), h0), _clock(row.get("ts"), h1)
         if a is not None and b is not None:
@@ -83,6 +91,13 @@ def _hp_sentence(row: Dict[str, Any]) -> Optional[Dict[str, str]]:
     if phase == "stopping":
         return {"key": "Wärmepumpe", "text": "soll ausgehen – der Vorlauf wird gesenkt."}
     hz, cap = fl.get("freq_now_hz"), fl.get("hz")
+    heat = (row.get("meas") or {}).get("power_kw")
+    if hz == 0 or (hz is None and heat is not None and heat < 0.1):
+        # 0.65.0: was "läuft 0 Hz" while the pump stood still
+        text = "steht"
+        if gm is not None:
+            text += f" (GM {_de(gm, 0)}" + (f", Start bei {_de(start, 0)})" if start is not None else ")")
+        return {"key": "Wärmepumpe", "text": text + "."}
     push = hp.get("gm_push_k")
     if fl.get("mode") == "cap" and hz is not None and cap is not None and hz <= cap - 3:
         text = f"läuft {hz} Hz unter der Grenze {cap} Hz"

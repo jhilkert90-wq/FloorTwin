@@ -616,3 +616,6 @@
 - (0.64.0) The frequency histogram is dominated by the 20-Hz floor above about 3 °C (100 % of the
   minutes there); the heat map is scaled per temperature row to its most frequent frequency, so
   the stages of the cold rows stay visible.
+- (0.65.0) `why._plan_sentence` listed only pauses starting after hour 0, so a pause that had
+  already begun read "pausiert gerade" with no end. `freqlimit.freq_now_hz` is 0 (not missing)
+  while the compressor stands, so "is there a frequency" is no test for running.

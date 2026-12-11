@@ -1,6 +1,18 @@
 # Active context
 
-_Last updated: 2026-12-11 (0.64.0)_
+_Last updated: 2026-12-11 (0.65.0)_
+
+## 0.65.0 (2026-12-11) – Heizkreise and Warmwasser in the web dashboard
+- Owner checked the overview with the fire burning: it fits. The header time matched the PC
+  clock, so the pause hours follow local time (open question closed).
+- Fixed two "Warum?" texts seen in the owner's screenshot ("läuft 0 Hz"; a pause starting now
+  had no end).
+- Done:
+  - Heizkreise and Warmwasser pages;
+  - the first write buttons as ingress-only JSON actions (`/api/action/<name>`);
+  - checked locally on the export of 10.12.
+- Next: Modell & Fit (fit, evaluation, export) + Einstellungen/Import, with the remaining
+  Heizkreise edits (new reading, lock nights, goal, setup); then remove Streamlit.
 
 ## 0.64.0 (2026-12-11) – Verlauf and Wärmepumpe in the web dashboard
 - Owner asked to continue with the Verlauf and Wärmepumpe pages.

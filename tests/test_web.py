@@ -419,3 +419,117 @@ def test_static_pages_wired():
     for name in ("renderHistory", "renderHeatPump", "./api/history?hours=", "./api/freqlimit?hours=", "./api/hp",
                  "./api/defrost"):
         assert name in js
+
+
+# ------------------------------------------------------------------ Heizkreise + Warmwasser, actions (0.65.0)
+from floortwin import balance, balance_job, dhw as dhw_mod, dhw_calib  # noqa: E402
+from floortwin.web import circuits, hotwater  # noqa: E402
+
+
+def test_why_pump_standing_and_pause_now_with_fire():
+    t = datetime(2026, 12, 11, 11, 0, tzinfo=timezone.utc)
+    row = _row(t, heat=(0.0, 0.0, 0.3, 2.0))
+    row["meas"]["power_kw"] = 0.0
+    row["freqlimit"] = {"hz": 80, "mode": "cap", "freq_now_hz": 0, "status": "limiting"}
+    row["C"]["hp"] = {"phase": "running", "gm_now": 99, "gm_start": -60}
+    row["fire"] = {"burning": True, "temp": 58, "kw": 2.4, "age_h": 2.7}
+    items = {i["key"]: i["text"] for i in why.explain(row)}
+    assert items["Wärmepumpe"] == "steht (GM 99, Start bei -60)."
+    end = (t.astimezone() + timedelta(hours=2)).hour
+    assert items["Speicherplan"].startswith(f"pausiert bis {end} Uhr – der Kamin heizt")
+    row["fire"] = {}
+    row["storage"]["heat_kw"] = [0.0] * 4                 # pause to the end of the plan: no end time
+    assert {i["key"]: i["text"] for i in why.explain(row)}["Speicherplan"].startswith("pausiert gerade.")
+
+
+def _win(now):
+    return {"window_start": (now - timedelta(hours=2)).isoformat(), "window_end": (now + timedelta(hours=2)).isoformat()}
+
+
+def test_dhw_manual_state_moved():
+    now = datetime(2026, 12, 11, 10, 0, tzinfo=timezone.utc)
+    assert dhw_mod.manual_state(dict(_win(now), mandatory_done=True, status="no_demand"), now)["can"]
+    assert not dhw_mod.manual_state(dict(_win(now), mandatory_done=False), now)["can"]
+    assert "Warmwasserfenster" in dhw_mod.manual_state(dict(_win(now), mandatory_done=True), now + timedelta(hours=3))["why"]
+
+
+def test_actions_need_ingress_and_json(monkeypatch):
+    c = TestClient(server.create_app())
+    assert c.post("/api/action/balance_run", json={}).status_code == 403          # direct port
+    monkeypatch.setattr(server, "is_ingress", lambda conn: True)
+    c = TestClient(server.create_app())
+    assert c.post("/api/action/balance_run", content="x", headers={"Content-Type": "text/plain"}).status_code == 415
+    assert c.post("/api/action/nope", json={}).status_code == 404
+    r = c.post("/api/action/balance_run", json={})
+    assert r.status_code == 200 and r.json()["ok"] and os.path.exists(balance_job.flag_path())
+    assert c.post("/api/action/dhw_calibrate", json={}).json()["ok"] and dhw_calib.requested()
+    assert c.post("/api/action/dhw_manual_cancel", json={}).json()["ok"]
+
+
+def test_action_dhw_manual_checks_the_window(monkeypatch):
+    monkeypatch.setattr(server, "is_ingress", lambda conn: True)
+    c = TestClient(server.create_app())
+    now = datetime.now(timezone.utc)
+    _write_log([_row(now, dhw=dict(_win(now), mandatory_done=False, status="no_demand"))])
+    r = c.post("/api/action/dhw_manual", json={}).json()
+    assert not r["ok"] and "Pflichtladung" in r["message"] and not dhw_mod.manual_requested()
+    _write_log([_row(now, dhw=dict(_win(now), mandatory_done=True, status="no_demand"))])
+    assert c.post("/api/action/dhw_manual", json={}).json()["ok"] and dhw_mod.manual_requested()
+
+
+def test_dhw_view(log, monkeypatch, client):
+    assert client.get("/api/dhw").json() == {"enabled": False}
+    monkeypatch.setattr(config, "DHW_PLAN_ENABLED", True)
+    t = datetime.fromisoformat(log[-1]["ts"])
+    rows = [_row(t + timedelta(minutes=10 * i), dhw=dict(_win(t), top_temp=40 + i, load_temp=35 + i, status="running",
+                                                          mandatory_done=False, cooling_k_per_h={"top": [0.2] * 24}),
+                 meas=dict(log[-1]["meas"], dhw=True)) for i in range(1, 4)]
+    _write_log(log + rows)
+    v = client.get("/api/dhw?hours=48").json()
+    assert v["enabled"] and v["available"]
+    assert v["dhw"]["top_temp"] == 43 and v["history"][-1] == {"t": rows[-1]["ts"], "top": 43.0, "load": 38.0,
+                                                                "charging": True, "go": False}
+    assert v["manual_state"]["can"] is False and v["dhw"]["cooling_k_per_h"]["top"][0] == 0.2
+
+
+def _balance_data():
+    setup = balance.Setup(rooms=[balance.Room("A", area_m2=20), balance.Room("B", area_m2=10)],
+                          circuits=[balance.Circuit("a1", "A", "EG", length_m=80, flow_lpm=1.0),
+                                    balance.Circuit("b1", "B", "EG", length_m=50, flow_lpm=0.6)],
+                          distributors=[balance.Distributor("EG")])
+    data = balance_job.load()
+    balance_job.save_setup(data, setup, since=datetime(2026, 12, 1, tzinfo=timezone.utc))
+    for i, (ta, tb) in enumerate(((22.4, 21.8), (22.3, 21.9), (22.35, 21.85))):
+        day = f"2026-12-0{i + 2}"
+        data["nights"][day] = {"date": day, "revision": 1, "valid": True, "target": 22.0, "coverage": 0.9,
+                               "rooms": {"A": {"temp": ta}, "B": {"temp": tb}}}
+    data["summary"] = {"nights": 3, "spread": 0.5, "mean_bias": 0.1, "energy_ratio": 1.02,
+                       "rooms": {"A": {"temp": 22.35, "bias": 0.35, "bias_rel": 0.25, "trend": "waagrecht", "heat_w": 400},
+                                 "B": {"temp": 21.85, "bias": -0.15, "bias_rel": -0.25, "trend": "steigt", "heat_w": 200}},
+                       "circuits": {"a1": {"return": 24.0, "heat_w": 400}, "b1": {"return": 23.5, "heat_w": 200}}}
+    data["recommendation"] = {"revision": 1, "balanced": False, "goal": "balanced", "spread_now": 0.5, "spread_after": 0.2,
+                              "supply_change": 0.1, "total_now": 1.6, "total_after": 1.5, "throttled": 1, "opened": 1,
+                              "circuits": [{"circuit": "a1", "room": "A", "now": 1.0, "new": 0.8, "delta": -0.2, "note": ""},
+                                           {"circuit": "b1", "room": "B", "now": 0.6, "new": 0.6, "delta": 0, "note": ""}],
+                              "order": ["a1", "b1"], "rooms": {"A": {"now": 22.35, "predicted": 22.2}}, "pump": {}}
+    balance_job.save(data)
+
+
+def test_circuits_view(client):
+    assert client.get("/api/circuits").json() == {"configured": False}
+    _balance_data()
+    v = client.get("/api/circuits").json()
+    assert v["configured"] and v["revision"] == 1 and v["summary"]["energy_pct"] == 102
+    assert [r["name"] for r in v["rooms"]] == ["A", "B"] and v["rooms"][0]["w_m2"] == 20.0
+    assert v["rooms"][0]["floor_w_m2k"] == pytest.approx(400 / (24.0 - 22.35) / 20, abs=0.05)
+    assert v["distributors"][0]["circuits"][0]["w_per_m"] == 5.0
+    assert len(v["nights"]) == 3 and v["nights"][0]["night"] == "2026-12-04"
+    assert [s["room"] for s in v["trend"]["series"]] == ["A", "B"] and v["trend"]["series"][0]["values"][0] == 0.3
+    rec = v["recommendation"]
+    assert [c["circuit"] for c in rec["circuits"]] == ["a1"] and rec["order"] == ["a1", "b1"]
+
+
+def test_static_pages_wired_065():
+    js = open(os.path.join(ROOT, "app", "floortwin", "web", "static", "app.js"), encoding="utf-8").read()
+    for name in ("renderDhw", "renderCircuits", "./api/action/", "\"Content-Type\": \"application/json\""):
+        assert name in js

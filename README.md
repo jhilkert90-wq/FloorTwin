@@ -22,6 +22,9 @@ Network settings. Its pages:
 - **Verlauf** (0.64.0): room, target, plan, supply and screed over 6 h to 7 days.
 - **Wärmepumpe** (0.64.0): the learned compressor profile, the frequency limit and the defrost
   profile.
+- **Heizkreise** (0.65.0): the nightly balancing (recommendation, rooms, circuits, nights).
+- **Warmwasser** (0.65.0): the tank over 48 h, the plan, and the buttons for one more charge
+  today and for calibrating.
 - **Modell & Fit**: the control loop as a diagram with live values; tap a block for details.
 Pages that are not rebuilt yet open the previous dashboard through the link "Altes Dashboard".
 

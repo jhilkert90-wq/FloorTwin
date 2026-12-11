@@ -8,6 +8,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.65.0] - 2026-12-11
+
+### Added
+- Web dashboard: the pages **Heizkreise** and **Warmwasser** are rebuilt.
+  - Heizkreise: recommendation, rooms, the per-night trend, the distributors, nights and
+    revisions.
+  - Warmwasser: status, need, learned values, cooling per hour, and the tank over 48 h with past
+    and planned charges.
+- Web dashboard buttons (only through Home Assistant): "Jetzt auswerten", "Weitere Ladung heute
+  planen" / "Anforderung zurücknehmen" and "Warmwasser kalibrieren".
+
+### Fixed
+- "Warum?": a stopped heat pump read "läuft 0 Hz"; it now says "steht" with the degree minutes.
+- "Warum?": a plan pause that starts now gives its end time ("pausiert bis 14 Uhr") and says when
+  the fireplace carries the room.
+
 ## [0.64.0] - 2026-12-11
 
 ### Added
@@ -1463,7 +1479,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.64.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.65.0...HEAD
+[0.65.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.64.0...v0.65.0
 [0.64.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.63.2...v0.64.0
 [0.63.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.63.1...v0.63.2
 [0.63.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.63.0...v0.63.1

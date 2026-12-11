@@ -1,12 +1,14 @@
 """FastAPI app of the web dashboard (0.63.0).
 
 - ``/`` the single-page dashboard (``static/index.html``, hash routing in ``app.js``);
-- ``/api/...`` read-only JSON built from the cycle log (``web/data.py``, ``web/why.py``);
+- ``/api/...`` read-only JSON built from the cycle log and the learned stores (``web/data.py``,
+  ``web/why.py``, ``web/hp.py``, ``web/hotwater.py``, ``web/circuits.py``);
+- ``POST /api/action/<name>`` (0.65.0) the dashboard's buttons, ingress only and JSON only;
 - ``/legacy/...`` reverse proxy to the old Streamlit dashboard (HTTP and its websocket),
   reachable through Home Assistant ingress only.
 
 The app is served on the ingress port and on the direct port (8099).  The direct port has no
-Home Assistant login, so everything that changes something (the legacy dashboard, later write
+Home Assistant login, so everything that changes something (the legacy dashboard, the action
 endpoints) is limited to requests from the Supervisor's ingress gateway.
 """
 
@@ -23,7 +25,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from .. import __version__
-from . import data, hp, why
+from . import circuits, data, hotwater, hp, why
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 INGRESS_GATEWAY = "172.30.32.2"       # Home Assistant Supervisor ingress proxy
@@ -65,6 +67,40 @@ def require_ingress(request: Request) -> None:
     """Dependency: only the Home Assistant ingress gateway may use this route."""
     if not is_ingress(request):
         raise HTTPException(status_code=403, detail="Nur über Home Assistant (Ingress) erlaubt.")
+
+
+def _action_dhw_manual() -> Dict[str, Any]:
+    from .. import dhw as dhw_mod
+    row = data.last_cycle() or {}
+    ms = dhw_mod.manual_state(row.get("dhw") or {})
+    if not ms.get("can"):
+        return {"ok": False, "message": "Nicht möglich: " + (ms.get("why") or "bereits angefordert") + "."}
+    dhw_mod.request_manual()
+    return {"ok": True, "message": "Angefordert – der nächste Zyklus plant die Ladung."}
+
+
+def _action_dhw_manual_cancel() -> Dict[str, Any]:
+    from .. import dhw as dhw_mod
+    dhw_mod.request_manual(cancel=True)
+    return {"ok": True, "message": "Wird im nächsten Zyklus zurückgenommen."}
+
+
+def _action_dhw_calibrate() -> Dict[str, Any]:
+    from .. import dhw_calib
+    dhw_calib.request()
+    return {"ok": True, "message": "Kalibrierung angefordert – sie läuft im nächsten Zyklus im Hintergrund."}
+
+
+def _action_balance_run() -> Dict[str, Any]:
+    from .. import balance_job
+    balance_job.request_run()
+    return {"ok": True, "message": "Angestoßen – das Ergebnis kommt mit dem nächsten Regelzyklus (≤ 10 min)."}
+
+
+# 0.65.0: write actions. Each only drops the flag file the old dashboard's button drops; the
+# control loop picks it up. Ingress only, and only as JSON (a cross-site form cannot send that).
+ACTIONS = {"dhw_manual": _action_dhw_manual, "dhw_manual_cancel": _action_dhw_manual_cancel,
+           "dhw_calibrate": _action_dhw_calibrate, "balance_run": _action_balance_run}
 
 
 def create_app(legacy_url: str = LEGACY_URL, transport: Optional[httpx.AsyncBaseTransport] = None) -> FastAPI:
@@ -121,6 +157,23 @@ def create_app(legacy_url: str = LEGACY_URL, transport: Optional[httpx.AsyncBase
     @app.get("/api/defrost")
     def defrost() -> JSONResponse:
         return JSONResponse(hp.defrost_view(), headers=no_cache)
+
+    @app.get("/api/dhw")
+    def dhw(hours: float = 48.0) -> JSONResponse:
+        return JSONResponse(hotwater.dhw_view(hours), headers=no_cache)
+
+    @app.get("/api/circuits")
+    def heating_circuits() -> JSONResponse:
+        return JSONResponse(circuits.circuits_view(), headers=no_cache)
+
+    @app.post("/api/action/{name}", dependencies=[Depends(require_ingress)])
+    def action(name: str, request: Request) -> JSONResponse:
+        if not (request.headers.get("content-type") or "").startswith("application/json"):
+            raise HTTPException(status_code=415, detail="JSON erwartet.")
+        fn = ACTIONS.get(name)
+        if fn is None:
+            raise HTTPException(status_code=404, detail="Unbekannte Aktion.")
+        return JSONResponse(fn(), headers=no_cache)
 
     @app.get("/api/loop")
     def loop() -> JSONResponse:

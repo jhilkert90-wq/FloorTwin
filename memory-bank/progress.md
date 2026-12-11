@@ -1,5 +1,10 @@
 # Progress
 
+## Works (0.65.0)
+- Web dashboard pages Heizkreise and Warmwasser; buttons for the manual charge, its cancel, the
+  hot-water calibration and the balancing run (ingress only).
+- "Warum?" says "steht" for a stopped pump and gives the end of a pause that starts now.
+
 ## Works (0.64.0)
 - Web dashboard pages Verlauf (room, supply, screed, plan; 6 h to 7 days) and Wärmepumpe
   (compressor profile, frequency heat map, frequency-limit learning, defrost profile).

@@ -259,5 +259,8 @@ above the target. A steady screed below the room only means "gains exceed losses
   Home Assistant ingress path.
 - Readers: `web/data.py` (overview, plan, loop) and `web/hp.py` (Verlauf, Wärmepumpe, 0.64.0). Each
   returns `available: false` (or `configured` / `enabled: false`) instead of raising.
+- Readers also in `web/hotwater.py` and `web/circuits.py` (0.65.0).
+- Write actions (0.65.0): `POST /api/action/<name>` behind `require_ingress`, JSON only, and the
+  action only drops the flag file the old button drops. New buttons follow this pattern.
 - Pages not yet rebuilt link to `/legacy/`. A rebuilt page replaces its Streamlit page; Streamlit
   goes away once all pages are rebuilt.

@@ -8,6 +8,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.67.0] - 2026-12-11
+
+### Added
+- Web dashboard, page **Einstellungen**: start values from house data with a live preview, the
+  InfluxDB history import (upload, analyse, column mapping, apply, remove, status) and the
+  start-data upload for the nightly fit.
+- Web dashboard, page **Heizkreise**: edit the setup (tables or CSV), download it as CSV, enter a
+  new valve reading, choose the goal and lock nights.
+- While a form has unsaved changes the page no longer refreshes by itself.
+
 ## [0.66.0] - 2026-12-11
 
 ### Added
@@ -1494,7 +1504,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.66.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.67.0...HEAD
+[0.67.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.66.0...v0.67.0
 [0.66.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.65.0...v0.66.0
 [0.65.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.64.0...v0.65.0
 [0.64.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.63.2...v0.64.0

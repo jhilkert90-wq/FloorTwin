@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.67.0)
+- Web dashboard page Einstellungen (wizard with preview, InfluxDB import, start-data upload) and
+  editing on Heizkreise (setup tables and CSV, reading, goal, night locks).
+
 ## Works (0.66.0)
 - Web dashboard page Modell & Fit: nightly fit (status, parameter sets, history, start button),
   fit window comparison with its buttons, log evaluation, analysis export (ingress only).

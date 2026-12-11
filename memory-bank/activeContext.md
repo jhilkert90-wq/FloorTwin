@@ -1,6 +1,19 @@
 # Active context
 
-_Last updated: 2026-12-11 (0.66.0)_
+_Last updated: 2026-12-11 (0.67.0)_
+
+## 0.67.0 (2026-12-11) – Einstellungen and the Heizkreise edits in the web dashboard
+- Second half of the approved plan.
+- Done:
+  - `web/settings.py`: wizard form and preview, import view, mapping validation, upload targets;
+  - `web/circuits.py`: `edit_view` and the setup / goal / lock / reading actions;
+  - CSV and table helpers moved to `balance_csv.py`, import texts to `import_texts.py` (the
+    Streamlit pages import them);
+  - uploads as raw `application/octet-stream` bodies (no new dependency);
+  - actions take a JSON body; the page does not refresh while a form is dirty;
+  - clicked through locally (upload, analyse, mapping save, setup save, reading form).
+- Next: port the Speicher analyses (COP map, plan vs reality, savings), the Status extras and the
+  balancing import/export; then remove Streamlit and `/legacy`.
 
 ## 0.66.0 (2026-12-11) – Modell & Fit in the web dashboard
 - Owner asked to continue with Modell & Fit, then Einstellungen (plan approved: two releases).

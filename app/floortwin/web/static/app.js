@@ -1,8 +1,8 @@
 /* FloorTwin web dashboard (0.63.0). Plain JS, no build step.
  * Pages: Übersicht (energy flow, plan strip, "Warum?", cards), Plan (shared time axis),
  * Verlauf and Wärmepumpe (0.64.0), Heizkreise and Warmwasser (0.65.0, first buttons),
- * Modell & Fit (control-loop diagram; 0.66.0: nightly fit, window comparison, log evaluation, export).
- * Other pages link to the old dashboard for now.
+ * Modell & Fit (control-loop diagram; 0.66.0: nightly fit, window comparison, log evaluation, export),
+ * Einstellungen (0.67.0: start values, data import, start data) and the Heizkreise edits (0.67.0).
  * All URLs are relative so the page works behind Home Assistant ingress. */
 "use strict";
 
@@ -14,10 +14,10 @@ const PAGES = [
   { id: "heizkreise", label: "Heizkreise", render: renderCircuits, needs: ["circuits"] },
   { id: "warmwasser", label: "Warmwasser", render: renderDhw, needs: ["dhw"] },
   { id: "modell", label: "Modell & Fit", render: renderLoop, needs: ["loop", "why", "timeline", "fit"] },
-  { id: "einstellungen", label: "Einstellungen", legacy: "Einrichtung / Datenimport" },
+  { id: "einstellungen", label: "Einstellungen", render: renderSettings, needs: ["settings"] },
 ];
 const REFRESH_MS = 60000;
-const S = { meta: null, now: null, why: null, timeline: null, loop: null, history: null, hp: null, freqlimit: null, defrost: null, dhw: null, circuits: null, fit: null, evalRes: null, evalDays: 7, expDays: 7, charts: [], sel: "gm", hours: 24 };
+const S = { meta: null, now: null, why: null, timeline: null, loop: null, history: null, hp: null, freqlimit: null, defrost: null, dhw: null, circuits: null, fit: null, settings: null, wz: null, wzPrev: null, dirty: false, flash: null, evalRes: null, evalDays: 7, expDays: 7, charts: [], sel: "gm", hours: 24 };
 
 /* ------------------------------------------------------------------ helpers */
 const $ = (sel) => document.querySelector(sel);
@@ -51,7 +51,7 @@ function width(el, fallback = 600) { return Math.max(260, Math.floor((el && el.c
 async function load(keys) {
   const map = { now: "./api/now", why: "./api/why", timeline: "./api/timeline?hours=24", loop: "./api/loop",
     history: `./api/history?hours=${S.hours}`, freqlimit: `./api/freqlimit?hours=${S.hours}`, hp: "./api/hp", defrost: "./api/defrost",
-    dhw: "./api/dhw?hours=48", circuits: "./api/circuits", fit: "./api/fit" };
+    dhw: "./api/dhw?hours=48", circuits: "./api/circuits", fit: "./api/fit", settings: "./api/settings" };
   const tasks = keys.map(async (k) => { S[k] = await getJSON(map[k]); });
   if (!S.meta) tasks.push(getJSON("./api/meta").then((m) => { S.meta = m; }));
   await Promise.all(tasks);
@@ -922,24 +922,114 @@ function renderHeatPump(root) {
 function actionBtn(name, label, opts = {}) {
   const ing = S.meta && S.meta.ingress;
   if (!ing) return "";
-  return `<button class="btn act${opts.primary ? " primary" : ""}" data-action="${name}" data-confirm="${esc(opts.confirm || "")}"${opts.disabled ? " disabled" : ""}>${esc(label)}</button>`;
+  const body = opts.body ? ` data-body="${esc(JSON.stringify(opts.body))}"` : "";
+  return `<button class="btn act${opts.primary ? " primary" : ""}" data-action="${name}" data-confirm="${esc(opts.confirm || "")}"${body}${opts.reload ? ' data-reload="1"' : ""}${opts.disabled ? " disabled" : ""}>${esc(label)}</button>`;
 }
 function actionNote() {
   return S.meta && S.meta.ingress ? "" : '<p class="sub">Knöpfe gibt es nur über Home Assistant (Seitenleiste „FloorTwin“).</p>';
 }
+/* 0.67.0: an action can carry a body – fixed (data-body) or collected from a form (COLLECT[name]);
+ * with data-reload the page reloads after success and shows the message on top. */
+const COLLECT = {};
 function wireActions(root) {
   root.querySelectorAll("button.act[data-action]").forEach((b) => b.addEventListener("click", async () => {
+    const out = b.parentElement.querySelector(".act-msg");
+    let body = b.dataset.body ? JSON.parse(b.dataset.body) : {};
+    if (COLLECT[b.dataset.action]) {
+      body = COLLECT[b.dataset.action](b);
+      if (body == null) return;
+    }
     if (b.dataset.confirm && !window.confirm(b.dataset.confirm)) return;
     b.disabled = true;
-    let msg;
+    let msg, ok = false;
     try {
-      const r = await fetch(`./api/action/${b.dataset.action}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const r = await fetch(`./api/action/${b.dataset.action}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const j = await r.json().catch(() => ({}));
+      ok = r.ok && j.ok !== false;
       msg = r.ok ? j.message : (j.detail || `Fehler ${r.status}`);
     } catch (e) { msg = e.message; }
-    const out = b.parentElement.querySelector(".act-msg");
-    if (out) out.textContent = msg || "";
+    if (ok && b.dataset.reload) { S.dirty = false; S.flash = msg; show(); return; }
+    if (!ok) b.disabled = false;
+    if (out) { out.textContent = msg || ""; out.classList.toggle("err", !ok); }
   }));
+}
+
+/* ------------------------------------------------------------------ forms (0.67.0) */
+function busy() {
+  const a = document.activeElement;
+  return S.dirty || !!(a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName));
+}
+function numIn(v) {
+  if (v == null || String(v).trim() === "") return null;
+  const x = Number(String(v).replace(",", ".").replace("−", "-"));
+  return isNaN(x) ? null : x;
+}
+function cellIn(c, v) {
+  if (c.ro) return c.t === "bool" ? (v ? "✔" : "") : (typeof v === "number" ? num(v) : esc(v == null ? "–" : v));
+  if (c.t === "bool") return `<input type="checkbox" data-k="${esc(c.k)}"${v ? " checked" : ""}>`;
+  if (c.t === "sel") return `<select data-k="${esc(c.k)}">${c.opts.map((o) => `<option value="${esc(o[0])}"${String(o[0]) === String(v == null ? "" : v) ? " selected" : ""}>${esc(o[1])}</option>`).join("")}</select>`;
+  const val = v == null ? "" : (c.t === "num" ? String(v).replace(".", ",") : v);
+  return `<input class="in${c.t === "num" ? " n" : ""}" ${c.t === "num" ? 'inputmode="decimal"' : ""} data-k="${esc(c.k)}" value="${esc(val)}">`;
+}
+function editTable(id, cols, rows, dynamic = false) {
+  const tr = (r) => `<tr>${cols.map((c) => `<td class="${c.ro ? "txt" : "ed"}">${cellIn(c, r[c.k])}</td>`).join("")}${dynamic ? '<td><button class="btn sm delrow" title="Zeile löschen">✕</button></td>' : ""}</tr>`;
+  return `<div class="scroll"><table class="t edit" id="${id}"><thead><tr>${cols.map((c) => `<th>${esc(c.label || c.k)}</th>`).join("")}${dynamic ? "<th></th>" : ""}</tr></thead><tbody>${rows.map(tr).join("")}</tbody></table></div>`
+    + (dynamic ? `<button class="btn sm addrow" data-table="${id}">+ Zeile</button>` : "");
+}
+function readTable(id, cols) {
+  const t = document.getElementById(id);
+  if (!t) return [];
+  return Array.from(t.querySelectorAll("tbody tr")).map((tr) => {
+    const o = {};
+    cols.forEach((c, i) => {
+      const cell = tr.children[i];
+      const el = cell && cell.querySelector("[data-k]");
+      if (!el) return;
+      o[c.k] = c.t === "bool" ? el.checked : c.t === "num" ? numIn(el.value) : el.value;
+    });
+    return o;
+  });
+}
+function wireForms(root, tables = {}) {
+  root.addEventListener("input", (e) => { if (e.target.closest(".form")) { S.dirty = true; showDirty(); } });
+  root.addEventListener("change", (e) => { if (e.target.closest(".form")) { S.dirty = true; showDirty(); } });
+  root.addEventListener("click", (e) => {
+    const del = e.target.closest(".delrow");
+    if (del) { del.closest("tr").remove(); S.dirty = true; showDirty(); return; }
+    const add = e.target.closest(".addrow");
+    if (add) {
+      const t = document.getElementById(add.dataset.table), cols = tables[add.dataset.table];
+      if (!t || !cols) return;
+      t.querySelector("tbody").insertAdjacentHTML("beforeend", `<tr>${cols.map((c) => `<td class="ed">${cellIn(c, c.t === "bool" ? false : (c.def != null ? c.def : ""))}</td>`).join("")}<td><button class="btn sm delrow">✕</button></td></tr>`);
+      S.dirty = true; showDirty();
+    }
+  });
+}
+function showDirty() {
+  const el = $("#dirty");
+  if (el) el.hidden = !S.dirty;
+}
+function dirtyNote() {
+  return `<p class="msgbox warning" id="dirty"${S.dirty ? "" : " hidden"}>Ungespeicherte Änderungen – die Seite aktualisiert sich so lange nicht von selbst. <button class="btn sm" id="discard">Verwerfen</button></p>`;
+}
+function wireDiscard() {
+  const b = $("#discard");
+  if (b) b.addEventListener("click", () => { S.dirty = false; S.wz = null; show(); });
+}
+async function uploadFiles(kind, files, out) {
+  let msg = "";
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    out.textContent = `Lade ${f.name} hoch (${i + 1}/${files.length}, ${fmt(f.size / 1e6, 1)} MB) …`;
+    try {
+      const r = await fetch(`./api/upload/${kind}?name=${encodeURIComponent(f.name)}`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: f });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { out.textContent = `${f.name}: ${j.detail || "Fehler " + r.status}`; out.classList.add("err"); return; }
+      msg = j.message;
+    } catch (e) { out.textContent = e.message; out.classList.add("err"); return; }
+  }
+  S.flash = files.length > 1 ? `${files.length} Dateien hochgeladen.` : msg;
+  show();
 }
 
 /* ------------------------------------------------------------------ Warmwasser */
@@ -1050,7 +1140,9 @@ function recHTML(R) {
 function renderCircuits(root) {
   const C = S.circuits || {};
   if (!C.configured) {
-    root.innerHTML = `<div class="card"><h3>Heizkreise – Abgleich Raum für Raum</h3><p class="sub">${C.error ? "Die Abgleichsdaten sind nicht lesbar." : "Noch nicht eingerichtet. Trage Räume, Heizkreise und Verteiler im alten Dashboard ein; FloorTwin wertet dann jede Nacht Rücklauf, Vorlauf und Raumtemperaturen aus und empfiehlt Durchflüsse. Angesteuert wird nichts – die Ventile stellst du selbst."}</p>${legacyHint("Heizkreise")}</div>`;
+    root.innerHTML = `${dirtyNote()}<div class="card"><h3>Heizkreise – Abgleich Raum für Raum</h3><p class="sub">${C.error ? "Die Abgleichsdaten sind nicht lesbar." : "Noch nicht eingerichtet. Trage unten Räume, Heizkreise und Verteiler ein (oder lade eine CSV); FloorTwin wertet dann jede Nacht Rücklauf, Vorlauf und Raumtemperaturen aus und empfiehlt Durchflüsse. Angesteuert wird nichts – die Ventile stellst du selbst."}</p></div>${C.edit ? balanceEditHTML(C) : ""}`;
+    wireActions(root);
+    wireBalanceEdit(root);
     return;
   }
   const sm = C.summary || {}, ph = C.phase || {};
@@ -1061,7 +1153,7 @@ function renderCircuits(root) {
   const locked = C.nights.filter((n) => n.locked).length;
   const nightRows = C.nights.map((n) => tr([esc(n.night), n.revision != null ? n.revision : "–", esc(n.source), n.valid ? "✔" : "✘", `<span class="mu">${esc(n.reason)}</span>`, `${fmt(n.quiet_pct, 0)} %`, n.energy_pct != null ? `${fmt(n.energy_pct, 0)} %` : "–", fmt(n.outdoor, 1), n.locked ? `gesperrt${n.note ? " – " + esc(n.note) : ""}` : ""])).join("");
   const revRows = C.revisions.map((r) => tr([String(r.id), r.since ? dayTime(r.since) : "–", esc(r.note), fmt(r.sum_lpm, 1)])).join("");
-  root.innerHTML = `
+  root.innerHTML = `${dirtyNote()}
     <div class="card"><h3>Heizkreise – Abgleich Raum für Raum</h3>
       <p><span class="pill info">${esc(ph.text || ph.phase || "–")}</span> <span class="sub">Stand ${C.revision != null ? C.revision : "–"}${C.since ? " seit " + dayTime(C.since).slice(0, 6) : ""}${C.last_run ? " · letzte Auswertung " + dayTime(C.last_run) : ""}</span></p>
       <div class="grid g-4">${kpi("Spreizung nachts", sm.nights ? `${fmt(sm.spread, 2)} <small>K</small>` : "–")}${kpi("Mittel zum Ziel", sm.nights ? `${signed(sm.mean_bias)} <small>K</small>` : "–", "zu hoch/tief für alle: Sache des Reglers")}${kpi("Energiebilanz", sm.energy_pct != null ? `${fmt(sm.energy_pct, 0)} <small>%</small>` : "–", "Kreise ÷ Wärmepumpe, ~100 % passt")}${kpi("Gültige Nächte", sm.nights != null ? String(sm.nights) : "–")}</div>
@@ -1075,8 +1167,9 @@ function renderCircuits(root) {
     <div class="card mt"><details><summary><b>Nächte</b> <span class="sub">(${C.nights.length}${locked ? `, ${locked} gesperrt` : ""})</span></summary><div class="scroll mt"><table class="t"><thead><tr><th>Nacht</th><th>Stand</th><th>Quelle</th><th>gültig</th><th>Grund</th><th>ruhig</th><th>Energiebilanz</th><th>außen °C</th><th>Sperre</th></tr></thead><tbody>${nightRows}</tbody></table></div></details>
       <details class="mt"><summary><b>Stände</b> <span class="sub">(Ventileinstellungen)</span></summary><div class="scroll mt"><table class="t"><thead><tr><th>Stand</th><th>seit</th><th>Notiz</th><th>Summe l/min</th></tr></thead><tbody>${revRows}</tbody></table></div></details>
       <p class="sub">${esc(C.pressure_text)}</p></div>
-    <div class="card mt"><h3>Bearbeiten</h3><p class="sub">Neue Ablesung eintragen, Nächte sperren, Ziel des Abgleichs, Einrichtung, CSV-Import und Export gehen vorerst im alten Dashboard (Seite „Heizkreise“).</p>${legacyHint("Heizkreise")}</div>`;
+    ${balanceEditHTML(C)}`;
   wireActions(root);
+  wireBalanceEdit(root);
   const el = $("#bal-trend");
   if (el) {
     const T = C.trend;
@@ -1093,6 +1186,255 @@ function renderCircuits(root) {
 }
 
 /* ------------------------------------------------------------------ pages not ported yet */
+/* ------------------------------------------------------------------ Einstellungen (0.67.0) */
+const ingOnly = () => '<p class="sub">Ändern geht nur über Home Assistant (Seitenleiste „FloorTwin“).</p>';
+function wzValues() {
+  const o = {};
+  document.querySelectorAll("#wzform [data-k]").forEach((el) => { o[el.dataset.k] = el.tagName === "SELECT" ? el.value : numIn(el.value); });
+  return o;
+}
+function wzFormHTML(W) {
+  const v = S.wz || {};
+  return `<div class="wzgrid form" id="wzform">${W.fields.map((f) => {
+    const cur = v[f.key] != null ? v[f.key] : f.default;
+    const input = f.kind === "sel"
+      ? `<select data-k="${f.key}">${f.options.map((o) => `<option${o === cur ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>`
+      : `<input class="in n" inputmode="decimal" data-k="${f.key}" value="${esc(String(cur).replace(".", ","))}">`;
+    return `<label><span>${esc(f.label)}</span>${input}${f.help ? `<small class="sub">${esc(f.help)}</small>` : ""}</label>`;
+  }).join("")}</div>`;
+}
+function wzPreviewHTML(P) {
+  if (!P) return '<p class="sub">Vorschau wird gerechnet …</p>';
+  const rows = P.params.map((r) => `<tr><td class="txt">${esc(r.name)}</td><td class="txt">${esc(r.unit)}</td><td><b>${num(r.new)}</b></td><td>${r.current == null ? "–" : num(r.current)}</td>${P.has_fitted ? `<td>${r.fit == null ? "–" : num(r.fit)}</td>` : ""}</tr>`).join("");
+  const checks = P.checks.map((c) => `<tr><td class="txt">${esc(c.name)}</td><td>${esc(c.value)}</td><td>${esc(c.usual)}</td><td>${c.ok ? "✓" : "⚠"}</td></tr>`).join("");
+  return `<div class="scroll"><table class="t"><thead><tr><th>Parameter</th><th>Einheit</th><th>neu (Hausdaten)</th><th>aktuell</th>${P.has_fitted ? "<th>Fit (nächtlich)</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>
+    <h4 class="mt">Plausibilität der neuen Werte</h4><div class="scroll"><table class="t"><thead><tr><th>Prüfung</th><th>Wert</th><th>üblich</th><th></th></tr></thead><tbody>${checks}</tbody></table></div>
+    <div class="grid g-why mt"><div><h4>Heizkurve und Heizlast bei ${fmt(P.target, 1)} °C Raumziel</h4><div id="wz-curve" class="chart" style="height:${chartH(280)}px"></div></div>
+    <div><h4>Sprungantwort: +2 K Vorlauf → Raum</h4><div id="wz-step" class="chart" style="height:${chartH(280)}px"></div></div></div>`;
+}
+function drawWz(P) {
+  if (!P) return;
+  const heat = css("--heat"), room = css("--room"), exp = css("--plan");
+  const xy = (xs, ys) => xs.map((x, i) => [x, ys[i]]);
+  const vx = (name) => ({ type: "value", name, nameLocation: "middle", nameGap: 22, nameTextStyle: { color: css("--mu") }, axisLabel: { color: css("--mu"), formatter: (v) => num(v) }, splitLine: { show: false } });
+  const c1 = $("#wz-curve");
+  if (c1) chart(c1).setOption({ animation: false, legend: legendOpt(), tooltip: tip({ valueFormatter: (v) => fmt(v, 1) }), grid: { left: 40, right: 44, top: 34, bottom: 30 },
+    xAxis: Object.assign(vx("außen °C"), { min: -15, max: 15 }),
+    yAxis: [axisY({ name: "°C", nameTextStyle: { color: css("--mu") } }), axisY({ name: "kW", nameTextStyle: { color: css("--mu") }, splitLine: { show: false } })],
+    series: [ln("Vorlauf neu", xy(P.curve.outdoor, P.curve.supply_new), heat), ln("Vorlauf aktuell", xy(P.curve.outdoor, P.curve.supply_cur), heat, { lineStyle: { color: heat, type: "dashed", width: 1.6 } }),
+      ln("Heizlast neu", xy(P.curve.outdoor, P.curve.load_new), exp, { yAxisIndex: 1 }), ln("Heizlast aktuell", xy(P.curve.outdoor, P.curve.load_cur), exp, { yAxisIndex: 1, lineStyle: { color: exp, type: "dashed", width: 1.6 } })] });
+  const c2 = $("#wz-step");
+  if (c2) chart(c2).setOption({ animation: false, legend: legendOpt(), tooltip: tip({ valueFormatter: (v) => fmt(v, 2) }), grid: { left: 40, right: 12, top: 34, bottom: 30 },
+    xAxis: Object.assign(vx("Stunden"), { min: 0, max: 24, interval: 4 }),
+    yAxis: axisY({ name: "K", nameTextStyle: { color: css("--mu") } }),
+    series: [ln("neu", xy(P.step.hours, P.step.new), room), ln("aktuell", xy(P.step.hours, P.step.cur), room, { lineStyle: { color: room, type: "dashed", width: 1.6 } })] });
+}
+let wzT = null;
+async function wzRefresh() {
+  try {
+    const r = await fetch("./api/wizard/preview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ house: S.wz || {} }) });
+    S.wzPrev = await r.json();
+  } catch (e) { return; }
+  const el = $("#wzprev");
+  if (!el) return;
+  S.charts = S.charts.filter((c) => { const keep = !el.contains(c.getDom()); if (!keep) c.dispose(); return keep; });
+  el.innerHTML = wzPreviewHTML(S.wzPrev);
+  drawWz(S.wzPrev);
+}
+COLLECT.wizard_apply = () => ({ house: S.wz || wzValues() });
+
+const IMP_COLS = (targets) => [{ k: "id", label: "Serie", ro: true }, { k: "unit", label: "Einheit", ro: true }, { k: "from", label: "Von", ro: true }, { k: "to", label: "Bis", ro: true },
+  { k: "points", label: "Punkte", ro: true }, { k: "gaps", label: "Lücken", ro: true }, { k: "outliers", label: "Ausreißer", ro: true },
+  { k: "target", label: "Sensor", t: "sel", opts: [["", "— nicht übernehmen —"]].concat(targets.map((t) => [t.key, t.label])) },
+  { k: "factor", label: "Faktor", t: "num" }, { k: "weight", label: "Gewicht", t: "num" }];
+function collectMapping(b) {
+  const I = S.settings.import;
+  const rows = readTable("imptab", IMP_COLS(I.targets));
+  const assign = {};
+  rows.forEach((r, i) => { assign[I.series[i].id] = { target: r.target || null, factor: r.factor == null ? 1 : r.factor, weight: r.weight == null ? 1 : r.weight }; });
+  const derive = {};
+  document.querySelectorAll("#impopts [data-derive]").forEach((el) => { derive[el.dataset.derive] = el.checked; });
+  const valve = {};
+  document.querySelectorAll("#impopts [data-valve]").forEach((el) => { const x = numIn(el.value); if (x != null) valve[el.dataset.valve] = x; });
+  const rt = document.querySelector("#impopts [name=rt]:checked");
+  const ho = document.querySelector("#impopts [data-k=heating_only]");
+  const conf = $("#impconfirm");
+  return { assign, derive, valve, rt_method: rt ? rt.value : I.rt_method, heating_only: ho ? ho.checked : true, confirm: !!(conf && conf.checked && b && b.dataset.action === "import_apply") };
+}
+COLLECT.import_save = collectMapping;
+COLLECT.import_apply = collectMapping;
+
+function importHTML(I, ing) {
+  const forget = I.cop_half_life_days > 0
+    ? `<p class="msgbox info">Das COP-Kennfeld vergisst alte Daten noch (Halbwertszeit ${num(I.cop_half_life_days)} Tage). Bei unveränderter Wärmepumpe und unverändertem Haus können alle Daten gleich zählen. ${actionBtn("forget_off", "Vergessen abschalten", { confirm: "cop_half_life_days auf 0 setzen?", reload: true })}<span class="act-msg sub"></span></p>` : "";
+  const files = I.files.length
+    ? `<ul class="lines">${I.files.map((f) => `<li><code>${esc(f.name)}</code> – ${fmt(f.bytes / 1e6, 1)} MB ${actionBtn("import_delete_file", "Löschen", { body: { name: f.name }, confirm: `${f.name} löschen?`, reload: true })}<span class="act-msg sub"></span></li>`).join("")}</ul>`
+    : '<p class="sub">Noch keine Dateien.</p>';
+  const up = ing ? `<div class="mt"><input type="file" id="impfile" multiple accept=".csv,.gz,.zip,.txt"> <button class="btn act" id="impup">Hochladen</button> <span class="sub" id="impmsg"></span></div>` : "";
+  let mapping = "";
+  if (I.series.length) {
+    const nRoom = I.series.filter((x) => x.target === "indoor_temp_entity").length;
+    const v = I.valve;
+    mapping = `<div class="card mt form"><h3>2 · Spalten zuordnen</h3>
+      <p class="sub">Nur Spalten mit Sensor werden übernommen. Faktor rechnet die Einheit um (z. B. kW → W = 1000). Gewicht gilt nur, wenn mehrere Spalten auf Raumtemperatur liegen.</p>
+      ${ing ? editTable("imptab", IMP_COLS(I.targets), I.series) : recTable({ columns: ["Serie", "Einheit", "Von", "Bis", "Punkte", "Sensor"], rows: I.series.map((x) => [x.id, x.unit, x.from, x.to, x.points, (I.targets.find((t) => t.key === x.target) || {}).label || "–"]) })}
+      <div id="impopts" class="mt">
+        ${nRoom >= 2 ? `<p>Raumtemperatur aus ${nRoom} Räumen: <label><input type="radio" name="rt" value="mean"${I.rt_method !== "median" ? " checked" : ""}> Mittelwert</label> <label><input type="radio" name="rt" value="median"${I.rt_method === "median" ? " checked" : ""}> Median</label></p>` : ""}
+        <details><summary class="sub">Ersatzsensoren und Filter</summary>
+          ${I.derive.map((d) => `<label class="cb"><input type="checkbox" data-derive="${d.key}"${d.on ? " checked" : ""}> ${esc(d.label)}</label>`).join("")}
+          <label class="cb"><input type="checkbox" data-k="heating_only"${I.heating_only ? " checked" : ""}> Heizberechnungen nur mit Heiztagen (Kühltage bleiben gespeichert)</label>
+          <p class="sub">Rücklauf-Ventil aus der Kellertemperatur (nur mit „Hilfsspalte: Kellertemperatur“):</p>
+          <div class="wzgrid">${[["cold_c", "Ventil offen unter (°C)"], ["hyst_k", "Zu ab Grenze + (K)"], ["drop_k", "Lüften: Abfall ab (K)"], ["drop_min", "… innerhalb (min)"], ["max_min", "Lüften: höchstens offen (min)"]]
+            .map((x) => `<label><span>${x[1]}</span><input class="in n" inputmode="decimal" data-valve="${x[0]}" value="${esc(String(v[x[0]]).replace(".", ","))}"></label>`).join("")}</div>
+        </details>
+      </div>
+      ${I.saved_at ? `<p class="sub">Zuletzt gespeichert: ${esc(I.saved_at)} UTC</p>` : ""}
+      ${ing ? `<div>${actionBtn("import_save", "Speichern", { reload: true })} <label class="cb inl"><input type="checkbox" id="impconfirm"> Ja, alle Berechnungen neu lernen</label> ${actionBtn("import_apply", I.apply_requested ? "Übernahme angefordert" : "Übernehmen", { primary: true, reload: true, disabled: I.apply_requested })} ${I.manifest ? actionBtn("import_remove", "Import entfernen", { confirm: "Den übernommenen Import entfernen? Danach wird neu gelernt.", reload: true }) : ""}<span class="act-msg sub"></span></div>` : ingOnly()}
+    </div>`;
+  }
+  let result = "";
+  if (I.status || I.manifest) {
+    const st = I.status ? `<p>Status: <b>${esc(I.status.state)}</b></p>${I.status.steps.length ? `<div class="scroll"><table class="t"><thead><tr><th>Schritt</th><th>ok</th><th>Hinweis</th></tr></thead><tbody>${I.status.steps.map((x) => `<tr><td class="txt">${esc(x.step)}</td><td>${x.ok ? "✓" : "✗"}</td><td class="wrap">${esc(x.note)}</td></tr>`).join("")}</tbody></table></div>` : ""}` : "";
+    const M = I.manifest;
+    let man = "";
+    if (M) {
+      const va = M.valve;
+      man = `<p class="mt">Zeitraum ${esc(M.from)} – ${esc(M.to)}: ${M.days_heating} Heiztage, ${M.days_cooling} Kühltage, ${M.days_neutral} neutrale Tage.</p>
+        ${recTable({ columns: ["Sensor", "Entität", "Von", "Bis", "Punkte", "Quelle", "Ausreißer"], rows: M.targets.map((t) => [t.name, t.entity, t.from, t.to, t.points, t.source, t.outliers]) })}
+        ${va ? `<p class="sub">Rücklauf-Ventil aus der Kellertemperatur: im Mittel ${fmt(va.open_pct, 0)} % offen.${va.agreement ? ` Abgleich mit der Ventil-Spalte (${fmt(va.agreement.hours, 0)} h gemeinsam): ${fmt(va.agreement.agree_pct, 0)} % gleich, offen ${fmt(va.agreement.open_real_pct, 0)} % (echt) gegen ${fmt(va.agreement.open_derived_pct, 0)} % (abgeleitet).` : ""}</p>${va.mostly_open ? `<p class="warnbox">Das Ventil ist laut Kellertemperatur meist offen. Dann lässt sich der Abzweig nicht von der Grundwärme trennen und wird im Fit festgehalten – bitte die Grenze (${num(va.cold_c)} °C) prüfen.</p>` : ""}` : ""}
+        ${M.months.months.length ? `<h4 class="mt">Tage je Monat</h4><div id="imp-months" class="chart" style="height:${chartH(220)}px"></div>` : ""}`;
+    }
+    result = `<div class="card mt"><h3>3 · Übernommen</h3>${st}${man}</div>`;
+  }
+  const seeds = I.seed_files.length ? `<ul class="lines">${I.seed_files.map((f) => `<li><code>${esc(f.name)}</code> – ${fmt(f.bytes / 1e6, 1)} MB ${actionBtn("seed_delete_file", "Löschen", { body: { name: f.name }, confirm: `${f.name} löschen?`, reload: true })}<span class="act-msg sub"></span></li>`).join("")}</ul>` : '<p class="sub">Keine Startdaten abgelegt.</p>';
+  return `<div class="card mt"><h3>Datenimport (InfluxDB)</h3>${forget}
+      <h4>1 · Dateien</h4><p class="sub">InfluxDB-1.x-CSV (auch .csv.gz / .zip, InfluxDB-2-CSV und breite Tabellen). Große CSV-Dateien am besten vorher zippen (≈ 10× kleiner); bis 1 GB je Datei, sonst per Samba nach <code>addon_configs/&lt;slug&gt;/floortwin/import/files</code> kopieren.</p>
+      ${files}${up}
+      ${ing && I.files.length ? `<div class="mt">${actionBtn("import_analyse", "Analysieren", { primary: true, reload: true })} <span class="act-msg sub"></span></div>` : ""}${ing ? "" : ingOnly()}</div>
+    ${mapping}${result}
+    <div class="card mt"><h3>Startdaten für den nächtlichen Fit</h3><p class="sub"><code>two_node_seed.csv.gz</code> – wird beim nächsten Fit übernommen.</p>${seeds}
+      ${ing ? `<div><input type="file" id="seedfile" accept=".gz,.csv"> <button class="btn act" id="seedup">Hochladen</button> <span class="sub" id="seedmsg"></span></div>` : ingOnly()}</div>`;
+}
+function renderSettings(root) {
+  const D = S.settings || {}, W = D.wizard, I = D.import;
+  const ing = S.meta && S.meta.ingress;
+  root.innerHTML = `${dirtyNote()}
+    <div class="card"><h3>Einrichtung – Startwerte aus den Hausdaten</h3>
+      <p class="sub">Aus wenigen Hausdaten errechnet FloorTwin die ersten Modellparameter. Der nächtliche Fit verbessert sie danach aus den Messwerten – die Startwerte müssen nur ungefähr stimmen.</p>
+      ${wzFormHTML(W)}
+      <div id="wzprev" class="mt">${wzPreviewHTML(S.wzPrev)}</div>
+      <p class="sub mt">${W.has_fitted ? "Es gibt bereits gefittete Werte. „Übernehmen“ schreibt die Startwerte in die Konfiguration und stellt <code>two_node_params_source</code> auf <code>auto</code>: FloorTwin rechnet weiter mit dem Fit, die Startwerte wirken erst, wenn du auf <code>config</code> umstellst oder der Fit zurückgesetzt wird." : "„Übernehmen“ schreibt die Startwerte und stellt <code>two_node_params_source</code> auf <code>auto</code>: sobald der nächtliche Fit gelaufen ist, rechnet FloorTwin mit den gelernten Werten."}</p>
+      ${ing ? `<div>${actionBtn("wizard_apply", "Übernehmen", { primary: true, reload: true, confirm: "Die Startwerte in die Add-on-Optionen schreiben?" })} <span class="act-msg sub"></span></div>` : ingOnly()}</div>
+    ${importHTML(I, ing)}
+    <div class="card mt"><h3>Heizkreise</h3><p class="sub">Räume, Heizkreise, Verteiler, neue Ablesungen und gesperrte Nächte bearbeitest du auf der Seite <a href="#/heizkreise">Heizkreise</a>.</p></div>`;
+  wireActions(root);
+  wireForms(root);
+  wireDiscard();
+  const form = $("#wzform");
+  form.addEventListener("input", () => { S.wz = wzValues(); clearTimeout(wzT); wzT = setTimeout(wzRefresh, 400); });
+  form.addEventListener("change", () => { S.wz = wzValues(); clearTimeout(wzT); wzT = setTimeout(wzRefresh, 50); });
+  if (S.wzPrev) drawWz(S.wzPrev); else wzRefresh();
+  const up = $("#impup");
+  if (up) up.addEventListener("click", () => { const f = $("#impfile").files; if (f.length) uploadFiles("import", Array.from(f), $("#impmsg")); });
+  const sup = $("#seedup");
+  if (sup) sup.addEventListener("click", () => { const f = $("#seedfile").files; if (f.length) uploadFiles("seed", Array.from(f), $("#seedmsg")); });
+  const mel = $("#imp-months");
+  if (mel) {
+    const M = I.manifest.months, cols = { "Heiztage": css("--heat"), "Kühltage": css("--room"), "neutral": css("--mu") };
+    chart(mel).setOption({ animation: false, legend: legendOpt(), tooltip: tip({ valueFormatter: (v) => String(v) }), grid: { left: 34, right: 10, top: 30, bottom: 24 },
+      xAxis: { type: "category", data: M.months, axisLabel: { color: css("--mu") } }, yAxis: axisY({ axisLabel: { color: css("--mu") } }),
+      series: M.series.map((x) => ({ name: x.name, type: "bar", stack: "d", data: x.values, itemStyle: { color: cols[x.name] } })) });
+  }
+}
+
+/* ------------------------------------------------------------------ Heizkreise bearbeiten (0.67.0) */
+function balCols(E) {
+  return {
+    rooms: [{ k: "Raum" }, { k: "Fühler" }, { k: "Rolle", t: "sel", opts: E.roles.map((r) => [r, r]), def: "regeln" }, { k: "Fläche m²", t: "num" }, { k: "Ziel-Offset K", t: "num", def: 0 }, { k: "Gewicht", t: "num", def: 1 }],
+    dists: [{ k: "Verteiler" }, { k: "Vorlauffühler" }],
+    circuits: [{ k: "Kreis" }, { k: "Raum" }, { k: "Verteiler" }, { k: "Rücklauffühler" }, { k: "Länge m", t: "num" }, { k: "Durchfluss l/min", t: "num" }, { k: "voll offen", t: "bool" }, { k: "min l/min", t: "num", def: 0.3 }, { k: "max l/min", t: "num", def: 3 }],
+  };
+}
+const READ_COLS = [{ k: "Kreis", ro: true }, { k: "Raum", ro: true }, { k: "bisher", ro: true }, { k: "verstellt", t: "bool" }, { k: "abgelesen", t: "num" }, { k: "voll offen", t: "bool" }];
+const LOCK_COLS = [{ k: "night", label: "Nacht", ro: true }, { k: "validText", label: "gültig", ro: true }, { k: "reason", label: "Grund", ro: true }, { k: "locked", label: "sperren", t: "bool" }, { k: "note", label: "Notiz" }];
+COLLECT.balance_reading = () => ({ rows: readTable("balread", READ_COLS), all_read: !!($("#balallread") || {}).checked, note: ($("#balnote") || {}).value || "" });
+COLLECT.balance_lock = () => ({ locks: readTable("ballock", LOCK_COLS).map((r, i) => ({ night: S.circuits.nights[i].night, locked: r.locked, note: r.note })) });
+COLLECT.balance_setup = () => {
+  const E = S.circuits.edit, cols = balCols(E);
+  const set = {};
+  document.querySelectorAll("#balset [data-set]").forEach((el) => { set[el.dataset.set] = el.value; });
+  const since = $("#balsince");
+  return { rooms: readTable("balrooms", cols.rooms), dists: readTable("baldists", cols.dists), circuits: readTable("balcircuits", cols.circuits), settings: set, since: since ? since.value : "" };
+};
+function balanceSetupHTML(E, open) {
+  const cols = balCols(E), st = E.settings;
+  const since = new Date(Date.now() - E.backfill_days * 864e5).toISOString().slice(0, 10);
+  const inp = (k, label, v) => `<label><span>${label}</span><input class="in" data-set="${k}" value="${esc(v == null ? "" : String(v).replace(".", ","))}"></label>`;
+  return `<details class="mt"${open ? " open" : ""}><summary><b>Einrichtung: Räume, Heizkreise, Verteiler, Pumpe</b></summary>
+    <p class="sub">Rollen: <b>regeln</b> = auf Ziel abgleichen · <b>niedrige Priorität</b> = nur etwas wärmer, wenn Durchfluss übrig ist · <b>ignorieren</b> = Durchfluss bleibt · <b>passiv</b> = kein eigener Kreis, nur beobachten. <b>voll offen</b> hakst du selbst an – diese Kreise werden nie erhöht.</p>
+    <p>CSV laden (Abschnitte [Räume], [Verteiler], [Heizkreise], [Einstellungen] – oder nur eine Heizkreisliste): <input type="file" id="balcsv" accept=".csv,.txt"> <span class="sub" id="balcsvmsg"></span> · <a class="btn sm" href="./api/balance/setup.csv" download>Als CSV herunterladen</a></p>
+    <h4>Räume</h4>${editTable("balrooms", cols.rooms, E.rooms, true)}
+    <h4 class="mt">Verteiler</h4>${editTable("baldists", cols.dists, E.dists, true)}
+    <h4 class="mt">Heizkreise <span class="sub">(Raum und Verteiler genau wie oben geschrieben)</span></h4>${editTable("balcircuits", cols.circuits, E.circuits, true)}
+    <div class="wzgrid mt" id="balset">${inp("pump_speed_pct", "Pumpe jetzt %", st.pump_speed_pct)}${inp("pump_speed_max_pct", "Pumpe max. %", st.pump_speed_max_pct)}${inp("pump_flow_gain", "gemessener Zuwachs bei max. (z. B. 1,10; 0 = schätzen)", st.pump_flow_gain)}${inp("night_start", "Nacht von", st.night_start)}${inp("night_end", "Nacht bis", st.night_end)}
+      ${E.first ? `<label><span>Diese Durchflüsse gelten seit</span><input class="in" type="date" id="balsince" value="${since}"></label>` : ""}</div>
+    <div class="mt">${actionBtn("balance_setup", "Einrichtung speichern", { primary: true, reload: true })} <span class="act-msg sub"></span></div></details>`;
+}
+function balanceEditHTML(C) {
+  const E = C.edit;
+  if (!S.meta || !S.meta.ingress) return `<div class="card mt"><h3>Bearbeiten</h3>${ingOnly()}</div>`;
+  const parts = [];
+  if (C.configured) {
+    parts.push(`<details class="mt"${C.recommendation && !C.recommendation.balanced ? " open" : ""}><summary><b>Ventile eingestellt? Neue Ablesung übernehmen</b></summary>
+      ${editTable("balread", READ_COLS, E.reading)}
+      <label class="cb"><input type="checkbox" id="balallread"> Alle Kreise nach dem Einstellen neu abgelesen (auch die nicht verstellten) – daraus lernt FloorTwin die Kopplung der Kreise</label>
+      <label class="cb">Notiz (optional) <input class="in" id="balnote"></label>
+      <div>${actionBtn("balance_reading", "Übernommen – neuer Stand", { primary: true, reload: true, confirm: "Diese Ablesung als neuen Stand speichern?" })} <span class="act-msg sub"></span></div></details>`);
+    const g = E.goals.find((x) => x.key === E.goal) || E.goals[0];
+    parts.push(`<div class="mt"><b>Ziel des Abgleichs</b><div>${E.goals.map((x) => actionBtn("balance_goal", x.label, { body: { goal: x.key }, primary: x.key === E.goal, disabled: x.key === E.goal, reload: true })).join(" ")} <span class="act-msg sub"></span></div><p class="sub">${esc(g.help)}</p></div>`);
+    if (C.nights.length) {
+      const rows = C.nights.map((n) => ({ night: n.night, validText: n.valid ? "✔" : "✘", reason: n.reason, locked: n.locked, note: n.note }));
+      parts.push(`<details class="mt"><summary><b>Nächte sperren</b> <span class="sub">(z. B. Besuch, offenes Fenster)</span></summary>${editTable("ballock", LOCK_COLS, rows)}
+        <p class="sub">Gesperrte Nächte bleiben in der Liste und im Export, zählen aber nicht für Mittelwerte und Empfehlung.</p>
+        <div>${actionBtn("balance_lock", "Sperren übernehmen", { reload: true })} <span class="act-msg sub"></span></div></details>`);
+    }
+  }
+  parts.push(balanceSetupHTML(E, !C.configured));
+  return `<div class="card mt form"><h3>Bearbeiten</h3>${parts.join("")}<p class="sub mt">Import und Export der Abgleichsdaten gehen vorerst im alten Dashboard (Seite „Heizkreise“).</p></div>`;
+}
+function wireBalanceEdit(root) {
+  const E = S.circuits && S.circuits.edit;
+  if (!E) return;
+  const cols = balCols(E);
+  wireForms(root, { balrooms: cols.rooms, baldists: cols.dists, balcircuits: cols.circuits });
+  wireDiscard();
+  root.addEventListener("change", async (e) => {
+    if (e.target.id !== "balcsv") return;
+    const file = e.target.files[0];
+    if (!file) return;
+    let j;
+    try {
+      const r = await fetch("./api/balance/parse-csv", { method: "POST", headers: { "Content-Type": "text/csv" }, body: await file.text() });
+      j = await r.json();
+      if (!r.ok) j = { ok: false, message: j.detail || `Fehler ${r.status}` };
+    } catch (err) { j = { ok: false, message: err.message }; }
+    if (j.ok) {
+      ["rooms", "dists", "circuits"].forEach((k) => { if (j[k]) E[k] = j[k]; });
+      Object.assign(E.settings, j.settings || {});
+      const det = e.target.closest("details");
+      const tmp = document.createElement("div");
+      tmp.innerHTML = balanceSetupHTML(E, true);
+      const fresh = tmp.firstElementChild;
+      det.replaceWith(fresh);
+      wireActions(fresh);
+      if (j.settings && j.settings.since && $("#balsince")) $("#balsince").value = j.settings.since;
+      S.dirty = true; showDirty();
+    }
+    const out = $("#balcsvmsg");
+    if (out) { out.textContent = j.message || ""; out.classList.toggle("err", !j.ok); }
+  });
+}
+
 function renderLegacy(root, page) {
   root.innerHTML = `<div class="card"><h3>${esc(page.label)}</h3><p class="sub">Diese Seite wird in einer der nächsten Versionen neu gebaut. Bis dahin steht sie im alten Dashboard (Seite „${esc(page.legacy)}“).</p>${legacyHint(page.label)}</div>`;
 }
@@ -1112,15 +1454,20 @@ async function show() {
   renderHeader();
   disposeCharts();
   if (page.render) page.render(root); else renderLegacy(root, page);
+  if (S.flash) {
+    root.insertAdjacentHTML("afterbegin", `<p class="msgbox success">${esc(S.flash)}</p>`);
+    S.flash = null;
+  }
 }
 function schedule() {
   clearInterval(timer);
-  timer = setInterval(() => { if (!document.hidden) show(); }, REFRESH_MS);
+  timer = setInterval(() => { if (!document.hidden && !busy()) show(); }, REFRESH_MS);
 }
-window.addEventListener("hashchange", () => { show(); schedule(); });
+window.addEventListener("hashchange", () => { S.dirty = false; show(); schedule(); });
 let resizeT = null;
-window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(show, 250); });
-document.addEventListener("visibilitychange", () => { if (!document.hidden) show(); });
+// 0.67.0: never re-render while a form is edited (the phone keyboard also fires resize)
+window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (!busy()) show(); }, 250); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !busy()) show(); });
 S.hours = storedHours();
 show();
 schedule();

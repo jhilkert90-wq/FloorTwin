@@ -3,7 +3,8 @@
 - **Language and libraries:** Python 3.11, numpy, pandas, scipy (fit), requests, streamlit and
   plotly (previous dashboard), fastapi, uvicorn, httpx and websockets (web dashboard, 0.63.0).
   ECharts 5.5.1 is vendored in `app/floortwin/web/static/vendor/` (from the npm registry; no CDN at
-  run time). No dependency on the legacy repository.
+  run time). No dependency on the legacy repository. Uploads (0.67.0) need no `python-multipart`:
+  the browser sends the file as the raw body.
 - **Layout:**
   - `app/floortwin/`: Python package;
   - `floortwin/`: add-on folder (`config.yaml`, `DOCS.md`, `README.md`, translations, the

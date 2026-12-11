@@ -76,3 +76,15 @@ details summary{cursor:pointer}
 ul.lines{margin:6px 0 0;padding-left:18px}ul.lines li{margin:3px 0}
 td.wrap{white-space:normal;min-width:220px;text-align:left}
 td.txt{text-align:left}
+.wzgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px 18px}
+.wzgrid label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--tx2)}
+.wzgrid small{font-size:11px}
+@media (max-width:760px){.wzgrid{grid-template-columns:1fr}}
+.in,select{font:inherit;font-size:13px;background:var(--card2);color:var(--tx);border:1px solid var(--line);border-radius:7px;padding:5px 7px;min-width:0}
+.in.n{max-width:9em}
+table.edit td.ed{padding:3px 4px}table.edit .in{width:100%;min-width:6em}table.edit .in.n{min-width:4.5em}
+.btn.sm{font-size:12px;padding:2px 8px;cursor:pointer;margin-top:0;font-family:inherit;color:var(--tx)}
+label.cb{display:block;margin:6px 0;font-size:13px;color:var(--tx2)}label.cb.inl{display:inline-block;margin:0 8px}
+.act-msg.err,#impmsg.err,#seedmsg.err,#balcsvmsg.err{color:var(--exp)}
+h4{margin:8px 0 6px;font-size:13px;color:var(--tx2)}
+.wzgrid select{max-width:18em}

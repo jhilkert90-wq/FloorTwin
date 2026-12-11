@@ -4,6 +4,9 @@
 - ``/api/...`` read-only JSON built from the cycle log and the learned stores (``web/data.py``,
   ``web/why.py``, ``web/hp.py``, ``web/hotwater.py``, ``web/circuits.py``, ``web/model.py``);
 - ``/api/export`` (0.66.0) the analysis ZIP, ingress only because it holds the options;
+- (0.67.0) ``/api/settings``, ``POST /api/wizard/preview`` (calculation only), ``POST
+  /api/upload/<import|seed>?name=`` (the raw file as the body, ingress only) and the Heizkreise
+  CSV (``/api/balance/parse-csv`` ingress only, ``/api/balance/setup.csv``);
 - ``POST /api/action/<name>`` (0.65.0) the dashboard's buttons, ingress only and JSON only;
 - ``/legacy/...`` reverse proxy to the old Streamlit dashboard (HTTP and its websocket),
   reachable through Home Assistant ingress only.
@@ -23,10 +26,11 @@ from typing import Any, Dict, Optional
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket
 from fastapi.responses import FileResponse, JSONResponse, Response
+from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 
 from .. import __version__
-from . import circuits, data, hotwater, hp, model, why
+from . import circuits, data, hotwater, hp, model, settings, why
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 INGRESS_GATEWAY = "172.30.32.2"       # Home Assistant Supervisor ingress proxy
@@ -70,7 +74,7 @@ def require_ingress(request: Request) -> None:
         raise HTTPException(status_code=403, detail="Nur über Home Assistant (Ingress) erlaubt.")
 
 
-def _action_dhw_manual() -> Dict[str, Any]:
+def _action_dhw_manual(_body: Dict[str, Any]) -> Dict[str, Any]:
     from .. import dhw as dhw_mod
     row = data.last_cycle() or {}
     ms = dhw_mod.manual_state(row.get("dhw") or {})
@@ -80,32 +84,64 @@ def _action_dhw_manual() -> Dict[str, Any]:
     return {"ok": True, "message": "Angefordert – der nächste Zyklus plant die Ladung."}
 
 
-def _action_dhw_manual_cancel() -> Dict[str, Any]:
+def _action_dhw_manual_cancel(_body: Dict[str, Any]) -> Dict[str, Any]:
     from .. import dhw as dhw_mod
     dhw_mod.request_manual(cancel=True)
     return {"ok": True, "message": "Wird im nächsten Zyklus zurückgenommen."}
 
 
-def _action_dhw_calibrate() -> Dict[str, Any]:
+def _action_dhw_calibrate(_body: Dict[str, Any]) -> Dict[str, Any]:
     from .. import dhw_calib
     dhw_calib.request()
     return {"ok": True, "message": "Kalibrierung angefordert – sie läuft im nächsten Zyklus im Hintergrund."}
 
 
-def _action_balance_run() -> Dict[str, Any]:
+def _action_balance_run(_body: Dict[str, Any]) -> Dict[str, Any]:
     from .. import balance_job
     balance_job.request_run()
     return {"ok": True, "message": "Angestoßen – das Ergebnis kommt mit dem nächsten Regelzyklus (≤ 10 min)."}
 
 
-# 0.65.0: write actions. Each only drops the flag file the old dashboard's button drops; the
-# control loop picks it up. Ingress only, and only as JSON (a cross-site form cannot send that).
+# 0.65.0: write actions. Each only drops the flag file the old dashboard's button drops (0.67.0:
+# or stores what the old page's form stores); the control loop picks it up. Ingress only, and
+# only as JSON (a cross-site form cannot send that). Every action gets the JSON body (a dict).
 ACTIONS = {"dhw_manual": _action_dhw_manual, "dhw_manual_cancel": _action_dhw_manual_cancel,
            "dhw_calibrate": _action_dhw_calibrate, "balance_run": _action_balance_run,
            # 0.66.0: nightly fit and fit window
-           "fit_now": model.request_fit, "compare_run": model.request_compare,
-           "fit_window_long": lambda: model.window_option(True),
-           "fit_window_short": lambda: model.window_option(False)}
+           "fit_now": lambda b: model.request_fit(), "compare_run": lambda b: model.request_compare(),
+           "fit_window_long": lambda b: model.window_option(True),
+           "fit_window_short": lambda b: model.window_option(False),
+           # 0.67.0: Einstellungen and the Heizkreise edits
+           "wizard_apply": settings.wizard_apply,
+           "import_analyse": lambda b: settings.import_analyse(),
+           "import_save": lambda b: settings.import_save(b),
+           "import_apply": lambda b: settings.import_save(b, apply=True),
+           "import_remove": lambda b: settings.import_remove(),
+           "import_delete_file": lambda b: settings.remove_file(b),
+           "seed_delete_file": lambda b: settings.remove_file(b, seed=True),
+           "forget_off": lambda b: settings.forget_off(),
+           "balance_setup": circuits.save_setup, "balance_goal": circuits.set_goal,
+           "balance_lock": circuits.set_locks, "balance_reading": circuits.new_reading}
+
+
+async def _stream_to(request: Request, folder: str, name: str, limit: int) -> int:
+    """Write the request body to ``folder/name`` (``.part`` first, renamed when complete)."""
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, name)
+    tmp = path + ".part"
+    size = 0
+    try:
+        with open(tmp, "wb") as fh:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > limit:
+                    raise HTTPException(status_code=413, detail="Datei zu groß (höchstens 1 GB).")
+                fh.write(chunk)
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+    return size
 
 
 def create_app(legacy_url: str = LEGACY_URL, transport: Optional[httpx.AsyncBaseTransport] = None) -> FastAPI:
@@ -189,13 +225,65 @@ def create_app(legacy_url: str = LEGACY_URL, transport: Optional[httpx.AsyncBase
                         headers={"Content-Disposition": f'attachment; filename="{name}"', **no_cache})
 
     @app.post("/api/action/{name}", dependencies=[Depends(require_ingress)])
-    def action(name: str, request: Request) -> JSONResponse:
+    async def action(name: str, request: Request) -> JSONResponse:
         if not (request.headers.get("content-type") or "").startswith("application/json"):
             raise HTTPException(status_code=415, detail="JSON erwartet.")
         fn = ACTIONS.get(name)
         if fn is None:
             raise HTTPException(status_code=404, detail="Unbekannte Aktion.")
-        return JSONResponse(fn(), headers=no_cache)
+        try:
+            body = await request.json()
+        except ValueError:
+            body = None
+        if not isinstance(body, dict):
+            raise HTTPException(status_code=400, detail="JSON-Objekt erwartet.")
+        return JSONResponse(await run_in_threadpool(fn, body), headers=no_cache)
+
+    # ------------------------------------------------------------------ 0.67.0: Einstellungen
+    @app.get("/api/settings")
+    def settings_view() -> JSONResponse:
+        return JSONResponse({"wizard": settings.wizard_form(), "import": settings.import_view()}, headers=no_cache)
+
+    @app.post("/api/wizard/preview")
+    async def wizard_preview(request: Request) -> JSONResponse:
+        # pure calculation, writes nothing: allowed on both ports
+        try:
+            body = await request.json()
+        except ValueError:
+            body = {}
+        house = body.get("house") if isinstance(body, dict) else None
+        return JSONResponse(await run_in_threadpool(settings.wizard_preview, house), headers=no_cache)
+
+    @app.post("/api/upload/{kind}", dependencies=[Depends(require_ingress)])
+    async def upload(kind: str, name: str, request: Request) -> JSONResponse:
+        # the raw file as the body; a cross-site form cannot send this content type
+        if (request.headers.get("content-type") or "").split(";")[0].strip() != "application/octet-stream":
+            raise HTTPException(status_code=415, detail="Datei als application/octet-stream erwartet.")
+        target = settings.upload_target(kind, name)
+        if target is None:
+            raise HTTPException(status_code=400, detail="Dateityp nicht erlaubt.")
+        try:
+            declared = int(request.headers.get("content-length") or 0)
+        except ValueError:
+            declared = 0
+        if declared > settings.UPLOAD_MAX_BYTES:
+            raise HTTPException(status_code=413, detail="Datei zu groß (höchstens 1 GB).")
+        size = await _stream_to(request, target[0], target[1], settings.UPLOAD_MAX_BYTES)
+        what = "Übernahme beim nächsten Fit." if kind == "seed" else "Jetzt „Analysieren“."
+        return JSONResponse({"ok": True, "message": f"{target[1]} gespeichert ({size / 1e6:.1f} MB). {what}"},
+                            headers=no_cache)
+
+    @app.post("/api/balance/parse-csv", dependencies=[Depends(require_ingress)])
+    async def balance_parse_csv(request: Request) -> JSONResponse:
+        raw = await request.body()
+        if len(raw) > 1 << 20:
+            raise HTTPException(status_code=413, detail="CSV zu groß.")
+        return JSONResponse(circuits.parse_csv(raw.decode("utf-8-sig", "ignore")), headers=no_cache)
+
+    @app.get("/api/balance/setup.csv")
+    def balance_setup_csv() -> Response:
+        return Response(circuits.setup_csv().encode("utf-8-sig"), media_type="text/csv",
+                        headers={"Content-Disposition": 'attachment; filename="floortwin_heizkreise.csv"', **no_cache})
 
     @app.get("/api/loop")
     def loop() -> JSONResponse:

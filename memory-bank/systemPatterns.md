@@ -265,5 +265,8 @@ above the target. A steady screed below the room only means "gains exceed losses
 - `web/model.py` (0.66.0): fit, window comparison, evaluation. pandas tables go out as
   `{columns, rows}`; heavy readers (the whole-log evaluation) are cached per argument for 5 min.
   Anything that hands out the options (the export ZIP) is a GET behind `require_ingress`.
+- Forms (0.67.0): actions carry a JSON body (validated server-side, `{ok, message}` on bad input);
+  uploads are raw octet-stream bodies behind `require_ingress`; logic shared with Streamlit lives
+  in plain modules (`balance_csv.py`, `import_texts.py`), never in `dashboard/`.
 - Pages not yet rebuilt link to `/legacy/`. A rebuilt page replaces its Streamlit page; Streamlit
   goes away once all pages are rebuilt.

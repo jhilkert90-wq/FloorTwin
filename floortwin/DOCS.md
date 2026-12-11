@@ -1335,7 +1335,7 @@ The sidebar entry **FloorTwin** opens the new dashboard. On the phone it shows o
     states and the comparison in words, all numbers to expand;
   - export (0.66.0): pick the log range and download the analysis ZIP. It holds the options, so
     it is offered only through Home Assistant.
-  - Uploading the start data (`two_node_seed.csv.gz`) stays in the previous dashboard for now.
+  - The start data (`two_node_seed.csv.gz`) are uploaded on the Einstellungen page (0.67.0).
 - **Verlauf** (0.64.0)
   - range chips 6 h · 24 h · 3 T · 7 T (the choice is remembered in the browser);
   - cards: room mean and span, mean distance to the target, heat delivered, outdoor span;
@@ -1369,8 +1369,11 @@ The sidebar entry **FloorTwin** opens the new dashboard. On the phone it shows o
     revisions;
   - one table per distributor;
   - the nights and the revisions (to expand).
-  - Entering a new reading, locking nights, the goal, the setup, the CSV import and the export
-    stay in the previous dashboard for now.
+  - "Bearbeiten" (0.67.0, through Home Assistant only): enter a new valve reading, choose the
+    goal, lock nights with a note, and edit the setup (rooms, distributors, circuits, pump and
+    night window) as tables or load it from a CSV; "Als CSV herunterladen" gives the setup in
+    the same CSV format. Import and export of the balancing data stay in the previous dashboard
+    for now.
 - **Warmwasser** (0.65.0, with `dhw_plan_enabled`)
   - cards: tank top and load temperature, status and reason, need, today's charges and the
     window;
@@ -1379,17 +1382,28 @@ The sidebar entry **FloorTwin** opens the new dashboard. On the phone it shows o
   - learned values (rate, COP, volume, charges) and the cooling per hour of day;
   - "Warmwasser kalibrieren";
   - the tank over the last 48 h with past charges and the planned charge.
-- **Einstellungen** is rebuilt in a later version.
+- **Einstellungen** (0.67.0)
+  - Einrichtung: the house data form with a live preview (parameters new / current / fitted,
+    plausibility checks, heating curve and heat load, step response); "Übernehmen" writes the
+    start values to the options and sets `two_node_params_source` to `auto`;
+  - Datenimport (InfluxDB): upload files (up to 1 GB each), delete them, "Analysieren", assign a
+    sensor, factor and weight per column, the substitute sensors and filters, "Speichern" /
+    "Übernehmen" (after ticking "Ja, alle Berechnungen neu lernen") / "Import entfernen", then
+    the job's steps, the applied sensors and the days per month;
+  - "Vergessen abschalten" while the COP map still forgets old data;
+  - start data for the nightly fit (`two_node_seed.csv.gz`): upload and delete.
+  - While a form has unsaved changes the page does not refresh by itself; "Verwerfen" drops
+    them.
 
 Buttons (0.65.0): "Jetzt auswerten" (Heizkreise), "Weitere Ladung heute planen" /
 "Anforderung zurücknehmen" and "Warmwasser kalibrieren" (Warmwasser); (0.66.0) "Fit jetzt
-starten", "Vergleich neu rechnen", "Ganzen Zeitraum verwenden" and "N Tage behalten" (Modell & Fit).
+starten", "Vergleich neu rechnen", "Ganzen Zeitraum verwenden" and "N Tage behalten" (Modell & Fit);
+(0.67.0) the forms on Einstellungen and Heizkreise and the file uploads.
 - They do exactly what the buttons of the previous dashboard do: they leave a request that the
-  next control cycle picks up.
+  next control cycle picks up, or store what the old form stored.
 - The buttons that change an option ask for confirmation first.
 - They only appear when the dashboard is opened through Home Assistant; on port 8099 there are
   none.
-  Until then they open the previous dashboard (button, or "Altes Dashboard" in the header).
 
 Fireplace (0.63.2, with `fireplace_temp_entity`), shown while a fire burns or still gives heat:
 - a pill "Kamin an" in the header;

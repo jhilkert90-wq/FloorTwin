@@ -367,7 +367,21 @@ Checked on the owner's house: Cr +1 %, Cs +1 %, R +7 %, U −2 % vs the fit.
 - Actions (0.65.0): `POST /api/action/<name>`, with `name` one of `dhw_manual`,
   `dhw_manual_cancel`, `dhw_calibrate` or `balance_run`; (0.66.0) `fit_now` (fit flag file),
   `compare_run` (`fit.request_compare`), `fit_window_long` / `fit_window_short`
-  (`supervisor.save_options({"two_node_fit_use_import": …})`).
+  (`supervisor.save_options({"two_node_fit_use_import": …})`); (0.67.0) every action gets the
+  JSON body (a dict, else 400) and runs in the thread pool: `wizard_apply`, `import_analyse`,
+  `import_save`, `import_apply`, `import_remove`, `import_delete_file`, `seed_delete_file`,
+  `forget_off`, `balance_setup`, `balance_goal`, `balance_lock`, `balance_reading`.
+- `web/settings.py` (0.67.0): the wizard form and `wizard_preview` (pure, both ports), the import
+  view (files, analysis, mapping, job status, manifest, days per month), the mapping validation
+  against `analysis.json`, and `upload_target` (allowed kinds and extensions, base name only).
+- `web/circuits.py` (0.67.0): `edit_view` and the edit actions; the setup tables and CSV live in
+  `balance_csv.py` (moved out of the Streamlit page), the import texts in `import_texts.py`.
+- Uploads (0.67.0): `POST /api/upload/<import|seed>?name=` takes the raw file as
+  `application/octet-stream` (no `python-multipart`), streams it to `<name>.part` with a 1-GB
+  limit (413) and renames it when complete; ingress only.
+- Front end (0.67.0): `editTable` / `readTable` for editable tables, `COLLECT[name]` builds an
+  action's body, `data-reload` re-renders with the message on top; `busy()` (unsaved form or a
+  focused input) stops the minute refresh and the resize re-render.
   - The route depends on `require_ingress` and refuses anything that is not
     `Content-Type: application/json` (415), so a cross-site form cannot trigger it.
   - Each action only writes the flag file the Streamlit button writes.
@@ -380,7 +394,9 @@ Checked on the owner's house: Cr +1 %, Cs +1 %, R +7 %, U −2 % vs the fit.
   - `GET /api/now|why|timeline|loop|meta|health`, and (0.64.0) `history|freqlimit` with
     `?hours=` (1–168) and `hp|defrost`, and (0.65.0) `dhw|circuits` plus `POST /api/action/<name>`,
     and (0.66.0) `fit`, `evaluation?days=` and `export?days=` (the ZIP of `export.build_zip`,
-    behind `require_ingress` because it holds the options);
+    behind `require_ingress` because it holds the options), and (0.67.0) `settings`,
+    `POST wizard/preview`, `POST upload/<kind>`, `POST balance/parse-csv` and
+    `balance/setup.csv`;
   - static files under `/static` (ECharts 5.5.1 vendored in `static/vendor/`, Apache-2.0).
 - Ingress guard: `is_ingress` = client in `ingress_hosts()` (172.30.32.2, plus
   `FLOORTWIN_INGRESS_HOSTS`) and server port = `FLOORTWIN_INGRESS_PORT` (3001). `/legacy` and its

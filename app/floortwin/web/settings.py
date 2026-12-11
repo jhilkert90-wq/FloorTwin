@@ -1,0 +1,316 @@
+"""Views and actions for the "Einstellungen" page of the web dashboard (0.67.0).
+
+- Einrichtung: start values from house data (``wizard``) with a live preview that writes nothing,
+  and "Übernehmen" (options through the Supervisor, ``two_node_params_source = auto``);
+- Datenimport: the files, the analysis, the column mapping, the job status and the manifest
+  (``influx_import`` / ``import_job``), plus the start-data upload of the nightly fit;
+- the "Vergessen abschalten" hint of the COP map.
+
+Uploads arrive as the raw request body (``application/octet-stream``) and are streamed to disk by
+the server; this module only checks names and stores the file.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+from collections import Counter
+from typing import Any, Dict, List, Optional, Tuple
+
+from .. import config
+from .data import _f, last_cycle
+from .model import auto_params
+
+LOGGER = logging.getLogger(__name__)
+
+# key, label, kind, limits (min, max, step) or None, help  – the same fields as the old page
+FIELDS: List[Tuple[str, str, str, Optional[Tuple[float, float, float]], str]] = [
+    ("heat_load_kw", "Heizlast bei NAT (kW)", "num", (1.0, 40.0, 0.5), "Aus der Heizlastberechnung (ganzes Haus)."),
+    ("nat_c", "Norm-Außentemperatur NAT (°C)", "num", (-25.0, 0.0, 1.0), "Auslegungstemperatur des Standorts, z. B. −12 °C."),
+    ("design_indoor_c", "Raumtemperatur der Heizlastberechnung (°C)", "num", (16.0, 24.0, 0.5),
+     "Meist 20 °C – nicht die heutige Soll-Raumtemperatur."),
+    ("heated_area_m2", "Beheizte Wohnfläche (m²)", "num", (20.0, 1000.0, 5.0), ""),
+    ("floor_area_m2", "Fläche mit Fußbodenheizung (m²)", "num", (10.0, 1000.0, 5.0), ""),
+    ("screed_cm", "Estrichdicke (cm)", "num", (2.0, 12.0, 0.5), "Zementestrich über den Rohren, üblich 4,5–7 cm."),
+    ("covering", "Bodenbelag (überwiegend)", "sel", None, ""),
+    ("construction", "Bauweise", "sel", None, "Holzständerhäuser mit Estrichböden sind thermisch schwerer, als man denkt."),
+    ("hp_kw", "Nennwärmeleistung der Wärmepumpe (kW)", "num", (1.0, 40.0, 0.5), ""),
+    ("flow_lpm", "Durchfluss Heizkreis (l/min)", "num", (2.0, 60.0, 0.5), ""),
+    ("fireplace_kw", "Kamin-Nennleistung (kW, 0 = keiner)", "num", (0.0, 20.0, 0.5), ""),
+    ("glazing", "Fensterflächen Richtung Sonne", "sel", None, ""),
+]
+WZ_PARAMS = ("u", "cs", "r", "cr", "gpv", "gfp", "q0", "s0", "eta", "flow_lpm", "p_max_kw")
+UPLOAD_MAX_BYTES = 1 << 30           # as the old page (Streamlit maxUploadSize=1024 MB)
+IMPORT_EXT = (".csv", ".gz", ".zip", ".txt")
+SEED_EXT = (".gz", ".csv")
+
+
+def _choices() -> Dict[str, List[str]]:
+    from .. import wizard
+    return {"covering": list(wizard.COVERINGS), "construction": list(wizard.CONSTRUCTION),
+            "glazing": list(wizard.GLAZING)}
+
+
+def house(values: Optional[Dict[str, Any]]) -> Any:
+    """``HouseData`` from form values; numbers are clamped to the field limits, unknown choices
+    fall back to the default, unknown keys are ignored."""
+    from .. import wizard
+    base = wizard.house_defaults()
+    values = values if isinstance(values, dict) else {}
+    choices = _choices()
+    for key, _label, kind, limits, _help in FIELDS:
+        if key not in values:
+            continue
+        v = values[key]
+        if kind == "num":
+            try:
+                x = float(str(v).replace(",", "."))
+            except (TypeError, ValueError):
+                continue
+            if x != x:
+                continue
+            base[key] = min(max(x, limits[0]), limits[1])
+        elif str(v) in choices[key]:
+            base[key] = str(v)
+    return wizard.HouseData(**base)
+
+
+def wizard_form() -> Dict[str, Any]:
+    from .. import wizard
+    defaults = wizard.house_defaults()
+    choices = _choices()
+    return {"fields": [{"key": k, "label": label, "kind": kind, "min": lim[0] if lim else None,
+                        "max": lim[1] if lim else None, "step": lim[2] if lim else None, "help": hlp,
+                        "options": choices.get(k), "default": defaults[k]} for k, label, kind, lim, hlp in FIELDS],
+            "has_fitted": bool(auto_params())}
+
+
+def _current_model() -> Any:
+    from .. import model as tn
+    from .model import config_params
+    cp = config_params()
+    return tn.TwoNodeParams(**{k: v for k, v in cp.items() if k in ("cr", "cs", "r", "u", "gpv", "bl", "gfp", "q0", "s0", "eta")},
+                            flow_lpm=float(config.TWO_NODE_FLOW_LPM), p_max=float(config.TWO_NODE_P_MAX_KW))
+
+
+def wizard_preview(values: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """The old page's tables and charts for these house data; writes nothing."""
+    from .. import report as rep
+    from .. import wizard
+    h = house(values)
+    new = wizard.estimate(h)
+    p_new, p_cur = wizard.to_model(new), _current_model()
+    auto = auto_params() or {}
+    rows = []
+    for k in WZ_PARAMS:
+        info = rep.PARAM_INFO.get(k, ({"flow_lpm": "Durchfluss", "p_max_kw": "WP-Leistung max."}.get(k, k),
+                                      {"flow_lpm": "l/min", "p_max_kw": "kW"}.get(k, ""), ""))
+        rows.append({"key": k, "name": info[0], "unit": info[1], "new": new[k],
+                     "current": _f(getattr(config, f"TWO_NODE_{k.upper()}"), 4),
+                     "fit": _f(auto[k], 4) if k in auto else None})
+    target = float((last_cycle() or {}).get("target") or 21.0)
+    c_new, c_cur = wizard.heating_curve(p_new, target), wizard.heating_curve(p_cur, target)
+    s_new, s_cur = wizard.step_room(p_new), wizard.step_room(p_cur)
+    r2 = lambda xs, d=2: [None if x is None else _f(x, d) for x in xs]          # noqa: E731
+    return {"house": h.__dict__, "params": rows, "has_fitted": bool(auto),
+            "checks": [{"name": c["Prüfung"], "value": c["Wert"], "usual": c["üblich"], "ok": c["ok"] == "✓"}
+                       for c in wizard.checks(p_new, h)],
+            "target": _f(target, 1),
+            "curve": {"outdoor": [float(x) for x in c_new["outdoor"]], "supply_new": r2(c_new["supply"], 1),
+                      "supply_cur": r2(c_cur["supply"], 1), "load_new": r2(c_new["load_kw"]), "load_cur": r2(c_cur["load_kw"])},
+            "step": {"hours": r2(s_new["hours"]), "new": r2(s_new["room_k"], 3), "cur": r2(s_cur["room_k"], 3)}}
+
+
+def wizard_apply(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    from .. import supervisor
+    from .. import wizard
+    new = wizard.estimate(house((body or {}).get("house")))
+    # 0.56.0: also "auto", so the nightly fit takes over from these start values once it has run
+    ok, msg = supervisor.save_options(dict(wizard.to_options(new), two_node_params_source="auto"))
+    if ok:
+        config.load()
+    return {"ok": bool(ok), "message": msg}
+
+
+# ---------------------------------------------------------------------------- data import
+def _month_classes(day_classes: Dict[str, str]) -> Dict[str, Any]:
+    names = {"heating": "Heiztage", "cooling": "Kühltage", "neutral": "neutral", "not_suitable": "neutral"}
+    count: Counter = Counter()
+    for day, cls in day_classes.items():
+        count[(str(day)[:7], names.get(cls, "neutral"))] += 1
+    months = sorted({m for m, _ in count})
+    return {"months": months,
+            "series": [{"name": n, "values": [count.get((m, n), 0) for m in months]}
+                       for n in ("Heiztage", "Kühltage", "neutral")]}
+
+
+def import_view() -> Dict[str, Any]:
+    from .. import import_job
+    from .. import influx_import as ii
+    from ..import_texts import DERIVE, LABELS, STEP_DE, _dt, option_label
+    analysis = ii.load_analysis() or {}
+    mapping = ii.load_mapping() if analysis.get("series") else {}
+    assign = mapping.get("assign") or {}
+    series = []
+    for r in analysis.get("series") or []:
+        a = assign.get(r["id"]) or {}
+        series.append({"id": r["id"], "unit": r.get("unit") or "", "from": _dt(r.get("from")), "to": _dt(r.get("to")),
+                       "points": r.get("points"), "gaps": r.get("gaps"), "outliers": r.get("outliers"),
+                       "target": a.get("target") if a.get("target") in ii.TARGETS else "",
+                       "factor": float(a.get("factor") or 1.0),
+                       "weight": float(a.get("weight") if a.get("weight") is not None else 1.0)})
+    status = import_job.load_status()
+    man = ii.load_manifest()
+    out: Dict[str, Any] = {
+        "files": ii.list_files(), "series": series,
+        "targets": [{"key": t, "label": option_label(t)} for t in ii.TARGETS],
+        "derive": [{"key": k, "label": v, "on": bool((mapping.get("derive") or {}).get(k, True))} for k, v in DERIVE.items()],
+        "rt_method": mapping.get("rt_method", "mean"), "heating_only": bool(mapping.get("heating_only", True)),
+        "valve": dict(ii.VALVE_DEFAULTS, **(mapping.get("valve") or {})),
+        "saved_at": (mapping.get("saved_at") or "")[:16].replace("T", " "),
+        "has_valve_option": bool(ii.option_entity("return_valve_entities")),
+        "apply_requested": os.path.exists(import_job.flag_path()),
+        "status": None, "manifest": None,
+        "cop_half_life_days": float(config.COP_HALF_LIFE_DAYS or 0),
+        "seed_files": _seed_files(),
+    }
+    if status:
+        out["status"] = {"state": {"requested": "angefordert", "running": "läuft", "done": "fertig",
+                                   "error": "Fehler"}.get(status.get("state"), status.get("state")),
+                         "steps": [{"step": STEP_DE.get(s["step"], s["step"]), "ok": bool(s.get("ok")),
+                                    "note": s.get("reason") or ""} for s in status.get("steps", [])]}
+    if man:
+        vinfo = (man.get("targets") or {}).get("return_valve_entities") or {}
+        valve = None
+        if vinfo.get("open_share") is not None:
+            ag = vinfo.get("agreement") or {}
+            valve = {"open_pct": _f(100 * vinfo["open_share"], 0),
+                     "mostly_open": float(vinfo["open_share"]) > ii.VALVE_MOSTLY_OPEN,
+                     "cold_c": float((mapping.get("valve") or {}).get("cold_c", ii.VALVE_DEFAULTS["cold_c"])),
+                     "agreement": {"hours": _f(ag["minutes"] / 60, 0), "agree_pct": _f(100 * ag["agree"], 0),
+                                   "open_real_pct": _f(100 * ag["open_real"], 0),
+                                   "open_derived_pct": _f(100 * ag["open_derived"], 0)} if ag else None}
+        out["manifest"] = {
+            "from": _dt(man.get("from")), "to": _dt(man.get("to")), "days_heating": man.get("days_heating", 0),
+            "days_cooling": man.get("days_cooling", 0), "days_neutral": man.get("days_neutral", 0),
+            "targets": [{"name": LABELS.get(tg, tg), "entity": info.get("entity") or "", "from": _dt(info.get("from")),
+                         "to": _dt(info.get("to")), "points": info.get("points"),
+                         "source": info.get("derived_from") or ", ".join(info.get("columns") or []),
+                         "outliers": info.get("outliers", 0)} for tg, info in sorted((man.get("targets") or {}).items())],
+            "valve": valve, "months": _month_classes(man.get("day_classes") or {})}
+    return out
+
+
+def _seed_dir() -> str:
+    from .. import fit as tf
+    return os.path.join(tf.data_dir(), "seed")
+
+
+def _seed_files() -> List[Dict[str, Any]]:
+    from .. import influx_import as ii
+    return ii.list_files(_seed_dir())
+
+
+def mapping_from_body(body: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Validate the mapping the page sends; None when it does not fit the stored analysis."""
+    from .. import influx_import as ii
+    analysis = ii.load_analysis() or {}
+    ids = {r["id"] for r in analysis.get("series") or []}
+    raw = body.get("assign")
+    if not ids or not isinstance(raw, dict):
+        return None
+    assign: Dict[str, Dict[str, Any]] = {}
+    for sid, a in raw.items():
+        if sid not in ids or not isinstance(a, dict):
+            return None
+        tg = a.get("target") or None
+        if tg is not None and tg not in ii.TARGETS:
+            return None
+        try:
+            factor = float(a.get("factor", 1.0) or 1.0)
+            weight = float(a.get("weight", 1.0) if a.get("weight") is not None else 1.0)
+        except (TypeError, ValueError):
+            return None
+        if factor < 0 or weight < 0:
+            return None
+        assign[sid] = {"target": tg, "factor": factor, "weight": weight}
+    for sid in ids - set(assign):
+        assign[sid] = {"target": None, "factor": 1.0, "weight": 1.0}
+    derive_in = body.get("derive") if isinstance(body.get("derive"), dict) else {}
+    valve = dict(ii.VALVE_DEFAULTS)
+    for k, v in (body.get("valve") or {}).items() if isinstance(body.get("valve"), dict) else []:
+        if k in valve:
+            try:
+                valve[k] = type(ii.VALVE_DEFAULTS[k])(float(v))
+            except (TypeError, ValueError):
+                return None
+    return {"assign": assign, "rt_method": "median" if body.get("rt_method") == "median" else "mean",
+            "derive": {k: bool(derive_in.get(k, True)) for k in ("defrost", "fireplace", "dhw", "thermal", "valve")},
+            "heating_only": bool(body.get("heating_only", True)), "valve": valve}
+
+
+def import_save(body: Optional[Dict[str, Any]], apply: bool = False) -> Dict[str, Any]:
+    from .. import import_job
+    from .. import influx_import as ii
+    m = mapping_from_body(body or {})
+    if m is None:
+        return {"ok": False, "message": "Zuordnung passt nicht zur Analyse – bitte neu analysieren."}
+    if apply and not (body or {}).get("confirm"):
+        return {"ok": False, "message": "Bitte „Ja, alle Berechnungen neu lernen“ anhaken."}
+    ii.save_mapping(m)
+    if apply:
+        import_job.request_apply("apply")
+        return {"ok": True, "message": "Übernahme angefordert – der Regelzyklus baut den Import auf und lernt alles neu."}
+    return {"ok": True, "message": "Zuordnung gespeichert."}
+
+
+def import_remove() -> Dict[str, Any]:
+    from .. import import_job
+    from .. import influx_import as ii
+    if not ii.load_manifest():
+        return {"ok": False, "message": "Es ist kein Import übernommen."}
+    import_job.request_apply("remove")
+    return {"ok": True, "message": "Entfernen angefordert."}
+
+
+def import_analyse() -> Dict[str, Any]:
+    from .. import influx_import as ii
+    if not ii.list_files():
+        return {"ok": False, "message": "Noch keine Dateien."}
+    try:
+        res = ii.analyse()
+    except Exception as exc:                                     # noqa: BLE001 – shown, never fatal
+        LOGGER.warning("History import analysis failed", exc_info=True)
+        return {"ok": False, "message": f"Analyse fehlgeschlagen: {exc}"}
+    return {"ok": True, "message": f"{len(res['series'])} Spalten in {len(res['layouts'])} Dateien gefunden."}
+
+
+def remove_file(body: Optional[Dict[str, Any]], seed: bool = False) -> Dict[str, Any]:
+    from .. import influx_import as ii
+    name = str((body or {}).get("name") or "")
+    folder = _seed_dir() if seed else None
+    if not name or name not in {f["name"] for f in ii.list_files(folder)}:
+        return {"ok": False, "message": "Datei nicht gefunden."}
+    ii.remove_file(name, folder)
+    return {"ok": True, "message": f"{name} gelöscht."}
+
+
+def forget_off() -> Dict[str, Any]:
+    from .. import supervisor
+    ok, msg = supervisor.save_options({"cop_half_life_days": 0.0})
+    if ok:
+        config.load()
+    return {"ok": bool(ok), "message": msg}
+
+
+def upload_target(kind: str, name: str) -> Optional[Tuple[str, str]]:
+    """(folder, safe file name) for an upload, or None when the kind or extension is not allowed."""
+    from .. import influx_import as ii
+    base = os.path.basename(str(name or "")).strip()
+    if not base or base.startswith("."):
+        return None
+    if kind == "import" and base.lower().endswith(IMPORT_EXT):
+        return ii.files_dir(), base
+    if kind == "seed" and base.lower().endswith(SEED_EXT):
+        return _seed_dir(), base
+    return None

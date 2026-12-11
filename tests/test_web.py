@@ -516,7 +516,8 @@ def _balance_data():
 
 
 def test_circuits_view(client):
-    assert client.get("/api/circuits").json() == {"configured": False}
+    fresh = client.get("/api/circuits").json()
+    assert fresh["configured"] is False and fresh["edit"]["first"] and fresh["edit"]["rooms"] == []
     _balance_data()
     v = client.get("/api/circuits").json()
     assert v["configured"] and v["revision"] == 1 and v["summary"]["energy_pct"] == 102
@@ -638,3 +639,142 @@ def test_model_page_is_wired():
     for needle in ('fit: "./api/fit"', "./api/evaluation?days=", "./api/export?days=", '"fit_now"', '"compare_run"',
                    '"fit_window_long"', '"fit_window_short"'):
         assert needle in js
+
+
+# ---------------------------------------------------------------------------- 0.67.0 Einstellungen
+@pytest.fixture
+def ing(monkeypatch):
+    monkeypatch.setattr(server, "is_ingress", lambda conn: True)
+    return TestClient(server.create_app())
+
+
+def _act(c, name, body=None):
+    return c.post(f"/api/action/{name}", json={} if body is None else body).json()
+
+
+def test_action_body_must_be_an_object(ing):
+    assert ing.post("/api/action/balance_run", content=b"[1]", headers={"Content-Type": "application/json"}).status_code == 400
+    assert ing.post("/api/action/balance_run", content=b"", headers={"Content-Type": "application/json"}).status_code == 400
+
+
+def test_wizard_preview_matches_the_estimate(client):
+    from floortwin import wizard
+    form = client.get("/api/settings").json()["wizard"]
+    assert [f["key"] for f in form["fields"]] == list(wizard.house_defaults())
+    p = client.post("/api/wizard/preview", json={"house": {}}).json()
+    est = wizard.estimate(wizard.HouseData())
+    assert {r["key"]: r["new"] for r in p["params"]} == {k: est[k] for k in {r["key"] for r in p["params"]}}
+    assert len(p["checks"]) == 5 and len(p["curve"]["outdoor"]) == len(p["curve"]["supply_new"]) == 31
+    q = client.post("/api/wizard/preview", json={"house": {"heat_load_kw": 99, "covering": "Teppich", "x": 1,
+                                                           "nat_c": "abc"}}).json()
+    assert q["house"]["heat_load_kw"] == 40.0 and q["house"]["covering"] == "Teppich" and q["house"]["nat_c"] == -12.0
+
+
+def test_wizard_apply_sends_the_options(ing, monkeypatch):
+    from floortwin import supervisor, wizard
+    sent = []
+    monkeypatch.setattr(supervisor, "save_options", lambda ch: (sent.append(ch) or (True, "ok")))
+    assert _act(ing, "wizard_apply", {"house": {"heat_load_kw": 5}})["ok"]
+    est = wizard.estimate(wizard.HouseData(heat_load_kw=5))
+    assert sent == [dict(wizard.to_options(est), two_node_params_source="auto")]
+
+
+def test_upload_list_delete_and_ingress(monkeypatch):
+    from floortwin import influx_import as ii
+    direct = TestClient(server.create_app())
+    hdr = {"Content-Type": "application/octet-stream"}
+    assert direct.post("/api/upload/import?name=a.csv", content=b"x", headers=hdr).status_code == 403
+    assert direct.post("/api/balance/parse-csv", content=b"x").status_code == 403
+    monkeypatch.setattr(server, "is_ingress", lambda conn: True)
+    c = TestClient(server.create_app())
+    assert c.post("/api/upload/import?name=a.csv", content=b"x", headers={"Content-Type": "text/plain"}).status_code == 415
+    assert c.post("/api/upload/import?name=a.exe", content=b"x", headers=hdr).status_code == 400
+    assert c.post("/api/upload/nope?name=a.csv", content=b"x", headers=hdr).status_code == 400
+    csv = b"name,time,value\nsensor.t,1733000000000000000,21.5\nsensor.t,1733000600000000000,21.6\n"
+    r = c.post("/api/upload/import?name=../../evil.csv", content=csv, headers=hdr).json()
+    assert r["ok"] and [f["name"] for f in ii.list_files()] == ["evil.csv"]
+    assert c.post("/api/upload/seed?name=two_node_seed.csv.gz", content=b"gz", headers=hdr).json()["ok"]
+    assert [f["name"] for f in c.get("/api/settings").json()["import"]["seed_files"]] == ["two_node_seed.csv.gz"]
+    monkeypatch.setattr(server.settings, "UPLOAD_MAX_BYTES", 10)
+    assert c.post("/api/upload/import?name=big.csv", content=b"y" * 50, headers=hdr).status_code == 413
+    assert not os.path.exists(os.path.join(ii.files_dir(), "big.csv"))
+    assert not _act(c, "import_delete_file", {"name": "nope.csv"})["ok"]
+    assert _act(c, "import_delete_file", {"name": "evil.csv"})["ok"] and ii.list_files() == []
+
+
+def test_import_mapping_is_validated_and_stored(ing, monkeypatch):
+    from floortwin import import_job
+    from floortwin import influx_import as ii
+    assert not _act(ing, "import_analyse")["ok"]
+    ii._write_json(os.path.join(ii.import_dir(), "analysis.json"),
+                   {"series": [{"id": "sensor.t", "file": "x.npz", "unit": "°C", "from": 1, "to": 2, "points": 2,
+                                "gaps": 0, "outliers": 0, "suggested": None, "factor": 1.0}], "layouts": {}})
+    v = ing.get("/api/settings").json()["import"]
+    assert v["series"][0]["id"] == "sensor.t" and any(t["key"] == "indoor_temp_entity" for t in v["targets"])
+    bad = {"assign": {"sensor.t": {"target": "nonsense"}}}
+    assert not _act(ing, "import_save", bad)["ok"]
+    good = {"assign": {"sensor.t": {"target": "indoor_temp_entity", "factor": 1, "weight": 2}}, "rt_method": "median",
+            "derive": {"defrost": False}, "valve": {"cold_c": 18}}
+    assert _act(ing, "import_save", good)["ok"]
+    m = ii.load_mapping()
+    assert m["assign"]["sensor.t"] == {"target": "indoor_temp_entity", "factor": 1.0, "weight": 2.0}
+    assert m["rt_method"] == "median" and m["derive"]["defrost"] is False and m["valve"]["cold_c"] == 18.0
+    assert not _act(ing, "import_apply", good)["ok"]              # needs the confirmation tick
+    assert _act(ing, "import_apply", dict(good, confirm=True))["ok"] and os.path.exists(import_job.flag_path())
+    assert not _act(ing, "import_remove")["ok"]                   # nothing applied yet
+
+
+def test_balance_edits(ing, monkeypatch):
+    _balance_data()
+    monkeypatch.setattr(balance_job, "refresh_recommendation", lambda data: None)   # synthetic nights are partial
+    edit = ing.get("/api/circuits").json()["edit"]
+    assert [r["Kreis"] for r in edit["reading"]] == ["a1", "b1"] and edit["reading"][0]["abgelesen"] == 0.8
+    assert edit["reading"][0]["verstellt"] is True and edit["goal"] == "open"
+    assert not _act(ing, "balance_goal", {"goal": "max"})["ok"]
+    assert _act(ing, "balance_goal", {"goal": "equal"})["ok"] and balance_job.load()["goal"] == "equal"
+    assert not _act(ing, "balance_lock", {"locks": [{"night": "1999-01-01", "locked": True}]})["ok"]
+    assert _act(ing, "balance_lock", {"locks": [{"night": "2026-12-02", "locked": True, "note": "Besuch"}]})["ok"]
+    assert balance_job.load()["excluded_nights"] == {"2026-12-02": "Besuch"}
+    rows = [dict(r, abgelesen=0.9) for r in edit["reading"]]
+    assert not _act(ing, "balance_reading", {"rows": rows[:1]})["ok"]
+    assert not _act(ing, "balance_reading", {"rows": [dict(rows[0], abgelesen=0), rows[1]]})["ok"]
+    assert _act(ing, "balance_reading", {"rows": rows, "all_read": True, "note": "neu"})["ok"]
+    rev = balance_job.current_revision(balance_job.load())
+    assert rev["id"] == 2 and rev["flows"] == {"a1": 0.9, "b1": 0.9} and rev["adjusted"] == ["a1"] and rev["all_read"]
+
+
+def test_balance_setup_from_tables_and_csv(ing):
+    bad = {"rooms": [{"Raum": "A", "Fühler": "sensor.a", "Rolle": "regeln", "Fläche m²": 20}],
+           "circuits": [{"Kreis": "a1", "Raum": "X", "Verteiler": "EG", "Rücklauffühler": "sensor.r",
+                         "Länge m": 80, "Durchfluss l/min": 1.0}], "dists": [{"Verteiler": "EG", "Vorlauffühler": "sensor.v"}]}
+    r = _act(ing, "balance_setup", bad)
+    assert not r["ok"] and "Raum 'X'" in r["message"]
+    assert not _act(ing, "balance_setup", {"rooms": "x"})["ok"]
+    good = dict(bad, circuits=[dict(bad["circuits"][0], Raum="A")], since="2026-11-20",
+                settings={"night_start": "1:00", "pump_speed_pct": "60"})
+    assert _act(ing, "balance_setup", good)["ok"]
+    data = balance_job.load()
+    s = balance_job.setup_of(data)
+    assert s.night_start == "01:00" and s.pump_speed_pct == 60.0 and data["revisions"][0]["since"][:10] in ("2026-11-19", "2026-11-20")
+    text = ing.get("/api/balance/setup.csv").content.decode("utf-8-sig")
+    assert "[Heizkreise]" in text and "a1;A;EG" in text
+    p = ing.post("/api/balance/parse-csv", content=text.encode()).json()
+    assert p["ok"] and p["circuits"][0]["Kreis"] == "a1" and p["settings"]["night_start"] == "01:00"
+
+
+def test_forget_off(ing, monkeypatch):
+    from floortwin import supervisor
+    sent = []
+    monkeypatch.setattr(supervisor, "save_options", lambda ch: (sent.append(ch) or (True, "ok")))
+    assert _act(ing, "forget_off")["ok"] and sent == [{"cop_half_life_days": 0.0}]
+
+
+def test_settings_page_is_wired():
+    with open(os.path.join(ROOT, "app/floortwin/web/static/app.js"), encoding="utf-8") as fh:
+        js = fh.read()
+    for needle in ('render: renderSettings', './api/settings', './api/wizard/preview', './api/upload/${kind}',
+                   './api/balance/parse-csv', './api/balance/setup.csv', '"application/octet-stream"', "busy()"):
+        assert needle in js
+    for name in server.ACTIONS:
+        if name.startswith(("wizard_", "import_", "seed_", "balance_", "forget_")) and name != "balance_run":
+            assert f'"{name}"' in js or f"COLLECT.{name}" in js, name

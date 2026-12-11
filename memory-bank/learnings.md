@@ -620,3 +620,4 @@
   already begun read "pausiert gerade" with no end. `freqlimit.freq_now_hz` is 0 (not missing)
   while the compressor stands, so "is there a frequency" is no test for running.
 - (0.66.0) Since 0.59.0 `kv` can be kept by the significance rule (`weak_kept`) with plenty of open valve hours (owner's grid: 148 h, 11 %); `report.valve_note` read every kept kv as "too few hours". `wireActions` must select only buttons with `data-action`, or a plain `.btn.act` button posts to `/api/action/undefined`.
+- (0.67.0) On phones the soft keyboard fires `resize`; the dashboard re-rendered on resize, which would wipe a form being typed in. `balance.summarize` needs `circuits` in every valid night, so web tests with partial synthetic nights must stub `refresh_recommendation`.

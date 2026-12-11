@@ -2,15 +2,16 @@
 
 The nightly balancing (``balance_job``) as plain dicts: phase, key figures, recommendation, rooms,
 circuits per distributor, nights, revisions and the per-night trend.  The same numbers as the old
-page (``dashboard/balance_page.py``), without pandas.  Editing the setup, entering a new valve
-reading, locking nights, import and export stay in the old dashboard for now.
+page (``dashboard/balance_page.py``), without pandas.  Since 0.67.0 also the edits: the setup
+(tables or CSV), a new valve reading, the goal and the night locks.  The balancing import and
+export stay in the old dashboard for now.
 """
 
 from __future__ import annotations
 
 import logging
 import os
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from .data import _f
 
@@ -142,7 +143,7 @@ def circuits_view() -> Dict[str, Any]:
         LOGGER.warning("balance store unreadable", exc_info=True)
         return {"configured": False, "error": True}
     if setup is None:
-        return {"configured": False}
+        return {"configured": False, "edit": edit_view(data)}
     rev = bj.current_revision(data) or {}
     summ = data.get("summary") or {}
     return {
@@ -156,4 +157,185 @@ def circuits_view() -> Dict[str, Any]:
         "revisions": [{"id": r["id"], "since": r.get("since"), "note": r.get("note", ""),
                        "sum_lpm": _f(sum((r.get("flows") or {}).values()))} for r in reversed(data.get("revisions") or [])],
         "settle_hours": bj.SETTLE_HOURS,
+        "edit": edit_view(data),
     }
+
+
+# ---------------------------------------------------------------------------- 0.67.0: editing
+def _records(df: Any) -> List[Dict[str, Any]]:
+    out = []
+    for rec in df.to_dict("records"):
+        out.append({k: (None if isinstance(v, float) and v != v else (v.item() if hasattr(v, "item") else v))
+                    for k, v in rec.items()})
+    return out
+
+
+def edit_view(data: Dict[str, Any]) -> Dict[str, Any]:
+    """What the edit forms of the Heizkreise page need: the setup tables, the settings, the reading
+    form, the goal and the night locks."""
+    from .. import balance
+    from .. import balance_csv as bc
+    from .. import balance_job as bj
+    setup = bj.setup_of(data)
+    work = bj.setup_with_revision(data)
+    rev = bj.current_revision(data) or {}
+    rec = data.get("recommendation") or {}
+    by = {c["circuit"]: c for c in rec.get("circuits", [])} if rec.get("revision") == rev.get("id") else {}
+    reading = [{"Kreis": c.name, "Raum": c.room, "bisher": _f(c.flow_lpm),
+                "verstellt": bool(by.get(c.name, {}).get("delta")),
+                "abgelesen": _f(by.get(c.name, {}).get("expected", by.get(c.name, {}).get("new", c.flow_lpm))),
+                "voll offen": bool(c.fully_open)} for c in (work.circuits if work else [])]
+    goal = str(data.get("goal") or balance.DEFAULT_GOAL)
+    return {
+        "first": not data.get("revisions"),
+        "columns": {"rooms": bc.ROOM_COLS, "circuits": bc.CIRCUIT_COLS, "dists": bc.DIST_COLS},
+        "roles": list(bc.ROLE_DE.values()),
+        "rooms": _records(bc.rooms_frame(setup)), "circuits": _records(bc.circuits_frame(setup)),
+        "dists": _records(bc.dists_frame(setup)),
+        "settings": {"pump_speed_pct": setup.pump_speed_pct if setup else None,
+                     "pump_speed_max_pct": setup.pump_speed_max_pct if setup else None,
+                     "pump_flow_gain": setup.pump_flow_gain if setup else None,
+                     "night_start": setup.night_start if setup else "00:00",
+                     "night_end": setup.night_end if setup else "06:00"},
+        "backfill_days": bj.BACKFILL_DAYS,
+        "reading": reading,
+        "goal": goal, "goals": [{"key": k, "label": GOAL_DE[k], "help": bc.GOAL_HELP[k]} for k in GOAL_DE],
+    }
+
+
+def _load() -> Tuple[Any, Dict[str, Any]]:
+    from .. import balance_job as bj
+    return bj, bj.load()
+
+
+def setup_from_body(body: Dict[str, Any]) -> Tuple[Any, List[str], Dict[str, Any]]:
+    """(setup, problems, since) from the edited tables; raises ValueError on a wrong shape."""
+    import pandas as pd
+    from .. import balance_csv as bc
+    tables = {}
+    for key, cols in (("rooms", bc.ROOM_COLS), ("circuits", bc.CIRCUIT_COLS), ("dists", bc.DIST_COLS)):
+        rows = body.get(key)
+        if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
+            raise ValueError(f"{key}: Tabelle erwartet")
+        tables[key] = pd.DataFrame([{c: r.get(c) for c in cols} for r in rows], columns=cols)
+    s = body.get("settings") if isinstance(body.get("settings"), dict) else {}
+    extra = {"pump_speed_pct": bc._num(s.get("pump_speed_pct")) or None,
+             "pump_speed_max_pct": bc._num(s.get("pump_speed_max_pct")) or None,
+             "pump_flow_gain": bc._num(s.get("pump_flow_gain")) or None,
+             "night_start": bc._time(s.get("night_start") or "00:00", "00:00"),
+             "night_end": bc._time(s.get("night_end") or "06:00", "06:00")}
+    setup = bc.setup_from_frames(tables["rooms"], tables["circuits"], tables["dists"], extra)
+    return setup, setup.validate(), {"since": bc._date(body.get("since") or "")}
+
+
+def save_setup(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    from datetime import datetime, timezone
+    try:
+        setup, problems, extra = setup_from_body(body or {})
+    except ValueError as exc:
+        return {"ok": False, "message": f"Ungültige Eingabe: {exc}."}
+    if not setup.rooms or not setup.circuits:
+        return {"ok": False, "message": "Mindestens ein Raum und ein Heizkreis."}
+    if problems:
+        return {"ok": False, "message": " ".join(problems)}
+    bj, data = _load()
+    since = None
+    if not data.get("revisions") and extra["since"]:
+        since = datetime.combine(extra["since"], datetime.min.time()).astimezone(timezone.utc)
+    bj.save_setup(data, setup, since)
+    bj.save(data)
+    bj.request_run()
+    return {"ok": True, "message": "Gespeichert. Die Nächte werden im nächsten Regelzyklus ausgewertet (≤ 10 min)."}
+
+
+def parse_csv(text: str) -> Dict[str, Any]:
+    """CSV import for the editor: tables and settings, nothing stored."""
+    from .. import balance_csv as bc
+    try:
+        imp = bc.parse_setup_csv(str(text or "").encode("utf-8"))
+    except Exception as exc:                                     # noqa: BLE001 – malformed file
+        return {"ok": False, "message": f"CSV konnte nicht gelesen werden: {exc}"}
+    out: Dict[str, Any] = {"ok": True}
+    done = []
+    for key, label in (("rooms", "Räume"), ("dists", "Verteiler"), ("circuits", "Heizkreise")):
+        if imp.get(key) is not None:
+            out[key] = _records(imp[key])
+            done.append(f"{len(imp[key])} {label}")
+    st = dict(imp.get("settings") or {})
+    if "since" in st:
+        st["since"] = st["since"].isoformat()
+    out["settings"] = st
+    if st:
+        done.append("Einstellungen")
+    out["message"] = ("Aus der CSV übernommen: " + ", ".join(done) + ". Prüfen und dann „Einrichtung speichern“."
+                      if done else "In der CSV wurde nichts gefunden.")
+    return out
+
+
+def setup_csv() -> str:
+    from .. import balance_csv as bc
+    bj, data = _load()
+    setup = bj.setup_of(data)
+    if setup is None:
+        from .. import balance
+        setup = balance.Setup()
+    return bc.setup_to_csv(setup)
+
+
+def set_goal(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    goal = str((body or {}).get("goal") or "")
+    if goal not in GOAL_DE:
+        return {"ok": False, "message": "Unbekanntes Ziel."}
+    bj, data = _load()
+    if bj.setup_of(data) is None:
+        return {"ok": False, "message": "Erst die Einrichtung speichern."}
+    data["goal"] = goal
+    bj.refresh_recommendation(data)
+    bj.save(data)
+    return {"ok": True, "message": f"Ziel „{GOAL_DE[goal]}“ – Empfehlung neu gerechnet."}
+
+
+def set_locks(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    locks = (body or {}).get("locks")
+    if not isinstance(locks, list):
+        return {"ok": False, "message": "Ungültige Eingabe."}
+    bj, data = _load()
+    known = set((data.get("nights") or {}).keys())
+    for item in locks:
+        if not isinstance(item, dict) or str(item.get("night")) not in known:
+            return {"ok": False, "message": "Unbekannte Nacht."}
+    for item in locks:
+        bj.set_excluded(data, str(item["night"]), bool(item.get("locked")), str(item.get("note") or "")[:200])
+    bj.refresh_recommendation(data)
+    bj.save(data)
+    return {"ok": True, "message": "Gespeichert – Mittelwerte und Empfehlung sind neu gerechnet."}
+
+
+def new_reading(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    body = body or {}
+    rows = body.get("rows")
+    bj, data = _load()
+    setup = bj.setup_with_revision(data)
+    if setup is None:
+        return {"ok": False, "message": "Erst die Einrichtung speichern."}
+    names = {c.name for c in setup.circuits}
+    if not isinstance(rows, list) or {str((r or {}).get("Kreis")) for r in rows if isinstance(r, dict)} != names:
+        return {"ok": False, "message": "Die Ablesung muss jeden Heizkreis genau einmal enthalten."}
+    flows, fully, adjusted = {}, [], []
+    for r in rows:
+        try:
+            v = float(str(r.get("abgelesen")).replace(",", "."))
+        except (TypeError, ValueError):
+            return {"ok": False, "message": f"Kreis {r.get('Kreis')}: Durchfluss fehlt."}
+        if not v > 0:
+            return {"ok": False, "message": f"Kreis {r.get('Kreis')}: Durchfluss muss > 0 sein."}
+        flows[str(r["Kreis"])] = v
+        if r.get("voll offen"):
+            fully.append(str(r["Kreis"]))
+        if r.get("verstellt"):
+            adjusted.append(str(r["Kreis"]))
+    new = bj.new_revision(data, flows, fully, note=str(body.get("note") or "")[:200], adjusted=adjusted,
+                          all_read=bool(body.get("all_read")))
+    bj.save(data)
+    return {"ok": True, "message": f"Stand {new['id']} gespeichert. Einschwingen {bj.SETTLE_HOURS} h, danach wird "
+                                   "wieder beobachtet."}

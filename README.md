@@ -28,7 +28,11 @@ Network settings. Its pages:
 - **Modell & Fit**: the control loop as a diagram with live values; tap a block for details.
   Since 0.66.0 also the nightly fit (start it, parameter sets, previous runs), the fit window
   comparison, the log evaluation and the analysis export.
-Pages that are not rebuilt yet open the previous dashboard through the link "Altes Dashboard".
+- **Einstellungen** (0.67.0): start values from house data with a live preview, the InfluxDB
+  history import (upload, analyse, assign, apply) and the start-data upload. The Heizkreise page
+  can edit the setup, enter readings, lock nights and choose the goal.
+The previous dashboard ("Altes Dashboard") still holds a few analyses (Speicher, Status extras)
+and the balancing import/export.
 
 The dashboard page **Heizkreise** balances the floor-heating circuits room by room: every night it
 evaluates the return sensors at the distributors and the room sensors and recommends a flow per

@@ -992,3 +992,156 @@ def test_status_extras_are_wired():
                    "Was bedeuten die Begriffe?", 'href="#/einstellungen"'):
         assert needle in js
     assert "vorerst im alten Dashboard, Seite „Modell &amp; Fit“" not in js
+
+
+# ---------------------------------------------------------------------------- 0.70.0 buttons, import/export
+from floortwin.web import jobs  # noqa: E402
+
+
+def _wait_job(name, timeout=5.0):
+    import time
+    end = time.time() + timeout
+    while jobs.state(name)["running"] and time.time() < end:
+        time.sleep(0.02)
+    return jobs.state(name)
+
+
+@pytest.fixture
+def clean_jobs():
+    jobs.clear()
+    yield
+    jobs.clear()
+
+
+def test_jobs_one_per_name_and_payload(clean_jobs):
+    import threading
+    gate = threading.Event()
+    r = jobs.start("t", lambda: (gate.wait(5), (True, "fertig", b"zip"))[1], "läuft")
+    assert r == {"ok": True, "message": "läuft"} and jobs.state("t")["running"]
+    assert jobs.start("t", lambda: (True, "x"), "läuft")["ok"] is False      # one per name
+    gate.set()
+    s = _wait_job("t")
+    assert s["ok"] and s["message"] == "fertig" and s["finished"] and jobs.payload("t") == b"zip"
+    jobs.start("u", lambda: 1 / 0, "läuft")
+    s = _wait_job("u")
+    assert s["ok"] is False and s["message"].startswith("Fehlgeschlagen:")
+    assert set(jobs.states()) == {"t", "u"}
+
+
+def test_hp_learn_jobs_and_buttons(ing, monkeypatch, clean_jobs):
+    from floortwin import ha
+    assert not _act(ing, "hp_learn")["ok"] and not _act(ing, "hp_freq_reset")["ok"]   # no frequency entity
+    monkeypatch.setattr(config, "HP_COMPRESSOR_FREQUENCY_ENTITY", "sensor.freq")
+    monkeypatch.setattr(ha, "create_ha_client", lambda: object())
+    monkeypatch.setattr(hpprofile, "update", lambda client: {"status": "ok", "steady_minutes_added": 42, "chunks": 3})
+    monkeypatch.setattr(dfprofile, "update", lambda client: {"status": "skipped", "reason": "kein Abtausensor"})
+    assert _act(ing, "hp_learn")["ok"]
+    assert _wait_job("hp_learn")["message"] == "42 stationäre Minuten neu gelernt (3 Tage abgefragt)."
+    assert _act(ing, "defrost_learn")["ok"]
+    s = _wait_job("defrost_learn")
+    assert s["ok"] is False and s["message"] == "kein Abtausensor"
+    assert set(ing.get("/api/jobs").json()) == {"hp_learn", "defrost_learn"}
+    monkeypatch.setattr(config, "HP_SOURCE_TEMPERATURE_ENTITY", "sensor.brine")
+    assert not _act(ing, "defrost_learn")["ok"]                   # ground source: no defrost profile
+    called = []
+    monkeypatch.setattr(hpprofile, "reset_frequencies", lambda: called.append(1))
+    assert _act(ing, "hp_freq_reset")["ok"] and called == [1]
+
+
+def test_hp_min_heat_apply_takes_the_server_hint(ing, monkeypatch):
+    from floortwin import supervisor
+    sent = []
+    monkeypatch.setattr(supervisor, "save_options", lambda ch: (sent.append(ch) or (True, "gespeichert")))
+    monkeypatch.setattr(hp, "hp_view", lambda: {"min_heat": {"hint_kw": None}})
+    assert not _act(ing, "hp_min_heat_apply", {"value": 9})["ok"] and sent == []
+    monkeypatch.setattr(hp, "hp_view", lambda: {"min_heat": {"hint_kw": 1.234}})
+    r = _act(ing, "hp_min_heat_apply", {"value": 9})
+    assert r["ok"] and sent == [{"hp_min_heat_kw": 1.2}] and "1,2 kW" in r["message"]
+
+
+def _balance_with_sensors():
+    setup = balance.Setup(rooms=[balance.Room("A", area_m2=20, entity="sensor.ta"),
+                                 balance.Room("B", area_m2=10, entity="sensor.tb")],
+                          circuits=[balance.Circuit("a1", "A", "EG", length_m=80, flow_lpm=1.0, return_entity="sensor.ra")],
+                          distributors=[balance.Distributor("EG")])
+    data = balance_job.load()
+    balance_job.save_setup(data, setup, since=datetime(2026, 12, 1, tzinfo=timezone.utc))
+    balance_job.save(data)
+
+
+def test_balance_import_flow(ing, monkeypatch):
+    from floortwin import balance_import as bi
+    hdr = {"Content-Type": "application/octet-stream"}
+    assert not _act(ing, "balimp_analyse")["ok"]                 # no setup yet
+    _balance_with_sensors()
+    csv = "entity_id,state,last_changed\n" + "".join(
+        f"sensor.ta,{21 + i / 10},2026-12-0{1 + i // 4}T0{i % 4}:00:00Z\nsensor.xx,{5 + i},2026-12-0{1 + i // 4}T0{i % 4}:00:00Z\n"
+        for i in range(8))
+    r = ing.post("/api/upload/balance?name=verlauf.csv", content=csv.encode(), headers=hdr).json()
+    assert r["ok"] and "Dateien einlesen" in r["message"]
+    T = ing.get("/api/circuits").json()["transfer"]
+    assert [f["name"] for f in T["files"]] == ["verlauf.csv"] and T["files"][0]["use"]
+    assert ["sensor.ta", "Raum A"] in T["targets"] and T["since"] == "2026-12-01" and T["manifest"] is None
+    assert _act(ing, "balimp_select", {"key": "upload/verlauf.csv", "use": False})["ok"]
+    assert not _act(ing, "balimp_analyse")["ok"]                 # nothing selected
+    assert not _act(ing, "balimp_select", {"key": "upload/nope.csv", "use": True})["ok"]
+    _act(ing, "balimp_select", {"key": "upload/verlauf.csv", "use": True})
+    assert not _act(ing, "balimp_apply", {"mapping": {}})["ok"]  # not analysed yet
+    assert _act(ing, "balimp_analyse")["ok"]
+    T = ing.get("/api/circuits").json()["transfer"]
+    by = {s["id"]: s for s in T["series"]}
+    assert by["sensor.ta"]["entity"] == "sensor.ta" and by["sensor.ta"]["use"] and by["sensor.xx"]["entity"] == ""
+    assert not _act(ing, "balimp_apply", {"mapping": {"sensor.xx": {"use": True, "entity": "sensor.evil"}}})["ok"]
+    assert not _act(ing, "balimp_apply", {"mapping": "x"})["ok"]
+    monkeypatch.setattr(balance_job, "request_run", lambda: None)
+    r = _act(ing, "balimp_apply", {"mapping": {"sensor.ta": {"use": True, "entity": "sensor.ta"},
+                                               "sensor.xx": {"use": True, "entity": ""}}})
+    assert r["ok"] and r["message"].startswith("1 Fühler übernommen")
+    M = ing.get("/api/circuits").json()["transfer"]["manifest"]
+    assert M["count"] == 1 and M["of"] == 3 and M["from"] == "01.12.2026" and len(M["missing"]) == 2
+    assert _act(ing, "balimp_clear")["ok"] and bi.load_manifest() is None
+    assert not _act(ing, "balimp_delete", {"name": "nope.csv"})["ok"]
+    assert _act(ing, "balimp_delete", {"name": "verlauf.csv"})["ok"] and bi.list_files() == []
+
+
+def test_balance_since(ing, monkeypatch):
+    _balance_with_sensors()
+    monkeypatch.setattr(balance_job, "request_run", lambda: None)
+    assert not _act(ing, "balance_since", {"since": "gestern"})["ok"]
+    assert _act(ing, "balance_since", {"since": "2026-11-20"})["ok"]
+    assert ing.get("/api/circuits").json()["transfer"]["since"] == "2026-11-20"
+
+
+def test_balance_export_and_raw_job(monkeypatch, clean_jobs):
+    import io
+    import zipfile
+    from floortwin import ha
+    _balance_data()
+    direct = TestClient(server.create_app())
+    assert direct.get("/api/balance/export.zip").status_code == 403
+    monkeypatch.setattr(server, "is_ingress", lambda conn: True)
+    c = TestClient(server.create_app())
+    r = c.get("/api/balance/export.zip")
+    assert r.status_code == 200 and "README.txt" in zipfile.ZipFile(io.BytesIO(r.content)).namelist()
+    assert c.get("/api/balance/export_raw.zip").status_code == 404
+    monkeypatch.setattr(ha, "create_ha_client", lambda: object())
+    monkeypatch.setattr(balance_job, "raw_nights", lambda client, data: {})
+    assert _act(c, "balance_raw_export")["ok"]
+    s = _wait_job("balance_raw")
+    assert s["ok"] and "0 Nächte" in s["message"]
+    assert c.get("/api/circuits").json()["transfer"]["raw"]["ready"]
+    assert c.get("/api/balance/export_raw.zip").status_code == 200
+    monkeypatch.setattr(server, "is_ingress", lambda conn: False)
+    assert c.get("/api/balance/export_raw.zip").status_code == 403
+
+
+def test_buttons_and_transfer_are_wired():
+    with open(os.path.join(ROOT, "app/floortwin/web/static/app.js"), encoding="utf-8") as fh:
+        js = fh.read()
+    for needle in ('jobs: "./api/jobs"', '"hp_learn"', '"defrost_learn"', '"hp_min_heat_apply"', '"hp_freq_reset"',
+                   "Frequenzkurve der Wärmepumpe geändert?", "./api/balance/export.zip", "./api/balance/export_raw.zip",
+                   'uploadFiles("balance"', 'action/balimp_select', '"balimp_delete"', '"balimp_analyse"', '"balimp_apply"',
+                   '"balimp_clear"', '"balance_since"', '"balance_raw_export"', "Ausgangsstand gilt seit",
+                   "PV-Überschuss (kW el)", "<th>PV kW</th>"):
+        assert needle in js, needle
+    assert "vorerst im alten Dashboard" not in js

@@ -273,5 +273,8 @@ above the target. A steady screed below the room only means "gains exceed losses
   time. Plan series go out column-wise so the page can overlay a simulation.
 - Status texts shared with Streamlit (0.69.0) live in `status_texts.py`, storage texts in
   `storage_texts.py`; `md()` in the front end renders their `**bold**` and `` `code` ``.
+- Background jobs (0.70.0): on-demand history reads run through `web/jobs.py` (one daemon thread per
+  job name, `(ok, message[, payload])`, polled via `/api/jobs`); a button with `data-job` starts
+  polling and shows the state in `[data-jobout]`.
 - Pages not yet rebuilt link to `/legacy/`. A rebuilt page replaces its Streamlit page; Streamlit
   goes away once all pages are rebuilt.

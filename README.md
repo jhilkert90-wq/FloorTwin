@@ -35,8 +35,10 @@ Network settings. Its pages:
   history import (upload, analyse, assign, apply) and the start-data upload. The Heizkreise page
   can edit the setup, enter readings, lock nights and choose the goal.
 Since 0.69.0 the Übersicht also shows airing and the learned fireplace, and Modell & Fit the
-switched circuits, the daily profile and the glossary. The previous dashboard ("Altes
-Dashboard") still holds the Wärmepumpe buttons and the balancing import/export.
+switched circuits, the daily profile and the glossary. Since 0.70.0 the Wärmepumpe page has its
+buttons (learn now, adopt `hp_min_heat_kw`, reset the frequency distribution) and Heizkreise the
+import and export, so the new dashboard covers everything the previous one ("Altes Dashboard")
+did.
 
 The dashboard page **Heizkreise** balances the floor-heating circuits room by room: every night it
 evaluates the return sensors at the distributors and the room sensors and recommends a flow per

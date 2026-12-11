@@ -6,7 +6,6 @@ evaluation itself runs in the control loop (daily, or after "Jetzt auswerten").
 
 from __future__ import annotations
 
-import io
 import json
 import os
 import sys
@@ -27,7 +26,7 @@ from floortwin import balance_job as bj
 from floortwin.balance_csv import (  # noqa: E402,F401  (0.67.0: shared with the web dashboard)
     GOAL_DE, GOAL_HELP, ROLE_DE, ROLE_EN, ROOM_COLS, CIRCUIT_COLS, DIST_COLS, CSV_ALIASES,
     ROOM_ALIASES, DIST_ALIASES, SETTING_KEYS, SECTIONS, _f, rooms_frame, circuits_frame, dists_frame, _num,
-    _flag, setup_from_frames, _truthy, _frame, _rooms_table, _dists_table, _circuits_table, _time, _date, _settings, parse_setup_csv, setup_to_csv)
+    _flag, setup_from_frames, _truthy, _frame, _rooms_table, _dists_table, _circuits_table, _time, _date, _settings, parse_setup_csv, setup_to_csv, export_zip)
 
 
 # ---------------------------------------------------------------------------
@@ -278,20 +277,6 @@ def render_nights(data: Dict[str, Any]) -> None:
         bj.save(data)
         st.success("Gespeichert – Mittelwerte und Empfehlung sind neu gerechnet.")
         st.rerun()
-
-
-def export_zip(data: Dict[str, Any], raw: Optional[Dict[str, pd.DataFrame]] = None) -> bytes:
-    """ZIP of :func:`floortwin.balance_job.export_tables` plus, optionally, the raw 5-min nights."""
-    import zipfile
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        for name, text in bj.export_tables(data).items():
-            z.writestr(name, text)
-        for key, frame in (raw or {}).items():
-            out = frame.copy()
-            out.index.name = "time"
-            z.writestr(f"raw/{key}.csv", out.to_csv())
-    return buf.getvalue()
 
 
 def render_export(data: Dict[str, Any]) -> None:

@@ -21,6 +21,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import os
+import time
 from typing import Any, Dict, Optional
 
 import httpx
@@ -30,7 +31,7 @@ from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 
 from .. import __version__, config
-from . import circuits, data, hotwater, hp, model, settings, status, storage, why
+from . import circuits, data, hotwater, hp, jobs, model, settings, status, storage, why
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 INGRESS_GATEWAY = "172.30.32.2"       # Home Assistant Supervisor ingress proxy
@@ -126,7 +127,14 @@ ACTIONS = {"dhw_manual": _action_dhw_manual, "dhw_manual_cancel": _action_dhw_ma
            "storage_apply": storage.apply_band, "cop_relearn": lambda b: storage.cop_relearn(),
            "storage_replay": storage.start_replay,
            # 0.69.0: status extras
-           "fire_relearn": lambda b: status.fire_relearn()}
+           "fire_relearn": lambda b: status.fire_relearn(),
+           # 0.70.0: Wärmepumpe buttons and the balancing import/export
+           "hp_learn": lambda b: hp.learn_hp(), "defrost_learn": lambda b: hp.learn_defrost(),
+           "hp_min_heat_apply": lambda b: hp.apply_min_heat(), "hp_freq_reset": lambda b: hp.reset_frequencies(),
+           "balimp_select": circuits.import_select, "balimp_delete": circuits.import_delete,
+           "balimp_analyse": lambda b: circuits.import_analyse(), "balimp_apply": circuits.import_apply,
+           "balimp_clear": lambda b: circuits.import_clear(), "balance_since": circuits.set_since,
+           "balance_raw_export": lambda b: circuits.start_raw_export()}
 
 
 async def _stream_to(request: Request, folder: str, name: str, limit: int) -> int:
@@ -278,7 +286,7 @@ def create_app(legacy_url: str = LEGACY_URL, transport: Optional[httpx.AsyncBase
         if declared > settings.UPLOAD_MAX_BYTES:
             raise HTTPException(status_code=413, detail="Datei zu groß (höchstens 1 GB).")
         size = await _stream_to(request, target[0], target[1], settings.UPLOAD_MAX_BYTES)
-        what = "Übernahme beim nächsten Fit." if kind == "seed" else "Jetzt „Analysieren“."
+        what = {"seed": "Übernahme beim nächsten Fit.", "balance": "Jetzt „Dateien einlesen“."}.get(kind, "Jetzt „Analysieren“.")
         return JSONResponse({"ok": True, "message": f"{target[1]} gespeichert ({size / 1e6:.1f} MB). {what}"},
                             headers=no_cache)
 
@@ -327,6 +335,30 @@ def create_app(legacy_url: str = LEGACY_URL, transport: Optional[httpx.AsyncBase
         if not isinstance(body, dict):
             raise HTTPException(status_code=400, detail="JSON-Objekt erwartet.")
         return JSONResponse(await run_in_threadpool(storage.simulate, body), headers=no_cache)
+
+    # ------------------------------------------------------------------ 0.70.0
+    @app.get("/api/jobs")
+    def job_states() -> JSONResponse:
+        return JSONResponse(jobs.states(), headers=no_cache)
+
+    @app.get("/api/balance/export.zip")
+    def balance_export(request: Request) -> Response:
+        require_ingress(request)                       # names, sensors and notes of the house
+        stamp = time.strftime("%Y%m%d_%H%M")
+        return Response(circuits.export_zip(), media_type="application/zip",
+                        headers={"Content-Disposition": f'attachment; filename="floortwin_heizkreise_{stamp}.zip"',
+                                 **no_cache})
+
+    @app.get("/api/balance/export_raw.zip")
+    def balance_export_raw(request: Request) -> Response:
+        require_ingress(request)
+        data = jobs.payload("balance_raw")
+        if data is None:
+            raise HTTPException(status_code=404, detail="Noch kein ZIP mit Rohdaten – erst „Mit Rohdaten laden“.")
+        stamp = time.strftime("%Y%m%d_%H%M")
+        return Response(data, media_type="application/zip",
+                        headers={"Content-Disposition": f'attachment; filename="floortwin_heizkreise_roh_{stamp}.zip"',
+                                 **no_cache})
 
     @app.get("/api/loop")
     def loop() -> JSONResponse:

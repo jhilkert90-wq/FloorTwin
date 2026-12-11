@@ -245,3 +245,68 @@ def defrost_view() -> Dict[str, Any]:
             "live": row.get("defrost_live") or None, "updated_at": s.get("updated_at"),
             "net_heat_in_plan": bool(getattr(config, "STORAGE_DEFROST_NET_HEAT", False))}
 
+
+
+# ---------------------------------------------------------------------------
+# 0.70.0: learn, adopt and reset (the old Wärmepumpe buttons)
+# ---------------------------------------------------------------------------
+def _de(v: Any) -> str:
+    return f"{float(v):g}".replace(".", ",")
+
+
+def _learn_hp() -> tuple:
+    from .. import hpprofile
+    from ..ha import create_ha_client
+    info = hpprofile.update(create_ha_client())
+    if info.get("status") == "skipped":
+        return False, str(info.get("reason") or "übersprungen")
+    return (info.get("status") == "ok",
+            f"{info.get('steady_minutes_added', 0)} stationäre Minuten neu gelernt ({info.get('chunks', 0)} Tage abgefragt).")
+
+
+def _learn_defrost() -> tuple:
+    from .. import dfprofile
+    from ..ha import create_ha_client
+    info = dfprofile.update(create_ha_client())
+    if info.get("status") == "skipped":
+        return False, str(info.get("reason") or "übersprungen")
+    return (info.get("status") == "ok",
+            f"{info.get('cycles_added', 0)} Abtauzyklen neu gelernt ({info.get('chunks', 0)} Tage abgefragt).")
+
+
+def learn_hp() -> Dict[str, Any]:
+    from . import jobs
+    if not config.HP_COMPRESSOR_FREQUENCY_ENTITY:
+        return {"ok": False, "message": "hp_compressor_frequency_entity ist nicht gesetzt."}
+    return jobs.start("hp_learn", _learn_hp, "Lese den Verlauf aus Home Assistant – das dauert etwas.")
+
+
+def learn_defrost() -> Dict[str, Any]:
+    from . import jobs
+    if not config.HP_COMPRESSOR_FREQUENCY_ENTITY or config.HP_SOURCE_TEMPERATURE_ENTITY:
+        return {"ok": False, "message": "Abtauprofil nur bei Luft-Wärmepumpen mit Verdichterfrequenz."}
+    return jobs.start("defrost_learn", _learn_defrost, "Lese den Verlauf aus Home Assistant – das dauert etwas.")
+
+
+def apply_min_heat() -> Dict[str, Any]:
+    """The old "hp_min_heat_kw = … übernehmen": the value is computed here, never taken from the request."""
+    from .. import supervisor
+    v = hp_view()
+    hint = (v.get("min_heat") or {}).get("hint_kw")
+    if hint is None:
+        return {"ok": False, "message": "Noch kein Vorschlag – das Profil ist nicht kalibriert oder die "
+                                        "Außentemperatur fehlt."}
+    value = round(float(hint), 1)
+    ok, msg = supervisor.save_options({"hp_min_heat_kw": value})
+    if ok:
+        config.load()
+        msg = f"hp_min_heat_kw = {_de(value)} kW übernommen. {msg}"
+    return {"ok": bool(ok), "message": msg}
+
+
+def reset_frequencies() -> Dict[str, Any]:
+    from .. import hpprofile
+    if not config.HP_COMPRESSOR_FREQUENCY_ENTITY:
+        return {"ok": False, "message": "hp_compressor_frequency_entity ist nicht gesetzt."}
+    hpprofile.reset_frequencies()
+    return {"ok": True, "message": "Frequenzverteilung zurückgesetzt – sie wird ab jetzt neu gelernt."}

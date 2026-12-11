@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.70.0)
+- Web dashboard has every function of the previous dashboard: Wärmepumpe learning buttons, the
+  `hp_min_heat_kw` adoption and frequency reset, the balancing export (with raw data) and import.
+
 ## Works (0.69.0)
 - Web dashboard shows the legacy-lock and plan-not-executed warnings, airing, the learned fireplace
   with relearn, the switched circuits, the daily profile and the glossary.

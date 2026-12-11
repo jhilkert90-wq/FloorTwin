@@ -384,7 +384,16 @@ Checked on the owner's house: Cr +1 %, Cs +1 %, R +7 %, U −2 % vs the fit.
   JSON body (a dict, else 400) and runs in the thread pool: `wizard_apply`, `import_analyse`,
   `import_save`, `import_apply`, `import_remove`, `import_delete_file`, `seed_delete_file`,
   `forget_off`, `balance_setup`, `balance_goal`, `balance_lock`, `balance_reading`; (0.68.0)
-  `storage_apply`, `cop_relearn`, `storage_replay`; (0.69.0) `fire_relearn` (fit flag).
+  `storage_apply`, `cop_relearn`, `storage_replay`; (0.69.0) `fire_relearn` (fit flag); (0.70.0)
+  `hp_learn`, `defrost_learn` (background jobs), `hp_min_heat_apply` (value from `hp_view`, never
+  from the body), `hp_freq_reset`, `balimp_select`, `balimp_delete` (uploads only), `balimp_analyse`,
+  `balimp_apply` (mapping validated against `analysis.json` and the setup's sensors), `balimp_clear`,
+  `balance_since`, `balance_raw_export` (background job).
+- `web/jobs.py` (0.70.0): background jobs in daemon threads of the web process, one per name
+  (`start(name, fn, text)` refuses a second while one runs); a job returns `(ok, message[,
+  payload])`, `GET /api/jobs` gives every state, the payload (the raw-data ZIP) stays in memory
+  until the next run. Used for reading the HA history on demand (`hpprofile.update`,
+  `dfprofile.update`, `balance_job.raw_nights`).
 - `web/settings.py` (0.67.0): the wizard form and `wizard_preview` (pure, both ports), the import
   view (files, analysis, mapping, job status, manifest, days per month), the mapping validation
   against `analysis.json`, and `upload_target` (allowed kinds and extensions, base name only).
@@ -412,7 +421,9 @@ Checked on the owner's house: Cr +1 %, Cs +1 %, R +7 %, U −2 % vs the fit.
     `POST wizard/preview`, `POST upload/<kind>`, `POST balance/parse-csv` and
     `balance/setup.csv`, and (0.68.0) `storage`, `storage/savings?days=`, `storage/copmap`,
     `storage/planeval?days=`, `storage/replay` and `POST storage/simulate` (ingress only: a full
-    plan solve), and (0.69.0) `status_extras`;
+    plan solve), and (0.69.0) `status_extras`, and (0.70.0) `jobs`, `balance/export.zip` and
+    `balance/export_raw.zip` (both behind `require_ingress`; the raw one 404 until its job ran);
+    `POST upload/balance` stores into `balance_import.files_dir()`;
   - static files under `/static` (ECharts 5.5.1 vendored in `static/vendor/`, Apache-2.0).
 - Ingress guard: `is_ingress` = client in `ingress_hosts()` (172.30.32.2, plus
   `FLOORTWIN_INGRESS_HOSTS`) and server port = `FLOORTWIN_INGRESS_PORT` (3001). `/legacy` and its

@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 import sys
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from typing import Optional
 
 import pandas as pd
 import plotly.graph_objects as go

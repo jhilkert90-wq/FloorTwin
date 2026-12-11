@@ -1,6 +1,19 @@
 # Active context
 
-_Last updated: 2026-12-11 (0.69.0)_
+_Last updated: 2026-12-11 (0.70.0)_
+
+## 0.70.0 (2026-12-11) – Wärmepumpe buttons and balancing import/export
+- Owner asked to continue with the Wärmepumpe buttons and the balancing import/export.
+- Done:
+  - `web/jobs.py`: background jobs in the web process, polled via `/api/jobs`;
+  - Wärmepumpe: learn now (compressor, defrost), adopt `hp_min_heat_kw`, frequency reset;
+  - Heizkreise: export ZIP and raw-data ZIP (ingress only), CSV import flow, start date of the
+    first revision; `export_zip` moved to `balance_csv.py`;
+  - checked locally on the export of 10.12. (screenshots, no console errors);
+  - owner noticed PV missing in the plan: the log row has `pv_surplus_kw`, but the Plan page and
+    the strip never drew it; now a line, a table column and a strip mark.
+- Next: remove Streamlit and `/legacy` as their own release (dependencies, run.sh, proxy, tests,
+  docs, the "Altes Dashboard" link).
 
 ## 0.69.0 (2026-12-11) – Status leftovers in the web dashboard
 - Second half of the approved plan.

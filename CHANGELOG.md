@@ -8,6 +8,23 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.70.0] - 2026-12-11
+
+### Added
+- Web dashboard, Wärmepumpe: learn the compressor and defrost profiles from the history now (in
+  the background, with a status line), adopt the suggested `hp_min_heat_kw`, and reset the
+  frequency distribution after a changed curve.
+- Web dashboard, Heizkreise: export the balancing data as ZIP (optionally with the raw sensor
+  history per night), import CSV histories of the circuit sensors (upload, select, read, assign,
+  apply, withdraw) and set the day from which the first valve state applies.
+
+### Changed
+- The new dashboard now covers everything the previous dashboard did.
+
+### Fixed
+- Web dashboard: the plan shows the expected PV surplus again (a line in the heat chart of the Plan
+  page, a column in the hourly table and a mark in "Heute geplant" on Übersicht).
+
 ## [0.69.0] - 2026-12-11
 
 ### Added
@@ -1528,7 +1545,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.69.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.70.0...HEAD
+[0.70.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.69.0...v0.70.0
 [0.69.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.68.0...v0.69.0
 [0.68.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.67.0...v0.68.0
 [0.67.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.66.0...v0.67.0

@@ -313,4 +313,7 @@ def upload_target(kind: str, name: str) -> Optional[Tuple[str, str]]:
         return ii.files_dir(), base
     if kind == "seed" and base.lower().endswith(SEED_EXT):
         return _seed_dir(), base
+    if kind == "balance" and base.lower().endswith(IMPORT_EXT):      # 0.70.0: heating-circuit history
+        from .. import balance_import as bi
+        return bi.files_dir(), base
     return None

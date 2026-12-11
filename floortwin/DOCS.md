@@ -1321,6 +1321,8 @@ The sidebar entry **FloorTwin** opens the new dashboard. On the phone it shows o
   - the last 24 h and the next 24 h on one time axis: room with the comfort band (target minus
     `price_expensive_offset_k` to target plus `price_cheap_offset_k`), the planned room and the
     room without storage, heat (measured as area, planned as bars) and price;
+  - the expected PV surplus (0.70.0) as a yellow line in the heat chart and a column "PV kW" in
+    the hourly table; "Heute geplant" on Übersicht marks those hours with a yellow stroke;
   - hot water (0.63.1): the planned charge as a light-blue bar plus a shaded window labelled
     "Warmwasser"; past charges are shaded the same way. The expected fireplace heat, if any, is an
     outline on top of the planned heat;
@@ -1385,8 +1387,13 @@ The sidebar entry **FloorTwin** opens the new dashboard. On the phone it shows o
     outdoor temperature;
   - defrost (air source): cycles, defrosts, duration, countdown, the learned thresholds, the net
     factor per frequency and outdoor range, and the full table.
-  - Learning on demand, adopting `hp_min_heat_kw` and resetting the frequency distribution stay
-    in the previous dashboard for now.
+  - "Lernen und Zurücksetzen" (0.70.0, through Home Assistant only): "Verdichterprofil jetzt aus
+    dem Verlauf lernen" and (air source) "Abtau-Profil aus dem Verlauf lernen" read the Home
+    Assistant history in the background (a status line shows progress and the result; the
+    nightly learning stays as it was); "hp_min_heat_kw = X übernehmen" appears when the profile's
+    smallest continuous heat differs by 0.1 kW or more and writes it to the options (the value is
+    computed on the server); "Frequenzkurve der Wärmepumpe geändert?" forgets the learned
+    frequency distribution after ticking the box (the heat-per-frequency curve stays).
 - **Heizkreise** (0.65.0)
   - phase, revision, last run and the key figures: spread at night, mean against the target,
     energy balance, valid nights;
@@ -1401,8 +1408,15 @@ The sidebar entry **FloorTwin** opens the new dashboard. On the phone it shows o
   - "Bearbeiten" (0.67.0, through Home Assistant only): enter a new valve reading, choose the
     goal, lock nights with a note, and edit the setup (rooms, distributors, circuits, pump and
     night window) as tables or load it from a CSV; "Als CSV herunterladen" gives the setup in
-    the same CSV format. Import and export of the balancing data stay in the previous dashboard
-    for now.
+    the same CSV format.
+  - "Import und Export" (0.70.0, through Home Assistant only): "Heizkreis-Daten exportieren (ZIP)"
+    (setup, revisions, every night, means, recommendation and a README); "Mit Rohdaten aus Home
+    Assistant laden" builds a second ZIP with the 5-min history of every sensor per evaluated
+    night in the background and offers it when done. Import: upload CSV files of the room, return
+    and supply sensors (also .gz / .zip; files in `import/files` of the data import appear too and
+    are only deselected, never deleted), "Dateien einlesen", assign each series to a sensor,
+    "Übernehmen und Nächte auswerten", "Import zurücknehmen"; "Ausgangsstand gilt seit" sets the
+    day from which the first revision applies.
 - **Warmwasser** (0.65.0, with `dhw_plan_enabled`)
   - cards: tank top and load temperature, status and reason, need, today's charges and the
     window;
@@ -1429,7 +1443,8 @@ Buttons (0.65.0): "Jetzt auswerten" (Heizkreise), "Weitere Ladung heute planen" 
 starten", "Vergleich neu rechnen", "Ganzen Zeitraum verwenden" and "N Tage behalten" (Modell & Fit);
 (0.67.0) the forms on Einstellungen and Heizkreise and the file uploads; (0.68.0) "Simulieren",
 "Übernehmen", "Aus dem Verlauf neu lernen" and "Nachspielen" (Speicher); (0.69.0) "Kamin neu
-lernen" (Übersicht).
+lernen" (Übersicht); (0.70.0) learning, `hp_min_heat_kw` and the frequency reset (Wärmepumpe), the
+balancing import and export (Heizkreise).
 - They do exactly what the buttons of the previous dashboard do: they leave a request that the
   next control cycle picks up, or store what the old form stored.
 - The buttons that change an option ask for confirmation first.

@@ -158,6 +158,7 @@ def circuits_view() -> Dict[str, Any]:
                        "sum_lpm": _f(sum((r.get("flows") or {}).values()))} for r in reversed(data.get("revisions") or [])],
         "settle_hours": bj.SETTLE_HOURS,
         "edit": edit_view(data),
+        "transfer": transfer_view(data, setup),
     }
 
 
@@ -339,3 +340,175 @@ def new_reading(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     bj.save(data)
     return {"ok": True, "message": f"Stand {new['id']} gespeichert. Einschwingen {bj.SETTLE_HOURS} h, danach wird "
                                    "wieder beobachtet."}
+
+
+# ---------------------------------------------------------------------------- 0.70.0: import / export
+def _day(ts: Any) -> str:
+    from datetime import datetime
+    try:
+        return datetime.fromtimestamp(float(ts)).strftime("%d.%m.%Y")
+    except (TypeError, ValueError):
+        return ""
+
+
+def transfer_view(data: Dict[str, Any], setup: Any) -> Dict[str, Any]:
+    """The CSV history import of the heating circuits (files, series, mapping, status) and the
+    export state – what the old page's "Import und Export" showed."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from .. import balance_import as bi
+    from . import jobs
+    labels = bi.targets(setup)
+    files = [{"key": f["key"], "name": f["name"], "source": f["source"], "mb": _f(f["bytes"] / 1e6, 2),
+              "use": bool(f["use"])} for f in bi.list_files()]
+    analysis = bi.load_analysis() or {}
+    mapping = bi.load_mapping(analysis) if analysis.get("series") else {}
+    series = []
+    for r in analysis.get("series") or []:
+        m = mapping.get(r["id"]) or {}
+        ent = m.get("entity") or ""
+        series.append({"id": r["id"], "use": bool(m.get("use")) and ent in labels, "entity": ent if ent in labels else "",
+                       "unit": r.get("unit") or "", "from": _day(r["from"]), "to": _day(r["to"]),
+                       "points": r["points"], "min": _f(r.get("min")), "max": _f(r.get("max")),
+                       "files": ", ".join(r.get("files") or [])})
+    man = bi.load_manifest() or {}
+    ents = man.get("entities") or {}
+    manifest = None
+    if ents:
+        manifest = {"count": len(ents), "of": len(labels), "from": _day(min(v["from"] for v in ents.values())),
+                    "to": _day(max(v["to"] for v in ents.values())), "left": data.get("import_left"),
+                    "missing": [f"{lab} ({e})" for e, lab in labels.items() if e not in ents]}
+    since = None
+    revs = data.get("revisions") or []
+    if revs:
+        try:
+            since = datetime.fromisoformat(revs[0]["since"]).astimezone(ZoneInfo("Europe/Berlin")).date().isoformat()
+        except (KeyError, TypeError, ValueError):
+            since = None
+    raw = jobs.state("balance_raw")
+    return {"files": files, "series": series, "targets": [[e, lab] for e, lab in labels.items()],
+            "analysed_at": analysis.get("analysed_at"), "manifest": manifest, "since": since,
+            "raw": {"running": raw.get("running"), "ok": raw.get("ok"), "message": raw.get("message"),
+                    "ready": jobs.payload("balance_raw") is not None}}
+
+
+def _setup_or_error() -> Tuple[Any, Any, Optional[Dict[str, Any]]]:
+    from .. import balance_job as bj
+    data = bj.load()
+    setup = bj.setup_with_revision(data)
+    if setup is None:
+        return data, None, {"ok": False, "message": "Erst die Heizkreise einrichten."}
+    return data, setup, None
+
+
+def import_select(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    from .. import balance_import as bi
+    key = str((body or {}).get("key") or "")
+    if key not in {f["key"] for f in bi.list_files()}:
+        return {"ok": False, "message": "Datei nicht gefunden."}
+    sel = bi.load_selection()
+    sel[key] = bool((body or {}).get("use"))
+    bi.save_selection(sel)
+    return {"ok": True, "message": ""}
+
+
+def import_delete(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    from .. import balance_import as bi
+    name = str((body or {}).get("name") or "")
+    if name not in {f["name"] for f in bi.list_files() if f["source"] == "upload"}:
+        return {"ok": False, "message": "Datei nicht gefunden (Dateien aus dem Datenimport-Ordner werden hier nie gelöscht)."}
+    bi.remove_file(name)
+    return {"ok": True, "message": f"{name} gelöscht."}
+
+
+def import_analyse() -> Dict[str, Any]:
+    from .. import balance_import as bi
+    _data, setup, err = _setup_or_error()
+    if err:
+        return err
+    if not any(f["use"] for f in bi.list_files()):
+        return {"ok": False, "message": "Keine Datei ausgewählt."}
+    try:
+        res = bi.analyse(setup)
+    except Exception as exc:                                     # noqa: BLE001 – shown, never fatal
+        LOGGER.warning("Heating-circuit import analysis failed", exc_info=True)
+        return {"ok": False, "message": f"Einlesen fehlgeschlagen: {exc}"}
+    return {"ok": True, "message": f"{len(res['series'])} Reihen in {len(res['layouts'])} Dateien gefunden."}
+
+
+def import_apply(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    from .. import balance_import as bi
+    from .. import balance_job as bj
+    _data, setup, err = _setup_or_error()
+    if err:
+        return err
+    analysis = bi.load_analysis() or {}
+    ids = {r["id"] for r in analysis.get("series") or []}
+    if not ids:
+        return {"ok": False, "message": "Erst die Dateien einlesen."}
+    labels = bi.targets(setup)
+    given = (body or {}).get("mapping")
+    if not isinstance(given, dict):
+        return {"ok": False, "message": "Zuordnung fehlt."}
+    mapping = {}
+    for sid in ids:
+        m = given.get(sid) if isinstance(given.get(sid), dict) else {}
+        ent = str(m.get("entity") or "")
+        if ent and ent not in labels:
+            return {"ok": False, "message": f"Unbekannter Fühler für {sid}: {ent}"}
+        mapping[sid] = {"use": bool(m.get("use")) and bool(ent), "entity": ent}
+    man = bi.apply(mapping)
+    bj.request_run()
+    return {"ok": True, "message": f"{len(man['entities'])} Fühler übernommen – die Nächte erscheinen mit dem nächsten "
+                                   "Regelzyklus unter „Nächte“ (bis zu 60 je Lauf)."}
+
+
+def import_clear() -> Dict[str, Any]:
+    from .. import balance_import as bi
+    bi.clear()
+    return {"ok": True, "message": "Import zurückgenommen."}
+
+
+def set_since(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    from datetime import date
+    from .. import balance_job as bj
+    data, _setup, err = _setup_or_error()
+    if err:
+        return err
+    try:
+        day = date.fromisoformat(str((body or {}).get("since") or ""))
+    except ValueError:
+        return {"ok": False, "message": "Datum fehlt oder ist ungültig."}
+    try:
+        bj.set_initial_since(data, day)
+    except ValueError as exc:
+        return {"ok": False, "message": str(exc)}
+    bj.refresh_recommendation(data)
+    bj.save(data)
+    bj.request_run()
+    return {"ok": True, "message": "Gespeichert – betroffene Nächte werden mit dem nächsten Regelzyklus ausgewertet."}
+
+
+def export_zip() -> bytes:
+    from .. import balance_job as bj
+    from ..balance_csv import export_zip as build
+    return build(bj.load())
+
+
+def _raw_export() -> tuple:
+    from .. import balance_import as bi
+    from .. import balance_job as bj
+    from ..balance_csv import export_zip as build
+    from ..ha import create_ha_client
+    data = bj.load()
+    raw = bj.raw_nights(bi.wrap(create_ha_client()), data)
+    return True, f"ZIP mit Rohdaten bereit ({len(raw)} Nächte).", build(data, raw)
+
+
+def start_raw_export() -> Dict[str, Any]:
+    from . import jobs
+    _data, _setup, err = _setup_or_error()
+    if err:
+        return err
+    return jobs.start("balance_raw", _raw_export, "Lese die Nächte aus dem Home-Assistant-Verlauf – dauert je "
+                                                  "Nacht einige Sekunden.")

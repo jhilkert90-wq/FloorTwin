@@ -268,3 +268,20 @@ def setup_to_csv(setup: balance.Setup, since: Optional[date] = None) -> str:
     if since:
         w.writerow(["Gilt seit", since.isoformat()])
     return buf.getvalue()
+
+
+# 0.70.0: moved from the Streamlit page (shared with the web dashboard)
+def export_zip(data: Dict[str, Any], raw: Optional[Dict[str, Any]] = None) -> bytes:
+    """ZIP of :func:`floortwin.balance_job.export_tables` plus, optionally, the raw 5-min nights."""
+    import zipfile
+
+    from . import balance_job as bj
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, text in bj.export_tables(data).items():
+            z.writestr(name, text)
+        for key, frame in (raw or {}).items():
+            out = frame.copy()
+            out.index.name = "time"
+            z.writestr(f"raw/{key}.csv", out.to_csv())
+    return buf.getvalue()

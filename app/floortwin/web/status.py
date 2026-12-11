@@ -2,8 +2,7 @@
 
 What the old status page showed below "Jetzt": the switched circuits (return valves, room
 thermostats), the daily profile of the unexplained heat with the airing detection, what was
-learned about the fireplace, and the glossary.  The texts come from ``status_texts`` (shared with
-the Streamlit page).
+learned about the fireplace, and the glossary.  The texts come from ``status_texts``.
 """
 
 from __future__ import annotations

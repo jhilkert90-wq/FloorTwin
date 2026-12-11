@@ -274,7 +274,7 @@ An hourly LP (scipy HiGHS, about 40 ms):
 - 0.54.0: `storage.step_heat` – the cycle applies the middle of the previous and the planned heat
   when they differ by more than 0.8 kW (rolling intermediate step; starts and stops direct).
 
-## Hydraulic balancing (`balance.py`, `balance_job.py`, `dashboard/balance_page.py`, 0.20.0)
+## Hydraulic balancing (`balance.py`, `balance_job.py`, `web/circuits.py`, `balance_csv.py`, 0.20.0)
 Room-by-room balancing assistant (plan: `plans/HYDRAULIC_BALANCING.md`). `balance.py` is the pure
 core; `balance_job.py` keeps `balance.json` (setup, revisions, nights, summary, recommendation) and
 runs from the cycle once a day 15 min after the night window (or when the dashboard left
@@ -328,20 +328,21 @@ revisions with 36 h are shortened on load).
 ## Installation assistant (`wizard.py`, 0.19.0)
 Pure functions: `HouseData` → `estimate()` (U = heat load / (θ_design − NAT) × 0.8, Cs = 0.556·A·d,
 R = 1/(h·A), Cr = area × construction factor, gfp, gpv, q0 = s0 = 0, η = 1), `checks()`,
-`heating_curve()`, `step_room()`. Dashboard page "Einrichtung" (default page while `first_start()`:
-no fit and model options at their defaults); *Übernehmen* via `supervisor.save_options`.
+`heating_curve()`, `step_room()`. Dashboard page Einstellungen → Einrichtung (the Übersicht links there
+while there is no data); *Übernehmen* via `supervisor.save_options`.
 Checked on the owner's house: Cr +1 %, Cs +1 %, R +7 %, U −2 % vs the fit.
 
 ## Web dashboard (`web/`, 0.63.0)
 - Processes (`run.sh`):
   - `python3 -m floortwin.web` runs uvicorn with one FastAPI app on 3001 (ingress) and 8099
     (direct), in one process (`FLOORTWIN_WEB_PORTS`);
-  - Streamlit (the previous dashboard) moved to `127.0.0.1:3002` with `baseUrlPath=legacy`;
-  - the app proxies `/legacy/*` to it, both HTTP (httpx) and the websocket `/legacy/_stcore/stream`
-    (websockets).
+  - the control loop `python3 -m floortwin` runs beside it; both restart on exit.
+  - 0.71.0: the Streamlit dashboard (`dashboard/`, served at `/legacy` through a proxy) was
+    removed; streamlit, plotly and websockets left the image (httpx stays a test dependency for
+    FastAPI's `TestClient`).
 - `web/data.py`: read-only readers over the cycle log.
   - `_tail_lines` reads the log backwards in chunks; `last_cycle(need)` and
-    `recent_cycles(hours)` build on it. The Streamlit `_last_cycle` uses `last_cycle` too.
+    `recent_cycles(hours)` build on it.
   - Views: `now_view`, `timeline(hours)` (history plus the newest storage plan, band from the
     price offsets) and `loop_view` (the blocks of the control-loop diagram).
 - `web/hp.py` (0.64.0): views for the Verlauf and Wärmepumpe pages.
@@ -371,11 +372,12 @@ Checked on the owner's house: Cr +1 %, Cs +1 %, R +7 %, U −2 % vs the fit.
   `planeval_view(days)` (cached 5 min per range; ranges count back from the newest log row),
   `copmap()` and `cop_relearn()`, and the replay: `start_replay` runs `planeval.replay` in a daemon
   thread of the web process, `replay_state()` gives running / progress / result / error. The
-  texts and limits shared with the Streamlit page live in `storage_texts.py`.
+  texts and limits live in `storage_texts.py`.
 - `web/status.py` (0.69.0): `status_extras()` – switched circuits (`valves.load_profile`), the
   daily profile and airing (`gains.load_profile`, `observer.airing`), the fireplace (`fireplace.load`
   / `curve`) and the glossary; the texts live in `status_texts.py` (`fire_text`, `valve_lines`,
-  `GLOSSARY`, shared with Streamlit). `why.explain(row, lock_minutes)` starts with the legacy-lock
+  `GLOSSARY`); (0.71.0) the frequency-limit paragraphs of `freqlimit_view()["now"]` come from
+  `freqlimit_texts.freqlimit_block` (moved out of the removed Streamlit page). `why.explain(row, lock_minutes)` starts with the legacy-lock
   and `storage_fallback` sentences.
 - Actions (0.65.0): `POST /api/action/<name>`, with `name` one of `dhw_manual`,
   `dhw_manual_cancel`, `dhw_calibrate` or `balance_run`; (0.66.0) `fit_now` (fit flag file),
@@ -398,7 +400,7 @@ Checked on the owner's house: Cr +1 %, Cs +1 %, R +7 %, U −2 % vs the fit.
   view (files, analysis, mapping, job status, manifest, days per month), the mapping validation
   against `analysis.json`, and `upload_target` (allowed kinds and extensions, base name only).
 - `web/circuits.py` (0.67.0): `edit_view` and the edit actions; the setup tables and CSV live in
-  `balance_csv.py` (moved out of the Streamlit page), the import texts in `import_texts.py`.
+  `balance_csv.py`, the import texts in `import_texts.py`.
 - Uploads (0.67.0): `POST /api/upload/<import|seed>?name=` takes the raw file as
   `application/octet-stream` (no `python-multipart`), streams it to `<name>.part` with a 1-GB
   limit (413) and renames it when complete; ingress only.
@@ -407,7 +409,7 @@ Checked on the owner's house: Cr +1 %, Cs +1 %, R +7 %, U −2 % vs the fit.
   focused input) stops the minute refresh and the resize re-render.
   - The route depends on `require_ingress` and refuses anything that is not
     `Content-Type: application/json` (415), so a cross-site form cannot trigger it.
-  - Each action only writes the flag file the Streamlit button writes.
+  - Each action only writes a flag file the control loop picks up, or saves what the form shows.
   - `dhw.manual_state` moved from the dashboard to `dhw.py`; the server checks it before it
     requests a manual charge.
 - `web/why.py`: `explain(row)` turns the cycle row into German sentences (`{"key", "text"}`).
@@ -426,8 +428,8 @@ Checked on the owner's house: Cr +1 %, Cs +1 %, R +7 %, U −2 % vs the fit.
     `POST upload/balance` stores into `balance_import.files_dir()`;
   - static files under `/static` (ECharts 5.5.1 vendored in `static/vendor/`, Apache-2.0).
 - Ingress guard: `is_ingress` = client in `ingress_hosts()` (172.30.32.2, plus
-  `FLOORTWIN_INGRESS_HOSTS`) and server port = `FLOORTWIN_INGRESS_PORT` (3001). `/legacy` and its
-  websocket require it, and every future write endpoint must too.
+  `FLOORTWIN_INGRESS_HOSTS`) and server port = `FLOORTWIN_INGRESS_PORT` (3001). Every write endpoint and every download
+  with options or house data requires it.
 - Front end: `static/index.html`, `app.css` (dark and light tokens) and `app.js` (hash routing,
   refresh every 60 s, relative URLs so it works under the ingress path). The SVG flow and loop
   diagrams are drawn in JS; the timeline uses ECharts with three grids on one time axis.
@@ -571,9 +573,9 @@ the same set: the nightly fit of 2026-12-01 on the reference installation (firep
 s0 from observer consistency). `tests/test_addon_config.py` keeps the three in sync. With
 `two_node_params_source: auto` they are only the fallback and the start point of the first fit.
 
-## History import (`influx_import.py`, `history_overlay.py`, `import_job.py`, `dashboard/import_page.py`, 0.40.0 / 0.41.0)
-- Uploads: the dashboard runs with `--server.maxUploadSize=1024` (`run.sh`; Streamlit's default is
-  200 MB); `influx_import.save_upload` copies the uploaded file object to `files/` in 1 MB blocks via a
+## History import (`influx_import.py`, `history_overlay.py`, `import_job.py`, `import_texts.py`, 0.40.0 / 0.41.0)
+- Uploads: up to 1 GB per file through the web upload (`POST /api/upload/import`);
+  `influx_import.save_upload` copies the uploaded file object to `files/` in 1 MB blocks via a
   `.part` file, which `list_files` hides.
 - Fit store after a rebuild (0.41.3): `fit.ingest` floors its start to the 10-min grid, because
   day chunks from an unaligned start lost the row at every chunk border (`grid_index` only keeps

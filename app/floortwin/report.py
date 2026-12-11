@@ -1,7 +1,6 @@
 """Readable evaluation of the two-node shadow logs and the nightly fit.
 
-Pure functions (no Streamlit) used by the dashboard tab "Zwei-Knoten-Modell"
-and by ``scripts/analyze_two_node_shadow.py``.  Texts are German on purpose:
+Pure functions used by the web dashboard (Modell & Fit) and by ``scripts/analyze_two_node_shadow.py``.  Texts are German on purpose:
 they are shown to the user in the add-on dashboard.
 """
 

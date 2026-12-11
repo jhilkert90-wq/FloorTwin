@@ -1,6 +1,20 @@
 # Active context
 
-_Last updated: 2026-12-11 (0.70.0)_
+_Last updated: 2026-12-11 (0.71.0)_
+
+## 0.71.0 (2026-12-11) – Streamlit and `/legacy` removed
+- Owner asked to remove Streamlit and `/legacy` after 0.70.0.
+- Done:
+  - `app/floortwin/dashboard/` deleted; `run.sh` starts only the web dashboard and the loop; the
+    `/legacy` proxy (HTTP and websocket) and the "Altes Dashboard" link are gone;
+  - requirements without streamlit, plotly, httpx and websockets (httpx is installed in CI for the
+    tests);
+  - the frequency-limit status paragraphs existed only in the old status page: moved to
+    `freqlimit_texts.py` and shown on Wärmepumpe → Verdichtergrenze;
+  - Streamlit page tests removed (AppTest); tests of shared helpers point to the shared modules;
+  - docs: page names in DOCS.md now name the web pages (Einstellungen → Einrichtung / Datenimport,
+    Modell & Fit, Übersicht, Warmwasser).
+- Next: nothing open from the dashboard rebuild. Watch the owner's feedback on the web pages.
 
 ## 0.70.0 (2026-12-11) – Wärmepumpe buttons and balancing import/export
 - Owner asked to continue with the Wärmepumpe buttons and the balancing import/export.

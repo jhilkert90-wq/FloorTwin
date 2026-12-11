@@ -201,13 +201,13 @@ def test_low_mode_learns_the_floor_below_25_and_leaves_the_range_when_heat_is_sh
     assert not any(r.get("mode_switch") for r in res)
 
 
-def test_trim_text_on_the_dashboard():
-    from floortwin.dashboard.app import trim_text
+def test_trim_text():
+    from floortwin.freqlimit_texts import trim_text
     assert trim_text({}) == ""
     txt = trim_text({"trim_kw": 0.42, "tick": {"phase": "settled"}})
     assert "+0,42 kW" in txt and "Grenze höher" in txt and "eingeschwungen" in txt
     assert "Grenze tiefer" in trim_text({"trim_kw": -0.3})
-    from floortwin.dashboard.app import freqlimit_text
+    from floortwin.freqlimit_texts import freqlimit_text
     txt = freqlimit_text({"status": "limiting", "mode": "low", "hz": 25, "wanted_kw": 2.1, "low_cap_kw": 2.4,
                           "floor_hz": 20, "floor_kw": 2.0})
     assert "20–25 Hz regelt die WP selbst" in txt and "GM-Start" in txt and "Frequenzgrenze" in txt

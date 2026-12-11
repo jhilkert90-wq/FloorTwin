@@ -252,7 +252,7 @@ above the target. A steady screed below the room only means "gains exceed losses
 
 ## Web dashboard (0.63.0)
 - The web layer only reads (the cycle log via `web/data.py`). Anything that changes state must go
-  through a flag or the options like the Streamlit buttons, behind `server.require_ingress`.
+  through a flag, the options or a background job, behind `server.require_ingress`.
 - The direct port (8099) never counts as ingress: `is_ingress` checks the gateway address and the
   ingress port.
 - Every URL in the front end is relative (`./api/...`, `./static/...`), so the page works under the
@@ -261,20 +261,19 @@ above the target. A steady screed below the room only means "gains exceed losses
   returns `available: false` (or `configured` / `enabled: false`) instead of raising.
 - Readers also in `web/hotwater.py` and `web/circuits.py` (0.65.0).
 - Write actions (0.65.0): `POST /api/action/<name>` behind `require_ingress`, JSON only, and the
-  action only drops the flag file the old button drops. New buttons follow this pattern.
+  action only drops a flag file the control loop picks up. New buttons follow this pattern.
 - `web/model.py` (0.66.0): fit, window comparison, evaluation. pandas tables go out as
   `{columns, rows}`; heavy readers (the whole-log evaluation) are cached per argument for 5 min.
   Anything that hands out the options (the export ZIP) is a GET behind `require_ingress`.
 - Forms (0.67.0): actions carry a JSON body (validated server-side, `{ok, message}` on bad input);
-  uploads are raw octet-stream bodies behind `require_ingress`; logic shared with Streamlit lives
-  in plain modules (`balance_csv.py`, `import_texts.py`), never in `dashboard/`.
+  uploads are raw octet-stream bodies behind `require_ingress`; page texts and table logic live
+  in plain modules (`balance_csv.py`, `import_texts.py`).
 - Heavy calculations (0.68.0): a request-sized one (the plan simulation) is an ingress-only POST;
   a long one (the replay) runs in a daemon thread of the web process with a polled state, one at a
   time. Plan series go out column-wise so the page can overlay a simulation.
-- Status texts shared with Streamlit (0.69.0) live in `status_texts.py`, storage texts in
-  `storage_texts.py`; `md()` in the front end renders their `**bold**` and `` `code` ``.
+- Status texts (0.69.0) live in `status_texts.py`, storage texts in `storage_texts.py`, the
+  frequency-limit paragraphs (0.71.0) in `freqlimit_texts.py`; `md()` in the front end renders their `**bold**` and `` `code` ``.
 - Background jobs (0.70.0): on-demand history reads run through `web/jobs.py` (one daemon thread per
   job name, `(ok, message[, payload])`, polled via `/api/jobs`); a button with `data-job` starts
   polling and shows the state in `[data-jobout]`.
-- Pages not yet rebuilt link to `/legacy/`. A rebuilt page replaces its Streamlit page; Streamlit
-  goes away once all pages are rebuilt.
+- 0.71.0: the web dashboard is the only dashboard; there is no `/legacy` proxy and no Streamlit.

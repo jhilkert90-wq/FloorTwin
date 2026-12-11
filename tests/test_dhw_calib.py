@@ -149,19 +149,6 @@ def test_storage_plan_counts_a_charge_from_standstill_as_a_start():
     assert later["dhw_start_h"] == 6 and not later["dhw_from_standstill"]
 
 
-def test_dashboard_text_extra_predicted_cooling_and_standstill():
-    pytest.importorskip("streamlit")
-    from floortwin.dashboard.app import dhw_text
-    d = {"status": "planned", "reason": "extra_predicted", "extra_from_h": 2.5, "planned_start": "2026-12-03T15:00+01:00",
-         "source": "storage_plan", "heat_kwh": 2.0, "duration_h": 0.4, "el_kwh": 0.6, "load_temp": 40.0,
-         "top_temp": 45.0, "window_start": "2026-12-03T06:00+01:00", "window_end": "2026-12-03T18:00+01:00",
-         "charges_today": 1, "rate_kw": 5.0, "cop": 3.1, "volume_l": 400, "charges_learned": 12, "from_data": True,
-         "from_standstill": True, "cooling_k_per_h": {"top": [0.2] * 23 + [0.8], "load": [0.4] * 24}}
-    txt = " ".join(dhw_text(d))
-    assert "Extra-Ladung absehbar" in txt and "2,5 h" in txt and "43 °C" in txt
-    assert "Verdichterstart" in txt and "oben im Mittel 0,23 K/h (max. 0,8" in txt
-
-
 def test_plan_reports_the_heat_of_the_charge():
     H = 24
     r = _plan([0.30] * H, _cands(H, [6], dur=1.0))

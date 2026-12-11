@@ -1,7 +1,6 @@
-"""Texts and limits of the storage page shared by both dashboards (0.68.0).
+"""Texts and limits of the Speicher page of the web dashboard (0.68.0, ``web/storage.py``).
 
-Moved out of ``dashboard/app.py`` so the web dashboard (``web/storage.py``) can use them without
-Streamlit.  The user-facing texts are German, as the dashboard.
+The user-facing texts are German, as the dashboard.
 """
 
 from __future__ import annotations

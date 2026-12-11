@@ -37,8 +37,7 @@ Network settings. Its pages:
 Since 0.69.0 the Übersicht also shows airing and the learned fireplace, and Modell & Fit the
 switched circuits, the daily profile and the glossary. Since 0.70.0 the Wärmepumpe page has its
 buttons (learn now, adopt `hp_min_heat_kw`, reset the frequency distribution) and Heizkreise the
-import and export, so the new dashboard covers everything the previous one ("Altes Dashboard")
-did.
+import and export. Since 0.71.0 the previous Streamlit dashboard ("Altes Dashboard") is gone.
 
 The dashboard page **Heizkreise** balances the floor-heating circuits room by room: every night it
 evaluates the return sensors at the distributors and the room sensors and recommends a flow per
@@ -88,7 +87,7 @@ the same entity ids in both add-ons, so you can switch between them in either di
    entities (all entity options start empty; see "Fresh install" in the documentation), and
    start it in `mode: shadow` (default). It then only computes and writes `sensor.floortwin_*`.
    NIBE-specific features (degree minutes, compressor frequency, defrost, hot water) are optional.
-3. Open the dashboard: on the first start the page **Einrichtung** computes the model's start
+3. Open the dashboard: on the first start **Einstellungen → Einrichtung** computes the model's start
    values from your house data (heat load, areas, screed, floor covering, construction).
 4. Follow the step-by-step introduction in the add-on's **Documentation** tab
    ([floortwin/DOCS.md](floortwin/DOCS.md)).

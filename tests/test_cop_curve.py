@@ -78,12 +78,8 @@ def test_option_off_gives_the_cop_line(monkeypatch):
 
 
 def test_storage_page_allows_the_smoothing_default():
-    import os
-    import sys
-    sys.path.insert(0, os.path.join(os.path.dirname(storage.__file__), "dashboard"))
-    from floortwin.dashboard import app
-    assert app.SMOOTHING_MAX >= config.DEFAULTS["storage_smoothing_eur_per_kw"]
-    assert app._limit("sim_smoothing", 0.1) == 0.1
+    from floortwin import storage_texts
+    assert storage_texts.SMOOTHING_MAX >= config.DEFAULTS["storage_smoothing_eur_per_kw"]
 
 
 def test_curve_fades_into_the_cop_line_below_the_frost_limit():

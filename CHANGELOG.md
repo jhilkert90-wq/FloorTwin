@@ -8,6 +8,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.71.0] - 2026-12-11
+
+### Removed
+- The previous dashboard ("Altes Dashboard", Streamlit at `/legacy`) and its link. Everything it
+  did is in the web dashboard; the add-on image no longer contains Streamlit and Plotly.
+
+### Added
+- Wärmepumpe → Verdichtergrenze: the current state of the frequency limit in a few paragraphs
+  (limit and reason, icing, minute controller, last comparison with the measurement, learned
+  smallest frequencies), as the old status page showed it.
+
+### Changed
+- Documentation names the web dashboard's pages (Einstellungen → Einrichtung / Datenimport,
+  Modell & Fit, Übersicht, Warmwasser) instead of the old pages.
+
 ## [0.70.0] - 2026-12-11
 
 ### Added
@@ -1545,7 +1560,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.70.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.71.0...HEAD
+[0.71.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.70.0...v0.71.0
 [0.70.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.69.0...v0.70.0
 [0.69.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.68.0...v0.69.0
 [0.68.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.67.0...v0.68.0

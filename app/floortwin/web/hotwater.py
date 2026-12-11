@@ -1,7 +1,7 @@
 """Read-only view for the Warmwasser page of the web dashboard (0.65.0).
 
 The newest ``row["dhw"]`` block (``dhw.summary``) plus the tank history from the cycle log.
-The German notes follow the old Status page (``dashboard/app.py:dhw_text``).
+The notes are German, as the dashboard.
 """
 
 from __future__ import annotations

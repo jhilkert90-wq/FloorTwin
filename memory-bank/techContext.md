@@ -1,7 +1,8 @@
 # Tech context
 
-- **Language and libraries:** Python 3.11, numpy, pandas, scipy (fit), requests, streamlit and
-  plotly (previous dashboard), fastapi, uvicorn, httpx and websockets (web dashboard, 0.63.0).
+- **Language and libraries:** Python 3.11, numpy, pandas, scipy (fit), requests, fastapi and
+  uvicorn (web dashboard, 0.63.0); httpx only for the tests (`TestClient`, installed in CI). The
+  Streamlit dashboard and its streamlit, plotly and websockets dependencies were removed in 0.71.0.
   ECharts 5.5.1 is vendored in `app/floortwin/web/static/vendor/` (from the npm registry; no CDN at
   run time). No dependency on the legacy repository. Uploads (0.67.0) need no `python-multipart`:
   the browser sends the file as the raw body.
@@ -15,14 +16,13 @@
   - `memory-bank/`;
   - `scripts/`: `check_docs.py`, `release.py`.
 - **Runtime:** `app/floortwin/run.sh` starts the web dashboard (`python3 -m floortwin.web`, ingress
-  3001 + direct 8099), the previous dashboard (Streamlit on 127.0.0.1:3002 under `/legacy`, proxied
-  by the web app) and the loop `python -m floortwin`. The options come from `/data/options.json`. Data lives in
+  3001 + direct 8099) and the loop `python -m floortwin`. The options come from `/data/options.json`. Data lives in
   `/config/floortwin` (the add-on config folder). Legacy data is read from
   `/addon_configs/*_ml_heating_underfloor` (map `all_addon_configs:ro`).
 - **Outputs:** REST `POST /api/states` through `outputs.Publisher`; metadata in `outputs.OWN` /
   `shared_meta()`; tests `tests/test_outputs_meta.py`, `tests/test_fresh_install.py` (0.56.0).
 - **Hydraulic balancing:** `/config/floortwin/balance.json` (store) and `balance_run_now` (flag
-  from the dashboard); page module `app/floortwin/dashboard/balance_page.py` (imported by `app.py`);
+  from the dashboard); page code in `app/floortwin/web/circuits.py` and `balance_csv.py`;
   0.52.0 heating-circuit CSV import in `/config/floortwin/balance_import/` (`balance_import.py`).
   `app/floortwin/valves.py` (0.42.0): return valves (entities, open share, hourly profile).
   `app/floortwin/gains.py` (0.43.0): daily gain curve (harmonics fit, validation gate, forecast).
@@ -59,8 +59,8 @@
   the blocking entities, 0.33.0). The Energy Price Forecast EU attributes are read from the states
   (not recorded in history).
 - **Tests:** `python -m pytest -q`. `pyproject.toml` puts `app/` on the path. They include a
-  closed loop against a simulated house (`tests/fake_ha.py`) and a dashboard smoke test
-  (Streamlit AppTest).
+  closed loop against a simulated house (`tests/fake_ha.py`) and the web API tests
+  (`tests/test_web.py`, FastAPI `TestClient`).
 - **CI** (`.github/workflows/build.yaml`):
   - tests run for every push and PR;
   - a docs/memory/changelog check runs on PRs;

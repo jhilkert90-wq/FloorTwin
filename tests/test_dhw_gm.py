@@ -268,20 +268,8 @@ def test_comfort_check_takes_a_later_start_when_it_keeps_the_band(monkeypatch):
     assert ft._dhw_comfort_check(cands) is None          # not clearly better: go ahead
 
 
-def test_fireplace_grid_reaches_56_and_dashboard_text():
+def test_fireplace_grid_reaches_56():
     assert max(fireplace.T0_GRID) == 56.0
-    import importlib
-    import sys
-    sys.path.insert(0, "app/floortwin/dashboard")
-    try:
-        app = importlib.import_module("floortwin.dashboard.app")
-    except Exception:
-        pytest.skip("dashboard not importable here")
-    text = " ".join(app.dhw_text({"status": "running", "preheating": True, "preheat_min": 35,
-                                  "preheat_learned_from": 4, "window_start": "2026-12-03T06:00",
-                                  "window_end": "2026-12-03T18:00"},
-                                 {"phase": "gm_steer", "gm_now": 40, "target": -220, "gm_start": -200, "floor": -350}))
-    assert "Gradminuten-Führung" in text and "35 min" in text and "wärmt vor" in text
 
 
 def test_fallback_starts_without_preheat_while_the_compressor_runs():

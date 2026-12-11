@@ -1,11 +1,8 @@
 """Installation assistant (0.19.0)."""
 
-import json
-import os
-
 import pytest
 
-from floortwin import config, cycle, wizard
+from floortwin import wizard
 
 
 def test_formulas_match_the_owners_fitted_house():
@@ -33,20 +30,3 @@ def test_curves_and_step_response():
     s = wizard.step_room(p)
     assert 0.0 < s["room_k"][-1] < 2.0 and s["room_k"][6] < s["room_k"][-1]
 
-
-def test_setup_page_applies_the_parameters(tmp_path, monkeypatch):
-    pytest.importorskip("streamlit")
-    from streamlit.testing.v1 import AppTest
-    opts = tmp_path / "options.json"
-    opts.write_text(json.dumps(config.OPTIONS))
-    monkeypatch.setenv("FLOORTWIN_OPTIONS", str(opts))
-    monkeypatch.setattr(config, "OPTIONS_FILE", str(opts))
-    monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
-    at = AppTest.from_file(os.path.join(os.path.dirname(cycle.__file__), "dashboard", "app.py"), default_timeout=60)
-    at.run()
-    assert not at.exception and at.session_state["page"] == "Einrichtung"
-    at.number_input(key="wz_heat_load_kw").set_value(5.0).run()
-    at.button(key="wz_apply").click().run()
-    assert not at.exception
-    saved = json.loads(opts.read_text())
-    assert saved["two_node_u"] == pytest.approx(5.0 / 32.0 * wizard.U_FACTOR, rel=1e-3)

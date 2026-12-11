@@ -76,7 +76,6 @@ function renderHeader() {
   src.hidden = !n.source;
   src.textContent = SOURCE[n.source] || n.source || "";
   $("#st-time").textContent = n.ts ? dayTime(n.ts) : "keine Daten";
-  $("#legacy-link").hidden = !(S.meta && S.meta.ingress);
   $("#st-fire").hidden = !(n.fire && n.fire.burning);
 }
 function currentPage() {
@@ -98,12 +97,6 @@ function sparkSVG(vals, color, w = 140, h = 32) {
 function whyHTML(items) {
   if (!items || !items.length) return '<p class="sub">–</p>';
   return `<ul class="why">${items.map((i) => `<li><b>${esc(i.key)}</b> ${esc(i.text)}</li>`).join("")}</ul>`;
-}
-function legacyHint(what) {
-  const ing = S.meta && S.meta.ingress;
-  return ing
-    ? `<a class="btn" href="./legacy/">${esc(what)} im alten Dashboard öffnen</a>`
-    : '<p class="sub">Das alte Dashboard ist nur über Home Assistant (Seitenleiste „FloorTwin“) erreichbar.</p>';
 }
 
 /* ------------------------------------------------------------------ Übersicht */
@@ -198,7 +191,7 @@ function fireLegend() { return hasFire() ? `<span><i style="background:${css("--
 function renderOverview(root) {
   const n = S.now;
   if (!n || !n.available) {
-    root.innerHTML = `<div class="card"><h3>Noch keine Daten</h3><p class="sub">Der erste Regelzyklus läuft in wenigen Minuten. Bei einer Neuinstallation hilft die Seite „Einrichtung“ im alten Dashboard.</p>${legacyHint("Einrichtung")}</div>`;
+    root.innerHTML = `<div class="card"><h3>Noch keine Daten</h3><p class="sub">Der erste Regelzyklus läuft in wenigen Minuten. Bei einer Neuinstallation berechnet <a href="#/einstellungen">Einstellungen → Einrichtung</a> die Startwerte aus den Hausdaten.</p></div>`;
     return;
   }
   const hist = (S.timeline && S.timeline.history) || [];
@@ -730,7 +723,7 @@ function kpi(label, val, sub = "") { return `<div><div class="k">${esc(label)}</
 
 function hpProfileHTML(P) {
   if (!P.configured) return `<div class="card"><h3>Verdichter-Leistungsprofil</h3><p class="sub">Trage in der Konfiguration <code>hp_compressor_frequency_entity</code> ein (Verdichterfrequenz in Hz). FloorTwin lernt dann aus dem HA-Verlauf, welche Wärme der Verdichter bei welcher Frequenz und Quellentemperatur liefert.</p></div>`;
-  if (!P.available) return `<div class="card"><h3>Verdichter-Leistungsprofil</h3><p class="sub">Noch keine Daten – das erste Lernen aus dem Verlauf läuft im Hintergrund.</p>${legacyHint("Lernen")}</div>`;
+  if (!P.available) return `<div class="card"><h3>Verdichter-Leistungsprofil</h3><p class="sub">Noch keine Daten – das erste Lernen aus dem Verlauf läuft im Hintergrund.</p></div>`;
   const src = P.source === "brine" ? "Sole ein" : "Außen";
   let formula = "";
   if (P.calibrated && P.coef) {
@@ -819,7 +812,8 @@ function freqlimitHTML(F) {
   const anyTrim = s.some((r) => Math.abs(r.trim || 0) >= 0.05);
   const parts = [`<div class="card mt"><h3>Verdichtergrenze ${rangeChips()}</h3>
     <div class="grid g-4">${kpi("Abgleiche", String(F.checks_total), `${F.checks_changed} übernommen`)}${kpi("Verlust je K Vereisung", `${fmt(F.ice_slope_pct, 1)} <small>%</small>`, F.ice_learned ? "gelernt" : "Startwert")}
-      ${kpi("Mindestfrequenz gelernt", `${(F.floor || []).length} <small>°C-Stufen</small>`)}${kpi("Status", esc(FL_STATUS[F.status] || F.status || "–"))}</div>`];
+      ${kpi("Mindestfrequenz gelernt", `${(F.floor || []).length} <small>°C-Stufen</small>`)}${kpi("Status", esc(FL_STATUS[F.status] || F.status || "–"))}</div>
+    ${(F.now || []).map((p) => `<p class="sub">${md(p)}</p>`).join("")}`];
   if (s.length) {
     parts.push(`<div id="fl-main" class="chart mt" style="height:${chartH(anyTrim ? 520 : 440)}px"></div>
       <p class="sub">Oben: gesendete Grenze und tatsächliche Verdichterfrequenz – liegt die Ist-Frequenz dauerhaft über einer niedrigen Grenze, lernt FloorTwin daraus die kleinste Frequenz je °C. Mitte: gewünschte, laut Profil erwartete und gemessene Wärme. Unten: Vereisung (außen − Verdampfer) gegenüber dem Mittel${anyTrim ? " und der Leistungsabgleich des Minutenreglers" : ""}.</p>`);
@@ -1869,9 +1863,6 @@ function wireBalanceEdit(root) {
   });
 }
 
-function renderLegacy(root, page) {
-  root.innerHTML = `<div class="card"><h3>${esc(page.label)}</h3><p class="sub">Diese Seite wird in einer der nächsten Versionen neu gebaut. Bis dahin steht sie im alten Dashboard (Seite „${esc(page.legacy)}“).</p>${legacyHint(page.label)}</div>`;
-}
 
 /* ------------------------------------------------------------------ main loop */
 let timer = null;
@@ -1887,7 +1878,7 @@ async function show() {
   }
   renderHeader();
   disposeCharts();
-  if (page.render) page.render(root); else renderLegacy(root, page);
+  page.render(root);
   if (S.flash) {
     root.insertAdjacentHTML("afterbegin", `<p class="msgbox success">${esc(S.flash)}</p>`);
     S.flash = null;

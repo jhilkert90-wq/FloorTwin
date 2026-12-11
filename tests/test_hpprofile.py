@@ -146,35 +146,6 @@ def test_not_configured_is_skipped():
     assert hp.maybe_backfill(object()) is False
 
 
-def test_dashboard_page_renders_profile(tmp_path, monkeypatch):
-    import json
-    import os
-    from streamlit.testing.v1 import AppTest
-    config.set_option("hp_compressor_frequency_entity", "sensor.cpr_hz")
-    blocks = [(5, 0.0, 0.0, False, False)]
-    for temp in (-4.0, 2.0):
-        for stage in (1, 2, 3):
-            blocks += [(60, ("s", stage), temp, False, False), (5, 0.0, temp, False, False)]
-    ev, end = build_events(blocks)
-    st = hp.empty()
-    hp.add_samples(st, hp.steady(hp.minute_frame(ev, T0, end)))
-    st["last_ts"] = end.isoformat()
-    hp.save(st)
-    opts_file = tmp_path / "options.json"
-    opts_file.write_text(json.dumps(config.OPTIONS))
-    monkeypatch.setenv("FLOORTWIN_OPTIONS", str(opts_file))
-    monkeypatch.setattr(config, "OPTIONS_FILE", str(opts_file))
-    monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
-    at = AppTest.from_file(os.path.join(os.path.dirname(hp.__file__), "dashboard", "app.py"), default_timeout=60)
-    at.session_state["page"] = "Wärmepumpe"
-    at.run()
-    assert not at.exception
-    assert [m.value for m in at.metric][0] == "Stufen"
-    assert any("Wärme [kW]" in s.value for s in at.success)
-    cols = list(at.dataframe[0].value.columns)                  # P90 is labelled as such (0.26.5)
-    assert "übliche Frequenz Hz (P90)" in cols and "Planer max. brutto kW" in cols
-
-
 def test_heat_limits_follow_the_temperature():
     blocks = [(5, 0.0, 0.0, False, False)]
     for temp in (-6.0, -2.0, 2.0, 6.0):

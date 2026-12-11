@@ -137,44 +137,6 @@ def test_import_nights_are_limited_per_run(opts, monkeypatch):
     assert bj.maybe_run(HistHA(EXTRAS), now.astimezone(timezone(timedelta(hours=1))) + timedelta(minutes=20)) is None
 
 
-def test_page_assigns_series_and_applies(opts, tmp_path, monkeypatch):
-    pytest.importorskip("streamlit")
-    import json
-    import sys
-
-    from streamlit.testing.v1 import AppTest
-    sys.path.insert(0, os.path.join(os.path.dirname(bj.__file__), "dashboard"))
-    import balance_page as bp
-    data = _store(datetime(2026, 12, 1, tzinfo=timezone.utc))
-    _import(bj.setup_of(data))
-    labels = bi.targets(bj.setup_of(data))
-    df = bp.import_frame(bi.load_analysis(), bi.load_mapping(), labels)
-    row = df[df["Serie"] == "sensor.ra"].iloc[0]
-    assert row["verwenden"] and row["Sensor"] == "Rücklauf ca – sensor.ra"
-    assert df[df["Serie"] == "sensor.fremd"].iloc[0]["Sensor"] == bp.NO_SENSOR
-    df.loc[df["Serie"] == "sensor.fremd", ["verwenden", "Sensor"]] = [True, "Raum B – sensor.b"]  # owner's choice
-    df.loc[df["Serie"] == "sensor.b", "verwenden"] = False
-    m = bp.mapping_from_frame(df, labels)
-    assert m["sensor.fremd"] == {"use": True, "entity": "sensor.b"} and m["sensor.b"]["use"] is False
-    opts_file = tmp_path / "options.json"
-    opts_file.write_text(json.dumps(config.OPTIONS))
-    monkeypatch.setenv("FLOORTWIN_OPTIONS", str(opts_file))
-    monkeypatch.setattr(config, "OPTIONS_FILE", str(opts_file))
-    monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
-    at = AppTest.from_file(os.path.join(os.path.dirname(bj.__file__), "dashboard", "app.py"), default_timeout=120)
-    at.session_state["page"] = "Heizkreise"
-    at.run()
-    assert not at.exception
-    at.button(key="bal_imp_apply").click().run()
-    assert not at.exception
-    assert set((bi.load_manifest() or {}).get("entities", {})) == set(labels)
-    assert os.path.exists(bj.flag_path())                           # the loop evaluates the nights
-    at.session_state["bal_imp_since"] = date(2026, 11, 22)
-    at.button(key="bal_imp_since_save").click().run()
-    assert not at.exception
-    assert bj.load()["revisions"][0]["since"].startswith("2026-11-21T23:00")
-
-
 def test_files_of_the_data_import_folder_are_listed_and_can_be_deselected():
     """0.53.1: the data-import folder is read too; a deselected file is not read."""
     from floortwin import influx_import as ii

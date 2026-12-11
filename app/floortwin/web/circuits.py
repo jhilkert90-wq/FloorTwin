@@ -1,10 +1,9 @@
 """Read-only view for the Heizkreise page of the web dashboard (0.65.0).
 
 The nightly balancing (``balance_job``) as plain dicts: phase, key figures, recommendation, rooms,
-circuits per distributor, nights, revisions and the per-night trend.  The same numbers as the old
-page (``dashboard/balance_page.py``), without pandas.  Since 0.67.0 also the edits: the setup
-(tables or CSV), a new valve reading, the goal and the night locks.  The balancing import and
-export stay in the old dashboard for now.
+circuits per distributor, nights, revisions and the per-night trend, without pandas.  Since 0.67.0
+also the edits: the setup (tables or CSV), a new valve reading, the goal and the night locks;
+since 0.70.0 the balancing import and export.
 """
 
 from __future__ import annotations

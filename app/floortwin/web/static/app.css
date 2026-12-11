@@ -19,7 +19,6 @@ header .logo{font-weight:700;font-size:18px;letter-spacing:.2px}
 .pill.bad{color:#ffc0bb;border-color:#6b2420;background:#33130f}
 .pill.info{color:#c9d5ff;border-color:#33406b;background:#1a2140}
 .pill.fire{color:#ffe1a0;border-color:#7a5a12;background:#3a2a08}
-.pill.link{text-decoration:none;color:var(--tx2)}
 @media (prefers-color-scheme: light){
 .pill.ok{color:#11603f;background:#dcf5ea;border-color:#a9dfc6}.pill.warn{color:#6b5000;background:#fff2cc;border-color:#ecd48a}
 .pill.bad{color:#8a1d17;background:#fde0dd;border-color:#f0b0aa}.pill.info{color:#26388a;background:#e3e9ff;border-color:#b8c5f3}}

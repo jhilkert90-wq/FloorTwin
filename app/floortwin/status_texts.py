@@ -1,8 +1,6 @@
-"""Status texts shared by both dashboards (0.69.0).
+"""Status texts of the web dashboard (0.69.0, ``web/status.py``).
 
-The fireplace block, the switched-circuit lines and the glossary, moved out of
-``dashboard/app.py`` so the web dashboard (``web/status.py``) can use them without Streamlit.
-The texts are German, as the dashboard; ``**bold**`` and `` `code` `` are Markdown.
+The fireplace block, the switched-circuit lines and the glossary.  The texts are German, as the dashboard; ``**bold**`` and `` `code` `` are Markdown.
 """
 
 from __future__ import annotations

@@ -236,33 +236,6 @@ def test_cycle_plans_net_heat_and_drives_the_gross_heat():
     config.set_option("storage_defrost_net_heat", False)
     row = ft.run_cycle(t0 + 1200)
     assert row["storage"]["heat_limits_source"] == "profile"
-    import pandas as pd
-
-    from floortwin.dashboard.app import _storage_figures
-    x = [pd.Timestamp(row["ts"]) + pd.Timedelta(hours=h) for h in range(len(s["heat_kw"]))]
-    names = [t.name for t in _storage_figures(x, s)[0].data]
-    assert "größte Leistung netto (Planer, kW)" in names and "größte Leistung brutto (kW)" in names
-
-
-def test_dashboard_shows_the_defrost_section(tmp_path, monkeypatch):
-    import json
-    import os
-
-    from streamlit.testing.v1 import AppTest
-    calibrate_compressor()
-    learn([(25.0, -2.0, 75, 6), (75.0, -2.0, 30, 6)])
-    config.set_option("hp_compressor_frequency_entity", "sensor.cpr_hz")
-    opts_file = tmp_path / "options.json"
-    opts_file.write_text(json.dumps(config.OPTIONS))
-    monkeypatch.setenv("FLOORTWIN_OPTIONS", str(opts_file))
-    monkeypatch.setattr(config, "OPTIONS_FILE", str(opts_file))
-    monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
-    at = AppTest.from_file(os.path.join(os.path.dirname(dp.__file__), "dashboard", "app.py"), default_timeout=60)
-    at.session_state["page"] = "Wärmepumpe"
-    at.run()
-    assert not at.exception
-    assert any(s.value.startswith("Abtauung") for s in at.subheader)
-    assert "Netto-COP" in list(at.dataframe[-1].value.columns)
 
 
 def _bin(w, heat, el, steady=None):

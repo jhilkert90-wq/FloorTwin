@@ -232,24 +232,6 @@ def test_controller_c_precharges_the_screed_before_the_charge():
     assert row["C"]["dhw_precharge_k"] <= dhw.PRECHARGE_MAX_K
 
 
-def test_dashboard_dhw_text_and_plan_shading():
-    pytest.importorskip("streamlit")
-    import pandas as pd
-
-    from floortwin.dashboard.app import _storage_figures, dhw_text
-    d = {"status": "planned", "reason": "mandatory_open", "planned_start": "2026-12-03T10:00+01:00",
-         "source": "storage_plan", "heat_kwh": 4.7, "duration_h": 0.9, "el_kwh": 1.5, "load_temp": 36.0,
-         "top_temp": 44.0, "window_start": "2026-12-03T06:00+01:00", "window_end": "2026-12-03T18:00+01:00",
-         "charges_today": 0, "rate_kw": 5.0, "cop": 3.1, "volume_l": 400, "charges_learned": 0, "from_data": False}
-    txt = " ".join(dhw_text(d))
-    assert "Pflichtladung offen" in txt and "Start 10:00" in txt and "Speicherplan" in txt and "Startwerte" in txt
-    x = [pd.Timestamp("2026-12-03 09:00", tz="Europe/Berlin") + pd.Timedelta(hours=h) for h in range(4)]
-    plan = dict(heat_kw=[1, 0, 2, 2], baseline_heat_kw=[1] * 4, price=[0.3] * 4, room_end_of_hour=[22] * 4,
-                screed_end_of_hour=[24] * 4, dhw_occ=[0, 1.0, 0.2, 0], dhw_start_h=1.0)
-    fig = _storage_figures(x, plan)[0]
-    assert any(getattr(s, "type", None) == "rect" for s in fig.layout.shapes)
-
-
 def test_a_start_less_than_30_min_ahead_is_locked_and_an_arrived_start_is_kept():
     """0.55.2, owner 2026-12-09: the hourly plan found a start split over two hours 5–7 ct cheaper
     than "now" in every cycle – the charge moved from 06:45 to 15:23, the end of the window."""
@@ -325,10 +307,8 @@ def test_manual_charge_is_done_by_a_charge_and_no_demand_by_a_go_without_start()
     assert dhw.demand(st, _t(16, 30), 38.0, 48.0)["kind"] is None
 
 
-def test_dashboard_button_state():
-    import importlib, sys, os
-    sys.path.insert(0, os.path.join(os.path.dirname(dhw.__file__), "dashboard"))
-    app = importlib.import_module("floortwin.dashboard.app")
+def test_manual_button_state():
+    app = type("M", (), {"dhw_manual_state": staticmethod(dhw.manual_state)})
     now = datetime.fromtimestamp(_t(13), tz=timezone.utc)
     win = {"window_start": datetime.fromtimestamp(_t(6)).astimezone().isoformat(),
            "window_end": datetime.fromtimestamp(_t(18)).astimezone().isoformat()}

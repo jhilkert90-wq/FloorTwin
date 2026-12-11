@@ -295,7 +295,7 @@ def test_fit_starts_kv_at_the_direct_estimate(monkeypatch, tmp_path):
 
 
 def test_dashboard_lines_per_circuit():
-    from floortwin.dashboard import app
+    from floortwin import status_texts as app
     prof = {"days": 14, "kv_total": 0.21, "entities": [
         {"entity": "binary_sensor.keller_ug_hkv", "status": "ok", "kv": 0.21, "ret": -0.2, "open_h": 703, "share": 0.29,
          "no_effect": False},

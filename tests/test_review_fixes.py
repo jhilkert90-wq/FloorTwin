@@ -288,34 +288,6 @@ def test_readiness_floortwin_active_criteria():
     assert "⏳" in txt and "70" in txt and "0,50" in txt
 
 
-def test_dashboard_renders(tmp_path, monkeypatch):
-    pytest.importorskip("streamlit")
-    from streamlit.testing.v1 import AppTest
-    _closed_loop_log("active")
-    opts = tmp_path / "options.json"
-    opts.write_text(json.dumps(config.OPTIONS))
-    monkeypatch.setenv("FLOORTWIN_OPTIONS", str(opts))
-    monkeypatch.setattr(config, "OPTIONS_FILE", str(opts))
-    path = os.path.join(os.path.dirname(cycle.__file__), "dashboard", "app.py")
-    at = AppTest.from_file(path, default_timeout=60)
-    at.run()
-    assert not at.exception and at.session_state["page"] == "Einrichtung"      # first start: assistant
-    at.session_state["page"] = "Status"
-    at.run()
-    assert not at.exception
-    screed = [m for m in at.metric if m.label == "Estrich (Modell)"]
-    assert screed and "Rücklauf jetzt" in (screed[0].help or "")        # 0.29.0: moved out of the cut-off delta
-    for page in ("Verlauf", "Speicher", "Nächtlicher Fit"):          # every page renders
-        at.session_state["page"] = page
-        at.run()
-        assert not at.exception, page
-    at.session_state["page"] = "Log-Auswertung"
-    at.run()
-    at.button(key="ft_eval").click().run()
-    assert not at.exception
-    assert any("Bewertung" in md.value for md in at.markdown)
-
-
 def test_all_workflows_are_valid_yaml():
     import pathlib
 

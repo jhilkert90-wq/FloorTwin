@@ -250,8 +250,8 @@ def test_learning_fits_between_two_defrosts():
     assert freqlimit.learn_status(st2, 600.0)["blocked"] == "after_defrost"
 
 
-def test_ice_and_floor_texts_on_the_dashboard():
-    from floortwin.dashboard.app import ice_text
+def test_ice_and_floor_texts():
+    from floortwin.freqlimit_texts import ice_text
     fl = {"gap_k": 12.5, "gap_ref_k": 6.5, "ice_factor": 0.81, "ice_extra_hz": 6}
     txt = ice_text(fl)
     assert "12,5 K unter außen (Mittel 6,5 K)" in txt and "mehr Eis" in txt and "19 %" in txt and "+6 Hz" in txt
@@ -384,49 +384,6 @@ def test_ha_set_number_posts_without_return_response(monkeypatch):
     assert kw["json"] == {"entity_id": "number.nibe_max_cpr_hz", "value": 47}
 
 
-def test_dashboard_shows_the_learning_charts(tmp_path, monkeypatch):
-    """0.46.0: page Wärmepumpe – cap vs real frequency, heat, icing, profile vs measurement, floor."""
-    import json
-    import os
-    from datetime import datetime, timedelta, timezone
-
-    from streamlit.testing.v1 import AppTest
-
-    from floortwin import cycle, state
-    config.set_option("hp_compressor_frequency_entity", "sensor.cpr_hz")
-    t_now = datetime.now(timezone.utc).timestamp()               # 0.48.0: the scatter follows the time range
-    fst = {"log": [{"kind": "heat", "predicted_kw": 6.1, "measured_kw": 5.9, "changed": False, "freq_hz": 78,
-                    "temp_c": -3.5, "at": t_now - 1200},
-                   {"kind": "heat", "predicted_kw": 3.0, "measured_kw": 2.6, "changed": True, "freq_hz": 38,
-                    "temp_c": -3.0, "at": t_now - 600},
-                   {"kind": "heat", "predicted_kw": 2.0, "measured_kw": 9.9, "changed": True, "freq_hz": 30,
-                    "temp_c": -3.0, "at": t_now - 5 * 86400}],
-           "ice": {"gap": {"-4": 6.5}, "gap_all": 6.5, "a": 0.031,
-                   "samples": [[k, (k % 9) - 4.0, -0.031 * ((k % 9) - 4.0), -3.0] for k in range(30)]},
-           "floor": {"-6": 32.3, "-3": 28.3}, "offset": {"-4": -0.12}}
-    state.save({"freqlimit": fst})
-    now = datetime.now(timezone.utc)
-    with open(os.path.join(str(config.DATA_DIR), cycle.LOG_FILE), "w", encoding="utf-8") as fh:
-        for k in range(6):
-            fh.write(json.dumps({"type": "cycle", "ts": (now - timedelta(minutes=10 * (6 - k))).isoformat(),
-                                 "freqlimit": {"hz": 78, "freq_now_hz": 78.0 - k, "status": "limiting", "wanted_kw": 6.1,
-                                               "predicted_kw": 6.0, "delivered_kw": 6.4 - 0.2 * k, "gap_k": 6.0 + k,
-                                               "gap_ref_k": 6.5, "ice_factor": 1.0, "ice_extra_hz": 0}}) + "\n")
-    opts_file = tmp_path / "options.json"
-    opts_file.write_text(json.dumps(config.OPTIONS))
-    monkeypatch.setenv("FLOORTWIN_OPTIONS", str(opts_file))
-    monkeypatch.setattr(config, "OPTIONS_FILE", str(opts_file))
-    monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
-    at = AppTest.from_file(os.path.join(os.path.dirname(cycle.__file__), "dashboard", "app.py"), default_timeout=60)
-    at.session_state["page"] = "Wärmepumpe"
-    at.run()
-    assert not at.exception
-    assert any(s.value.startswith("Verdichtergrenze: Lernfortschritt") for s in at.subheader)
-    caps = " ".join(c.value for c in at.caption)
-    assert "Zusammenhang Vereisung" in caps and "kleinste Frequenz je °C" in caps and "5 eingeschwungenen Minuten" in caps
-    config.set_option("hp_compressor_frequency_entity", "")
-
-
 def test_low_range_20_to_25_hz_above_the_outdoor_threshold():
     """0.48.0, owner 2026-12-08: from the threshold up the NIBE itself runs 20–25 Hz (GM-led); FloorTwin
     cannot set a frequency there, only the GM (gm_start − tolerance). More heat → back to the cap."""
@@ -473,7 +430,7 @@ def test_low_range_20_to_25_hz_above_the_outdoor_threshold():
 def test_cap_block_in_paragraphs_with_the_ice_of_the_comparison():
     """0.53.2 (owner 2026-12-08): '53 Hz mit 4,2 kW und 52 Hz mit 3,35 kW können ja nicht sein' –
     the comparison was taken iced just before a defrost; the block says so, in paragraphs."""
-    from floortwin.dashboard.app import freqlimit_block
+    from floortwin.freqlimit_texts import freqlimit_block
     fl = {"enabled": True, "hz": 53, "mode": "cap", "status": "limiting", "wanted_kw": 4.196, "predicted_kw": 4.278,
           "offset_kw": 0.057, "ice_factor": 0.963, "ice_extra_hz": 3, "trim_kw": 0.0, "gap_k": 6.8, "gap_ref_k": 5.7,
           "tick": {"phase": "defrost"},

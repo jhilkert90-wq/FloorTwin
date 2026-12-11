@@ -135,84 +135,15 @@ def test_build_frame_holds_and_breaks_on_unavailable():
     assert s.iloc[0] == 1.0 and s.isna().sum() == 12 and s.iloc[-1] == 2.0
 
 
-def test_dashboard_page_with_owner_data(tmp_path, monkeypatch):
-    pytest.importorskip("streamlit")
-    from streamlit.testing.v1 import AppTest
-    with open(FIX, encoding="utf-8") as fh:
-        fx = json.load(fh)
-    data = bj.load()
-    bj.save_setup(data, b.Setup.from_dict(fx["setup"]), datetime(2026, 11, 27, 8, 30, tzinfo=timezone.utc))
-    for n in fx["nights"]:
-        n = dict(n, revision=1, target=fx["target"])
-        data["nights"][n["date"]] = n
-    bj.refresh_recommendation(data)
-    data["last_run"] = datetime.now(timezone.utc).isoformat()
-    bj.save(data)
-    opts_file = tmp_path / "options.json"
-    opts_file.write_text(json.dumps(config.OPTIONS))
-    monkeypatch.setenv("FLOORTWIN_OPTIONS", str(opts_file))
-    monkeypatch.setattr(config, "OPTIONS_FILE", str(opts_file))
-    monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
-    path = os.path.join(os.path.dirname(bj.__file__), "dashboard", "app.py")
-    at = AppTest.from_file(path, default_timeout=120)
-    at.session_state["page"] = "Heizkreise"
-    at.run()
-    assert not at.exception
-    assert any("Empfehlung bereit" in i.value for i in at.info)
-    assert any(b_.label == "Heizkreis-Daten exportieren (ZIP)" for b_ in at.get("download_button"))
-    at.session_state["bal_goal"] = "equal"                        # 0.49.0: goal switch recomputes
-    at.run()
-    assert not at.exception and bj.load()["goal"] == "equal"
-    assert bj.load()["recommendation"]["goal"] == "equal"
-    at.session_state["bal_goal"] = "open"
-    at.run()
-    assert bj.load()["recommendation"]["goal"] == "open"
-    at.button(key="bal_adopt").click().run()
-    assert not at.exception
-    data = bj.load()
-    assert len(data["revisions"]) == 2 and data["recommendation"] is None
-    assert data["revisions"][1]["flows"]["kueche_1"] == pytest.approx(0.5)    # the recommended value ("open")
-    assert set(data["revisions"][1]["fully_open"]) == {"k1", "k2", "bad_allg", "bad_dusche", "bad_wc"}
-    assert "kueche_1" in data["revisions"][1]["adjusted"] and "k1" not in data["revisions"][1]["adjusted"]
-    assert data["revisions"][1]["all_read"] is False                  # 0.50.0: the box was not ticked
-
-
-def test_page_without_setup_and_csv_import(tmp_path, monkeypatch):
-    pytest.importorskip("streamlit")
-    import sys
-    sys.path.insert(0, os.path.join(os.path.dirname(bj.__file__), "dashboard"))
-    import balance_page as bp
-    df = bp.parse_setup_csv("Heizkreis;Etage;Raum;Länge geschätzt [m];Durchfluss [l/min];voll offen\n"
-                                "K1;OG;Kind 1;110;1,2;ja\nAZ;EG;AZ;108;0,65;\n".encode())["circuits"]
-    assert list(df["Kreis"]) == ["K1", "AZ"] and list(df["Durchfluss l/min"]) == [1.2, 0.65]
-    assert list(df["voll offen"]) == [True, False] and list(df["Verteiler"]) == ["OG", "EG"]
-    setup = bp.setup_from_frames(bp.rooms_frame(None), df, bp.dists_frame(None), {})
-    assert setup.circuits[0].fully_open and setup.circuits[0].length_m == 110
-    from streamlit.testing.v1 import AppTest
-    opts_file = tmp_path / "options.json"
-    opts_file.write_text(json.dumps(config.OPTIONS))
-    monkeypatch.setenv("FLOORTWIN_OPTIONS", str(opts_file))
-    monkeypatch.setattr(config, "OPTIONS_FILE", str(opts_file))
-    monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
-    at = AppTest.from_file(os.path.join(os.path.dirname(bj.__file__), "dashboard", "app.py"), default_timeout=60)
-    at.session_state["page"] = "Heizkreise"
-    at.run()
-    assert not at.exception
-    assert any("Trage Räume" in i.value for i in at.info)
-
-
 def _page_module():
-    import sys
-    sys.path.insert(0, os.path.join(os.path.dirname(bj.__file__), "dashboard"))
-    import balance_page as bp
-    return bp
+    from floortwin import balance_csv
+    return balance_csv
 
 
 SETUP_CSV = os.path.join(os.path.dirname(__file__), "fixtures", "balance_owner_setup.csv")
 
 
 def test_full_setup_csv_roundtrip():
-    pytest.importorskip("streamlit")
     bp = _page_module()
     with open(SETUP_CSV, "rb") as fh:
         imp = bp.parse_setup_csv(fh.read())
@@ -233,7 +164,6 @@ def test_full_setup_csv_roundtrip():
 
 
 def test_setup_csv_spreadsheet_padding_and_english_names():
-    pytest.importorskip("streamlit")
     bp = _page_module()
     raw = ("[Rooms];;;;\nname;entity;role;area_m2;target_offset_k;weight\nA;sensor.a;regulate;10;;\n"
            "Hall;;passive;5;;\n;;;;\n[Distributors];;;;\nname;supply_entity;;;\nD;sensor.vl;;;\n"
@@ -244,34 +174,6 @@ def test_setup_csv_spreadsheet_padding_and_english_names():
     assert [r.role for r in setup.rooms] == ["regulate", "passive"] and setup.rooms[0].weight == 1.0
     assert setup.circuits[0].fully_open and setup.circuits[0].min_flow_lpm == 0.3
     assert setup.night_start == "23:30" and setup.pump_speed_pct == 85 and setup.validate() == []
-
-
-def test_page_csv_import_survives_save(tmp_path, monkeypatch):
-    """Regression: imported tables were lost on the rerun triggered by "Einrichtung speichern"."""
-    pytest.importorskip("streamlit")
-    from streamlit.testing.v1 import AppTest
-    opts_file = tmp_path / "options.json"
-    opts_file.write_text(json.dumps(config.OPTIONS))
-    monkeypatch.setenv("FLOORTWIN_OPTIONS", str(opts_file))
-    monkeypatch.setattr(config, "OPTIONS_FILE", str(opts_file))
-    monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
-    at = AppTest.from_file(os.path.join(os.path.dirname(bj.__file__), "dashboard", "app.py"), default_timeout=60)
-    at.session_state["page"] = "Heizkreise"
-    at.run()
-    with open(SETUP_CSV, "rb") as fh:
-        at.session_state["bal_pending_csv"] = fh.read()   # what "CSV übernehmen" stores
-    at.run()
-    assert not at.exception
-    assert any("12 Räume, 2 Verteiler, 18 Heizkreise" in s.value for s in at.success)
-    assert not at.warning                                  # complete and valid
-    at.run()                                               # any other interaction keeps the tables
-    at.button(key="bal_save").click().run()
-    assert not at.exception
-    data = bj.load()
-    setup = bj.setup_of(data)
-    assert len(setup.rooms) == 12 and len(setup.circuits) == 18 and setup.pump_speed_pct == 90
-    assert data["revisions"][0]["since"].startswith("2026-11-2")   # local midnight of 27.11. in UTC
-    assert data["revisions"][0]["flows"]["k1"] == pytest.approx(1.2)
 
 
 def test_locked_nights_do_not_count_and_survive_a_reevaluation(opts):
@@ -335,8 +237,8 @@ def test_export_tables_and_raw_nights(opts):
     raw = bj.raw_nights(ha, data, [key])
     f = raw[key]
     assert {"sensor.ra", "sensor.vl", "sensor.a", "window", "outdoor"} <= set(f.columns) and f["window"].any()
-    from floortwin.dashboard import balance_page
-    z = zipfile.ZipFile(io.BytesIO(balance_page.export_zip(data, raw)))
+    from floortwin import balance_csv
+    z = zipfile.ZipFile(io.BytesIO(balance_csv.export_zip(data, raw)))
     assert f"raw/{key}.csv" in z.namelist() and "nights.csv" in z.namelist()
 
 

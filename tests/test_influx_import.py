@@ -2,7 +2,6 @@
 day classes, history overlay and the apply job."""
 
 import gzip
-import json
 import os
 from datetime import datetime, timedelta, timezone
 
@@ -370,30 +369,10 @@ def test_run_rebuilds_fit_and_relearns_from_import_start(applied, monkeypatch):
     assert calls["hp"] == (T0, True)                      # setdefault: first call kept
 
 
-# -- dashboard ---------------------------------------------------------------------------------------
+# -- labels ------------------------------------------------------------------------------------------
 def test_labels_cover_all_targets():
-    import sys
-    sys.path.insert(0, os.path.join(os.path.dirname(ii.__file__), "dashboard"))
-    import import_page
-    assert set(import_page.LABELS) == set(ii.TARGETS)
-
-
-def test_dashboard_import_page(applied, tmp_path, monkeypatch):
-    from streamlit.testing.v1 import AppTest
-    opts_file = tmp_path / "options.json"
-    opts_file.write_text(json.dumps(config.OPTIONS))
-    monkeypatch.setenv("FLOORTWIN_OPTIONS", str(opts_file))
-    monkeypatch.setattr(config, "OPTIONS_FILE", str(opts_file))
-    monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
-    at = AppTest.from_file(os.path.join(os.path.dirname(ii.__file__), "dashboard", "app.py"), default_timeout=60)
-    at.session_state["page"] = "Datenimport"
-    at.run()
-    assert not at.exception
-    assert any(h.value.startswith("Datenimport") for h in at.header)
-    assert any(r.label.startswith("Raumtemperatur aus 3") for r in at.radio)
-    next(b for b in at.button if b.label == "Speichern").click().run()
-    assert not at.exception
-    assert ii.load_mapping()["assign"]["room_a"]["target"] == "indoor_temp_entity"
+    from floortwin import import_texts
+    assert set(import_texts.LABELS) == set(ii.TARGETS)
 
 
 def test_hpprofile_learns_whole_import_at_equal_weight():
@@ -554,10 +533,9 @@ def test_save_upload_streams_file_like_to_disk(tmp_path, monkeypatch):
 
 
 def test_dashboard_allows_large_uploads():
-    """Streamlit's default limit is 200 MB; the owner's exports are larger."""
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(root, "app", "floortwin", "run.sh"), encoding="utf-8") as fh:
-        assert "--server.maxUploadSize=1024" in fh.read()
+    """The owner's exports are larger than 200 MB; the web upload takes 1 GB per file."""
+    from floortwin.web import settings
+    assert settings.UPLOAD_MAX_BYTES == 1 << 30
 
 
 def test_touching_hidden_days_give_no_duplicate_times():

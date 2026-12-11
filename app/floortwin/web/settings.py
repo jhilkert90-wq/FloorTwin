@@ -40,7 +40,7 @@ FIELDS: List[Tuple[str, str, str, Optional[Tuple[float, float, float]], str]] = 
     ("glazing", "Fensterflächen Richtung Sonne", "sel", None, ""),
 ]
 WZ_PARAMS = ("u", "cs", "r", "cr", "gpv", "gfp", "q0", "s0", "eta", "flow_lpm", "p_max_kw")
-UPLOAD_MAX_BYTES = 1 << 30           # as the old page (Streamlit maxUploadSize=1024 MB)
+UPLOAD_MAX_BYTES = 1 << 30           # 1 GB per file
 IMPORT_EXT = (".csv", ".gz", ".zip", ".txt")
 SEED_EXT = (".gz", ".csv")
 

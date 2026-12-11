@@ -1,11 +1,11 @@
 """Read-only views for the Verlauf and Wärmepumpe pages of the web dashboard (0.64.0).
 
-* ``history`` – room, target, plan, supply and screed over a time range (old Streamlit "Verlauf");
+* ``history`` – room, target, plan, supply and screed over a time range;
 * ``freqlimit_view`` – what the compressor frequency limit did and learned;
 * ``hp_view`` – the learned compressor power profile (``hpprofile``);
 * ``defrost_view`` – the learned defrost cycles (``dfprofile``).
 
-Nothing here writes; the learn and reset buttons stay in the old dashboard for now.
+The views only read; since 0.70.0 the learn, adopt and reset actions live at the end.
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ from datetime import timedelta
 from typing import Any, Dict, List, Optional
 
 from .. import config
+from ..freqlimit_texts import freqlimit_block
 from .data import _f, _parse_ts, last_cycle, recent_cycles
 
 LOGGER = logging.getLogger(__name__)
@@ -162,6 +163,8 @@ def freqlimit_view(hours: float = 24.0) -> Dict[str, Any]:
         "min_hz": freqlimit.min_hz(), "low_min_hz": freqlimit.low_min_hz(),
         "low_zone_above_c": _f(getattr(config, "HP_FREQ_LIMIT_LOW_ZONE_ABOVE_C", None), 1),
         "status": fst.get("last_status"),
+        # 0.71.0: the paragraphs of the old status page (cap, icing, minute loop, comparison, floor)
+        "now": freqlimit_block((last_cycle() or {}).get("freqlimit") or {}),
     }
 
 

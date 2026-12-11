@@ -407,54 +407,6 @@ def test_tibber_is_asked_every_5_min_after_13_while_tomorrow_is_missing(monkeypa
     assert len(calls) == 12                              # 0.31.0: every 5 min, never twice per cycle
 
 
-def test_dashboard_storage_simulation_freeze_and_apply(tmp_path, monkeypatch):
-    pytest.importorskip("streamlit")
-    import json, os
-    from streamlit.testing.v1 import AppTest
-    config.set_option("storage_mode", "shadow")
-    ha = FakeHA(BASE)
-    t0 = datetime(2026, 12, 1, 9, 0, tzinfo=timezone.utc).timestamp()
-    ft = cycle.FloorTwin(ha)
-    ft.run_cycle(t0)
-    ft.run_cycle(t0 + 600)
-    assert storage.load_inputs() is not None                       # saved for the simulation
-    opts = tmp_path / "options.json"
-    opts.write_text(json.dumps(config.OPTIONS))
-    monkeypatch.setenv("FLOORTWIN_OPTIONS", str(opts))
-    monkeypatch.setattr(config, "OPTIONS_FILE", str(opts))
-    monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
-    path = os.path.join(os.path.dirname(cycle.__file__), "dashboard", "app.py")
-    at = AppTest.from_file(path, default_timeout=60)
-    at.session_state["page"] = "Speicher"
-    at.run()
-    assert not at.exception
-    at.number_input(key="sim_pv_k").set_value(0.2).run()
-    assert at.session_state["sim"] is not None                     # changing a value freezes the page
-    at.button(key="sim_run").click().run()
-    at.number_input(key="sim_pv_k").set_value(0.6).run()
-    at.button(key="sim_run").click().run()
-    assert not at.exception and len(at.session_state["sim"]["runs"]) == 2
-    assert any("Eingefroren" in w.value for w in at.warning)
-    at.button(key="sim_apply").click().run()
-    assert not at.exception and at.session_state["sim"] is None
-    assert json.loads(opts.read_text())["pv_offset_k"] == pytest.approx(0.6)
-    # leaving the page unfreezes it
-    at.number_input(key="sim_cheap_k").set_value(0.3).run()
-    assert at.session_state["sim"] is not None
-    at.session_state["page"] = "Status"
-    at.run()
-    assert at.session_state["sim"] is None
-    at.session_state["page"] = "Speicher"
-    at.run()
-    assert not at.exception
-    # 0.29.1: "Zurücksetzen" brings the configured values back without a widget-state error
-    at.number_input(key="sim_cheap_k").set_value(0.35).run()
-    assert at.session_state["sim"] is not None
-    at.button(key="sim_reset").click().run()
-    assert not at.exception and at.session_state["sim"] is None
-    assert at.session_state["sim_cheap_k"] == pytest.approx(float(config.PRICE_CHEAP_OFFSET_K))
-
-
 def test_plan_reports_the_screed_without_storage_and_band_overrides():
     r = _plan([0.30] * 6 + [0.50] * 6 + [0.40] * 12)
     assert len(r["baseline_screed_end_of_hour"]) == H

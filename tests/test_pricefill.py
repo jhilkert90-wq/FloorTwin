@@ -149,10 +149,9 @@ def test_tibber_failing_before_13_is_still_asked_only_every_30_min(monkeypatch):
     assert len(calls) == 2
 
 
-def test_dashboard_price_source_text_and_export_table():
-    pytest.importorskip("streamlit")
+def test_price_source_text_and_export_table():
     from floortwin import export
-    from floortwin.dashboard.app import price_source_text
+    from floortwin.storage_texts import price_source_text
     txt = price_source_text(["tibber"] * 14 + ["forecast"] * 10,
                             {"method": "linear", "factor": 0.999, "offset": -0.064, "pairs": 11})
     assert "14 h Tibber" in txt and "10 h Börsenprognose" in txt and "− 6,4 ct" in txt

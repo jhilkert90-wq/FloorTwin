@@ -1,11 +1,10 @@
 """Web dashboard (0.63.0): API on synthetic cycle logs, the "Warum?" texts, the ingress guard
-and the legacy proxy."""
+and the ingress guard."""
 
 import json
 import os
 from datetime import datetime, timedelta, timezone
 
-import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -166,7 +165,7 @@ def test_why_controller_c_only_and_empty():
     assert why.explain({"type": "cycle"}) == []
 
 
-# ------------------------------------------------------------------ ingress guard + legacy proxy
+# ------------------------------------------------------------------ ingress guard
 def test_from_ingress_needs_gateway_and_ingress_port(monkeypatch):
     monkeypatch.delenv("FLOORTWIN_INGRESS_HOSTS", raising=False)
     assert server.from_ingress("172.30.32.2", 3001)
@@ -175,52 +174,11 @@ def test_from_ingress_needs_gateway_and_ingress_port(monkeypatch):
     assert not server.from_ingress(None, 3001)
 
 
-def _upstream():
-    seen = {}
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        seen["path"] = request.url.path
-        seen["query"] = request.url.query
-        return httpx.Response(200, text="streamlit", headers={"content-type": "text/html", "x-up": "1"})
-
-    return httpx.MockTransport(handler), seen
-
-
-def test_legacy_proxy_refuses_direct_port(log):
-    transport, seen = _upstream()
-    c = TestClient(server.create_app(transport=transport))
-    r = c.get("/legacy/")
-    assert r.status_code == 403 and not seen
-    assert c.get("/api/meta").json()["ingress"] is False
-
-
-def test_legacy_proxy_passes_through_from_ingress(monkeypatch):
-    monkeypatch.setenv("FLOORTWIN_INGRESS_HOSTS", "testclient")
-    monkeypatch.setenv("FLOORTWIN_INGRESS_PORT", "80")    # TestClient's server port
-    transport, seen = _upstream()
-    c = TestClient(server.create_app(transport=transport))
-    r = c.get("/legacy/_stcore/health?x=1")
-    assert r.status_code == 200 and r.text == "streamlit" and r.headers["x-up"] == "1"
-    assert seen == {"path": "/legacy/_stcore/health", "query": b"x=1"}
-    assert c.get("/api/meta").json()["ingress"] is True
-
-
-def test_legacy_proxy_upstream_down(monkeypatch):
-    monkeypatch.setenv("FLOORTWIN_INGRESS_HOSTS", "testclient")
-    monkeypatch.setenv("FLOORTWIN_INGRESS_PORT", "80")
-
-    def down(request):
-        raise httpx.ConnectError("refused")
-
-    c = TestClient(server.create_app(transport=httpx.MockTransport(down)))
-    assert c.get("/legacy/").status_code == 502
-
-
 # ------------------------------------------------------------------ add-on wiring
 def test_run_sh_and_addon_ports():
     run = open(os.path.join(ROOT, "app", "floortwin", "run.sh"), encoding="utf-8").read()
     assert "python3 -m floortwin.web" in run
-    assert "--server.baseUrlPath=legacy" in run and "--server.port=3002" in run and "127.0.0.1" in run
+    assert "streamlit" not in run and "legacy" not in run              # 0.71.0: the old dashboard is gone
     import yaml
     cfg = yaml.safe_load(open(os.path.join(ROOT, "floortwin", "config.yaml"), encoding="utf-8"))
     assert cfg["ingress_port"] == 3001 and cfg["ports"] == {"8099/tcp": 8099}
@@ -228,8 +186,11 @@ def test_run_sh_and_addon_ports():
     docker = open(os.path.join(ROOT, "Dockerfile"), encoding="utf-8").read()
     assert "EXPOSE 3001 8099" in docker
     req = open(os.path.join(ROOT, "requirements.txt"), encoding="utf-8").read()
-    for pkg in ("fastapi", "uvicorn", "httpx", "websockets"):
+    for pkg in ("fastapi", "uvicorn"):
         assert pkg in req
+    for pkg in ("streamlit", "plotly", "websockets"):
+        assert pkg not in req
+    assert not os.path.exists(os.path.join(ROOT, "app", "floortwin", "dashboard"))
 
 
 # ------------------------------------------------------------------ planned hot water (0.63.1)
@@ -1145,3 +1106,28 @@ def test_buttons_and_transfer_are_wired():
                    "PV-Überschuss (kW el)", "<th>PV kW</th>"):
         assert needle in js, needle
     assert "vorerst im alten Dashboard" not in js
+
+
+# ---------------------------------------------------------------------------- 0.71.0 old dashboard removed
+def test_legacy_routes_are_gone(monkeypatch):
+    monkeypatch.setattr(server, "is_ingress", lambda conn: True)
+    c = TestClient(server.create_app())
+    assert c.get("/legacy/").status_code == 404
+    js = open(os.path.join(ROOT, "app/floortwin/web/static/app.js"), encoding="utf-8").read()
+    html = open(os.path.join(ROOT, "app/floortwin/web/static/index.html"), encoding="utf-8").read()
+    for text in (js, html):
+        assert "legacy" not in text and "alten Dashboard" not in text and "Altes Dashboard" not in text
+    assert 'href="#/einstellungen"' in js and "F.now" in js
+
+
+def test_freqlimit_view_has_the_status_paragraphs(log, monkeypatch):
+    monkeypatch.setattr(config, "HP_FREQ_LIMIT_ENABLED", True)
+    monkeypatch.setattr(config, "HP_COMPRESSOR_FREQUENCY_ENTITY", "sensor.freq")
+    fl = {"enabled": True, "hz": 53, "mode": "cap", "status": "limiting", "wanted_kw": 4.2, "predicted_kw": 4.3,
+          "gap_k": 6.8, "gap_ref_k": 5.7, "ice_factor": 0.96, "ice_extra_hz": 3, "tick": {"phase": "settled"}}
+    monkeypatch.setattr(hp, "last_cycle", lambda need="": {"freqlimit": fl})
+    now = hp.freqlimit_view(24)["now"]
+    assert now[0].startswith("**Verdichtergrenze**: 53 Hz") and any(p.startswith("**Vereisung:**") for p in now)
+    assert "**Minutenregler:** eingeschwungen." in now
+    monkeypatch.setattr(hp, "last_cycle", lambda need="": None)
+    assert hp.freqlimit_view(24)["now"] == []

@@ -1,7 +1,4 @@
-"""German texts of the history import pages (0.67.0, moved out of the Streamlit page).
-
-Shared by the old page (``dashboard/import_page.py``) and the web dashboard.
-"""
+"""German texts of the history import on the Einstellungen page of the web dashboard (0.67.0)."""
 
 from __future__ import annotations
 

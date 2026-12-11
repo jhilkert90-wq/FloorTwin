@@ -7,26 +7,21 @@
 - (0.67.0) ``/api/settings``, ``POST /api/wizard/preview`` (calculation only), ``POST
   /api/upload/<import|seed>?name=`` (the raw file as the body, ingress only) and the Heizkreise
   CSV (``/api/balance/parse-csv`` ingress only, ``/api/balance/setup.csv``);
-- ``POST /api/action/<name>`` (0.65.0) the dashboard's buttons, ingress only and JSON only;
-- ``/legacy/...`` reverse proxy to the old Streamlit dashboard (HTTP and its websocket),
-  reachable through Home Assistant ingress only.
+- ``POST /api/action/<name>`` (0.65.0) the dashboard's buttons, ingress only and JSON only.
 
 The app is served on the ingress port and on the direct port (8099).  The direct port has no
-Home Assistant login, so everything that changes something (the legacy dashboard, the action
-endpoints) or gives out the options (the export) is limited to requests from the Supervisor's ingress gateway.
+Home Assistant login, so everything that changes something (the action endpoints, the
+uploads) or gives out the options (the export) is limited to requests from the Supervisor's ingress gateway.
 """
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
 import os
 import time
 from typing import Any, Dict, Optional
 
-import httpx
-from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 
@@ -35,10 +30,6 @@ from . import circuits, data, hotwater, hp, jobs, model, settings, status, stora
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 INGRESS_GATEWAY = "172.30.32.2"       # Home Assistant Supervisor ingress proxy
-LEGACY_URL = os.environ.get("FLOORTWIN_LEGACY_URL", "http://127.0.0.1:3002")
-# hop-by-hop headers are not forwarded (RFC 9110 §7.6.1), nor a length the proxy recomputes
-_HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailer",
-        "transfer-encoding", "upgrade", "content-length", "content-encoding", "host"}
 
 
 def ingress_hosts() -> set:
@@ -157,16 +148,8 @@ async def _stream_to(request: Request, folder: str, name: str, limit: int) -> in
     return size
 
 
-def create_app(legacy_url: str = LEGACY_URL, transport: Optional[httpx.AsyncBaseTransport] = None) -> FastAPI:
-    client = httpx.AsyncClient(base_url=legacy_url, transport=transport, timeout=60.0)
-
-    @contextlib.asynccontextmanager
-    async def lifespan(_app):
-        yield
-        await client.aclose()
-
-    app = FastAPI(title="FloorTwin", version=__version__, docs_url=None, redoc_url=None, openapi_url=None,
-                  lifespan=lifespan)
+def create_app() -> FastAPI:
+    app = FastAPI(title="FloorTwin", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     no_cache = {"Cache-Control": "no-cache"}
 
@@ -363,66 +346,5 @@ def create_app(legacy_url: str = LEGACY_URL, transport: Optional[httpx.AsyncBase
     @app.get("/api/loop")
     def loop() -> JSONResponse:
         return JSONResponse(data.loop_view(data.last_cycle()), headers=no_cache)
-
-    # ------------------------------------------------------------------ legacy Streamlit proxy
-    @app.api_route("/legacy", methods=["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"],
-                   dependencies=[Depends(require_ingress)])
-    @app.api_route("/legacy/{path:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"],
-                   dependencies=[Depends(require_ingress)])
-    async def legacy(request: Request, path: str = "") -> Response:
-        url = request.url.path + (("?" + request.url.query) if request.url.query else "")
-        headers = {k: v for k, v in request.headers.items() if k.lower() not in _HOP}
-        try:
-            up = await client.request(request.method, url, headers=headers, content=await request.body())
-        except httpx.HTTPError:
-            return Response("Altes Dashboard nicht erreichbar.", status_code=502, media_type="text/plain")
-        out = {k: v for k, v in up.headers.items() if k.lower() not in _HOP}
-        return Response(up.content, status_code=up.status_code, headers=out)
-
-    @app.websocket("/legacy/{path:path}")
-    async def legacy_ws(ws: WebSocket, path: str) -> None:
-        if not is_ingress(ws):
-            await ws.close(code=1008)
-            return
-        import websockets
-        target = legacy_url.replace("http", "ws", 1) + ws.url.path + (("?" + ws.url.query) if ws.url.query else "")
-        proto = ws.headers.get("sec-websocket-protocol")
-        subprotocols = [p.strip() for p in proto.split(",")] if proto else None
-        try:
-            upstream = await websockets.connect(target, subprotocols=subprotocols, max_size=None,
-                                                open_timeout=10)
-        except Exception:                               # noqa: BLE001 – Streamlit not up yet
-            await ws.close(code=1011)
-            return
-        await ws.accept(subprotocol=upstream.subprotocol)
-
-        async def down() -> None:
-            async for msg in upstream:
-                if isinstance(msg, bytes):
-                    await ws.send_bytes(msg)
-                else:
-                    await ws.send_text(msg)
-
-        async def up() -> None:
-            while True:
-                msg = await ws.receive()
-                if msg.get("type") == "websocket.disconnect":
-                    break
-                if msg.get("bytes") is not None:
-                    await upstream.send(msg["bytes"])
-                elif msg.get("text") is not None:
-                    await upstream.send(msg["text"])
-
-        tasks = [asyncio.ensure_future(down()), asyncio.ensure_future(up())]
-        try:
-            await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-        finally:
-            for t in tasks:
-                t.cancel()
-            await upstream.close()
-            try:
-                await ws.close()
-            except Exception:                           # noqa: BLE001 – the browser already left
-                pass
 
     return app

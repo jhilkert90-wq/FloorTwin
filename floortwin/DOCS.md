@@ -30,7 +30,7 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
   temperature now; controller C, the storage plan and the load forecast use it. Until three fires
   are learned a built-in course is used (from the reference installation: t0 48 °C, k 5.7 kW,
   about 15 kWh in 4 h per fire). A fire that has not started is not predicted. While the
-  temperature is unavailable, the on/off entity below is the backup. Status page: block "Kamin"
+  temperature is unavailable, the on/off entity below is the backup. Übersicht: card "Kamin"
   with the button *Kamin neu lernen* (starts the nightly fit now, which relearns the fireplace
   first); otherwise it relearns every night at `two_node_fit_time`.
   On the reference data the temperature model predicted the room better than BT53 ≥ 55 °C
@@ -97,7 +97,7 @@ FloorTwin runs without the owner's NIBE set-up. All entity options start empty; 
 | `thermal_power_entity` or `inlet_temp_entity` | heat into the floor (or the return, then heat = flow × ΔT); recommended – without both the model learns less and the start push stays at a fixed +1 K |
 
 Then:
-1. Open the dashboard page **Einrichtung** and enter the house data; *Übernehmen* writes the first
+1. Open the dashboard page **Einstellungen → Einrichtung** and enter the house data; *Übernehmen* writes the first
    model values and sets `two_node_params_source: auto`, so the nightly fit takes over.
 2. Run in `mode: shadow` for a few days and compare `sensor.floortwin_outlet` with your heating
    curve. Shadow needs nothing from the legacy add-on: FloorTwin compares itself with the outlet
@@ -112,9 +112,9 @@ off while its entity is empty: degree minutes and start estimate, compressor fre
 limit, defrost, hot water (`dhw_*`), operating-mode sensor. An empty `data_dir` falls back to
 `/config/floortwin`. `storage_mode` and `cooling_mode` accept an unquoted YAML `off`.
 
-## Installation assistant (dashboard page "Einrichtung")
-On the first start (no fitted parameters yet, model values still at their defaults) the dashboard
-opens the page **Einrichtung**. From a few house data it computes the first model parameters; the
+## Installation assistant (dashboard page "Einstellungen", section "Einrichtung")
+On the first start (no fitted parameters yet, model values still at their defaults) open
+**Einstellungen → Einrichtung** (the Übersicht links there while there is no data yet). From a few house data it computes the first model parameters; the
 nightly fit refines them from the measurements:
 
 | Input | Parameter |
@@ -290,7 +290,7 @@ page observes again. When the spread is ≤ 0.15 K the page shows *Abgeglichen* 
      "s0 nachgeführt"), switch off the legacy fit with `two_node_fit_enabled: false` in the legacy
      add-on. FloorTwin then learns alone from the Home Assistant history. If FloorTwin already had
      its own data when it imported legacy data, the legacy data store is merged in as a seed.
-3. **Watch for 1–2 weeks:** the dashboard's "Log-Auswertung" shows the prediction accuracy and how
+3. **Watch for 1–2 weeks:** the log evaluation on the dashboard page **Modell & Fit** shows the prediction accuracy and how
    the FloorTwin outlet differs from the legacy outlet, and ends with an assessment.
 4. **Active during the day:** stop the legacy add-on, then set `mode: active` and
    `active_hours: "08:00-20:00"`. Outside this window FloorTwin sends the model's heating curve
@@ -669,14 +669,15 @@ such entries are removed, and following the 25-Hz cap there removes an entry ins
   shows `switched_off`) compare `would_hz` with the actual compressor frequency before passing the
   number on.
 
-## Time range of the charts (0.48.0)
-Every chart over past log data has a time range selector: **24 h**, **3 Tage**, **7 Tage**,
-**14 Tage** or **Datum** – a calendar for one day or a date range (whole local days, up to now).
-It is on the pages Verlauf (default 24 h), Wärmepumpe → Verdichtergrenze (24 h; the time charts
-and the profile-vs-measurement points), Speicher → expected savings (3 days) and Plan gegen
-Wirklichkeit (3 days), and Log-Auswertung (7 days, also "alles"). Each chart group keeps its own
-choice while the dashboard is open. Not included: the storage plan (the future) and the profile,
-COP and defrost maps (no time axis).
+## Time range of the charts (0.48.0, web dashboard since 0.64.0)
+Every chart over past log data has a time range selector, always ending now:
+- Verlauf and Wärmepumpe → Verdichtergrenze (the time charts and the profile-vs-measurement
+  points): **6 h**, **24 h** (default), **3 T**, **7 T**; the choice is shared and kept in the browser;
+- Speicher → expected savings and Plan gegen Wirklichkeit: **24 h**, **3 T** (default), **7 T**,
+  **14 T**;
+- Modell & Fit → log evaluation and the analysis export: **24 h**, **3 T**, **7 T** (default),
+  **14 T**, **alles**.
+Not included: the storage plan (the future) and the profile, COP and defrost maps (no time axis).
 
 ## Defrost profile (dashboard page "Wärmepumpe", 0.28.0)
 An air source heat pump in frost weather delivers less than its compressor profile says: every
@@ -759,7 +760,7 @@ How to see whether the plan runs (`storage_mode: active`):
   mit"); without a plan the text ends with "– Speicherplan ungültig, Regler C ohne Offsets". The
   attribute `storage_plan` is `executed` or `not executed: <reason>`, and `controller` is
   `storage`, `C`, `fallback` or `curve_outside_hours`;
-- dashboard status tab: a warning "Speicherplan nicht ausgeführt (reason)";
+- dashboard ("Warum?" on Übersicht): a warning "Speicherplan nicht ausgeführt (reason)";
 - log: `Storage plan executed: …` every cycle, or the warning `Storage active but no valid plan
   this cycle (reason)`.
 
@@ -917,12 +918,12 @@ as before.
   day (losses and tapping, e.g. showers in the evening); hours with or within 1 h after a charge
   are left out. It uses it to predict when the top sensor falls below the threshold and how much
   heat a charge needs at each possible start (the later the start, the colder the tank).
-- **One button for everything:** *Warmwasser kalibrieren* on the Status page learns the charges
+- **One button for everything:** *Warmwasser kalibrieren* on the Warmwasser page learns the charges
   (duration, heat, electricity, COP, volume) and the cooling profiles anew from the last 30 days of
   the Home Assistant history. It runs in the background; the result is taken over in the next
   cycle. It runs once on its own when nothing is calibrated yet, and then every night at 03:40;
   between calibrations every new charge and every cycle keep learning.
-- **One more charge today (0.61.0):** *Weitere Ladung heute planen* on the Status page (Warmwasser)
+- **One more charge today (0.61.0):** *Weitere Ladung heute planen* on the Warmwasser page
   asks for another charge after the mandatory one, e.g. when more hot water is needed in the
   evening and the top sensor is still above `dhw_extra_charge_below_c`. FloorTwin plans it like the
   mandatory charge – at the cheapest start (storage plan or price/PV), whatever it costs – but
@@ -1014,9 +1015,9 @@ The attributes also contain:
 - the learned profiles;
 - the forecast accuracy of finished hours (`accuracy`).
 
-## History import from InfluxDB (dashboard page "Datenimport", 0.40.0 / 0.41.0)
-Home Assistant's recorder usually keeps only about 10 days. If you also write to InfluxDB, the page
-**Datenimport** takes your whole history over, for every calculation.
+## History import from InfluxDB (dashboard page "Einstellungen", section "Datenimport", 0.40.0 / 0.41.0)
+Home Assistant's recorder usually keeps only about 10 days. If you also write to InfluxDB,
+**Einstellungen → Datenimport** takes your whole history over, for every calculation.
 
 1. **Export**, one or more files, for example one for sensors, one for the rooms, one for PV.
    Read are:
@@ -1063,7 +1064,7 @@ Home Assistant's recorder usually keeps only about 10 days. If you also write to
 - The COP map has its own option `cop_half_life_days` (default 45; 0 = never forget). The import
   page offers **Vergessen abschalten**, which sets it to 0.
 
-**Fit window comparison** (page "Nächtlicher Fit", section "Fenster-Vergleich")
+**Fit window comparison** (page "Modell & Fit", section "Fenster-Vergleich")
 - After Übernehmen (or with **Vergleich neu rechnen**) the next fit run fits two windows:
   `two_node_fit_window_days`, and all heating days of the import and HA.
 - Both are checked on the same held-out days: the newest validation days and the 7 coldest heating
@@ -1202,7 +1203,7 @@ every day. Three additions:
   cooling after a sunny afternoon (22.66 → 22.58 °C in 40 min) was taken as airing and the room
   reading ignored for 3 hours. Until the room is back within 0.05 K of the value
   before, at most 3 hours, the observer does not use the room reading and keeps its unexplained
-  heat; the plan then expects the room to come back. The page Status shows "Gerade wird gelüftet".
+  heat; the plan then expects the room to come back. The Übersicht shows a card "Gerade gelüftet".
 - **Airing in the nightly fit** (0.60.0, `two_node_fit_airing_drop_k`, default 0.25 K, 0 = off):
   the fit leaves out time windows in which the room fell this much **within one hour**. Until
   0.59.0 it used the observer's setting above. With the owner's sensitive observer setting
@@ -1218,7 +1219,7 @@ every day. Three additions:
 - **Daily profile** (`two_node_gain_profile`, default on): a smooth daily curve of extra heat
   (24-h, 12-h and 8-h waves, no daily mean) is fitted every night to the forecast errors of the
   fit data and added to the forecasts. It is only used when it lowers the forecast error on the
-  validation days by at least 1 %; the page Status shows the curve and whether it is used. On the
+  validation days by at least 1 %; the page Modell & Fit ("Gelernte Einflüsse") shows the curve and whether it is used. On the
   owner's data it is about +0.9 kW in the evening, +0.3 kW in the morning and −0.5 kW at night.
 - **Afternoon sun** (`two_node_dpv`, learned): extra room heat per kW PV after solar noon
   (11:30 UTC), for houses whose windows face east and west differently. It is learned only when
@@ -1335,8 +1336,8 @@ The sidebar entry **FloorTwin** opens the new dashboard. On the phone it shows o
     sent now); outdoor temperature and COP. Captions say where the prices and the heat limits come
     from;
   - Simulation (through Home Assistant only): the three band values and, under "Erweitert",
-    comfort weight, smoothing, start cost, minimum run, plan change and deviation cost, with the
-    previous dashboard's limits. "Simulieren" recomputes the current plan with these values (same
+    comfort weight, smoothing, start cost, minimum run, plan change and deviation cost, within
+    fixed limits. "Simulieren" recomputes the current plan with these values (same
     forecasts and prices) and draws it over the plan (current plan dashed); each run adds a row to
     the runs table. While a simulation is shown the page does not refresh. "Übernehmen" (asks
     first) writes the nine options, "Zurücksetzen" goes back to the plan;
@@ -1381,7 +1382,9 @@ The sidebar entry **FloorTwin** opens the new dashboard. On the phone it shows o
     largest gross and net heat, stages) and the smallest continuous heat against
     `hp_min_heat_kw`;
   - frequency distribution as a heat map per temperature class (the stages stand out);
-  - frequency limit (with `hp_freq_limit_enabled`): learned values, limit against real frequency,
+  - frequency limit (with `hp_freq_limit_enabled`): (0.71.0) the current state in a few paragraphs
+    (limit and why, icing, minute controller, last comparison with the measurement, learned smallest
+    frequencies), learned values, limit against real frequency,
     wanted / predicted / measured heat, icing and the minute controller's trim, profile against
     measurement, icing against heat, the correction per 2-K range and the smallest frequency per
     outdoor temperature;
@@ -1445,8 +1448,8 @@ starten", "Vergleich neu rechnen", "Ganzen Zeitraum verwenden" and "N Tage behal
 "Übernehmen", "Aus dem Verlauf neu lernen" and "Nachspielen" (Speicher); (0.69.0) "Kamin neu
 lernen" (Übersicht); (0.70.0) learning, `hp_min_heat_kw` and the frequency reset (Wärmepumpe), the
 balancing import and export (Heizkreise).
-- They do exactly what the buttons of the previous dashboard do: they leave a request that the
-  next control cycle picks up, or store what the old form stored.
+- They leave a request that the next control cycle picks up, store what the form shows, or (for
+  reading the Home Assistant history) start a background job whose status line shows the result.
 - The buttons that change an option ask for confirmation first.
 - They only appear when the dashboard is opened through Home Assistant; on port 8099 there are
   none.
@@ -1465,27 +1468,26 @@ The page refreshes every minute.
 **Port 8099**
 - The same dashboard also runs at `http://<home-assistant>:8099`, without a Home Assistant login,
   for a wall tablet or a browser bookmark.
-- It is **read-only**. The previous dashboard (it has buttons) and anything that changes
-  settings are reachable only through Home Assistant.
+- It is **read-only**: buttons, forms, uploads and the downloads that hold the options or the
+  house data are reachable only through Home Assistant.
 - To switch the port off, open the add-on's *Configuration → Network* and clear the port field.
   You can also choose another host port there.
 
 ## Dashboard: navigation and refresh
-In the previous dashboard ("Altes Dashboard", 0.63.0) the pages (Status, Verlauf, Speicher, Heizkreise, Wärmepumpe, Nächtlicher Fit, Log-Auswertung, Datenimport, Einrichtung) refresh by themselves after
-every control cycle (checked every minute). A storage page with a running simulation stays frozen.
+The pages refresh every minute. A page stays as it is while a form has unsaved changes, an input
+has the focus, or (Speicher) a simulation is shown. The previous Streamlit dashboard ("Altes
+Dashboard") was removed in 0.71.0; everything it did is on the pages above.
 
 ## Dashboard: the screed value
-"Estrich (Modell)" in the status tab is the observer's estimate of the mean temperature of the
+"Estrich" on the dashboard (Übersicht, Verlauf, the control loop) is the observer's estimate of the mean temperature of the
 whole screed mass, not a sensor. While heating it is about return + s0 (s0 from the fit, e.g.
 −0.4 K). Without heating the model keeps computing, while the return sensor only measures the
-standing water in the pipe, so the two can differ by some tenths. The measured return
-(`inlet_temp_entity`) is shown in its help text.
-While the storage plan runs, "Ziel (Plan in 1 h)" and the screed target are the plan's room and
-screed at the end of the current hour (the same curves as on the storage page); the HA setpoint
-is shown below. Controller C's slab target is only shown when C controls.
+standing water in the pipe, so the two can differ by some tenths.
+While the storage plan runs, the screed target ("Soll") is the plan's screed at the end of the
+current hour; controller C's slab target is shown when C controls.
 
 ## Dashboard: export for analysis
-The expander "Export für die Analyse" (pages Status and Log-Auswertung) builds one ZIP:
+The card "Export für die Analyse" (page Modell & Fit, through Home Assistant only) builds one ZIP:
 `state/` (the raw files above plus the 10-min grid `grid.csv.gz`), `options.json` (effective
 options), `log/cycles.jsonl` and `log/cycles_flat.csv` (cycle log of the chosen period),
 `tables/` (current storage plan per hour, compressor profile, planner min/max heat per outdoor

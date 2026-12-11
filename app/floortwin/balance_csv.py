@@ -1,6 +1,6 @@
-"""Heizkreise setup as tables and as one CSV (0.67.0, moved out of the Streamlit page).
+"""Heizkreise setup as tables and as one CSV (0.67.0), and the balancing export ZIP (0.70.0).
 
-Shared by the old page (``dashboard/balance_page.py``) and the web dashboard: German column
+Used by the web dashboard: German column
 names, the CSV import with sections ``[Räume]``, ``[Verteiler]``, ``[Heizkreise]`` and
 ``[Einstellungen]``, and the export in the same format.
 """
@@ -270,7 +270,7 @@ def setup_to_csv(setup: balance.Setup, since: Optional[date] = None) -> str:
     return buf.getvalue()
 
 
-# 0.70.0: moved from the Streamlit page (shared with the web dashboard)
+# 0.70.0: the balancing export (web dashboard, Heizkreise)
 def export_zip(data: Dict[str, Any], raw: Optional[Dict[str, Any]] = None) -> bytes:
     """ZIP of :func:`floortwin.balance_job.export_tables` plus, optionally, the raw 5-min nights."""
     import zipfile

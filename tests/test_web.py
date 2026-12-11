@@ -262,3 +262,36 @@ def test_why_planned_dhw():
     row["dhw"].update(status="planned", planned_start=start.isoformat(), source="storage_plan")
     items = {i["key"]: i["text"] for i in why.explain(row)}
     assert items["Warmwasser"] == f"geplant {start.astimezone():%H:%M} Uhr (Speicherplan)."
+
+
+# ------------------------------------------------------------------ fireplace (0.63.2)
+FIRE = {"temp": 182.0, "burning": True, "age_h": 2.0, "kw": 4.2, "remaining_kwh": 6.0, "remaining_h": 3.5, "share": 0.6}
+
+
+def test_now_view_fire_block():
+    n = data.now_view(_row(T, fire=dict(FIRE)))
+    assert n["fire"]["burning"] and n["fire"]["active"] and n["fire"]["kw"] == 4.2
+    assert n["fire"]["remaining_kwh"] == 6.0
+    assert data.now_view(_row(T))["fire"] == {"configured": False}
+    cold = data.now_view(_row(T, fire={"temp": 25.0, "burning": False, "kw": 0.0}))["fire"]
+    assert cold["configured"] and not cold["active"]
+    assert data.loop_view(_row(T, fire=dict(FIRE)))["input"]["fire_kw"] == 4.2
+
+
+def test_timeline_fire_history_and_plan(log):
+    t = datetime.fromisoformat(log[-1]["ts"]) + timedelta(minutes=10)
+    row = _row(t, fire=dict(FIRE))
+    row["storage"]["fire_kw"] = [3.8, 2.5, 1.0, 0.0, 0.0]
+    _write_log(log + [row])
+    tl = data.timeline(6)
+    assert tl["history"][-1]["fire"] == 4.2 and tl["history"][0]["fire"] == 0.0
+    assert [p["fire"] for p in tl["plan"]] == [3.8, 2.5, 1.0, 0.0, 0.0]
+
+
+def test_why_fire():
+    items = {i["key"]: i["text"] for i in why.explain(_row(T, fire=dict(FIRE)))}
+    assert items["Kamin"] == ("brennt seit 2,0 h: 182 °C → 4,2 kW in den Raum, erwartet noch ≈ 6,0 kWh in 3,5 h "
+                              "(im Plan berücksichtigt).")
+    glow = {i["key"]: i["text"] for i in why.explain(_row(T, fire={"temp": 60, "burning": False, "kw": 0.6}))}
+    assert glow["Kamin"] == "glüht nach: 0,6 kW in den Raum."
+    assert "Kamin" not in {i["key"] for i in why.explain(_row(T))}

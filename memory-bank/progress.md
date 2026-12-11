@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.63.2)
+- Web dashboard shows the fireplace (pill, flow box, card, "Warum?", strip, timeline, table, loop).
+
 ## Works (0.63.1)
 - Web dashboard shows the planned hot-water charge (strip, timeline, table, card, "Warum?") and
   all three price classes in the legend.

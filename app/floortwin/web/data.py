@@ -150,8 +150,21 @@ def now_view(row: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         "dhw_duration_h": _f(dhw.get("duration_h")),
         "dhw_source": dhw.get("source"),
         "airing": bool((row.get("observer") or {}).get("airing")),
+        "fire": fire_view(row),
         "steps": list(c.get("steps") or []),
     }
+
+
+def fire_view(row: Dict[str, Any]) -> Dict[str, Any]:
+    """The fireplace now (0.63.2): from ``row["fire"]`` (``fireplace.summary``) or the bare temperature."""
+    f = dict((row or {}).get("fire") or {})
+    temp = f.get("temp", ((row or {}).get("meas") or {}).get("fire_temp"))
+    if temp is None and not f:
+        return {"configured": False}
+    kw = _f(f.get("kw")) or 0.0
+    return {"configured": True, "burning": bool(f.get("burning")), "temp": _f(temp, 0), "kw": kw,
+            "age_h": _f(f.get("age_h"), 1), "remaining_kwh": _f(f.get("remaining_kwh"), 1),
+            "remaining_h": _f(f.get("remaining_h"), 1), "active": bool(f.get("burning")) or kw > 0.05}
 
 
 def plan_pauses(sto: Dict[str, Any], start_ts: Optional[str] = None) -> List[Dict[str, int]]:
@@ -186,6 +199,7 @@ def timeline(hours: float = 24.0) -> Dict[str, Any]:
             "setpoint": _f(r.get("published_outlet"), 1), "hz": fl.get("freq_now_hz"), "cap_hz": fl.get("hz"),
             "gm": _f(hp.get("gm_now"), 0), "outdoor": _f(m.get("outdoor"), 1), "screed": _f(c.get("screed"), 2),
             "dhw": bool(m.get("dhw")),
+            "fire": _f(((r.get("fire") or {}).get("kw") or 0.0)),
         })
     row = rows[-1] if rows and (rows[-1].get("storage") or {}).get("heat_kw") else last_cycle("storage")
     plan = []
@@ -255,7 +269,8 @@ def loop_view(row: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         "available": True,
         "ts": row.get("ts"),
         "input": {"target": n["target"], "price_ct": None if price is None else round(price * 100, 1),
-                  "outdoor": n["outdoor"], "pv_kw": n["pv_kw"]},
+                  "outdoor": n["outdoor"], "pv_kw": n["pv_kw"],
+                  "fire_kw": n["fire"].get("kw") if n["fire"].get("active") else None},
         "plan": {"status": sto.get("status"), "heat_kw": n["plan_kw"], "savings_eur": n["savings_eur"],
                  "pauses": n["pause"], "solver": sto.get("solver"), "solve_ms": _f(sto.get("solve_ms"), 0),
                  "prices_known_hours": sto.get("prices_known_hours")},

@@ -2,6 +2,13 @@
 
 _Last updated: 2026-12-11 (0.63.0)_
 
+## 0.63.2 (2026-12-11) – fireplace in the web dashboard
+- Owner asked whether the fireplace heat is shown ("aktuell wäre er an"); it was only a thin
+  outline on the Plan page.
+- Done: fireplace everywhere in the web dashboard, from `row.fire` (`fireplace.summary`) and the
+  plan's `fire_kw`.
+- Next: owner checks it with the fire burning; then Verlauf + Wärmepumpe (0.64.0).
+
 ## 0.63.1 (2026-12-11) – hot water in the plan strip
 - Owner asked what the purple in "Heute geplant" is (the middle price class, missing from the
   legend) and whether a planned hot-water charge is shown (it was not). Owner: if everything fits,

@@ -1328,6 +1328,15 @@ The sidebar entry **FloorTwin** opens the new dashboard. On the phone it shows o
 - **Verlauf, Wärmepumpe, Heizkreise, Warmwasser, Einstellungen** are rebuilt in later versions.
   Until then they open the previous dashboard (button, or "Altes Dashboard" in the header).
 
+Fireplace (0.63.2, with `fireplace_temp_entity`), shown while a fire burns or still gives heat:
+- a pill "Kamin an" in the header;
+- a Kamin box in the energy flow with its heat into the room;
+- a Kamin card (temperature, kW, expected remaining kWh and hours);
+- a sentence in "Warum?";
+- in "Heute geplant" and on the Plan page the expected fireplace heat is stacked in yellow on the
+  heat bars, the past fireplace heat on the measured heat; the plan table gets "Kamin kW";
+- on the control loop the input block shows the fire's kW.
+
 The page refreshes every minute.
 
 **Port 8099**

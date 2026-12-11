@@ -1,10 +1,10 @@
 /* FloorTwin web dashboard – dark by default, light when the device asks for it */
 :root{--bg:#0e1116;--card:#171b23;--card2:#1d222c;--line:#2a303c;--tx:#e8eaf0;--tx2:#c8ccd6;--mu:#8d95a8;
---heat:#ff8a3d;--heat2:#ffb27f;--room:#38d6a0;--plan:#9fb4ff;--price:#5a6478;--dhw:#4fc3f7;--cheap:#3fbf6f;--exp:#e5534b;--warn:#f2c14e;
+--heat:#ff8a3d;--heat2:#ffb27f;--room:#38d6a0;--plan:#9fb4ff;--price:#5a6478;--dhw:#4fc3f7;--fire:#ffc247;--cheap:#3fbf6f;--exp:#e5534b;--warn:#f2c14e;
 color-scheme:dark}
 @media (prefers-color-scheme: light){
 :root{--bg:#f4f5f8;--card:#ffffff;--card2:#f0f2f6;--line:#dde1e8;--tx:#1b1f27;--tx2:#3a404c;--mu:#6a7286;
---heat:#e8701f;--heat2:#c45a10;--room:#139a6c;--plan:#4a64c8;--price:#a3abba;--dhw:#0b8fd0;--cheap:#2a9d55;--exp:#cf3f37;--warn:#b98a0c;
+--heat:#e8701f;--heat2:#c45a10;--room:#139a6c;--plan:#4a64c8;--price:#a3abba;--dhw:#0b8fd0;--fire:#d99a00;--cheap:#2a9d55;--exp:#cf3f37;--warn:#b98a0c;
 color-scheme:light}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--tx);
@@ -18,6 +18,7 @@ header .logo{font-weight:700;font-size:18px;letter-spacing:.2px}
 .pill.warn{color:#ffe1a0;border-color:#6b5414;background:#33290e}
 .pill.bad{color:#ffc0bb;border-color:#6b2420;background:#33130f}
 .pill.info{color:#c9d5ff;border-color:#33406b;background:#1a2140}
+.pill.fire{color:#ffe1a0;border-color:#7a5a12;background:#3a2a08}
 .pill.link{text-decoration:none;color:var(--tx2)}
 @media (prefers-color-scheme: light){
 .pill.ok{color:#11603f;background:#dcf5ea;border-color:#a9dfc6}.pill.warn{color:#6b5000;background:#fff2cc;border-color:#ecd48a}

@@ -67,6 +67,7 @@ function renderHeader() {
   src.textContent = SOURCE[n.source] || n.source || "";
   $("#st-time").textContent = n.ts ? dayTime(n.ts) : "keine Daten";
   $("#legacy-link").hidden = !(S.meta && S.meta.ingress);
+  $("#st-fire").hidden = !(n.fire && n.fire.burning);
 }
 function currentPage() {
   const id = (location.hash || "").replace(/^#\/?/, "");
@@ -99,7 +100,8 @@ function legacyHint(what) {
 function flowSVG(W) {
   const n = S.now, plan = (S.timeline && S.timeline.plan) || [];
   const c = { bg: css("--card2"), tx: css("--tx"), mu: css("--mu"), heat: css("--heat"), heat2: css("--heat2"), room: css("--room"), plan: css("--plan"), warn: css("--warn") };
-  const bw = Math.min(170, (W - 60) / 2.3), h = 300;
+  const fire = n.fire && n.fire.active ? n.fire : null;
+  const bw = Math.min(170, (W - 60) / 2.3), h = fire ? 404 : 300;
   const box = (x, y, w, hh_, title, val, sub, col) =>
     `<rect x="${x}" y="${y}" width="${w}" height="${hh_}" rx="14" fill="${c.bg}" stroke="${col}" stroke-opacity=".6"/>` +
     `<text x="${x + 12}" y="${y + 20}" fill="${c.mu}" font-size="11">${esc(title)}</text>` +
@@ -125,6 +127,13 @@ function flowSVG(W) {
   s += `<text x="${W / 2}" y="${narrow ? 146 : 196}" fill="${c.heat2}" font-size="11" text-anchor="middle">VL ${fmt(n.outlet)} °C</text>`;
   s += `<path d="M${W - bw / 2 - 10},198 C${W - bw / 2 - 10},240 ${W / 2 + bw / 2 + 40},252 ${W / 2 + bw / 2 + 6},252" fill="none" stroke="${c.heat}" stroke-width="2.4" marker-end="url(#ar)"/>`;
   s += `<path d="M${10 + bw / 2},88 L${10 + bw / 2},116" stroke="${c.plan}" stroke-width="1.6" stroke-dasharray="3 3"/>`;
+  if (fire) {
+    const fc = css("--fire");
+    const sub = fire.burning ? `${fmt(fire.temp, 0)} °C · seit ${fmt(fire.age_h)} h` : `glüht nach · ${fmt(fire.temp, 0)} °C`;
+    s += box(W / 2 - bw / 2, 318, bw, 76, fire.burning ? "Kamin" : "Kamin (Glut)", `${fmt(fire.kw)} kW`, sub, fc);
+    s += `<path d="M${W / 2},316 L${W / 2},296" stroke="${fc}" stroke-width="2.4" marker-end="url(#arf)"/>`;
+    s += `<defs><marker id="arf" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="${fc}"/></marker></defs>`;
+  }
   return s + "</svg>";
 }
 
@@ -139,7 +148,7 @@ function stripSVG(W) {
   if (!plan.length) return '<p class="sub">Kein Speicherplan (Speicherplan aus oder noch nicht gerechnet).</p>';
   const cls = priceClass(plan);
   const col = { cheap: css("--cheap"), exp: css("--exp"), mid: css("--price"), none: css("--line") };
-  const maxH = Math.max(5.5, ...plan.map((p) => (p.heat || 0) + (p.dhw || 0)));
+  const maxH = Math.max(5.5, ...plan.map((p) => (p.heat || 0) + (p.dhw || 0) + (p.fire || 0)));
   const w = (W - 4) / plan.length;
   let s = `<svg viewBox="0 0 ${W} 66" width="100%">`;
   plan.forEach((p, i) => {
@@ -149,6 +158,10 @@ function stripSVG(W) {
     if ((p.dhw || 0) > 0.01) {
       const dh = ((p.dhw || 0) / maxH) * 30, y0 = 52 - hgt - dh;
       s += `<rect x="${x.toFixed(1)}" y="${y0.toFixed(1)}" width="${(w - 2).toFixed(1)}" height="${dh.toFixed(1)}" rx="2" fill="${css("--dhw")}"><title>${hhmm(p.t)} · Warmwasser ${fmt(p.dhw, 1)} kW (${fmt((p.dhw_occ || 0) * 60, 0)} min)</title></rect>`;
+    }
+    if ((p.fire || 0) > 0.01) {
+      const fh = ((p.fire || 0) / maxH) * 30, top = 52 - hgt - ((p.dhw || 0) / maxH) * 30 - fh;
+      s += `<rect x="${x.toFixed(1)}" y="${top.toFixed(1)}" width="${(w - 2).toFixed(1)}" height="${fh.toFixed(1)}" rx="2" fill="${css("--fire")}"><title>${hhmm(p.t)} · Kamin ${fmt(p.fire, 1)} kW</title></rect>`;
     }
     if (i % 6 === 0) s += `<text x="${x.toFixed(1)}" y="64" fill="${css("--mu")}" font-size="10">${hh(p.t)}h</text>`;
   });
@@ -163,6 +176,13 @@ function dhwWhen() {
   const w = S.timeline && S.timeline.dhw_window;
   return w ? ` · geplant ${hhmm(w.start)}–${hhmm(w.end)}` : "";
 }
+
+function hasFire() {
+  const tl = S.timeline || {};
+  return (S.now && S.now.fire && S.now.fire.active) || (tl.plan || []).some((p) => (p.fire || 0) > 0.01)
+    || (tl.history || []).some((r) => (r.fire || 0) > 0.05);
+}
+function fireLegend() { return hasFire() ? `<span><i style="background:${css("--fire")}"></i>Kamin</span>` : ""; }
 
 function renderOverview(root) {
   const n = S.now;
@@ -182,6 +202,9 @@ function renderOverview(root) {
     c("Wärmepumpe", `${n.hz != null ? n.hz : "–"} <small>Hz${n.cap_hz != null ? " / " + n.cap_hz : ""}</small>`,
       `${fmt(n.heat_kw)} kW · ${n.defrost_today != null ? n.defrost_today : "–"} Abtauungen heute`, sparkSVG(hist.map((r) => r.hz), css("--heat"))),
     c("Warmwasser", `${fmt(n.dhw_temp)} <small>°C</small>`, esc(dhwSub || "–") + (n.dhw_charges != null ? ` · heute ${n.dhw_charges}×` : "")),
+    ...(n.fire && n.fire.burning ? [c("Kamin", `${fmt(n.fire.kw)} <small>kW</small>`,
+      `${fmt(n.fire.temp, 0)} °C · seit ${fmt(n.fire.age_h)} h` + (n.fire.remaining_kwh != null ? ` · noch ≈ ${fmt(n.fire.remaining_kwh)} kWh in ${fmt(n.fire.remaining_h)} h` : ""),
+      sparkSVG(hist.map((r) => r.fire), css("--fire")))] : []),
     n.savings_eur != null
       ? c("Plan · 24 h", `${fmt(n.savings_eur, 2)} <small>€ gespart</small>`, `${fmt(n.plan_cost_eur, 2)} € statt ${fmt(n.baseline_cost_eur, 2)} €`)
       : c("Plan", "–", "kein Speicherplan"),
@@ -190,7 +213,7 @@ function renderOverview(root) {
     <div class="grid g-main">
       <div class="card"><h3>Energiefluss jetzt</h3><div id="flow"></div></div>
       <div class="card"><h3>Heute geplant</h3><div id="strip"></div>
-        <div class="legend"><span><i style="background:${css("--cheap")}"></i>günstig</span><span><i style="background:${css("--price")}"></i>mittel</span><span><i style="background:${css("--exp")}"></i>teuer</span><span><i style="background:${css("--heat")}"></i>Heizen</span><span><i style="background:${css("--dhw")}"></i>Warmwasser</span></div>
+        <div class="legend"><span><i style="background:${css("--cheap")}"></i>günstig</span><span><i style="background:${css("--price")}"></i>mittel</span><span><i style="background:${css("--exp")}"></i>teuer</span><span><i style="background:${css("--heat")}"></i>Heizen</span><span><i style="background:${css("--dhw")}"></i>Warmwasser</span>${fireLegend()}</div>
         <h3 class="mt">Warum macht der Regler das?</h3>${whyHTML(S.why && S.why.items)}
       </div>
     </div>
@@ -213,7 +236,7 @@ function renderPlan(root) {
   root.innerHTML = `
     <div class="card"><h3>24 h zurück · 24 h Plan</h3><div id="tl" class="chart" style="height:560px"></div>
       <div class="legend"><span><i style="background:${css("--room")}"></i>Raum (gestrichelt = Plan)</span><span><i style="background:${css("--mu")}"></i>ohne Speicher</span>
-      <span><i style="background:${css("--heat")}"></i>Wärme</span><span><i style="background:${css("--dhw")}"></i>Warmwasser</span><span><i style="background:${css("--cheap")}"></i>günstig</span><span><i style="background:${css("--price")}"></i>mittel</span><span><i style="background:${css("--exp")}"></i>teuer</span></div></div>
+      <span><i style="background:${css("--heat")}"></i>Wärme</span><span><i style="background:${css("--dhw")}"></i>Warmwasser</span>${fireLegend()}<span><i style="background:${css("--cheap")}"></i>günstig</span><span><i style="background:${css("--price")}"></i>mittel</span><span><i style="background:${css("--exp")}"></i>teuer</span></div></div>
     <div class="card mt"><h3>Plan je Stunde</h3><div id="ptab" class="scroll"></div></div>`;
   const el = $("#tl");
   if (window.innerWidth < 760) el.style.height = "520px";
@@ -256,15 +279,17 @@ function timelineOption(hist, plan, tl) {
       lineStyle: { color: css("--room"), width: 2, type: [6, 4] }, itemStyle: { color: css("--room") } },
     { name: "ohne Speicher", type: "line", xAxisIndex: 0, yAxisIndex: 0, showSymbol: false, data: basePlan,
       lineStyle: { color: mu, width: 1.2, type: [3, 3] }, itemStyle: { color: mu } },
-    { name: "Wärme", type: "line", xAxisIndex: 1, yAxisIndex: 1, showSymbol: false, data: hist.map((r) => [r.t, r.heat]),
+    { name: "Wärme", type: "line", xAxisIndex: 1, yAxisIndex: 1, showSymbol: false, stack: "hist", data: hist.map((r) => [r.t, r.heat]),
       lineStyle: { color: css("--heat"), width: 1 }, areaStyle: { color: css("--heat"), opacity: 0.55 }, itemStyle: { color: css("--heat") }, markLine: nowLine },
+    ...(hist.some((r) => (r.fire || 0) > 0.05) ? [{ name: "Kamin", type: "line", xAxisIndex: 1, yAxisIndex: 1, showSymbol: false, stack: "hist",
+      data: hist.map((r) => [r.t, r.fire || 0]), lineStyle: { width: 0 }, areaStyle: { color: css("--fire"), opacity: 0.6 }, itemStyle: { color: css("--fire") } }] : []),
     { name: "Wärme Plan", type: "bar", xAxisIndex: 1, yAxisIndex: 1, barWidth: "70%", stack: "plan", data: plan.map((p) => [new Date(p.t).getTime() + HOUR / 2, p.heat]),
       itemStyle: { color: css("--heat"), opacity: 0.9 },
       markArea: { silent: true, itemStyle: { color: css("--dhw"), opacity: 0.14 }, label: { color: css("--dhw"), fontSize: 10, position: "insideTop" }, data: dhwAreas(hist, tl.dhw_window) } },
     { name: "Warmwasser Plan", type: "bar", xAxisIndex: 1, yAxisIndex: 1, barWidth: "70%", stack: "plan",
       data: plan.map((p) => [new Date(p.t).getTime() + HOUR / 2, (p.dhw || 0) > 0.01 ? p.dhw : null]), itemStyle: { color: css("--dhw"), borderRadius: [2, 2, 0, 0] } },
-    ...(plan.some((p) => (p.fire || 0) > 0.01) ? [{ name: "Kamin erwartet", type: "line", xAxisIndex: 1, yAxisIndex: 1, showSymbol: false, step: "middle",
-      data: plan.map((p) => [new Date(p.t).getTime() + HOUR / 2, (p.heat || 0) + (p.fire || 0)]), lineStyle: { color: css("--warn"), width: 1.2 }, itemStyle: { color: css("--warn") } }] : []),
+    ...(plan.some((p) => (p.fire || 0) > 0.01) ? [{ name: "Kamin erwartet", type: "bar", xAxisIndex: 1, yAxisIndex: 1, barWidth: "70%", stack: "plan",
+      data: plan.map((p) => [new Date(p.t).getTime() + HOUR / 2, (p.fire || 0) > 0.01 ? p.fire : null]), itemStyle: { color: css("--fire"), borderRadius: [2, 2, 0, 0] } }] : []),
     { name: "Wärme ohne Speicher", type: "line", xAxisIndex: 1, yAxisIndex: 1, showSymbol: false, step: "middle",
       data: plan.map((p) => [new Date(p.t).getTime() + HOUR / 2, p.base]), lineStyle: { color: css("--heat2"), width: 1.2, type: [3, 3] }, itemStyle: { color: css("--heat2") } },
     { name: "Preis", type: "bar", xAxisIndex: 2, yAxisIndex: 2, barWidth: "70%", markLine: nowLine,
@@ -299,11 +324,12 @@ function dhwAreas(hist, win) {
 
 function planTable(plan, costs) {
   if (!plan.length) return '<p class="sub">Kein Speicherplan.</p>';
-  const rows = plan.map((p) => `<tr><td>${hhmm(p.t)}</td><td>${fmt(p.heat, 2)}</td><td>${fmt(p.base, 2)}</td><td>${fmt(p.price, 1)}</td><td>${(p.dhw || 0) > 0.01 ? fmt(p.dhw, 1) : ""}</td>`
+  const fireCol = plan.some((p) => (p.fire || 0) > 0.01);
+  const rows = plan.map((p) => `<tr><td>${hhmm(p.t)}</td><td>${fmt(p.heat, 2)}</td><td>${fmt(p.base, 2)}</td><td>${fmt(p.price, 1)}</td><td>${(p.dhw || 0) > 0.01 ? fmt(p.dhw, 1) : ""}</td>${fireCol ? `<td>${(p.fire || 0) > 0.01 ? fmt(p.fire, 1) : ""}</td>` : ""}`
     + `<td>${fmt(p.room, 2)}</td><td>${fmt(p.screed, 1)}</td><td>${fmt(p.supply, 1)}</td><td>${fmt(p.outdoor, 1)}</td><td>${fmt(p.cop, 2)}</td></tr>`).join("");
   const sum = costs.plan_cost_eur != null
     ? `<p class="sub">Plan ${fmt(costs.plan_cost_eur, 2)} € · ohne Speicher ${fmt(costs.baseline_cost_eur, 2)} € · Ersparnis ${fmt(costs.savings_eur, 2)} €</p>` : "";
-  return `${sum}<table class="t"><thead><tr><th>Stunde</th><th>Wärme kW</th><th>ohne Sp.</th><th>ct/kWh</th><th>WW kW</th><th>Raum °C</th><th>Estrich</th><th>VL erw.</th><th>Außen</th><th>COP</th></tr></thead><tbody>${rows}</tbody></table>`;
+  return `${sum}<table class="t"><thead><tr><th>Stunde</th><th>Wärme kW</th><th>ohne Sp.</th><th>ct/kWh</th><th>WW kW</th>${fireCol ? "<th>Kamin kW</th>" : ""}<th>Raum °C</th><th>Estrich</th><th>VL erw.</th><th>Außen</th><th>COP</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 /* ------------------------------------------------------------------ Modell & Fit: control loop */
@@ -315,7 +341,7 @@ function loopBlocks(L) {
   const pause = (p.pauses || []).filter((x) => x.from > 0)[0];
   const pauseTxt = pause && L.ts ? ` · Pause ${hh(new Date(L.ts).getTime() + pause.from * 3600e3)}–${hh(new Date(L.ts).getTime() + pause.to * 3600e3)} h` : "";
   return {
-    input: { title: "Ziel + Preis · PV · Wetter", val: `${fmt(L.input.target)} °C`, sub: `${fmt(L.input.price_ct, 1)} ct · ${fmt(L.input.outdoor)} °C · PV ${fmt(L.input.pv_kw, 1)} kW`, col: "--room" },
+    input: { title: "Ziel + Preis · PV · Wetter", val: `${fmt(L.input.target)} °C`, sub: `${fmt(L.input.price_ct, 1)} ct · ${fmt(L.input.outdoor)} °C · ` + (L.input.fire_kw != null ? `Kamin ${fmt(L.input.fire_kw, 1)} kW` : `PV ${fmt(L.input.pv_kw, 1)} kW`), col: "--room" },
     plan: { title: "① Speicherplan", val: p.heat_kw != null ? `${fmt(p.heat_kw)} kW` : "–", sub: p.status ? `spart ${fmt(p.savings_eur, 2)} €${pauseTxt}` : "aus", col: "--plan", active: ctl.source === "storage" },
     ctl: { title: "② Regler C", val: `VL ${fmt(ctl.outlet)} °C`, sub: `Estrich-Soll ${fmt(ctl.slab_target)}`, col: "--plan" },
     gm: { title: "③ GM-Steuerung", val: `GM ${fmt(g.now, 0)} → ${fmt(g.target, 0)}`, sub: `${PHASE_DE[g.phase] || g.phase || "–"}${g.cap_hz != null ? " · Grenze " + g.cap_hz + " Hz" : ""}`, col: "--warn", active: true },
@@ -383,7 +409,8 @@ function loopDetail(L) {
     screed: ["Estrich", [kv("Estrich", `${fmt(L.screed.value, 2)} <small>°C</small>`), kv("Soll", `${fmt(L.screed.target, 2)} <small>°C</small>`)]],
     room: ["Raum", [kv("Raum", `${fmt(L.room.value, 2)} <small>°C</small>`), kv("Ziel", `${fmt(L.room.target)} <small>°C</small>`)]],
     obs: ["Beobachter – Details", [kv("Störung", `${fmt(ob.dist_kw, 2)} <small>kW</small>`), kv("Raum gefiltert", `${fmt(ob.room, 2)} <small>°C</small>`),
-      kv("Estrich", `${fmt(ob.screed, 2)} <small>°C</small>`), kv("Innovation", `${fmt(ob.innovation, 3)} <small>K</small>`)]],
+      kv("Estrich", `${fmt(ob.screed, 2)} <small>°C</small>`), kv("Innovation", `${fmt(ob.innovation, 3)} <small>K</small>`)].concat(L.input.fire_kw != null
+      ? [kv("Kamin (bekannt)", `${fmt(L.input.fire_kw, 1)} <small>kW</small>`)] : [])],
   };
   const d = D[S.sel] || D.gm;
   return `<h3>${esc(d[0])}</h3><div class="grid g-4">${d[1].join("")}</div><div id="gmc" class="chart" style="height:150px;margin-top:8px"></div>`;

@@ -8,6 +8,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.63.2] - 2026-12-11
+
+### Added
+- Web dashboard: the fireplace is shown while it burns or still gives heat:
+  - header pill, a box in the energy flow and a card with the expected rest of the fire;
+  - a sentence in "Warum?";
+  - the expected and past fireplace heat in yellow in "Heute geplant", on the Plan page and in
+    the plan table.
+
 ## [0.63.1] - 2026-12-11
 
 ### Added
@@ -1445,7 +1454,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.63.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.63.2...HEAD
+[0.63.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.63.1...v0.63.2
 [0.63.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.63.0...v0.63.1
 [0.63.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.62.0...v0.63.0
 [0.62.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.61.2...v0.62.0

@@ -1175,3 +1175,79 @@ def test_plan_frequency_is_wired():
     js = open(os.path.join(ROOT, "app/floortwin/web/static/app.js"), encoding="utf-8").read()
     for needle in ("Verdichter Hz (Plan)", '"<th>Hz</th>"', "Plan-Hz", "Verdichter Hz ${lbl}", "· ${p.hz} Hz"):
         assert needle in js, needle
+
+
+def test_defrost_lock_shows_defrost_and_values_from_before(client, monkeypatch):
+    """0.73.0, owner screenshot 2026-12-11 20:03: "Wärmepumpe aus", "Estrich – °C", "Ziel –" during a defrost."""
+    monkeypatch.setattr(config, "DEFROST_STATUS_ENTITY", "binary_sensor.defrost_wp")
+    t0 = datetime(2026, 12, 11, 19, 50, tzinfo=timezone.utc)
+    ok = _row(t0)
+    lock = {"type": "cycle", "ts": (t0 + timedelta(minutes=10)).isoformat(), "mode": "active", "status": 3,
+            "sent": True, "blocking": ["binary_sensor.defrost_wp"],
+            "meas": {"room": 22.51, "outdoor": 0.7, "outlet": 25.5, "power_kw": -5.0, "dhw": False},
+            "state": {"room": 22.5, "screed": 24.3, "dist_kw": -1.0},
+            "freqlimit": {"hz": 49, "status": "held", "reason": "defrost", "freq_now_hz": 60},
+            "blocking_setpoint": {"phase": "hold_defrost"}}
+    _write_log([ok, lock])
+    n = client.get("/api/now").json()
+    assert n["hp_state"] == "defrost" and n["blocking"]
+    assert n["screed"] == 24.3                                  # observer, from this cycle
+    assert n["slab_target"] == 24.9 and n["target"] == 22.3 and n["gm"] == -268      # from before the lock
+    assert set(n["stale"]) == {"slab_target", "target", "gm", "gm_start", "gm_target"} and n["stale_from"] == ok["ts"]
+    assert n["cop"] == 3.95
+    items = client.get("/api/why").json()["items"]
+    assert [i["text"] for i in items if i["key"] == "Sperre"][0].startswith("Abtauung (binary_sensor.defrost_wp)")
+    hp_txt = [i["text"] for i in items if i["key"] == "Wärmepumpe"][0]
+    assert hp_txt.startswith("taut ab – holt 5,0 kW aus dem Estrich zurück") and "49 Hz" in hp_txt
+    L = client.get("/api/loop").json()
+    assert L["hp"]["state"] == "defrost" and L["hz_chain"][0].startswith("**Abtauung:**")
+    assert data.hp_state(ok) == "running" and data.hp_state(dict(ok, meas=dict(ok["meas"], dhw=True))) == "dhw"
+
+
+def test_loop_explains_how_the_frequency_arises(client):
+    t0 = datetime(2026, 12, 11, 19, 50, tzinfo=timezone.utc)
+    r = _row(t0)
+    r["C"].update(power_kw=4.9, defrost_factor=0.81)
+    r["storage"]["freq_hz"] = [44, 44, None, None, 30]
+    r["freqlimit"].update(wanted_kw=4.9, base_hz=45, base_kw=4.95, ice_full_hz=6, ice_extra_hz=4, want_hz=49,
+                          kept=False, gap_k=9.0, gap_ref_k=6.5, ice_factor=0.92, offset_kw=-0.1, trim_kw=0.0)
+    _write_log([r])
+    chain = client.get("/api/loop").json()["hz_chain"]
+    text = " ".join(chain)
+    assert chain[0].startswith("**1. Wärme:**") and "3,95 kW netto" in text and "81 %" in text
+    assert "45 Hz" in text and "−0,10 kW" in text
+    assert "8 % weniger" in text and "+6 Hz" in text and "höchstens 2 Hz je Regelzyklus" in text and "→ 49 Hz" in text
+    assert "**5. Grenze:** 49 Hz" in text and "mit 44 Hz" in text and "5 Hz Unterschied" in text
+    old = dict(r["freqlimit"])
+    for k in ("base_hz", "base_kw", "ice_full_hz", "want_hz", "kept"):
+        old.pop(k)
+    from floortwin.freqlimit_texts import hz_chain
+    assert any("45 Hz" in x for x in hz_chain(dict(r, freqlimit=old)))      # rows before 0.73.0
+    js = open(os.path.join(ROOT, "app/floortwin/web/static/app.js"), encoding="utf-8").read()
+    assert "So entsteht die Frequenz" in js and "L.hz_chain" in js
+
+
+def test_cop_sentence():
+    br = {"steady_cop": 4.9, "cycle_cop": 3.7, "heat_factor": 0.8, "el_factor": 1.06, "cycle_min": 52.0,
+          "defrost_min": 6.0, "defrost_heat_kwh": -0.45, "defrost_el_kwh": 0.12, "frost": True}
+    s = why.cop_sentence({"plan_cop": 3.3, "outdoor": 0.7, "hz": 40, "br": br})
+    assert s["key"] == "COP" and s["text"].startswith("3,30 im Plan statt 4,9 im reinen Heizbetrieb (0,7 °C, 40 Hz)")
+    assert "0,45 kWh aus dem Estrich" in s["text"] and "4,9 × 0,80 ÷ 1,06 = 3,7" in s["text"]
+    assert "Anläufe, Teillast" in s["text"]
+    assert "lernt das Abtau-Profil" in why.cop_sentence({"plan_cop": 3.3, "outdoor": 0.7, "br": None})["text"]
+    warm = why.cop_sentence({"plan_cop": 4.4, "outdoor": 9.0, "br": dict(br, frost=False, steady_cop=4.9)})
+    assert "keine Abtauung" in warm["text"]
+    assert why.cop_sentence(None) is None
+
+
+def test_why_has_the_cop_sentence(client, log):
+    items = client.get("/api/why").json()["items"]
+    assert any(i["key"] == "COP" and i["text"].startswith("3,95 im Plan") for i in items)
+
+
+def test_fireplace_has_its_own_page():
+    js = open(os.path.join(ROOT, "app/floortwin/web/static/app.js"), encoding="utf-8").read()
+    assert 'id: "kamin", label: "Kamin", render: renderFire' in js
+    assert "${fireHTML(X.fire)}" not in js and 'c("Kamin"' not in js          # gone from Übersicht
+    assert "Kein Kamin eingestellt" in js and 'href="#/kamin"' in js
+    assert 'BLOCK_DE = { defrost: "Abtauung"' in js and '" zurück"' in js

@@ -703,6 +703,13 @@ dem Verlauf lernen*):
 - Per bin the page shows the runtime to the defrost, the defrost duration, net and steady heat,
   the **factor** net / steady and the **net COP**. On the owner's installation at −2 °C: factor
   about 0.8 at 20–30 Hz and 0.65–0.7 above 65 Hz (4.0–4.5 kW net instead of 6.4 kW).
+- **Heating-phase COP (0.73.0):** each cycle is also split into its parts – the heating phase (from
+  20 min after a defrost to the next one, with electricity measured: heat and electricity) and the
+  defrost itself (heat taken back from the screed, electricity). The table gets a column
+  **Heiz-COP** (heat ÷ electricity of the heating phase) next to the net COP of the whole cycle.
+  "Warum?" uses it to explain the plan's COP (see Web dashboard). A store from before 0.73.0 keeps
+  working and is learned afresh from the history once in the background after the update (needs
+  `power_consumption_entity`).
 - **Storage plan (`storage_defrost_net_heat`, default on):** the per-hour smallest and largest
   heat of the compressor profile are multiplied with the factor at the smallest and the largest
   frequency, at the forecast outdoor temperature and humidity – the plan no longer counts on heat
@@ -1323,8 +1330,17 @@ The sidebar entry **FloorTwin** opens the new dashboard. On the phone it shows o
     while airing is detected;
   - "Warum?" (0.69.0) starts with a warning while the legacy add-on still writes (FloorTwin sends
     nothing) and when the storage plan was not executed in this cycle (with the reason);
-  - Kamin (0.69.0, with `fireplace_temp_entity`, to expand): what was learned, the typical course
-    of a fire and "Kamin neu lernen" (starts the nightly fit now).
+  - (0.73.0) during a defrost the heat pump box says "Abtauung" and the arrow points from the
+    screed back to the heat pump ("x kW zurück"); during hot water it says "Warmwasser". The header
+    shows "Abtauung" / "Warmwasser" instead of "Sperre". A lock returns before controller C, so
+    slab target, target and GM come from the last cycle before it ("vor der Sperre"); the screed
+    is the observer's;
+  - (0.73.0) "Warum?" explains the COP: the plan's COP this hour (the measured hourly COP at that
+    outdoor temperature) against the heating-phase COP of the defrost profile, with the defrost per
+    cycle (minutes, kWh taken back, electricity) and the calculation heating-phase COP × heat
+    share ÷ electricity share = COP per cycle;
+  - the fireplace moved to its own page **Kamin** (0.73.0); the fire box of the energy flow links
+    to it.
 - **Plan**
   - the last 24 h and the next 24 h on one time axis: room with the comfort band (target minus
     `price_expensive_offset_k` to target plus `price_cheap_offset_k`), the planned room and the
@@ -1364,6 +1380,11 @@ The sidebar entry **FloorTwin** opens the new dashboard. On the phone it shows o
     degree-minute steering → heat pump → screed → room → observer, with the dashed feedback to
     the plan;
   - tapping a block shows its details and a 24-h chart;
+  - (0.73.0) ③ GM-Steuerung and ④ Wärmepumpe explain "So entsteht die Frequenz" step by step:
+    the plan's net heat and the gross heat while the compressor runs (defrost factor), the minute
+    controller's trim, the frequency the profile gives with the learned correction, the icing
+    correction (evaporator against outdoor, heat lost in %, the extra Hz and the step limit of
+    2 Hz per cycle), the hold, the measured frequency and the plan's frequency for this hour;
   - nightly fit (0.66.0): the last run in words, data basis, next run, which parameter set the
     controller uses, "Fit jetzt starten", the parameter sets (fixed, fitted, last proposal) with
     the changes, and the previous runs (to expand);
@@ -1440,6 +1461,11 @@ The sidebar entry **FloorTwin** opens the new dashboard. On the phone it shows o
   - learned values (rate, COP, volume, charges) and the cooling per hour of day;
   - "Warmwasser kalibrieren";
   - the tank over the last 48 h with past charges and the planned charge.
+- **Kamin** (0.73.0, was on Übersicht): fire now (burns / embers / out, heat into the room,
+  temperature, expected remaining heat), a chart of the last 24 h (fire heat, fireplace
+  temperature) with the heat the plan still expects, what was learned, the typical course of a fire
+  and "Kamin neu lernen" (starts the nightly fit now). Without `fireplace_temp_entity` a short
+  explanation.
 - **Einstellungen** (0.67.0)
   - Einrichtung: the house data form with a live preview (parameters new / current / fitted,
     plausibility checks, heating curve and heat load, step response); "Übernehmen" writes the

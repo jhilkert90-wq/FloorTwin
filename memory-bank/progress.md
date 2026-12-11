@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.73.0)
+- Defrost shown as such on Übersicht; Kamin page; COP explanation; frequency chain on Regelkreis.
+
 ## Works (0.72.0)
 - The storage plan carries the required compressor frequency per hour (sensor attribute and the
   Plan, Übersicht, Speicher and Wärmepumpe pages).

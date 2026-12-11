@@ -200,6 +200,12 @@ def test_icing_factor_is_learned_and_lifts_the_cap_step_by_step():
     after = freqlimit.decide(st2, 8000.0, on=True, sending=True, demand_kw=want, temp=-3.0, dhw_on=False,
                              f_low=25.0, prof=prof, evap=-3.0 - 3.0)          # clean after a defrost: lower at once
     assert after["hz"] < clean["hz"] and after["ice_extra_hz"] < 0
+    # 0.73.0: the steps of the chain are logged (Regelkreis on Modell & Fit)
+    first = freqlimit.decide({"ice": {"gap": {"-4": 7.0}, "gap_all": 7.0, "a": 0.032}}, 0.0, on=True, sending=True,
+                             demand_kw=want, temp=-3.0, dhw_on=False, f_low=25.0, prof=prof, evap=-16.0)
+    assert first["base_hz"] == clean["hz"] and first["ice_full_hz"] > first["ice_extra_hz"] == 2
+    assert first["want_hz"] == first["hz"] == first["base_hz"] + 2 and first["kept"] is False
+    assert first["base_kw"] == pytest.approx(want, abs=0.15)
 
 
 def test_smallest_frequency_is_learned_per_degree():

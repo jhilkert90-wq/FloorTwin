@@ -703,6 +703,20 @@ sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
   charges, medians over the newest `NEAR_MAX` (60) near the outdoor temperature; fireplace
   `KEEP_FIRES` 1000.
 
+## Defrost profile parts (0.73.0)
+- `dfprofile.cycles` adds per cycle the heating phase (`run_minutes`, `run_heat_kwh`,
+  `run_el_kwh`: minutes from `hpprofile.DEFROST_AFTER_MIN` after the previous defrost to this one,
+  heat and electricity known) and the defrost (`dfr_heat_kwh`, `dfr_el_kwh`; `dfr_el_minutes` = the
+  cycle minutes with electricity). Store `VERSION = 3`; `migrate_v2` keeps the bins with these sums
+  at 0 and sets `relearn`, which makes `maybe_backfill` run `update(reset=True)` once.
+- `cop_breakdown(f, t, rh)`: `steady_cop`, `cycle_cop`, `heat_factor`, `el_factor` with
+  `cycle_cop = steady_cop × heat_factor ÷ el_factor`, cycle and defrost minutes, defrost kWh.
+  `web/data.cop_context(row)` evaluates it at the plan's first hour (plan Hz, outdoor, humidity);
+  `web/why.cop_sentence` writes the "COP" sentence of "Warum?".
+- `web/data.hp_state(row)` (defrost / dhw / running / off) and `current()` (newest row plus the
+  newest row with controller C's values while a lock hides them) feed `now_view(row, prev)` and
+  `loop_view(row, prev)`; `stale` lists the values taken from `prev`.
+
 ## Compressor frequency limit (0.44.0)
 - `freqlimit.py`: `curve(temp)` = steady bin means of `hpprofile` within `NEAR_BIN_K` (3 K),
   shifted to `temp` with the fit's slope c + d·f, grouped per 5-Hz bin and made monotone (the fit
@@ -723,6 +737,11 @@ sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
   `freq_hz` (try/except); `web/data.plan_hz(sto)` reads it and computes it for rows logged
   before 0.72.0. Used by `timeline()` (`hz` per plan row), `web/storage.series` (also the
   simulation), `web/hp.freqlimit_series` (`plan_hz` = first hour).
+- 0.73.0: `freqlimit.decide` also logs `base_hz` / `base_kw` (profile + offset + trim, no ice),
+  `ice_full_hz` (icing extra before the `ICE_STEP_HZ` limit), `want_hz` and `kept` (hold).
+  `freqlimit_texts.hz_chain(row)` turns them (with `C.plan_net_kw`, `C.power_kw`,
+  `C.defrost_factor`, `storage.freq_hz[0]`) into the numbered paragraphs of `loop_view()["hz_chain"]`;
+  rows without the new keys use `hz − ice_extra_hz`.
 - `hpdrive.drive(freq_mode=, gm_target=)`: running with a mode, a supply and GM → `gm_steer`
   (supply + clamp((gm − target)/20, 0.5, 6) above the band, supply within ±10, supply − 0.5 below),
   correction 0. `freqlimit.gm_target` = `hp_freq_limit_gm_target` (cap) or gm_start − 20

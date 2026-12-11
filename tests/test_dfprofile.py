@@ -306,3 +306,50 @@ def test_old_store_class_bins_are_merged_into_na(tmp_path, monkeypatch):
     assert st["version"] == dp.VERSION and set(st["bins"]) == {"20|0|na", "30|2|na"}
     assert st["bins"]["20|0|na"]["w"] == pytest.approx(10.0)
     assert st["bins"]["20|0|na"]["heat_kwh"] == pytest.approx(3 * 3.0 + 2 * 3.5 + 5 * 3.3)
+
+
+def test_cycle_parts_give_the_heating_phase_cop_and_the_breakdown():
+    """0.73.0, owner 2026-12-11: "why COP 3.3 and not 4.9 as in the heating phase without defrost"."""
+    st, res = learn([(25.0, -2.0, 75, 6)])
+    c = res["cycles"][0]
+    assert c["run_minutes"] == 75 - hp.DEFROST_AFTER_MIN                    # recovery left out
+    assert c["run_heat_kwh"] / c["run_el_kwh"] == pytest.approx(4.0)           # el = heat / 4 while heating
+    assert c["dfr_heat_kwh"] == pytest.approx(DFR_KW * DFR_MIN / 60.0)
+    assert c["dfr_el_kwh"] == pytest.approx(0.5 * DFR_MIN / 60.0)
+    br = dp.cop_breakdown(25.0, -2.0, None, st)
+    assert br["steady_cop"] == pytest.approx(4.0, abs=0.01) and br["frost"]
+    assert br["cycle_cop"] == pytest.approx(dp.net_cop(25.0, -2.0, None, st), rel=1e-6) and br["cycle_cop"] < 3.4
+    assert br["cycle_cop"] == pytest.approx(br["steady_cop"] * br["heat_factor"] / br["el_factor"], rel=1e-9)
+    assert br["heat_factor"] == pytest.approx(expected_factor(25.0, -2.0, 75), abs=0.01)
+    el_h = 0.25 * true_heat(25.0, -2.0)
+    assert br["el_factor"] == pytest.approx((75 * el_h + DFR_MIN * 0.5) / ((75 + DFR_MIN) * el_h), abs=0.01)
+    assert br["defrost_min"] == pytest.approx(DFR_MIN) and br["cycle_min"] == pytest.approx(75 + DFR_MIN)
+    assert br["defrost_heat_kwh"] == pytest.approx(-0.2) and br["defrost_el_kwh"] == pytest.approx(0.1, abs=0.01)
+    assert dp.summary(st)["rows"][0]["steady_cop"] == pytest.approx(4.0, abs=0.01)
+    assert dp.cop_breakdown(25.0, 12.0, None, dp.empty()) is None
+
+
+def test_v2_store_keeps_its_bins_and_is_relearned_once(tmp_path, monkeypatch):
+    import json
+    old = dp.empty()
+    old["version"] = 2
+    old["last_ts"] = "2026-12-10T00:00:00+00:00"
+    b = _bin(5.0, 3.3, 1.0)
+    for k in ("run_minutes", "run_heat_kwh", "run_el_kwh", "dfr_heat_kwh", "dfr_el_kwh", "dfr_el_minutes"):
+        b.pop(k)
+    old["bins"] = {"20|0|na": b}
+    path = tmp_path / "defrost_profile.json"
+    path.write_text(json.dumps(old))
+    monkeypatch.setattr(dp, "_path", lambda: str(path))
+    st = dp.load()
+    assert st["version"] == dp.VERSION and st["relearn"] and st["bins"]["20|0|na"]["run_el_kwh"] == 0.0
+    assert dp.net_cop(25.0, 1.0, None, st) == pytest.approx(3.3, abs=0.01)    # still usable meanwhile
+    assert dp.cop_breakdown(25.0, 1.0, None, st) is None                          # no heating-phase data yet
+    config.set_option("hp_compressor_frequency_entity", "sensor.cpr_hz")
+    calls = []
+    monkeypatch.setattr(dp, "update", lambda ha, **kw: calls.append(kw))
+    monkeypatch.setattr(dp, "_LAST_TRY", None)
+    monkeypatch.setattr(dp, "_THREAD", None)
+    assert dp.maybe_backfill(object())
+    dp._THREAD.join(5)
+    assert calls == [{"reset": True}]

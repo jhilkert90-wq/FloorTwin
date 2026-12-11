@@ -8,6 +8,27 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.73.0] - 2026-12-11
+
+### Added
+- Web dashboard, page **Kamin**: the fireplace now, the last 24 h with the heat the plan still
+  expects, what was learned and "Kamin neu lernen" (moved from Übersicht).
+- "Warum macht der Regler das?" explains the plan's COP against the COP while the heat pump just
+  heats: defrost per cycle, heat taken back from the screed, electricity and the calculation.
+- Defrost profile: the heating-phase COP per class (column "Heiz-COP" on Wärmepumpe). The profile
+  is learned afresh from the history once after the update.
+- Modell & Fit, Regelkreis: "So entsteht die Frequenz" – wanted heat, defrost allowance, profile,
+  icing correction with its step limit, hold, measurement and plan frequency, step by step.
+
+### Changed
+- Übersicht during a defrost: the heat pump shows "Abtauung" and the arrow runs from the screed
+  back to the heat pump; during hot water "Warmwasser"; the header says "Abtauung" / "Warmwasser"
+  instead of "Sperre".
+
+### Fixed
+- Übersicht and Regelkreis showed "–" for screed, slab target, target, GM and the plan during a
+  lock; they now show the values from before the lock.
+
 ## [0.72.0] - 2026-12-11
 
 ### Added
@@ -1569,7 +1590,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.72.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.73.0...HEAD
+[0.73.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.72.0...v0.73.0
 [0.72.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.71.0...v0.72.0
 [0.71.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.70.0...v0.71.0
 [0.70.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.69.0...v0.70.0

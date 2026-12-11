@@ -637,18 +637,20 @@ def decide(st: Dict[str, Any], now: float, *, on: bool, sending: bool, demand_kw
         trim = 0.0
         st["trim_kw"] = 0.0
         r = hz_for_heat(demand_kw, float(temp), st, prof) or r
-    extra = 0
+    extra = full = 0
     if mode == "cap" and abs(fac - 1.0) > 1e-6:
         r_ice = hz_for_heat((demand_kw + trim) / fac, float(temp), st, prof)
-        extra = int(r_ice["hz"]) - int(r["hz"]) if r_ice else 0
-        extra = min(extra, int(st.get("ice_extra") or 0) + ICE_STEP_HZ)
+        full = int(r_ice["hz"]) - int(r["hz"]) if r_ice else 0
+        extra = min(full, int(st.get("ice_extra") or 0) + ICE_STEP_HZ)
     st["ice_extra"] = extra
     want = min_hz() if mode in ("smallest", "low") else int(np.clip(int(r["hz"]) + extra, min_hz(), max_hz()))
     held = st.get("held") or {}
     hz = want
+    kept = False
     if held.get("hz") is not None and abs(want - int(held["hz"])) < HOLD_HZ \
             and now - float(held.get("since") or now) < HOLD_MIN * 60.0:
         hz = int(held["hz"])
+        kept = hz != want
     else:
         st["held"] = {"hz": hz, "since": float(now)}
     out.update(mode=mode, wanted_kw=round(float(demand_kw), 3), would_hz=hz, source=r["source"],
@@ -658,6 +660,7 @@ def decide(st: Dict[str, Any], now: float, *, on: bool, sending: bool, demand_kw
                low_zone=bool(zone), low_min_hz=low_min_hz() if zone else None,
                low_cap_kw=None if q_cap_low is None else round(q_cap_low, 3),
                ice_factor=round(fac, 3), ice_extra_hz=extra, trim_kw=round(trim, 3),
+               base_hz=int(r["hz"]), base_kw=r.get("predicted_kw"), ice_full_hz=full, want_hz=int(want), kept=kept,   # 0.73.0: the chain
                gap_k=None if gap is None else round(gap, 1),
                gap_ref_k=None if gap_ref(st, float(temp)) is None else round(gap_ref(st, float(temp)), 1))
     if not sending:

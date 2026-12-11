@@ -69,6 +69,74 @@ def last_cycle(need: str = "") -> Optional[Dict[str, Any]]:
     return None
 
 
+def last_cycle_with(pred, max_rows: int = 600) -> Optional[Dict[str, Any]]:
+    """0.73.0: newest cycle row (of the last ``max_rows``) for which ``pred(row)`` is true."""
+    n = 0
+    for row in _tail_lines(log_path(), lambda r: False):
+        if pred(row):
+            return row
+        n += 1
+        if n >= max_rows:
+            return None
+    return None
+
+
+def _has_controller(row: Dict[str, Any]) -> bool:
+    return (row.get("C") or {}).get("slab_target") is not None and row.get("target_eff") is not None
+
+
+def current() -> tuple:
+    """0.73.0: the newest cycle and, while it lacks controller C's values (a lock returns before C),
+    the newest cycle that has them."""
+    row = last_cycle()
+    prev = None
+    if row is not None and not _has_controller(row):
+        prev = last_cycle_with(_has_controller)
+    return row, prev
+
+
+def hp_state(row: Dict[str, Any]) -> str:
+    """0.73.0: what the heat pump does now – defrost / dhw / running / off."""
+    m = row.get("meas") or {}
+    fl = row.get("freqlimit") or {}
+    blk = row.get("blocking") or []
+    blk = blk if isinstance(blk, list) else [blk]
+    heat, hz = m.get("power_kw"), fl.get("freq_now_hz")
+    from ..hpprofile import DEFROST_NEG_KW, RUNNING_HZ
+    if (config.DEFROST_STATUS_ENTITY and config.DEFROST_STATUS_ENTITY in blk) \
+            or (fl.get("status") == "held" and fl.get("reason") == "defrost") \
+            or (row.get("blocking_setpoint") or {}).get("phase") == "hold_defrost" \
+            or (heat is not None and float(heat) < DEFROST_NEG_KW and (hz or 0) > RUNNING_HZ):
+        return "defrost"
+    if m.get("dhw") or (config.DHW_STATUS_ENTITY and config.DHW_STATUS_ENTITY in blk):
+        return "dhw"
+    if (heat is not None and float(heat) > 0.1) or (hz or 0) > RUNNING_HZ:
+        return "running"
+    return "off"
+
+
+def cop_context(row: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """0.73.0: the plan's COP this hour and the defrost profile's breakdown at its conditions."""
+    plan_row = row if (row or {}).get("storage", {}).get("heat_kw") else last_cycle("storage")
+    sto = (plan_row or {}).get("storage") or {}
+    cops = sto.get("cop") or []
+    if not cops or cops[0] is None:
+        return None
+    t = (sto.get("outdoor") or [None])[0]
+    rh = (sto.get("humidity") or [None])[0]
+    hz = (plan_hz(sto) or [None])[0] if plan_row else None
+    if not hz and row and hp_state(row) == "running":          # never the defrost's own frequency
+        hz = (row.get("freqlimit") or {}).get("freq_now_hz") or None
+    br = None
+    try:
+        from .. import dfprofile
+        if dfprofile.configured() and t is not None and hz:
+            br = dfprofile.cop_breakdown(float(hz), float(t), rh)
+    except Exception:
+        LOGGER.warning("COP breakdown failed", exc_info=True)
+    return {"plan_cop": round(float(cops[0]), 2), "outdoor": t, "hz": hz, "br": br}
+
+
 def recent_cycles(hours: float, now: Optional[datetime] = None) -> List[Dict[str, Any]]:
     """Cycle rows of the last ``hours`` (relative to the newest row), oldest first."""
     rows: List[Dict[str, Any]] = []
@@ -96,10 +164,32 @@ def _f(v: Any, digits: int = 2) -> Optional[float]:
     return None if x != x else round(x, digits)
 
 
-def now_view(row: Optional[Dict[str, Any]]) -> Dict[str, Any]:
-    """The newest cycle condensed for the overview cards."""
+def now_view(row: Optional[Dict[str, Any]], prev: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """The newest cycle condensed for the overview cards.  ``prev`` (0.73.0): the newest cycle with
+    controller C's values, used for screed, slab target, target and GM while a lock hides them."""
     if not row:
         return {"available": False}
+    out = _now_view(row)
+    out["hp_state"] = hp_state(row)
+    stale: List[str] = []
+    if out["screed"] is None:
+        out["screed"] = _f(((row.get("state") or {}).get("screed")), 1)
+    if prev is not None:
+        pv = _now_view(prev)
+        for k in ("screed", "slab_target", "target", "gm", "gm_start", "gm_target"):
+            if out.get(k) is None and pv.get(k) is not None:
+                out[k] = pv[k]
+                stale.append(k)
+        for k in ("cop", "savings_eur", "plan_cost_eur", "baseline_cost_eur", "plan_status"):   # the plan
+            if out.get(k) is None and pv.get(k) is not None:
+                out[k] = pv[k]
+    if stale:
+        out["stale"] = stale
+        out["stale_from"] = prev.get("ts")
+    return out
+
+
+def _now_view(row: Dict[str, Any]) -> Dict[str, Any]:
     m = row.get("meas") or {}
     c = row.get("C") or {}
     hp = c.get("hp") or {}
@@ -203,6 +293,7 @@ def timeline(hours: float = 24.0) -> Dict[str, Any]:
             "gm": _f(hp.get("gm_now"), 0), "outdoor": _f(m.get("outdoor"), 1), "screed": _f(c.get("screed"), 2),
             "dhw": bool(m.get("dhw")),
             "fire": _f(((r.get("fire") or {}).get("kw") or 0.0)),
+            "fire_temp": _f((r.get("fire") or {}).get("temp", m.get("fire_temp")), 0),     # 0.73.0: Kamin page
         })
     row = rows[-1] if rows and (rows[-1].get("storage") or {}).get("heat_kw") else last_cycle("storage")
     plan = []
@@ -276,16 +367,22 @@ def dhw_window(plan_row: Optional[Dict[str, Any]], newest: Optional[Dict[str, An
     return None
 
 
-def loop_view(row: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+def loop_view(row: Optional[Dict[str, Any]], prev: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Values of the blocks of the control-loop diagram (page Regelkreis)."""
     if not row:
         return {"available": False}
-    n = now_view(row)
+    from ..freqlimit_texts import hz_chain
+    n = now_view(row, prev)
     c = row.get("C") or {}
     obs = row.get("observer") or {}
     st = row.get("state") or {}
     fl = row.get("freqlimit") or {}
     sto = row.get("storage") or {}
+    if not sto.get("heat_kw"):                       # 0.73.0: a lock has no plan block – show the last plan
+        sto = (last_cycle("storage") or {}).get("storage") or {}
+        if sto.get("heat_kw") and n["plan_kw"] is None:
+            n["plan_kw"] = _f(sto["heat_kw"][0], 3)
+            n["pause"] = plan_pauses(sto)
     price = (sto.get("price") or [None])[0]
     return {
         "available": True,
@@ -303,7 +400,8 @@ def loop_view(row: Optional[Dict[str, Any]]) -> Dict[str, Any]:
                "phase": n["hp_phase"], "cap_hz": n["cap_hz"], "hz": n["hz"], "freq_mode": n["freq_mode"],
                "freq_status": fl.get("status")},
         "hp": {"hz": n["hz"], "heat_kw": n["heat_kw"], "cop": n["cop"], "defrost_today": n["defrost_today"],
-               "outlet": n["outlet"], "inlet": n["inlet"]},
+               "outlet": n["outlet"], "inlet": n["inlet"], "state": n["hp_state"]},
+        "hz_chain": hz_chain(row),                                  # 0.73.0
         "screed": {"value": n["screed"], "target": n["slab_target"]},
         "room": {"value": n["room"], "target": n["target"]},
         "observer": {"status": obs.get("status"), "dist_kw": _f(st.get("dist_kw")), "airing": bool(obs.get("airing")),

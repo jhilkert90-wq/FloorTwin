@@ -48,7 +48,7 @@ from . import hpprofile
 LOGGER = logging.getLogger(__name__)
 
 PROFILE_FILE = "defrost_profile.json"
-VERSION = 2                 # 0.62.0: new humidity classes (old class bins merged into "na")
+VERSION = 3                 # 0.62.0: new humidity classes; 0.73.0: cycle parts (heating phase, defrost)
 FREQ_BIN_HZ = 10.0
 TEMP_BIN_K = 2.0
 RH_CLASSES = ((90.0, "dry"), (96.0, "humid"), (101.0, "wet"))      # upper bounds [%] (0.62.0: was 85 / 93)
@@ -88,7 +88,9 @@ def load() -> Dict[str, Any]:
     except (OSError, ValueError):
         return empty()
     if st.get("version") == 1:
-        return migrate_v1(st)
+        st = migrate_v1(st)
+    if st.get("version") == 2:
+        return migrate_v2(st)
     return st if st.get("version") == VERSION else empty()
 
 
@@ -105,8 +107,16 @@ def migrate_v1(st: Dict[str, Any]) -> Dict[str, Any]:
         tgt = bins.setdefault(f"{kf}|{kt}|na", {k: 0.0 for k in SUMS})
         for k in SUMS:
             tgt[k] = float(tgt.get(k, 0.0)) + float(b.get(k, 0.0))
-    out = dict(st, bins=bins, version=VERSION)
+    out = dict(st, bins=bins, version=2)
     return out
+
+
+def migrate_v2(st: Dict[str, Any]) -> Dict[str, Any]:
+    """0.73.0: the bins also sum the parts of a cycle (heating phase, defrost).  The old bins stay
+    in use with those sums at 0; ``relearn`` makes :func:`maybe_backfill` learn the whole window
+    afresh once (the old file is replaced only when the new one is saved)."""
+    bins = {key: {k: float(b.get(k, 0.0)) for k in SUMS} for key, b in (st.get("bins") or {}).items()}
+    return dict(st, bins=bins, version=VERSION, relearn=True)
 
 
 def save(st: Dict[str, Any]) -> None:
@@ -223,6 +233,10 @@ def cycles(df: pd.DataFrame, lo, hi) -> Dict[str, list]:
             continue
         run = between[between["freq"] > hpprofile.RUNNING_HZ]
         el_known = w["el_kw"].notna().mean() >= 0.9
+        # 0.73.0: the parts of the cycle – the heating phase after the recovery and the defrost itself
+        heat_ph = between.loc[pe + pd.Timedelta(minutes=hpprofile.DEFROST_AFTER_MIN):]
+        heat_ph = heat_ph[heat_ph["el_kw"].notna() & heat_ph["heat_kw"].notna()]
+        dfr = df.loc[s:e - one]
         out_cycles.append({
             "end": e.isoformat(), "minutes": float(len(w)), "run_min": float(len(between)),
             "dfr_min": (e - s).total_seconds() / 60.0,
@@ -231,7 +245,11 @@ def cycles(df: pd.DataFrame, lo, hi) -> Dict[str, list]:
             "f": float(run["freq"].mean()), "at": float(w["at"].mean()),
             "rh": _f(w["rh"].mean()), "bt16": _f(run["bt16"].mean()),
             "n": float(len(run)), "sf": float(run["freq"].sum()), "st": float(run["at"].sum()),
-            "sft": float((run["freq"] * run["at"]).sum())})
+            "sft": float((run["freq"] * run["at"]).sum()),
+            "run_minutes": float(len(heat_ph)), "run_heat_kwh": float(heat_ph["heat_kw"].sum() / 60.0),
+            "run_el_kwh": float(heat_ph["el_kw"].sum() / 60.0),
+            "dfr_heat_kwh": float(dfr["heat_kw"].fillna(0.0).sum() / 60.0),
+            "dfr_el_kwh": float(dfr["el_kw"].fillna(0.0).sum() / 60.0) if el_known else None})
     cd = df["cd"]
     if cd.notna().any():
         prev = cd.shift()
@@ -256,16 +274,26 @@ def _f(v) -> Optional[float]:
 # ---------------------------------------------------------------------------
 # Bins
 # ---------------------------------------------------------------------------
-SUMS = ("w", "minutes", "run_min", "dfr_min", "heat_kwh", "el_kwh", "el_minutes", "n", "sf", "st", "sft")
+SUMS = ("w", "minutes", "run_min", "dfr_min", "heat_kwh", "el_kwh", "el_minutes", "n", "sf", "st", "sft",
+        "run_minutes", "run_heat_kwh", "run_el_kwh", "dfr_heat_kwh", "dfr_el_kwh", "dfr_el_minutes")  # 0.73.0
 
 
 def add_cycles(st: Dict[str, Any], cyc: Sequence[Dict[str, Any]]) -> int:
     for c in cyc:
         key = f"{_fbin(c['f'])}|{_tbin(c['at'])}|{rh_class(c.get('rh'))}"
         b = st["bins"].setdefault(key, {k: 0.0 for k in SUMS})
+        for k in SUMS:
+            b.setdefault(k, 0.0)
         b["w"] += 1.0
         for k in ("minutes", "run_min", "dfr_min", "heat_kwh", "n", "sf", "st", "sft"):
             b[k] += float(c[k])
+        if c.get("run_minutes"):
+            for k in ("run_minutes", "run_heat_kwh", "run_el_kwh"):
+                b[k] += float(c[k])
+        b["dfr_heat_kwh"] += float(c.get("dfr_heat_kwh") or 0.0)
+        if c.get("dfr_el_kwh") is not None:
+            b["dfr_el_kwh"] += float(c["dfr_el_kwh"])
+            b["dfr_el_minutes"] += float(c["minutes"])
         if c.get("el_kwh") is not None:
             b["el_kwh"] += float(c["el_kwh"])
             b["el_minutes"] += float(c["minutes"])
@@ -280,7 +308,7 @@ def fade(st: Dict[str, Any], days: float) -> None:
     k = 0.5 ** (days / hl)
     for b in st["bins"].values():
         for key in SUMS:
-            b[key] *= k
+            b[key] = float(b.get(key, 0.0)) * k
     st["cycles"] = float(st.get("cycles") or 0.0) * k
 
 
@@ -298,7 +326,7 @@ def _agg(bins: List[Dict[str, Any]]) -> Dict[str, float]:
     out = {k: 0.0 for k in SUMS}
     for b in bins:
         for k in SUMS:
-            out[k] += b[k]
+            out[k] += float(b.get(k, 0.0))
     return out
 
 
@@ -440,6 +468,41 @@ def net_cop(f: float, t: float, rh: Optional[float] = None, st: Optional[Dict[st
         return None
     heat = agg["heat_kwh"] * agg["el_minutes"] / max(agg["minutes"], 1e-9)
     return float(heat / agg["el_kwh"])
+
+
+def cop_breakdown(f: Optional[float], t: Optional[float], rh: Optional[float] = None,
+                  st: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
+    """0.73.0: why the COP over whole defrost cycles is lower than while the heat pump heats.
+
+    ``steady_cop`` = heat / electricity of the heating phase (after the recovery, before the next
+    defrost); per mean cycle its minutes, the defrost minutes and the defrost's heat (negative =
+    taken back from the screed) and electricity.  ``heat_factor`` / ``el_factor`` compare the
+    cycle's heat / electricity with the heating phase's rates over the whole cycle, so that
+    ``cycle_cop = steady_cop × heat_factor ÷ el_factor``.  None without bins or electric data."""
+    if f is None or t is None:
+        return None
+    st = st if st is not None else load()
+    agg = _select_smooth(st, float(f), float(t), rh)
+    if agg is None or agg["w"] <= 0:
+        return None
+    w = agg["w"]
+    out: Dict[str, Any] = {"cycles": round(w, 1), "cycle_min": agg["minutes"] / w, "defrost_min": agg["dfr_min"] / w,
+                           "defrost_heat_kwh": agg["dfr_heat_kwh"] / w, "frost": float(t) <= FROST_MAX_C}
+    if agg["run_minutes"] <= 0 or agg["run_el_kwh"] <= 0 or agg["el_kwh"] <= 0 or agg["el_minutes"] <= 0:
+        return None
+    heat_rate = agg["run_heat_kwh"] / agg["run_minutes"]          # kWh per minute
+    el_rate = agg["run_el_kwh"] / agg["run_minutes"]
+    if heat_rate <= 0 or el_rate <= 0:
+        return None
+    share = agg["el_minutes"] / max(agg["minutes"], 1e-9)           # cycles with electric data
+    heat_c = agg["heat_kwh"] * share
+    el_c = agg["el_kwh"]
+    mins = agg["el_minutes"]
+    out.update(steady_cop=heat_rate / el_rate, cycle_cop=heat_c / el_c,
+               heat_factor=heat_c / (heat_rate * mins), el_factor=el_c / (el_rate * mins),
+               heat_kw=heat_rate * 60.0, defrost_el_kwh=(agg["dfr_el_kwh"] / agg["dfr_el_minutes"] * agg["minutes"] / w)
+               if agg["dfr_el_minutes"] > 0 else None)
+    return out
 
 
 def calibrated(st: Optional[Dict[str, Any]] = None) -> bool:
@@ -695,7 +758,9 @@ def summary(st: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
                      "net_kw": round(b["heat_kwh"] / hours, 2) if hours > 0 else None,
                      "steady_kw": round(steady / hours, 2) if steady and hours > 0 else None,
                      "net_factor": round(b["heat_kwh"] / steady, 2) if steady else None,
-                     "net_cop": round(el_heat / b["el_kwh"], 2) if b["el_kwh"] > 0 else None})
+                     "net_cop": round(el_heat / b["el_kwh"], 2) if b["el_kwh"] > 0 else None,
+                     "steady_cop": round(b["run_heat_kwh"] / b["run_el_kwh"], 2)
+                     if b.get("run_el_kwh", 0.0) > 0 and b.get("run_heat_kwh", 0.0) > 0 else None})
     return {"rows": rows, "cycles": round(float(st.get("cycles") or 0.0), 1), "calibrated": calibrated(st),
             "thresholds": thresholds(st), "last_ts": st.get("last_ts"), "updated_at": st.get("updated_at"),
             "last_run": st.get("last_run")}
@@ -776,7 +841,9 @@ RETRY_S = 3600.0
 def maybe_backfill(ha_client: Any) -> bool:
     """First start: learn the defrost cycles of the old history right away (background)."""
     global _THREAD, _LAST_TRY
-    if not configured() or load().get("last_ts") or (_THREAD is not None and _THREAD.is_alive()):
+    st0 = load() if configured() else {}
+    relearn = bool(st0.get("relearn"))                 # 0.73.0: v2 store → learn the window afresh once
+    if not configured() or (st0.get("last_ts") and not relearn) or (_THREAD is not None and _THREAD.is_alive()):
         return False
     now = datetime.now(timezone.utc).timestamp()
     if _LAST_TRY is not None and now - _LAST_TRY < RETRY_S:
@@ -788,7 +855,7 @@ def maybe_backfill(ha_client: Any) -> bool:
 
         def _run():
             try:
-                update(ha_client)
+                update(ha_client, reset=relearn)
             except Exception:                    # pragma: no cover - logged, never fatal
                 LOGGER.exception("Defrost profile backfill failed")
 

@@ -1,6 +1,22 @@
 # Active context
 
-_Last updated: 2026-12-11 (0.72.0)_
+_Last updated: 2026-12-11 (0.73.0)_
+
+## 0.73.0 (2026-12-11) – Defrost state, Kamin page, COP explanation, frequency chain
+- Owner's phone screenshot during a defrost: the heat pump box said "aus"; wanted a Kamin tab, a
+  short COP calculation in "Warum?" (plan 3.3 against 4.9 while heating) and the exact explanation
+  of the icing correction of the frequency under Regelkreis.
+- Done:
+  - `web/data.hp_state` and `current()`: defrost / hot water in the energy flow, header and
+    "Warum?"; values from before the lock instead of "–";
+  - page Kamin (moved from Übersicht);
+  - defrost profile v3 with heating-phase and defrost sums per cycle, `cop_breakdown`,
+    "COP" sentence, column "Heiz-COP"; the store is relearned once in the background;
+  - `decide` logs the chain, `freqlimit_texts.hz_chain` on Modell & Fit (③ and ④).
+- Checked locally on the export of 10.12. with an appended synthetic defrost-lock row and
+  synthetic heating-phase sums (the export's defrost store predates 0.73.0).
+- Next: after the update check the relearned Heiz-COP on the owner's data (expected around 4.9 at
+  0–2 °C); watch whether the COP sentence reads right.
 
 ## 0.72.0 (2026-12-11) – Required compressor frequency in the plan
 - Owner asked to show the required compressor frequency wherever it makes sense (plan table,

@@ -37,7 +37,10 @@ Network settings. Its pages:
 Since 0.69.0 the Übersicht also shows airing and the learned fireplace, and Modell & Fit the
 switched circuits, the daily profile and the glossary. Since 0.70.0 the Wärmepumpe page has its
 buttons (learn now, adopt `hp_min_heat_kw`, reset the frequency distribution) and Heizkreise the
-import and export. Since 0.71.0 the previous Streamlit dashboard ("Altes Dashboard") is gone.
+import and export. Since 0.71.0 the previous Streamlit dashboard ("Altes Dashboard") is gone. Since
+0.73.0 the fireplace has its own page **Kamin**, Übersicht shows a defrost as "Abtauung" and
+explains the plan's COP, and the Regelkreis explains step by step how the compressor frequency
+arises (defrost allowance, profile, icing, hold).
 
 The dashboard page **Heizkreise** balances the floor-heating circuits room by room: every night it
 evaluates the return sensors at the distributors and the room sensors and recommends a flow per

@@ -169,11 +169,13 @@ def create_app() -> FastAPI:
 
     @app.get("/api/now")
     def now() -> JSONResponse:
-        return JSONResponse(data.now_view(data.last_cycle()), headers=no_cache)
+        return JSONResponse(data.now_view(*data.current()), headers=no_cache)
 
     @app.get("/api/why")
     def why_now() -> JSONResponse:
-        return JSONResponse({"items": why.explain(data.last_cycle(), config.LEGACY_LOCK_MINUTES)}, headers=no_cache)
+        row = data.last_cycle()
+        return JSONResponse({"items": why.explain(row, config.LEGACY_LOCK_MINUTES, data.cop_context(row))},
+                            headers=no_cache)
 
     @app.get("/api/status_extras")
     def status_extras() -> JSONResponse:
@@ -345,6 +347,6 @@ def create_app() -> FastAPI:
 
     @app.get("/api/loop")
     def loop() -> JSONResponse:
-        return JSONResponse(data.loop_view(data.last_cycle()), headers=no_cache)
+        return JSONResponse(data.loop_view(*data.current()), headers=no_cache)
 
     return app

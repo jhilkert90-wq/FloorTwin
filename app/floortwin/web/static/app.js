@@ -17,6 +17,7 @@ const PAGES = [
   { id: "waermepumpe", label: "Wärmepumpe", render: renderHeatPump, needs: ["hp", "freqlimit", "defrost", "jobs"] },
   { id: "heizkreise", label: "Heizkreise", render: renderCircuits, needs: ["circuits", "jobs"] },
   { id: "warmwasser", label: "Warmwasser", render: renderDhw, needs: ["dhw"] },
+  { id: "kamin", label: "Kamin", render: renderFire, needs: ["now", "timeline", "extras"] },
   { id: "modell", label: "Modell & Fit", render: renderLoop, needs: ["loop", "why", "timeline", "fit", "extras"] },
   { id: "einstellungen", label: "Einstellungen", render: renderSettings, needs: ["settings"] },
 ];
@@ -64,13 +65,14 @@ async function load(keys) {
 }
 
 /* ------------------------------------------------------------------ header + nav */
+const BLOCK_DE = { defrost: "Abtauung", dhw: "Warmwasser" };
 const MODE = { active: ["aktiv", "ok"], shadow: ["Schatten", "warn"], off: ["aus", "bad"] };
 const SOURCE = { storage: "Speicherplan", C: "Regler C", fallback: "Heizkurve", floortwin: "Regler C" };
 function renderHeader() {
   const n = S.now || {};
   const m = MODE[n.mode] || [n.mode || "–", ""];
   const mode = $("#st-mode");
-  mode.textContent = n.blocking ? "Sperre" : m[0];
+  mode.textContent = n.blocking ? (BLOCK_DE[n.hp_state] || "Sperre") : m[0];
   mode.className = "pill " + (n.blocking ? "warn" : m[1]);
   const src = $("#st-source");
   src.hidden = !n.source;
@@ -114,26 +116,33 @@ function flowSVG(W) {
   const outSub = outs.length ? `24 h: ${fmt(Math.min(...outs))} … ${fmt(Math.max(...outs))} °C` : "";
   const pvNext = plan.length ? plan[0].pv : null;
   const pvSub = pvNext && pvNext > 0.05 ? `Überschuss ${fmt(pvNext, 1)} kW` : "kein Überschuss";
-  const running = n.heat_kw != null && n.heat_kw > 0.1;
+  const st = n.hp_state || (n.heat_kw != null && n.heat_kw > 0.1 ? "running" : "off");
+  const running = st === "running" || st === "dhw";
+  const defrost = st === "defrost";
   const narrow = W < 520;
-  const hpSub = running ? (narrow ? `COP ${fmt(n.cop, 2)}` : `COP ${fmt(n.cop, 2)} · GM ${fmt(n.gm, 0)}`) : `steht · GM ${fmt(n.gm, 0)}`;
-  const hpVal = running ? `${n.hz != null ? n.hz : "–"} Hz` : "aus";
-  const arrowCol = running ? c.heat : c.mu;
-  let s = `<svg viewBox="0 0 ${W} ${h}" width="100%"><defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="${arrowCol}"/></marker></defs>`;
+  const stale = (k) => ((n.stale || []).includes(k) ? " ·" + (narrow ? " vorher" : " vor der Sperre") : "");
+  const hpSub = defrost ? (narrow ? "holt Wärme zurück" : "holt Wärme aus dem Estrich")
+    : st === "dhw" ? `${n.hz != null ? n.hz + " Hz · " : ""}lädt den Speicher`
+    : running ? (narrow ? `COP ${fmt(n.cop, 2)}` : `COP ${fmt(n.cop, 2)} · GM ${fmt(n.gm, 0)}`) : `steht · GM ${fmt(n.gm, 0)}${stale("gm")}`;
+  const hpVal = defrost ? "Abtauung" : st === "dhw" ? "Warmwasser" : running ? `${n.hz != null ? n.hz : "–"} Hz` : "aus";
+  const arrowCol = running ? c.heat : defrost ? css("--dhw") : c.mu;
+  let s = `<svg viewBox="0 0 ${W} ${h}" width="100%"><defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="${arrowCol}"/></marker><marker id="arh" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="${c.heat}"/></marker></defs>`;
   s += box(10, 14, bw, 72, "Außen", `${fmt(n.outdoor)} °C`, outSub, c.plan);
   s += box(W - bw - 10, 14, bw, 72, "PV", `${fmt(n.pv_kw, 2)} kW`, pvSub, c.warn);
-  s += box(10, 120, bw, 76, n.dhw_running ? "Wärmepumpe · Warmwasser" : "Wärmepumpe", hpVal, hpSub, c.heat);
-  s += box(W - bw - 10, 120, bw, 76, "Estrich", `${fmt(n.screed)} °C`, `Soll ${fmt(n.slab_target)}`, c.heat);
-  s += box(W / 2 - bw / 2, 214, bw, 76, "Raum", `${fmt(n.room, 2)} °C`, `Ziel ${fmt(n.target)}`, c.room);
-  s += `<path d="M${10 + bw + 6},158 L${W - bw - 18},158" stroke="${arrowCol}" stroke-width="3" marker-end="url(#ar)"/>`;
-  s += `<text x="${W / 2}" y="${narrow ? 130 : 180}" fill="${c.heat2}" font-size="13" text-anchor="middle" font-weight="600">${fmt(n.heat_kw)} kW</text>`;
+  s += box(10, 120, bw, 76, "Wärmepumpe", hpVal, hpSub, defrost ? css("--dhw") : c.heat);
+  s += box(W - bw - 10, 120, bw, 76, "Estrich", `${fmt(n.screed)} °C`, `Soll ${fmt(n.slab_target)}${stale("slab_target")}`, c.heat);
+  s += box(W / 2 - bw / 2, 214, bw, 76, "Raum", `${fmt(n.room, 2)} °C`, `Ziel ${fmt(n.target)}${stale("target")}`, c.room);
+  // 0.73.0: during a defrost the heat flows back from the screed into the heat pump
+  s += defrost ? `<path d="M${W - bw - 18},158 L${10 + bw + 6},158" stroke="${arrowCol}" stroke-width="3" marker-end="url(#ar)"/>`
+    : `<path d="M${10 + bw + 6},158 L${W - bw - 18},158" stroke="${arrowCol}" stroke-width="3" marker-end="url(#ar)"/>`;
+  s += `<text x="${W / 2}" y="${narrow ? 130 : 180}" fill="${defrost ? css("--dhw") : c.heat2}" font-size="13" text-anchor="middle" font-weight="600">${defrost && n.heat_kw != null ? `${fmt(Math.abs(n.heat_kw))} kW${narrow ? "" : " zurück"}` : `${fmt(n.heat_kw)} kW`}</text>`;
   s += `<text x="${W / 2}" y="${narrow ? 146 : 196}" fill="${c.heat2}" font-size="11" text-anchor="middle">VL ${fmt(n.outlet)} °C</text>`;
-  s += `<path d="M${W - bw / 2 - 10},198 C${W - bw / 2 - 10},240 ${W / 2 + bw / 2 + 40},252 ${W / 2 + bw / 2 + 6},252" fill="none" stroke="${c.heat}" stroke-width="2.4" marker-end="url(#ar)"/>`;
+  s += `<path d="M${W - bw / 2 - 10},198 C${W - bw / 2 - 10},240 ${W / 2 + bw / 2 + 40},252 ${W / 2 + bw / 2 + 6},252" fill="none" stroke="${c.heat}" stroke-width="2.4" marker-end="url(#arh)"/>`;
   s += `<path d="M${10 + bw / 2},88 L${10 + bw / 2},116" stroke="${c.plan}" stroke-width="1.6" stroke-dasharray="3 3"/>`;
   if (fire) {
     const fc = css("--fire");
     const sub = fire.burning ? `${fmt(fire.temp, 0)} °C · seit ${fmt(fire.age_h)} h` : `glüht nach · ${fmt(fire.temp, 0)} °C`;
-    s += box(W / 2 - bw / 2, 318, bw, 76, fire.burning ? "Kamin" : "Kamin (Glut)", `${fmt(fire.kw)} kW`, sub, fc);
+    s += `<a href="#/kamin">` + box(W / 2 - bw / 2, 318, bw, 76, fire.burning ? "Kamin ›" : "Kamin (Glut) ›", `${fmt(fire.kw)} kW`, sub, fc) + "</a>";
     s += `<path d="M${W / 2},316 L${W / 2},296" stroke="${fc}" stroke-width="2.4" marker-end="url(#arf)"/>`;
     s += `<defs><marker id="arf" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="${fc}"/></marker></defs>`;
   }
@@ -204,12 +213,11 @@ function renderOverview(root) {
   const c = (k, v, sub, extra = "") => `<div class="card"><div class="k">${k}</div><div class="v">${v}</div><div class="sub">${sub}</div>${extra}</div>`;
   const cards = [
     c("Raum", `${fmt(n.room, 2)} <small>°C</small>`, `Ziel ${fmt(n.target)} · ${roomState}`, sparkSVG(hist.map((r) => r.room), css("--room"))),
-    c("Wärmepumpe", `${n.hz != null ? n.hz : "–"} <small>Hz${n.cap_hz != null ? " / " + n.cap_hz : ""}</small>`,
+    n.hp_state === "defrost"
+      ? c("Wärmepumpe", "Abtauung", `holt ${fmt(Math.abs(n.heat_kw || 0))} kW aus dem Estrich · ${n.defrost_today != null ? n.defrost_today : "–"} Abtauungen heute`, sparkSVG(hist.map((r) => r.hz), css("--heat")))
+      : c("Wärmepumpe", `${n.hz != null ? n.hz : "–"} <small>Hz${n.cap_hz != null ? " / " + n.cap_hz : ""}</small>`,
       `${fmt(n.heat_kw)} kW · ${n.defrost_today != null ? n.defrost_today : "–"} Abtauungen heute`, sparkSVG(hist.map((r) => r.hz), css("--heat"))),
     c("Warmwasser", `${fmt(n.dhw_temp)} <small>°C</small>`, esc(dhwSub || "–") + (n.dhw_charges != null ? ` · heute ${n.dhw_charges}×` : "")),
-    ...(n.fire && n.fire.burning ? [c("Kamin", `${fmt(n.fire.kw)} <small>kW</small>`,
-      `${fmt(n.fire.temp, 0)} °C · seit ${fmt(n.fire.age_h)} h` + (n.fire.remaining_kwh != null ? ` · noch ≈ ${fmt(n.fire.remaining_kwh)} kWh in ${fmt(n.fire.remaining_h)} h` : ""),
-      sparkSVG(hist.map((r) => r.fire), css("--fire")))] : []),
     ...(X.gains && X.gains.airing ? [c("Gerade gelüftet", "Lüften", "Der Raum ist in einer Stunde deutlich gefallen – das zählt nicht als Wärmeverlust, die Vorhersage erwartet, dass er zurückkommt.")] : []),
     n.savings_eur != null
       ? c("Plan · 24 h", `${fmt(n.savings_eur, 2)} <small>€ gespart</small>`, `${fmt(n.plan_cost_eur, 2)} € statt ${fmt(n.baseline_cost_eur, 2)} €`)
@@ -223,9 +231,8 @@ function renderOverview(root) {
         <h3 class="mt">Warum macht der Regler das?</h3>${whyHTML(S.why && S.why.items)}
       </div>
     </div>
-    <div class="grid g-cards mt">${cards.join("")}</div>${fireHTML(X.fire)}`;
+    <div class="grid g-cards mt">${cards.join("")}</div>`;
   wireActions(root);
-  drawFireCurve(X.fire);
   const flow = $("#flow"), strip = $("#strip");
   flow.innerHTML = flowSVG(Math.min(width(flow), 680));
   strip.innerHTML = stripSVG(Math.min(width(strip), 640));
@@ -234,12 +241,12 @@ function renderOverview(root) {
 /* 0.69.0: what was learned about the fireplace, with "Kamin neu lernen" */
 function fireHTML(F) {
   if (!F || !F.configured) return "";
-  return `<details class="card mt"><summary><b>Kamin</b> <span class="sub">– Typischer Verlauf und was gelernt ist</span></summary>
+  return `<div class="card mt"><h3>Was gelernt ist</h3>
     <ul class="lines">${F.lines.map((l) => `<li>${md(l)}</li>`).join("")}</ul>
     ${F.curve && F.curve.length ? `<div id="firecurve" class="chart" style="height:${chartH(200)}px"></div>` : ""}
     <p class="sub">Ohne Temperatur (Sensor nicht verfügbar) gilt der Kaminstatus an/aus als Rückfallebene. Ein Feuer, das noch nicht brennt, wird nicht vorhergesagt.</p>
     <div>${actionBtn("fire_relearn", F.requested ? "Fit angefordert" : "Kamin neu lernen", { disabled: F.requested })} <span class="act-msg sub"></span></div>${actionNote()}
-    <p class="sub">Startet den nächtlichen Fit jetzt: lernt Wärme, Schwelle und Verlauf der Feuer neu und passt danach das Raummodell an. ${esc(F.note)}</p></details>`;
+    <p class="sub">Startet den nächtlichen Fit jetzt: lernt Wärme, Schwelle und Verlauf der Feuer neu und passt danach das Raummodell an. ${esc(F.note)}</p></div>`;
 }
 function drawFireCurve(F) {
   const el = $("#firecurve");
@@ -253,6 +260,37 @@ function drawFireCurve(F) {
       yAxis: axisY({ name: "kW", nameTextStyle: { color: css("--mu") }, scale: false }), series: [ln("typischer Verlauf", F.curve, css("--fire"), { areaStyle: { color: css("--fire"), opacity: 0.15 } })] });
   };
   if (det && !det.open) det.addEventListener("toggle", () => { if (det.open) draw(); }, { once: true }); else draw();
+}
+
+/* 0.73.0: own page for the fireplace (it was a card and a section on Übersicht) */
+function renderFire(root) {
+  const F = (S.extras || {}).fire || {}, f = (S.now || {}).fire || {};
+  if (!F.configured) {
+    root.innerHTML = `<div class="card"><h3>Kamin</h3><p class="sub">Kein Kamin eingestellt. Mit <code>fireplace_temp_entity</code> (Temperatur am Kamin) lernt FloorTwin, wie viel Wärme ein Feuer in den Raum bringt, sagt den Rest eines brennenden Feuers voraus und rechnet ihn im Speicherplan mit.</p></div>`;
+    return;
+  }
+  const tl = S.timeline || {}, hist = tl.history || [], plan = tl.plan || [];
+  const state = f.burning ? "brennt" : f.active ? "glüht nach" : "aus";
+  const card = (k, v, sub) => `<div class="card"><div class="k">${k}</div><div class="v">${v}</div><div class="sub">${sub}</div></div>`;
+  const cards = [
+    card("Kamin", state, f.burning && f.age_h != null ? `seit ${fmt(f.age_h)} h` : "kein Feuer"),
+    card("Wärme in den Raum", `${fmt(f.kw)} <small>kW</small>`, "aus der Kamintemperatur, gelernt"),
+    card("Temperatur", `${fmt(f.temp, 0)} <small>°C</small>`, "am Kamin"),
+    card("Erwartet noch", f.remaining_kwh != null ? `${fmt(f.remaining_kwh)} <small>kWh</small>` : "–", f.remaining_h != null ? `in ${fmt(f.remaining_h)} h – im Speicherplan berücksichtigt` : "nur bei einem brennenden Feuer"),
+  ];
+  root.innerHTML = `<div class="grid g-cards">${cards.join("")}</div>
+    <div class="card mt"><h3>Letzte 24 h und Plan</h3><div id="firets" class="chart" style="height:${chartH(260)}px"></div>
+      <p class="sub">Fläche: Wärme des Kamins in den Raum; Linie: Kamintemperatur; Balken: Wärme, die der Speicherplan vom laufenden Feuer noch erwartet. Ein Feuer, das noch nicht brennt, wird nicht vorhergesagt.</p></div>
+    ${fireHTML(F)}`;
+  wireActions(root);
+  drawFireCurve(F);
+  const el = $("#firets");
+  const hasT = hist.some((r) => r.fire_temp != null);
+  chart(el).setOption({ animation: false, legend: legendOpt(), tooltip: tip(), grid: { left: 40, right: hasT ? 44 : 14, top: 48, bottom: 26 },
+    xAxis: axisX(), yAxis: [axisY({ name: "kW", min: 0, nameGap: 10, nameTextStyle: { color: css("--mu") } }), axisY({ show: hasT, name: "°C", nameGap: 10, position: "right", splitLine: { show: false }, nameTextStyle: { color: css("--mu") }, axisLabel: { color: css("--mu"), formatter: (v) => fmt(v, 0) } })],
+    series: [ln("Kamin kW", hist.map((r) => [r.t, r.fire]), css("--fire"), { areaStyle: { color: css("--fire"), opacity: 0.2 } }),
+      ...(hasT ? [ln("Kamintemperatur", hist.map((r) => [r.t, r.fire_temp]), css("--tx2"), { yAxisIndex: 1, lineStyle: { color: css("--tx2"), width: 1.2 } })] : []),
+      { name: "Kamin erwartet (Plan)", type: "bar", barWidth: "60%", data: plan.map((p) => [p.t, p.fire || 0]), itemStyle: { color: css("--fire"), opacity: 0.55 } }] });
 }
 
 /* ------------------------------------------------------------------ Plan (shared time axis) */
@@ -388,7 +426,7 @@ function loopBlocks(L) {
     plan: { title: "① Speicherplan", val: p.heat_kw != null ? `${fmt(p.heat_kw)} kW` : "–", sub: p.status ? `spart ${fmt(p.savings_eur, 2)} €${pauseTxt}` : "aus", col: "--plan", active: ctl.source === "storage" },
     ctl: { title: "② Regler C", val: `VL ${fmt(ctl.outlet)} °C`, sub: `Estrich-Soll ${fmt(ctl.slab_target)}`, col: "--plan" },
     gm: { title: "③ GM-Steuerung", val: `GM ${fmt(g.now, 0)} → ${fmt(g.target, 0)}`, sub: `${PHASE_DE[g.phase] || g.phase || "–"}${g.cap_hz != null ? " · Grenze " + g.cap_hz + " Hz" : ""}`, col: "--warn", active: true },
-    hp: { title: "④ Wärmepumpe", val: `${hp.hz != null ? hp.hz : "–"} Hz · ${fmt(hp.heat_kw)} kW`, sub: `COP ${fmt(hp.cop, 2)} · ${hp.defrost_today != null ? hp.defrost_today : "–"} Abtauungen`, col: "--heat" },
+    hp: { title: "④ Wärmepumpe", val: hp.state === "defrost" ? `Abtauung · ${fmt(hp.heat_kw)} kW` : `${hp.hz != null ? hp.hz : "–"} Hz · ${fmt(hp.heat_kw)} kW`, sub: `COP ${fmt(hp.cop, 2)} · ${hp.defrost_today != null ? hp.defrost_today : "–"} Abtauungen`, col: "--heat" },
     screed: { title: "Estrich", val: `${fmt(L.screed.value)} °C`, sub: `Soll ${fmt(L.screed.target)}`, col: "--heat" },
     room: { title: "Raum", val: `${fmt(L.room.value, 2)} °C`, sub: `Ziel ${fmt(L.room.target)}`, col: "--room" },
     obs: { title: "Beobachter", val: `Störung ${fmt(ob.dist_kw)} kW`, sub: `Lüften: ${ob.airing ? "ja" : "nein"} · ${ob.status || "–"}`, col: "--mu" },
@@ -456,7 +494,10 @@ function loopDetail(L) {
       ? [kv("Kamin (bekannt)", `${fmt(L.input.fire_kw, 1)} <small>kW</small>`)] : [])],
   };
   const d = D[S.sel] || D.gm;
-  return `<h3>${esc(d[0])}</h3><div class="grid g-4">${d[1].join("")}</div><div id="gmc" class="chart" style="height:150px;margin-top:8px"></div>`;
+  // 0.73.0: how the frequency arises (wanted heat, defrost allowance, profile, icing, hold)
+  const chain = (S.sel === "hp" || S.sel === "gm") && (L.hz_chain || []).length
+    ? `<h4 class="mt">So entsteht die Frequenz</h4><ul class="lines">${L.hz_chain.map((l) => `<li>${md(l)}</li>`).join("")}</ul>` : "";
+  return `<h3>${esc(d[0])}</h3><div class="grid g-4">${d[1].join("")}</div>${chain}<div id="gmc" class="chart" style="height:150px;margin-top:8px"></div>`;
 }
 
 function detailChart() {
@@ -938,15 +979,15 @@ function defrostHTML(D) {
   if (th.early_defrosts) parts.push(`<b>${th.early_defrosts} vorzeitige Abtauungen</b> (Countdown noch nicht abgelaufen) bei Verdampfer ${fmt(th.early_evaporator_c, 1)} °C, Verdichter ${fmt(th.early_freq_hz, 0)} Hz`);
   if (th.timer_evaporator_c != null) parts.push(`reguläre Abtauungen bei Verdampfer ${fmt(th.timer_evaporator_c, 1)} °C (Median)`);
   const rows = D.rows || [];
-  const table = rows.length ? `<div class="scroll mt"><table class="t"><thead><tr><th>Hz</th><th>Außen °C</th><th>Feuchte</th><th>Zyklen</th><th>Lauf min</th><th>Abtau min</th><th>netto kW</th><th>stat. kW</th><th>Faktor</th><th>Netto-COP</th></tr></thead><tbody>`
+  const table = rows.length ? `<div class="scroll mt"><table class="t"><thead><tr><th>Hz</th><th>Außen °C</th><th>Feuchte</th><th>Zyklen</th><th>Lauf min</th><th>Abtau min</th><th>netto kW</th><th>stat. kW</th><th>Faktor</th><th>Heiz-COP</th><th>Netto-COP</th></tr></thead><tbody>`
     + rows.map((r) => `<tr><td>${r.freq_hz}–${r.freq_hz + 10}</td><td>${fmt(r.temp_c, 0)}…${fmt(r.temp_c + 2, 0)}</td><td>${esc(HUM_DE[r.humidity] || r.humidity)}</td><td>${fmt(r.cycles, 0)}</td><td>${r.run_min}</td><td>${fmt(r.defrost_min, 1)}</td>`
-      + `<td>${fmt(r.net_kw, 2)}</td><td>${fmt(r.steady_kw, 2)}</td><td>${fmt(r.net_factor, 2)}</td><td>${fmt(r.net_cop, 2)}</td></tr>`).join("") + "</tbody></table></div>" : "";
+      + `<td>${fmt(r.net_kw, 2)}</td><td>${fmt(r.steady_kw, 2)}</td><td>${fmt(r.net_factor, 2)}</td><td>${fmt(r.steady_cop, 2)}</td><td>${fmt(r.net_cop, 2)}</td></tr>`).join("") + "</tbody></table></div>" : "";
   return `<div class="card mt"><h3>Abtauung: was netto ankommt</h3>
     <div class="grid g-4">${kpi("Abtauzyklen", fmt(D.cycles, 0))}${kpi("Abtauungen", String(th.defrosts || 0))}${kpi("Dauer einer Abtauung", th.defrost_minutes != null ? `${fmt(th.defrost_minutes, 0)} <small>min</small>` : "–")}${next}</div>
     ${parts.length ? `<p class="sub">${parts.join("; ")}.</p>` : ""}
     ${rows.length ? `<div id="df-net" class="chart" style="height:${chartH(280)}px"></div><p class="sub">Anteil der stationären Verdichterwärme, der über ganze Abtauzyklen (Abtauende bis Abtauende, Abtauung und Erholung eingeschlossen) netto ankommt; eine Linie je 2-K-Bereich außen, Punktgröße = Zyklen.${D.net_heat_in_plan ? " Der Speicherplan rechnet je Stunde mit dieser Netto-Wärme." : ""}</p>`
       : '<p class="sub">Noch keine Abtauzyklen – das erste Lernen aus dem Verlauf läuft im Hintergrund. Ein Zyklus zählt von Abtauende zu Abtauende, wenn der Verdichter dazwischen durchläuft.</p>'}
-    ${rows.length ? `<details class="mt"><summary class="sub">Tabelle (${rows.length} Klassen)</summary>${table}</details>` : ""}</div>`;
+    ${rows.length ? `<details class="mt"><summary class="sub">Tabelle (${rows.length} Klassen)</summary>${table}<p class="sub">Heiz-COP: Wärme ÷ Strom im reinen Heizbetrieb (ab 20 min nach einer Abtauung bis zur nächsten); Netto-COP: über den ganzen Zyklus mit Abtauung und Erholung. Leer, bis das Abtau-Profil mit 0.73.0 neu gelernt ist.</p></details>` : ""}</div>`;
 }
 
 function drawDefrost(D) {

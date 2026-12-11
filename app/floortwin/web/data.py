@@ -7,11 +7,14 @@ JSON-ready dicts; nothing writes.  The log can be large, so it is read from the 
 from __future__ import annotations
 
 import json
+import logging
 import os
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 from .. import config
+
+LOGGER = logging.getLogger(__name__)
 
 LOG_FILE = "floortwin_log.jsonl"
 CHUNK = 256_000
@@ -223,6 +226,9 @@ def timeline(hours: float = 24.0) -> Dict[str, Any]:
                 "source": (sto.get("price_source") or [None] * n)[h] if h < len(sto.get("price_source") or []) else None,
                 "dhw": col("dhw_heat_kw", h), "dhw_occ": col("dhw_occ", h, 3), "fire": col("fire_kw", h),
             })
+        hz = plan_hz(sto)
+        for h, p in enumerate(plan):
+            p["hz"] = hz[h] if h < len(hz) else None
     newest = rows[-1] if rows else (row or last_cycle())
     band = {"below_k": _f(getattr(config, "PRICE_EXPENSIVE_OFFSET_K", 0.0)),
             "above_k": _f(getattr(config, "PRICE_CHEAP_OFFSET_K", 0.0))}
@@ -230,6 +236,22 @@ def timeline(hours: float = 24.0) -> Dict[str, Any]:
             "dhw_window": dhw_window(row, newest),
             "costs": {k: _f((row or {}).get("storage", {}).get(k)) for k in
                       ("plan_cost_eur", "baseline_cost_eur", "savings_eur")} if row else {}}
+
+
+def plan_hz(sto: Dict[str, Any]) -> List[Optional[int]]:
+    """0.72.0: the compressor frequency per plan hour – logged since 0.72.0, computed from the
+    learned profile for older rows."""
+    if sto.get("freq_hz"):
+        return list(sto["freq_hz"])
+    from .. import freqlimit
+    from .. import state as state_store
+    try:
+        st = (state_store.load() or {}).get("freqlimit") or {}
+        return freqlimit.plan_freqs(list(sto.get("heat_kw") or []), list(sto.get("outdoor") or []),
+                                    list(sto.get("humidity") or []), st)
+    except Exception:                                            # noqa: BLE001 – display only
+        LOGGER.debug("Plan frequencies failed", exc_info=True)
+        return []
 
 
 def dhw_window(plan_row: Optional[Dict[str, Any]], newest: Optional[Dict[str, Any]]) -> Optional[Dict[str, str]]:

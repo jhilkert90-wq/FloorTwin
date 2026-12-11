@@ -207,6 +207,61 @@ def hz_for_heat(q_kw: float, temp: float, st: Optional[Dict[str, Any]] = None,
             "top_hz": round(float(f[-1]), 1)}
 
 
+def plan_freqs(heat_net: List[Optional[float]], temps: List[Optional[float]],
+               humidity: Optional[List[Optional[float]]] = None, st: Optional[Dict[str, Any]] = None,
+               prof: Optional[Dict[str, Any]] = None, off_kw: float = 0.05) -> List[Optional[int]]:
+    """0.72.0: the compressor frequency each plan hour needs (whole Hz, None = no heat or unknown).
+
+    The plan's heat is net of defrosts when ``storage_defrost_net_heat`` is on and the defrost
+    profile is calibrated; then the gross heat while running comes from
+    ``dfprofile.gross_for_net``.  The frequency is the smallest one from :func:`floor_hz` up to
+    :func:`max_hz` whose heat (profile curve plus learned offset, as :func:`heat_at`) reaches it –
+    no icing, which the live limit adds minute by minute.  The curve is built once per hour."""
+    n = len(heat_net)
+    out: List[Optional[int]] = [None] * n
+    if not config.HP_COMPRESSOR_FREQUENCY_ENTITY:
+        return out
+    prof = prof if prof is not None else hpprofile.load()
+    res = hpprofile.fit(prof)
+    if not res.get("calibrated"):
+        return out
+    st = st or {}
+    net = False
+    try:
+        from . import dfprofile
+        net = bool(config.STORAGE_DEFROST_NET_HEAT) and dfprofile.configured() and dfprofile.calibrated()
+    except Exception:                                    # noqa: BLE001 – a broken defrost file: gross = net
+        net = False
+    hi = float(max_hz())
+    for h in range(n):
+        q, t = heat_net[h], temps[h] if h < len(temps) else None
+        if q is None or t is None or float(q) < off_kw:
+            continue
+        q, t = float(q), float(t)
+        if net:
+            rh = humidity[h] if humidity and h < len(humidity) else None
+            try:
+                q = float(dfprofile.gross_for_net(q, t, rh)["gross_kw"])
+            except Exception:                            # noqa: BLE001
+                pass
+        f, qc, src = curve(t, prof)
+        if not f:
+            continue
+        lo = float(floor_hz(t, st))
+        grid = np.arange(lo, hi + 0.5, 1.0)
+        base = np.interp(grid, f, qc)
+        if src == "bins" and res.get("coef"):
+            for i, v in enumerate(grid):                 # beyond the bins: the fit's slope, as heat_at
+                if v < f[0] or v > f[-1]:
+                    edge_f, edge_q = (f[0], qc[0]) if v < f[0] else (f[-1], qc[-1])
+                    a, b = hpprofile.heat_kw(res, float(v), t), hpprofile.heat_kw(res, float(edge_f), t)
+                    base[i] = edge_q + ((a - b) if a is not None and b is not None else 0.0)
+        heat = np.maximum.accumulate(np.maximum(base + offset_kw(st, t), 0.0))
+        idx = int(np.searchsorted(heat, q - 1e-9))
+        out[h] = int(grid[min(idx, len(grid) - 1)])
+    return out
+
+
 def floor_hz(temp: Optional[float] = None,
              st: Optional[Dict[str, Any]] = None, low: Optional[bool] = None) -> float:
     """The lowest reachable frequency (0.48.0): below ``hp_freq_limit_low_zone_above_c`` the lowest

@@ -1131,3 +1131,47 @@ def test_freqlimit_view_has_the_status_paragraphs(log, monkeypatch):
     assert "**Minutenregler:** eingeschwungen." in now
     monkeypatch.setattr(hp, "last_cycle", lambda need="": None)
     assert hp.freqlimit_view(24)["now"] == []
+
+
+# ---------------------------------------------------------------------------- 0.72.0 plan frequency
+def test_plan_frequency_in_timeline_storage_and_freqlimit(monkeypatch):
+    from floortwin import freqlimit
+    calls = []
+
+    def fake(heat, temps, hum=None, st=None, prof=None, off_kw=0.05):
+        calls.append(len(heat))
+        return [None if q < off_kw else int(20 + 5 * q) for q in heat]
+    monkeypatch.setattr(freqlimit, "plan_freqs", fake)
+    t0 = datetime(2026, 12, 10, 13, 0, tzinfo=timezone.utc)
+    old = _row(t0 - timedelta(minutes=10), heat=(3.9, 0.0, 2.0))                     # before 0.72.0
+    new = _row(t0, heat=(3.9, 0.0, 2.0))
+    new["storage"]["freq_hz"] = [41, None, 30]
+    _write_log([old, new])
+    plan = data.timeline(24)["plan"]
+    assert [p["hz"] for p in plan] == [41, None, 30] and calls == []               # logged value wins
+    _write_log([old])
+    assert [p["hz"] for p in data.timeline(24)["plan"]] == [39, None, 30] and calls == [3]   # computed
+    assert web_storage.series(new["storage"], t0)["hz"] == [41, None, 30]
+    assert "hz" not in web_storage.series(dict(new["storage"], freq_hz=None, heat_kw=[0.0]), t0)
+    monkeypatch.setattr(config, "HP_FREQ_LIMIT_ENABLED", True)
+    monkeypatch.setattr(config, "HP_COMPRESSOR_FREQUENCY_ENTITY", "sensor.freq")
+    _write_log([old, new])
+    ser = hp.freqlimit_series(24 * 400)
+    assert [r["plan_hz"] for r in ser] == [None, 41]
+
+
+def test_simulation_carries_the_frequency(monkeypatch, log):
+    from floortwin import freqlimit
+    monkeypatch.setattr(freqlimit, "plan_freqs", lambda heat, temps, hum=None, st=None, prof=None, off_kw=0.05:
+                        [None if q < off_kw else 33 for q in heat])
+    monkeypatch.setattr(server, "is_ingress", lambda conn: True)
+    storage_mod.save_inputs(_inputs())
+    r = TestClient(server.create_app()).post("/api/storage/simulate", json={"band": {}}).json()
+    assert r["ok"] and len(r["series"]["hz"]) == len(r["series"]["heat"])
+    assert all((f is None) == (q < 0.05) for f, q in zip(r["series"]["hz"], r["series"]["heat"]))
+
+
+def test_plan_frequency_is_wired():
+    js = open(os.path.join(ROOT, "app/floortwin/web/static/app.js"), encoding="utf-8").read()
+    for needle in ("Verdichter Hz (Plan)", '"<th>Hz</th>"', "Plan-Hz", "Verdichter Hz ${lbl}", "· ${p.hz} Hz"):
+        assert needle in js, needle

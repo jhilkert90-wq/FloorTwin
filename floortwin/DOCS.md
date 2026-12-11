@@ -815,7 +815,13 @@ observer is ready.
 The plan is compared with heating without storage, i.e. controller C holding the target, using the
 same prices and PV. Where to see it:
 - `sensor.floortwin_storage_plan` (state: planned heat this hour; attributes: the plan per hour,
-  costs, `savings_eur_per_day`);
+  costs, `savings_eur_per_day`; (0.72.0) `freq_hz`, the compressor frequency per plan hour);
+- (0.72.0) the required compressor frequency per plan hour: the smallest whole Hz from the lowest
+  allowed frequency up to `hp_freq_limit_max_hz` whose heat, from the learned compressor profile
+  plus the frequency limit's learned correction, reaches the planned heat (gross: a plan net of
+  defrosts is converted with the defrost profile). Empty in hours without heat. It needs
+  `hp_compressor_frequency_entity` and a calibrated profile; icing is not foreseen (the frequency
+  limit adds it minute by minute);
 - the dashboard page "Speicher": planned heat vs heat without storage, with the planned hot water
   charge (heat into the tank, purple, plan output `dhw_heat_kw`) and the expected fireplace heat
   (orange, stacked on the floor heat, `fire_kw` – the learned course of a burning fire) (0.36.0);
@@ -1309,6 +1315,7 @@ The sidebar entry **FloorTwin** opens the new dashboard. On the phone it shows o
       than 1 ct above), grey middle;
     - a planned hot-water charge shows as a light-blue bar on top of the floor heat; the hot-water
       card gives its time window;
+    - (0.72.0) the heat bar's tooltip also gives the planned compressor frequency;
   - "Warum macht der Regler das?": the current decision in a few sentences (storage plan and its
     pauses, degree-minute steering and frequency cap, room against target, savings, blocking,
     shadow mode, hot water, airing);
@@ -1327,14 +1334,18 @@ The sidebar entry **FloorTwin** opens the new dashboard. On the phone it shows o
   - hot water (0.63.1): the planned charge as a light-blue bar plus a shaded window labelled
     "Warmwasser"; past charges are shaded the same way. The expected fireplace heat, if any, is an
     outline on top of the planned heat;
-  - the plan as a table per hour, with the column "WW kW" for planned hot water.
+  - the plan as a table per hour, with the column "WW kW" for planned hot water;
+  - (0.72.0) the required compressor frequency: a step line "Verdichter Hz (Plan)" on a right axis
+    of the heat chart next to the measured frequency of the last 24 h, and a column "Hz" in the
+    table.
 - **Speicher** (0.68.0, with `storage_mode` shadow or active; "off" shows only the explanation)
   - Plan jetzt: savings, cost with and without storage, starts, longest run, planner, plan change
     now, the median plan change and the withdrawn starts over 24 h;
   - four charts of the newest plan: heat (with hot water, fireplace and PV surplus), price and the
     heat limits; room with the band lines; screed and expected supply (the diamond is the supply
     sent now); outdoor temperature and COP. Captions say where the prices and the heat limits come
-    from;
+    from; (0.72.0) the heat chart has the planned compressor frequency on a right axis (a
+    simulation shows its own and, dashed, the current plan's);
   - Simulation (through Home Assistant only): the three band values and, under "Erweitert",
     comfort weight, smoothing, start cost, minimum run, plan change and deviation cost, within
     fixed limits. "Simulieren" recomputes the current plan with these values (same
@@ -1385,7 +1396,8 @@ The sidebar entry **FloorTwin** opens the new dashboard. On the phone it shows o
   - frequency limit (with `hp_freq_limit_enabled`): (0.71.0) the current state in a few paragraphs
     (limit and why, icing, minute controller, last comparison with the measurement, learned smallest
     frequencies), learned values, limit against real frequency,
-    wanted / predicted / measured heat, icing and the minute controller's trim, profile against
+    wanted / predicted / measured heat, (0.72.0) "Plan-Hz" (the plan's frequency for the current
+    hour) in the limit-against-real-frequency chart, icing and the minute controller's trim, profile against
     measurement, icing against heat, the correction per 2-K range and the smallest frequency per
     outdoor temperature;
   - defrost (air source): cycles, defrosts, duration, countdown, the learned thresholds, the net

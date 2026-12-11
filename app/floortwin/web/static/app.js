@@ -158,7 +158,7 @@ function stripSVG(W) {
     const x = 2 + i * w, hgt = 6 + ((p.heat || 0) / maxH) * 30;
     s += `<rect x="${x.toFixed(1)}" y="4" width="${(w - 2).toFixed(1)}" height="12" rx="3" fill="${col[cls(p.price)]}" opacity=".85"><title>${hhmm(p.t)} · ${fmt(p.price, 1)} ct/kWh</title></rect>`;
     if ((p.pv || 0) > 0.05) s += `<rect x="${x.toFixed(1)}" y="18" width="${(w - 2).toFixed(1)}" height="3" rx="1.5" fill="${css("--warn")}"><title>${hhmm(p.t)} · PV-Überschuss ${fmt(p.pv, 1)} kW</title></rect>`;
-    s += `<rect x="${x.toFixed(1)}" y="${(52 - hgt).toFixed(1)}" width="${(w - 2).toFixed(1)}" height="${hgt.toFixed(1)}" rx="2" fill="${css("--heat")}" opacity="${(p.heat || 0) > 0.05 ? 0.9 : 0.15}"><title>${hhmm(p.t)} · ${fmt(p.heat, 1)} kW</title></rect>`;
+    s += `<rect x="${x.toFixed(1)}" y="${(52 - hgt).toFixed(1)}" width="${(w - 2).toFixed(1)}" height="${hgt.toFixed(1)}" rx="2" fill="${css("--heat")}" opacity="${(p.heat || 0) > 0.05 ? 0.9 : 0.15}"><title>${hhmm(p.t)} · ${fmt(p.heat, 1)} kW${p.hz != null ? ` · ${p.hz} Hz` : ""}</title></rect>`;
     if ((p.dhw || 0) > 0.01) {
       const dh = ((p.dhw || 0) / maxH) * 30, y0 = 52 - hgt - dh;
       s += `<rect x="${x.toFixed(1)}" y="${y0.toFixed(1)}" width="${(w - 2).toFixed(1)}" height="${dh.toFixed(1)}" rx="2" fill="${css("--dhw")}"><title>${hhmm(p.t)} · Warmwasser ${fmt(p.dhw, 1)} kW (${fmt((p.dhw_occ || 0) * 60, 0)} min)</title></rect>`;
@@ -268,7 +268,7 @@ function renderPlan(root) {
   root.innerHTML = `
     <div class="card"><h3>24 h zurück · 24 h Plan</h3><div id="tl" class="chart" style="height:560px"></div>
       <div class="legend"><span><i style="background:${css("--room")}"></i>Raum (gestrichelt = Plan)</span><span><i style="background:${css("--mu")}"></i>ohne Speicher</span>
-      <span><i style="background:${css("--heat")}"></i>Wärme</span><span><i style="background:${css("--dhw")}"></i>Warmwasser</span>${(tl.plan || []).some((p) => (p.pv || 0) > 0.01) ? `<span><i style="background:${css("--warn")}"></i>PV-Überschuss (kW el)</span>` : ""}${fireLegend()}<span><i style="background:${css("--cheap")}"></i>günstig</span><span><i style="background:${css("--price")}"></i>mittel</span><span><i style="background:${css("--exp")}"></i>teuer</span></div></div>
+      <span><i style="background:${css("--heat")}"></i>Wärme</span><span><i style="background:${css("--dhw")}"></i>Warmwasser</span>${(tl.plan || []).some((p) => (p.pv || 0) > 0.01) ? `<span><i style="background:${css("--warn")}"></i>PV-Überschuss (kW el)</span>` : ""}${(tl.plan || []).some((p) => p.hz != null) ? `<span><i style="background:${css("--plan")}"></i>Verdichter Hz (Plan, laut Profil)</span>` : ""}${fireLegend()}<span><i style="background:${css("--cheap")}"></i>günstig</span><span><i style="background:${css("--price")}"></i>mittel</span><span><i style="background:${css("--exp")}"></i>teuer</span></div></div>
     <div class="card mt"><h3>Plan je Stunde</h3><div id="ptab" class="scroll"></div></div>`;
   const el = $("#tl");
   if (window.innerWidth < 760) el.style.height = "520px";
@@ -297,7 +297,9 @@ function timelineOption(hist, plan, tl) {
     { gridIndex: 0, scale: true, axisLabel: { color: mu, formatter: (v) => fmt(v, 1) }, splitLine: { lineStyle: { color: line, type: "dashed" } } },
     { gridIndex: 1, min: 0, axisLabel: { color: mu }, splitLine: { lineStyle: { color: line, type: "dashed" } } },
     { gridIndex: 2, scale: true, axisLabel: { color: mu }, splitLine: { show: false } },
+    { gridIndex: 1, min: 0, position: "right", axisLabel: { color: mu, formatter: (v) => `${v}` }, splitLine: { show: false } },
   ];
+  const hzTip = { valueFormatter: (v) => (v == null ? "–" : `${fmt(v, 0)} Hz`) };
   const nowLine = { symbol: "none", silent: true, label: { show: false }, lineStyle: { color: mu, type: "solid", width: 1 }, data: [{ xAxis: now }] };
   const roomPlan = [[now, hist.length ? hist[hist.length - 1].room : null]].concat(plan.map((p) => [new Date(p.t).getTime() + HOUR, p.room]));
   const basePlan = [[now, hist.length ? hist[hist.length - 1].room : null]].concat(plan.map((p) => [new Date(p.t).getTime() + HOUR, p.base_room]));
@@ -325,6 +327,10 @@ function timelineOption(hist, plan, tl) {
     ...(plan.some((p) => (p.pv || 0) > 0.01) ? [{ name: "PV-Überschuss (kW el)", type: "line", xAxisIndex: 1, yAxisIndex: 1, showSymbol: false, step: "middle", z: 5,
       data: plan.map((p) => [new Date(p.t).getTime() + HOUR / 2, p.pv || 0]), lineStyle: { color: css("--warn"), width: 2 },
       areaStyle: { color: css("--warn"), opacity: 0.18 }, itemStyle: { color: css("--warn") } }] : []),
+    ...(hist.some((r) => r.hz != null) ? [{ name: "Verdichter Hz", type: "line", xAxisIndex: 1, yAxisIndex: 3, showSymbol: false, z: 6, tooltip: hzTip,
+      data: hist.map((r) => [r.t, r.hz]), lineStyle: { color: css("--plan"), width: 1 }, itemStyle: { color: css("--plan") } }] : []),
+    ...(plan.some((p) => p.hz != null) ? [{ name: "Verdichter Hz (Plan)", type: "line", xAxisIndex: 1, yAxisIndex: 3, showSymbol: false, step: "middle", z: 6, tooltip: hzTip,
+      data: plan.map((p) => [new Date(p.t).getTime() + HOUR / 2, p.hz]), lineStyle: { color: css("--plan"), width: 2 }, itemStyle: { color: css("--plan") } }] : []),
     { name: "Wärme ohne Speicher", type: "line", xAxisIndex: 1, yAxisIndex: 1, showSymbol: false, step: "middle",
       data: plan.map((p) => [new Date(p.t).getTime() + HOUR / 2, p.base]), lineStyle: { color: css("--heat2"), width: 1.2, type: [3, 3] }, itemStyle: { color: css("--heat2") } },
     { name: "Preis", type: "bar", xAxisIndex: 2, yAxisIndex: 2, barWidth: "70%", markLine: nowLine,
@@ -339,7 +345,7 @@ function timelineOption(hist, plan, tl) {
       valueFormatter: (v) => fmt(v, 2) },
     graphic: [
       { type: "text", left: left + 8, top: 30, style: { text: "Raum °C", fill: css("--tx2"), fontSize: 11 } },
-      { type: "text", left: left + 8, top: "42%", style: { text: "Wärme kW · Plan in Balken", fill: css("--tx2"), fontSize: 11 } },
+      { type: "text", left: left + 8, top: "42%", style: { text: plan.some((p) => p.hz != null) ? "Wärme kW · Plan in Balken · Verdichter Hz rechts" : "Wärme kW · Plan in Balken", fill: css("--tx2"), fontSize: 11 } },
       { type: "text", left: left + 8, top: "72%", style: { text: "Preis ct/kWh", fill: css("--tx2"), fontSize: 11 } },
     ],
   };
@@ -361,11 +367,12 @@ function planTable(plan, costs) {
   if (!plan.length) return '<p class="sub">Kein Speicherplan.</p>';
   const fireCol = plan.some((p) => (p.fire || 0) > 0.01);
   const pvCol = plan.some((p) => (p.pv || 0) > 0.01);
-  const rows = plan.map((p) => `<tr><td>${hhmm(p.t)}</td><td>${fmt(p.heat, 2)}</td><td>${fmt(p.base, 2)}</td><td>${fmt(p.price, 1)}</td>${pvCol ? `<td>${(p.pv || 0) > 0.01 ? fmt(p.pv, 1) : ""}</td>` : ""}<td>${(p.dhw || 0) > 0.01 ? fmt(p.dhw, 1) : ""}</td>${fireCol ? `<td>${(p.fire || 0) > 0.01 ? fmt(p.fire, 1) : ""}</td>` : ""}`
+  const hzCol = plan.some((p) => p.hz != null);
+  const rows = plan.map((p) => `<tr><td>${hhmm(p.t)}</td><td>${fmt(p.heat, 2)}</td>${hzCol ? `<td>${p.hz != null ? p.hz : ""}</td>` : ""}<td>${fmt(p.base, 2)}</td><td>${fmt(p.price, 1)}</td>${pvCol ? `<td>${(p.pv || 0) > 0.01 ? fmt(p.pv, 1) : ""}</td>` : ""}<td>${(p.dhw || 0) > 0.01 ? fmt(p.dhw, 1) : ""}</td>${fireCol ? `<td>${(p.fire || 0) > 0.01 ? fmt(p.fire, 1) : ""}</td>` : ""}`
     + `<td>${fmt(p.room, 2)}</td><td>${fmt(p.screed, 1)}</td><td>${fmt(p.supply, 1)}</td><td>${fmt(p.outdoor, 1)}</td><td>${fmt(p.cop, 2)}</td></tr>`).join("");
   const sum = costs.plan_cost_eur != null
     ? `<p class="sub">Plan ${fmt(costs.plan_cost_eur, 2)} € · ohne Speicher ${fmt(costs.baseline_cost_eur, 2)} € · Ersparnis ${fmt(costs.savings_eur, 2)} €</p>` : "";
-  return `${sum}<table class="t"><thead><tr><th>Stunde</th><th>Wärme kW</th><th>ohne Sp.</th><th>ct/kWh</th>${pvCol ? "<th>PV kW</th>" : ""}<th>WW kW</th>${fireCol ? "<th>Kamin kW</th>" : ""}<th>Raum °C</th><th>Estrich</th><th>VL erw.</th><th>Außen</th><th>COP</th></tr></thead><tbody>${rows}</tbody></table>`;
+  return `${sum}<table class="t"><thead><tr><th>Stunde</th><th>Wärme kW</th>${hzCol ? "<th>Hz</th>" : ""}<th>ohne Sp.</th><th>ct/kWh</th>${pvCol ? "<th>PV kW</th>" : ""}<th>WW kW</th>${fireCol ? "<th>Kamin kW</th>" : ""}<th>Raum °C</th><th>Estrich</th><th>VL erw.</th><th>Außen</th><th>COP</th></tr></thead><tbody>${rows}</tbody></table>${hzCol ? '<p class="sub">Hz: Verdichterfrequenz, mit der die Wärmepumpe die geplante Wärme bringt – laut gelerntem Leistungsprofil (bei Frost inklusive Abtau-Zuschlag, ohne aktuelle Vereisung). Die Frequenzgrenze stellt sie Minute für Minute nach.</p>' : ""}`;
 }
 
 /* ------------------------------------------------------------------ Modell & Fit: control loop */
@@ -816,7 +823,7 @@ function freqlimitHTML(F) {
     ${(F.now || []).map((p) => `<p class="sub">${md(p)}</p>`).join("")}`];
   if (s.length) {
     parts.push(`<div id="fl-main" class="chart mt" style="height:${chartH(anyTrim ? 520 : 440)}px"></div>
-      <p class="sub">Oben: gesendete Grenze und tatsächliche Verdichterfrequenz – liegt die Ist-Frequenz dauerhaft über einer niedrigen Grenze, lernt FloorTwin daraus die kleinste Frequenz je °C. Mitte: gewünschte, laut Profil erwartete und gemessene Wärme. Unten: Vereisung (außen − Verdampfer) gegenüber dem Mittel${anyTrim ? " und der Leistungsabgleich des Minutenreglers" : ""}.</p>`);
+      <p class="sub">Oben: gesendete Grenze und tatsächliche Verdichterfrequenz${s.some((r) => r.plan_hz != null) ? ", gestrichelt die Frequenz, die der Speicherplan für die laufende Stunde erwartet" : ""} – liegt die Ist-Frequenz dauerhaft über einer niedrigen Grenze, lernt FloorTwin daraus die kleinste Frequenz je °C. Mitte: gewünschte, laut Profil erwartete und gemessene Wärme. Unten: Vereisung (außen − Verdampfer) gegenüber dem Mittel${anyTrim ? " und der Leistungsabgleich des Minutenreglers" : ""}.</p>`);
   } else {
     parts.push('<p class="sub">Im Zeitraum keine Zyklen mit Verdichtergrenze im Log.</p>');
   }
@@ -847,6 +854,7 @@ function drawFreqlimit(F) {
       series: [
         ln("Grenze", T("hz"), css("--plan"), { xAxisIndex: 0, yAxisIndex: 0, step: "end", lineStyle: { color: css("--plan"), width: 2 } }),
         ln("Ist-Hz", T("freq"), css("--heat"), { xAxisIndex: 0, yAxisIndex: 0 }),
+        ...(s.some((r) => r.plan_hz != null) ? [ln("Plan-Hz", T("plan_hz"), css("--tx2"), { xAxisIndex: 0, yAxisIndex: 0, step: "end", lineStyle: { color: css("--tx2"), width: 1.2, type: [6, 4] } })] : []),
         ln("gewünscht", T("wanted"), css("--mu"), { xAxisIndex: 1, yAxisIndex: 1, step: "end", lineStyle: { color: css("--mu"), width: 1.2 } }),
         ln("laut Profil", T("predicted"), css("--plan"), { xAxisIndex: 1, yAxisIndex: 1, step: "end" }),
         ln("gemessen", T("delivered"), css("--heat"), { xAxisIndex: 1, yAxisIndex: 1 }),
@@ -1203,7 +1211,8 @@ function drawStorage(D) {
   const lbl = sim ? "Simulation" : "Plan";
   const dash = (col) => ({ lineStyle: { color: col, width: 1.2, type: [6, 4] } });
   const dot = (col) => ({ lineStyle: { color: col, width: 1.4, type: [2, 3] } });
-  const grid = { left: 44, right: 48, top: 40, bottom: 26 };
+  const hasHz = !!(show.hz && show.hz.some((v) => v != null));
+  const grid = { left: 44, right: hasHz ? 92 : 48, top: 40, bottom: 26 };
   // 1. heat, price, limits
   const ser = [{ name: `Wärme ${lbl}`, type: "bar", stack: "q", barWidth: "60%", data: stoMid(show, "heat"), itemStyle: { color: css("--heat"), opacity: 0.85 } }];
   if (show.fire && show.fire.some((v) => v > 0.01)) ser.push({ name: "Kamin erwartet", type: "bar", stack: "q", data: stoMid(show, "fire"), itemStyle: { color: css("--fire"), opacity: 0.8 } });
@@ -1224,12 +1233,18 @@ function drawStorage(D) {
   } else {
     ser.push(ln("Preis (ct/kWh)", price, css("--exp"), { yAxisIndex: 1, lineStyle: { color: css("--exp"), width: 1.4 } }));
   }
+  if (hasHz) {                                   // 0.72.0: the compressor frequency each hour needs
+    const hzTip = { valueFormatter: (v) => (v == null ? "–" : `${fmt(v, 0)} Hz`) };
+    ser.push(ln(`Verdichter Hz ${lbl}`, stoMid(show, "hz"), css("--plan"), { yAxisIndex: 2, step: "middle", tooltip: hzTip, lineStyle: { color: css("--plan"), width: 2 } }));
+    if (sim && plan.hz) ser.push(ln("Verdichter Hz aktueller Plan", stoMid(plan, "hz"), css("--plan"), Object.assign({ yAxisIndex: 2, step: "middle", tooltip: hzTip }, dash(css("--plan")))));
+  }
   if (show.dhw_window && show.t.length) {
     const a = new Date(show.t[0]).getTime() + show.dhw_window.start_h * H_MS;
     ser[0].markArea = { silent: true, itemStyle: { color: css("--dhw"), opacity: 0.12 }, label: { color: css("--mu"), fontSize: 10 }, data: [[{ name: "Warmwasser", xAxis: a }, { xAxis: a + show.dhw_window.hours * H_MS }]] };
   }
   chart($("#sto1")).setOption({ animation: false, legend: legendOpt(), tooltip: tip(), grid, xAxis: stoAxisX(),
-    yAxis: [axisY({ name: "kW", nameTextStyle: { color: css("--mu") }, scale: false }), axisY({ name: "ct", nameTextStyle: { color: css("--mu") }, position: "right", splitLine: { show: false } })], series: ser });
+    yAxis: [axisY({ name: "kW", nameTextStyle: { color: css("--mu") }, scale: false }), axisY({ name: "ct", nameTextStyle: { color: css("--mu") }, position: "right", splitLine: { show: false } })]
+      .concat(hasHz ? [axisY({ name: "Hz", nameTextStyle: { color: css("--mu") }, position: "right", offset: 44, min: 0, splitLine: { show: false }, axisLabel: { color: css("--mu"), formatter: (v) => `${v}` } })] : []), series: ser });
   // 2. room with the band
   const band = sim ? S.stoSim.band : D.band, tg = D.target;
   const room = [ln(`Raum ${lbl}`, stoEnd(show, "room", D.room_now), css("--room"), { lineStyle: { color: css("--room"), width: 2.2 } })];

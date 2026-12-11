@@ -8,6 +8,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.72.0] - 2026-12-11
+
+### Added
+- The required compressor frequency of the storage plan, per hour, from the learned compressor
+  profile (and defrost profile for a plan net of defrosts): attribute `freq_hz` of
+  `sensor.floortwin_storage_plan`; in the web dashboard on Plan (right axis of the heat chart next
+  to the measured frequency, column "Hz" in the table), Übersicht ("Heute geplant" tooltip),
+  Speicher (heat chart, also for a simulation) and Wärmepumpe → Verdichtergrenze ("Plan-Hz").
+
 ## [0.71.0] - 2026-12-11
 
 ### Removed
@@ -1560,7 +1569,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.71.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.72.0...HEAD
+[0.72.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.71.0...v0.72.0
 [0.71.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.70.0...v0.71.0
 [0.70.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.69.0...v0.70.0
 [0.69.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.68.0...v0.69.0

@@ -1000,6 +1000,15 @@ class FloorTwin:
                 row["storage"][k] = result[k][:24]
         if result.get("dhw_start_h") is not None:      # 0.36.0: the dashboard shades the charge from here
             row["storage"]["dhw_start_h"] = result["dhw_start_h"]
+        try:                                           # 0.72.0: the compressor frequency each hour needs
+            hz = freqlimit.plan_freqs(result["heat_kw"][:24], (result.get("outdoor") or [])[:24],
+                                      (result.get("humidity") or [])[:24],
+                                      (self.state.get("freqlimit") or {}), off_kw=PLAN_OFF_KW)
+            if any(v is not None for v in hz):
+                row["storage"]["freq_hz"] = hz
+                result["freq_hz"] = hz
+        except Exception:                              # noqa: BLE001 – display only, never stops the cycle
+            LOGGER.warning("Plan frequencies failed", exc_info=True)
         attrs = {k: v for k, v in result.items()}
         attrs.update(storage_mode=str(config.STORAGE_MODE), generated_at=now_dt.isoformat(timespec="seconds"),
                      starts=[(now_dt + timedelta(hours=h)).astimezone().isoformat(timespec="minutes")

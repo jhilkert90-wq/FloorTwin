@@ -714,6 +714,15 @@ sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
   (only `would_hz`). `learn` keeps a reference frequency (±`STEADY_HZ` 1), `SETTLE_MIN` 15 and
   `START_MIN` 20 after a start, averages `AVERAGE_MIN` 30, `DEADBAND_KW` 0.15, EMA 0.2.
   State in `floortwin_state.json` under `freqlimit` (`held`, `learn`, `offset`, `run_since`).
+- 0.72.0: `freqlimit.plan_freqs(heat_net, temps, humidity, st, prof, off_kw)` gives the required
+  whole Hz per plan hour (None below `off_kw` or without frequency entity / calibrated profile):
+  net → gross with `dfprofile.gross_for_net` when `STORAGE_DEFROST_NET_HEAT` and the defrost
+  profile is calibrated, then per hour one `curve(t)` + offset on a grid `floor_hz`..`max_hz`
+  (np.interp, extended with the fit slope like `heat_at`, made monotone, `searchsorted`). No
+  icing. The cycle stores it as `row["storage"]["freq_hz"]` and the plan sensor attribute
+  `freq_hz` (try/except); `web/data.plan_hz(sto)` reads it and computes it for rows logged
+  before 0.72.0. Used by `timeline()` (`hz` per plan row), `web/storage.series` (also the
+  simulation), `web/hp.freqlimit_series` (`plan_hz` = first hour).
 - `hpdrive.drive(freq_mode=, gm_target=)`: running with a mode, a supply and GM → `gm_steer`
   (supply + clamp((gm − target)/20, 0.5, 6) above the band, supply within ±10, supply − 0.5 below),
   correction 0. `freqlimit.gm_target` = `hp_freq_limit_gm_target` (cap) or gm_start − 20

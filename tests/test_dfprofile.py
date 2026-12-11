@@ -222,11 +222,17 @@ def test_cycle_plans_net_heat_and_drives_the_gross_heat():
     config.set_option("storage_mode", "active")
     config.set_option("hp_compressor_frequency_entity", "sensor.cpr_hz")
     t0 = datetime(2026, 12, 1, 9, 0, tzinfo=timezone.utc).timestamp()
-    ft = cycle.FloorTwin(FakeHA(BASE))
+    ha = FakeHA(BASE)
+    ft = cycle.FloorTwin(ha)
     ft.run_cycle(t0)
     row = ft.run_cycle(t0 + 600)
     s = row["storage"]
     assert s["heat_limits_source"] == "profile+defrost"
+    # 0.72.0: the frequency each plan hour needs, from the gross heat (net / defrost factor)
+    hz = s["freq_hz"]
+    assert len(hz) == len(s["heat_kw"]) and ha.written["sensor.floortwin_storage_plan"][1]["freq_hz"] == hz
+    assert all((f is None) == (q < cycle.PLAN_OFF_KW) for f, q in zip(hz, s["heat_kw"]))
+    assert all(isinstance(f, int) and 20 <= f <= config.HP_FREQ_LIMIT_MAX_HZ for f in hz if f is not None)
     assert s["defrost_factor_max_h"][0] < 0.9
     # 0.32.1: the chart shows the planner's net maximum next to the compressor's gross maximum
     assert s["max_heat_kw_h"][0] < s["gross_max_heat_kw_h"][0]

@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.72.0)
+- The storage plan carries the required compressor frequency per hour (sensor attribute and the
+  Plan, Übersicht, Speicher and Wärmepumpe pages).
+
 ## Works (0.71.0)
 - One dashboard (FastAPI + plain JS) for everything; the image no longer carries Streamlit.
 - Wärmepumpe → Verdichtergrenze shows the current frequency-limit state in paragraphs.

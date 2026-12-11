@@ -543,3 +543,30 @@ def test_drive_passes_the_lag_through():
     out, info = hpdrive.drive(30.0, 4.98, False, supply=30.0, est=est, delivered_kw=4.49, st=st, now=1600.0,
                               freq_mode="cap", gm_target=-280.0)
     assert info["gm_lagging"] is False and info["gm_push_k"] == pytest.approx(0.6)
+
+
+# -- 0.72.0: the frequency each plan hour needs ------------------------------------------------------
+def test_plan_freqs_follow_heat_and_temperature(monkeypatch):
+    import time
+    from floortwin import dfprofile
+    prof = _profile()
+    assert freqlimit.plan_freqs([3.0], [0.0], st={}, prof=prof) == [None]        # no frequency entity
+    config.set_option("hp_compressor_frequency_entity", "sensor.freq")
+    assert freqlimit.plan_freqs([3.0], [0.0], st={}, prof=hpprofile.empty()) == [None]   # not calibrated
+    monkeypatch.setattr(dfprofile, "calibrated", lambda st=None: False)
+    t0 = time.time()
+    hz = freqlimit.plan_freqs([3.0, 4.5, 4.5, 0.0, 0.02, 0.5, 50.0, None] + [4.0] * 16,
+                              [0.0, 0.0, -3.0, 0.0, 0.0, -3.0, 0.0, 0.0] + [-3.0] * 16, st={}, prof=prof)
+    assert time.time() - t0 < 2.0
+    for q, t, f in ((3.0, 0.0, hz[0]), (4.5, 0.0, hz[1]), (4.5, -3.0, hz[2])):
+        assert abs(f - (q - 0.5 - 0.05 * t) / 0.075) <= 1.0 and freqlimit.heat_at(f, t, {}, prof) >= q - 1e-6
+    assert hz[1] > hz[0] and hz[2] > hz[1]                       # more heat / colder → higher
+    assert hz[3] is None and hz[4] is None and hz[7] is None     # no heat
+    assert hz[5] == 25 and hz[6] == 120                          # floor below 1 °C, max on top
+    assert freqlimit.plan_freqs([0.5], [3.0], st={}, prof=prof) == [20]    # 20–25 Hz zone above 1 °C
+    # plan net of defrosts → the gross heat while running needs more
+    config.set_option("storage_defrost_net_heat", True)
+    monkeypatch.setattr(dfprofile, "configured", lambda: True)
+    monkeypatch.setattr(dfprofile, "calibrated", lambda st=None: True)
+    monkeypatch.setattr(dfprofile, "gross_for_net", lambda q, t, rh=None, st=None: {"gross_kw": q / 0.8})
+    assert freqlimit.plan_freqs([4.0], [-3.0], st={}, prof=prof)[0] > hz[8]

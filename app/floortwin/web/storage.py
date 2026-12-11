@@ -135,6 +135,10 @@ def series(sto: Dict[str, Any], start: Optional[datetime]) -> Dict[str, Any]:
     src = list(sto.get("price_source") or [])
     if src:
         out["price_source"] = [src[h] if h < len(src) else None for h in range(n)]
+    from .data import plan_hz
+    hz = plan_hz(sto)                                            # 0.72.0: logged, or computed (simulation)
+    if any(v is not None for v in hz):
+        out["hz"] = [hz[h] if h < len(hz) else None for h in range(n)]
     occ = list(sto.get("dhw_occ") or [])
     if any(v and v > 0 for v in occ):
         s = sto.get("dhw_start_h")

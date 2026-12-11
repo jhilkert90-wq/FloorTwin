@@ -122,6 +122,7 @@ def freqlimit_series(hours: float = 24.0) -> List[Dict[str, Any]]:
             "delivered": _f(delivered) if live and delivered is not None and delivered >= 0 else None,
             "gap": _f(fl.get("gap_k")) if live else None, "gap_ref": _f(fl.get("gap_ref_k")) if live else None,
             "trim": _f(fl.get("trim_kw")),
+            "plan_hz": ((r.get("storage") or {}).get("freq_hz") or [None])[0],   # 0.72.0
         })
     return out
 

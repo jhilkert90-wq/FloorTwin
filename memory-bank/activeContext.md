@@ -1,6 +1,19 @@
 # Active context
 
-_Last updated: 2026-12-11 (0.71.0)_
+_Last updated: 2026-12-11 (0.72.0)_
+
+## 0.72.0 (2026-12-11) – Required compressor frequency in the plan
+- Owner asked to show the required compressor frequency wherever it makes sense (plan table,
+  charts).
+- Done:
+  - `freqlimit.plan_freqs`: whole Hz per plan hour from the learned profile plus the limit's
+    correction, net heat converted to gross with the defrost profile; no icing;
+  - the cycle logs it as `storage.freq_hz` and the plan sensor attribute `freq_hz`; the web view
+    computes it for older rows;
+  - Plan (right axis + table column), Übersicht strip tooltip, Speicher heat chart (also the
+    simulation), Wärmepumpe → Verdichtergrenze "Plan-Hz";
+  - checked locally on the export of 10.12. (fallback path, no console errors).
+- Next: watch the owner's feedback; compare the plan Hz with the real Hz once logged rows exist.
 
 ## 0.71.0 (2026-12-11) – Streamlit and `/legacy` removed
 - Owner asked to remove Streamlit and `/legacy` after 0.70.0.

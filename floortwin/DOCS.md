@@ -1303,8 +1303,11 @@ The sidebar entry **FloorTwin** opens the new dashboard. On the phone it shows o
 **Pages**
 - **Übersicht**
   - energy flow: outside, heat pump, screed, room, PV;
-  - "Heute geplant": the price of each plan hour (green cheap, red expensive, relative to the
-    day's median) and the planned heat;
+  - "Heute geplant": the price of each plan hour and the planned heat (0.63.1):
+    - price colours: green cheap (more than 0.5 ct below the day's median), red expensive (more
+      than 1 ct above), grey middle;
+    - a planned hot-water charge shows as a light-blue bar on top of the floor heat; the hot-water
+      card gives its time window;
   - "Warum macht der Regler das?": the current decision in a few sentences (storage plan and its
     pauses, degree-minute steering and frequency cap, room against target, savings, blocking,
     shadow mode, hot water, airing);
@@ -1313,7 +1316,10 @@ The sidebar entry **FloorTwin** opens the new dashboard. On the phone it shows o
   - the last 24 h and the next 24 h on one time axis: room with the comfort band (target minus
     `price_expensive_offset_k` to target plus `price_cheap_offset_k`), the planned room and the
     room without storage, heat (measured as area, planned as bars) and price;
-  - the plan as a table per hour.
+  - hot water (0.63.1): the planned charge as a light-blue bar plus a shaded window labelled
+    "Warmwasser"; past charges are shaded the same way. The expected fireplace heat, if any, is an
+    outline on top of the planned heat;
+  - the plan as a table per hour, with the column "WW kW" for planned hot water.
 - **Modell & Fit**
   - the control loop as a block diagram with live values: inputs → storage plan → controller C →
     degree-minute steering → heat pump → screed → room → observer, with the dashed feedback to

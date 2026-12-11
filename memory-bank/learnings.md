@@ -606,3 +606,7 @@
   time zone (Home Assistant passes TZ to add-ons). Without TZ they would be UTC.
 - (0.63.0) Rounding the plan heat to 2 digits before the front end rounds to 1 gives 3.948 → 3.95 →
   "4,0" while the Python text says "3,9"; kW values go out with 3 digits.
+- (0.63.1) The price classes of the web strip are relative to the plan's median price: cheap below
+  median − 0.5 ct, expensive above median + 1.0 ct, else middle. On a flat price day most hours are
+  middle. The planned hot-water charge comes from the plan outputs `dhw_occ` / `dhw_start_h` /
+  `dhw_heat_kw`; without a storage plan from `dhw.planned_start` + `duration_h`.

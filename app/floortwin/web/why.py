@@ -130,8 +130,18 @@ def explain(row: Optional[Dict[str, Any]]) -> List[Dict[str, str]]:
     if row.get("mode") == "shadow" or row.get("sent") is False and not row.get("blocking"):
         out.append({"key": "Schattenbetrieb", "text": "FloorTwin rechnet mit, sendet aber nichts."})
     m = row.get("meas") or {}
+    d = row.get("dhw") or {}
     if m.get("dhw"):
         out.append({"key": "Warmwasser", "text": "wird gerade geladen."})
+    elif d.get("status") in ("planned", "go") and d.get("planned_start"):
+        try:
+            when = datetime.fromisoformat(str(d["planned_start"])).astimezone().strftime("%H:%M")
+        except ValueError:
+            when = None
+        src = {"storage_plan": "Speicherplan", "cheapest": "günstigste Zeit"}.get(d.get("source"))
+        if when:
+            text = ("Go aktiv, Start " if d.get("status") == "go" else "geplant ") + f"{when} Uhr"
+            out.append({"key": "Warmwasser", "text": text + (f" ({src})." if src else ".")})
     if (row.get("observer") or {}).get("airing"):
         out.append({"key": "Lüften", "text": "erkannt – die Störung wird nicht gelernt."})
     for f in (_plan_sentence, _hp_sentence, _room_sentence):

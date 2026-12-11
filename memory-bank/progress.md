@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.63.1)
+- Web dashboard shows the planned hot-water charge (strip, timeline, table, card, "Warum?") and
+  all three price classes in the legend.
+
 ## Works (0.63.0)
 - Web dashboard with Übersicht, Plan and Modell & Fit (control loop), on ingress and on port 8099
   (read-only). The previous dashboard is proxied under /legacy, websocket included (checked locally

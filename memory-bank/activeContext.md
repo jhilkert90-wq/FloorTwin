@@ -2,6 +2,15 @@
 
 _Last updated: 2026-12-11 (0.63.0)_
 
+## 0.63.1 (2026-12-11) – hot water in the plan strip
+- Owner asked what the purple in "Heute geplant" is (the middle price class, missing from the
+  legend) and whether a planned hot-water charge is shown (it was not). Owner: if everything fits,
+  go on with the plan.
+- Done:
+  - middle class is grey and in the legend;
+  - planned charge in light blue on the strip, the timeline, the table, the card and "Warum?".
+- Next: Verlauf + Wärmepumpe pages (0.64.0).
+
 ## 0.63.0 (2026-12-11) – new web dashboard
 - Owner asked for a complete dashboard redesign on its own port and was shown three mockups
   (Leitstand, cards in the evcc style, control-loop diagram) made from the export of 10.12. The

@@ -230,3 +230,35 @@ def test_run_sh_and_addon_ports():
     req = open(os.path.join(ROOT, "requirements.txt"), encoding="utf-8").read()
     for pkg in ("fastapi", "uvicorn", "httpx", "websockets"):
         assert pkg in req
+
+
+# ------------------------------------------------------------------ planned hot water (0.63.1)
+def test_timeline_planned_dhw_from_storage_plan(log):
+    t = datetime.fromisoformat(log[-1]["ts"]) + timedelta(minutes=10)
+    row = _row(t)
+    row["storage"].update(dhw_heat_kw=[0.0, 4.06, 1.74, 0.0, 0.0], dhw_occ=[0.0, 0.7, 0.3, 0.0, 0.0],
+                          dhw_start_h=1.3, fire_kw=[0.0] * 5)
+    _write_log(log + [row])
+    tl = data.timeline(6)
+    assert [p["dhw"] for p in tl["plan"]] == [0.0, 4.06, 1.74, 0.0, 0.0]
+    assert tl["plan"][1]["dhw_occ"] == 0.7
+    w = tl["dhw_window"]
+    assert datetime.fromisoformat(w["start"]) == t + timedelta(hours=1.3)
+    assert datetime.fromisoformat(w["end"]) == t + timedelta(hours=2.3)
+
+
+def test_dhw_window_fallback_without_plan():
+    t = datetime(2026, 12, 10, 13, 0, tzinfo=timezone.utc)
+    newest = {"dhw": {"status": "planned", "planned_start": (t + timedelta(hours=2)).isoformat(), "duration_h": 0.75}}
+    w = data.dhw_window(None, newest)
+    assert datetime.fromisoformat(w["end"]) - datetime.fromisoformat(w["start"]) == timedelta(minutes=45)
+    assert data.dhw_window(None, {"dhw": {"status": "no_demand", "planned_start": t.isoformat()}}) is None
+    assert data.dhw_window(None, None) is None
+
+
+def test_why_planned_dhw():
+    row = _row(T)
+    start = T + timedelta(hours=3)
+    row["dhw"].update(status="planned", planned_start=start.isoformat(), source="storage_plan")
+    items = {i["key"]: i["text"] for i in why.explain(row)}
+    assert items["Warmwasser"] == f"geplant {start.astimezone():%H:%M} Uhr (Speicherplan)."

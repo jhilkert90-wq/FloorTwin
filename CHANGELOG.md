@@ -8,6 +8,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.63.1] - 2026-12-11
+
+### Added
+- Web dashboard: a planned hot-water charge is now shown:
+  - in "Heute geplant" as a light-blue bar;
+  - on the Plan page as a bar with its time window, with past charges shaded;
+  - in the plan table (column "WW kW");
+  - in the hot-water card and in "Warum?".
+
+### Fixed
+- Web dashboard: the middle price class in "Heute geplant" is grey now and listed in the legend
+  (günstig / mittel / teuer). Before it was purple and missing from the legend.
+
 ## [0.63.0] - 2026-12-11
 
 ### Added
@@ -1432,7 +1445,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.63.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.63.1...HEAD
+[0.63.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.63.0...v0.63.1
 [0.63.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.62.0...v0.63.0
 [0.62.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.61.2...v0.62.0
 [0.61.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.61.1...v0.61.2

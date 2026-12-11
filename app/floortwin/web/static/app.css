@@ -1,10 +1,10 @@
 /* FloorTwin web dashboard – dark by default, light when the device asks for it */
 :root{--bg:#0e1116;--card:#171b23;--card2:#1d222c;--line:#2a303c;--tx:#e8eaf0;--tx2:#c8ccd6;--mu:#8d95a8;
---heat:#ff8a3d;--heat2:#ffb27f;--room:#38d6a0;--plan:#9fb4ff;--price:#6b5ca8;--cheap:#3fbf6f;--exp:#e5534b;--warn:#f2c14e;
+--heat:#ff8a3d;--heat2:#ffb27f;--room:#38d6a0;--plan:#9fb4ff;--price:#5a6478;--dhw:#4fc3f7;--cheap:#3fbf6f;--exp:#e5534b;--warn:#f2c14e;
 color-scheme:dark}
 @media (prefers-color-scheme: light){
 :root{--bg:#f4f5f8;--card:#ffffff;--card2:#f0f2f6;--line:#dde1e8;--tx:#1b1f27;--tx2:#3a404c;--mu:#6a7286;
---heat:#e8701f;--heat2:#c45a10;--room:#139a6c;--plan:#4a64c8;--price:#8a7bd0;--cheap:#2a9d55;--exp:#cf3f37;--warn:#b98a0c;
+--heat:#e8701f;--heat2:#c45a10;--room:#139a6c;--plan:#4a64c8;--price:#a3abba;--dhw:#0b8fd0;--cheap:#2a9d55;--exp:#cf3f37;--warn:#b98a0c;
 color-scheme:light}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--tx);

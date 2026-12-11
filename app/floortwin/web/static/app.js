@@ -139,13 +139,17 @@ function stripSVG(W) {
   if (!plan.length) return '<p class="sub">Kein Speicherplan (Speicherplan aus oder noch nicht gerechnet).</p>';
   const cls = priceClass(plan);
   const col = { cheap: css("--cheap"), exp: css("--exp"), mid: css("--price"), none: css("--line") };
-  const maxH = Math.max(5.5, ...plan.map((p) => p.heat || 0));
+  const maxH = Math.max(5.5, ...plan.map((p) => (p.heat || 0) + (p.dhw || 0)));
   const w = (W - 4) / plan.length;
   let s = `<svg viewBox="0 0 ${W} 66" width="100%">`;
   plan.forEach((p, i) => {
     const x = 2 + i * w, hgt = 6 + ((p.heat || 0) / maxH) * 30;
     s += `<rect x="${x.toFixed(1)}" y="4" width="${(w - 2).toFixed(1)}" height="12" rx="3" fill="${col[cls(p.price)]}" opacity=".85"><title>${hhmm(p.t)} · ${fmt(p.price, 1)} ct/kWh</title></rect>`;
     s += `<rect x="${x.toFixed(1)}" y="${(52 - hgt).toFixed(1)}" width="${(w - 2).toFixed(1)}" height="${hgt.toFixed(1)}" rx="2" fill="${css("--heat")}" opacity="${(p.heat || 0) > 0.05 ? 0.9 : 0.15}"><title>${hhmm(p.t)} · ${fmt(p.heat, 1)} kW</title></rect>`;
+    if ((p.dhw || 0) > 0.01) {
+      const dh = ((p.dhw || 0) / maxH) * 30, y0 = 52 - hgt - dh;
+      s += `<rect x="${x.toFixed(1)}" y="${y0.toFixed(1)}" width="${(w - 2).toFixed(1)}" height="${dh.toFixed(1)}" rx="2" fill="${css("--dhw")}"><title>${hhmm(p.t)} · Warmwasser ${fmt(p.dhw, 1)} kW (${fmt((p.dhw_occ || 0) * 60, 0)} min)</title></rect>`;
+    }
     if (i % 6 === 0) s += `<text x="${x.toFixed(1)}" y="64" fill="${css("--mu")}" font-size="10">${hh(p.t)}h</text>`;
   });
   return s + "</svg>";
@@ -154,6 +158,11 @@ function stripSVG(W) {
 const DHW_STATUS = { running: "lädt gerade", go: "Go aktiv – wartet auf den Start", planned: "geplant", no_demand: "kein Bedarf" };
 const DHW_REASON = { mandatory_open: "Pflichtladung offen", extra_top_low: "Extra-Ladung (oben zu kalt)", extra_predicted: "Extra-Ladung absehbar",
   tank_warm: "Speicher warm genug", done: "Pflichtladung erledigt", manual_requested: "weitere Ladung angefordert" };
+
+function dhwWhen() {
+  const w = S.timeline && S.timeline.dhw_window;
+  return w ? ` · geplant ${hhmm(w.start)}–${hhmm(w.end)}` : "";
+}
 
 function renderOverview(root) {
   const n = S.now;
@@ -164,8 +173,9 @@ function renderOverview(root) {
   const hist = (S.timeline && S.timeline.history) || [];
   const diff = n.room != null && n.target != null ? n.room - n.target : null;
   const roomState = diff == null ? "" : Math.abs(diff) <= 0.2 ? "im Band" : diff > 0 ? "zu warm" : "zu kalt";
-  const dhwSub = [DHW_STATUS[n.dhw_status] || n.dhw_status, DHW_REASON[n.dhw_reason] || n.dhw_reason]
-    .filter(Boolean).join(" · ") + (n.dhw_status === "planned" && n.dhw_planned_start ? ` · Start ${hhmm(n.dhw_planned_start)}` : "");
+  const when = dhwWhen();
+  const dhwSub = [when && n.dhw_status === "planned" ? null : DHW_STATUS[n.dhw_status] || n.dhw_status, DHW_REASON[n.dhw_reason] || n.dhw_reason]
+    .filter(Boolean).join(" · ") + when;
   const c = (k, v, sub, extra = "") => `<div class="card"><div class="k">${k}</div><div class="v">${v}</div><div class="sub">${sub}</div>${extra}</div>`;
   const cards = [
     c("Raum", `${fmt(n.room, 2)} <small>°C</small>`, `Ziel ${fmt(n.target)} · ${roomState}`, sparkSVG(hist.map((r) => r.room), css("--room"))),
@@ -180,7 +190,7 @@ function renderOverview(root) {
     <div class="grid g-main">
       <div class="card"><h3>Energiefluss jetzt</h3><div id="flow"></div></div>
       <div class="card"><h3>Heute geplant</h3><div id="strip"></div>
-        <div class="legend"><span><i style="background:${css("--cheap")}"></i>günstig</span><span><i style="background:${css("--exp")}"></i>teuer</span><span><i style="background:${css("--heat")}"></i>geplante Wärme</span></div>
+        <div class="legend"><span><i style="background:${css("--cheap")}"></i>günstig</span><span><i style="background:${css("--price")}"></i>mittel</span><span><i style="background:${css("--exp")}"></i>teuer</span><span><i style="background:${css("--heat")}"></i>Heizen</span><span><i style="background:${css("--dhw")}"></i>Warmwasser</span></div>
         <h3 class="mt">Warum macht der Regler das?</h3>${whyHTML(S.why && S.why.items)}
       </div>
     </div>
@@ -203,7 +213,7 @@ function renderPlan(root) {
   root.innerHTML = `
     <div class="card"><h3>24 h zurück · 24 h Plan</h3><div id="tl" class="chart" style="height:560px"></div>
       <div class="legend"><span><i style="background:${css("--room")}"></i>Raum (gestrichelt = Plan)</span><span><i style="background:${css("--mu")}"></i>ohne Speicher</span>
-      <span><i style="background:${css("--heat")}"></i>Wärme</span><span><i style="background:${css("--cheap")}"></i>günstig</span><span><i style="background:${css("--exp")}"></i>teuer</span></div></div>
+      <span><i style="background:${css("--heat")}"></i>Wärme</span><span><i style="background:${css("--dhw")}"></i>Warmwasser</span><span><i style="background:${css("--cheap")}"></i>günstig</span><span><i style="background:${css("--price")}"></i>mittel</span><span><i style="background:${css("--exp")}"></i>teuer</span></div></div>
     <div class="card mt"><h3>Plan je Stunde</h3><div id="ptab" class="scroll"></div></div>`;
   const el = $("#tl");
   if (window.innerWidth < 760) el.style.height = "520px";
@@ -248,8 +258,13 @@ function timelineOption(hist, plan, tl) {
       lineStyle: { color: mu, width: 1.2, type: [3, 3] }, itemStyle: { color: mu } },
     { name: "Wärme", type: "line", xAxisIndex: 1, yAxisIndex: 1, showSymbol: false, data: hist.map((r) => [r.t, r.heat]),
       lineStyle: { color: css("--heat"), width: 1 }, areaStyle: { color: css("--heat"), opacity: 0.55 }, itemStyle: { color: css("--heat") }, markLine: nowLine },
-    { name: "Wärme Plan", type: "bar", xAxisIndex: 1, yAxisIndex: 1, barWidth: "70%", data: plan.map((p) => [new Date(p.t).getTime() + HOUR / 2, p.heat]),
-      itemStyle: { color: css("--heat"), opacity: 0.9, borderRadius: 2 } },
+    { name: "Wärme Plan", type: "bar", xAxisIndex: 1, yAxisIndex: 1, barWidth: "70%", stack: "plan", data: plan.map((p) => [new Date(p.t).getTime() + HOUR / 2, p.heat]),
+      itemStyle: { color: css("--heat"), opacity: 0.9 },
+      markArea: { silent: true, itemStyle: { color: css("--dhw"), opacity: 0.14 }, label: { color: css("--dhw"), fontSize: 10, position: "insideTop" }, data: dhwAreas(hist, tl.dhw_window) } },
+    { name: "Warmwasser Plan", type: "bar", xAxisIndex: 1, yAxisIndex: 1, barWidth: "70%", stack: "plan",
+      data: plan.map((p) => [new Date(p.t).getTime() + HOUR / 2, (p.dhw || 0) > 0.01 ? p.dhw : null]), itemStyle: { color: css("--dhw"), borderRadius: [2, 2, 0, 0] } },
+    ...(plan.some((p) => (p.fire || 0) > 0.01) ? [{ name: "Kamin erwartet", type: "line", xAxisIndex: 1, yAxisIndex: 1, showSymbol: false, step: "middle",
+      data: plan.map((p) => [new Date(p.t).getTime() + HOUR / 2, (p.heat || 0) + (p.fire || 0)]), lineStyle: { color: css("--warn"), width: 1.2 }, itemStyle: { color: css("--warn") } }] : []),
     { name: "Wärme ohne Speicher", type: "line", xAxisIndex: 1, yAxisIndex: 1, showSymbol: false, step: "middle",
       data: plan.map((p) => [new Date(p.t).getTime() + HOUR / 2, p.base]), lineStyle: { color: css("--heat2"), width: 1.2, type: [3, 3] }, itemStyle: { color: css("--heat2") } },
     { name: "Preis", type: "bar", xAxisIndex: 2, yAxisIndex: 2, barWidth: "70%", markLine: nowLine,
@@ -270,13 +285,25 @@ function timelineOption(hist, plan, tl) {
   };
 }
 
+function dhwAreas(hist, win) {
+  // past charges (runs of hist.dhw) and the planned window as shaded areas in the heat grid
+  const out = [];
+  let a = null;
+  hist.forEach((r, i) => {
+    if (r.dhw && a == null) a = r.t;
+    if ((!r.dhw || i === hist.length - 1) && a != null) { out.push([{ xAxis: a }, { xAxis: r.t }]); a = null; }
+  });
+  if (win) out.push([{ xAxis: win.start, name: "Warmwasser" }, { xAxis: win.end }]);
+  return out;
+}
+
 function planTable(plan, costs) {
   if (!plan.length) return '<p class="sub">Kein Speicherplan.</p>';
-  const rows = plan.map((p) => `<tr><td>${hhmm(p.t)}</td><td>${fmt(p.heat, 2)}</td><td>${fmt(p.base, 2)}</td><td>${fmt(p.price, 1)}</td>`
+  const rows = plan.map((p) => `<tr><td>${hhmm(p.t)}</td><td>${fmt(p.heat, 2)}</td><td>${fmt(p.base, 2)}</td><td>${fmt(p.price, 1)}</td><td>${(p.dhw || 0) > 0.01 ? fmt(p.dhw, 1) : ""}</td>`
     + `<td>${fmt(p.room, 2)}</td><td>${fmt(p.screed, 1)}</td><td>${fmt(p.supply, 1)}</td><td>${fmt(p.outdoor, 1)}</td><td>${fmt(p.cop, 2)}</td></tr>`).join("");
   const sum = costs.plan_cost_eur != null
     ? `<p class="sub">Plan ${fmt(costs.plan_cost_eur, 2)} € · ohne Speicher ${fmt(costs.baseline_cost_eur, 2)} € · Ersparnis ${fmt(costs.savings_eur, 2)} €</p>` : "";
-  return `${sum}<table class="t"><thead><tr><th>Stunde</th><th>Wärme kW</th><th>ohne Sp.</th><th>ct/kWh</th><th>Raum °C</th><th>Estrich</th><th>VL erw.</th><th>Außen</th><th>COP</th></tr></thead><tbody>${rows}</tbody></table>`;
+  return `${sum}<table class="t"><thead><tr><th>Stunde</th><th>Wärme kW</th><th>ohne Sp.</th><th>ct/kWh</th><th>WW kW</th><th>Raum °C</th><th>Estrich</th><th>VL erw.</th><th>Außen</th><th>COP</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 /* ------------------------------------------------------------------ Modell & Fit: control loop */

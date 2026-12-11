@@ -147,6 +147,8 @@ def now_view(row: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         "dhw_temp": _f(dhw.get("top_temp"), 1),
         "dhw_charges": dhw.get("charges_today"),
         "dhw_planned_start": dhw.get("planned_start"),
+        "dhw_duration_h": _f(dhw.get("duration_h")),
+        "dhw_source": dhw.get("source"),
         "airing": bool((row.get("observer") or {}).get("airing")),
         "steps": list(c.get("steps") or []),
     }
@@ -205,12 +207,37 @@ def timeline(hours: float = 24.0) -> Dict[str, Any]:
                 "screed": col("screed_end_of_hour", h), "supply": col("supply_expected", h, 1),
                 "outdoor": col("outdoor", h, 1), "cop": col("cop", h), "pv": col("pv_surplus_kw", h),
                 "source": (sto.get("price_source") or [None] * n)[h] if h < len(sto.get("price_source") or []) else None,
+                "dhw": col("dhw_heat_kw", h), "dhw_occ": col("dhw_occ", h, 3), "fire": col("fire_kw", h),
             })
+    newest = rows[-1] if rows else (row or last_cycle())
     band = {"below_k": _f(getattr(config, "PRICE_EXPENSIVE_OFFSET_K", 0.0)),
             "above_k": _f(getattr(config, "PRICE_CHEAP_OFFSET_K", 0.0))}
     return {"history": hist, "plan": plan, "plan_ts": row.get("ts") if row else None, "band": band,
+            "dhw_window": dhw_window(row, newest),
             "costs": {k: _f((row or {}).get("storage", {}).get(k)) for k in
                       ("plan_cost_eur", "baseline_cost_eur", "savings_eur")} if row else {}}
+
+
+def dhw_window(plan_row: Optional[Dict[str, Any]], newest: Optional[Dict[str, Any]]) -> Optional[Dict[str, str]]:
+    """The planned hot-water charge as ``{"start", "end"}`` (ISO), or None.
+
+    From the storage plan (``dhw_start_h`` and the hour shares ``dhw_occ``, as the old Speicher
+    page); without a charge in the plan from the hot-water block of the newest row
+    (``planned_start`` + ``duration_h``, e.g. while controller C runs without the plan)."""
+    sto = (plan_row or {}).get("storage") or {}
+    occ = [float(v or 0.0) for v in (sto.get("dhw_occ") or [])]
+    start = _parse_ts((plan_row or {}).get("ts"))
+    if start is not None and any(v > 0 for v in occ):
+        s_h = sto.get("dhw_start_h")
+        s_h = float(s_h) if s_h is not None else float(next(i for i, v in enumerate(occ) if v > 0))
+        a = start + timedelta(hours=s_h)
+        return {"start": a.isoformat(), "end": (a + timedelta(hours=sum(occ))).isoformat()}
+    d = (newest or {}).get("dhw") or {}
+    a = _parse_ts(d.get("planned_start")) if d.get("planned_start") else None
+    if a is not None and d.get("status") in ("planned", "go"):
+        dur = float(d.get("duration_h") or 1.0)
+        return {"start": a.isoformat(), "end": (a + timedelta(hours=dur)).isoformat()}
+    return None
 
 
 def loop_view(row: Optional[Dict[str, Any]]) -> Dict[str, Any]:

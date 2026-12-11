@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from .. import __version__
-from . import data, why
+from . import data, hp, why
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 INGRESS_GATEWAY = "172.30.32.2"       # Home Assistant Supervisor ingress proxy
@@ -105,6 +105,22 @@ def create_app(legacy_url: str = LEGACY_URL, transport: Optional[httpx.AsyncBase
     @app.get("/api/timeline")
     def timeline(hours: float = 24.0) -> JSONResponse:
         return JSONResponse(data.timeline(max(1.0, min(float(hours), 168.0))), headers=no_cache)
+
+    @app.get("/api/history")
+    def history(hours: float = 24.0) -> JSONResponse:
+        return JSONResponse(hp.history(hours), headers=no_cache)
+
+    @app.get("/api/freqlimit")
+    def freqlimit(hours: float = 24.0) -> JSONResponse:
+        return JSONResponse(hp.freqlimit_view(hours), headers=no_cache)
+
+    @app.get("/api/hp")
+    def hp_profile() -> JSONResponse:
+        return JSONResponse(hp.hp_view(), headers=no_cache)
+
+    @app.get("/api/defrost")
+    def defrost() -> JSONResponse:
+        return JSONResponse(hp.defrost_view(), headers=no_cache)
 
     @app.get("/api/loop")
     def loop() -> JSONResponse:

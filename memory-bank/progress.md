@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.64.0)
+- Web dashboard pages Verlauf (room, supply, screed, plan; 6 h to 7 days) and Wärmepumpe
+  (compressor profile, frequency heat map, frequency-limit learning, defrost profile).
+
 ## Works (0.63.2)
 - Web dashboard shows the fireplace (pill, flow box, card, "Warum?", strip, timeline, table, loop).
 

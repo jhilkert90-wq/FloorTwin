@@ -19,6 +19,9 @@ Network settings. Its pages:
 - **Übersicht**: the energy flow, the plan as a price strip, and a "Warum?" panel that says in
   words what the controller does now and why.
 - **Plan**: the last 24 h and the next 24 h on one time axis (room with band, heat, price).
+- **Verlauf** (0.64.0): room, target, plan, supply and screed over 6 h to 7 days.
+- **Wärmepumpe** (0.64.0): the learned compressor profile, the frequency limit and the defrost
+  profile.
 - **Modell & Fit**: the control loop as a diagram with live values; tap a block for details.
 Pages that are not rebuilt yet open the previous dashboard through the link "Altes Dashboard".
 

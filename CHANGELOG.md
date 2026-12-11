@@ -8,6 +8,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.64.0] - 2026-12-11
+
+### Added
+- Web dashboard: the pages **Verlauf** and **Wärmepumpe** are rebuilt.
+  - Verlauf: room, target, plan, supply and screed over 6 h, 24 h, 3 or 7 days, with summary cards.
+  - Wärmepumpe: the compressor profile (formula, curves, table per temperature, frequency heat
+    map), the frequency limit's learning, and the defrost profile.
+  - The learn and reset buttons stay in the previous dashboard for now.
+
 ## [0.63.2] - 2026-12-11
 
 ### Added
@@ -1454,7 +1463,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.63.2...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.64.0...HEAD
+[0.64.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.63.2...v0.64.0
 [0.63.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.63.1...v0.63.2
 [0.63.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.63.0...v0.63.1
 [0.63.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.62.0...v0.63.0

@@ -344,11 +344,21 @@ Checked on the owner's house: Cr +1 %, Cs +1 %, R +7 %, U −2 % vs the fit.
     `recent_cycles(hours)` build on it. The Streamlit `_last_cycle` uses `last_cycle` too.
   - Views: `now_view`, `timeline(hours)` (history plus the newest storage plan, band from the
     price offsets) and `loop_view` (the blocks of the control-loop diagram).
+- `web/hp.py` (0.64.0): views for the Verlauf and Wärmepumpe pages.
+  - `history(hours)`: per-cycle series bucketed to at most 600 points, plan values as a series
+    shifted by +1 h, and range statistics (heat energy skips log gaps over 30 min);
+  - `freqlimit_view(hours)`: the cycle series with the old page's masking (only `limiting` /
+    `shadow`, delivered ≥ 0) plus the learned `freqlimit` state;
+  - `hp_view()`: `hpprofile.summary`, bin means, curves for `REPORT_TEMPS`, the frequency
+    histogram, `heat_limits` and `dfprofile.net_limits`, the min-heat hint;
+  - `defrost_view()`: `dfprofile.summary` and `defrost_live` of the newest row.
+  - A broken profile or state file gives `available: false`, never an error.
 - `web/why.py`: `explain(row)` turns the cycle row into German sentences (`{"key", "text"}`).
   Pause hours are shown in the container's local time.
 - `web/server.py`:
   - `create_app(legacy_url, transport)`;
-  - `GET /api/now|why|timeline|loop|meta|health`;
+  - `GET /api/now|why|timeline|loop|meta|health`, and (0.64.0) `history|freqlimit` with
+    `?hours=` (1–168) and `hp|defrost`;
   - static files under `/static` (ECharts 5.5.1 vendored in `static/vendor/`, Apache-2.0).
 - Ingress guard: `is_ingress` = client in `ingress_hosts()` (172.30.32.2, plus
   `FLOORTWIN_INGRESS_HOSTS`) and server port = `FLOORTWIN_INGRESS_PORT` (3001). `/legacy` and its

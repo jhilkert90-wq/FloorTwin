@@ -58,3 +58,10 @@ footer{margin-top:18px;text-align:center}
 .g-main,.g-why{grid-template-columns:1fr}
 .g-cards,.g-4{grid-template-columns:1fr 1fr}
 .v{font-size:20px}}
+.chips{display:inline-flex;gap:4px;margin:0 0 10px;flex-wrap:wrap;vertical-align:middle}
+h3 .chips{margin:0 0 0 8px}
+.chips button{font:inherit;font-size:12px;padding:3px 10px;border-radius:999px;background:var(--card2);color:var(--mu);border:1px solid var(--line);cursor:pointer}
+.chips button.on{color:var(--tx);border-color:var(--plan)}
+.formula{font-variant-numeric:tabular-nums;margin:10px 0 4px;font-size:13px}
+code{font-size:12px;background:var(--card2);padding:1px 4px;border-radius:4px}
+details summary{cursor:pointer}

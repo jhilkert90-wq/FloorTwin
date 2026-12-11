@@ -1,6 +1,17 @@
 # Active context
 
-_Last updated: 2026-12-11 (0.63.0)_
+_Last updated: 2026-12-11 (0.64.0)_
+
+## 0.64.0 (2026-12-11) – Verlauf and Wärmepumpe in the web dashboard
+- Owner asked to continue with the Verlauf and Wärmepumpe pages.
+- Done:
+  - `web/hp.py` with `/api/history`, `/api/freqlimit`, `/api/hp` and `/api/defrost`;
+  - both pages in `app.js` with range chips (6 h to 7 days);
+  - checked locally on the export of 10.12. (phone and desktop, no console errors).
+- The learn, adopt and reset buttons are still only in the old dashboard (ingress-only POSTs come
+  with the Einstellungen release).
+- Next: Heizkreise + Warmwasser (manual hot-water charge as an ingress-only POST).
+- Open: owner to confirm the "Warum?" pause hours show local time.
 
 ## 0.63.2 (2026-12-11) – fireplace in the web dashboard
 - Owner asked whether the fireplace heat is shown ("aktuell wäre er an"); it was only a thin

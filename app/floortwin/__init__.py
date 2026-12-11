@@ -4,4 +4,4 @@ Separate Home Assistant add-on next to the legacy "ML Heating Underfloor"
 add-on.  See plans/ROADMAP.md and docs/ARCHITECTURE.md.
 """
 
-__version__ = "0.63.2"
+__version__ = "0.64.0"

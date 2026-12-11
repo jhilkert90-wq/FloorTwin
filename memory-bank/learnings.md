@@ -610,3 +610,9 @@
   median − 0.5 ct, expensive above median + 1.0 ct, else middle. On a flat price day most hours are
   middle. The planned hot-water charge comes from the plan outputs `dhw_occ` / `dhw_start_h` /
   `dhw_heat_kw`; without a storage plan from `dhw.planned_start` + `duration_h`.
+- (0.64.0) `hp_profile.json` and `defrost_profile.json` live in `DATA_DIR/two_node_data/`
+  (`fit.data_dir()`), the cycle log and `floortwin_state.json` directly in `DATA_DIR`. The export
+  zip lists them all flat, so a local run must put the profiles back into `two_node_data/`.
+- (0.64.0) The frequency histogram is dominated by the 20-Hz floor above about 3 °C (100 % of the
+  minutes there); the heat map is scaled per temperature row to its most frequent frequency, so
+  the stages of the cold rows stay visible.

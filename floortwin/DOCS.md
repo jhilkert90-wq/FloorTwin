@@ -1325,7 +1325,29 @@ The sidebar entry **FloorTwin** opens the new dashboard. On the phone it shows o
     degree-minute steering → heat pump → screed → room → observer, with the dashed feedback to
     the plan;
   - tapping a block shows its details and a 24-h chart.
-- **Verlauf, Wärmepumpe, Heizkreise, Warmwasser, Einstellungen** are rebuilt in later versions.
+- **Verlauf** (0.64.0)
+  - range chips 6 h · 24 h · 3 T · 7 T (the choice is remembered in the browser);
+  - cards: room mean and span, mean distance to the target, heat delivered, outdoor span;
+  - one chart with two panels on one time axis (pinch or scroll to zoom):
+    - room, target, planned room and outdoor temperature (right axis);
+    - supply set by FloorTwin, measured supply, screed, the screed target of controller C (only
+      where no storage plan ran) and the planned screed.
+  - Planned values belong to the end of their hour and are drawn 1 h later, as before.
+- **Wärmepumpe** (0.64.0)
+  - compressor profile: kind, steady hours, classes, the fitted formula, measured classes with
+    the fitted curve per temperature, a table per temperature (frequency range, heat, the plan's
+    largest gross and net heat, stages) and the smallest continuous heat against
+    `hp_min_heat_kw`;
+  - frequency distribution as a heat map per temperature class (the stages stand out);
+  - frequency limit (with `hp_freq_limit_enabled`): learned values, limit against real frequency,
+    wanted / predicted / measured heat, icing and the minute controller's trim, profile against
+    measurement, icing against heat, the correction per 2-K range and the smallest frequency per
+    outdoor temperature;
+  - defrost (air source): cycles, defrosts, duration, countdown, the learned thresholds, the net
+    factor per frequency and outdoor range, and the full table.
+  - Learning on demand, adopting `hp_min_heat_kw` and resetting the frequency distribution stay
+    in the previous dashboard for now.
+- **Heizkreise, Warmwasser, Einstellungen** are rebuilt in later versions.
   Until then they open the previous dashboard (button, or "Altes Dashboard" in the header).
 
 Fireplace (0.63.2, with `fireplace_temp_entity`), shown while a fire burns or still gives heat:

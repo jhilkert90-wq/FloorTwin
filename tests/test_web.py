@@ -295,3 +295,127 @@ def test_why_fire():
     glow = {i["key"]: i["text"] for i in why.explain(_row(T, fire={"temp": 60, "burning": False, "kw": 0.6}))}
     assert glow["Kamin"] == "glüht nach: 0,6 kW in den Raum."
     assert "Kamin" not in {i["key"] for i in why.explain(_row(T))}
+
+
+# ------------------------------------------------------------------ Verlauf + Wärmepumpe (0.64.0)
+from floortwin import dfprofile, hpprofile  # noqa: E402
+from floortwin import state as state_store  # noqa: E402
+from floortwin.web import hp  # noqa: E402
+
+
+def test_history_plan_shift_slab_target_and_stats(log):
+    t = datetime.fromisoformat(log[-1]["ts"]) + timedelta(minutes=10)
+    planned = _row(t)
+    planned["C"] = dict(planned["C"], plan_room_end_of_hour=22.2, plan_screed_end_of_hour=24.6)
+    _write_log(log + [planned])
+    h = hp.history(24)
+    assert h["available"] and h["hours"] == 24
+    last = h["points"][-1]
+    assert last["plan_room"] == 22.2 and last["slab_target"] is None          # plan running: no C target
+    assert h["points"][0]["slab_target"] == 24.86 and h["points"][0]["screed"] == 24.42
+    assert h["plan"] == [{"t": (t + timedelta(hours=1)).isoformat(), "room": 22.2, "screed": 24.6}]
+    st = h["stats"]
+    assert st["room_min"] <= st["room_mean"] <= st["room_max"]
+    assert st["heat_kwh"] == pytest.approx(4.376 * 24, rel=0.02)             # 10-min rows over 24 h
+
+
+def test_history_downsampling_and_clamp(log):
+    h = hp.history(24, max_points=50)
+    assert 25 <= len(h["points"]) <= 50
+    assert hp.clamp_hours(1000) == 168 and hp.clamp_hours(0) == 1 and hp.clamp_hours("x") == 24
+    assert hp.history(24)["available"] is True
+
+
+def test_api_history_on_fresh_install(client):
+    body = client.get("/api/history?hours=6").json()
+    assert body["available"] is False and body["points"] == []
+
+
+def test_freqlimit_masking_and_state(log, monkeypatch, client):
+    monkeypatch.setattr(config, "HP_FREQ_LIMIT_ENABLED", True)
+    monkeypatch.setattr(config, "HP_COMPRESSOR_FREQUENCY_ENTITY", "sensor.freq")
+    t = datetime.fromisoformat(log[-1]["ts"])
+    rows = [_row(t + timedelta(minutes=10), freqlimit={"hz": 40, "freq_now_hz": 38, "status": "defrost",
+                                                        "predicted_kw": 3.0, "delivered_kw": -1.0, "gap_k": 7.0}),
+            _row(t + timedelta(minutes=20), freqlimit={"hz": 42, "freq_now_hz": 41, "status": "limiting",
+                                                        "predicted_kw": 3.2, "delivered_kw": -0.5, "wanted_kw": 3.3}),
+            _row(t + timedelta(minutes=30), freqlimit={"hz": 42, "freq_now_hz": 42, "status": "limiting",
+                                                        "predicted_kw": 3.2, "delivered_kw": 3.1, "gap_k": 5.0, "gap_ref_k": 6.0})]
+    _write_log(log + rows)
+    state_store.save({"freqlimit": {"ice": {"a": 0.031, "samples": [[0, 1.5, -0.05]] * 6},
+                                    "offset": {"-2": -0.2, "0": 0.05}, "floor": {"-5": 31.0, "-2": 28.0},
+                                    "last_status": "limiting",
+                                    "log": [{"kind": "heat", "predicted_kw": 3.2, "measured_kw": 3.1, "changed": True,
+                                             "at": t.timestamp(), "freq_hz": 42, "temp_c": 1.0}]}})
+    v = client.get("/api/freqlimit?hours=24").json()
+    assert v["enabled"] is True
+    s = v["series"]
+    assert s[-3]["predicted"] is None and s[-3]["delivered"] is None and s[-3]["gap"] is None   # defrost
+    assert s[-2]["predicted"] == 3.2 and s[-2]["delivered"] is None                          # negative
+    assert s[-1]["delivered"] == 3.1 and s[-1]["gap_ref"] == 6.0
+    assert v["ice_slope_pct"] == 3.1 and v["ice_learned"] is True and len(v["ice_samples"]) == 6
+    assert [o["from_c"] for o in v["offset"]] == [-2.0, 0.0]
+    assert v["floor"] == [{"temp_c": -5, "hz": 31.0}, {"temp_c": -2, "hz": 28.0}]
+    assert v["checks_total"] == 1 and v["checks_changed"] == 1 and len(v["checks"]) == 1
+
+
+def test_freqlimit_disabled(client, monkeypatch):
+    monkeypatch.setattr(config, "HP_FREQ_LIMIT_ENABLED", False)
+    assert client.get("/api/freqlimit").json() == {"enabled": False}
+
+
+def _hp_state():
+    st = hpprofile.empty()
+    for f in (25, 35, 45, 55):
+        for t in (-5.0, 5.0):
+            q, n = 0.3 + 0.08 * f + 0.01 * t, 60.0
+            st["bins"][hpprofile._bin_key(f, t)] = {"f": f * n, "t": t * n, "q": q * n, "qq": q * q * n, "n": n}
+            tk = str(int(t // 2 * 2))
+            st["hist"].setdefault(tk, {})[str(f)] = n
+    st["minutes"] = 480.0
+    return st
+
+
+def test_hp_view_profile_curves_and_hint(log, monkeypatch, client):
+    monkeypatch.setattr(config, "HP_COMPRESSOR_FREQUENCY_ENTITY", "sensor.freq")
+    monkeypatch.setattr(config, "HP_SOURCE_TEMPERATURE_ENTITY", "")
+    hpprofile.save(_hp_state())
+    v = client.get("/api/hp").json()
+    assert v["configured"] and v["available"] and v["calibrated"] and v["uses_temperature"]
+    assert v["coef"]["b"] == pytest.approx(0.08, abs=1e-3)
+    assert len(v["points"]) == 8
+    assert len(v["curves"]) == len(hpprofile.REPORT_TEMPS) and len(v["curves"][0]["points"]) == 21
+    assert {h["temp_c"] for h in v["hist"]} == {-5.0, 5.0}
+    assert v["per_temp"] and "plan_max_gross_kw" in v["per_temp"][0]
+    assert v["min_heat"]["outdoor"] == 5.5 and v["min_heat"]["hint_kw"] is not None
+
+
+def test_hp_and_defrost_not_configured(client, monkeypatch):
+    monkeypatch.setattr(config, "HP_COMPRESSOR_FREQUENCY_ENTITY", "")
+    assert client.get("/api/hp").json() == {"configured": False}
+    assert client.get("/api/defrost").json() == {"configured": False}
+    monkeypatch.setattr(config, "HP_COMPRESSOR_FREQUENCY_ENTITY", "sensor.freq")
+    assert client.get("/api/hp").json()["available"] is False                # no profile yet
+
+
+def test_defrost_view(log, monkeypatch, client):
+    monkeypatch.setattr(config, "HP_COMPRESSOR_FREQUENCY_ENTITY", "sensor.freq")
+    monkeypatch.setattr(config, "HP_SOURCE_TEMPERATURE_ENTITY", "sensor.brine")
+    assert client.get("/api/defrost").json() == {"configured": True, "ground": True}
+    monkeypatch.setattr(config, "HP_SOURCE_TEMPERATURE_ENTITY", "")
+    row = {"freq_hz": 40, "temp_c": -2, "humidity": "na", "cycles": 12.0, "run_min": 70, "defrost_min": 8.0,
+           "net_kw": 3.0, "steady_kw": 3.8, "net_factor": 0.79, "net_cop": 3.1}
+    monkeypatch.setattr(dfprofile, "summary", lambda st=None: {"rows": [row], "cycles": 12.0, "calibrated": True,
+                                                              "thresholds": {"defrosts": 14}, "updated_at": None})
+    t = datetime.fromisoformat(log[-1]["ts"]) + timedelta(minutes=10)
+    _write_log(log + [_row(t, defrost_live={"evaporator_c": -4.0, "countdown_running": True, "minutes_to_defrost": 22})])
+    v = client.get("/api/defrost").json()
+    assert v["available"] and v["rows"] == [row] and v["thresholds"]["defrosts"] == 14
+    assert v["live"]["minutes_to_defrost"] == 22
+
+
+def test_static_pages_wired():
+    js = open(os.path.join(ROOT, "app", "floortwin", "web", "static", "app.js"), encoding="utf-8").read()
+    for name in ("renderHistory", "renderHeatPump", "./api/history?hours=", "./api/freqlimit?hours=", "./api/hp",
+                 "./api/defrost"):
+        assert name in js

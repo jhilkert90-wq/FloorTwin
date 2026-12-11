@@ -1,21 +1,21 @@
 /* FloorTwin web dashboard (0.63.0). Plain JS, no build step.
  * Pages: Übersicht (energy flow, plan strip, "Warum?", cards), Plan (shared time axis),
- * Modell & Fit (control-loop diagram). Other pages link to the old dashboard for now.
+ * Verlauf and Wärmepumpe (0.64.0), Modell & Fit (control-loop diagram). Other pages link to the old dashboard for now.
  * All URLs are relative so the page works behind Home Assistant ingress. */
 "use strict";
 
 const PAGES = [
   { id: "uebersicht", label: "Übersicht", render: renderOverview, needs: ["now", "why", "timeline"] },
   { id: "plan", label: "Plan", render: renderPlan, needs: ["now", "timeline"] },
-  { id: "verlauf", label: "Verlauf", legacy: "Verlauf" },
-  { id: "waermepumpe", label: "Wärmepumpe", legacy: "Wärmepumpe" },
+  { id: "verlauf", label: "Verlauf", render: renderHistory, needs: ["history"] },
+  { id: "waermepumpe", label: "Wärmepumpe", render: renderHeatPump, needs: ["hp", "freqlimit", "defrost"] },
   { id: "heizkreise", label: "Heizkreise", legacy: "Heizkreise" },
   { id: "warmwasser", label: "Warmwasser", legacy: "Status (Abschnitt Warmwasser)" },
   { id: "modell", label: "Modell & Fit", render: renderLoop, needs: ["loop", "why", "timeline"] },
   { id: "einstellungen", label: "Einstellungen", legacy: "Einrichtung / Datenimport" },
 ];
 const REFRESH_MS = 60000;
-const S = { meta: null, now: null, why: null, timeline: null, loop: null, charts: [], sel: "gm" };
+const S = { meta: null, now: null, why: null, timeline: null, loop: null, history: null, hp: null, freqlimit: null, defrost: null, charts: [], sel: "gm", hours: 24 };
 
 /* ------------------------------------------------------------------ helpers */
 const $ = (sel) => document.querySelector(sel);
@@ -47,7 +47,8 @@ function width(el, fallback = 600) { return Math.max(260, Math.floor((el && el.c
 
 /* ------------------------------------------------------------------ data */
 async function load(keys) {
-  const map = { now: "./api/now", why: "./api/why", timeline: "./api/timeline?hours=24", loop: "./api/loop" };
+  const map = { now: "./api/now", why: "./api/why", timeline: "./api/timeline?hours=24", loop: "./api/loop",
+    history: `./api/history?hours=${S.hours}`, freqlimit: `./api/freqlimit?hours=${S.hours}`, hp: "./api/hp", defrost: "./api/defrost" };
   const tasks = keys.map(async (k) => { S[k] = await getJSON(map[k]); });
   if (!S.meta) tasks.push(getJSON("./api/meta").then((m) => { S.meta = m; }));
   await Promise.all(tasks);
@@ -460,6 +461,354 @@ function renderLoop(root) {
   draw();
 }
 
+/* ------------------------------------------------------------------ time range (Verlauf, Wärmepumpe) */
+const RANGES = [[6, "6 h"], [24, "24 h"], [72, "3 T"], [168, "7 T"]];
+function storedHours() {
+  try { const h = Number(localStorage.getItem("ft-hours")); if (RANGES.some((r) => r[0] === h)) return h; } catch (e) { /* no storage */ }
+  return 24;
+}
+function rangeChips() {
+  return `<div class="chips">${RANGES.map((r) => `<button data-h="${r[0]}" class="${r[0] === S.hours ? "on" : ""}">${r[1]}</button>`).join("")}</div>`;
+}
+function wireChips(root) {
+  root.querySelectorAll(".chips button").forEach((b) => b.addEventListener("click", () => {
+    S.hours = Number(b.dataset.h);
+    try { localStorage.setItem("ft-hours", String(S.hours)); } catch (e) { /* no storage */ }
+    show();
+  }));
+}
+function timeLabel(v) { return S.hours > 24 ? `${String(new Date(v).getDate()).padStart(2, "0")}.${String(new Date(v).getMonth() + 1).padStart(2, "0")}. ${hh(v)}h` : `${hh(v)}h`; }
+function tip(extra = {}) {
+  return Object.assign({ trigger: "axis", backgroundColor: css("--card2"), borderColor: css("--line"), textStyle: { color: css("--tx"), fontSize: 12 },
+    valueFormatter: (v) => fmt(v, 2) }, extra);
+}
+function ln(name, data, col, o = {}) {
+  return Object.assign({ name, type: "line", showSymbol: false, connectNulls: false, data, lineStyle: { color: col, width: 1.8 }, itemStyle: { color: col } }, o);
+}
+function axisY(extra = {}) {
+  return Object.assign({ scale: true, axisLabel: { color: css("--mu"), formatter: (v) => fmt(v, 1) }, splitLine: { lineStyle: { color: css("--line"), type: "dashed" } } }, extra);
+}
+function axisX(extra = {}) {
+  return Object.assign({ type: "time", axisLabel: { color: css("--mu"), formatter: timeLabel, hideOverlap: true }, axisLine: { lineStyle: { color: css("--line") } },
+    splitLine: { show: false }, axisTick: { show: false } }, extra);
+}
+function legendOpt() { return { type: "scroll", top: 0, pageIconColor: css("--tx2"), pageTextStyle: { color: css("--mu") }, textStyle: { color: css("--mu"), fontSize: 11 }, itemWidth: 14, itemHeight: 3, icon: "rect" }; }
+function chartCard(id, title, h, note = "") {
+  return `<div class="card"><h3>${esc(title)}</h3><div id="${id}" class="chart" style="height:${h}px"></div>${note ? `<p class="sub">${note}</p>` : ""}</div>`;
+}
+function num(v) { return String(+Number(v).toFixed(2)).replace(".", ",").replace(/^-/, "−"); }
+function chartH(h) { return window.innerWidth < 760 ? Math.round(h * 0.85) : h; }
+
+/* ------------------------------------------------------------------ Verlauf */
+function renderHistory(root) {
+  const H = S.history || {};
+  const pts = H.points || [];
+  if (!H.available) {
+    root.innerHTML = `${rangeChips()}<div class="card"><h3>Noch keine Daten im Zeitraum</h3></div>`;
+    wireChips(root);
+    return;
+  }
+  const st = H.stats || {};
+  const k = (label, val, sub) => `<div class="card"><div class="k">${label}</div><div class="v">${val}</div><div class="sub">${sub}</div></div>`;
+  root.innerHTML = `${rangeChips()}
+    <div class="grid g-cards">
+      ${k("Raum", `${fmt(st.room_mean, 2)} <small>°C Mittel</small>`, `${fmt(st.room_min, 2)} … ${fmt(st.room_max, 2)} °C`)}
+      ${k("Abweichung", `${fmt(st.dev_mean, 2)} <small>K</small>`, "mittlerer Abstand zum Ziel")}
+      ${k("Wärme", `${fmt(st.heat_kwh, 1)} <small>kWh</small>`, "von der Wärmepumpe in den Estrich")}
+      ${k("Außen", `${fmt(Math.min(...pts.map((p) => p.outdoor).filter((x) => x != null)), 1)} … ${fmt(Math.max(...pts.map((p) => p.outdoor).filter((x) => x != null)), 1)} <small>°C</small>`, "Spanne im Zeitraum")}
+    </div>
+    <div class="mt">${chartCard("hc", "Raum und Vorlauf/Estrich", chartH(600), "Planwerte gelten fürs Stundenende und sind deshalb um 1 h nach rechts versetzt. Estrich-Soll von Regler C nur, wo kein Speicherplan lief.")}</div>`;
+  wireChips(root);
+  const T = (key) => pts.map((p) => [p.t, p[key]]);
+  const plan = H.plan || [];
+  const c = chart($("#hc"));
+  const grids = [{ top: 40, height: "36%" }, { top: "54%", height: "36%" }];
+  c.setOption({
+    animation: false, legend: legendOpt(), tooltip: tip(), axisPointer: { link: [{ xAxisIndex: "all" }] },
+    grid: grids.map((g) => ({ left: 44, right: 44, ...g })),
+    dataZoom: [{ type: "inside", xAxisIndex: [0, 1] }],
+    xAxis: [axisX({ gridIndex: 0, axisLabel: { show: false } }), axisX({ gridIndex: 1 })],
+    yAxis: [axisY({ gridIndex: 0 }), axisY({ gridIndex: 0, position: "right", splitLine: { show: false } }), axisY({ gridIndex: 1 })],
+    series: [
+      ln("Raum", T("room"), css("--room"), { xAxisIndex: 0, yAxisIndex: 0, lineStyle: { color: css("--room"), width: 2.2 } }),
+      ln("Ziel", T("target"), css("--tx2"), { xAxisIndex: 0, yAxisIndex: 0, step: "end", lineStyle: { color: css("--tx2"), width: 1.2, type: [6, 4] } }),
+      ln("Raum Plan", plan.map((p) => [p.t, p.room]), css("--plan"), { xAxisIndex: 0, yAxisIndex: 0, lineStyle: { color: css("--plan"), width: 1.6, type: [2, 3] } }),
+      ln("Außen", T("outdoor"), css("--mu"), { xAxisIndex: 0, yAxisIndex: 1, lineStyle: { color: css("--mu"), width: 1 } }),
+      ln("Vorlauf FloorTwin", T("setpoint"), css("--heat"), { xAxisIndex: 1, yAxisIndex: 2, step: "end" }),
+      ln("Vorlauf Ist", T("outlet"), css("--heat2"), { xAxisIndex: 1, yAxisIndex: 2, lineStyle: { color: css("--heat2"), width: 1.2 } }),
+      ln("Estrich", T("screed"), css("--warn"), { xAxisIndex: 1, yAxisIndex: 2, lineStyle: { color: css("--warn"), width: 2 } }),
+      ln("Estrich-Soll", T("slab_target"), css("--warn"), { xAxisIndex: 1, yAxisIndex: 2, lineStyle: { color: css("--warn"), width: 1.2, type: [6, 4] } }),
+      ln("Estrich Plan", plan.map((p) => [p.t, p.screed]), css("--plan"), { xAxisIndex: 1, yAxisIndex: 2, lineStyle: { color: css("--plan"), width: 1.6, type: [2, 3] } }),
+    ],
+    graphic: [
+      { type: "text", left: 52, top: 42, style: { text: "Raum °C · Außen rechts", fill: css("--tx2"), fontSize: 11 } },
+      { type: "text", left: 52, top: "55%", style: { text: "Vorlauf / Estrich °C", fill: css("--tx2"), fontSize: 11 } },
+    ],
+  });
+}
+
+/* ------------------------------------------------------------------ Wärmepumpe */
+const KIND_DE = { fixed_speed: "Ein/Aus", stepped: "Stufen", modulating: "modulierend", unknown: "noch unbekannt" };
+const HUM_DE = { dry: "trocken", humid: "feucht", wet: "nass", na: "–" };
+const FL_STATUS = { limiting: "begrenzt", shadow: "Schatten", defrost: "Abtauung", dhw: "Warmwasser", off: "aus", released: "frei" };
+
+function kpi(label, val, sub = "") { return `<div><div class="k">${esc(label)}</div><div class="v">${val}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`; }
+
+function hpProfileHTML(P) {
+  if (!P.configured) return `<div class="card"><h3>Verdichter-Leistungsprofil</h3><p class="sub">Trage in der Konfiguration <code>hp_compressor_frequency_entity</code> ein (Verdichterfrequenz in Hz). FloorTwin lernt dann aus dem HA-Verlauf, welche Wärme der Verdichter bei welcher Frequenz und Quellentemperatur liefert.</p></div>`;
+  if (!P.available) return `<div class="card"><h3>Verdichter-Leistungsprofil</h3><p class="sub">Noch keine Daten – das erste Lernen aus dem Verlauf läuft im Hintergrund.</p>${legacyHint("Lernen")}</div>`;
+  const src = P.source === "brine" ? "Sole ein" : "Außen";
+  let formula = "";
+  if (P.calibrated && P.coef) {
+    const c = P.coef;
+    formula = `Wärme = ${fmt(c.a, 2)} + ${fmt(c.b, 4)}·f` + (P.uses_temperature ? ` + ${fmt(c.c, 3)}·T + ${fmt(c.d, 5)}·f·T` : "")
+      + ` <span class="mu">(kW; f in Hz, T = ${src} °C; ±${fmt(P.rmse_kw, 2)} kW)</span>`;
+  }
+  const need = P.need || {};
+  const status = P.calibrated ? `<p class="formula">${formula}</p>`
+    : `<p class="sub">Noch nicht kalibriert: nötig sind ${need.bins} Klassen (je ${fmt(need.bin_minutes, 0)} min) über mindestens ${fmt(need.freq_range_hz, 0)} Hz.</p>`;
+  const mh = P.min_heat || {};
+  const hint = mh.hint_kw != null
+    ? `<p class="sub">Kleinste Dauerleistung bei ${fmt(mh.outdoor)} °C: <b>${fmt(mh.hint_kw, 2)} kW</b> – eingestellt <code>hp_min_heat_kw</code> = ${fmt(mh.current_kw, 1)} kW${mh.from_profile ? " (der Speicherplan nimmt kleinste und größte Leistung jeder Stunde aus diesem Profil; der Wert gilt für Regler C ohne Plan)" : ""}.</p>` : "";
+  return `<div class="card"><h3>Verdichter-Leistungsprofil</h3>
+      <div class="grid g-4">${kpi("Verdichter", esc(KIND_DE[P.kind] || P.kind || "–"))}${kpi("Stationäre Laufzeit", `${fmt(P.minutes / 60, 0)} <small>h</small>`)}${kpi("Klassen", String(P.bins))}${kpi("Kalibriert", P.calibrated ? "ja" : "nein")}</div>
+      ${status}<div id="hp-scatter" class="chart" style="height:${chartH(340)}px"></div>
+      <p class="sub">Punkte = Klassen (5 Hz × 2 K), Größe = Minuten, Farbe = ${src}-Temperatur; Linien = gelernte Kennlinie je Temperatur. Nur stationäre Heizminuten (nicht im Anlauf, nicht um die Abtauung, kein Warmwasser).</p></div>
+    <div class="grid g-why mt">
+      <div class="card"><h3>Leistung je Temperatur</h3><div class="scroll">${perTempTable(P, src)}</div>${hint}</div>
+      ${chartCard("hp-hist", "Frequenzverteilung", chartH(300), "Stationäre Minuten je Temperaturklasse und Frequenz, je Zeile relativ zur häufigsten Frequenz – helle Felder sind die Stufen der Wärmepumpe.")}
+    </div>`;
+}
+
+function perTempTable(P, src) {
+  const rows = P.per_temp || [];
+  if (!rows.length) return '<p class="sub">–</p>';
+  const net = rows.some((r) => r.plan_max_net_kw != null);
+  return `<table class="t"><thead><tr><th>${src} °C</th><th>Hz P10–P90</th><th>Wärme kW</th><th>Plan max. kW</th>${net ? "<th>netto kW</th>" : ""}<th>Stufen Hz</th><th>min</th></tr></thead><tbody>`
+    + rows.map((r) => `<tr><td>${fmt(r.temp_c, 0)}</td><td>${r.f_min_hz}–${r.f_max_hz}</td><td>${fmt(r.heat_min_kw, 2)}–${fmt(r.heat_max_kw, 2)}</td><td>${fmt(r.plan_max_gross_kw, 2)}</td>`
+      + `${net ? `<td>${fmt(r.plan_max_net_kw, 2)}</td>` : ""}<td>${esc((r.peaks_hz || []).join(", "))}</td><td>${r.minutes}</td></tr>`).join("")
+    + `</tbody></table><p class="sub">P90: 90 % der Heizminuten lagen darunter. „Plan max.“: größte Leistung, mit der der Speicherplan rechnet (höchste je gehaltene Frequenz${P.f_high_hz != null ? `, ${fmt(P.f_high_hz, 0)} Hz` : ""})${net ? "; „netto“: davon über ganze Abtauzyklen" : ""}.</p>`;
+}
+
+function tempColor(t, lo, hi) {
+  // cold = blue, warm = orange (same hues in both themes)
+  const x = hi > lo ? Math.max(0, Math.min(1, (t - lo) / (hi - lo))) : 0.5;
+  const a = [74, 144, 226], b = [255, 138, 61];
+  return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * x)).join(",")})`;
+}
+
+function drawHpCharts(P) {
+  const el = $("#hp-scatter");
+  if (el) {
+    const pts = P.points || [];
+    const ts = pts.map((p) => p.t);
+    const lo = Math.min(...ts, -10), hi = Math.max(...ts, 10);
+    const c = chart(el);
+    c.setOption({
+      animation: false, legend: legendOpt(), grid: { left: 44, right: 16, top: 34, bottom: 34 },
+      tooltip: { trigger: "item", backgroundColor: css("--card2"), borderColor: css("--line"), textStyle: { color: css("--tx"), fontSize: 12 },
+        formatter: (p) => (p.seriesName === "gemessen" ? `${fmt(p.data[0], 0)} Hz bei ${fmt(p.data[3], 1)} °C: ${fmt(p.data[1], 2)} kW (${fmt(p.data[2], 0)} min)` : `${p.seriesName}: ${fmt(p.data[0], 0)} Hz → ${fmt(p.data[1], 2)} kW`) },
+      xAxis: { type: "value", scale: true, name: "Hz", nameLocation: "end", nameTextStyle: { color: css("--mu") }, axisLabel: { color: css("--mu") }, splitLine: { show: false }, axisLine: { lineStyle: { color: css("--line") } } },
+      yAxis: axisY({ name: "kW", nameTextStyle: { color: css("--mu") } }),
+      series: [{ name: "gemessen", type: "scatter", data: pts.map((p) => [p.f, p.kw, p.minutes, p.t]),
+        symbolSize: (d) => 5 + Math.min(16, Math.sqrt(d[2]) / 3), itemStyle: { opacity: 0.75, color: (p) => tempColor(p.data[3], lo, hi) } }]
+        .concat((P.curves || []).map((cv) => ({ name: cv.temp_c == null ? "Kennlinie" : `${fmt(cv.temp_c, 0)} °C`, type: "line", showSymbol: false, data: cv.points,
+          lineStyle: { width: 1.6, type: [5, 3], color: cv.temp_c == null ? css("--heat") : tempColor(cv.temp_c, lo, hi) }, itemStyle: { color: cv.temp_c == null ? css("--heat") : tempColor(cv.temp_c, lo, hi) } }))),
+    });
+  }
+  const hel = $("#hp-hist");
+  if (hel && (P.hist || []).length) {
+    const rows = P.hist;
+    const freqs = Array.from(new Set(rows.flatMap((r) => r.bins.map((b) => b[0])))).sort((a, b) => a - b);
+    const data = [];
+    rows.forEach((r, yi) => {
+      const tot = r.bins.reduce((s, b) => s + (b[1] || 0), 0) || 1;
+      const top = Math.max(...r.bins.map((b) => b[1] || 0)) || 1;
+      r.bins.forEach((b) => data.push([freqs.indexOf(b[0]), yi, Math.round(((b[1] || 0) / top) * 100), Math.round(((b[1] || 0) / tot) * 1000) / 10]));
+    });
+    const c = chart(hel);
+    c.setOption({
+      animation: false, grid: { left: 44, right: 12, top: 10, bottom: 30 },
+      tooltip: { backgroundColor: css("--card2"), borderColor: css("--line"), textStyle: { color: css("--tx"), fontSize: 12 },
+        formatter: (p) => `${freqs[p.data[0]]} Hz bei ${fmt(rows[p.data[1]].temp_c, 0)} °C: ${fmt(p.data[3], 1)} % der Minuten` },
+      xAxis: { type: "category", data: freqs, axisLabel: { color: css("--mu"), interval: Math.max(0, Math.ceil(freqs.length / 10) - 1) }, axisLine: { lineStyle: { color: css("--line") } }, name: "Hz", nameLocation: "end", nameTextStyle: { color: css("--mu") } },
+      yAxis: { type: "category", data: rows.map((r) => fmt(r.temp_c, 0)), axisLabel: { color: css("--mu") }, axisLine: { lineStyle: { color: css("--line") } } },
+      visualMap: { show: false, min: 0, max: 100, dimension: 2, inRange: { color: [css("--card2"), css("--heat")] } },
+      series: [{ type: "heatmap", data, itemStyle: { borderColor: css("--card"), borderWidth: 1 } }],
+    });
+  }
+}
+
+function freqlimitHTML(F) {
+  if (!F || !F.enabled) return "";
+  const s = F.series || [];
+  const anyTrim = s.some((r) => Math.abs(r.trim || 0) >= 0.05);
+  const parts = [`<div class="card mt"><h3>Verdichtergrenze ${rangeChips()}</h3>
+    <div class="grid g-4">${kpi("Abgleiche", String(F.checks_total), `${F.checks_changed} übernommen`)}${kpi("Verlust je K Vereisung", `${fmt(F.ice_slope_pct, 1)} <small>%</small>`, F.ice_learned ? "gelernt" : "Startwert")}
+      ${kpi("Mindestfrequenz gelernt", `${(F.floor || []).length} <small>°C-Stufen</small>`)}${kpi("Status", esc(FL_STATUS[F.status] || F.status || "–"))}</div>`];
+  if (s.length) {
+    parts.push(`<div id="fl-main" class="chart mt" style="height:${chartH(anyTrim ? 520 : 440)}px"></div>
+      <p class="sub">Oben: gesendete Grenze und tatsächliche Verdichterfrequenz – liegt die Ist-Frequenz dauerhaft über einer niedrigen Grenze, lernt FloorTwin daraus die kleinste Frequenz je °C. Mitte: gewünschte, laut Profil erwartete und gemessene Wärme. Unten: Vereisung (außen − Verdampfer) gegenüber dem Mittel${anyTrim ? " und der Leistungsabgleich des Minutenreglers" : ""}.</p>`);
+  } else {
+    parts.push('<p class="sub">Im Zeitraum keine Zyklen mit Verdichtergrenze im Log.</p>');
+  }
+  parts.push("</div>");
+  parts.push(`<div class="grid g-why mt">
+    ${(F.checks || []).length ? chartCard("fl-check", "Profil gegen Messung", chartH(280), "Jeder Punkt ein Abgleich aus 5 eingeschwungenen Minuten im Zeitraum. Auf der Linie stimmt das Profil; größere Abweichungen verschieben die Korrektur des Temperaturbereichs um ein Fünftel.") : ""}
+    ${(F.ice_samples || []).length >= 5 ? chartCard("fl-ice", "Vereisung → Leistung", chartH(280), "Jeder Punkt 5 eingeschwungene Minuten. Die Steigung nutzt die Grenze, um bei Eis nachzuregeln.") : ""}
+    ${(F.offset || []).length ? chartCard("fl-off", "Korrektur je 2-K-Bereich", chartH(240), "Negativ: die Wärmepumpe liefert weniger als das Profil.") : ""}
+    ${(F.floor || []).length ? chartCard("fl-floor", "Kleinste Frequenz je Außentemperatur", chartH(240), `Darunter läuft die Wärmepumpe bei dieser Temperatur nicht; der Plan rechnet dort mit dieser Frequenz als kleinster Dauerleistung.${F.min_hz > F.low_min_hz && F.low_zone_above_c != null ? ` Ab ${fmt(F.low_zone_above_c, 1)} °C darf sie bis ${F.low_min_hz} Hz hinab und regelt dort selbst (FloorTwin führt nur die Gradminuten).` : ""}`) : ""}
+  </div>`);
+  return parts.join("");
+}
+
+function drawFreqlimit(F) {
+  if (!F || !F.enabled) return;
+  const s = F.series || [];
+  const T = (k) => s.map((r) => [r.t, r[k]]);
+  const el = $("#fl-main");
+  if (el) {
+    const anyTrim = s.some((r) => Math.abs(r.trim || 0) >= 0.05);
+    const grids = [{ top: 34, height: "24%" }, { top: "38%", height: "24%" }, { top: "71%", height: "19%" }];
+    const c = chart(el);
+    c.setOption({
+      animation: false, legend: legendOpt(), tooltip: tip(), axisPointer: { link: [{ xAxisIndex: "all" }] },
+      grid: grids.map((g) => ({ left: 44, right: 44, ...g })), dataZoom: [{ type: "inside", xAxisIndex: [0, 1, 2] }],
+      xAxis: [axisX({ gridIndex: 0, axisLabel: { show: false } }), axisX({ gridIndex: 1, axisLabel: { show: false } }), axisX({ gridIndex: 2 })],
+      yAxis: [axisY({ gridIndex: 0 }), axisY({ gridIndex: 1 }), axisY({ gridIndex: 2 }), axisY({ gridIndex: 2, position: "right", splitLine: { show: false } })],
+      series: [
+        ln("Grenze", T("hz"), css("--plan"), { xAxisIndex: 0, yAxisIndex: 0, step: "end", lineStyle: { color: css("--plan"), width: 2 } }),
+        ln("Ist-Hz", T("freq"), css("--heat"), { xAxisIndex: 0, yAxisIndex: 0 }),
+        ln("gewünscht", T("wanted"), css("--mu"), { xAxisIndex: 1, yAxisIndex: 1, step: "end", lineStyle: { color: css("--mu"), width: 1.2 } }),
+        ln("laut Profil", T("predicted"), css("--plan"), { xAxisIndex: 1, yAxisIndex: 1, step: "end" }),
+        ln("gemessen", T("delivered"), css("--heat"), { xAxisIndex: 1, yAxisIndex: 1 }),
+        ln("Vereisung", T("gap"), css("--dhw"), { xAxisIndex: 2, yAxisIndex: 2 }),
+        ln("Mittel", T("gap_ref"), css("--mu"), { xAxisIndex: 2, yAxisIndex: 2, lineStyle: { color: css("--mu"), width: 1.2, type: [6, 4] } }),
+      ].concat(anyTrim ? [{ name: "Abgleich kW", type: "bar", xAxisIndex: 2, yAxisIndex: 3, data: T("trim"), itemStyle: { color: css("--warn"), opacity: 0.6 } }] : []),
+      graphic: [
+        { type: "text", left: 52, top: 36, style: { text: "Hz", fill: css("--tx2"), fontSize: 11 } },
+        { type: "text", left: 52, top: "39%", style: { text: "Wärme kW", fill: css("--tx2"), fontSize: 11 } },
+        { type: "text", left: 52, top: "72%", style: { text: "Vereisung K", fill: css("--tx2"), fontSize: 11 } },
+      ],
+    });
+  }
+  const valueAxis = (name, extra = {}) => Object.assign({ type: "value", scale: true, name, nameLocation: "middle", nameGap: 26, nameTextStyle: { color: css("--mu"), fontSize: 11 },
+    axisLabel: { color: css("--mu"), formatter: num }, splitLine: { lineStyle: { color: css("--line"), type: "dashed" } }, axisLine: { lineStyle: { color: css("--line") } } }, extra);
+  const itemTip = (f) => ({ trigger: "item", backgroundColor: css("--card2"), borderColor: css("--line"), textStyle: { color: css("--tx"), fontSize: 12 }, formatter: f });
+  const ce = $("#fl-check");
+  if (ce) {
+    const pts = F.checks || [];
+    const top = Math.ceil(Math.max(1, ...pts.flatMap((p) => [p.predicted || 0, p.measured || 0])) * 2 + 0.2) / 2;
+    const low = Math.max(0, Math.floor(Math.min(top, ...pts.flatMap((p) => [p.predicted || top, p.measured || top])) * 2 - 0.2) / 2);
+    chart(ce).setOption({
+      animation: false, legend: legendOpt(), grid: { left: 48, right: 14, top: 30, bottom: 40 },
+      tooltip: itemTip((p) => (p.data.length > 2 ? `${p.data[2]} Hz bei ${fmt(p.data[3], 1)} °C: Profil ${fmt(p.data[0], 2)} kW, gemessen ${fmt(p.data[1], 2)} kW` : "")),
+      xAxis: valueAxis("laut Profil kW", { min: low, max: top }), yAxis: valueAxis("gemessen kW", { min: low, max: top, nameGap: 34 }),
+      series: [
+        { name: "gleich", type: "line", showSymbol: false, silent: true, data: [[low, low], [top, top]], lineStyle: { color: css("--mu"), type: [5, 4], width: 1 }, itemStyle: { color: css("--mu") } },
+        { name: "im Totband", type: "scatter", symbolSize: 7, data: pts.filter((p) => !p.changed).map((p) => [p.predicted, p.measured, p.freq_hz, p.temp_c]), itemStyle: { color: css("--plan"), opacity: 0.7 } },
+        { name: "übernommen", type: "scatter", symbolSize: 8, data: pts.filter((p) => p.changed).map((p) => [p.predicted, p.measured, p.freq_hz, p.temp_c]), itemStyle: { color: css("--exp") } },
+      ],
+    });
+  }
+  const ie = $("#fl-ice");
+  if (ie) {
+    const pts = (F.ice_samples || []).map((p) => [p.gap, p.loss_pct]);
+    const xs = pts.map((p) => p[0]);
+    const lo = Math.min(...xs), hi = Math.max(...xs), a = (F.ice_slope_pct || 0);
+    chart(ie).setOption({
+      animation: false, legend: legendOpt(), grid: { left: 48, right: 14, top: 30, bottom: 40 },
+      tooltip: itemTip((p) => `${fmt(p.data[0], 1)} K über dem Mittel: ${fmt(p.data[1], 0)} %`),
+      xAxis: valueAxis("Abstand über dem Mittel K"), yAxis: valueAxis("Wärme gegenüber Profil %", { nameGap: 34 }),
+      series: [
+        { name: "Zyklen", type: "scatter", symbolSize: 5, data: pts, itemStyle: { color: css("--plan"), opacity: 0.45 } },
+        { name: `gelernt: −${fmt(a, 1)} % je K`, type: "line", showSymbol: false, data: [[lo, -a * lo], [hi, -a * hi]], lineStyle: { color: css("--exp"), width: 2 }, itemStyle: { color: css("--exp") } },
+      ],
+    });
+  }
+  const oe = $("#fl-off");
+  if (oe) {
+    const o = F.offset || [];
+    chart(oe).setOption({
+      animation: false, grid: { left: 48, right: 14, top: 14, bottom: 40 },
+      tooltip: itemTip((p) => `${p.name} °C: ${p.value > 0 ? "+" : ""}${fmt(p.value, 2)} kW`),
+      xAxis: { type: "category", data: o.map((r) => `${fmt(r.from_c, 0)}…${fmt(r.to_c, 0)}`), axisLabel: { color: css("--mu"), fontSize: 10 }, axisLine: { lineStyle: { color: css("--line") } } },
+      yAxis: valueAxis("kW", { scale: false, nameGap: 40 }),
+      series: [{ type: "bar", data: o.map((r) => ({ value: r.kw, itemStyle: { color: (r.kw || 0) < 0 ? css("--exp") : css("--cheap"), borderRadius: 2 } })) }],
+    });
+  }
+  const fe = $("#fl-floor");
+  if (fe) {
+    const f = F.floor || [];
+    const marks = [{ yAxis: F.min_hz, name: `kleinste Grenze ${F.min_hz} Hz` }];
+    chart(fe).setOption({
+      animation: false, grid: { left: 48, right: 14, top: 14, bottom: 40 },
+      tooltip: itemTip((p) => `${p.data[0]} °C: ${fmt(p.data[1], 1)} Hz`),
+      xAxis: valueAxis("Außentemperatur °C"), yAxis: valueAxis("Hz", { min: (v) => Math.floor(Math.min(v.min, F.min_hz) / 5) * 5, max: (v) => Math.ceil((v.max + 1) / 5) * 5 }),
+      series: [{ type: "line", data: f.map((r) => [r.temp_c, r.hz]), symbolSize: 8, lineStyle: { color: css("--plan"), width: 2 }, itemStyle: { color: css("--plan") },
+        markLine: { symbol: "none", silent: true, lineStyle: { color: css("--mu"), type: "dashed" }, label: { color: css("--mu"), fontSize: 10, formatter: (p) => p.name, position: "insideEndTop" }, data: marks } }],
+    });
+  }
+}
+
+function defrostHTML(D) {
+  if (!D || !D.configured) return "";
+  if (D.ground) return '<div class="card mt"><h3>Abtauung</h3><p class="sub">Erdwärmepumpe: keine Abtauung.</p></div>';
+  const th = D.thresholds || {}, live = D.live || {};
+  const next = live.countdown_running ? kpi("Nächste Abtauung in", `${fmt(live.minutes_to_defrost, 0)} <small>min</small>`)
+    : kpi("Abtau-Countdown", live.evaporator_c != null || live.countdown_running === false ? "läuft nicht" : "–", live.evaporator_c != null ? `Verdampfer ${fmt(live.evaporator_c, 1)} °C` : "");
+  const parts = [];
+  if (th.countdown_below_c != null) parts.push(`Der Countdown startet, wenn der Verdampfer unter <b>${fmt(th.countdown_below_c, 1)} °C</b> fällt (${th.countdown_starts} Starts); Startwert im Median ${fmt(th.countdown_start_min, 0)} min`);
+  if (th.early_defrosts) parts.push(`<b>${th.early_defrosts} vorzeitige Abtauungen</b> (Countdown noch nicht abgelaufen) bei Verdampfer ${fmt(th.early_evaporator_c, 1)} °C, Verdichter ${fmt(th.early_freq_hz, 0)} Hz`);
+  if (th.timer_evaporator_c != null) parts.push(`reguläre Abtauungen bei Verdampfer ${fmt(th.timer_evaporator_c, 1)} °C (Median)`);
+  const rows = D.rows || [];
+  const table = rows.length ? `<div class="scroll mt"><table class="t"><thead><tr><th>Hz</th><th>Außen °C</th><th>Feuchte</th><th>Zyklen</th><th>Lauf min</th><th>Abtau min</th><th>netto kW</th><th>stat. kW</th><th>Faktor</th><th>Netto-COP</th></tr></thead><tbody>`
+    + rows.map((r) => `<tr><td>${r.freq_hz}–${r.freq_hz + 10}</td><td>${fmt(r.temp_c, 0)}…${fmt(r.temp_c + 2, 0)}</td><td>${esc(HUM_DE[r.humidity] || r.humidity)}</td><td>${fmt(r.cycles, 0)}</td><td>${r.run_min}</td><td>${fmt(r.defrost_min, 1)}</td>`
+      + `<td>${fmt(r.net_kw, 2)}</td><td>${fmt(r.steady_kw, 2)}</td><td>${fmt(r.net_factor, 2)}</td><td>${fmt(r.net_cop, 2)}</td></tr>`).join("") + "</tbody></table></div>" : "";
+  return `<div class="card mt"><h3>Abtauung: was netto ankommt</h3>
+    <div class="grid g-4">${kpi("Abtauzyklen", fmt(D.cycles, 0))}${kpi("Abtauungen", String(th.defrosts || 0))}${kpi("Dauer einer Abtauung", th.defrost_minutes != null ? `${fmt(th.defrost_minutes, 0)} <small>min</small>` : "–")}${next}</div>
+    ${parts.length ? `<p class="sub">${parts.join("; ")}.</p>` : ""}
+    ${rows.length ? `<div id="df-net" class="chart" style="height:${chartH(280)}px"></div><p class="sub">Anteil der stationären Verdichterwärme, der über ganze Abtauzyklen (Abtauende bis Abtauende, Abtauung und Erholung eingeschlossen) netto ankommt; eine Linie je 2-K-Bereich außen, Punktgröße = Zyklen.${D.net_heat_in_plan ? " Der Speicherplan rechnet je Stunde mit dieser Netto-Wärme." : ""}</p>`
+      : '<p class="sub">Noch keine Abtauzyklen – das erste Lernen aus dem Verlauf läuft im Hintergrund. Ein Zyklus zählt von Abtauende zu Abtauende, wenn der Verdichter dazwischen durchläuft.</p>'}
+    ${rows.length ? `<details class="mt"><summary class="sub">Tabelle (${rows.length} Klassen)</summary>${table}</details>` : ""}</div>`;
+}
+
+function drawDefrost(D) {
+  const el = $("#df-net");
+  if (!el) return;
+  const byT = {};
+  (D.rows || []).forEach((r) => {
+    if (r.net_factor == null) return;
+    const g = (byT[r.temp_c] = byT[r.temp_c] || {});
+    const b = (g[r.freq_hz] = g[r.freq_hz] || { w: 0, s: 0 });
+    b.w += r.cycles; b.s += r.net_factor * r.cycles;
+  });
+  const temps = Object.keys(byT).map(Number).sort((a, b) => a - b);
+  const lo = Math.min(...temps), hi = Math.max(...temps);
+  chart(el).setOption({
+    animation: false, legend: legendOpt(), grid: { left: 48, right: 14, top: 34, bottom: 40 },
+    tooltip: { trigger: "item", backgroundColor: css("--card2"), borderColor: css("--line"), textStyle: { color: css("--tx"), fontSize: 12 },
+      formatter: (p) => `${p.seriesName}, ${p.data[0] - 5}–${p.data[0] + 5} Hz: Faktor ${fmt(p.data[1], 2)} (${fmt(p.data[2], 0)} Zyklen)` },
+    xAxis: { type: "value", scale: true, name: "Verdichterfrequenz Hz", nameLocation: "middle", nameGap: 26, nameTextStyle: { color: css("--mu"), fontSize: 11 }, axisLabel: { color: css("--mu") }, splitLine: { show: false }, axisLine: { lineStyle: { color: css("--line") } } },
+    yAxis: axisY({ name: "netto / stationär", nameTextStyle: { color: css("--mu"), fontSize: 11 }, axisLabel: { color: css("--mu"), formatter: (v) => fmt(v, 2) } }),
+    series: temps.map((t) => {
+      const g = byT[t], col = tempColor(t + 1, lo, hi + 2);
+      const data = Object.keys(g).map(Number).sort((a, b) => a - b).map((f) => [f + 5, g[f].s / g[f].w, g[f].w]);
+      return { name: `${fmt(t, 0)}…${fmt(t + 2, 0)} °C`, type: "line", data, symbol: "circle", symbolSize: (d) => 4 + Math.min(9, Math.sqrt(d[2])), lineStyle: { color: col, width: 1.6 }, itemStyle: { color: col } };
+    }),
+  });
+}
+
+function renderHeatPump(root) {
+  const P = S.hp || {}, F = S.freqlimit, D = S.defrost;
+  root.innerHTML = hpProfileHTML(P) + freqlimitHTML(F) + defrostHTML(D)
+    + `<div class="card mt"><h3>Lernen und Zurücksetzen</h3><p class="sub">Profile neu aus dem Verlauf lernen, <code>hp_min_heat_kw</code> übernehmen oder die Frequenzverteilung nach einer geänderten Kurve zurücksetzen – das geht vorerst im alten Dashboard (Seite „Wärmepumpe“).</p>${legacyHint("Wärmepumpe")}</div>`;
+  wireChips(root);
+  if (P.available) drawHpCharts(P);
+  drawFreqlimit(F);
+  if (D && D.rows) drawDefrost(D);
+}
+
 /* ------------------------------------------------------------------ pages not ported yet */
 function renderLegacy(root, page) {
   root.innerHTML = `<div class="card"><h3>${esc(page.label)}</h3><p class="sub">Diese Seite wird in einer der nächsten Versionen neu gebaut. Bis dahin steht sie im alten Dashboard (Seite „${esc(page.legacy)}“).</p>${legacyHint(page.label)}</div>`;
@@ -489,5 +838,6 @@ window.addEventListener("hashchange", () => { show(); schedule(); });
 let resizeT = null;
 window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(show, 250); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) show(); });
+S.hours = storedHours();
 show();
 schedule();

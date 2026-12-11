@@ -257,5 +257,7 @@ above the target. A steady screed below the room only means "gains exceed losses
   ingress port.
 - Every URL in the front end is relative (`./api/...`, `./static/...`), so the page works under the
   Home Assistant ingress path.
+- Readers: `web/data.py` (overview, plan, loop) and `web/hp.py` (Verlauf, Wärmepumpe, 0.64.0). Each
+  returns `available: false` (or `configured` / `enabled: false`) instead of raising.
 - Pages not yet rebuilt link to `/legacy/`. A rebuilt page replaces its Streamlit page; Streamlit
   goes away once all pages are rebuilt.

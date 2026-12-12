@@ -1037,23 +1037,33 @@ each for heating and for hot water), the costs and the savings. Heating and hot 
 shown apart and never added up (0.75.1): no total heat, electricity, performance factor or cost.
 - **Measured:** every hour from `thermal_power_entity` and `power_consumption_entity` (needed, plus
   `outdoor_temp_entity`). Minutes with `dhw_status_entity` on count as hot water, the rest as
-  heating. A defrost's negative heat (taken back from the screed) counts against heating. The
+  heating. A defrost's negative heat (taken back from the screed) counts against heating. Heating
+  electricity counts only while the compressor runs (`hp_power_min_on_w`); the rest is
+  **standby**, shown on its own (0.75.2). The
   history is read in the background once (from the start of an applied InfluxDB import, else
   `two_node_fit_window_days`), then every hour; the button *Statistik neu berechnen* reads it all
   again.
 - **Costs:**
   - actual = measured electricity × the grid price of that hour;
   - **nur Heizkurve** = the heat the heating curve gives at that hour's outdoor temperature (as in
-    the storage plan's comparison: no controller, no storage, no PV) ÷ the measured hourly COP ×
-    the price;
-  - **ohne Speicher** = the heat controller C would have given without storage (the plan's first
-    hour, from the log) ÷ the plan's COP × the price.
-  The savings compare these with the actual heating cost.
+    the storage plan's comparison: no controller, no storage, no PV) ÷ COP × the price;
+  - **ohne Speicher** (0.75.2) = controller C, recomputed after the day has ended: from the
+    house's state at midnight, with the day's real outdoor temperature and the real gains (fire,
+    sun, people, airing – taken from how the room really moved), the heat C would have given; plus
+    the difference of the heat stored in screed and room at the day's end (so a storage that ends
+    the day fuller or emptier is not counted as a saving or a loss). Needs the cycle log of that
+    day (at least 80 %); otherwise "–". Until 0.75.1 the first hour of each new plan was used –
+    each plan starts C from the house the storage had already charged, so those hours added up to
+    a C that never existed (on the owner's data 57 / 28 / 39 kWh against a fair 51 / 31 / 36 kWh).
+  - COP for both: the learned COP line at the hour's outdoor temperature, scaled per day to the
+    heating COP measured that day (a humid frost day with many defrosts runs well below the line).
+  The savings compare these with the actual heating cost (without standby).
 - **Prices:** Tibber gives only today and tomorrow, so FloorTwin keeps every hourly price from
   0.75.0 on and takes older ones once from the log's plan rows. A period shows costs only when at
   least 90 % of its hours have a price; otherwise "–" (energy and TAZ/MAZ/JAZ are always shown).
 - Files: `two_node_data/stats_hours.json` (measured hours), `two_node_data/stats_plan_hours.json`
-  (price, controller C heat, COP and target per hour); hours older than four years are dropped.
+  (price, controller-C replay heat, COP and target per hour; replayed days); hours older than four
+  years are dropped. Both are in the analysis export, with the day table `tables/stats_days.csv`.
 
 ## Heat pump load forecast (EOS Connect)
 FloorTwin publishes the heat pump's electrical load forecast as

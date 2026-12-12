@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.75.2)
+- Statistik: controller C per day replayed from the log; standby apart; COP line scaled per day.
+
 ## Works (0.75.1)
 - Statistik and the history card keep heating and hot water apart (no totals).
 

@@ -1,6 +1,17 @@
 # Active context
 
-_Last updated: 2026-12-12 (0.75.1)_
+_Last updated: 2026-12-12 (0.75.2)_
+
+## 0.75.2 (2026-12-12) – Fair "ohne Speicher" in the statistics
+- Owner saw more heat than "ohne Speicher" on 10.–12.12. Cause: the statistics stitched
+  `baseline_heat_kw[0]` of successive plans; each plan starts C from the storage-charged house.
+  Fix: per-day replay of C from the log (real gains backed out of the room equation, end-state
+  correction), standby apart, COP line scaled to the day's measured COP.
+- Wind (owner's sensor CSV, Sep–Nov): +0.08 kW per m/s, day error 0.28 → 0.27 kW. Owner chose:
+  statistics first; wind as its own release later (wind term in the fit, forecast from
+  `weather.home`, only if validation improves).
+- Next: after the update check that the replayed C per day is close to the measured heat; then
+  the wind release.
 
 ## 0.75.1 (2026-12-12) – Heating and hot water apart
 - Owner: heat, electricity and TAZ / MAZ / JAZ must be shown for heating and hot water separately,

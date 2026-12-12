@@ -866,15 +866,26 @@ sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
 - `stats.py`: `update(ha, now, since, reset)` reads `thermal_power_entity`,
   `power_consumption_entity`, `outdoor_temp_entity`, `dhw_status_entity` in daily chunks
   (`fit.parse_history`, `data.events_to_minutes`) and stores per UTC hour `hh`/`hw`/`eh`/`ew`
-  (kWh heating / hot water heat and electricity; signed heat, hour scaled from ≥ 30 valid minutes)
+  (kWh heating / hot water heat and electricity; signed heat, hour scaled from ≥ 30 valid minutes),
+  `es` (standby: el below `hp_power_min_on_w` outside hot water; store version 2, 0.75.2)
   and `ta` in `two_node_data/stats_hours.json` (`last_ts` → incremental; first run from the import
   manifest's `from`). `maybe_update` starts it in a thread at most hourly (relearn flag
   `stats_relearn` → `reset`), skipped while the profile backfills run.
 - `stats.on_cycle(row, now, price_entries, log_path)` (from `FloorTwin._log`): once
   `backfill_from_log`, then per clock hour `p` (price from the Tibber cache, else the plan's
   `price[0]`), `c` (`baseline_heat_kw[0]`), `cop` (`cop[0]`), `tg` (target) – first row of the hour
-  wins – in `two_node_data/stats_plan_hours.json`.
+  wins – in `two_node_data/stats_plan_hours.json`. `c` is kept but no longer used (0.75.2).
+- `stats.replay_pending(log_path, now)` (every cycle, cheap once yesterday is done): for each
+  finished local day of the log (+ `.1`) without a replay, `replay_day` puts the logged room,
+  screed, outdoor and heat (`energy.heat_kwh`) on the 10-min grid, backs out the gain from the room
+  equation (`cr·dTr/dt − (Ts−Tr)/r + u·(Tr−Ta)`), runs `loadforecast.simulate_heat` (controller C,
+  integral 0) from the first state, steps the real and the C heat through `model.step` and adds
+  `cs·ΔTs + cr·ΔTr` of the end states to C (spread pro rata). Result per hour → `cr`; per day →
+  `replay_days[day]` (`c_kwh`, `c_raw_kwh`, `stored_kwh`, `actual_kwh`, `status`). < 80 % coverage
+  or a gap > 1 h → `too_little_log`.
 - `stats.summary(period)` (day 31 / month 13 / year 5, local time): energy, AZ = heat ÷ el, actual
   cost, curve cost (current `active_params`, `loadforecast.cop_curve` at the hour's outdoor),
-  controller C cost and savings; costs None below `PRICE_COVER` (0.9) priced hours.
+  controller C cost from `cr` and savings, standby; curve and C use the COP line × the day factor
+  `_day_cop_scale` (measured heating el ÷ el the line expects, clipped 0.4–1.6); costs None below
+  `PRICE_COVER` (0.9) priced hours.
   `web/statsview.view` caches it 60 s for `/api/stats`; action `stats_relearn`.

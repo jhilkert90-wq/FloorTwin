@@ -8,6 +8,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.75.2] - 2026-12-12
+
+### Fixed
+- Statistik, "ohne Speicher": controller C is now recomputed per finished day – from the
+  midnight state with the day's real weather, fireplace and disturbances, the heat stored at the
+  day's end evened out. Before, the first hour of every new plan was used; each plan starts C from
+  the house the storage had already charged, so the sum looked like less heat than the storage
+  needed (on 10.–12.12. 57 / 28 / 39 kWh against a fair 51 / 31 / 36 kWh).
+- Statistik: standby electricity (heat pump off) no longer counts as heating; it is shown on its
+  own. "Nur Heizkurve" and "ohne Speicher" use the COP line scaled to the heating COP measured
+  that day (humid frost days with many defrosts were priced far too cheap).
+- The analysis export contains the statistics files and a day table.
+
 ## [0.75.1] - 2026-12-12
 
 ### Changed
@@ -1639,7 +1652,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.75.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.75.2...HEAD
+[0.75.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.75.1...v0.75.2
 [0.75.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.75.0...v0.75.1
 [0.75.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.74.1...v0.75.0
 [0.74.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.74.0...v0.74.1

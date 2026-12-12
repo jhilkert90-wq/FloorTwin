@@ -39,6 +39,10 @@ STATE_FILES = [
      "nightly fit, setup wizard"),
     ("plan_inputs.json", "Inputs of the last storage plan (for the simulation)", "page 'Speicher' simulation"),
     ("balance.json", "Hydraulic balancing: loops, flows, results", "page 'Heizkreise'"),
+    ("stats_hours.json", "Measured heat and electricity per hour: heating, hot water, standby, outdoor",
+     "page 'Statistik'"),
+    ("stats_plan_hours.json", "Per hour: price, plan COP, target, controller-C replay heat (cr); replayed days",
+     "page 'Statistik'"),
 ]
 
 
@@ -128,6 +132,11 @@ def _tables() -> Dict[str, pd.DataFrame]:
     except Exception:
         pass
     try:
+        from . import stats
+        out["stats_days.csv"] = pd.DataFrame(stats.summary("day").get("rows") or [])
+    except Exception:
+        pass
+    try:
         out["defrost_profile_bins.csv"] = pd.DataFrame(dfprofile.summary().get("rows") or [])
     except Exception:
         pass
@@ -188,7 +197,9 @@ def build_zip(days: Optional[float] = 7) -> bytes:
                    "tables/planner_heat_limits_by_outdoor.csv  min/max heat the planner uses per outdoor °C",
                    "tables/defrost_profile_bins.csv  defrost profile bins (net factor, net COP)",
                    "tables/cop_line_by_outdoor.csv  learned COP line used for the plan cost",
-                   "tables/cop_map.csv  COP map outdoor × supply (supply loss per K)"]
+                   "tables/cop_map.csv  COP map outdoor × supply (supply loss per K)",
+                   "tables/stats_days.csv  page 'Statistik' per day: heating / hot water / standby, "
+                   "controller-C replay, heating curve, costs"]
         zf.writestr("README.txt", "\n".join(readme) + "\n")
     return buf.getvalue()
 

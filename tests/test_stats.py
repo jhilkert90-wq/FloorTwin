@@ -32,7 +32,7 @@ def stat_options():
 
 def _history(hours=6):
     """Heating 2 kW / 0.5 kW el; hour 2: 30 min hot water 6 kW / 2 kW el; hour 3: a 10-min defrost
-    −3 kW / 0.3 kW el; outdoor 0 °C."""
+    −3 kW / 0.3 kW el; hour 5: the last 30 min off, 40 W standby; outdoor 0 °C."""
     ev = {"power_w": [], "el_w": [], "outdoor": [(T0 - pd.Timedelta(hours=1), 0.0)], "dhw": [(T0 - pd.Timedelta(hours=1), "off")]}
     for h in range(hours):
         t = T0 + pd.Timedelta(hours=h)
@@ -45,6 +45,9 @@ def _history(hours=6):
         if h == 3:
             ev["power_w"] += [(t + pd.Timedelta(minutes=20), -3000.0), (t + pd.Timedelta(minutes=30), 2000.0)]
             ev["el_w"] += [(t + pd.Timedelta(minutes=20), 300.0), (t + pd.Timedelta(minutes=30), 500.0)]
+        if h == 5:
+            ev["power_w"].append((t + pd.Timedelta(minutes=30), 0.0))
+            ev["el_w"].append((t + pd.Timedelta(minutes=30), 40.0))
     for k in ev:
         ev[k].sort(key=lambda x: x[0])
     return ev
@@ -56,7 +59,8 @@ def test_measured_hours_split_heating_hot_water_and_defrost():
     assert info["status"] == "ok"
     h = stats.load()["hours"]
     k = lambda i: stats.hour_key(T0 + pd.Timedelta(hours=i))      # noqa: E731
-    assert h[k(0)] == {"hh": 2.0, "hw": 0.0, "eh": 0.5, "ew": 0.0, "ta": 0.0}
+    assert h[k(0)] == {"hh": 2.0, "hw": 0.0, "eh": 0.5, "ew": 0.0, "es": 0.0, "ta": 0.0}
+    assert h[k(5)]["eh"] == pytest.approx(0.25) and h[k(5)]["es"] == pytest.approx(0.02)   # standby apart
     assert h[k(2)]["hw"] == pytest.approx(3.0) and h[k(2)]["ew"] == pytest.approx(1.0)
     assert h[k(2)]["hh"] == pytest.approx(1.0) and h[k(2)]["eh"] == pytest.approx(0.25)
     assert h[k(3)]["hh"] == pytest.approx(2.0 * 50 / 60 - 0.5, abs=1e-3)       # the defrost counts against
@@ -92,7 +96,7 @@ def test_summary_costs_curve_and_performance_factor(monkeypatch):
     plan = {"hours": {}}
     for i in range(6):
         t = T0 + pd.Timedelta(hours=i)
-        plan["hours"][stats.hour_key(t)] = {"p": 0.30, "c": 2.4, "cop": 4.0, "tg": 22.0}
+        plan["hours"][stats.hour_key(t)] = {"p": 0.30, "c": 9.9, "cr": 2.4, "cop": 4.0, "tg": 22.0}
     stats._write(stats.PLAN_FILE, plan)
     monkeypatch.setattr(loadforecast, "cop_curve", lambda st, now=None: {"intercept": 4.0, "slope": 0.0})
     from floortwin import observer
@@ -104,8 +108,13 @@ def test_summary_costs_curve_and_performance_factor(monkeypatch):
                                                              "curve_cost_eur", "c_cost_eur")}
     assert tot["heat_dhw_kwh"] == pytest.approx(3.0, abs=0.1) and tot["el_dhw_kwh"] == pytest.approx(1.0, abs=0.1)
     q = storage.curve_heat(p.u, p.q0, 22.0, 0.0)
-    assert tot["curve_cost_eur"] == pytest.approx(6 * q / 4.0 * 0.30, abs=0.02)
-    assert tot["c_cost_eur"] == pytest.approx(6 * 2.4 / 4.0 * 0.30, abs=0.02)
+    hours = stats.load()["hours"]
+    k = sum(r["hh"] / 4.0 for r in hours.values() if r["hh"] > 0.1) / sum(r["eh"] for r in hours.values() if r["hh"] > 0.1)
+    assert k < 1.0                                                   # defrost: measured below the line
+    assert tot["curve_cost_eur"] == pytest.approx(6 * q / (4.0 * k) * 0.30, abs=0.02)
+    assert tot["c_cost_eur"] == pytest.approx(6 * 2.4 / (4.0 * k) * 0.30, abs=0.02)   # the replay, not "c"
+    assert sum(r["standby_kwh"] for r in s["rows"]) == pytest.approx(0.02, abs=0.01)
+    assert sum(r["c_heat_kwh"] for r in s["rows"]) == pytest.approx(6 * 2.4, abs=0.1)
     assert tot["cost_heating_eur"] == pytest.approx(tot["el_heating_kwh"] * 0.30, abs=0.05)
     assert tot["cost_dhw_eur"] == pytest.approx(tot["el_dhw_kwh"] * 0.30, abs=0.05)
     r = s["rows"][0]
@@ -145,3 +154,73 @@ def test_maybe_update_and_relearn_flag(monkeypatch):
     assert stats.maybe_update(object(), now=1600.0)
     stats._THREAD.join(5)
     assert calls == [False, True] and not os.path.exists(os.path.join(stats._dir(), stats.RELEARN_FLAG))
+
+
+def test_day_cop_scale_follows_the_measured_cop(monkeypatch):
+    from floortwin import loadforecast
+    curve = {"intercept": 4.5, "slope": 0.0}
+    key = stats.hour_key(T0 + pd.Timedelta(hours=12))
+    hours = {key: {"hh": 0.9, "eh": 0.3, "ta": 1.0}}
+    assert stats._day_cop_scale(hours, curve) == {}                  # under 0.5 kWh: no scale
+    hours = {stats.hour_key(T0 + pd.Timedelta(hours=10 + i)): {"hh": 3.0, "eh": 1.0, "ta": 1.0} for i in range(3)}
+    (k,) = stats._day_cop_scale(hours, curve).values()
+    assert k == pytest.approx(3.0 / 4.5)                             # COP 3 measured, 4.5 on the line → el × 1.5
+    assert loadforecast.cop_at(curve, 1.0) * k == pytest.approx(3.0)
+
+
+def _replay_log(p, ta=2.0, target=22.3, room=22.3, screed=None, storage_shift=False, fire_h=None, gap_h=None):
+    """10-min log rows of one day made with the model: controller C (or C shifted into the night as
+    a storage would) heats; ``fire_h``: 3 kW from that hour for 6 h that nobody forecast."""
+    from floortwin import loadforecast, config as cfg
+    from floortwin import model as tn
+    start, end = stats._day_bounds("2026-12-11")
+    n = int((end - start).total_seconds() / 600) + 6
+    gain = [p.q0 + (3.0 if fire_h is not None and fire_h * 6 <= k < (fire_h + 6) * 6 else 0.0) for k in range(n)]
+    ta_a = [ta] * n
+    screed = screed if screed is not None else room + 2.0
+    c = loadforecast.simulate_heat(p, room, screed, ta_a, gain, target, 0.0, (float(cfg.CLAMP_MIN_ABS), float(cfg.CLAMP_MAX_ABS)))
+    heat = list(c)
+    if storage_shift:                                                # night charge, day pause: same energy
+        day = sum(heat[36:96])
+        heat = [h * (1.0 + day / max(1e-6, sum(heat[:36]))) if k < 36 else 0.0 if k < 96 else h
+                for k, h in enumerate(heat)]
+    rows, tr, ts = [], room, screed
+    for k in range(n):
+        t = start + pd.Timedelta(minutes=10 * k)
+        if gap_h is None or not (gap_h * 6 <= k < (gap_h + 6) * 6):
+            rows.append({"ts": t.isoformat(), "target": target, "state": {"room": tr, "screed": ts},
+                         "meas": {"outdoor": ta}, "energy": {"heat_kwh": heat[k - 1] / 6.0 if k else 0.0}})
+        tr, ts = tn.step(p, tr, ts, ta, gain[k], heat[k])
+    return rows, sum(heat[:n - 6]) / 6.0, sum(c[:n - 6]) / 6.0
+
+
+def test_replay_gives_controller_c_from_the_real_day():
+    from floortwin import observer
+    p, _ = observer.active_params()
+    start, end = stats._day_bounds("2026-12-11")
+    pts = lambda rows: sorted(x for x in map(stats._row_point, rows) if x)          # noqa: E731
+    rows, actual, c = _replay_log(p)                                 # C itself heated: the replay is C
+    res = stats.replay_day(pts(rows), p, start, end)
+    assert res["c_kwh"] == pytest.approx(actual, rel=0.03) and len(res["hours"]) in (23, 24, 25)
+    assert sum(res["hours"].values()) == pytest.approx(res["c_kwh"], abs=0.05)
+    # a storage charges at night and pauses in the day, and an unforecast fire burns: C from the real
+    # state with the real gains plus the stored-heat difference ≈ what was really needed
+    rows, actual, _ = _replay_log(p, storage_shift=True, fire_h=10)
+    res = stats.replay_day(pts(rows), p, start, end)
+    assert res["c_kwh"] == pytest.approx(actual, rel=0.08)
+    rows, _, _ = _replay_log(p, gap_h=3)                             # 6 h missing: no replay
+    assert stats.replay_day(pts(rows), p, start, end) is None
+
+
+def test_replay_pending_stores_the_hours(tmp_path):
+    from floortwin import observer
+    p, _ = observer.active_params()
+    rows, actual, _ = _replay_log(p)
+    log = tmp_path / "log.jsonl"
+    log.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+    now = stats._day_bounds("2026-12-12")[0].timestamp() + 7200
+    assert stats.replay_pending(str(log), now) == 1
+    plan = stats.load_plan()
+    assert plan["replay_days"]["2026-12-11"]["status"] == "ok"
+    assert sum(h.get("cr", 0.0) for h in plan["hours"].values()) == pytest.approx(actual, rel=0.03)
+    assert stats.replay_pending(str(log), now) == 0                  # done once

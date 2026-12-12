@@ -38,11 +38,18 @@ def test_export_zip_holds_state_tables_log_and_readme():
     st = hp.empty()
     st["minutes"] = 5.0
     hp.save(st)
+    from floortwin import stats
+    stats._write(stats.STORE_FILE, dict(stats.empty(), hours={stats.hour_key(now): {"hh": 2.0, "hw": 0.0, "eh": 0.5,
+                                                                                   "ew": 0.0, "es": 0.0, "ta": 1.0}}))
+    stats._write(stats.PLAN_FILE, {"hours": {stats.hour_key(now): {"p": 0.3, "cr": 2.1}}})
     data = export.build_zip(days=7)
     zf = zipfile.ZipFile(io.BytesIO(data))
     names = set(zf.namelist())
     assert {"README.txt", "options.json", "log/cycles.jsonl", "log/cycles_flat.csv",
-            "tables/storage_plan_current.csv", "state/hp_profile.json"} <= names
+            "tables/storage_plan_current.csv", "state/hp_profile.json", "state/stats_hours.json",
+            "state/stats_plan_hours.json", "tables/stats_days.csv"} <= names
+    days = pd.read_csv(io.BytesIO(zf.read("tables/stats_days.csv")))
+    assert days["heat_heating_kwh"].iloc[0] == 2.0 and days["c_heat_kwh"].iloc[0] == 2.1
     assert len(zf.read("log/cycles.jsonl").decode().strip().splitlines()) == 1   # 10-day-old row left out
     plan = pd.read_csv(io.BytesIO(zf.read("tables/storage_plan_current.csv")))
     assert list(plan["heat_kw"]) == [3.0, 0.0, 4.5] and "hour_end" in plan

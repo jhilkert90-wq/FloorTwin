@@ -275,6 +275,7 @@ def entity_map() -> Dict[str, str]:
         "dhw": config.DHW_STATUS_ENTITY_ID,
         "fireplace": config.FIREPLACE_STATUS_ENTITY_ID,
         "sun": config.SUN_PROTECTION_ENTITY_ID,
+        "wind": str(getattr(config, "WIND_SPEED_ENTITY", "") or ""),   # 0.76.0
     }
     from . import valves
     for i, ent in enumerate(valves.entities()):         # 0.42.0: return valves
@@ -334,6 +335,8 @@ def ingest(ha_client: Any, store: pd.DataFrame, now: Optional[datetime] = None) 
     # 0.41.3: chunk borders on the grid; an unaligned start lost the row at every day border
     start = pd.Timestamp(start).floor(tdd.GRID)
     chunks, rows, empty = 0, 0, []
+    from . import wind
+    wind_f = wind.history_factor(ha_client) if "wind" in entities else 1.0
     t = start
     while t < end:
         t_end = min(end, t + pd.Timedelta(days=1))
@@ -345,6 +348,8 @@ def ingest(ha_client: Any, store: pd.DataFrame, now: Optional[datetime] = None) 
             return store, {"status": "error", "reason": f"history request failed at {t.isoformat()}",
                            "chunks": chunks, "rows": rows}
         events = parse_history(raw, entities)
+        if events.get("wind") and wind_f != 1.0:              # 0.76.0: the grid keeps m/s
+            events["wind"] = [(t, None if v is None else v * wind_f) for t, v in events["wind"]]
         lacking = [k for k in REQUIRED if not events.get(k)]
         if lacking:
             empty.append({"from": t.isoformat(), "missing": lacking})
@@ -389,10 +394,12 @@ def observer_disturbance_series(g: pd.DataFrame, p: tn.TwoNodeParams,
     times: List[pd.Timestamp] = []
     if "valve" not in g:
         g = g.assign(valve=0.0)
+    if "wind" not in g:
+        g = g.assign(wind=np.nan)
     cols = [g[c].to_numpy(dtype=float) for c in ("RT", "AT", "VLT", "RLT", "P", "PV", "sun", "fireplace", "dhw",
-                                                   "valve")]
+                                                   "valve", "wind")]
     for k, ts in enumerate(g.index):
-        rt, at, vlt, rlt, pw, pv, sun, fire, dhw, valve = (c[k] for c in cols)
+        rt, at, vlt, rlt, pw, pv, sun, fire, dhw, valve, wnd = (c[k] for c in cols)
         if not np.isfinite(rt):
             continue
         power = float(pw) if np.isfinite(pw) else None      # grid P is in kW
@@ -403,7 +410,8 @@ def observer_disturbance_series(g: pd.DataFrame, p: tn.TwoNodeParams,
                         sun=float(sun) if np.isfinite(sun) else 0.0,
                         fireplace=float(fire) if np.isfinite(fire) else 0.0,
                         dhw=bool(np.isfinite(dhw) and dhw > 0.5),
-                        valve=float(valve) if np.isfinite(valve) else 0.0)
+                        valve=float(valve) if np.isfinite(valve) else 0.0,
+                        wind=float(wnd) if np.isfinite(wnd) else None)
         now = ts.timestamp()
         o.observe(now, m, p, power)
         if o.ready and now >= t_start and not o.in_dip:
@@ -500,7 +508,9 @@ def fixed_params(g_train: pd.DataFrame, train: "tdd.Windows", fire_temp: bool) -
     * ``kv`` (0.43.0) until the return valves were open ``MIN_VALVE_HOURS`` in the training rows
       (0.42.0 asked for a 2 % share, which a long window with a short valve history never reaches);
     * ``dpv`` (0.43.0) unless both halves of the day have ``MIN_SUN_SHARE`` sunny steps;
-    * ``gfp`` while the fireplace module learns it from the fireplace temperature.
+    * ``gfp`` while the fireplace module learns it from the fireplace temperature;
+    * ``uw`` (0.76.0) without a wind sensor, or with wind values in less than ``MIN_WIND_SHARE`` of
+      the training steps, or with a calm mean below ``MIN_WIND_MS``.
     """
     at_values = train.ta.ravel()
     at_range = float(np.percentile(at_values, 95) - np.percentile(at_values, 5)) if at_values.size else 0.0
@@ -518,7 +528,14 @@ def fixed_params(g_train: pd.DataFrame, train: "tdd.Windows", fire_temp: bool) -
         fixed.add("dpv")
     if fire_temp:
         fixed.add("gfp")
+    from . import wind
+    w = g_train["wind"] if "wind" in g_train else pd.Series(dtype=float)
+    wind_share = float(w.notna().mean()) if len(w) else 0.0
+    wind_mean = float(w.mean()) if w.notna().any() else 0.0
+    if not wind.configured() or wind_share < tdd.MIN_WIND_SHARE or wind_mean < tdd.MIN_WIND_MS:
+        fixed.add("uw")
     info = {"at_range_k": round(at_range, 2), "valve_hours": round(valve_hours, 1),
+            "wind_share": round(wind_share, 3), "wind_mean_ms": round(wind_mean, 2),
             "valve_share": round(valve_share, 4),
             "sun_share_morning": round(am_share, 3), "sun_share_afternoon": round(pm_share, 3)}
     return fixed, info
@@ -878,7 +895,9 @@ def run(do_ingest: bool = True, do_fit: bool = True, ha_client: Any = None) -> D
                     ", ".join(f"{k}: {a} → {b}" for k, (a, b) in changed.items()))
         store = empty_store()
         summary["sensor_change"] = changed
-        fresh = True
+        # 0.76.0: a new wind sensor only adds a column – the other sensors did not change, so the
+        # next fit stays an ordinary one (step limit, minimum gain)
+        fresh = fresh or not set(changed) <= {"wind"}
     elif meta and meta.get("version") != tdd.DATA_RULES_VERSION:
         LOGGER.info("Two-node store: data rules changed, rebuilding from HA and seeds")
         store = empty_store()

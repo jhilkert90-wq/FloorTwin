@@ -26,7 +26,7 @@ from . import model as tn
 
 GRID = "10min"
 DATA_RULES_VERSION = 1
-GRID_COLUMNS = ["RT", "AT", "VLT", "RLT", "P", "PV", "sun", "fireplace", "dhw", "heating", "ok", "valve"]
+GRID_COLUMNS = ["RT", "AT", "VLT", "RLT", "P", "PV", "sun", "fireplace", "dhw", "heating", "ok", "valve", "wind"]
 LEADS = np.array([6, 12, 18, 24, 36, 48])  # steps (1, 2, 3, 4, 6, 8 h)
 HORIZON = 48
 WARMUP = 72  # 12 h screed observer before each window
@@ -34,17 +34,19 @@ WARMUP = 72  # 12 h screed observer before each window
 # screed start value is forgotten during the 12-h warm-up), while the observer
 # uses RLT + s0 as a screed measurement.  It is estimated separately so that
 # the observer is consistent with the fitted model (fit.estimate_s0).
-FIT_NAMES = ["cr", "cs", "r", "u", "gpv", "bl", "q0", "eta", "kv", "dpv"]
+FIT_NAMES = ["cr", "cs", "r", "u", "gpv", "bl", "q0", "eta", "kv", "dpv", "uw"]
 FIT_LB = {"cr": 0.5, "cs": 0.5, "r": 0.05, "u": 0.02, "gpv": 0.0, "bl": 0.0,
-          "q0": -2.0, "s0": -4.0, "eta": 0.05, "gfp": 0.0, "kv": 0.0, "dpv": -3.0}
+          "q0": -2.0, "s0": -4.0, "eta": 0.05, "gfp": 0.0, "kv": 0.0, "dpv": -3.0, "uw": 0.0}
 FIT_UB = {"cr": 80.0, "cs": 80.0, "r": 10.0, "u": 0.6, "gpv": 5.0, "bl": 1.0,
-          "q0": 2.0, "s0": 4.0, "eta": 1.0, "gfp": 15.0, "kv": 4.0, "dpv": 3.0}
+          "q0": 2.0, "s0": 4.0, "eta": 1.0, "gfp": 15.0, "kv": 4.0, "dpv": 3.0, "uw": 0.05}
 # Scale of a "normal" parameter change for the regularisation towards a prior.
 PRIOR_SCALE = {"cr": 5.0, "cs": 1.0, "r": 0.2, "u": 0.02, "gpv": 0.2, "bl": 0.1,
-               "q0": 0.2, "s0": 0.5, "eta": 0.1, "gfp": 1.0, "kv": 0.3, "dpv": 0.2}
-PARAM_KEYS = ["cr", "cs", "r", "u", "gpv", "bl", "gfp", "q0", "s0", "eta", "kv", "dpv"]
-# Keys a stored parameter set may lack (sets before 0.42.0 / 0.43.0); they keep the base value.
-NEW_PARAM_KEYS = ("kv", "dpv")
+               "q0": 0.2, "s0": 0.5, "eta": 0.1, "gfp": 1.0, "kv": 0.3, "dpv": 0.2, "uw": 0.005}
+PARAM_KEYS = ["cr", "cs", "r", "u", "gpv", "bl", "gfp", "q0", "s0", "eta", "kv", "dpv", "uw"]
+# Keys a stored parameter set may lack (sets before 0.42.0 / 0.43.0 / 0.76.0); they keep the base value.
+NEW_PARAM_KEYS = ("kv", "dpv", "uw")
+MIN_WIND_SHARE = 0.5      # 0.76.0: uw is fitted once this share of the training steps has a wind value
+MIN_WIND_MS = 0.5         # ... and the wind was not calm all the time (mean above this, m/s)
 MIN_VALVE_HOURS = 20.0    # 0.43.0: kv is fitted once the valves were open this long in training
 MAX_VALVE_SHARE = 0.5     # 0.43.2: ... and not when they were open most of the time (kv ~ q0)
 MIN_SUN_SHARE = 0.05      # 0.43.0: dpv only when both halves of the day have this share of sunny steps
@@ -148,7 +150,7 @@ def grid_from_events(
     shares.append(share)
     pv, _ = minutes_to_grid(m["pv_w"].clip(lower=0.0), idx) if "pv_w" in m else (pd.Series(0.0, index=idx), None)
     g["PV"] = pv.fillna(0.0)
-    for col in ("dhw", "fireplace", "sun"):
+    for col in ("dhw", "fireplace", "sun", "wind"):
         if col in m:
             g[col], _ = minutes_to_grid(m[col], idx)
     keys = sorted((k for k in m if k.startswith("valve") and k[5:].isdigit()), key=lambda k: int(k[5:]))
@@ -294,6 +296,9 @@ class Windows:
         if "valve" not in g:
             g = g.assign(valve=0.0)
         self.valve = take("valve", 1, HORIZON)
+        # 0.76.0: wind [m/s] (unknown = calm) and the measured room at the start of each step
+        self.wind = np.nan_to_num(take("wind", 1, HORIZON), nan=0.0) if "wind" in g else np.zeros_like(self.ta)
+        self.rt_prev = take("RT", 0, HORIZON)
         self.w_valve = take("valve", -WARMUP + 1, WARMUP)
         self.w_p = take("P", -WARMUP + 1, WARMUP)
         self.w_rt = take("RT", -WARMUP + 1, WARMUP)
@@ -312,6 +317,8 @@ def screed_at_start(p: tn.TwoNodeParams, w: Windows) -> np.ndarray:
 
 def predict(p: tn.TwoNodeParams, w: Windows, extra_gain: Optional[np.ndarray] = None) -> np.ndarray:
     gain = tn.gains_kw(p, w.pv, w.sun, w.fire, afternoon_share=w.pm)
+    if p.uw:                                       # 0.76.0: wind loss at the measured room temperature
+        gain = gain + np.nan_to_num(tn.wind_gain(p, w.wind, w.rt_prev, w.ta), nan=0.0)
     if extra_gain is not None:
         gain = gain + extra_gain
     tr, _ = tn.simulate(p, w.rt0, screed_at_start(p, w), w.ta, gain,

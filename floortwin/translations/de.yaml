@@ -91,6 +91,12 @@ configuration:
   sun_protection_entity:
     name: '[Kern] Sonnenschutz'
     description: Binärsensor, an während die Beschattung unten ist (optional).
+  wind_speed_entity:
+    name: '[Kern] Windgeschwindigkeit'
+    description: >-
+      Sensor mit der Windgeschwindigkeit (m/s, km/h, mph oder kn – die Einheit wird erkannt; optional).
+      Wind kühlt das Haus zusätzlich aus. FloorTwin lernt den Effekt im nächtlichen Fit und nutzt
+      dann die Windvorhersage der Wetter-Entität. Leer = ohne Wind.
   return_valve_entities:
     name: '[Kern] Geschaltete Kreise (Rücklauf-Ventile, Raumthermostate)'
     description: >-
@@ -258,6 +264,11 @@ configuration:
     description: >-
       Wird zur Sonnenwärme je kW PV nach dem Sonnenhöchststand addiert. Wird nächtlich gelernt,
       wenn vormittags und nachmittags genug Sonne war.
+  two_node_uw:
+    name: '[Modell] Zusätzlicher Wärmeverlust durch Wind (kW je K und m/s)'
+    description: >-
+      Wärmeverlust je Kelvin Innen-Außen-Unterschied und je m/s Wind. Wird nächtlich gelernt, wenn
+      ein Windsensor eingetragen ist und genug Winddaten vorliegen; 0 = Wind ohne Wirkung.
   two_node_flow_lpm:
     name: '[Modell] Durchfluss Heizkreis (l/min)'
     description: Gilt, wenn kein Durchfluss-Sensor eingetragen ist.

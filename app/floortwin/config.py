@@ -47,6 +47,7 @@ DEFAULTS: Dict[str, Any] = {
     "fireplace_status_entity": "",
     "fireplace_temp_entity": "",
     "sun_protection_entity": "",
+    "wind_speed_entity": "",       # 0.76.0: wind speed sensor (optional; forecast from the weather entity)
     "return_valve_entities": "",   # 0.42.0: valves that take heat from the floor loop (comma list)
     "dhw_status_entity": "",
     "defrost_status_entity": "",
@@ -107,6 +108,7 @@ DEFAULTS: Dict[str, Any] = {
     "two_node_eta": 1.0,
     "two_node_kv": 0.0,
     "two_node_dpv": 0.0,                        # 0.43.0: extra PV gain after solar noon
+    "two_node_uw": 0.0,                         # 0.76.0: extra heat loss per K and m/s wind [kW/(K·m/s)]
     "two_node_flow_lpm": 13.2,
     "two_node_p_max_kw": 8.0,
     "two_node_horizon_hours": 12,
@@ -214,6 +216,7 @@ ALIASES: Dict[str, str] = {
     "TWO_NODE_GFP": "two_node_gfp", "TWO_NODE_Q0": "two_node_q0", "TWO_NODE_S0": "two_node_s0",
     "TWO_NODE_ETA": "two_node_eta", "TWO_NODE_KV": "two_node_kv",
     "TWO_NODE_DPV": "two_node_dpv",
+    "TWO_NODE_UW": "two_node_uw",
 }
 
 OPTIONS_FILE = os.environ.get("FLOORTWIN_OPTIONS", "/data/options.json")

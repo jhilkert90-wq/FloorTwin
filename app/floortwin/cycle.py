@@ -77,6 +77,14 @@ def in_active_hours(spec: str, now_local: datetime) -> bool:
     return start <= t < end if start < end else (t >= start or t < end)
 
 
+
+def _wind_now(p: tn.TwoNodeParams, m: Any) -> float:
+    """Wind heat loss now [kW, ≤ 0] (0.76.0); 0 without wind, room or outdoor temperature."""
+    w = getattr(m, "wind", None)
+    if not p.uw or w is None or m.room is None or m.outdoor is None:
+        return 0.0
+    return float(tn.wind_gain(p, w, m.room, m.outdoor))
+
 class _Active:
     """Publisher stand-in for the minute loop: it only writes while the last cycle was sending."""
     active = True
@@ -567,7 +575,7 @@ class FloorTwin:
             b_entity = (config.TARGET_INDOOR_TEMP_COOLING_ENTITY or config.TARGET_INDOOR_TEMP_ENTITY) \
                 if b_mode == "cooling" else config.TARGET_INDOOR_TEMP_ENTITY
             gain_now = float(tn.gains_kw(p, m.pv_kw, m.sun, m.fireplace, x[2] if x else 0.0,
-                                         afternoon_share=tn.afternoon(now)))
+                                         afternoon_share=tn.afternoon(now))) + _wind_now(p, m)
             b = building.publish(pub, p, num(self.ha.get_state(b_entity, states)), m.outdoor, b_mode,
                                  gain_now, p_source)
             if b is not None:
@@ -772,7 +780,8 @@ class FloorTwin:
             self._freqlimit(pub, row, now, states, demand_kw=0.0, temp=self._source_temp(m.outdoor, states),
                             dhw_on=bool(m.dhw), blocked=True, why="dhw" if m.dhw else "inactive")
         if outside_hours or not ready:
-            gain_now = float(tn.gains_kw(p, m.pv_kw, m.sun, m.fireplace, afternoon_share=tn.afternoon(now)))
+            gain_now = float(tn.gains_kw(p, m.pv_kw, m.sun, m.fireplace, afternoon_share=tn.afternoon(now))) \
+                + _wind_now(p, m)
             raw = controller.emergency_curve(p, target_eff, m.outdoor, gain_now)
             c = dict(c) if ready else {}
             c.update(outlet_c=c.get("outlet_raw"), outlet_raw=rnd(raw, 2))

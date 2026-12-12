@@ -26,7 +26,7 @@ Facts stated by the user unless marked otherwise.
   curve, defrost included, no PV, the hourly price), plus day / month / year statistics with TAZ /
   MAZ / JAZ.
 - **Wind data (2026-12-12):** the owner's sensor CSV (`sensordaten_*.csv`) has a `Wind` column
-  (m/s). Wind into the model is wanted later, after the statistics fix.
+  (m/s). Wind into the model is wanted (0.76.0: option `wind_speed_entity`).
 - **Heating vs hot water (2026-12-12):** the owner wants heat, electricity and TAZ / MAZ / JAZ
   always shown for heating and hot water separately, never as a sum.
 - **Sun protection:** the FloorTwin options use `binary_sensor.sonnenschutz_aktiv` (2026-12-01;

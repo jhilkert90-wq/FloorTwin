@@ -188,6 +188,31 @@ class HAClient:
             out.append((ts, float(e["humidity"])))
         return out
 
+    def get_hourly_forecast_wind(self, weather_entity: str, n: int) -> List[tuple]:
+        """Hourly wind speed forecast as ``(epoch seconds, m/s)`` pairs (0.76.0; the weather entity's
+        ``wind_speed_unit`` is converted)."""
+        if not weather_entity:
+            return []
+        try:
+            svc = self._service("weather", "get_forecasts",
+                                {"entity_id": [weather_entity], "type": "hourly"}, timeout=10.0)
+            entries = svc[weather_entity]["forecast"]
+        except Exception as exc:
+            LOGGER.debug("Weather forecast unavailable: %s", exc)
+            return []
+        from .wind import factor, unit_of
+        f = factor(unit_of(self.get_entity(weather_entity), "wind_speed_unit") or "km/h")
+        out = []
+        for e in entries[:n]:
+            if not isinstance(e, dict) or not isinstance(e.get("wind_speed"), (int, float)):
+                continue
+            try:
+                ts = datetime.fromisoformat(str(e.get("datetime")).replace("Z", "+00:00")).timestamp()
+            except (TypeError, ValueError):
+                continue
+            out.append((ts, max(0.0, float(e["wind_speed"]) * f)))
+        return out
+
     def get_attribute_history(self, entity_id: str, attribute: str, start_time: datetime,
                               end_time: Optional[datetime] = None, timeout: float = 120) -> Optional[List[tuple]]:
         """History of one attribute (e.g. the weather entity's ``humidity``) as ``(timestamp, value)``."""

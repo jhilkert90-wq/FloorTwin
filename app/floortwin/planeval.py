@@ -221,6 +221,8 @@ def hourly_inputs(rows: List[Dict[str, Any]], p: tn.TwoNodeParams) -> Optional[D
             g = float(tn.gains_kw(p, float(m.get("pv_kw") or 0.0), float(m.get("sun") or 0.0),
                                   float(m.get("fireplace") or 0.0), float(stt.get("dist_kw") or 0.0),
                                   afternoon_share=tn.afternoon(r["_t"])))
+            if p.uw and m.get("wind") is not None and m.get("room") is not None and m.get("outdoor") is not None:
+                g += float(tn.wind_gain(p, float(m["wind"]), float(m["room"]), float(m["outdoor"])))   # 0.76.0
             vals["gain"].append(g)
             if sto.get("price"):
                 vals["price"].append(float(sto["price"][0]))

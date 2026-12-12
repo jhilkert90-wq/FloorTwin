@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.76.0)
+- Optional wind sensor: learned wind heat loss in fit, observer, forecast and plan.
+
 ## Works (0.75.2)
 - Statistik: controller C per day replayed from the log; standby apart; COP line scaled per day.
 

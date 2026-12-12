@@ -63,6 +63,7 @@ def params_from_config(flow_lpm: Optional[float] = None) -> tn.TwoNodeParams:
         s0=float(config.TWO_NODE_S0), eta=float(config.TWO_NODE_ETA),
         kv=float(getattr(config, "TWO_NODE_KV", 0.0) or 0.0),
         dpv=float(getattr(config, "TWO_NODE_DPV", 0.0) or 0.0),
+        uw=float(getattr(config, "TWO_NODE_UW", 0.0) or 0.0),
         flow_lpm=float(config.TWO_NODE_FLOW_LPM),
         p_max=float(config.TWO_NODE_P_MAX_KW),
     )
@@ -108,6 +109,7 @@ class Measurement:
     valve: float = 0.0                  # 0.42.0: effective open share of the switched circuits (0.53.0)
     valve_ret_k: Optional[float] = None  # 0.53.0: shift of the return by the open circuits [K]
     valve_open: Optional[List[float]] = None  # 0.53.0: 1 / 0 per switched circuit (for the dashboard)
+    wind: Optional[float] = None        # 0.76.0: wind speed [m/s] (None = no sensor)
 
     @property
     def heating_floor(self) -> bool:
@@ -121,7 +123,7 @@ class Measurement:
                 "inlet": rnd(self.inlet, 2), "power_kw": rnd(self.power_kw), "pv_kw": rnd(self.pv_kw),
                 "sun": self.sun, "fireplace": rnd(self.fireplace, 3), "dhw": self.dhw,
                 "fire_temp": rnd(self.fire_temp, 1), "valve": self.valve, "valve_ret_k": rnd(self.valve_ret_k, 3),
-                "valve_open": self.valve_open}
+                "valve_open": self.valve_open, "wind": rnd(self.wind, 1)}
 
 
 def read_measurement(ha: Any, states: Dict[str, Any]) -> Measurement:
@@ -156,8 +158,13 @@ def read_measurement(ha: Any, states: Dict[str, Any]) -> Measurement:
         pv_kw=max(0.0, pv) / 1000.0 if pv is not None else 0.0,
         sun=1.0 if flag(config.SUN_PROTECTION_ENTITY) else 0.0,
         fireplace=fire,
-        dhw=dhw, fire_temp=fire_temp, **_valve_state(ha, states),
+        dhw=dhw, fire_temp=fire_temp, **_valve_state(ha, states), wind=_wind_now(ha, states),
     )
+
+
+def _wind_now(ha: Any, states: Dict[str, Any]) -> Optional[float]:
+    from . import wind
+    return wind.now_ms(ha, states) if wind.configured() else None
 
 
 def _valve_state(ha: Any, states: Dict[str, Any]) -> Dict[str, Any]:
@@ -314,6 +321,8 @@ class Observer:
         power -= p.kv * valve_prev                    # 0.42.0: heat a return valve takes from the loop
         gain = float(tn.gains_kw(p, inp.get("pv_kw", 0.0), inp.get("sun", 0.0), inp.get("fireplace", 0.0),
                                  afternoon_share=tn.afternoon(last_t)))
+        if p.uw > 0 and num(inp.get("wind")) is not None:        # 0.76.0: wind heat loss
+            gain += float(tn.wind_gain(p, num(inp.get("wind")), x[0], ta))
         remaining = (now - last_t) / 3600.0
         while remaining > 1e-9:
             dt = min(tn.STEP_H, remaining)

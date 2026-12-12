@@ -42,7 +42,9 @@ buttons (learn now, adopt `hp_min_heat_kw`, reset the frequency distribution) an
 import and export. Since 0.71.0 the previous Streamlit dashboard ("Altes Dashboard") is gone. Since
 0.73.0 the fireplace has its own page **Kamin**, Übersicht shows a defrost as "Abtauung" and
 explains the plan's COP, and the Regelkreis explains step by step how the compressor frequency
-arises (defrost allowance, profile, icing, hold).
+arises (defrost allowance, profile, icing, hold). Since 0.76.0 an optional wind-speed sensor
+(`wind_speed_entity`) lets the model learn the extra heat loss from wind; the forecast takes the
+wind from the weather entity.
 
 The dashboard page **Heizkreise** balances the floor-heating circuits room by room: every night it
 evaluates the return sensors at the distributors and the room sensors and recommends a flow per

@@ -8,6 +8,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.76.0] - 2026-12-12
+
+### Added
+- Optional wind: with a wind-speed sensor (`wind_speed_entity`, unit detected) the model learns
+  the extra heat loss from wind (`two_node_uw`) and the forecast uses the wind of the weather
+  entity. Learned only when the sensor has enough data and the forecast error falls; for the
+  history map the InfluxDB column `Wind` in the import.
+
 ## [0.75.2] - 2026-12-12
 
 ### Fixed
@@ -1652,7 +1660,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.75.2...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.76.0...HEAD
+[0.76.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.75.2...v0.76.0
 [0.75.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.75.1...v0.75.2
 [0.75.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.75.0...v0.75.1
 [0.75.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.74.1...v0.75.0

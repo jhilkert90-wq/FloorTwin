@@ -59,6 +59,10 @@ PARAM_INFO: Dict[str, Tuple[str, str, str]] = {
             "Wird nach dem Sonnenhöchststand zur Sonnenwärme je kW PV addiert: Fenster nach Osten und Westen "
             "machen aus derselben PV-Leistung unterschiedlich viel Raumwärme. Wird nur gelernt, wenn vormittags "
             "und nachmittags genug Sonne war."),
+    "uw": ("Wärmeverlust durch Wind", "kW/(K·m/s)",
+           "Zusätzlicher Wärmeverlust je Kelvin Innen-Außen-Unterschied und je m/s Wind (Undichtigkeiten, "
+           "Außenflächen). Wird nur gelernt, wenn ein Windsensor eingetragen ist und genug Winddaten da sind; "
+           "die Prognose nimmt dann die Windvorhersage der Wetter-Entität."),
 }
 
 

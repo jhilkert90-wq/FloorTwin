@@ -58,6 +58,7 @@ class TwoNodeParams:
     eta: float = 1.0        # loop effectiveness (Kw = eta * m_cp)
     kv: float = 0.0         # heat taken from the floor loop while a return valve is open [kW] (0.42.0)
     dpv: float = 0.0        # extra room heat per kW PV after solar noon [kW/kW] (0.43.0)
+    uw: float = 0.0         # extra heat loss per K indoor-outdoor and m/s wind [kW/(K·m/s)] (0.76.0)
     flow_lpm: float = 13.2  # heating circuit flow [l/min]
     p_max: float = 8.0      # maximum heat pump output [kW]
 
@@ -114,6 +115,15 @@ def afternoon(epoch_s: Any) -> Any:
     """1.0 after solar noon, 0.0 before (UTC epoch seconds, scalar or array)."""
     hours = (np.asarray(epoch_s, dtype=float) / 3600.0) % 24.0
     return (hours >= SOLAR_NOON_UTC_H).astype(float)
+
+
+def wind_gain(p: TwoNodeParams, wind_ms: Any, room: Any, outdoor: Any) -> Any:
+    """Room heat [kW, ≤ 0] the wind takes on top of ``u`` (0.76.0): ``−uw · wind · (room − outdoor)``.
+
+    Infiltration and the outer surfaces lose more with wind; the owner's sensor data (Oct–Nov 2026)
+    gave about +0.08 kW per m/s at a typical 18 K.  Missing wind (NaN) counts as calm."""
+    w = np.nan_to_num(np.asarray(wind_ms, dtype=float), nan=0.0)
+    return -p.uw * np.maximum(0.0, w) * (np.asarray(room, dtype=float) - np.asarray(outdoor, dtype=float))
 
 
 def planned_power(p: TwoNodeParams, outlet: Any, ts: Any, heating: Any = 1.0) -> Any:

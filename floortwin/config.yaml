@@ -1,6 +1,6 @@
 # FloorTwin add-on. Options must match app/floortwin/config.py DEFAULTS (tests/test_addon_config.py).
 name: FloorTwin
-version: "0.75.2"
+version: "0.76.0"
 slug: floortwin
 image: ghcr.io/jhilkert90-wq/floortwin-{arch}
 description: Underfloor heating control with a two-node room + screed model (controller C). Runs next to or instead of ML
@@ -50,6 +50,7 @@ options:
   fireplace_status_entity: ""
   fireplace_temp_entity: ""
   sun_protection_entity: ""
+  wind_speed_entity: ""
   return_valve_entities: ""
   dhw_status_entity: ""
   defrost_status_entity: ""
@@ -101,6 +102,7 @@ options:
   two_node_eta: 1.0
   two_node_kv: 0.0
   two_node_dpv: 0.0
+  two_node_uw: 0.0
   two_node_flow_lpm: 13.2
   two_node_p_max_kw: 8.0
   two_node_horizon_hours: 12
@@ -207,6 +209,7 @@ schema:
   fireplace_status_entity: str?
   fireplace_temp_entity: str?
   sun_protection_entity: str?
+  wind_speed_entity: str?
   return_valve_entities: str?
   dhw_status_entity: str?
   defrost_status_entity: str?
@@ -258,6 +261,7 @@ schema:
   two_node_eta: float
   two_node_kv: float(0.0,4.0)
   two_node_dpv: float(-3.0,3.0)
+  two_node_uw: float(0.0,0.05)
   two_node_flow_lpm: float
   two_node_p_max_kw: float
   two_node_horizon_hours: int

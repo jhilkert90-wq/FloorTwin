@@ -66,6 +66,7 @@ TARGETS: Dict[str, str] = {
     "fireplace_status_entity": "binary",
     "fireplace_temp_entity": "temp",
     "sun_protection_entity": "binary",
+    "wind_speed_entity": "wind",                           # 0.76.0
     "return_valve_entities": "binary",                     # 0.42.0: the first listed return valve
     "openweathermap_temp_entity#humidity": "humidity",     # attribute of the weather entity
     "helper:dhw_heat": "power",                            # only for derivations
@@ -83,7 +84,7 @@ NAME_HINTS: Dict[str, str] = {
     "Pel": "power_consumption_entity", "Vol": "flow_rate_entity", "WW": "dhw_load_temp_entity",
     "WWo": "dhw_top_temp_entity", "time_to_defrost": "hp_time_to_defrost_entity",
     "Sonnenschutz_aktiv": "sun_protection_entity", "RT": "indoor_temp_entity",
-    "RT_Keller": "helper:basement_temp",
+    "RT_Keller": "helper:basement_temp", "Wind": "wind_speed_entity",
 }
 # Return valve from the basement temperature (owner 2026-12-05: the basement heating valve opens
 # when RT_Keller is below 20 °C or when the basement is aired and its temperature falls fast)
@@ -93,7 +94,8 @@ VALVE_RECOVER_K = 0.1           # an airing opening ends once the basement is ba
 ROOM_TARGET = "indoor_temp_entity"
 
 LIMITS = {"room": (5.0, 35.0), "temp": (-40.0, 95.0), "power": (-20000.0, 60000.0), "freq": (0.0, 150.0),
-          "humidity": (0.0, 100.0), "minutes": (0.0, 10000.0), "flow": (0.0, 10000.0), "binary": (0.0, 1.0)}
+          "humidity": (0.0, 100.0), "minutes": (0.0, 10000.0), "flow": (0.0, 10000.0), "binary": (0.0, 1.0),
+          "wind": (0.0, 250.0)}
 HAMPEL_WINDOW = "30min"
 HAMPEL_K = 5.0                  # |x − median| > K · 1.4826 · MAD ...
 HAMPEL_MIN_K = 2.0              # ... and more than this many K

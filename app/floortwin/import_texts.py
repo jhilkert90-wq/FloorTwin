@@ -29,6 +29,7 @@ LABELS: Dict[str, str] = {
     "fireplace_status_entity": "Kamin an/aus",
     "fireplace_temp_entity": "Kamintemperatur",
     "sun_protection_entity": "Sonnenschutz",
+    "wind_speed_entity": "Windgeschwindigkeit",
     "return_valve_entities": "Rücklauf-Ventil",
     "openweathermap_temp_entity#humidity": "Wetter-Luftfeuchte",
     "helper:dhw_heat": "Hilfsspalte: WW-Wärmeleistung",

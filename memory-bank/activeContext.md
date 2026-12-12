@@ -1,6 +1,15 @@
 # Active context
 
-_Last updated: 2026-12-12 (0.75.2)_
+_Last updated: 2026-12-12 (0.76.0)_
+
+## 0.76.0 (2026-12-12) – Optional wind
+- Owner asked to start the optional wind implementation. New options `wind_speed_entity` and
+  `two_node_uw`; wind enters as a gain −uw·wind·(room − outdoor) in fit, observer, forecast, cycle
+  and plan check; forecast wind from the weather entity, measured value blended in over 3 h.
+- Fit check on the owner's grid (Oct 12–Nov 30, validation from Nov 20): uw ≈ 0.0026 kW/(K·m/s),
+  validation MAE 4 h −2.3 %, 8 h −4.5 % against the same refit without wind.
+- Next: owner sets `wind_speed_entity` and imports the `Wind` column; check after the next nightly
+  fit whether uw is accepted and the 4 h error falls.
 
 ## 0.75.2 (2026-12-12) – Fair "ohne Speicher" in the statistics
 - Owner saw more heat than "ohne Speicher" on 10.–12.12. Cause: the statistics stitched

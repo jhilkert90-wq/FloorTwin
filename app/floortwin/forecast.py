@@ -17,7 +17,7 @@ from . import model as tn
 from .observer import Measurement, disturbance_series
 
 LOGGER = logging.getLogger(__name__)
-_WEATHER_CACHE: Dict[str, Any] = {"t": 0.0, "values": [], "points": [], "humidity": []}
+_WEATHER_CACHE: Dict[str, Any] = {"t": 0.0, "values": [], "points": [], "humidity": [], "wind": []}
 WEATHER_CACHE_S = 30 * 60
 WEATHER_HOURS = 48          # always fetch the longest horizon (load forecast)
 
@@ -128,8 +128,16 @@ def outdoor_hourly(ha: Any, n: int, now_value: Optional[float],
                                                            max(n, WEATHER_HOURS) + 2) or []
         except Exception:
             LOGGER.debug("Humidity forecast failed", exc_info=True)
+        wind_pts = []
+        try:                                          # 0.76.0: wind for the wind heat loss
+            from . import wind
+            if wind.configured() and hasattr(ha, "get_hourly_forecast_wind"):
+                wind_pts = ha.get_hourly_forecast_wind(config.OPENWEATHERMAP_TEMP_ENTITY,
+                                                       max(n, WEATHER_HOURS) + 2) or []
+        except Exception:
+            LOGGER.debug("Wind forecast failed", exc_info=True)
         if points or values:
-            _WEATHER_CACHE.update(t=time.time(), values=values, points=points, humidity=humidity)
+            _WEATHER_CACHE.update(t=time.time(), values=values, points=points, humidity=humidity, wind=wind_pts)
     now_ts = (now or datetime.now(timezone.utc)).timestamp()
     points = _WEATHER_CACHE.get("points") or []
     if points:
@@ -160,6 +168,27 @@ def outdoor_now(ha: Any, now: Optional[datetime] = None) -> Optional[float]:
     if not (_WEATHER_CACHE.get("values") or _WEATHER_CACHE.get("points")):
         return None
     return float(first)
+
+
+def wind_steps(n: int, now_ms: Optional[float], now: Optional[datetime] = None) -> Optional[np.ndarray]:
+    """Wind [m/s] per 10-min step from now: the measured value fades into the cached forecast
+    over the first 3 hours; None without either (0.76.0)."""
+    pts = _WEATHER_CACHE.get("wind") or []
+    if not pts and now_ms is None:
+        return None
+    t0 = (now or datetime.now(timezone.utc)).timestamp()
+    ts = t0 + np.arange(n) * tn.STEP_H * 3600.0
+    if pts:
+        xs = np.array([t for t, _ in pts], dtype=float)
+        ys = np.array([v for _, v in pts], dtype=float)
+        order = np.argsort(xs)
+        fc = np.interp(ts, xs[order], ys[order])
+    else:
+        fc = np.full(n, float(now_ms))
+    if now_ms is not None:
+        w = np.clip(1.0 - (ts - t0) / (3 * 3600.0), 0.0, 1.0)
+        fc = w * float(now_ms) + (1.0 - w) * fc
+    return np.maximum(0.0, fc)
 
 
 def humidity_hourly(n: int, now: Optional[datetime] = None) -> List[Optional[float]]:
@@ -278,6 +307,10 @@ def horizon_inputs(p: tn.TwoNodeParams, m: Measurement, ha: Any, states: Dict[st
     prof = gains.expected_steps(n, tn.STEP_H, now)
     gain = (tn.gains_kw(p, pv, m.sun, fire, afternoon_share=pm)
             + disturbance_series(disturbance_kw, disturbance_slow_kw, n, profile_now=gains.value_now(now)) + prof)
+    if getattr(p, "uw", 0.0) > 0 and m.room is not None:      # 0.76.0: wind heat loss (room ≈ now)
+        w = wind_steps(n, getattr(m, "wind", None), now)
+        if w is not None:
+            gain = gain + tn.wind_gain(p, w, m.room, ta)
     if p.kv > 0:                                   # 0.42.0: expected heat taken by return valves
         from . import valves
         gain = gain - p.kv * valves.expected_steps(n, tn.STEP_H, float(getattr(m, "valve", 0.0) or 0.0), now)

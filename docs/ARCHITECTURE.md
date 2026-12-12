@@ -856,6 +856,20 @@ sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
   `SUNNY_KW`. `NEW_PARAM_KEYS` (kv, dpv) may be missing in stored sets and are exempt from the step
   limit while 0.
 
+## Wind (0.76.0)
+- `wind.py`: `wind_speed_entity`, unit conversion to m/s (`TO_MS`, unknown unit = m/s),
+  `now_ms` for the live value, `history_factor` for fit history.
+- Model: `TwoNodeParams.uw`; `model.wind_gain(p, wind, room, outdoor)` = −uw·max(0, wind)·(room −
+  outdoor), added as a gain. The fit (`data.Windows`) uses the measured room temperature at the
+  step start (`rt_prev`), the observer its state, `forecast.horizon_inputs` and the cycle the current
+  room temperature, `planeval` the logged one.
+- Forecast: `ha.get_hourly_forecast_wind` (weather entity, `wind_speed_unit`, default km/h) is
+  cached with the outdoor forecast; `forecast.wind_steps` blends the measured value into it over 3 h.
+- Fit: grid column `wind`; `uw` in `FIT_NAMES` (0–0.05, prior scale 0.005) and `NEW_PARAM_KEYS`;
+  `fixed_params` fixes it without a sensor or with `MIN_WIND_SHARE` (0.5) / `MIN_WIND_MS` (0.5 m/s)
+  not met. A sensor change that only adds or swaps wind rebuilds the store without a fresh fit.
+- Import: `influx_import` target `wind` (column hint `Wind`, 0–250).
+
 ## Heating-curve cost and statistics (0.75.0)
 - `storage.curve_heat(u, q0, target, outdoor)` = max(0, U·(target − outdoor) − q0);
   `storage.curve_cost(result, u, q0, target)` sums it over the plan hours ÷ the plan's `cop` × `price`

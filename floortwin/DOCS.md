@@ -1300,6 +1300,16 @@ every day. Three additions:
 - **Afternoon sun** (`two_node_dpv`, learned): extra room heat per kW PV after solar noon
   (11:30 UTC), for houses whose windows face east and west differently. It is learned only when
   both halves of the day had sun in at least 5 % of the steps; otherwise it stays 0.
+- **Wind** (`two_node_uw`, learned, optional): extra heat loss per m/s of wind and per kelvin
+  between room and outdoors. It needs `wind_speed_entity` (a wind-speed sensor; m/s, km/h, mph,
+  kn and ft/s are converted from its unit). The forecast takes the wind from the hourly forecast
+  of the weather entity and blends the measured value into it over 3 hours. The fit learns `uw`
+  only when the sensor reports in at least half of the fit steps with a mean of at least 0.5 m/s,
+  and the new set must still lower the validation error; otherwise `uw` stays 0 and nothing
+  changes. Setting the sensor rebuilds the fit store (the fitted values are kept); for history,
+  map the InfluxDB column `Wind` in the import (suggested automatically). On the owner's data
+  (Oct–Nov) `uw` came out at about 0.0026 kW/(K·m/s) and the 4-h / 8-h validation error fell by
+  2.3 % / 4.5 %.
 
 The sun protection already has its own parameter (`two_node_bl`, the share of the sun's heat it
 keeps out).

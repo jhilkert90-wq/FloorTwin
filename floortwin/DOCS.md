@@ -29,8 +29,12 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
   fire burns, the rest is predicted from the mean course of the learned fires, scaled to the
   temperature now; controller C, the storage plan and the load forecast use it. Until three fires
   are learned a built-in course is used (from the reference installation: t0 48 °C, k 5.7 kW,
-  about 15 kWh in 4 h per fire). A fire that has not started is not predicted. While the
-  temperature is unavailable, the on/off entity below is the backup. Übersicht: card "Kamin"
+  about 15 kWh in 4 h per fire). A fire that has not started is not predicted. (0.74.1) While the
+  temperature is unavailable, FloorTwin carries on from the last valid value for up to 24 h: a cold
+  value stays cold (no fire), a burning fire follows the learned course from the last measurement
+  and ends by itself (log `fire_temp_held`; the Kamin page and "Warum?" say "Sensor nicht
+  verfügbar"). If the on/off entity below says on while the held value says off, it wins; after
+  24 h without the sensor the on/off entity is the backup again (without one: off). Übersicht: card "Kamin"
   with the button *Kamin neu lernen* (starts the nightly fit now, which relearns the fireplace
   first); otherwise it relearns every night at `two_node_fit_time`.
   On the reference data the temperature model predicted the room better than BT53 ≥ 55 °C

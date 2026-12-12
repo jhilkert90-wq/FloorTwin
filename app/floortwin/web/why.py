@@ -227,13 +227,15 @@ def explain(row: Optional[Dict[str, Any]], lock_minutes: Optional[float] = None,
     if (row.get("observer") or {}).get("airing"):
         out.append({"key": "Lüften", "text": "erkannt – die Störung wird nicht gelernt."})
     fire = row.get("fire") or {}
+    held = (f" (Sensor nicht verfügbar – geschätzt ab {_de(fire.get('last_temp'), 0)} °C nach dem gelernten Verlauf)"
+            if fire.get("held") else "")                  # 0.74.1
     if fire.get("burning"):
         text = f"brennt seit {_de(fire.get('age_h'))} h: {_de(fire.get('temp'), 0)} °C → {_de(fire.get('kw'))} kW in den Raum"
         if fire.get("remaining_kwh") is not None:
             text += f", erwartet noch ≈ {_de(fire['remaining_kwh'])} kWh in {_de(fire.get('remaining_h'))} h (im Plan berücksichtigt)"
-        out.append({"key": "Kamin", "text": text + "."})
+        out.append({"key": "Kamin", "text": text + held + "."})
     elif (fire.get("kw") or 0.0) > 0.05:
-        out.append({"key": "Kamin", "text": f"glüht nach: {_de(fire['kw'])} kW in den Raum."})
+        out.append({"key": "Kamin", "text": f"glüht nach: {_de(fire['kw'])} kW in den Raum{held}."})
     for f in (_plan_sentence, _hp_sentence, _room_sentence):
         s = f(row)
         if s:

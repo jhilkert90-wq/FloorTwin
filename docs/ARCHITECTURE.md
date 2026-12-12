@@ -168,6 +168,12 @@ pump: FloorTwin's own when active, the legacy outlet in shadow.
 ## Fireplace from its temperature (`fireplace.py`, 0.35.0)
 - `read_measurement`: `fireplace` = share = clip((T − t0)/(60 − t0), 0, 2) from
   `fireplace_temp_entity`; the binary entity only when the temperature is missing.
+  0.74.1: `cycle._hold_fire_temp` keeps `state["fire_temp_last"]` (`temp`, `at`) and, while the
+  temperature is None, sets `m.fire_temp` / `m.fireplace` from `fireplace.held_temp(last, FIRE_RUN,
+  now)` (≤ `HOLD_H` 24 h; cold stays, a fire follows `forecast_share` from `at`, turned back into a
+  temperature `t0 + share·(60 − t0)`), so observer, `track`/`summary`, `fire_steps` and the plan use
+  it unchanged; `row["fire_temp_held"]`, `row["fire"]["held"]`. A held "off" yields to the binary
+  entity saying on.
   `active_params` replaces `gfp` by the learned `k` (`fireplace.params`), so `gains_kw` stays
   `gfp · fireplace`.
 - Runtime: `forecast.FIRE_RUN` (start = first interval above t0, gaps < 1 h join; saved in the

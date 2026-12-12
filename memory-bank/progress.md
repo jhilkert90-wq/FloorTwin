@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.74.1)
+- An unavailable fireplace temperature no longer drops a burning fire from model and plan.
+
 ## Works (0.74.0)
 - Hot-water hours: plan Hz and the driven heat use the rate in the minutes without hot water; the
   dashboard shows the two one after the other. The fireplace saving is shown with the plan's cost.

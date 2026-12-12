@@ -203,3 +203,62 @@ def test_plan_row_carries_fireplace_and_hot_water_heat():
     st = ft.run_cycle(t0)["storage"]
     assert st["fire_kw"][0] > 3.0 and st["fire_kw"][1] > 1.0 and st["fire_kw"][-1] == 0.0
 
+
+
+# ------------------------------------------------------------------ 0.74.1: sensor unavailable
+def test_held_temp_keeps_cold_and_lets_a_fire_burn_down():
+    fireplace.save({"k": 5.0, "t0": 48.0})
+    t = END.timestamp()
+    assert fireplace.held_temp(None, {}, t) is None
+    cold = fireplace.held_temp({"temp": 24.0, "at": t - 3600}, {}, t)
+    assert cold == {"held": True, "since": t - 3600, "last_temp": 24.0, "temp": 24.0}
+    assert fireplace.held_temp({"temp": 24.0, "at": t - 25 * 3600}, {}, t) is None    # too old
+    run = {}
+    fireplace.track(run, t, 62.0)
+    last = {"temp": 62.0, "at": t + 1800}
+    fireplace.track(run, t + 1800, 62.0)
+    at0 = fireplace.held_temp(last, run, t + 1800)["temp"]
+    h1 = fireplace.held_temp(last, run, t + 1800 + 3600)["temp"]
+    h3 = fireplace.held_temp(last, run, t + 1800 + 3 * 3600)["temp"]
+    late = fireplace.held_temp(last, run, t + 1800 + 12 * 3600)["temp"]
+    assert at0 == 62.0 and 48.0 < h3 < h1 and late < 48.0                     # burns down, then out
+
+
+def test_cycle_carries_on_from_the_last_temperature():
+    from floortwin import cycle
+    config.set_option("storage_mode", "shadow")
+    fireplace.save({"k": 5.0, "t0": 48.0})
+    ha = FakeHA(dict(BASE, **{"sensor.bt53": 62.0}))
+    t0 = END.timestamp()
+    ft = cycle.FloorTwin(ha)
+    ft.observer.state.update(t=t0 - 600, x=[22.3, 24.5, 0.0], P=[[4e-4, 0, 0], [0, 0.05, 0], [0, 0, 1e-4]])
+    ft.run_cycle(t0)
+    assert ft.state["fire_temp_last"] == {"temp": 62.0, "at": t0}
+    ha.values["sensor.bt53"] = "unavailable"
+    row = ft.run_cycle(t0 + 600)
+    held = row["fire_temp_held"]
+    assert held["last_temp"] == 62.0 and 48.0 < held["temp"] <= 70.0
+    assert row["meas"]["fireplace"] > 0.5 and row["fire"]["burning"] and row["fire"]["held"]
+    assert row["storage"]["fire_kw"][0] > 1.0
+    from floortwin.web import data, why
+    v = data.fire_view(row)
+    assert v["held"] and v["last_temp"] == 62
+    assert "Sensor nicht verfügbar" in {i["key"]: i["text"] for i in why.explain(row)}["Kamin"]
+    ha.values["sensor.bt53"] = 30.0                                               # back
+    row = ft.run_cycle(t0 + 1200)
+    assert "fire_temp_held" not in row and ft.state["fire_temp_last"] == {"temp": 30.0, "at": t0 + 1200}
+
+
+def test_cold_hold_gives_way_to_the_status_entity():
+    from floortwin import cycle
+    config.set_option("fireplace_status_entity", "binary_sensor.fire")
+    ha = FakeHA(dict(BASE, **{"sensor.bt53": 25.0, "binary_sensor.fire": "off"}))
+    t0 = END.timestamp()
+    ft = cycle.FloorTwin(ha)
+    ft.run_cycle(t0)
+    ha.values.update({"sensor.bt53": "unavailable", "binary_sensor.fire": "on"})
+    row = ft.run_cycle(t0 + 600)
+    assert "fire_temp_held" not in row and row["meas"]["fireplace"] == 1.0
+    ha.values["binary_sensor.fire"] = "off"
+    row = ft.run_cycle(t0 + 1200)
+    assert row["fire_temp_held"]["temp"] == 25.0 and row["meas"]["fireplace"] == 0.0

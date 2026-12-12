@@ -54,6 +54,7 @@ MIN_FIRE_WINDOWS = 20
 KEEP_FIRES = 1000             # 0.43.2: the whole imported history (was 60)
 TAIL_TAU_H = 1.5              # decay beyond the learned curve
 RATIO_RANGE = (0.3, 3.0)
+HOLD_H = 24.0                 # 0.74.1: the last valid temperature carries on this long while unavailable
 # mean share curve of the owner's 16 fires (t0 48 °C, every 30 min from the start), until 3 are learned
 DEFAULT_CURVE_30MIN = (0.48, 1.0, 1.05, 0.85, 0.68, 0.53, 0.41, 0.27, 0.12, 0.05, 0.0)
 
@@ -158,6 +159,32 @@ def forecast_share(run: Dict[str, Any], now: float, temp: Optional[float], n: in
     else:                                        # longer than a usual fire (refuelled): decay from now
         out = s * np.exp(-np.arange(1, n + 1) * STEP_H / TAIL_TAU_H)
     return np.clip(out, 0.0, SHARE_MAX)
+
+
+def held_temp(last: Optional[Dict[str, Any]], run: Dict[str, Any], now: float,
+              st: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
+    """0.74.1: the fireplace temperature while its sensor is unavailable, from the last valid
+    reading ``last = {"temp", "at"}``.  A cold reading stays as it is (no fire); a burning fire
+    follows the learned course from the last reading (``forecast_share``) – a held flat value would
+    keep a fire burning for ever – turned back into a temperature, and ends below t0.  None when
+    there is no reading or it is older than ``HOLD_H``."""
+    try:
+        temp, at = float((last or {})["temp"]), float((last or {})["at"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    age_h = (now - at) / 3600.0
+    if age_h < 0 or age_h > HOLD_H:
+        return None
+    st = load() if st is None else st
+    t0 = t0_of(st)
+    out = {"held": True, "since": at, "last_temp": round(temp, 1)}
+    if share(temp, t0) <= 0:
+        return dict(out, temp=round(temp, 1))
+    a = int(round(age_h / STEP_H))
+    s = float(share(temp, t0)) if a <= 0 else float(forecast_share(run, at, temp, a, st)[a - 1])
+    if s <= 0.01:
+        return dict(out, temp=round(min(temp, t0 - 1.0), 1))
+    return dict(out, temp=round(t0 + s * max(1.0, TREF_C - t0), 1))
 
 
 def summary(run: Dict[str, Any], now: float, temp: Optional[float], st: Optional[Dict[str, Any]] = None

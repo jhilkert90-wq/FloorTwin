@@ -1,6 +1,14 @@
 # Active context
 
-_Last updated: 2026-12-12 (0.74.0)_
+_Last updated: 2026-12-12 (0.74.1)_
+
+## 0.74.1 (2026-12-12) – Fireplace temperature unavailable
+- Owner: the fireplace temperature is unavailable right now; keep the last value and do not count
+  the fireplace as off.
+- Done: `fireplace.held_temp` + `cycle._hold_fire_temp` (last valid value for 24 h; a burning fire
+  follows the learned course), Kamin page and "Warum?" texts, tests.
+- Next: check on the owner's log that `fire_temp_held` appears while BT53 is unavailable and that
+  the held fire ends by itself.
 
 ## 0.74.0 (2026-12-12) – Hot water inside a plan hour, fireplace saving, defrost relearn
 - Owner's export of 12.12. 05:54 and question: hot water planned together with heating at noon?

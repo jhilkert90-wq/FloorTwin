@@ -474,11 +474,15 @@ class FloorTwin:
             m.outdoor = forecast.outdoor_now(self.ha, datetime.fromtimestamp(now, tz=timezone.utc))
             row["outdoor_from_forecast"] = m.outdoor is not None
         p, p_source = active_params(m.flow_lpm)
+        self._hold_fire_temp(m, now, row)              # 0.74.1: sensor unavailable → last value
         fire_info = None
         if m.fire_temp is not None:                    # 0.35.0: follow the fire by its temperature
             try:
                 fireplace.track(forecast.FIRE_RUN, now, m.fire_temp)
                 fire_info = fireplace.summary(forecast.FIRE_RUN, now, m.fire_temp)
+                if row.get("fire_temp_held"):          # 0.74.1: estimated, the sensor is unavailable
+                    fire_info.update(held=True, held_since=row["fire_temp_held"]["since"],
+                                     last_temp=row["fire_temp_held"]["last_temp"])
             except Exception:
                 LOGGER.warning("Fireplace tracking failed", exc_info=True)
         signature = [p_source] + [round(getattr(p, k), 4) for k in ("cr", "cs", "r", "u", "gpv", "bl", "gfp", "q0", "s0", "eta")]
@@ -1368,6 +1372,35 @@ class FloorTwin:
                 if gm else ""}[phase]
         LOGGER.info("Blocking (%s): %s – wanted %.2f kW (%s) → outlet %.1f °C (%s)", ", ".join(extra["blocking_reasons"]),
                     text, demand, src, outlet, "sent" if pub.active else "not sent")
+
+    def _hold_fire_temp(self, m, now: float, row: Dict[str, Any]) -> None:
+        """0.74.1: keep the last valid fireplace temperature; while the sensor is unavailable carry
+        on from it (``fireplace.held_temp``) instead of counting the fireplace as off.  The status
+        entity, when it says on and the held value says off, keeps the upper hand (backup)."""
+        if not config.FIREPLACE_TEMP_ENTITY:
+            return
+        if m.fire_temp is not None:
+            if self.state.get("fire_temp_last", {}).get("held"):
+                LOGGER.info("Fireplace temperature available again: %.1f °C", m.fire_temp)
+            self.state["fire_temp_last"] = {"temp": round(float(m.fire_temp), 1), "at": now}
+            return
+        last = self.state.get("fire_temp_last")
+        try:
+            held = fireplace.held_temp(last, forecast.FIRE_RUN, now)
+            if held is None:
+                return
+            sh = float(fireplace.share(held["temp"], fireplace.t0_of()))
+        except Exception:
+            LOGGER.warning("Fireplace hold failed", exc_info=True)
+            return
+        if sh <= 0 and m.fireplace > 0:
+            return
+        if not last.get("held"):
+            LOGGER.info("Fireplace temperature unavailable: carrying on from %.1f °C (%s)", held["last_temp"],
+                        datetime.fromtimestamp(held["since"], tz=timezone.utc).isoformat(timespec="minutes"))
+            last["held"] = True
+        m.fire_temp, m.fireplace = held["temp"], sh
+        row["fire_temp_held"] = {"since": iso(held["since"]), "last_temp": held["last_temp"], "temp": held["temp"]}
 
     def _plan_outlet(self, p, screed: float, c: Dict[str, Any]) -> float:
         """Outlet for the planned heat of the current hour (re-planned every cycle = feedback)."""

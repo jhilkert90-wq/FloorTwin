@@ -259,7 +259,9 @@ def fire_view(row: Dict[str, Any]) -> Dict[str, Any]:
     kw = _f(f.get("kw")) or 0.0
     return {"configured": True, "burning": bool(f.get("burning")), "temp": _f(temp, 0), "kw": kw,
             "age_h": _f(f.get("age_h"), 1), "remaining_kwh": _f(f.get("remaining_kwh"), 1),
-            "remaining_h": _f(f.get("remaining_h"), 1), "active": bool(f.get("burning")) or kw > 0.05}
+            "remaining_h": _f(f.get("remaining_h"), 1), "active": bool(f.get("burning")) or kw > 0.05,
+            **({"held": True, "held_since": f.get("held_since"), "last_temp": _f(f.get("last_temp"), 0)}
+               if f.get("held") else {})}                # 0.74.1: sensor unavailable, estimated
 
 
 def plan_pauses(sto: Dict[str, Any], start_ts: Optional[str] = None) -> List[Dict[str, int]]:

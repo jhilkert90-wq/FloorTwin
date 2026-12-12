@@ -255,7 +255,7 @@ function fireHTML(F) {
   return `<div class="card mt"><h3>Was gelernt ist</h3>
     <ul class="lines">${F.lines.map((l) => `<li>${md(l)}</li>`).join("")}</ul>
     ${F.curve && F.curve.length ? `<div id="firecurve" class="chart" style="height:${chartH(200)}px"></div>` : ""}
-    <p class="sub">Ohne Temperatur (Sensor nicht verfügbar) gilt der Kaminstatus an/aus als Rückfallebene. Ein Feuer, das noch nicht brennt, wird nicht vorhergesagt.</p>
+    <p class="sub">Ist der Temperatursensor nicht verfügbar, rechnet FloorTwin mit dem letzten Wert weiter: kalt bleibt kalt, ein brennendes Feuer brennt nach dem gelernten Verlauf ab – bis zu 24 h, danach gilt der Kaminstatus an/aus (sonst aus). Ein Feuer, das noch nicht brennt, wird nicht vorhergesagt.</p>
     <div>${actionBtn("fire_relearn", F.requested ? "Fit angefordert" : "Kamin neu lernen", { disabled: F.requested })} <span class="act-msg sub"></span></div>${actionNote()}
     <p class="sub">Startet den nächtlichen Fit jetzt: lernt Wärme, Schwelle und Verlauf der Feuer neu und passt danach das Raummodell an. ${esc(F.note)}</p></div>`;
 }
@@ -284,9 +284,11 @@ function renderFire(root) {
   const state = f.burning ? "brennt" : f.active ? "glüht nach" : "aus";
   const card = (k, v, sub) => `<div class="card"><div class="k">${k}</div><div class="v">${v}</div><div class="sub">${sub}</div></div>`;
   const cards = [
-    card("Kamin", state, f.burning && f.age_h != null ? `seit ${fmt(f.age_h)} h` : "kein Feuer"),
+    card("Kamin", state, f.held
+      ? `Sensor nicht verfügbar – letzter Wert ${fmt(f.last_temp, 0)} °C um ${f.held_since ? hhmm(f.held_since) : "–"}, weiter nach dem gelernten Verlauf`
+      : f.burning && f.age_h != null ? `seit ${fmt(f.age_h)} h` : "kein Feuer"),
     card("Wärme in den Raum", `${fmt(f.kw)} <small>kW</small>`, "aus der Kamintemperatur, gelernt"),
-    card("Temperatur", `${fmt(f.temp, 0)} <small>°C</small>`, "am Kamin"),
+    card("Temperatur", `${fmt(f.temp, 0)} <small>°C</small>`, f.held ? "geschätzt (Sensor nicht verfügbar)" : "am Kamin"),
     card("Spart im Plan", (n0.fire_saving_eur || 0) > 0.0005 ? `${fmt(n0.fire_saving_eur, 2)} <small>€</small>` : "–",
       (n0.fire_heat_kwh || 0) > 0.01 ? `${fmt(n0.fire_heat_kwh, 1)} kWh Wärme = ${fmt(n0.fire_el_kwh, 2)} kWh Strom weniger für die Wärmepumpe` : "kein Feuer im Plan"),
     card("Erwartet noch", f.remaining_kwh != null ? `${fmt(f.remaining_kwh)} <small>kWh</small>` : "–", f.remaining_h != null ? `in ${fmt(f.remaining_h)} h – im Speicherplan berücksichtigt` : "nur bei einem brennenden Feuer"),

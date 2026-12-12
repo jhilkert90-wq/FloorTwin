@@ -8,6 +8,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.74.1] - 2026-12-12
+
+### Fixed
+- Fireplace temperature unavailable: the fireplace no longer counts as off. FloorTwin carries on
+  from the last valid temperature for up to 24 h – cold stays cold, a burning fire burns down along
+  its learned course – and the Kamin page and "Warum?" say "Sensor nicht verfügbar".
+
 ## [0.74.0] - 2026-12-12
 
 ### Added
@@ -1611,7 +1618,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.74.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.74.1...HEAD
+[0.74.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.74.0...v0.74.1
 [0.74.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.73.0...v0.74.0
 [0.73.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.72.0...v0.73.0
 [0.72.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.71.0...v0.72.0

@@ -709,6 +709,9 @@ sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
   heat and electricity known) and the defrost (`dfr_heat_kwh`, `dfr_el_kwh`; `dfr_el_minutes` = the
   cycle minutes with electricity). Store `VERSION = 3`; `migrate_v2` keeps the bins with these sums
   at 0 and sets `relearn`, which makes `maybe_backfill` run `update(reset=True)` once.
+  0.74.0: `VERSION = 4`; `migrate_v3` sets `relearn` again and `relearn_since(st)` = the earliest
+  of `influx_import.load_manifest()["from"]`, the store's oldest event and `last_run.from`, passed
+  as `since` (without it `update` starts at the fit window and the imported history is lost).
 - `cop_breakdown(f, t, rh)`: `steady_cop`, `cycle_cop`, `heat_factor`, `el_factor` with
   `cycle_cop = steady_cop × heat_factor ÷ el_factor`, cycle and defrost minutes, defrost kWh.
   `web/data.cop_context(row)` evaluates it at the plan's first hour (plan Hz, outdoor, humidity);
@@ -737,6 +740,16 @@ sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
   `freq_hz` (try/except); `web/data.plan_hz(sto)` reads it and computes it for rows logged
   before 0.72.0. Used by `timeline()` (`hz` per plan row), `web/storage.series` (also the
   simulation), `web/hp.freqlimit_series` (`plan_hz` = first hour).
+- 0.74.0: `freqlimit.rate_kw(mean, occ)` = mean ÷ (1 − occ) (occ capped at 0.95);
+  `plan_freqs(..., occ=dhw_occ)` uses it per hour. The cycle stores `freq_hz_rate: True` next to
+  `freq_hz`; `plan_hz` recomputes rows without it that have hot-water hours. `timeline()` gives
+  `rate` per plan row and `web/storage.series` a `rate` column. `cycle._plan_outlet` drives
+  min(rate, `max_heat_kw_h[0]`) when `dhw_occ[0]` ≥ `DHW_RATE_MIN_OCC` (0.1) – a running charge
+  takes the blocking path and never gets here.
+- 0.74.0: `storage.fire_saving(result)` = Σ fire_kw ÷ cop × price (`fire_heat_kwh`,
+  `fire_el_kwh`, `fire_saving_eur`), added to the result after `fire_kw` and logged with the plan
+  keys; `web/data.fire_saving(sto)` reads it or computes it for older rows (now view, timeline
+  costs, Speicher KPIs). Display only: the plan already contains the fire as a disturbance.
 - 0.73.0: `freqlimit.decide` also logs `base_hz` / `base_kw` (profile + offset + trim, no ice),
   `ice_full_hz` (icing extra before the `ICE_STEP_HZ` limit), `want_hz` and `kept` (hold).
   `freqlimit_texts.hz_chain(row)` turns them (with `C.plan_net_kw`, `C.power_kw`,

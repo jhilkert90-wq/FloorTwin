@@ -144,6 +144,10 @@ def series(sto: Dict[str, Any], start: Optional[datetime]) -> Dict[str, Any]:
         s = sto.get("dhw_start_h")
         s = float(s) if s is not None else float(next(i for i, v in enumerate(occ) if v and v > 0))
         out["dhw_window"] = {"start_h": s, "hours": float(sum(v or 0 for v in occ))}
+        from ..freqlimit import rate_kw                          # 0.73.1: heat in the minutes without hot water
+        heat = list(sto.get("heat_kw") or [])
+        out["rate"] = [_f(rate_kw(float(heat[h]), occ[h])) if h < len(occ) and occ[h] and heat[h] is not None
+                       else None for h in range(n)]
     return out
 
 
@@ -155,7 +159,13 @@ def kpis(sto: Dict[str, Any]) -> Dict[str, Any]:
             "min_heat_kw": _f(sto.get("min_heat_kw")), "start_cost_eur": _f(sto.get("start_cost_eur")),
             "min_run_hours": sto.get("min_run_hours"), "plan_change_kwh": _f(sto.get("plan_change_kwh"), 1),
             "plan_change_eur_per_kwh": _f(sto.get("plan_change_eur_per_kwh")),
-            "run_hours_left": _f(sto.get("run_hours_left"), 1), "status": sto.get("status")}
+            "run_hours_left": _f(sto.get("run_hours_left"), 1), "status": sto.get("status"),
+            **{k: _f(v) for k, v in _fire(sto).items()}}
+
+
+def _fire(sto: Dict[str, Any]) -> Dict[str, Any]:
+    from .data import fire_saving
+    return fire_saving(sto)
 
 
 def _inputs_age() -> Optional[float]:

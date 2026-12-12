@@ -207,16 +207,32 @@ def hz_for_heat(q_kw: float, temp: float, st: Optional[Dict[str, Any]] = None,
             "top_hz": round(float(f[-1]), 1)}
 
 
+def rate_kw(mean_kw: float, occ: Optional[float]) -> float:
+    """0.73.1: the heat in the minutes without hot water for an hourly mean ``mean_kw`` when a
+    charge takes ``occ`` of the hour (the plan's ``Q ≤ p_max·(1 − occ)``)."""
+    if occ is None:
+        return float(mean_kw)
+    try:
+        o = min(max(float(occ), 0.0), 0.95)
+    except (TypeError, ValueError):
+        return float(mean_kw)
+    return float(mean_kw) / (1.0 - o)
+
+
 def plan_freqs(heat_net: List[Optional[float]], temps: List[Optional[float]],
                humidity: Optional[List[Optional[float]]] = None, st: Optional[Dict[str, Any]] = None,
-               prof: Optional[Dict[str, Any]] = None, off_kw: float = 0.05) -> List[Optional[int]]:
+               prof: Optional[Dict[str, Any]] = None, off_kw: float = 0.05,
+               occ: Optional[List[Optional[float]]] = None) -> List[Optional[int]]:
     """0.72.0: the compressor frequency each plan hour needs (whole Hz, None = no heat or unknown).
 
     The plan's heat is net of defrosts when ``storage_defrost_net_heat`` is on and the defrost
     profile is calibrated; then the gross heat while running comes from
     ``dfprofile.gross_for_net``.  The frequency is the smallest one from :func:`floor_hz` up to
     :func:`max_hz` whose heat (profile curve plus learned offset, as :func:`heat_at`) reaches it –
-    no icing, which the live limit adds minute by minute.  The curve is built once per hour."""
+    no icing, which the live limit adds minute by minute.  The curve is built once per hour.
+
+    0.73.1: ``occ`` is the share of each hour a hot-water charge takes; the hour's heat is a mean
+    given in the rest of the hour, so the frequency is the one for :func:`rate_kw`."""
     n = len(heat_net)
     out: List[Optional[int]] = [None] * n
     if not config.HP_COMPRESSOR_FREQUENCY_ENTITY:
@@ -237,7 +253,7 @@ def plan_freqs(heat_net: List[Optional[float]], temps: List[Optional[float]],
         q, t = heat_net[h], temps[h] if h < len(temps) else None
         if q is None or t is None or float(q) < off_kw:
             continue
-        q, t = float(q), float(t)
+        q, t = rate_kw(float(q), occ[h] if occ and h < len(occ) else None), float(t)
         if net:
             rh = humidity[h] if humidity and h < len(humidity) else None
             try:

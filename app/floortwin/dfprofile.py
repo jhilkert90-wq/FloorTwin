@@ -48,7 +48,7 @@ from . import hpprofile
 LOGGER = logging.getLogger(__name__)
 
 PROFILE_FILE = "defrost_profile.json"
-VERSION = 3                 # 0.62.0: new humidity classes; 0.73.0: cycle parts (heating phase, defrost)
+VERSION = 4                 # 0.62.0: new humidity classes; 0.73.0: cycle parts; 0.73.1: relearn from the import
 FREQ_BIN_HZ = 10.0
 TEMP_BIN_K = 2.0
 RH_CLASSES = ((90.0, "dry"), (96.0, "humid"), (101.0, "wet"))      # upper bounds [%] (0.62.0: was 85 / 93)
@@ -91,6 +91,8 @@ def load() -> Dict[str, Any]:
         st = migrate_v1(st)
     if st.get("version") == 2:
         return migrate_v2(st)
+    if st.get("version") == 3:
+        return migrate_v3(st)
     return st if st.get("version") == VERSION else empty()
 
 
@@ -117,6 +119,38 @@ def migrate_v2(st: Dict[str, Any]) -> Dict[str, Any]:
     afresh once (the old file is replaced only when the new one is saved)."""
     bins = {key: {k: float(b.get(k, 0.0)) for k in SUMS} for key, b in (st.get("bins") or {}).items()}
     return dict(st, bins=bins, version=VERSION, relearn=True)
+
+
+def migrate_v3(st: Dict[str, Any]) -> Dict[str, Any]:
+    """0.73.1: the 0.73.0 relearn only read the fit window and dropped the imported history; learn
+    once more from its start (:func:`relearn_since`)."""
+    return dict(st, version=VERSION, relearn=True)
+
+
+def relearn_since(st: Dict[str, Any]) -> Optional[datetime]:
+    """0.73.1: where a relearn starts – the earliest of the applied history import's start, the
+    oldest event and the oldest run start of the store it replaces (None: the fit window)."""
+    found: List[pd.Timestamp] = []
+
+    def add(v: Any) -> None:
+        try:
+            ts = pd.Timestamp(v)
+        except (TypeError, ValueError):
+            return
+        if pd.isna(ts):
+            return
+        found.append(ts.tz_localize("UTC") if ts.tzinfo is None else ts.tz_convert("UTC"))
+
+    try:
+        from . import influx_import
+        add((influx_import.load_manifest() or {}).get("from"))
+    except Exception:                                    # noqa: BLE001 – no import: the store alone
+        LOGGER.debug("No import manifest", exc_info=True)
+    ev = st.get("events") or []
+    if ev:
+        add(ev[0].get("t"))
+    add((st.get("last_run") or {}).get("from"))
+    return min(found).to_pydatetime() if found else None
 
 
 def save(st: Dict[str, Any]) -> None:
@@ -842,7 +876,8 @@ def maybe_backfill(ha_client: Any) -> bool:
     """First start: learn the defrost cycles of the old history right away (background)."""
     global _THREAD, _LAST_TRY
     st0 = load() if configured() else {}
-    relearn = bool(st0.get("relearn"))                 # 0.73.0: v2 store → learn the window afresh once
+    relearn = bool(st0.get("relearn"))                 # 0.73.0: old store → learn afresh once ...
+    since = relearn_since(st0) if relearn else None    # 0.73.1: ... from the start of the history
     if not configured() or (st0.get("last_ts") and not relearn) or (_THREAD is not None and _THREAD.is_alive()):
         return False
     now = datetime.now(timezone.utc).timestamp()
@@ -855,7 +890,7 @@ def maybe_backfill(ha_client: Any) -> bool:
 
         def _run():
             try:
-                update(ha_client, reset=relearn)
+                update(ha_client, since=since, reset=relearn)
             except Exception:                    # pragma: no cover - logged, never fatal
                 LOGGER.exception("Defrost profile backfill failed")
 

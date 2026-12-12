@@ -570,6 +570,11 @@ def test_plan_freqs_follow_heat_and_temperature(monkeypatch):
     assert hz[3] is None and hz[4] is None and hz[7] is None     # no heat
     assert hz[5] == 25 and hz[6] == 120                          # floor below 1 °C, max on top
     assert freqlimit.plan_freqs([0.5], [3.0], st={}, prof=prof) == [20]    # 20–25 Hz zone above 1 °C
+    # 0.73.1: a hot-water charge takes part of the hour → the mean comes in the rest of it
+    assert freqlimit.rate_kw(1.956, 0.571) == pytest.approx(4.559, abs=0.01)
+    assert freqlimit.rate_kw(2.0, None) == 2.0 and freqlimit.rate_kw(2.0, 1.0) == pytest.approx(40.0)
+    occ_hz = freqlimit.plan_freqs([1.956, 1.956], [0.0, 0.0], st={}, prof=prof, occ=[0.571, 0.0])
+    assert occ_hz[0] == freqlimit.plan_freqs([1.956 / 0.429], [0.0], st={}, prof=prof)[0] > occ_hz[1]
     # plan net of defrosts → the gross heat while running needs more
     config.set_option("storage_defrost_net_heat", True)
     monkeypatch.setattr(dfprofile, "configured", lambda: True)

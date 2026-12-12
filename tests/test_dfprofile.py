@@ -352,4 +352,39 @@ def test_v2_store_keeps_its_bins_and_is_relearned_once(tmp_path, monkeypatch):
     monkeypatch.setattr(dp, "_THREAD", None)
     assert dp.maybe_backfill(object())
     dp._THREAD.join(5)
-    assert calls == [{"reset": True}]
+    assert calls == [{"since": None, "reset": True}]
+
+
+def test_v3_store_is_relearned_from_the_import_start(tmp_path, monkeypatch):
+    """0.73.1: the 0.73.0 relearn read only the fit window; a v3 store is learned again from the
+    start of the applied history import (or its oldest event without one)."""
+    import json
+    from datetime import datetime, timezone
+    from floortwin import influx_import
+    old = dp.empty()
+    old["version"] = 3
+    old["last_ts"] = "2026-12-12T05:00:00+00:00"
+    old["events"] = [{"t": "2026-10-13T04:00:00+00:00"}, {"t": "2026-12-11T04:00:00+00:00"}]
+    old["last_run"] = {"from": "2026-10-13T05:00:00+00:00"}
+    old["bins"] = {"20|0|na": _bin(5.0, 3.3, 1.0)}
+    path = tmp_path / "defrost_profile.json"
+    path.write_text(json.dumps(old))
+    monkeypatch.setattr(dp, "_path", lambda: str(path))
+    st = dp.load()
+    assert st["version"] == dp.VERSION == 4 and st["relearn"] and st["bins"] == old["bins"]
+    monkeypatch.setattr(influx_import, "load_manifest", lambda: None)
+    assert dp.relearn_since(st) == datetime(2026, 10, 13, 4, tzinfo=timezone.utc)
+    monkeypatch.setattr(influx_import, "load_manifest", lambda: {"from": "2026-03-29T00:00:00+00:00"})
+    assert dp.relearn_since(st) == datetime(2026, 3, 29, tzinfo=timezone.utc)
+    assert dp.relearn_since(dp.empty()) == datetime(2026, 3, 29, tzinfo=timezone.utc)
+    monkeypatch.setattr(influx_import, "load_manifest", lambda: {"from": "garbage"})
+    assert dp.relearn_since(dp.empty()) is None
+    monkeypatch.setattr(influx_import, "load_manifest", lambda: {"from": "2026-03-29T00:00:00+00:00"})
+    config.set_option("hp_compressor_frequency_entity", "sensor.cpr_hz")
+    calls = []
+    monkeypatch.setattr(dp, "update", lambda ha, **kw: calls.append(kw))
+    monkeypatch.setattr(dp, "_LAST_TRY", None)
+    monkeypatch.setattr(dp, "_THREAD", None)
+    assert dp.maybe_backfill(object())
+    dp._THREAD.join(5)
+    assert calls == [{"since": datetime(2026, 3, 29, tzinfo=timezone.utc), "reset": True}]

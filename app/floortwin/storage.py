@@ -801,6 +801,29 @@ def hourly_pv_surplus_kw(states: Dict[str, Any], now: datetime, hours: int, pv_n
     return out
 
 
+def fire_saving(result: Dict[str, Any]) -> Dict[str, Any]:
+    """0.73.1: what the planned fireplace heat saves – the heat the heat pump would otherwise give,
+    turned into electricity at each hour's COP and priced at the hour's price.  The plan (and the
+    baseline) already heat that much less, so this is contained in ``plan_cost_eur``, not on top."""
+    fire = list(result.get("fire_kw") or [])
+    cop, price = list(result.get("cop") or []), list(result.get("price") or [])
+    heat = el = eur = 0.0
+    for h, f in enumerate(fire):
+        if f is None or float(f) <= 0.0:
+            continue
+        c = cop[h] if h < len(cop) and cop[h] else None
+        pr = price[h] if h < len(price) and price[h] is not None else None
+        heat += float(f)
+        if c is None or float(c) <= 0.0:
+            continue
+        e = float(f) / float(c)
+        el += e
+        eur += e * float(pr or 0.0)
+    if heat <= 0.0:
+        return {}
+    return {"fire_heat_kwh": round(heat, 2), "fire_el_kwh": round(el, 2), "fire_saving_eur": round(eur, 3)}
+
+
 def summary_line(r: Dict[str, Any]) -> str:
     if r.get("status") not in ("ok", "band_violated"):
         return f"Storage plan: {r.get('status')} ({r.get('message', '')})"

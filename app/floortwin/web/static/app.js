@@ -155,25 +155,36 @@ function priceClass(plan) {
   return (p) => (p == null ? "none" : p < mid - 0.5 ? "cheap" : p > mid + 1.0 ? "exp" : "mid");
 }
 
+// 0.73.1: in an hour with a hot-water charge the plan's heat is a mean, given in the rest of the hour
+const rateTxt = (p) => `Heizen ${fmt(p.heat, 2)} kW im Mittel = ${fmt(p.rate, 2)} kW in den ${fmt((1 - (p.dhw_occ || 0)) * 60, 0)} min ohne Warmwasser`;
+
 function stripSVG(W) {
   const plan = (S.timeline && S.timeline.plan) || [];
   if (!plan.length) return '<p class="sub">Kein Speicherplan (Speicherplan aus oder noch nicht gerechnet).</p>';
   const cls = priceClass(plan);
   const col = { cheap: css("--cheap"), exp: css("--exp"), mid: css("--price"), none: css("--line") };
-  const maxH = Math.max(5.5, ...plan.map((p) => (p.heat || 0) + (p.dhw || 0) + (p.fire || 0)));
+  const maxH = Math.max(5.5, ...plan.map((p) => Math.max(p.rate || 0, p.heat || 0, p.dhw || 0) + (p.fire || 0)));
   const w = (W - 4) / plan.length;
   let s = `<svg viewBox="0 0 ${W} 66" width="100%">`;
   plan.forEach((p, i) => {
     const x = 2 + i * w, hgt = 6 + ((p.heat || 0) / maxH) * 30;
     s += `<rect x="${x.toFixed(1)}" y="4" width="${(w - 2).toFixed(1)}" height="12" rx="3" fill="${col[cls(p.price)]}" opacity=".85"><title>${hhmm(p.t)} · ${fmt(p.price, 1)} ct/kWh</title></rect>`;
     if ((p.pv || 0) > 0.05) s += `<rect x="${x.toFixed(1)}" y="18" width="${(w - 2).toFixed(1)}" height="3" rx="1.5" fill="${css("--warn")}"><title>${hhmm(p.t)} · PV-Überschuss ${fmt(p.pv, 1)} kW</title></rect>`;
-    s += `<rect x="${x.toFixed(1)}" y="${(52 - hgt).toFixed(1)}" width="${(w - 2).toFixed(1)}" height="${hgt.toFixed(1)}" rx="2" fill="${css("--heat")}" opacity="${(p.heat || 0) > 0.05 ? 0.9 : 0.15}"><title>${hhmm(p.t)} · ${fmt(p.heat, 1)} kW${p.hz != null ? ` · ${p.hz} Hz` : ""}</title></rect>`;
-    if ((p.dhw || 0) > 0.01) {
-      const dh = ((p.dhw || 0) / maxH) * 30, y0 = 52 - hgt - dh;
-      s += `<rect x="${x.toFixed(1)}" y="${y0.toFixed(1)}" width="${(w - 2).toFixed(1)}" height="${dh.toFixed(1)}" rx="2" fill="${css("--dhw")}"><title>${hhmm(p.t)} · Warmwasser ${fmt(p.dhw, 1)} kW (${fmt((p.dhw_occ || 0) * 60, 0)} min)</title></rect>`;
+    const occ = (p.dhw || 0) > 0.01 ? Math.min(Math.max(p.dhw_occ || 0, 0), 1) : 0;
+    const hz = p.hz != null ? ` · ${p.hz} Hz` : "";
+    if (occ > 0) {                                     // hot water and heating one after the other, side by side
+      const wd = Math.max((w - 2) * occ, 1.5), wh = Math.max(w - 2 - wd, 0);
+      const dh = 6 + ((p.dhw || 0) / maxH) * 30;
+      s += `<rect x="${x.toFixed(1)}" y="${(52 - dh).toFixed(1)}" width="${wd.toFixed(1)}" height="${dh.toFixed(1)}" rx="2" fill="${css("--dhw")}"><title>${hhmm(p.t)} · Warmwasser ${fmt(p.dhw, 1)} kW (${fmt(occ * 60, 0)} min)</title></rect>`;
+      if ((p.heat || 0) > 0.05 && wh > 0.5) {
+        const rh = 6 + ((p.rate != null ? p.rate : p.heat) / maxH) * 30;
+        s += `<rect x="${(x + wd).toFixed(1)}" y="${(52 - rh).toFixed(1)}" width="${wh.toFixed(1)}" height="${rh.toFixed(1)}" rx="2" fill="${css("--heat")}" opacity=".9"><title>${hhmm(p.t)} · ${p.rate != null ? rateTxt(p) : `${fmt(p.heat, 1)} kW`}${hz}</title></rect>`;
+      }
+    } else {
+      s += `<rect x="${x.toFixed(1)}" y="${(52 - hgt).toFixed(1)}" width="${(w - 2).toFixed(1)}" height="${hgt.toFixed(1)}" rx="2" fill="${css("--heat")}" opacity="${(p.heat || 0) > 0.05 ? 0.9 : 0.15}"><title>${hhmm(p.t)} · ${fmt(p.heat, 1)} kW${hz}</title></rect>`;
     }
     if ((p.fire || 0) > 0.01) {
-      const fh = ((p.fire || 0) / maxH) * 30, top = 52 - hgt - ((p.dhw || 0) / maxH) * 30 - fh;
+      const fh = ((p.fire || 0) / maxH) * 30, top = 52 - (occ > 0 ? 6 + Math.max(p.rate || p.heat || 0, p.dhw || 0) / maxH * 30 : hgt) - fh;
       s += `<rect x="${x.toFixed(1)}" y="${top.toFixed(1)}" width="${(w - 2).toFixed(1)}" height="${fh.toFixed(1)}" rx="2" fill="${css("--fire")}"><title>${hhmm(p.t)} · Kamin ${fmt(p.fire, 1)} kW</title></rect>`;
     }
     if (i % 6 === 0) s += `<text x="${x.toFixed(1)}" y="64" fill="${css("--mu")}" font-size="10">${hh(p.t)}h</text>`;
@@ -220,7 +231,7 @@ function renderOverview(root) {
     c("Warmwasser", `${fmt(n.dhw_temp)} <small>°C</small>`, esc(dhwSub || "–") + (n.dhw_charges != null ? ` · heute ${n.dhw_charges}×` : "")),
     ...(X.gains && X.gains.airing ? [c("Gerade gelüftet", "Lüften", "Der Raum ist in einer Stunde deutlich gefallen – das zählt nicht als Wärmeverlust, die Vorhersage erwartet, dass er zurückkommt.")] : []),
     n.savings_eur != null
-      ? c("Plan · 24 h", `${fmt(n.savings_eur, 2)} <small>€ gespart</small>`, `${fmt(n.plan_cost_eur, 2)} € statt ${fmt(n.baseline_cost_eur, 2)} €`)
+      ? c("Plan · 24 h", `${fmt(n.savings_eur, 2)} <small>€ gespart</small>`, `${fmt(n.plan_cost_eur, 2)} € statt ${fmt(n.baseline_cost_eur, 2)} €${fireSave(n)}`)
       : c("Plan", "–", "kein Speicherplan"),
   ];
   root.innerHTML = `
@@ -264,7 +275,7 @@ function drawFireCurve(F) {
 
 /* 0.73.0: own page for the fireplace (it was a card and a section on Übersicht) */
 function renderFire(root) {
-  const F = (S.extras || {}).fire || {}, f = (S.now || {}).fire || {};
+  const F = (S.extras || {}).fire || {}, f = (S.now || {}).fire || {}, n0 = S.now || {};
   if (!F.configured) {
     root.innerHTML = `<div class="card"><h3>Kamin</h3><p class="sub">Kein Kamin eingestellt. Mit <code>fireplace_temp_entity</code> (Temperatur am Kamin) lernt FloorTwin, wie viel Wärme ein Feuer in den Raum bringt, sagt den Rest eines brennenden Feuers voraus und rechnet ihn im Speicherplan mit.</p></div>`;
     return;
@@ -276,6 +287,8 @@ function renderFire(root) {
     card("Kamin", state, f.burning && f.age_h != null ? `seit ${fmt(f.age_h)} h` : "kein Feuer"),
     card("Wärme in den Raum", `${fmt(f.kw)} <small>kW</small>`, "aus der Kamintemperatur, gelernt"),
     card("Temperatur", `${fmt(f.temp, 0)} <small>°C</small>`, "am Kamin"),
+    card("Spart im Plan", (n0.fire_saving_eur || 0) > 0.0005 ? `${fmt(n0.fire_saving_eur, 2)} <small>€</small>` : "–",
+      (n0.fire_heat_kwh || 0) > 0.01 ? `${fmt(n0.fire_heat_kwh, 1)} kWh Wärme = ${fmt(n0.fire_el_kwh, 2)} kWh Strom weniger für die Wärmepumpe` : "kein Feuer im Plan"),
     card("Erwartet noch", f.remaining_kwh != null ? `${fmt(f.remaining_kwh)} <small>kWh</small>` : "–", f.remaining_h != null ? `in ${fmt(f.remaining_h)} h – im Speicherplan berücksichtigt` : "nur bei einem brennenden Feuer"),
   ];
   root.innerHTML = `<div class="grid g-cards">${cards.join("")}</div>
@@ -358,8 +371,9 @@ function timelineOption(hist, plan, tl) {
     { name: "Wärme Plan", type: "bar", xAxisIndex: 1, yAxisIndex: 1, barWidth: "70%", stack: "plan", data: plan.map((p) => [new Date(p.t).getTime() + HOUR / 2, p.heat]),
       itemStyle: { color: css("--heat"), opacity: 0.9 },
       markArea: { silent: true, itemStyle: { color: css("--dhw"), opacity: 0.14 }, label: { color: css("--dhw"), fontSize: 10, position: "insideTop" }, data: dhwAreas(hist, tl.dhw_window) } },
-    { name: "Warmwasser Plan", type: "bar", xAxisIndex: 1, yAxisIndex: 1, barWidth: "70%", stack: "plan",
-      data: plan.map((p) => [new Date(p.t).getTime() + HOUR / 2, (p.dhw || 0) > 0.01 ? p.dhw : null]), itemStyle: { color: css("--dhw"), borderRadius: [2, 2, 0, 0] } },
+    { name: "Warmwasser Plan", type: "bar", xAxisIndex: 1, yAxisIndex: 1, barWidth: "70%", barGap: "-100%", z: 1,
+      data: plan.map((p) => [new Date(p.t).getTime() + HOUR / 2, (p.dhw || 0) > 0.01 ? p.dhw : null]), itemStyle: { color: css("--dhw"), opacity: 0.45, borderRadius: [2, 2, 0, 0] } },
+    ...(plan.some((p) => p.rate != null) ? [rateSeries(plan.map((p) => [new Date(p.t).getTime() + HOUR / 2, p.rate]), 1)] : []),
     ...(plan.some((p) => (p.fire || 0) > 0.01) ? [{ name: "Kamin erwartet", type: "bar", xAxisIndex: 1, yAxisIndex: 1, barWidth: "70%", stack: "plan",
       data: plan.map((p) => [new Date(p.t).getTime() + HOUR / 2, (p.fire || 0) > 0.01 ? p.fire : null]), itemStyle: { color: css("--fire"), borderRadius: [2, 2, 0, 0] } }] : []),
     ...(plan.some((p) => (p.pv || 0) > 0.01) ? [{ name: "PV-Überschuss (kW el)", type: "line", xAxisIndex: 1, yAxisIndex: 1, showSymbol: false, step: "middle", z: 5,
@@ -401,16 +415,27 @@ function dhwAreas(hist, win) {
   return out;
 }
 
+// 0.73.1: the heat in the minutes without hot water, as a short dash over the hour's bar
+function rateSeries(data, axis) {
+  return { name: "Heizen ohne Warmwasser-Minuten", type: "scatter", xAxisIndex: axis, yAxisIndex: axis, z: 6, symbol: "rect", symbolSize: [14, 3],
+    data, itemStyle: { color: css("--heat2") }, tooltip: { valueFormatter: (v) => (v == null ? "–" : `${fmt(v, 2)} kW`) } };
+}
+
+// 0.73.1: the planned fireplace heat is free – the heat pump heats that much less
+const fireSave = (o) => ((o || {}).fire_saving_eur > 0.0005 ? ` · Kamin spart ${fmt(o.fire_saving_eur, 2)} €` : "");
+const fireNote = (o) => ((o || {}).fire_heat_kwh > 0.01
+  ? `<p class="sub">Kamin: ${fmt(o.fire_heat_kwh, 1)} kWh Wärme erwartet = ${fmt(o.fire_el_kwh, 2)} kWh Strom, die die Wärmepumpe dafür bräuchte (Wärme ÷ COP der Stunde), × Strompreis = ${fmt(o.fire_saving_eur, 2)} €. Der Plan heizt schon entsprechend weniger – die Ersparnis steckt in den Plankosten und wird nicht noch einmal abgezogen.</p>` : "");
+
 function planTable(plan, costs) {
   if (!plan.length) return '<p class="sub">Kein Speicherplan.</p>';
   const fireCol = plan.some((p) => (p.fire || 0) > 0.01);
   const pvCol = plan.some((p) => (p.pv || 0) > 0.01);
   const hzCol = plan.some((p) => p.hz != null);
-  const rows = plan.map((p) => `<tr><td>${hhmm(p.t)}</td><td>${fmt(p.heat, 2)}</td>${hzCol ? `<td>${p.hz != null ? p.hz : ""}</td>` : ""}<td>${fmt(p.base, 2)}</td><td>${fmt(p.price, 1)}</td>${pvCol ? `<td>${(p.pv || 0) > 0.01 ? fmt(p.pv, 1) : ""}</td>` : ""}<td>${(p.dhw || 0) > 0.01 ? fmt(p.dhw, 1) : ""}</td>${fireCol ? `<td>${(p.fire || 0) > 0.01 ? fmt(p.fire, 1) : ""}</td>` : ""}`
+  const rows = plan.map((p) => `<tr><td>${hhmm(p.t)}</td><td>${fmt(p.heat, 2)}${p.rate != null ? ` <span class="sub">(${fmt(p.rate, 2)} in ${fmt((1 - (p.dhw_occ || 0)) * 60, 0)} min)</span>` : ""}</td>${hzCol ? `<td>${p.hz != null ? p.hz : ""}</td>` : ""}<td>${fmt(p.base, 2)}</td><td>${fmt(p.price, 1)}</td>${pvCol ? `<td>${(p.pv || 0) > 0.01 ? fmt(p.pv, 1) : ""}</td>` : ""}<td>${(p.dhw || 0) > 0.01 ? fmt(p.dhw, 1) : ""}</td>${fireCol ? `<td>${(p.fire || 0) > 0.01 ? fmt(p.fire, 1) : ""}</td>` : ""}`
     + `<td>${fmt(p.room, 2)}</td><td>${fmt(p.screed, 1)}</td><td>${fmt(p.supply, 1)}</td><td>${fmt(p.outdoor, 1)}</td><td>${fmt(p.cop, 2)}</td></tr>`).join("");
   const sum = costs.plan_cost_eur != null
-    ? `<p class="sub">Plan ${fmt(costs.plan_cost_eur, 2)} € · ohne Speicher ${fmt(costs.baseline_cost_eur, 2)} € · Ersparnis ${fmt(costs.savings_eur, 2)} €</p>` : "";
-  return `${sum}<table class="t"><thead><tr><th>Stunde</th><th>Wärme kW</th>${hzCol ? "<th>Hz</th>" : ""}<th>ohne Sp.</th><th>ct/kWh</th>${pvCol ? "<th>PV kW</th>" : ""}<th>WW kW</th>${fireCol ? "<th>Kamin kW</th>" : ""}<th>Raum °C</th><th>Estrich</th><th>VL erw.</th><th>Außen</th><th>COP</th></tr></thead><tbody>${rows}</tbody></table>${hzCol ? '<p class="sub">Hz: Verdichterfrequenz, mit der die Wärmepumpe die geplante Wärme bringt – laut gelerntem Leistungsprofil (bei Frost inklusive Abtau-Zuschlag, ohne aktuelle Vereisung). Die Frequenzgrenze stellt sie Minute für Minute nach.</p>' : ""}`;
+    ? `<p class="sub">Plan ${fmt(costs.plan_cost_eur, 2)} € · ohne Speicher ${fmt(costs.baseline_cost_eur, 2)} € · Ersparnis ${fmt(costs.savings_eur, 2)} €${fireSave(costs)}</p>${fireNote(costs)}` : "";
+  return `${sum}<table class="t"><thead><tr><th>Stunde</th><th>Wärme kW</th>${hzCol ? "<th>Hz</th>" : ""}<th>ohne Sp.</th><th>ct/kWh</th>${pvCol ? "<th>PV kW</th>" : ""}<th>WW kW</th>${fireCol ? "<th>Kamin kW</th>" : ""}<th>Raum °C</th><th>Estrich</th><th>VL erw.</th><th>Außen</th><th>COP</th></tr></thead><tbody>${rows}</tbody></table>${hzCol ? '<p class="sub">Hz: Verdichterfrequenz, mit der die Wärmepumpe die geplante Wärme bringt – laut gelerntem Leistungsprofil (bei Frost inklusive Abtau-Zuschlag, ohne aktuelle Vereisung). Die Frequenzgrenze stellt sie Minute für Minute nach.</p>' : ""}${plan.some((p) => p.rate != null) ? '<p class="sub">Stunden mit Warmwasser: Wärme ist der Stundenmittelwert. Die Wärmepumpe heizt nicht gleichzeitig, sondern bringt sie in den Minuten ohne Warmwasser – in Klammern die Leistung dann; Hz gilt für diese Minuten.</p>' : ""}`;
 }
 
 /* ------------------------------------------------------------------ Modell & Fit: control loop */
@@ -1211,7 +1236,7 @@ function stoKpis(D) {
   const lbl = sim ? "Simulation" : "Plan";
   const delta = sim ? `${sigEur(k.savings_day - (p.savings_day || 0))} gegenüber aktuellem Plan` : "gegenüber Heizen ohne Speicher";
   let out = `<div class="kpis">${kpi(`Ersparnis (${lbl})`, `${fmt(k.savings_day, 2)} <small>€/Tag</small>`, delta)}
-    ${kpi(`Kosten ${lbl}`, `${fmt(k.plan_cost, 2)} <small>€</small>`)}${kpi("Kosten ohne Speicher", `${fmt(k.baseline_cost, 2)} <small>€</small>`)}`;
+    ${kpi(`Kosten ${lbl}`, `${fmt(k.plan_cost, 2)} <small>€</small>`, k.fire_saving_eur > 0.0005 ? `Kamin spart schon ${fmt(k.fire_saving_eur, 2)} € (${fmt(k.fire_heat_kwh, 1)} kWh Wärme)` : "")}${kpi("Kosten ohne Speicher", `${fmt(k.baseline_cost, 2)} <small>€</small>`)}`;
   if (k.starts != null) {
     out += `${kpi("Verdichterstarts", k.starts, "eine schon laufende WP zählt nicht")}${kpi("Längster Lauf", `${k.longest_run_h} <small>h</small>`)}
       ${kpi("Planer", esc(k.solver_label || "–"), `Mindestleistung ${fmt(k.min_heat_kw, 2)} kW · ${fmt(k.start_cost_eur, 2)} € je Start · Mindestlauf ${k.min_run_hours} h`)}`;
@@ -1258,6 +1283,7 @@ function drawStorage(D) {
   const ser = [{ name: `Wärme ${lbl}`, type: "bar", stack: "q", barWidth: "60%", data: stoMid(show, "heat"), itemStyle: { color: css("--heat"), opacity: 0.85 } }];
   if (show.fire && show.fire.some((v) => v > 0.01)) ser.push({ name: "Kamin erwartet", type: "bar", stack: "q", data: stoMid(show, "fire"), itemStyle: { color: css("--fire"), opacity: 0.8 } });
   if (show.dhw && show.dhw.some((v) => v > 0.01)) ser.push({ name: "Warmwasser geplant", type: "bar", barGap: "-100%", data: stoMid(show, "dhw"), itemStyle: { color: css("--dhw"), opacity: 0.6 } });
+  if (show.rate && show.rate.some((v) => v != null)) ser.push(Object.assign(rateSeries(stoMid(show, "rate"), 0), { xAxisIndex: undefined, yAxisIndex: undefined }));
   if (show.pv && show.pv.some((v) => v > 0.01)) ser.push({ name: "PV-Überschuss (kW el)", type: "bar", barGap: "-100%", data: stoMid(show, "pv"), itemStyle: { color: css("--cheap"), opacity: 0.35 } });
   if (sim) ser.push(ln("Wärme aktueller Plan", stoMid(plan, "heat"), css("--heat2"), Object.assign({ step: "middle" }, dash(css("--heat2")))));
   ser.push(ln("ohne Speicher", stoMid(show, "base"), css("--mu"), dot(css("--mu"))));

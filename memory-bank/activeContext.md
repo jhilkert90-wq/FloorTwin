@@ -1,6 +1,26 @@
 # Active context
 
-_Last updated: 2026-12-11 (0.73.0)_
+_Last updated: 2026-12-12 (0.74.0)_
+
+## 0.74.0 (2026-12-12) – Hot water inside a plan hour, fireplace saving, defrost relearn
+- Owner's export of 12.12. 05:54 and question: hot water planned together with heating at noon?
+  The plan never does both at once (`Q ≤ p_max·(1 − occ)` was binding: 4.56 × 0.429 = 1.956 kW);
+  the hourly mean was drawn on top of the hot-water bar, the plan Hz used the mean (27 Hz instead of
+  about 79) and execution drove the mean before the charge.
+- Owner asked mid-way: the planned fireplace heat is free and should come off the plan's cost.
+  The plan already heats that much less (fire is a disturbance in plan and baseline), so the saving
+  is shown ("Kamin spart x €" = fire heat ÷ COP × price), not deducted a second time.
+- Done:
+  - `freqlimit.rate_kw`, `plan_freqs(occ=…)`, `freq_hz_rate`;
+  - `_plan_outlet` drives the rate when `dhw_occ[0]` ≥ 0.1, capped at `max_heat_kw_h[0]`;
+  - split strip bar, rate dash on Plan and Speicher, table "(4,56 in 26 min)";
+  - `storage.fire_saving`, shown on Übersicht, Plan, Speicher and Kamin;
+  - defrost store v4 relearns from `relearn_since` (import start).
+- Checked locally on the export of 12.12. (synthetic fire in the newest plan row for the display).
+- Next: after the update check that the defrost store is back to about 1300 cycles from March;
+  watch the hour before a planned charge (rate driven, room and GM).
+- Open: the planner's COP does not see the higher frequency of compressed floor heat in a
+  hot-water hour; keep floor heat out of such hours if the owner wants (not asked yet).
 
 ## 0.73.0 (2026-12-11) – Defrost state, Kamin page, COP explanation, frequency chain
 - Owner's phone screenshot during a defrost: the heat pump box said "aus"; wanted a Kamin tab, a

@@ -34,8 +34,19 @@ GM_STEER_MAX_K = 10.0            # ... with the setpoint at most this far from t
 COMFORT_CHECK_KH = 0.02          # a later DHW start must cut the band violation by at least this
 AFTER_DHW_H = 0.5                # heat planned up to this long after the expected DHW end counts
 GM_DEADBAND = 10.0               # GM this close to the target: setpoint = supply (hold)
+DHW_RATE_MIN_OCC = 0.1          # 0.73.1: a planned charge taking this share of hour 0 → drive the rate
 PLAN_FOLLOW_SHARE = 0.5        # 0.59.0: share of (plan − C) the prediction expects the heat pump to deliver
 LOGGER = logging.getLogger(__name__)
+
+
+def _first(v: Any) -> Optional[float]:
+    """The first element of a plan list, or None."""
+    try:
+        return None if not v or v[0] is None else float(v[0])
+    except (TypeError, ValueError):
+        return None
+
+
 LOG_FILE = "floortwin_log.jsonl"
 LOG_MAX_BYTES = 20 * 1024 * 1024
 
@@ -963,6 +974,7 @@ class FloorTwin:
         if result.get("status") in ("ok", "band_violated"):         # 0.36.0: planned fireplace heat
             fire_kw = forecast.fire_steps(m, states, len(ta), now_dt) * float(p.gfp)
             result["fire_kw"] = [round(float(v), 2) for v in storage.hourly_means(fire_kw, hours)]
+            result.update(storage.fire_saving(result))              # 0.73.1: the fireplace heat is free
         if filled and result.get("status") in ("ok", "band_violated"):
             result["prices_known_hours"] = filled["tibber_hours"]
             result["price_source"] = filled["source"]
@@ -981,7 +993,8 @@ class FloorTwin:
                 "band_violation_kh", "prices_known_hours", "solve_ms", "solver", "plan_starts",
                 "plan_longest_run_h", "baseline_starts", "baseline_longest_run_h", "min_heat_kw",
                 "start_cost_eur", "min_run_hours", "heat_limits_source", "running_now",
-                "plan_change_kwh", "plan_change_eur_per_kwh", "run_hours_left", "track_c_hours")
+                "plan_change_kwh", "plan_change_eur_per_kwh", "run_hours_left", "track_c_hours",
+                "fire_heat_kwh", "fire_el_kwh", "fire_saving_eur")
         row["storage"] = {k: result.get(k) for k in keys}
         row["storage"]["start_withdrawn"] = withdrawn
         if result.get("price_source"):
@@ -1003,9 +1016,11 @@ class FloorTwin:
         try:                                           # 0.72.0: the compressor frequency each hour needs
             hz = freqlimit.plan_freqs(result["heat_kw"][:24], (result.get("outdoor") or [])[:24],
                                       (result.get("humidity") or [])[:24],
-                                      (self.state.get("freqlimit") or {}), off_kw=PLAN_OFF_KW)
+                                      (self.state.get("freqlimit") or {}), off_kw=PLAN_OFF_KW,
+                                      occ=(result.get("dhw_occ") or [])[:24])
             if any(v is not None for v in hz):
                 row["storage"]["freq_hz"] = hz
+                row["storage"]["freq_hz_rate"] = True   # 0.73.1: hot-water hours at their rate
                 result["freq_hz"] = hz
         except Exception:                              # noqa: BLE001 – display only, never stops the cycle
             LOGGER.warning("Plan frequencies failed", exc_info=True)
@@ -1358,12 +1373,22 @@ class FloorTwin:
         """Outlet for the planned heat of the current hour (re-planned every cycle = feedback)."""
         plan = self.plan_now or {}
         q = max(0.0, float(plan["heat_kw"][0]))
+        occ0 = _first(plan.get("dhw_occ"))
+        if q >= PLAN_OFF_KW and occ0 is not None and float(occ0) >= DHW_RATE_MIN_OCC:
+            # 0.73.1: a hot-water charge takes part of this hour; the hour's heat is a mean over it,
+            # given in the minutes without hot water – drive that rate, capped at the hour's maximum
+            rate = q / max(1.0 - min(float(occ0), 0.95), 0.05)
+            cap = _first(plan.get("max_heat_kw_h"))
+            if cap is not None:
+                rate = min(rate, max(float(cap), q))
+            c.update(plan_mean_kw=rnd(q), plan_rate_kw=rnd(rate), dhw_occ0=rnd(float(occ0), 3))
+            q = rate
         now = float(getattr(self, "_now", time.time()))
         last = self.state.get("plan_q_applied") or {}
         prev = last.get("kw") if now - float(last.get("at") or 0.0) <= storage.PLAN_STEP_MAX_AGE_S else None
         q, stepped = storage.step_heat(q, prev, PLAN_OFF_KW)       # 0.54.0: intermediate step
         if stepped:
-            c.update(plan_step_from_kw=rnd(prev), plan_step_to_kw=rnd(float(plan["heat_kw"][0])))
+            c.update(plan_step_from_kw=rnd(prev), plan_step_to_kw=rnd(float(c.get("plan_rate_kw") or plan["heat_kw"][0])))
         self.state["plan_q_applied"] = {"kw": q, "at": now}
         off = q < PLAN_OFF_KW
         q_run = q

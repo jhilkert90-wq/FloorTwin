@@ -180,7 +180,8 @@ def now_view(row: Optional[Dict[str, Any]], prev: Optional[Dict[str, Any]] = Non
             if out.get(k) is None and pv.get(k) is not None:
                 out[k] = pv[k]
                 stale.append(k)
-        for k in ("cop", "savings_eur", "plan_cost_eur", "baseline_cost_eur", "plan_status"):   # the plan
+        for k in ("cop", "savings_eur", "plan_cost_eur", "baseline_cost_eur", "plan_status",
+                  "fire_heat_kwh", "fire_el_kwh", "fire_saving_eur"):                       # the plan
             if out.get(k) is None and pv.get(k) is not None:
                 out[k] = pv[k]
     if stale:
@@ -234,6 +235,7 @@ def _now_view(row: Dict[str, Any]) -> Dict[str, Any]:
         "savings_eur": _f(sto.get("savings_eur")),
         "plan_cost_eur": _f(sto.get("plan_cost_eur")),
         "baseline_cost_eur": _f(sto.get("baseline_cost_eur")),
+        **{k: _f(v) for k, v in fire_saving(sto).items()},     # 0.73.1
         "pause": pause,
         "dhw_status": dhw.get("status"),
         "dhw_reason": dhw.get("reason"),
@@ -317,6 +319,9 @@ def timeline(hours: float = 24.0) -> Dict[str, Any]:
                 "source": (sto.get("price_source") or [None] * n)[h] if h < len(sto.get("price_source") or []) else None,
                 "dhw": col("dhw_heat_kw", h), "dhw_occ": col("dhw_occ", h, 3), "fire": col("fire_kw", h),
             })
+            p = plan[-1]                                 # 0.73.1: heat in the minutes without hot water
+            q0, o0 = col("heat_kw", h, 4), col("dhw_occ", h, 4)
+            p["rate"] = _f(freqlimit_rate(q0, o0)) if q0 is not None and o0 and q0 >= 0.05 else None
         hz = plan_hz(sto)
         for h, p in enumerate(plan):
             p["hz"] = hz[h] if h < len(hz) else None
@@ -326,20 +331,40 @@ def timeline(hours: float = 24.0) -> Dict[str, Any]:
     return {"history": hist, "plan": plan, "plan_ts": row.get("ts") if row else None, "band": band,
             "dhw_window": dhw_window(row, newest),
             "costs": {k: _f((row or {}).get("storage", {}).get(k)) for k in
-                      ("plan_cost_eur", "baseline_cost_eur", "savings_eur")} if row else {}}
+                      ("plan_cost_eur", "baseline_cost_eur", "savings_eur")} | {
+                k: _f(v) for k, v in fire_saving((row or {}).get("storage") or {}).items()} if row else {}}
+
+
+def fire_saving(sto: Dict[str, Any]) -> Dict[str, Any]:
+    """0.73.1: what the planned fireplace heat saves (logged since 0.73.1, computed for older rows)."""
+    if sto.get("fire_saving_eur") is not None:
+        return {k: sto.get(k) for k in ("fire_heat_kwh", "fire_el_kwh", "fire_saving_eur")}
+    if not sto.get("fire_kw"):
+        return {}
+    from ..storage import fire_saving as calc
+    try:
+        return calc(sto)
+    except Exception:                                            # noqa: BLE001 – display only
+        return {}
+
+
+def freqlimit_rate(mean_kw: float, occ: Optional[float]) -> float:
+    from ..freqlimit import rate_kw
+    return rate_kw(mean_kw, occ)
 
 
 def plan_hz(sto: Dict[str, Any]) -> List[Optional[int]]:
     """0.72.0: the compressor frequency per plan hour – logged since 0.72.0, computed from the
     learned profile for older rows."""
-    if sto.get("freq_hz"):
-        return list(sto["freq_hz"])
+    occ = list(sto.get("dhw_occ") or [])
+    if sto.get("freq_hz") and (sto.get("freq_hz_rate") or not any(float(o or 0) > 0 for o in occ)):
+        return list(sto["freq_hz"])                              # 0.73.1: older rows: DHW hours recomputed
     from .. import freqlimit
     from .. import state as state_store
     try:
         st = (state_store.load() or {}).get("freqlimit") or {}
         return freqlimit.plan_freqs(list(sto.get("heat_kw") or []), list(sto.get("outdoor") or []),
-                                    list(sto.get("humidity") or []), st)
+                                    list(sto.get("humidity") or []), st, occ=occ)
     except Exception:                                            # noqa: BLE001 – display only
         LOGGER.debug("Plan frequencies failed", exc_info=True)
         return []

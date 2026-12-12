@@ -249,6 +249,39 @@ def test_timeline_fire_history_and_plan(log):
     assert [p["fire"] for p in tl["plan"]] == [3.8, 2.5, 1.0, 0.0, 0.0]
 
 
+def test_fire_saving_in_plan_costs(log):
+    """0.73.1: the planned fireplace heat is free – heat ÷ COP × price, shown, not taken off again."""
+    from floortwin import storage as sto_mod
+    r = sto_mod.fire_saving({"fire_kw": [4.0, 2.0, 0.0, None], "cop": [4.0, 5.0, 4.0, 4.0],
+                             "price": [0.30, 0.20, 0.30, 0.30]})
+    assert r == {"fire_heat_kwh": 6.0, "fire_el_kwh": 1.4, "fire_saving_eur": 0.38}
+    assert sto_mod.fire_saving({"fire_kw": [0.0]}) == {}
+    t = datetime.fromisoformat(log[-1]["ts"]) + timedelta(minutes=10)
+    row = _row(t, fire=dict(FIRE))
+    row["storage"].update(fire_kw=[4.0, 2.0, 0.0, 0.0, 0.0], cop=[4.0, 5.0, 4.0, 4.0, 4.0],
+                          price=[0.30, 0.20, 0.30, 0.30, 0.30])
+    _write_log(log + [row])
+    assert data.timeline(6)["costs"]["fire_saving_eur"] == 0.38
+    assert data.now_view(row)["fire_saving_eur"] == 0.38
+    row["storage"].update(fire_heat_kwh=1.0, fire_el_kwh=0.25, fire_saving_eur=0.07)     # logged: used as is
+    assert data.fire_saving(row["storage"])["fire_saving_eur"] == 0.07
+    js = open(os.path.join(ROOT, "app/floortwin/web/static/app.js"), encoding="utf-8").read()
+    assert "Kamin spart" in js and "Spart im Plan" in js and "nicht noch einmal abgezogen" in js
+
+
+def test_timeline_rate_in_hot_water_hours(log):
+    """0.73.1: in a hot-water hour the heat is a mean given in the minutes without hot water."""
+    t = datetime.fromisoformat(log[-1]["ts"]) + timedelta(minutes=10)
+    row = _row(t)
+    row["storage"].update(heat_kw=[1.956, 2.0, 0.0, 0.0, 0.0], dhw_heat_kw=[2.83, 0.0, 0.0, 0.0, 0.0],
+                          dhw_occ=[0.571, 0.0, 0.0, 0.0, 0.0], fire_kw=[0.0] * 5)
+    _write_log(log + [row])
+    plan = data.timeline(6)["plan"]
+    assert plan[0]["rate"] == pytest.approx(4.56, abs=0.01) and plan[1]["rate"] is None
+    js = open(os.path.join(ROOT, "app/floortwin/web/static/app.js"), encoding="utf-8").read()
+    assert "min ohne Warmwasser" in js and "rateSeries(" in js and 'barGap: "-100%", z: 1' in js
+
+
 def test_why_fire():
     items = {i["key"]: i["text"] for i in why.explain(_row(T, fire=dict(FIRE)))}
     assert items["Kamin"] == ("brennt seit 2,0 h: 182 °C → 4,2 kW in den Raum, erwartet noch ≈ 6,0 kWh in 3,5 h "
@@ -1138,7 +1171,7 @@ def test_plan_frequency_in_timeline_storage_and_freqlimit(monkeypatch):
     from floortwin import freqlimit
     calls = []
 
-    def fake(heat, temps, hum=None, st=None, prof=None, off_kw=0.05):
+    def fake(heat, temps, hum=None, st=None, prof=None, off_kw=0.05, occ=None):
         calls.append(len(heat))
         return [None if q < off_kw else int(20 + 5 * q) for q in heat]
     monkeypatch.setattr(freqlimit, "plan_freqs", fake)
@@ -1162,7 +1195,7 @@ def test_plan_frequency_in_timeline_storage_and_freqlimit(monkeypatch):
 
 def test_simulation_carries_the_frequency(monkeypatch, log):
     from floortwin import freqlimit
-    monkeypatch.setattr(freqlimit, "plan_freqs", lambda heat, temps, hum=None, st=None, prof=None, off_kw=0.05:
+    monkeypatch.setattr(freqlimit, "plan_freqs", lambda heat, temps, hum=None, st=None, prof=None, off_kw=0.05, occ=None:
                         [None if q < off_kw else 33 for q in heat])
     monkeypatch.setattr(server, "is_ingress", lambda conn: True)
     storage_mod.save_inputs(_inputs())

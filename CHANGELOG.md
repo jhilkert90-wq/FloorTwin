@@ -8,6 +8,27 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.74.0] - 2026-12-12
+
+### Added
+- Storage plan: the planned fireplace heat is free. Übersicht, Plan, Speicher and Kamin show
+  "Kamin spart x €": the fireplace heat ÷ COP is the electricity the heat pump does not need,
+  × the hour's price. The plan already heats that much less, so this is part of the plan's cost and
+  is not taken off a second time.
+
+### Fixed
+- Hot water and floor heat in the same plan hour looked simultaneous. The heat pump does one after
+  the other: the hour's floor heat is a mean given in the minutes without hot water. Übersicht now
+  splits such an hour (hot water, then the floor heat at its real rate), Plan and Speicher mark the
+  rate, and the table shows e.g. "1,96 (4,56 in 26 min)".
+- The planned compressor frequency of an hour with hot water was computed from the hourly mean
+  (too low); it now uses the heat in the minutes without hot water.
+- Before a hot-water charge planned for the current hour, FloorTwin drove only the hourly mean;
+  it now drives the heat the plan needs in the remaining minutes (capped at the hour's maximum).
+- The defrost profile relearn of 0.73.0 read only the fit window and dropped the imported history
+  (on the owner's installation 1261 → 266 cycles). It is learned once more, from the start of the
+  InfluxDB import or the oldest known defrost.
+
 ## [0.73.0] - 2026-12-11
 
 ### Added
@@ -1590,7 +1611,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.73.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.74.0...HEAD
+[0.74.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.73.0...v0.74.0
 [0.73.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.72.0...v0.73.0
 [0.72.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.71.0...v0.72.0
 [0.71.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.70.0...v0.71.0

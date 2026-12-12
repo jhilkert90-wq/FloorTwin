@@ -709,7 +709,10 @@ dem Verlauf lernen*):
   **Heiz-COP** (heat ÷ electricity of the heating phase) next to the net COP of the whole cycle.
   "Warum?" uses it to explain the plan's COP (see Web dashboard). A store from before 0.73.0 keeps
   working and is learned afresh from the history once in the background after the update (needs
-  `power_consumption_entity`).
+  `power_consumption_entity`). (0.74.0) That relearn starts at the beginning of the history: the
+  start of an applied InfluxDB import, or the oldest defrost the old store knew – 0.73.0 read only
+  the last `two_node_fit_window_days` and dropped the imported history, so a store from 0.73.0 is
+  learned once more.
 - **Storage plan (`storage_defrost_net_heat`, default on):** the per-hour smallest and largest
   heat of the compressor profile are multiplied with the factor at the smallest and the largest
   frequency, at the forecast outdoor temperature and humidity – the plan no longer counts on heat
@@ -829,6 +832,18 @@ same prices and PV. Where to see it:
   defrosts is converted with the defrost profile). Empty in hours without heat. It needs
   `hp_compressor_frequency_entity` and a calibrated profile; icing is not foreseen (the frequency
   limit adds it minute by minute);
+- (0.74.0) hours with a hot-water charge: the heat pump never heats the floor and the tank at the
+  same time. The planner allows floor heat only in the rest of the hour
+  (heat ≤ maximum × (1 − share of the hour taken by the charge)), so the planned heat of such an hour
+  is a mean over the whole hour. The frequency is the one for the heat in the minutes without hot
+  water (mean ÷ (1 − share)). While a charge planned for the current hour has not started, the
+  storage plan drives that heat instead of the mean (capped at the hour's maximum; only when the
+  charge takes at least 10 % of the hour; log `C.plan_mean_kw`, `C.plan_rate_kw`, `C.dhw_occ0`);
+- (0.74.0) the planned fireplace heat is free: the plan and the comparison without storage heat that
+  much less, so its saving is already in the plan's cost. It is shown as "Kamin spart x €" – the
+  fireplace heat ÷ the hour's COP = the electricity the heat pump would need, × the hour's price
+  (plan outputs `fire_heat_kwh`, `fire_el_kwh`, `fire_saving_eur`) – and not taken off the cost
+  again;
 - the dashboard page "Speicher": planned heat vs heat without storage, with the planned hot water
   charge (heat into the tank, purple, plan output `dhw_heat_kw`) and the expected fireplace heat
   (orange, stacked on the floor heat, `fire_kw` – the learned course of a burning fire) (0.36.0);
@@ -1320,13 +1335,16 @@ The sidebar entry **FloorTwin** opens the new dashboard. On the phone it shows o
   - "Heute geplant": the price of each plan hour and the planned heat (0.63.1):
     - price colours: green cheap (more than 0.5 ct below the day's median), red expensive (more
       than 1 ct above), grey middle;
-    - a planned hot-water charge shows as a light-blue bar on top of the floor heat; the hot-water
-      card gives its time window;
+    - a planned hot-water charge shows as a light-blue bar; (0.74.0) in an hour shared with floor
+      heat the bar is split across its width – the hot-water minutes, then the floor heat at the
+      rate it has in the remaining minutes ("1,96 kW im Mittel = 4,56 kW in den 26 min ohne
+      Warmwasser"); the hot-water card gives its time window;
     - (0.72.0) the heat bar's tooltip also gives the planned compressor frequency;
   - "Warum macht der Regler das?": the current decision in a few sentences (storage plan and its
     pauses, degree-minute steering and frequency cap, room against target, savings, blocking,
     shadow mode, hot water, airing);
-  - cards for room, heat pump, hot water and the plan's savings; (0.69.0) a card "Gerade gelüftet"
+  - cards for room, heat pump, hot water and the plan's savings ((0.74.0) with "Kamin spart x €"
+    while a fire is expected); (0.69.0) a card "Gerade gelüftet"
     while airing is detected;
   - "Warum?" (0.69.0) starts with a warning while the legacy add-on still writes (FloorTwin sends
     nothing) and when the storage plan was not executed in this cycle (with the reason);
@@ -1340,7 +1358,8 @@ The sidebar entry **FloorTwin** opens the new dashboard. On the phone it shows o
     cycle (minutes, kWh taken back, electricity) and the calculation heating-phase COP × heat
     share ÷ electricity share = COP per cycle;
   - the fireplace moved to its own page **Kamin** (0.73.0); the fire box of the energy flow links
-    to it.
+    to it. (0.74.0) Its card "Spart im Plan" gives the fireplace heat the plan expects, the
+    electricity the heat pump saves and the money.
 - **Plan**
   - the last 24 h and the next 24 h on one time axis: room with the comfort band (target minus
     `price_expensive_offset_k` to target plus `price_cheap_offset_k`), the planned room and the
@@ -1349,8 +1368,11 @@ The sidebar entry **FloorTwin** opens the new dashboard. On the phone it shows o
     the hourly table; "Heute geplant" on Übersicht marks those hours with a yellow stroke;
   - hot water (0.63.1): the planned charge as a light-blue bar plus a shaded window labelled
     "Warmwasser"; past charges are shaded the same way. The expected fireplace heat, if any, is an
-    outline on top of the planned heat;
-  - the plan as a table per hour, with the column "WW kW" for planned hot water;
+    outline on top of the planned heat. (0.74.0) The hot-water bar stands behind the heat bar
+    instead of on top of it, and a short dash marks the floor heat in the minutes without hot water;
+  - the plan as a table per hour, with the column "WW kW" for planned hot water; (0.74.0) in a
+    hot-water hour "Wärme kW" adds the rate in the remaining minutes, e.g. "1,96 (4,56 in 26 min)",
+    and the line under the table gives the fireplace saving;
   - (0.72.0) the required compressor frequency: a step line "Verdichter Hz (Plan)" on a right axis
     of the heat chart next to the measured frequency of the last 24 h, and a column "Hz" in the
     table.

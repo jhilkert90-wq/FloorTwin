@@ -1,5 +1,13 @@
 # Progress
 
+## Works (0.74.0)
+- Hot-water hours: plan Hz and the driven heat use the rate in the minutes without hot water; the
+  dashboard shows the two one after the other. The fireplace saving is shown with the plan's cost.
+
+## Broke and fixed (0.74.0)
+- 0.73.0 relearned the defrost profile only over the fit window and dropped the imported history
+  (owner: 1261 → 266 cycles); v4 relearns from the import start.
+
 ## Works (0.73.0)
 - Defrost shown as such on Übersicht; Kamin page; COP explanation; frequency chain on Regelkreis.
 

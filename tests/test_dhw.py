@@ -333,3 +333,27 @@ def test_cycle_takes_the_dashboard_request():
     row = ft.run_cycle(t0 + 600)
     assert row["dhw"]["kind"] == "manual" and row["dhw"]["manual"] == "pending"
     assert row["dhw"]["manual_event"] == "requested" and row["dhw"]["planned_start"]
+
+
+# ------------------------------------------------------------------ 0.73.1: heat rate before a planned charge
+def _plan_outlet_rate(occ, cap=6.0, heat=1.956):
+    from types import SimpleNamespace
+    from floortwin import cycle
+    ft = cycle.FloorTwin.__new__(cycle.FloorTwin)
+    ft.state, ft._now = {}, 1_000_000.0
+    ft.plan_now = {"heat_kw": [heat, 2.0], "dhw_occ": [occ, 0.0], "max_heat_kw_h": [cap, cap],
+                   "room_end_of_hour": [21.0, 21.0], "screed_end_of_hour": [25.0, 25.0], "status": "ok"}
+    c = {}
+    ft._plan_outlet(SimpleNamespace(kw=0.5), 25.0, c)
+    return c
+
+
+def test_plan_drives_the_rate_before_a_planned_charge():
+    c = _plan_outlet_rate(0.571, cap=4.56)
+    assert c["plan_mean_kw"] == pytest.approx(1.956) and c["dhw_occ0"] == 0.571
+    assert c["plan_rate_kw"] == pytest.approx(4.56, abs=0.01) and c["plan_net_kw"] == c["plan_rate_kw"]
+    assert _plan_outlet_rate(0.571, cap=3.0)["plan_rate_kw"] == 3.0          # capped at the hour's maximum
+    for occ in (0.05, 0.0, None):                                             # short or no charge: the mean
+        c = _plan_outlet_rate(occ)
+        assert "plan_rate_kw" not in c and c["plan_net_kw"] == pytest.approx(1.956)
+    assert "plan_rate_kw" not in _plan_outlet_rate(0.5, heat=0.0)            # no heat planned

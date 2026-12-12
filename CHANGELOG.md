@@ -8,6 +8,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.75.1] - 2026-12-12
+
+### Changed
+- Heating and hot water are never added up any more: the page Statistik shows heat, electricity,
+  TAZ / MAZ / JAZ, costs and the mean price separately for *Heizen* and *Warmwasser* (KPIs, table,
+  two performance-factor lines in the chart). The Verlauf page's card "Wärme Heizen" no longer
+  counts the hot-water minutes; their heat is shown apart.
+
 ## [0.75.0] - 2026-12-12
 
 ### Added
@@ -1631,7 +1639,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.75.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.75.1...HEAD
+[0.75.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.75.0...v0.75.1
 [0.75.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.74.1...v0.75.0
 [0.74.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.74.0...v0.74.1
 [0.74.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.73.0...v0.74.0

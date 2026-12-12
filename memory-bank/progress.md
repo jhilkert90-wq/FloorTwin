@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.75.1)
+- Statistik and the history card keep heating and hot water apart (no totals).
+
 ## Works (0.75.0)
 - Plan cost against the bare heating curve everywhere; page Statistik with energy, TAZ/MAZ/JAZ,
   costs and savings per day, month and year.

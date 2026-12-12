@@ -47,6 +47,7 @@ def _history_row(r: Dict[str, Any]) -> Dict[str, Any]:
         "slab_target": None if plan_screed is not None else _f(c.get("slab_target")),   # as the old page
         "outdoor": _f(m.get("outdoor"), 1), "heat": _f(max(0.0, m.get("power_kw") or 0.0)),
         "hz": _f(fl.get("freq_now_hz"), 1), "cap_hz": _f(fl.get("hz"), 1),
+        "dhw": bool(m.get("dhw")),
     }
 
 
@@ -92,15 +93,19 @@ def history(hours: float = 24.0, max_points: int = MAX_POINTS) -> Dict[str, Any]
 def _stats(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
     room = [r["room"] for r in rows if r.get("room") is not None]
     dev = [abs(r["room"] - r["target"]) for r in rows if r.get("room") is not None and r.get("target") is not None]
-    kwh = 0.0
+    kwh = dhw_kwh = 0.0                                  # heating and hot water never summed (0.75.1)
     for a, b in zip(rows, rows[1:]):
         ta, tb = _parse_ts(a["t"]), _parse_ts(b["t"])
         dt = (tb - ta).total_seconds() / 3600.0 if ta and tb else 0.0
         if 0 < dt <= 0.5:                                # no energy across gaps in the log
-            kwh += (a.get("heat") or 0.0) * dt
+            if a.get("dhw"):
+                dhw_kwh += (a.get("heat") or 0.0) * dt
+            else:
+                kwh += (a.get("heat") or 0.0) * dt
     return {"room_min": _f(min(room)) if room else None, "room_max": _f(max(room)) if room else None,
             "room_mean": _f(sum(room) / len(room)) if room else None,
-            "dev_mean": _f(sum(dev) / len(dev)) if dev else None, "heat_kwh": _f(kwh, 1)}
+            "dev_mean": _f(sum(dev) / len(dev)) if dev else None, "heat_kwh": _f(kwh, 1),
+            "heat_dhw_kwh": _f(dhw_kwh, 1)}
 
 
 # ---------------------------------------------------------------------------

@@ -1,6 +1,12 @@
 # Active context
 
-_Last updated: 2026-12-12 (0.75.0)_
+_Last updated: 2026-12-12 (0.75.1)_
+
+## 0.75.1 (2026-12-12) – Heating and hot water apart
+- Owner: heat, electricity and TAZ / MAZ / JAZ must be shown for heating and hot water separately,
+  everywhere. The stats summary dropped all combined fields; the Statistik page has a Heizen and
+  a Warmwasser block; the Verlauf card counts hot-water minutes apart.
+- Next: check the split with real data after the update.
 
 ## 0.75.0 (2026-12-12) – Heating-curve cost and statistics
 - Owner asked for the cost of the heat pump with no controller and no storage, strictly by the

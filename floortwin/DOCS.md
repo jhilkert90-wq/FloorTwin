@@ -1033,7 +1033,8 @@ planned / running charge instead of the learned daily profile.
 ## Statistics (dashboard page "Statistik", 0.75.0)
 Per day, month and year (local time): heat and electricity for heating and for hot water, the
 performance factor (heat ÷ electricity: **TAZ** per day, **MAZ** per month, **JAZ** per year;
-also for heating and hot water alone), the costs and the savings.
+each for heating and for hot water), the costs and the savings. Heating and hot water are always
+shown apart and never added up (0.75.1): no total heat, electricity, performance factor or cost.
 - **Measured:** every hour from `thermal_power_entity` and `power_consumption_entity` (needed, plus
   `outdoor_temp_entity`). Minutes with `dhw_status_entity` on count as hot water, the rest as
   heating. A defrost's negative heat (taken back from the screed) counts against heating. The
@@ -1461,14 +1462,17 @@ The sidebar entry **FloorTwin** opens the new dashboard. On the phone it shows o
     return effect, the hourly open share) and the daily profile of the unexplained heat (with
     whether it is used, and the hourly values);
   - "Was bedeuten die Begriffe?" (0.69.0): the glossary.
-- **Statistik** (0.75.0): chips Tag · Monat · Jahr; KPIs of today / this month / this year (heat,
-  electricity, TAZ/MAZ/JAZ, costs, nur Heizkurve, ohne Speicher with the savings); a chart of heat
-  and electricity (heating and hot water) with the performance factor; a cost chart (actual, nur
-  Heizkurve, ohne Speicher); the table per period; the button *Statistik neu berechnen*. See
-  "Statistics".
+- **Statistik** (0.75.0): chips Tag · Monat · Jahr; KPIs of today / this month / this year in two
+  rows, *Heizen* (heat, electricity, TAZ/MAZ/JAZ Heizen, costs with the mean price, nur Heizkurve,
+  ohne Speicher with the savings) and *Warmwasser* (heat, electricity, TAZ/MAZ/JAZ Warmwasser,
+  costs with the mean price); a chart of heat and electricity with one performance-factor line each
+  for heating and hot water; a cost chart (actual heating and hot water as separate bars, nur
+  Heizkurve, ohne Speicher); the table per period with heating and hot-water columns (no totals);
+  the button *Statistik neu berechnen*. See "Statistics".
 - **Verlauf** (0.64.0)
   - range chips 6 h · 24 h · 3 T · 7 T (the choice is remembered in the browser);
-  - cards: room mean and span, mean distance to the target, heat delivered, outdoor span;
+  - cards: room mean and span, mean distance to the target, heat delivered for heating (hot-water
+    heat shown apart, 0.75.1), outdoor span;
   - one chart with two panels on one time axis (pinch or scroll to zoom):
     - room, target, planned room and outdoor temperature (right axis);
     - supply set by FloorTwin, measured supply, screed, the screed target of controller C (only

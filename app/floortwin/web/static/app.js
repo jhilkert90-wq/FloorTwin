@@ -763,7 +763,7 @@ function renderHistory(root) {
     <div class="grid g-cards">
       ${k("Raum", `${fmt(st.room_mean, 2)} <small>°C Mittel</small>`, `${fmt(st.room_min, 2)} … ${fmt(st.room_max, 2)} °C`)}
       ${k("Abweichung", `${fmt(st.dev_mean, 2)} <small>K</small>`, "mittlerer Abstand zum Ziel")}
-      ${k("Wärme", `${fmt(st.heat_kwh, 1)} <small>kWh</small>`, "von der Wärmepumpe in den Estrich")}
+      ${k("Wärme Heizen", `${fmt(st.heat_kwh, 1)} <small>kWh</small>`, `von der Wärmepumpe in den Estrich · Warmwasser ${fmt(st.heat_dhw_kwh, 1)} kWh separat`)}
       ${k("Außen", `${fmt(Math.min(...pts.map((p) => p.outdoor).filter((x) => x != null)), 1)} … ${fmt(Math.max(...pts.map((p) => p.outdoor).filter((x) => x != null)), 1)} <small>°C</small>`, "Spanne im Zeitraum")}
     </div>
     <div class="mt">${chartCard("hc", "Raum und Vorlauf/Estrich", chartH(600), "Planwerte gelten fürs Stundenende und sind deshalb um 1 h nach rechts versetzt. Estrich-Soll von Regler C nur, wo kein Speicherplan lief.")}</div>`;
@@ -1522,22 +1522,30 @@ function renderStats(root) {
   }
   const r0 = rows[0];
   const eur = (v) => (v == null ? "–" : `${fmt(v, 2)} <small>€</small>`);
-  const kp = r0 ? `<div class="kpis">
-    ${kpi(`Wärme ${STAT_NOW[per]}`, `${fmt(r0.heat_kwh, 1)} <small>kWh</small>`, `Heizen ${fmt(r0.heat_heating_kwh, 1)} · Warmwasser ${fmt(r0.heat_dhw_kwh, 1)} kWh`)}
-    ${kpi("Strom", `${fmt(r0.el_kwh, 1)} <small>kWh</small>`, `Heizen ${fmt(r0.el_heating_kwh, 1)} · Warmwasser ${fmt(r0.el_dhw_kwh, 1)} kWh`)}
-    ${kpi(az, r0.az != null ? fmt(r0.az, 2) : "–", `Heizen ${r0.az_heating != null ? fmt(r0.az_heating, 2) : "–"} · Warmwasser ${r0.az_dhw != null ? fmt(r0.az_dhw, 2) : "–"}`)}
-    ${kpi("Kosten", eur(r0.cost_eur), r0.cost_eur != null ? `Heizen ${fmt(r0.cost_heating_eur, 2)} · Warmwasser ${fmt(r0.cost_dhw_eur, 2)} € · Ø ${fmt(r0.avg_price_ct, 1)} ct/kWh` : `Preise für ${fmt(100 * r0.price_share, 0)} % der Stunden bekannt`)}
-    ${kpi("Nur Heizkurve", eur(r0.curve_cost_eur), r0.savings_vs_curve_eur != null ? `gespart ${fmt(r0.savings_vs_curve_eur, 2)} € beim Heizen` : `${fmt(r0.curve_el_kwh, 1)} kWh Strom`)}
-    ${kpi("Ohne Speicher", eur(r0.c_cost_eur), r0.savings_vs_c_eur != null ? `gespart ${fmt(r0.savings_vs_c_eur, 2)} € beim Heizen` : "Regler C, wo ein Plan geloggt ist")}
+  const azv = (v) => (v != null ? fmt(v, 2) : "–");
+  const ct = (r, k) => (r[k] != null ? `Ø ${fmt(r[k], 1)} ct/kWh` : `Preise für ${fmt(100 * r.price_share, 0)} % der Stunden bekannt`);
+  // heating and hot water are never summed (owner, 0.75.1)
+  const kp = r0 ? `<h4 class="mt">Heizen</h4><div class="kpis">
+    ${kpi(`Wärme ${STAT_NOW[per]}`, `${fmt(r0.heat_heating_kwh, 1)} <small>kWh</small>`, "in den Estrich, Abtauungen abgezogen")}
+    ${kpi("Strom", `${fmt(r0.el_heating_kwh, 1)} <small>kWh</small>`, "Heizen inklusive Abtauung")}
+    ${kpi(`${az} Heizen`, azv(r0.az_heating), "Wärme ÷ Strom beim Heizen")}
+    ${kpi("Kosten Heizen", eur(r0.cost_heating_eur), ct(r0, "price_heating_ct"))}
+    ${kpi("Nur Heizkurve", eur(r0.curve_cost_eur), r0.savings_vs_curve_eur != null ? `gespart ${fmt(r0.savings_vs_curve_eur, 2)} €` : `${fmt(r0.curve_el_kwh, 1)} kWh Strom`)}
+    ${kpi("Ohne Speicher", eur(r0.c_cost_eur), r0.savings_vs_c_eur != null ? `gespart ${fmt(r0.savings_vs_c_eur, 2)} €` : "Regler C, wo ein Plan geloggt ist")}
+  </div><h4 class="mt">Warmwasser</h4><div class="kpis">
+    ${kpi(`Wärme ${STAT_NOW[per]}`, `${fmt(r0.heat_dhw_kwh, 1)} <small>kWh</small>`, "in den Warmwasserspeicher")}
+    ${kpi("Strom", `${fmt(r0.el_dhw_kwh, 1)} <small>kWh</small>`, "während der Warmwasserladung")}
+    ${kpi(`${az} Warmwasser`, azv(r0.az_dhw), "Wärme ÷ Strom beim Warmwasser")}
+    ${kpi("Kosten Warmwasser", eur(r0.cost_dhw_eur), ct(r0, "price_dhw_ct"))}
   </div>` : '<p class="sub">Noch keine Stunden gerechnet – die Statistik füllt sich im Hintergrund aus dem Verlauf.</p>';
-  const cols = ["Zeitraum", "Außen °C", "Wärme kWh", "davon WW", "Strom kWh", "davon WW", az, `${az} Heizen`, `${az} WW`,
-    "Kosten €", "davon WW €", "ct/kWh", "nur Heizkurve €", "gespart €", "ohne Speicher €", "gespart €", "Preise"];
-  const tbl = recTable({ columns: cols, rows: rows.map((r) => [statLabel(r.key, per), r.outdoor, r.heat_kwh, r.heat_dhw_kwh, r.el_kwh, r.el_dhw_kwh,
-    r.az, r.az_heating, r.az_dhw, r.cost_eur, r.cost_dhw_eur, r.avg_price_ct, r.curve_cost_eur, r.savings_vs_curve_eur, r.c_cost_eur, r.savings_vs_c_eur,
-    `${fmt(100 * r.price_share, 0)} %`]) });
+  const cols = ["Zeitraum", "Außen °C", "Heizen Wärme kWh", "Heizen Strom kWh", `${az} Heizen`, "Heizen Kosten €", "Heizen ct/kWh",
+    "nur Heizkurve €", "gespart €", "ohne Speicher €", "gespart €", "WW Wärme kWh", "WW Strom kWh", `${az} WW`, "WW Kosten €", "WW ct/kWh", "Preise"];
+  const tbl = recTable({ columns: cols, rows: rows.map((r) => [statLabel(r.key, per), r.outdoor, r.heat_heating_kwh, r.el_heating_kwh, r.az_heating,
+    r.cost_heating_eur, r.price_heating_ct, r.curve_cost_eur, r.savings_vs_curve_eur, r.c_cost_eur, r.savings_vs_c_eur,
+    r.heat_dhw_kwh, r.el_dhw_kwh, r.az_dhw, r.cost_dhw_eur, r.price_dhw_ct, `${fmt(100 * r.price_share, 0)} %`]) });
   const lr = V.last_run || {};
   root.innerHTML = `<div class="card"><h3>Statistik ${chips}</h3>${kp}</div>
-    ${chartCard("statenergy", "Wärme und Strom", chartH(280), `Balken: Wärme und Strom für Heizen und Warmwasser; Linie: ${az} (Wärme ÷ Strom). Abtauungen zählen mit: die Wärme, die sie dem Estrich entziehen, wird abgezogen.`)}
+    ${chartCard("statenergy", "Wärme und Strom", chartH(280), `Balken: Wärme und Strom, Heizen und Warmwasser getrennt (nicht addiert); Linien: ${az} Heizen und ${az} Warmwasser (Wärme ÷ Strom). Abtauungen zählen mit: die Wärme, die sie dem Estrich entziehen, wird abgezogen.`)}
     ${chartCard("statcost", "Kosten", chartH(260), "Ist: gemessener Strom × Strompreis der Stunde. Nur Heizkurve: Wärme streng nach Außentemperatur (Hausverlust beim Raumziel minus Grundlast, ohne Sonne, Kamin und PV) ÷ gemessener Stunden-COP bei dieser Außentemperatur (Abtauung inklusive) × Strompreis, ohne Regler, ohne Speicher, ohne PV. Ohne Speicher: die Wärme, die Regler C laut Plan ohne Speicher gegeben hätte.")}
     <div class="card mt"><h3>Je ${STAT_PERIODS.find((o) => o[0] === per)[1]}</h3>${tbl || '<p class="sub">Keine Daten.</p>'}
       <p class="sub">Kosten erscheinen erst, wenn für mindestens ${fmt(100 * (V.price_cover_min || 0.9), 0)} % der Stunden ein Strompreis bekannt ist: FloorTwin speichert die Tibber-Preise seit 0.75.0 und hat ältere aus dem Log übernommen (${fmt(V.priced_hours, 0)} Stunden mit Preis). Wärme, Strom und ${az} gibt es für den ganzen Verlauf (${fmt(V.hours, 0)} Stunden${lr.to ? `, gerechnet bis ${hhmm(lr.to)}` : ""}).${V.running ? " Wird gerade gerechnet …" : ""}</p>
@@ -1553,12 +1561,13 @@ function renderStats(root) {
   const bar = (name, key, col, stack, o = {}) => Object.assign({ name, type: "bar", stack, data: rr.map((r) => r[key]), itemStyle: { color: col, opacity: 0.85 } }, o);
   if ($("#statenergy")) chart($("#statenergy")).setOption({ animation: false, legend: legendOpt(), tooltip: tip(), grid: { left: 48, right: 44, top: 40, bottom: 26 }, xAxis: catX,
     yAxis: [axisY({ name: "kWh", min: 0, nameTextStyle: { color: css("--mu") } }), axisY({ name: az, position: "right", splitLine: { show: false }, nameTextStyle: { color: css("--mu") }, axisLabel: { color: css("--mu"), formatter: (v) => fmt(v, 1) } })],
-    series: [bar("Wärme Heizen", "heat_heating_kwh", css("--heat"), "w"), bar("Wärme Warmwasser", "heat_dhw_kwh", css("--dhw"), "w"),
-      bar("Strom Heizen", "el_heating_kwh", css("--exp"), "e"), bar("Strom Warmwasser", "el_dhw_kwh", css("--plan"), "e"),
-      { name: az, type: "line", yAxisIndex: 1, data: rr.map((r) => r.az), lineStyle: { color: css("--cheap"), width: 2 }, itemStyle: { color: css("--cheap") } }] });
+    series: [bar("Wärme Heizen", "heat_heating_kwh", css("--heat"), "wh"), bar("Strom Heizen", "el_heating_kwh", css("--exp"), "eh"),
+      bar("Wärme Warmwasser", "heat_dhw_kwh", css("--dhw"), "ww"), bar("Strom Warmwasser", "el_dhw_kwh", css("--plan"), "ew"),
+      { name: `${az} Heizen`, type: "line", yAxisIndex: 1, data: rr.map((r) => r.az_heating), lineStyle: { color: css("--cheap"), width: 2 }, itemStyle: { color: css("--cheap") } },
+      { name: `${az} Warmwasser`, type: "line", yAxisIndex: 1, data: rr.map((r) => r.az_dhw), lineStyle: { color: css("--warn"), width: 2, type: "dashed" }, itemStyle: { color: css("--warn") } }] });
   if ($("#statcost")) chart($("#statcost")).setOption({ animation: false, legend: legendOpt(), tooltip: tip({ valueFormatter: (v) => (v == null ? "–" : `${fmt(v, 2)} €`) }), grid: { left: 48, right: 16, top: 40, bottom: 26 }, xAxis: catX,
     yAxis: axisY({ name: "€", min: 0, nameTextStyle: { color: css("--mu") } }),
-    series: [bar("Ist Heizen", "cost_heating_eur", css("--heat"), "c"), bar("Ist Warmwasser", "cost_dhw_eur", css("--dhw"), "c"),
+    series: [bar("Ist Heizen", "cost_heating_eur", css("--heat"), "c"), bar("Ist Warmwasser", "cost_dhw_eur", css("--dhw"), "w"),
       bar("Nur Heizkurve", "curve_cost_eur", css("--exp"), "k"), bar("Ohne Speicher", "c_cost_eur", css("--mu"), "s")] });
 }
 

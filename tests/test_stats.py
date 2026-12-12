@@ -100,19 +100,26 @@ def test_summary_costs_curve_and_performance_factor(monkeypatch):
     s = stats.summary("day", now=(T0 + pd.Timedelta(hours=6)).to_pydatetime())
     assert s["configured"] and len(s["rows"]) >= 1
     tot = {k: sum((r[k] or 0) for r in s["rows"]) for k in ("heat_heating_kwh", "el_heating_kwh", "heat_dhw_kwh",
-                                                             "el_dhw_kwh", "cost_eur", "curve_cost_eur", "c_cost_eur")}
+                                                             "el_dhw_kwh", "cost_heating_eur", "cost_dhw_eur",
+                                                             "curve_cost_eur", "c_cost_eur")}
     assert tot["heat_dhw_kwh"] == pytest.approx(3.0, abs=0.1) and tot["el_dhw_kwh"] == pytest.approx(1.0, abs=0.1)
     q = storage.curve_heat(p.u, p.q0, 22.0, 0.0)
     assert tot["curve_cost_eur"] == pytest.approx(6 * q / 4.0 * 0.30, abs=0.02)
     assert tot["c_cost_eur"] == pytest.approx(6 * 2.4 / 4.0 * 0.30, abs=0.02)
-    el = tot["el_heating_kwh"] + tot["el_dhw_kwh"]
-    assert tot["cost_eur"] == pytest.approx(el * 0.30, abs=0.05)
+    assert tot["cost_heating_eur"] == pytest.approx(tot["el_heating_kwh"] * 0.30, abs=0.05)
+    assert tot["cost_dhw_eur"] == pytest.approx(tot["el_dhw_kwh"] * 0.30, abs=0.05)
     r = s["rows"][0]
-    assert r["az"] == pytest.approx(r["heat_kwh"] / r["el_kwh"], abs=0.05)
+    for k in ("heat_kwh", "el_kwh", "az", "cost_eur", "avg_price_ct"):           # heating and DHW never summed
+        assert k not in r
+    assert r["az_heating"] == pytest.approx(r["heat_heating_kwh"] / r["el_heating_kwh"], abs=0.05)
+    assert r["price_heating_ct"] == pytest.approx(30.0, abs=0.5)
+    dhw_row = next(x for x in s["rows"] if x["el_dhw_kwh"] > 0)
+    assert dhw_row["az_dhw"] == pytest.approx(dhw_row["heat_dhw_kwh"] / dhw_row["el_dhw_kwh"], abs=0.05)
     assert r["savings_vs_curve_eur"] == pytest.approx(r["curve_cost_eur"] - r["cost_heating_eur"], abs=0.01)
     stats._write(stats.PLAN_FILE, {"hours": {}})                                 # no prices: energy only
     r = stats.summary("month")["rows"][0]
-    assert r["cost_eur"] is None and r["curve_cost_eur"] is None and r["az"] is not None and r["price_share"] == 0
+    assert r["cost_heating_eur"] is None and r["cost_dhw_eur"] is None and r["curve_cost_eur"] is None
+    assert r["az_heating"] is not None and r["price_heating_ct"] is None and r["price_share"] == 0
 
 
 def test_curve_cost_of_the_plan():

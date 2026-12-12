@@ -311,6 +311,15 @@ def test_history_plan_shift_slab_target_and_stats(log):
     st = h["stats"]
     assert st["room_min"] <= st["room_mean"] <= st["room_max"]
     assert st["heat_kwh"] == pytest.approx(4.376 * 24, rel=0.02)             # 10-min rows over 24 h
+    assert st["heat_dhw_kwh"] == 0.0
+
+
+def test_history_stats_keep_dhw_heat_apart(log):
+    rows = [dict(r, meas=dict(r["meas"], dhw=True)) if i % 2 else r for i, r in enumerate(log)]
+    _write_log(rows)
+    st = hp.history(24)["stats"]
+    assert st["heat_kwh"] == pytest.approx(4.376 * 12, rel=0.05)
+    assert st["heat_dhw_kwh"] == pytest.approx(4.376 * 12, rel=0.05)
 
 
 def test_history_downsampling_and_clamp(log):
@@ -1318,6 +1327,6 @@ def test_stats_page_and_api(client, monkeypatch):
     assert client.get("/api/stats?period=bogus").json()["period"] == "day"
     js = open(os.path.join(ROOT, "app/floortwin/web/static/app.js"), encoding="utf-8").read()
     assert 'id: "statistik", label: "Statistik", render: renderStats' in js
-    for s in ("TAZ", "MAZ", "JAZ", "Statistik neu berechnen", "stats_relearn"):
+    for s in ("TAZ", "MAZ", "JAZ", "Statistik neu berechnen", "stats_relearn", "${az} Heizen", "${az} Warmwasser"):
         assert s in js
     assert statsview.relearn()["ok"] is False                   # no electricity entity in the test options

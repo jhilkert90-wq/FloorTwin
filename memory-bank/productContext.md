@@ -25,6 +25,8 @@ Facts stated by the user unless marked otherwise.
   would cost with no controller and no storage, strictly by the outdoor temperature (heating
   curve, defrost included, no PV, the hourly price), plus day / month / year statistics with TAZ /
   MAZ / JAZ.
+- **Heating vs hot water (2026-12-12):** the owner wants heat, electricity and TAZ / MAZ / JAZ
+  always shown for heating and hot water separately, never as a sum.
 - **Sun protection:** the FloorTwin options use `binary_sensor.sonnenschutz_aktiv` (2026-12-01;
   earlier `binary_sensor.sonnenschutz_sensor` was mentioned). It is on while the blinds are down,
   is used in the model and must not be disabled.

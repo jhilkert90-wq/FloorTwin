@@ -843,6 +843,15 @@ same prices and PV. Where to see it:
   water (mean ÷ (1 − share)). While a charge planned for the current hour has not started, the
   storage plan drives that heat instead of the mean (capped at the hour's maximum; only when the
   charge takes at least 10 % of the hour; log `C.plan_mean_kw`, `C.plan_rate_kw`, `C.dhw_occ0`);
+- (0.75.0) a third comparison, **nur Heizkurve**: what the heat pump would cost with no controller
+  and no storage, strictly by the outdoor temperature. Heat per hour = the building's loss at the
+  room target minus the model's base gain, U × (target − outdoor) − q0, never below 0 (no sun,
+  fireplace or PV); electricity = that heat ÷ the measured hourly COP at that outdoor temperature
+  (the COP map, defrost included); cost = electricity × the price of that hour, PV not used. Plan
+  outputs `curve_heat_kwh`, `curve_el_kwh`, `curve_cost_eur`, `savings_vs_curve_eur` and per hour
+  `curve_heat_kw`. Shown wherever the cost with and without storage appears: Übersicht card,
+  "Warum?", the Plan table, the Speicher KPIs (also the simulation) and heat chart (dashed line),
+  the expected savings over time, and Modell & Fit ① Speicherplan;
 - (0.74.0) the planned fireplace heat is free: the plan and the comparison without storage heat that
   much less, so its saving is already in the plan's cost. It is shown as "Kamin spart x €" – the
   fireplace heat ÷ the hour's COP = the electricity the heat pump would need, × the hour's price
@@ -1020,6 +1029,30 @@ nothing: point `dhw_boost_heater_entity` at the immersion heater's own entity, o
 re-plans at once, counts the charge, and publishes the load forecast with the running charge, so
 EOS Connect gets it with its next planning. With the option on, the load forecast's DHW part is the
 planned / running charge instead of the learned daily profile.
+
+## Statistics (dashboard page "Statistik", 0.75.0)
+Per day, month and year (local time): heat and electricity for heating and for hot water, the
+performance factor (heat ÷ electricity: **TAZ** per day, **MAZ** per month, **JAZ** per year;
+also for heating and hot water alone), the costs and the savings.
+- **Measured:** every hour from `thermal_power_entity` and `power_consumption_entity` (needed, plus
+  `outdoor_temp_entity`). Minutes with `dhw_status_entity` on count as hot water, the rest as
+  heating. A defrost's negative heat (taken back from the screed) counts against heating. The
+  history is read in the background once (from the start of an applied InfluxDB import, else
+  `two_node_fit_window_days`), then every hour; the button *Statistik neu berechnen* reads it all
+  again.
+- **Costs:**
+  - actual = measured electricity × the grid price of that hour;
+  - **nur Heizkurve** = the heat the heating curve gives at that hour's outdoor temperature (as in
+    the storage plan's comparison: no controller, no storage, no PV) ÷ the measured hourly COP ×
+    the price;
+  - **ohne Speicher** = the heat controller C would have given without storage (the plan's first
+    hour, from the log) ÷ the plan's COP × the price.
+  The savings compare these with the actual heating cost.
+- **Prices:** Tibber gives only today and tomorrow, so FloorTwin keeps every hourly price from
+  0.75.0 on and takes older ones once from the log's plan rows. A period shows costs only when at
+  least 90 % of its hours have a price; otherwise "–" (energy and TAZ/MAZ/JAZ are always shown).
+- Files: `two_node_data/stats_hours.json` (measured hours), `two_node_data/stats_plan_hours.json`
+  (price, controller C heat, COP and target per hour); hours older than four years are dropped.
 
 ## Heat pump load forecast (EOS Connect)
 FloorTwin publishes the heat pump's electrical load forecast as
@@ -1324,7 +1357,8 @@ Everything is in the add-on config folder under `floortwin/`:
 - `floortwin_state.json`: state;
 - `floortwin_log.jsonl`: log, one row per cycle;
 - `two_node_data/`: data store and nightly fit, compressor profile (`hp_profile.json`), defrost
-  profile (`defrost_profile.json`), outdoor forecast bias (`outdoor_bias.json`);
+  profile (`defrost_profile.json`), outdoor forecast bias (`outdoor_bias.json`), (0.75.0) the
+  statistics (`stats_hours.json`, `stats_plan_hours.json`);
 - `balance.json`: hydraulic balancing (circuit list, valve states, one record per night,
   recommendation);
 - `import/`: InfluxDB history import (uploaded files, analysis, saved assignment, the applied
@@ -1381,7 +1415,8 @@ The sidebar entry **FloorTwin** opens the new dashboard. On the phone it shows o
     of the heat chart next to the measured frequency of the last 24 h, and a column "Hz" in the
     table.
 - **Speicher** (0.68.0, with `storage_mode` shadow or active; "off" shows only the explanation)
-  - Plan jetzt: savings, cost with and without storage, starts, longest run, planner, plan change
+  - Plan jetzt: savings, cost with and without storage ((0.75.0) and "Kosten nur Heizkurve"),
+    starts, longest run, planner, plan change
     now, the median plan change and the withdrawn starts over 24 h;
   - four charts of the newest plan: heat (with hot water, fireplace and PV surplus), price and the
     heat limits; room with the band lines; screed and expected supply (the diamond is the supply
@@ -1426,6 +1461,11 @@ The sidebar entry **FloorTwin** opens the new dashboard. On the phone it shows o
     return effect, the hourly open share) and the daily profile of the unexplained heat (with
     whether it is used, and the hourly values);
   - "Was bedeuten die Begriffe?" (0.69.0): the glossary.
+- **Statistik** (0.75.0): chips Tag · Monat · Jahr; KPIs of today / this month / this year (heat,
+  electricity, TAZ/MAZ/JAZ, costs, nur Heizkurve, ohne Speicher with the savings); a chart of heat
+  and electricity (heating and hot water) with the performance factor; a cost chart (actual, nur
+  Heizkurve, ohne Speicher); the table per period; the button *Statistik neu berechnen*. See
+  "Statistics".
 - **Verlauf** (0.64.0)
   - range chips 6 h · 24 h · 3 T · 7 T (the choice is remembered in the browser);
   - cards: room mean and span, mean distance to the target, heat delivered, outdoor span;

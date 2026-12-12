@@ -245,6 +245,10 @@ def explain(row: Optional[Dict[str, Any]], lock_minutes: Optional[float] = None,
         out.append(cs)
     sto = row.get("storage") or {}
     if sto.get("savings_eur") is not None and sto.get("status") in ("ok", "band_violated"):
-        out.append({"key": "Ersparnis", "text": f"des Plans gegenüber normaler Regelung: {_de(sto['savings_eur'], 2)} € "
+        from .data import curve_cost                 # 0.75.0: against heating by the heating curve alone
+        cc = curve_cost(sto, row.get("target"))
+        tail = (f", gegenüber reiner Heizkurve (ohne Regler, ohne Speicher, ohne PV) {_de(cc['savings_vs_curve_eur'], 2)} €"
+                if cc.get("savings_vs_curve_eur") is not None else "")
+        out.append({"key": "Ersparnis", "text": f"des Plans gegenüber normaler Regelung: {_de(sto['savings_eur'], 2)} €{tail} "
                                                 f"in {len(sto.get('heat_kw') or [])} h."})
     return out

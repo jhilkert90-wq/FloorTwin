@@ -26,7 +26,7 @@ from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 
 from .. import __version__, config
-from . import circuits, data, hotwater, hp, jobs, model, settings, status, storage, why
+from . import circuits, data, hotwater, hp, jobs, model, settings, status, statsview, storage, why
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 INGRESS_GATEWAY = "172.30.32.2"       # Home Assistant Supervisor ingress proxy
@@ -119,6 +119,7 @@ ACTIONS = {"dhw_manual": _action_dhw_manual, "dhw_manual_cancel": _action_dhw_ma
            "storage_replay": storage.start_replay,
            # 0.69.0: status extras
            "fire_relearn": lambda b: status.fire_relearn(),
+           "stats_relearn": lambda b: statsview.relearn(),            # 0.75.0
            # 0.70.0: Wärmepumpe buttons and the balancing import/export
            "hp_learn": lambda b: hp.learn_hp(), "defrost_learn": lambda b: hp.learn_defrost(),
            "hp_min_heat_apply": lambda b: hp.apply_min_heat(), "hp_freq_reset": lambda b: hp.reset_frequencies(),
@@ -295,6 +296,10 @@ def create_app() -> FastAPI:
     @app.get("/api/storage/savings")
     def storage_savings(days: int = 3) -> JSONResponse:
         return JSONResponse(storage.savings(days), headers=no_cache)
+
+    @app.get("/api/stats")
+    def stats_view(period: str = "day") -> JSONResponse:          # 0.75.0
+        return JSONResponse(statsview.view(period), headers=no_cache)
 
     @app.get("/api/storage/copmap")
     def storage_copmap() -> JSONResponse:

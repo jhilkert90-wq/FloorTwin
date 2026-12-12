@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.75.0)
+- Plan cost against the bare heating curve everywhere; page Statistik with energy, TAZ/MAZ/JAZ,
+  costs and savings per day, month and year.
+
 ## Works (0.74.1)
 - An unavailable fireplace temperature no longer drops a burning fire from model and plan.
 

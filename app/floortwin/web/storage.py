@@ -35,7 +35,8 @@ SERIES = {"heat": ("heat_kw", 2), "base": ("baseline_heat_kw", 2), "pv": ("pv_su
           "supply": ("supply_expected", 1), "base_supply": ("baseline_supply_expected", 1),
           "supply_gross": ("supply_gross_expected", 1),
           "min_heat": ("min_heat_kw_h", 2), "max_heat": ("max_heat_kw_h", 2), "gross_max": ("gross_max_heat_kw_h", 2),
-          "outdoor": ("outdoor", 1), "cop": ("cop", 2), "dhw": ("dhw_heat_kw", 2), "fire": ("fire_kw", 2)}
+          "outdoor": ("outdoor", 1), "cop": ("cop", 2), "dhw": ("dhw_heat_kw", 2), "fire": ("fire_kw", 2),
+          "curve": ("curve_heat_kw", 2)}                 # 0.75.0: heating along the heating curve
 SOLVER_DE = {"milp": "Ein/Aus-Plan", "lp_fallback": "Rückfall (ohne Ein/Aus)"}
 
 
@@ -151,7 +152,7 @@ def series(sto: Dict[str, Any], start: Optional[datetime]) -> Dict[str, Any]:
     return out
 
 
-def kpis(sto: Dict[str, Any]) -> Dict[str, Any]:
+def kpis(sto: Dict[str, Any], target: Any = None) -> Dict[str, Any]:
     return {"savings_day": _f(sto.get("savings_eur_per_day")), "plan_cost": _f(sto.get("plan_cost_eur")),
             "baseline_cost": _f(sto.get("baseline_cost_eur")), "starts": sto.get("plan_starts"),
             "longest_run_h": sto.get("plan_longest_run_h"), "solver": sto.get("solver"),
@@ -160,7 +161,13 @@ def kpis(sto: Dict[str, Any]) -> Dict[str, Any]:
             "min_run_hours": sto.get("min_run_hours"), "plan_change_kwh": _f(sto.get("plan_change_kwh"), 1),
             "plan_change_eur_per_kwh": _f(sto.get("plan_change_eur_per_kwh")),
             "run_hours_left": _f(sto.get("run_hours_left"), 1), "status": sto.get("status"),
-            **{k: _f(v) for k, v in _fire(sto).items()}}
+            **{k: _f(v) for k, v in _fire(sto).items()},
+            **{k: _f(v) for k, v in _curve(sto, target).items()}}
+
+
+def _curve(sto: Dict[str, Any], target: Any) -> Dict[str, Any]:
+    from .data import curve_cost
+    return curve_cost(sto, target)
 
 
 def _fire(sto: Dict[str, Any]) -> Dict[str, Any]:
@@ -207,7 +214,7 @@ def storage_view() -> Dict[str, Any]:
         "available": True, "ts": row.get("ts"), "target": _f(row.get("target")),
         "sent": _f((row.get("C") or {}).get("outlet"), 1),
         "room_now": _f((row.get("meas") or {}).get("room")), "screed_now": _f((row.get("state") or {}).get("screed")),
-        "kpis": kpis(sto), "change_median_kwh": _f(median, 1), "withdrawn_24h": withdrawn,
+        "kpis": kpis(sto, row.get("target")), "change_median_kwh": _f(median, 1), "withdrawn_24h": withdrawn,
         "price_text": tx.price_source_text(sto["price_source"], sto.get("price_fit")) if sto.get("price_source") else "",
         "limits_text": tx.heat_limits_text(sto.get("heat_limits_source")),
         "cop_source": tx.COP_SOURCE.get(sto.get("cop_source"), ""),
@@ -256,9 +263,15 @@ def savings(days: Any = 3) -> Dict[str, Any]:
     d = clamp_days(days)
 
     def build():
-        pts = [{"t": r.get("ts"), "v": _f((r.get("storage") or {}).get("savings_eur_per_day"), 3)}
-               for r in recent_cycles(24.0 * d)
-               if (r.get("storage") or {}).get("savings_eur_per_day") is not None]
+        pts = []
+        for r in recent_cycles(24.0 * d):
+            s = r.get("storage") or {}
+            if s.get("savings_eur_per_day") is None:
+                continue
+            n = len(s.get("heat_kw") or []) or 24
+            c = s.get("savings_vs_curve_eur")             # 0.75.0: against the heating curve, per day
+            pts.append({"t": r.get("ts"), "v": _f(s["savings_eur_per_day"], 3),
+                        "curve": _f(float(c) * 24.0 / n, 3) if c is not None else None})
         return {"days": d, "points": pts}
     return _cached(("savings", d), build)
 

@@ -855,3 +855,26 @@ sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
   `fixed_params` fixes dpv unless both halves of the day have `MIN_SUN_SHARE` (5 %) steps above
   `SUNNY_KW`. `NEW_PARAM_KEYS` (kv, dpv) may be missing in stored sets and are exempt from the step
   limit while 0.
+
+## Heating-curve cost and statistics (0.75.0)
+- `storage.curve_heat(u, q0, target, outdoor)` = max(0, U·(target − outdoor) − q0);
+  `storage.curve_cost(result, u, q0, target)` sums it over the plan hours ÷ the plan's `cop` × `price`
+  (`curve_heat_kw`, `curve_heat_kwh`, `curve_el_kwh`, `curve_cost_eur` only when every hour has a
+  price, `savings_vs_curve_eur` = curve − `plan_cost_eur`). The cycle adds it after `fire_saving`
+  and logs the totals with the plan keys; `storage.simulate` adds it for the what-if.
+  `web/data.curve_cost(sto, target)` reads it or computes it for older rows with `active_params()`.
+- `stats.py`: `update(ha, now, since, reset)` reads `thermal_power_entity`,
+  `power_consumption_entity`, `outdoor_temp_entity`, `dhw_status_entity` in daily chunks
+  (`fit.parse_history`, `data.events_to_minutes`) and stores per UTC hour `hh`/`hw`/`eh`/`ew`
+  (kWh heating / hot water heat and electricity; signed heat, hour scaled from ≥ 30 valid minutes)
+  and `ta` in `two_node_data/stats_hours.json` (`last_ts` → incremental; first run from the import
+  manifest's `from`). `maybe_update` starts it in a thread at most hourly (relearn flag
+  `stats_relearn` → `reset`), skipped while the profile backfills run.
+- `stats.on_cycle(row, now, price_entries, log_path)` (from `FloorTwin._log`): once
+  `backfill_from_log`, then per clock hour `p` (price from the Tibber cache, else the plan's
+  `price[0]`), `c` (`baseline_heat_kw[0]`), `cop` (`cop[0]`), `tg` (target) – first row of the hour
+  wins – in `two_node_data/stats_plan_hours.json`.
+- `stats.summary(period)` (day 31 / month 13 / year 5, local time): energy, AZ = heat ÷ el, actual
+  cost, curve cost (current `active_params`, `loadforecast.cop_curve` at the hour's outdoor),
+  controller C cost and savings; costs None below `PRICE_COVER` (0.9) priced hours.
+  `web/statsview.view` caches it 60 s for `/api/stats`; action `stats_relearn`.

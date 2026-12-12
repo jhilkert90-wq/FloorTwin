@@ -21,6 +21,7 @@ import numpy as np
 
 from . import balance_job, import_job, blocking, copmap_job, building, config, dfprofile, freqctl, freqlimit, hpdrive, hpprofile, controller, cooling, fit, fireplace, forecast, legacy_import, loadforecast, outputs, dhw, dhw_calib, pricefill, pricing, storage
 from . import model as tn
+from . import stats
 from . import state as state_store
 from .observer import LEADS_H, MAX_GAP_S, Observer, active_params, iso, num, read_measurement, rnd
 from .price import get_hp_power_tracker
@@ -141,6 +142,14 @@ class FloorTwin:
                 fh.write(json.dumps(row, default=_json_default) + "\n")
         except OSError:
             LOGGER.debug("Log write failed", exc_info=True)
+        try:                                     # 0.75.0: price, controller C and target per hour
+            entries = []
+            if config.ELECTRICITY_PRICE_ENABLED:
+                from .price import get_price_optimizer
+                entries = get_price_optimizer().hourly_entries()
+            stats.on_cycle(row, float(getattr(self, "_now", time.time())), entries, self.log_path)
+        except Exception:
+            LOGGER.debug("Statistics hour not recorded", exc_info=True)
 
     def _heat_limits(self, outdoor_h, states: Dict[str, Any], net: bool = True,
                      humidity=None) -> Optional[Dict[str, Any]]:
@@ -457,6 +466,11 @@ class FloorTwin:
                 dfprofile.maybe_backfill(self.ha)
         except Exception:
             LOGGER.debug("Defrost profile backfill not started", exc_info=True)
+        try:                                     # 0.75.0: measured energy per hour for the statistics
+            if not hpprofile.running_backfill() and not dfprofile.running_backfill():
+                stats.maybe_update(self.ha, now)
+        except Exception:
+            LOGGER.debug("Statistics update not started", exc_info=True)
         try:                                     # hydraulic balancing: once a day after the night
             balance_job.maybe_run(self.ha, now_local)
         except Exception:
@@ -998,7 +1012,8 @@ class FloorTwin:
                 "plan_longest_run_h", "baseline_starts", "baseline_longest_run_h", "min_heat_kw",
                 "start_cost_eur", "min_run_hours", "heat_limits_source", "running_now",
                 "plan_change_kwh", "plan_change_eur_per_kwh", "run_hours_left", "track_c_hours",
-                "fire_heat_kwh", "fire_el_kwh", "fire_saving_eur")
+                "fire_heat_kwh", "fire_el_kwh", "fire_saving_eur",
+                "curve_heat_kwh", "curve_el_kwh", "curve_cost_eur", "savings_vs_curve_eur")
         row["storage"] = {k: result.get(k) for k in keys}
         row["storage"]["start_withdrawn"] = withdrawn
         if result.get("price_source"):
@@ -1012,7 +1027,7 @@ class FloorTwin:
                                                            "min_heat_kw_h",
                                                            "max_heat_kw_h", "outdoor", "cop")})
         for k in ("defrost_factor_min_h", "defrost_factor_max_h", "gross_max_heat_kw_h", "humidity",
-                  "fire_kw", "dhw_heat_kw", "dhw_occ"):
+                  "fire_kw", "dhw_heat_kw", "dhw_occ", "curve_heat_kw"):
             if result.get(k):
                 row["storage"][k] = result[k][:24]
         if result.get("dhw_start_h") is not None:      # 0.36.0: the dashboard shades the charge from here

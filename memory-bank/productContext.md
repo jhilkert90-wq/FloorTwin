@@ -21,6 +21,10 @@ Facts stated by the user unless marked otherwise.
   `sensor.solarwarme_solarkollektor_bt53_40043` (BT53); the owner finds on/off too inaccurate and
   wants it only as an optional backup (2026-12-03). On 2026-12-12 the fireplace temperature was
   unavailable for a while; the owner wants the last value kept instead of "fireplace off".
+- **Cost comparison (2026-12-12):** the owner wants every cost view to also show what the heat pump
+  would cost with no controller and no storage, strictly by the outdoor temperature (heating
+  curve, defrost included, no PV, the hourly price), plus day / month / year statistics with TAZ /
+  MAZ / JAZ.
 - **Sun protection:** the FloorTwin options use `binary_sensor.sonnenschutz_aktiv` (2026-12-01;
   earlier `binary_sensor.sonnenschutz_sensor` was mentioned). It is on while the blinds are down,
   is used in the model and must not be disabled.

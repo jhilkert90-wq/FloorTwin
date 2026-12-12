@@ -22,6 +22,8 @@ Network settings. Its pages:
 - **Speicher** (0.68.0): the storage plan with its four charts, the what-if simulation (simulate,
   compare, apply), the expected savings per plan, the COP map and plan against reality with the
   multi-day replay.
+- **Statistik** (0.75.0): heat, electricity, hot water, TAZ/MAZ/JAZ, costs and savings per day,
+  month and year, against the bare heating curve and against heating without storage.
 - **Verlauf** (0.64.0): room, target, plan, supply and screed over 6 h to 7 days.
 - **Wärmepumpe** (0.64.0): the learned compressor profile, the frequency limit and the defrost
   profile.

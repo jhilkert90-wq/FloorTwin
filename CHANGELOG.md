@@ -8,6 +8,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.75.0] - 2026-12-12
+
+### Added
+- Storage plan: a third comparison, **nur Heizkurve** – what the heat pump would cost with no
+  controller and no storage, strictly by the outdoor temperature (heat from the model's heating
+  curve, electricity on the plan's COP curve with defrost, the price of each hour, no PV). Shown on
+  Übersicht, in "Warum?", the Plan table, the Speicher KPIs, heat chart and savings chart, and on
+  Modell & Fit.
+- Web dashboard, page **Statistik**: heat, electricity and hot water per day, month and year, TAZ /
+  MAZ / JAZ (also for heating and hot water alone), the actual costs and the savings against the
+  heating curve and against heating without storage. Learned from the history (including an InfluxDB
+  import); prices are kept from now on and taken from the log for the days before.
+
 ## [0.74.1] - 2026-12-12
 
 ### Fixed
@@ -1618,7 +1631,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.74.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.75.0...HEAD
+[0.75.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.74.1...v0.75.0
 [0.74.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.74.0...v0.74.1
 [0.74.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.73.0...v0.74.0
 [0.73.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.72.0...v0.73.0

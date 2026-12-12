@@ -181,7 +181,8 @@ def now_view(row: Optional[Dict[str, Any]], prev: Optional[Dict[str, Any]] = Non
                 out[k] = pv[k]
                 stale.append(k)
         for k in ("cop", "savings_eur", "plan_cost_eur", "baseline_cost_eur", "plan_status",
-                  "fire_heat_kwh", "fire_el_kwh", "fire_saving_eur"):                       # the plan
+                  "fire_heat_kwh", "fire_el_kwh", "fire_saving_eur",
+                  "curve_heat_kwh", "curve_el_kwh", "curve_cost_eur", "savings_vs_curve_eur"):  # the plan
             if out.get(k) is None and pv.get(k) is not None:
                 out[k] = pv[k]
     if stale:
@@ -236,6 +237,7 @@ def _now_view(row: Dict[str, Any]) -> Dict[str, Any]:
         "plan_cost_eur": _f(sto.get("plan_cost_eur")),
         "baseline_cost_eur": _f(sto.get("baseline_cost_eur")),
         **{k: _f(v) for k, v in fire_saving(sto).items()},     # 0.73.1
+        **{k: _f(v) for k, v in curve_cost(sto, row.get("target")).items()},   # 0.75.0
         "pause": pause,
         "dhw_status": dhw.get("status"),
         "dhw_reason": dhw.get("reason"),
@@ -334,7 +336,30 @@ def timeline(hours: float = 24.0) -> Dict[str, Any]:
             "dhw_window": dhw_window(row, newest),
             "costs": {k: _f((row or {}).get("storage", {}).get(k)) for k in
                       ("plan_cost_eur", "baseline_cost_eur", "savings_eur")} | {
-                k: _f(v) for k, v in fire_saving((row or {}).get("storage") or {}).items()} if row else {}}
+                k: _f(v) for k, v in fire_saving((row or {}).get("storage") or {}).items()} | {
+                k: _f(v) for k, v in curve_cost((row or {}).get("storage") or {}, (row or {}).get("target")).items()
+                if k in CURVE_KEYS} if row else {}}
+
+
+CURVE_KEYS = ("curve_heat_kwh", "curve_el_kwh", "curve_cost_eur", "savings_vs_curve_eur")
+
+
+def curve_cost(sto: Dict[str, Any], target: Any = None) -> Dict[str, Any]:
+    """0.75.0: heating along the heating curve – no controller, no storage, no PV – over the plan's
+    hours (logged since 0.75.0, computed for older rows with the active parameters and the row's
+    target)."""
+    if sto.get("curve_heat_kwh") is not None:
+        return {k: sto.get(k) for k in CURVE_KEYS if sto.get(k) is not None}
+    if target is None or not sto.get("outdoor") or not sto.get("cop"):
+        return {}
+    try:
+        from ..observer import active_params
+        from ..storage import curve_cost as calc
+        p, _ = active_params()
+        return {k: v for k, v in calc(sto, p.u, p.q0, float(target)).items() if k in CURVE_KEYS}
+    except Exception:                                            # noqa: BLE001 – display only
+        LOGGER.debug("Heating-curve cost failed", exc_info=True)
+        return {}
 
 
 def fire_saving(sto: Dict[str, Any]) -> Dict[str, Any]:
@@ -419,7 +444,8 @@ def loop_view(row: Optional[Dict[str, Any]], prev: Optional[Dict[str, Any]] = No
                   "fire_kw": n["fire"].get("kw") if n["fire"].get("active") else None},
         "plan": {"status": sto.get("status"), "heat_kw": n["plan_kw"], "savings_eur": n["savings_eur"],
                  "pauses": n["pause"], "solver": sto.get("solver"), "solve_ms": _f(sto.get("solve_ms"), 0),
-                 "prices_known_hours": sto.get("prices_known_hours")},
+                 "prices_known_hours": sto.get("prices_known_hours"),
+                 "curve_cost_eur": n.get("curve_cost_eur"), "savings_vs_curve_eur": n.get("savings_vs_curve_eur")},
         "controller": {"outlet": _f(c.get("outlet"), 1), "slab_target": n["slab_target"], "error": _f(c.get("error")),
                        "integral_kh": _f(c.get("integral_kh"), 3), "frozen": c.get("frozen"),
                        "source": c.get("source"), "steps": n["steps"]},

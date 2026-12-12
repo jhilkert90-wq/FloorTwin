@@ -897,3 +897,8 @@ def maybe_backfill(ha_client: Any) -> bool:
         _THREAD = threading.Thread(target=_run, name="defrost-profile-backfill", daemon=True)
         _THREAD.start()
     return True
+
+
+def running_backfill() -> bool:
+    """0.75.0: the background (re)learn is running."""
+    return _THREAD is not None and _THREAD.is_alive()

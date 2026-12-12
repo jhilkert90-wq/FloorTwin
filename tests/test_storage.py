@@ -35,6 +35,11 @@ def test_flat_prices_give_the_baseline():
     r = _plan([0.40] * H)
     assert r["status"] == "ok" and r["savings_eur"] == pytest.approx(0.0, abs=1e-3)
     assert np.allclose(r["heat_kw"], r["baseline_heat_kw"], atol=0.05)
+    # 0.75.0: in steady state the heating curve (U·(target − outdoor) − q0) is the baseline's heat
+    q = max(0.0, P.u * 22.3 - P.q0)
+    assert r["curve_heat_kw"][0] == pytest.approx(q, abs=1e-3) and r["curve_heat_kwh"] == pytest.approx(q * H, abs=0.05)
+    assert r["curve_cost_eur"] == pytest.approx(r["baseline_cost_eur"], rel=0.05)
+    assert r["savings_vs_curve_eur"] == pytest.approx(r["curve_cost_eur"] - r["plan_cost_eur"], abs=1e-3)
     assert all(abs(t - 22.3) < 0.01 for t in r["room_end_of_hour"])
 
 

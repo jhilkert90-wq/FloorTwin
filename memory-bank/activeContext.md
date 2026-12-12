@@ -1,6 +1,26 @@
 # Active context
 
-_Last updated: 2026-12-12 (0.74.1)_
+_Last updated: 2026-12-12 (0.75.0)_
+
+## 0.75.0 (2026-12-12) – Heating-curve cost and statistics
+- Owner asked for the cost of the heat pump with no controller and no storage, strictly by the
+  outdoor temperature along the heating curve (defrost included, no PV, the hour's price), wherever
+  the costs with and without storage appear; and day / month / year statistics with savings, heat,
+  electricity, hot water and TAZ / MAZ / JAZ.
+- Owner chose: the model's heating curve (U·(target − outdoor) − q0); prices stored from now on
+  plus the log's plan rows for earlier hours (costs "–" below 90 % priced hours).
+- Done:
+  - `storage.plan` computes the curve on its own electricity curve;
+  - `stats.py` with hourly stores, the log backfill and `summary`;
+  - `/api/stats`, page Statistik, the displays, tests.
+- Checked locally on the export of 12.12. The export has no electricity entity, so the energy
+  history was synthetic (electricity = heat ÷ plan COP).
+- Next:
+  - after the update: the statistics fill from the import (March) in the background; check TAZ
+    against the owner's own numbers;
+  - check that the savings against the heating curve look plausible.
+- Open: hot water has no heating-curve counterpart (its cost is the same either way); prices before
+  the log's start are unknown.
 
 ## 0.74.1 (2026-12-12) – Fireplace temperature unavailable
 - Owner: the fireplace temperature is unavailable right now; keep the last value and do not count

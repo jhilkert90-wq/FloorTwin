@@ -591,6 +591,13 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     el_b = np.array([_electricity(base_h[h], segs[h]) for h in range(H)])    # same cost curve as the plan
     pv_b = np.minimum(surplus, el_b)
     base_cost = float(np.sum(price * (el_b - pv_b) + feed_in * pv_b))
+    # 0.75.0: heating along the heating curve – no controller, no storage, no PV – on the same
+    # electricity curve (COP by outdoor and supply temperature)
+    curve_q = np.array([curve_heat(p.u, p.q0, target, t) or 0.0 for t in hourly_means(ta, H)])
+    el_c = np.array([_electricity(curve_q[h], segs[h])
+                     + max(0.0, curve_q[h] - sum(w for w, _ in segs[h])) * (segs[h][-1][1] if segs[h] else 1.0 / 3.0)
+                     for h in range(H)])           # heat beyond the plan's maximum at the last slope
+    curve_cost_v = float(np.sum(price * el_c))
     viol = float(np.sum(x[iLo:iLo + 4 * n]) * dt)
     ts_start = np.concatenate([[screed], ts_plan[STEPS_PER_H - 1::STEPS_PER_H][:H - 1]])
     end_idx = np.arange(STEPS_PER_H - 1, n, STEPS_PER_H)
@@ -639,6 +646,9 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         "plan_cost_eur": round(plan_cost, 3), "baseline_cost_eur": round(base_cost, 3),
         "savings_eur": round(base_cost - plan_cost, 3),
         "savings_eur_per_day": round((base_cost - plan_cost) * 24.0 / H, 3),
+        "curve_heat_kw": [rnd(v, 3) for v in curve_q], "curve_heat_kwh": round(float(np.sum(curve_q)), 2),
+        "curve_el_kwh": round(float(np.sum(el_c)), 2), "curve_cost_eur": round(curve_cost_v, 3),
+        "savings_vs_curve_eur": round(curve_cost_v - plan_cost, 3),
         "band_violation_kh": round(viol, 3), "track_c_hours": len(track_h),
         "deviation_cost_eur_per_kwh": rnd(dev_eur, 4), "deviation_cost_hours": len(grad_h),
         "deviation_from_c_kwh": rnd(float(np.sum(np.abs(q - base_h)))),
@@ -734,7 +744,7 @@ def simulate(inputs: Dict[str, Any], band: Dict[str, float]) -> Dict[str, Any]:
     from dataclasses import fields
     known = {f.name for f in fields(tn.TwoNodeParams)}
     p = tn.TwoNodeParams(**{k: float(v) for k, v in (inputs.get("params") or {}).items() if k in known})
-    return plan(p, room=float(inputs["room"]), screed=float(inputs["screed"]), ta=np.asarray(inputs["ta"]),
+    res = plan(p, room=float(inputs["room"]), screed=float(inputs["screed"]), ta=np.asarray(inputs["ta"]),
                 gain=np.asarray(inputs["gain"]), target=float(inputs["target"]), prices=inputs["prices"],
                 pv_surplus_kw=inputs["pv_surplus_kw"], cop=inputs["cop"],
                 baseline_heat=np.asarray(inputs["baseline_heat"]), band=band,
@@ -742,6 +752,7 @@ def simulate(inputs: Dict[str, Any], band: Dict[str, float]) -> Dict[str, Any]:
                 heat_limits=inputs.get("heat_limits"), prev_heat=inputs.get("prev_heat"),
                 run_hours_left=float(inputs.get("run_hours_left") or 0.0), dhw=inputs.get("dhw"),
                 prices_q=inputs.get("prices_q"))
+    return res
 
 
 def hourly_prices(now: datetime, hours: int) -> List[Optional[float]]:
@@ -822,6 +833,51 @@ def fire_saving(result: Dict[str, Any]) -> Dict[str, Any]:
     if heat <= 0.0:
         return {}
     return {"fire_heat_kwh": round(heat, 2), "fire_el_kwh": round(el, 2), "fire_saving_eur": round(eur, 3)}
+
+
+def curve_heat(u: float, q0: float, target: float, outdoor: Optional[float]) -> Optional[float]:
+    """0.75.0: the heat the heating curve gives by the outdoor temperature alone (no controller, no
+    storage): the building's loss at the target minus the model's base gain, never below 0 – no
+    sun, fireplace or PV."""
+    if outdoor is None:
+        return None
+    return max(0.0, float(u) * (float(target) - float(outdoor)) - float(q0))
+
+
+def curve_cost(result: Dict[str, Any], u: float, q0: float, target: float) -> Dict[str, Any]:
+    """0.75.0: cost of heating along the heating curve over the plan's hours – heat ÷ the hour's
+    COP (the measured hourly COP at that outdoor temperature, defrost included) × the hour's price.
+    ``savings_vs_curve_eur`` = that cost − the plan's cost.  The plan itself computes it on its
+    electricity curve (also the supply temperature); this simpler form is for rows logged before."""
+    temps, cop, price = list(result.get("outdoor") or []), list(result.get("cop") or []), list(result.get("price") or [])
+    n = len(result.get("heat_kw") or temps)
+    heat_h: List[Optional[float]] = []
+    heat = el = eur = 0.0
+    priced = True
+    for h in range(n):
+        q = curve_heat(u, q0, target, temps[h] if h < len(temps) else None)
+        heat_h.append(None if q is None else round(q, 3))
+        if q is None:
+            continue
+        c = cop[h] if h < len(cop) and cop[h] else None
+        if not c or float(c) <= 0:
+            continue
+        e = q / float(c)
+        heat += q
+        el += e
+        pr = price[h] if h < len(price) else None
+        if pr is None:
+            priced = False
+        else:
+            eur += e * float(pr)
+    if not any(v is not None for v in heat_h):
+        return {}
+    out: Dict[str, Any] = {"curve_heat_kw": heat_h, "curve_heat_kwh": round(heat, 2), "curve_el_kwh": round(el, 2)}
+    if priced and price:
+        out["curve_cost_eur"] = round(eur, 3)
+        if result.get("plan_cost_eur") is not None:
+            out["savings_vs_curve_eur"] = round(eur - float(result["plan_cost_eur"]), 3)
+    return out
 
 
 def summary_line(r: Dict[str, Any]) -> str:

@@ -1284,3 +1284,40 @@ def test_fireplace_has_its_own_page():
     assert "${fireHTML(X.fire)}" not in js and 'c("Kamin"' not in js          # gone from Übersicht
     assert "Kein Kamin eingestellt" in js and 'href="#/kamin"' in js
     assert 'BLOCK_DE = { defrost: "Abtauung"' in js and '" zurück"' in js
+
+
+# ------------------------------------------------------------------ 0.75.0: heating curve and statistics
+def test_heating_curve_cost_everywhere(log):
+    from floortwin.web import storage as wsto
+    t = datetime.fromisoformat(log[-1]["ts"]) + timedelta(minutes=10)
+    row = _row(t)
+    row["storage"].update(curve_heat_kwh=40.0, curve_el_kwh=10.0, curve_cost_eur=3.75, savings_vs_curve_eur=2.58,
+                          curve_heat_kw=[8.0] * 5)
+    _write_log(log + [row])
+    assert data.now_view(row)["curve_cost_eur"] == 3.75
+    assert data.timeline(6)["costs"]["savings_vs_curve_eur"] == 2.58
+    assert wsto.kpis(row["storage"])["curve_cost_eur"] == 3.75
+    assert wsto.series(row["storage"], t)["curve"] == [8.0] * 5
+    assert data.loop_view(row)["plan"]["curve_cost_eur"] == 3.75
+    assert "gegenüber reiner Heizkurve" in {i["key"]: i["text"] for i in why.explain(row)}["Ersparnis"]
+    old = _row(t, target=22.0)                                   # older row: computed with the active parameters
+    cc = data.curve_cost(old["storage"], old["target"])
+    assert cc["curve_heat_kwh"] > 0 and cc["curve_cost_eur"] > 0
+    assert data.curve_cost(_row(t)["storage"]) == {}            # no target: nothing
+    js = open(os.path.join(ROOT, "app/floortwin/web/static/app.js"), encoding="utf-8").read()
+    for s in ("nur Heizkurve", "Kosten nur Heizkurve", "curveTxt(n)", "curveTxt(costs)", "gegenüber Heizkurve", '"Nur Heizkurve"'):
+        assert s in js
+
+
+def test_stats_page_and_api(client, monkeypatch):
+    from floortwin import stats
+    monkeypatch.setattr(stats, "summary", lambda period="day", now=None: {"period": period, "rows": [], "configured": True})
+    from floortwin.web import statsview
+    statsview._CACHE.clear()
+    assert client.get("/api/stats?period=month").json()["period"] == "month"
+    assert client.get("/api/stats?period=bogus").json()["period"] == "day"
+    js = open(os.path.join(ROOT, "app/floortwin/web/static/app.js"), encoding="utf-8").read()
+    assert 'id: "statistik", label: "Statistik", render: renderStats' in js
+    for s in ("TAZ", "MAZ", "JAZ", "Statistik neu berechnen", "stats_relearn"):
+        assert s in js
+    assert statsview.relearn()["ok"] is False                   # no electricity entity in the test options

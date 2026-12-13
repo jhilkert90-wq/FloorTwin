@@ -74,10 +74,12 @@ def test_merge_takes_the_result_over_and_keeps_newer_charges():
 def test_due_never_nightly_and_button():
     now = datetime(2026, 12, 3, 12, 0).astimezone()
     assert dhw_calib.due({}, now)                                             # never calibrated
-    st = {"calib": {"at": now.replace(hour=4).isoformat()}}
+    st = {"calib": {"at": now.replace(hour=4).isoformat(), "rules": dhw_calib.RULES}}
     assert not dhw_calib.due(st, now)
-    assert dhw_calib.due({"calib": {"at": (now - timedelta(days=1)).isoformat()}}, now)   # after 03:40
-    assert not dhw_calib.due({"calib": {"at": (now - timedelta(days=1)).isoformat()}}, now.replace(hour=3))
+    assert dhw_calib.due({"calib": {"at": now.replace(hour=4).isoformat()}}, now)        # 0.77.0: old rules
+    old = {"at": (now - timedelta(days=1)).isoformat(), "rules": dhw_calib.RULES}
+    assert dhw_calib.due({"calib": old}, now)                                         # after 03:40
+    assert not dhw_calib.due({"calib": old}, now.replace(hour=3))
     dhw_calib.request()
     assert dhw_calib.requested() and dhw_calib.due(st, now)
     assert os.path.exists(os.path.join(fit.data_dir(), dhw_calib.FLAG_FILE))

@@ -4,8 +4,8 @@ Shared by the CSV fit script, the nightly Home Assistant ingest and the nightly
 fit, so every source is turned into the same 10-minute grid with the same rules:
 
 * everything in UTC, value = mean over (t - 10 min, t]
-* ``P``  heat into the floor loop [kW]: thermal power, 0 while DHW is active,
-  negative while defrosting
+* ``P``  heat into the floor loop [kW]: thermal power, negative while defrosting; while DHW is
+  active only its negative part (a defrost during a charge takes its heat from the floor, 0.77.0)
 * ``heating``  floor loop heated (supply - return >= 1 K and no DHW)
 * ``fireplace`` / ``sun``  share of the interval the flag was on
 * ``ok``  interval has enough measurements for room, outdoor, supply, return
@@ -25,7 +25,7 @@ import pandas as pd
 from . import model as tn
 
 GRID = "10min"
-DATA_RULES_VERSION = 1
+DATA_RULES_VERSION = 2          # 2 (0.77.0): defrost heat during DHW counts for the floor
 GRID_COLUMNS = ["RT", "AT", "VLT", "RLT", "P", "PV", "sun", "fireplace", "dhw", "heating", "ok", "valve", "wind"]
 LEADS = np.array([6, 12, 18, 24, 36, 48])  # steps (1, 2, 3, 4, 6, 8 h)
 HORIZON = 48
@@ -143,7 +143,7 @@ def grid_from_events(
     dhw_min = m.get("dhw")
     power = m["power_w"] / 1000.0
     if dhw_min is not None:
-        power = power.where(~(dhw_min.fillna(0.0) > 0.5), 0.0)
+        power = power.where(~(dhw_min.fillna(0.0) > 0.5) | (power < 0), 0.0)
     g = pd.DataFrame(index=idx)
     shares = []
     for col, key in (("RT", "room"), ("AT", "outdoor"), ("VLT", "outlet"), ("RLT", "inlet")):

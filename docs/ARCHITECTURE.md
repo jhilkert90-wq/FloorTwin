@@ -18,7 +18,8 @@ knowledge: `memory-bank/`.
    supply while the floor loop heats (no return sensor: heat > 0.3 kW and no DHW), else none.
    Prediction tracking and the report's "FloorTwin vs running heating" use it.
 2. Observer update every cycle (Kalman filter on room, screed, disturbance;
-   interval-mean thermal power from HA history; DHW minutes = 0). It also keeps `dist_slow`, an
+   interval-mean thermal power from HA history; DHW minutes = 0 apart from a defrost's negative heat,
+   0.77.0). It also keeps `dist_slow`, an
    EWMA of the disturbance over `two_node_disturbance_slow_hours` (0.41.3, reset with `rebase`);
    `forecast.horizon_inputs` adds `observer.disturbance_series`: the slow part (same sign, at most
    the current value) over the whole horizon plus the rest fading with the decay profile.
@@ -83,6 +84,14 @@ Prediction accuracy is tracked for the outlet that really reaches the heat
 pump: FloorTwin's own when active, the legacy outlet in shadow.
 
 ## Hot water planning (`dhw.py`, `dhw_calib.py`, 0.33.0 / 0.34.0)
+- 0.77.0: a charge's `heat_kwh` is the positive heat (`integrate(part="pos")`), `floor_kwh` the
+  negative heat of its defrosts (taken from the floor); `el_kwh` all of it. `cop_line` (Theil–Sen
+  slope over pairs ≥ 2 K apart, clipped to `COP_SLOPE_RANGE` 0.03–0.2 per K, intercept = median)
+  replaces the ±4 K median for `cop_at`; `floor_draw_kw` = mean floor heat per charging hour near
+  the outdoor temperature; `prepare(heat_cop=…)` gives each candidate `floor_el_kwh` (draw ÷ heating
+  COP of the hour), which `candidate_cost` pays at the hour's price. `dhw_calib.RULES` 2 makes the
+  calibration run once more. `stats.VERSION` 3 and `data.DATA_RULES_VERSION` 2 rebuild those stores
+  with the defrost heat during DHW booked as heating.
 - Every cycle (any climate mode, also while blocked): `track` follows `dhw_status_entity` (start /
   end; a run ≥ 5 min is a charge; heat and electricity integrated from the HA history at the end),
   `go_step` holds / ends a go, `demand` decides mandatory / manual / extra / none for the next window,
@@ -503,7 +512,8 @@ format of the legacy `sensor.ml_heating_wp_load_forecast`:
 
 Every cycle:
 1. **Interval energies.** One HA history request covers thermal power, electrical power and DHW.
-   The held values are integrated exactly into heat (DHW = 0, which is also the observer input),
+   The held values are integrated exactly into heat (DHW = 0 apart from negative heat – a defrost
+   during DHW takes floor heat, 0.77.0 – which is also the observer input),
    electricity while heating (≥ `hp_power_min_on_w`), electricity during DHW and standby.
 2. **Learning.**
    - COP bins per outdoor temperature (`cop_bin_width_k`), decaying with `cop_half_life_days`,
@@ -522,7 +532,8 @@ Every cycle:
 The legacy `heat_forecast_state.json` (`cop_bins` at half weight, `daily_energy`) is imported once.
 
 ## Nightly fit (`fit.py`, `data.py`)
-1. **Ingest:** HA history → 10-min grid (P in kW, interval mean, DHW = 0; PV in W) → persistent
+1. **Ingest:** HA history → 10-min grid (P in kW, interval mean, DHW = 0 apart from defrosts –
+   `DATA_RULES_VERSION` 2, 0.77.0, rebuilds the store once; PV in W) → persistent
    store; seeds (CSV export or the legacy store) are merged and existing rows win.
 2. **Least squares** on multi-step room predictions (planning model) for cr, cs, r, u, gpv, bl,
    q0, eta, and gfp on the fireplace windows (with `fireplace_temp_entity`: gfp fixed, learned by
@@ -721,7 +732,9 @@ sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
 - `cop_breakdown(f, t, rh)`: `steady_cop`, `cycle_cop`, `heat_factor`, `el_factor` with
   `cycle_cop = steady_cop × heat_factor ÷ el_factor`, cycle and defrost minutes, defrost kWh.
   `web/data.cop_context(row)` evaluates it at the plan's first hour (plan Hz, outdoor, humidity);
-  `web/why.cop_sentence` writes the "COP" sentence of "Warum?".
+  `web/why.cop_sentence` writes the "COP" sentence of "Warum?" (0.77.0: `_per_hour` adds one
+  defrost's electricity – `defrost_el_kwh` + heat back ÷ `steady_cop` – over `cycle_min` against
+  `heat_kw ÷ steady_cop`).
 - `web/data.hp_state(row)` (defrost / dhw / running / off) and `current()` (newest row plus the
   newest row with controller C's values while a lock hides them) feed `now_view(row, prev)` and
   `loop_view(row, prev)`; `stale` lists the values taken from `prev`.

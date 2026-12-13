@@ -99,7 +99,7 @@ class Measurement:
     outdoor: Optional[float]
     outlet: Optional[float]
     inlet: Optional[float]
-    power_kw: Optional[float]     # heat into the floor loop (DHW -> 0)
+    power_kw: Optional[float]     # heat into the floor loop (DHW -> 0, a defrost during DHW negative)
     flow_lpm: Optional[float]
     pv_kw: float
     sun: float
@@ -144,7 +144,7 @@ def read_measurement(ha: Any, states: Dict[str, Any]) -> Measurement:
     else:
         power = None
     if dhw and power is not None:
-        power = 0.0
+        power = min(0.0, power)          # 0.77.0: a defrost during DHW takes its heat from the floor
     pv = val(config.PV_POWER_ENTITY)
     fire_temp = val(config.FIREPLACE_TEMP_ENTITY)
     if fire_temp is not None:            # 0.35.0: heat share from the temperature, on/off only as backup

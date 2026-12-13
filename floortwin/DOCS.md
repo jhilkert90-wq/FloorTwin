@@ -924,6 +924,19 @@ when to start it. It needs `dhw_status_entity` (on while the heat pump makes hot
   the charge included, per outdoor temperature) – a charge in the frost may take two hours;
 - electricity = heat ÷ the DHW COP learned per outdoor temperature;
 - the volume is learned from heat ÷ rise of the load sensor (from three charges on).
+
+**Defrosts during a charge and the DHW COP (0.77.0):** when the heat pump defrosts during a hot
+water charge it takes the heat from the floor, not from the tank. A charge therefore counts only
+the positive heat (into the tank); the negative heat is heating (it is missing in the screed) and
+goes to the statistics, the observer and the fit as heat taken from the floor; the whole
+electricity, the defrosts' included, belongs to hot water. The DHW COP is a line over the outdoor
+temperature (robust slope over pairs of charges, newest 120 charges of at least 0.5 kWh) whose
+slope is at least 0.03 per K: a colder hour – typically the night – always costs more electricity
+per kWh in the tank than a warmer one (until 0.76 the median of the charges within ±4 K made −5 °C
+look cheaper than −2 °C on the owner's data). The plan also adds to each start the electricity to
+heat back the floor's share: the mean floor heat of charges near that outdoor temperature ÷ the
+heating COP of that hour. The hot-water calibration runs once after the update to split the charges
+of the last 30 days.
 Until three charges are learned: 5 kW, COP 2.9 + 0.1 × outdoor, `dhw_volume_l`. Heat and
 electricity of a charge come from `thermal_power_entity` and `power_consumption_entity`.
 Since 0.43.2 all charges of the history (and of the import) are kept, up to 2000 (before: the
@@ -1037,7 +1050,9 @@ each for heating and for hot water), the costs and the savings. Heating and hot 
 shown apart and never added up (0.75.1): no total heat, electricity, performance factor or cost.
 - **Measured:** every hour from `thermal_power_entity` and `power_consumption_entity` (needed, plus
   `outdoor_temp_entity`). Minutes with `dhw_status_entity` on count as hot water, the rest as
-  heating. A defrost's negative heat (taken back from the screed) counts against heating. Heating
+  heating. A defrost's negative heat (taken back from the screed) counts against heating – since
+  0.77.0 also a defrost during a hot-water charge (its electricity stays hot water); the store is
+  read again once after the update. Heating
   electricity counts only while the compressor runs (`hp_power_min_on_w`); the rest is
   **standby**, shown on its own (0.75.2). The
   history is read in the background once (from the start of an applied InfluxDB import, else
@@ -1416,7 +1431,10 @@ The sidebar entry **FloorTwin** opens the new dashboard. On the phone it shows o
     - (0.72.0) the heat bar's tooltip also gives the planned compressor frequency;
   - "Warum macht der Regler das?": the current decision in a few sentences (storage plan and its
     pauses, degree-minute steering and frequency cap, room against target, savings, blocking,
-    shadow mode, hot water, airing);
+    shadow mode, hot water, airing); the COP sentence explains the plan's COP against the COP while
+    only heating over a whole defrost cycle and (0.77.0) per hour: one defrost's electricity (the
+    defrost plus heating back the heat taken from the screed) spread over the cycle against the
+    heating electricity – at a low load one defrost in six hours costs over 10 %;
   - cards for room, heat pump, hot water and the plan's savings ((0.74.0) with "Kamin spart x €"
     while a fire is expected); (0.69.0) a card "Gerade gelüftet"
     while airing is detected;

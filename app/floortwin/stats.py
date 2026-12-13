@@ -4,8 +4,9 @@ Per UTC hour the store ``stats_hours.json`` (in the profiles' data folder) keeps
 
 * heat and electricity for heating and for hot water (kWh) – a minute with the hot-water entity on
   counts as hot water, the rest as heating; heat is signed, so the heat a defrost takes back from
-  the screed counts against heating; heating electricity counts only while the compressor runs
-  (``hp_power_min_on_w``), the rest is standby (0.75.2);
+  the screed counts against heating – 0.77.0: also a defrost during a hot-water charge (its
+  negative heat is heating, its electricity hot water); heating electricity counts only while the
+  compressor runs (``hp_power_min_on_w``), the rest is standby (0.75.2);
 * the outdoor mean.
 
 A second store ``stats_plan_hours.json`` keeps per hour what the control loop knew: the grid price
@@ -43,7 +44,7 @@ LOGGER = logging.getLogger(__name__)
 
 STORE_FILE = "stats_hours.json"
 PLAN_FILE = "stats_plan_hours.json"
-VERSION = 2                         # 0.75.2: standby apart from heating electricity
+VERSION = 3                         # 0.77.0: defrost heat during hot water counts for heating
 REPLAY_MIN_COVER = 0.8              # a day is replayed with at least this share of logged time
 REPLAY_MAX_GAP_H = 1.0              # … and no gap in the log longer than this
 COP_SCALE_RANGE = (0.4, 1.6)        # day factor on the COP line (measured ÷ line)
@@ -136,7 +137,8 @@ def hour_records(df: pd.DataFrame) -> Dict[str, Dict[str, float]]:
     on = d["el_w"] >= float(config.HP_POWER_MIN_ON_W)    # compressor runs: as interval_energies
     heat = d["power_w"] / 60000.0
     el = d["el_w"].clip(lower=0.0) / 60000.0
-    frame = pd.DataFrame({"hh": heat.where(~dhw, 0.0), "hw": heat.where(dhw, 0.0),
+    floor = ~dhw | (heat < 0)                            # 0.77.0: a defrost during DHW takes floor heat
+    frame = pd.DataFrame({"hh": heat.where(floor, 0.0), "hw": heat.where(~floor, 0.0),
                           "eh": el.where(~dhw & on, 0.0), "ew": el.where(dhw, 0.0),
                           "es": el.where(~dhw & ~on, 0.0), "ta": d["outdoor"], "n": 1.0})
     g = frame.groupby(frame.index.floor("h"))

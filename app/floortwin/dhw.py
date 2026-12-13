@@ -13,6 +13,13 @@ into a start of the heat pump's hot water (relay, Node-RED, service call …).
   heat ÷ learned mean heat rate (defrosts and tapping during the charge included), electricity =
   heat ÷ learned DHW COP; both per outdoor temperature.  The volume is learned as well
   (heat ÷ rise of the load sensor), starting from ``dhw_volume_l``.
+* **Defrosts during a charge (0.77.0):** the heat pump takes the defrost heat from the floor, not
+  from the tank.  A charge's ``heat_kwh`` is the positive heat only (into the tank) and
+  ``floor_kwh`` the negative heat (≤ 0, taken from the screed); the whole electricity, the
+  defrosts' included, belongs to the charge.  The DHW COP is a line over the outdoor temperature
+  whose slope is at least ``COP_SLOPE_RANGE[0]``, so a colder hour always costs more electricity
+  per kWh in the tank; the plan adds the electricity to heat the floor's share back
+  (``floor_draw_kw`` ÷ heating COP) to each start.
 * **Go:** on at the planned start, held for at least ``dhw_go_minutes``; a new plan never takes it
   back.  If DHW starts within that time, go stays on until DHW ends; otherwise it goes off and the
   charge counts as "no demand" (the heat pump did not need to charge; an extra charge may still
@@ -46,6 +53,10 @@ MIN_HEAT_KWH = 0.5             # below this the tank needs no charge
 DEFAULT_RATE_KW = 5.0          # mean heat into the tank while charging (owner data: median 5.5 kW)
 DEFAULT_COP = (2.9, 0.1)       # COP = a + b · outdoor (owner data: 3.2 median, 2.3–2.6 below 0 °C)
 COP_RANGE = (1.5, 5.0)
+COP_SLOPE_RANGE = (0.03, 0.2)  # 0.77.0: COP per K outdoor – colder is always dearer
+COP_LINE_MAX = 120             # the line uses the newest this many charges
+COP_PAIR_MIN_K = 2.0           # pairs of charges closer than this in outdoor give no slope
+COP_MIN_HEAT_KWH = 0.5         # 0.77.0: shorter charges (a few minutes) do not teach the COP
 RATE_RANGE = (1.0, 15.0)
 DEFAULT_HEAT_KWH = 4.5         # without a load sensor and without learned charges
 LEARN_KEEP = 2000              # 0.43.2: the whole imported history (was 40: "40 Ladungen gelernt")
@@ -169,11 +180,53 @@ def _preheat_near(st: Dict[str, Any], ta: Optional[float]) -> List[float]:
     return [v for t, v in vals if t is not None and abs(float(t) - float(ta)) <= NEAR_K]
 
 
+def _cop_samples(st: Dict[str, Any]) -> List[tuple]:
+    out = []
+    for c in _charges(st):
+        h, e, t = c.get("heat_kwh"), c.get("el_kwh"), c.get("ta")
+        if h is None or e is None or t is None or float(h) < COP_MIN_HEAT_KWH or float(e) < 0.1:
+            continue
+        v = float(h) / float(e)
+        if np.isfinite(v) and 1.0 <= v <= 8.0:
+            out.append((float(t), v))
+    return out[-COP_LINE_MAX:]
+
+
+def cop_line(st: Dict[str, Any]) -> Dict[str, Any]:
+    """DHW COP = a + b · outdoor (0.77.0).  b is the Theil–Sen slope over pairs of charges at least
+    ``COP_PAIR_MIN_K`` apart, clipped to ``COP_SLOPE_RANGE`` (so a colder hour always costs more);
+    a is the median of COP − b · outdoor.  Until 0.76 the median of the charges within ±4 K was
+    used: one or two charges with defrosts or tapping could make a colder hour look cheaper."""
+    vals = _cop_samples(st)
+    if len(vals) < LEARN_MIN:
+        return {"a": DEFAULT_COP[0], "b": DEFAULT_COP[1], "n": len(vals), "from_data": False}
+    t = np.array([v[0] for v in vals])
+    y = np.array([v[1] for v in vals])
+    dt = t[None, :] - t[:, None]
+    dy = y[None, :] - y[:, None]
+    mask = np.triu(np.abs(dt) >= COP_PAIR_MIN_K, 1)
+    b = float(np.median(dy[mask] / dt[mask])) if mask.sum() >= LEARN_MIN else DEFAULT_COP[1]
+    b = float(np.clip(b, *COP_SLOPE_RANGE))
+    a = float(np.median(y - b * t))
+    return {"a": a, "b": b, "n": len(vals), "from_data": True}
+
+
 def cop_at(st: Dict[str, Any], ta: Optional[float]) -> float:
-    v = _near(st, ta, lambda c: c["heat_kwh"] / c["el_kwh"] if c.get("heat_kwh") and c.get("el_kwh") else None)
-    if v is None:
-        v = DEFAULT_COP[0] + DEFAULT_COP[1] * (float(ta) if ta is not None else 0.0)
-    return float(np.clip(v, *COP_RANGE))
+    line = cop_line(st)
+    return float(np.clip(line["a"] + line["b"] * (float(ta) if ta is not None else 0.0), *COP_RANGE))
+
+
+def floor_draw_kw(st: Dict[str, Any], ta: Optional[float]) -> float:
+    """Mean heat the defrosts of a charge take from the floor per charging hour [kW] (0.77.0).
+
+    The mean, not the median: most charges have no defrost.  Only charges measured with the split
+    (``floor_kwh`` known) count; 0 until ``LEARN_MIN`` of them are near ``ta``."""
+    vals = [(c.get("ta"), -float(c["floor_kwh"]) / _charging_h(c)) for c in _charges(st)
+            if c.get("floor_kwh") is not None and _charging_h(c) and c.get("ta") is not None]
+    near = [v for t, v in vals if ta is None or abs(float(t) - float(ta)) <= NEAR_K][-NEAR_MAX:]
+    if len(near) < LEARN_MIN:
+        return 0.0
+    return float(max(0.0, np.mean(near)))
 
 
 def volume_l(st: Dict[str, Any]) -> float:
@@ -200,7 +253,10 @@ def learned(st: Dict[str, Any], ta: Optional[float]) -> Dict[str, Any]:
     n = len(_charges(st))
     vals, direct = _preheat_samples(st)
     near = len(_preheat_near(st, ta))
+    line = cop_line(st)
     return {"charges_learned": n, "rate_kw": round(rate_at(st, ta), 2), "cop": round(cop_at(st, ta), 2),
+            "cop_slope": round(line["b"], 3), "cop_from": line["n"],
+            "floor_draw_kw": round(floor_draw_kw(st, ta), 3),
             "volume_l": round(volume_l(st)), "from_data": n >= LEARN_MIN,
             "preheat_min": round(60.0 * preheat_at(st, ta)),
             "preheat_learned_from": near if near >= LEARN_MIN else 0,
@@ -494,14 +550,28 @@ def measure(ha: Any, start: float, end: float) -> Dict[str, Any]:
             except (TypeError, ValueError):
                 continue
     for key, eid in ents.items():
-        kwh = integrate(by_entity.get(eid) or [], start, end)
+        pts = by_entity.get(eid) or []
+        if key == "heat_kwh":                       # 0.77.0: tank heat and the defrosts' floor heat apart
+            pos, neg = integrate(pts, start, end, part="pos"), integrate(pts, start, end, part="neg")
+            if pos is not None and pos > 0:
+                out["heat_kwh"] = round(pos, 3)
+            if neg is not None:
+                out["floor_kwh"] = round(neg, 3)
+            continue
+        kwh = integrate(pts, start, end)
         if kwh is not None and kwh > 0:
             out[key] = round(kwh, 3)
     return out
 
 
-def integrate(points: Sequence[tuple], start: float, end: float) -> Optional[float]:
-    """kWh of a power series in W held between changes, over [start, end)."""
+def integrate(points: Sequence[tuple], start: float, end: float, part: Optional[str] = None) -> Optional[float]:
+    """kWh of a power series in W held between changes, over [start, end).
+
+    ``part`` (0.77.0): "pos" integrates only the positive values, "neg" only the negative ones."""
+    if part == "pos":
+        points = [(t, max(0.0, v)) for t, v in points]
+    elif part == "neg":
+        points = [(t, min(0.0, v)) for t, v in points]
     pts = sorted(points)
     if not pts or end <= start:
         return None
@@ -533,7 +603,8 @@ def occupancy(start_h: float, dur_h: float, H: int) -> List[float]:
 
 
 def prepare(st: Dict[str, Any], now: float, dem: Dict[str, Any], ta_hourly: Sequence[float], H: int,
-            dhw_on: bool, load_temp: Optional[float], running: Optional[bool] = None) -> Dict[str, Any]:
+            dhw_on: bool, load_temp: Optional[float], running: Optional[bool] = None,
+            heat_cop: Optional[Sequence[float]] = None) -> Dict[str, Any]:
     """Fixed DHW (running / go issued) and the start candidates of the due charge for the plan.
 
     0.37.0: with the compressor frequency known, a charge from standstill first preheats the
@@ -542,7 +613,11 @@ def prepare(st: Dict[str, Any], now: float, dem: Dict[str, Any], ta_hourly: Sequ
     where the plan runs the floor right before) and "cold" (from standstill: preheat + charge and a
     compressor start).  Starts lie on full clock hours (plus the first possible start), so the same
     start keeps its time from one cycle to the next; the start chosen before (``st["choice"]``) is
-    marked ``kept`` and the plan only leaves it for a clearly cheaper one."""
+    marked ``kept`` and the plan only leaves it for a clearly cheaper one.
+
+    ``heat_cop`` (0.77.0): heating COP per plan hour.  Each candidate gets ``floor_el_kwh``: the
+    electricity to heat back what its defrosts take from the floor (``floor_draw_kw`` ÷ heating
+    COP); :func:`candidate_cost` adds it to the charge."""
     ta = [float(v) for v in ta_hourly] or [0.0]
 
     def t_at(h: float) -> float:
@@ -550,6 +625,14 @@ def prepare(st: Dict[str, Any], now: float, dem: Dict[str, Any], ta_hourly: Sequ
 
     def el_of(occ: Sequence[float], rate: float) -> List[float]:
         return [round(o * rate / cop_at(st, t_at(k)), 4) if o > 0 else 0.0 for k, o in enumerate(occ)]
+
+    hc = [float(v) for v in (heat_cop or []) if v is not None and float(v) > 0.5]
+
+    def floor_el_of(occ: Sequence[float]) -> List[float]:
+        if not hc:
+            return [0.0] * len(occ)
+        return [round(o * floor_draw_kw(st, t_at(k)) / hc[min(len(hc) - 1, k)], 4) if o > 0 else 0.0
+                for k, o in enumerate(occ)]
 
     out: Dict[str, Any] = {"fixed_occ": [0.0] * H, "fixed_el_kwh": [0.0] * H, "candidates": [],
                            "kind": dem.get("kind"), "reason": dem.get("reason")}
@@ -614,16 +697,17 @@ def prepare(st: Dict[str, Any], now: float, dem: Dict[str, Any], ta_hourly: Sequ
         occ = occupancy(s, dur, H)
         if pre > 0:
             warm = dict(base, variant="warm", duration_h=round(dur, 3), occ=occ, heat_occ=occ,
-                        el_kwh=el_of(occ, rate), preheat_h=0.0)
+                        el_kwh=el_of(occ, rate), floor_el_kwh=floor_el_of(occ), preheat_h=0.0)
             if running and s <= 1e-6:
                 warm["warm_now"] = True             # 0.39.1: compressor runs now – no preheat
             cands.append(warm)
             occ_c = occupancy(s, pre + dur, H)
             heat_c = occupancy(s + pre, dur, H)
             cands.append(dict(base, variant="cold", duration_h=round(pre + dur, 3), occ=occ_c, heat_occ=heat_c,
-                              el_kwh=el_of(heat_c, rate), preheat_h=round(pre, 3)))
+                              el_kwh=el_of(heat_c, rate), floor_el_kwh=floor_el_of(heat_c), preheat_h=round(pre, 3)))
         else:
-            cands.append(dict(base, duration_h=round(dur, 3), occ=occ, el_kwh=el_of(occ, rate)))
+            cands.append(dict(base, duration_h=round(dur, 3), occ=occ, el_kwh=el_of(occ, rate),
+                              floor_el_kwh=floor_el_of(occ)))
         if s + dur >= we_h - 1e-6:                  # no later start fits: this one is the last
             break
     if keep is not None and float(keep) - now <= LOCK_H * 3600.0 and any(c.get("kept") for c in cands):
@@ -643,7 +727,14 @@ def candidate_cost(cand: Dict[str, Any], prices: Sequence[float], surplus: Seque
 
     ``prices_q`` (0.39.0): price per 15-min slot from now.  The charge's electricity of each block
     (``el_kwh``) is spread over the quarters it charges in, so a start at :45 pays the quarters it
-    really uses."""
+    really uses.
+
+    0.77.0: ``floor_el_kwh`` – the electricity to heat back what the charge's defrosts take from the
+    floor – is paid at the hour's price as well (heating electricity, after the charge)."""
+    floor = 0.0
+    for k, el in enumerate(cand.get("floor_el_kwh") or []):
+        if el > 0 and k < len(prices):
+            floor += float(prices[k]) * float(el)
     if prices_q:
         start = float(cand.get("start_h") or 0.0)
         pre = float(cand.get("preheat_h") or 0.0)
@@ -666,8 +757,8 @@ def candidate_cost(cand: Dict[str, Any], prices: Sequence[float], surplus: Seque
                 idx = 4 * k + qi
                 pr = float(prices_q[idx]) if idx < len(prices_q) else float(prices[k] if k < len(prices) else 0.0)
                 cost += pr * (e - pv) + feed_in * pv
-        return cost
-    cost = 0.0
+        return cost + floor
+    cost = floor
     for k, el in enumerate(cand["el_kwh"]):
         if el <= 0 or k >= len(prices):
             continue

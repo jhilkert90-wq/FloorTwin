@@ -8,6 +8,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.77.0] - 2026-12-13
+
+### Changed
+- A defrost during a hot-water charge now counts as hot water for its electricity, while the heat it
+  takes from the screed counts as heating. This applies to the statistics (TAZ/MAZ/JAZ), the
+  observer, the nightly fit and the learned charges. Statistics, fit store and the hot-water
+  calibration are rebuilt once after the update.
+- The hot-water COP is a line over the outdoor temperature that always rises: a colder hour (the
+  night) always costs more electricity per kWh of hot water than a warmer one. Before, the median of
+  nearby charges could make a colder hour look cheaper. The plan also charges each hot-water start
+  with the electricity to heat back the screed heat its defrosts take.
+- "Warum macht der Regler das?": the COP sentence also shows one defrost per hour – its electricity
+  spread over the cycle against the heating electricity.
+
 ## [0.76.2] - 2026-12-13
 
 ### Fixed
@@ -1676,7 +1690,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.76.2...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.77.0...HEAD
+[0.77.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.76.2...v0.77.0
 [0.76.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.76.1...v0.76.2
 [0.76.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.76.0...v0.76.1
 [0.76.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.75.2...v0.76.0

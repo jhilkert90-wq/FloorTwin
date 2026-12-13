@@ -941,7 +941,7 @@ def classify_days(built: Dict[str, Tuple[np.ndarray, np.ndarray]]) -> Dict[str, 
         heat = mins("thermal_power_entity")
         if heat is not None and "dhw_status_entity" in built:
             dhw = to_minutes(*built["dhw_status_entity"], start, end)
-            heat = heat.where(~(dhw.fillna(0.0) > 0.5), 0.0)
+            heat = heat.where(~(dhw.fillna(0.0) > 0.5) | (heat < 0), 0.0)   # 0.77.0: defrost heat is the floor's
     cool = mins("helper:cooling_heat")
     pth = mins("thermal_power_entity")
     nan = pd.Series(np.nan, index=(out if out is not None else heat if heat is not None else cool).index)

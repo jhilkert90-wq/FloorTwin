@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.77.0)
+- Defrost during hot water: electricity to hot water, screed heat to heating; rising DHW COP line;
+  plan pays the screed heat of a charge's defrosts; COP sentence per hour.
+
 ## Works (0.76.2)
 - Observer takes the measured room after one hour of an airing dip that does not recover.
 

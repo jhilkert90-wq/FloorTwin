@@ -1282,6 +1282,17 @@ def test_cop_sentence():
     assert why.cop_sentence(None) is None
 
 
+def test_cop_sentence_shows_the_defrost_per_hour():
+    """0.77.0: the owner's case (21 Hz, 5.2 °C) – one defrost in six hours is +13 % at 0.45 kW."""
+    br = {"steady_cop": 4.95, "cycle_cop": 4.34, "heat_factor": 0.932, "el_factor": 1.064, "cycle_min": 359.0,
+          "defrost_min": 16.0, "defrost_heat_kwh": -0.48, "defrost_el_kwh": 0.26, "heat_kw": 2.23, "frost": True}
+    text = why.cop_sentence({"plan_cop": 4.34, "outdoor": 5.2, "hz": 21, "br": br})["text"]
+    assert "eine Abtauung kostet 0,36 kWh Strom (0,26 fürs Abtauen + 0,10, um die Wärme" in text
+    assert "über Ø 359 min verteilt 0,06 kW zusätzlich zu 0,45 kW Heizstrom (+13 %)" in text
+    assert "Pro Stunde" not in why.cop_sentence({"plan_cop": 4.34, "outdoor": 5.2, "hz": 21,
+                                                 "br": dict(br, defrost_el_kwh=None)})["text"]
+
+
 def test_why_has_the_cop_sentence(client, log):
     items = client.get("/api/why").json()["items"]
     assert any(i["key"] == "COP" and i["text"].startswith("3,95 im Plan") for i in items)

@@ -1093,7 +1093,13 @@ class FloorTwin:
         ta_h = forecast.outdoor_hourly(self.ha, H, m.outdoor, now_dt)
         running = (freq > 0.5) if freq is not None else hpdrive.is_running(
             hpdrive.read_start_estimate(states), self._delivered, defrost=self._defrost_on)
-        prep = dhw.prepare(st, now, dem, ta_h, H, dhw_on, load_t, running=running)
+        try:                                          # 0.77.0: heating COP to price the defrosts' floor heat
+            curve = loadforecast.cop_curve(self.load, now_dt)
+            heat_cop = [loadforecast.cop_at(curve, t) for t in ta_h[:H]]
+        except Exception:
+            LOGGER.debug("Heating COP for the DHW plan unavailable", exc_info=True)
+            heat_cop = None
+        prep = dhw.prepare(st, now, dem, ta_h, H, dhw_on, load_t, running=running, heat_cop=heat_cop)
         prep.update(dhw_on=dhw_on, load_temp=load_t, top_temp=top_t, demand=dem, outdoor=m.outdoor,
                     compressor_hz=freq)
         self.dhw_prep = prep

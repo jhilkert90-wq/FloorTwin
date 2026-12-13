@@ -3,7 +3,9 @@
 One job learns everything the hot water planning uses, from the last ``CALIB_DAYS`` days:
 
 * the **charges** (start / end from ``dhw_status_entity``; heat and electricity integrated from
-  ``thermal_power_entity`` / ``power_consumption_entity``; outdoor; load sensor at start and end) –
+  ``thermal_power_entity`` / ``power_consumption_entity`` – since 0.77.0 the positive heat as
+  ``heat_kwh`` and the negative heat of defrosts, taken from the floor, as ``floor_kwh``; outdoor;
+  load sensor at start and end) –
   they give the heat rate, the DHW COP and the tank volume (``dhw.rate_at`` / ``cop_at`` /
   ``volume_l``);
 * the **cooling of the tank** per hour of the day for the load and the top sensor [K/h] (tapping and
@@ -36,6 +38,7 @@ FLAG_FILE = "dhw_calibrate"
 CALIB_DAYS = 30
 NIGHT_TIME = (3, 40)            # local; after the nightly fit
 RETRY_S = 3600.0
+RULES = 2                       # 0.77.0: charges split into tank heat and floor heat – recalibrate once
 SETTLE_H = 1.0                  # hours after a charge start that are left out of the cooling
 MIN_SAMPLES = 3
 DROP_RANGE = (-1.0, 6.0)        # K/h
@@ -81,10 +84,10 @@ def _window(series: List[tuple], a: float, b: float) -> List[tuple]:
     return series[i:j]
 
 
-def _integrate_kwh(series: List[tuple], a: float, b: float) -> Optional[float]:
+def _integrate_kwh(series: List[tuple], a: float, b: float, part: Optional[str] = None) -> Optional[float]:
     from .dhw import integrate
     pts = _window(series, a, b)
-    return integrate(pts, a, b) if pts else None
+    return integrate(pts, a, b, part=part) if pts else None
 
 
 def _mean(series: List[tuple], a: float, b: float) -> Optional[float]:
@@ -133,10 +136,13 @@ def evaluate(events: Dict[str, List[tuple]], since: float, until: float) -> Dict
             continue
         c: Dict[str, Any] = {"start": a, "end": b, "hours": round((b - a) / 3600.0, 3), "planned": None,
                              "source": "history"}
-        if s.get("heat_w"):
-            q = _integrate_kwh(s["heat_w"], a, b)
+        if s.get("heat_w"):                                # 0.77.0: tank heat and the defrosts' floor heat apart
+            q = _integrate_kwh(s["heat_w"], a, b, part="pos")
             if q:
                 c["heat_kwh"] = round(q, 3)
+            fl = _integrate_kwh(s["heat_w"], a, b, part="neg")
+            if fl is not None:
+                c["floor_kwh"] = round(fl, 3)
         if s.get("el_w"):
             e = _integrate_kwh(s["el_w"], a, b)
             if e:
@@ -214,7 +220,7 @@ def _calibrate(ha_client: Any, now: Optional[datetime], since: Optional[datetime
         t = t_end
     events = {k: sorted(v.items()) for k, v in merged.items()}
     res = evaluate(events, start.timestamp(), end.timestamp())
-    out = {"status": "ok", "at": now.isoformat(timespec="seconds"), "from": start.isoformat(timespec="seconds"),
+    out = {"status": "ok", "rules": RULES, "at": now.isoformat(timespec="seconds"), "from": start.isoformat(timespec="seconds"),
            "until": end.isoformat(timespec="seconds"), "days": CALIB_DAYS, **res}
     LOGGER.info("DHW calibration: %d charges, cooling profiles %s (%s .. %s)", len(res["charges"]),
                 sorted(k for k in res["drop"] if not k.endswith("_samples")), out["from"], out["until"])
@@ -243,7 +249,7 @@ def merge(st: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         os.remove(path)
     except OSError:
         pass
-    info = {k: res.get(k) for k in ("status", "at", "from", "until", "days", "reason")}
+    info = {k: res.get(k) for k in ("status", "rules", "at", "from", "until", "days", "reason")}
     if res.get("status") != "ok":
         st["calib"] = dict(st.get("calib") or {}, last_error=info)
         return info
@@ -269,7 +275,7 @@ def due(st: Dict[str, Any], now_local: datetime) -> bool:
     if requested():
         return True
     calib = st.get("calib") or {}
-    if not calib.get("at"):
+    if not calib.get("at") or calib.get("rules") != RULES:
         return True
     last = datetime.fromisoformat(calib["at"]).astimezone(now_local.tzinfo)
     night = now_local.replace(hour=NIGHT_TIME[0], minute=NIGHT_TIME[1], second=0, microsecond=0)

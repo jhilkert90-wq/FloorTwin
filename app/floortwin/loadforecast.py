@@ -72,7 +72,7 @@ def _hold(events: List[tuple], t: float) -> Optional[float]:
 def interval_energies(ha: Any, since: float, until: float) -> Optional[Dict[str, float]]:
     """Exact energies over [since, until) from the held HA history.
 
-    Returns ``heat_mean_kw`` (heat into the floor, DHW = 0; observer input),
+    Returns ``heat_mean_kw`` (heat into the floor, DHW = 0 apart from defrosts; observer input),
     ``heat_kwh``, ``el_heat_kwh`` (electricity while space heating),
     ``el_dhw_kwh``, ``el_idle_kwh`` (standby), ``el_kwh`` (all),
     ``heat_hours`` and ``hours``.  None when the thermal power is unknown for
@@ -121,7 +121,8 @@ def energies_from_events(ev: Mapping[str, list], since: float, until: float) -> 
         e = _hold(series["el_w"], a)
         dhw = d is not None and d > 0.5
         if p is not None and math.isfinite(p):
-            q = (0.0 if dhw else p / 1000.0) * dt_h       # signed: negative while defrosting
+            # signed: negative while defrosting – 0.77.0: also during DHW (the floor gives that heat)
+            q = (min(0.0, p) if dhw else p) / 1000.0 * dt_h
             out["heat_kwh"] += q
             out["heat_pos_kwh" if q >= 0 else "heat_neg_kwh"] += q
             known_heat += dt_h

@@ -143,6 +143,28 @@ def _room_sentence(row: Dict[str, Any]) -> Optional[Dict[str, str]]:
     return {"key": "Raum", "text": text}
 
 
+def _per_hour(br: Dict[str, Any]) -> str:
+    """0.77.0: the defrost's cost spread over the cycle, against the heating electricity per hour –
+    the cycle COP is already an energy ratio over the whole cycle; this shows why one defrost in
+    six hours weighs so much at a low compressor load."""
+    try:
+        steady, heat_kw = float(br["steady_cop"]), float(br["heat_kw"])
+        el_dfr, cyc_min = float(br["defrost_el_kwh"]), float(br["cycle_min"])
+    except (KeyError, TypeError, ValueError):
+        return ""
+    if steady <= 0 or heat_kw <= 0 or cyc_min <= 0:
+        return ""
+    el_dfr = round(el_dfr, 2)
+    back = round(max(0.0, -float(br.get("defrost_heat_kwh") or 0.0)) / steady, 2)
+    total = el_dfr + back                         # from the shown parts, so the sum adds up
+    extra_kw = total / (cyc_min / 60.0)
+    run_kw = heat_kw / steady
+    return (f" Pro Stunde gerechnet: eine Abtauung kostet {_de(total, 2)} kWh Strom ({_de(el_dfr, 2)} fürs Abtauen + "
+            f"{_de(back, 2)}, um die Wärme aus dem Estrich nachzuheizen), über Ø {_de(cyc_min, 0)} min verteilt "
+            f"{_de(extra_kw, 2)} kW zusätzlich zu {_de(run_kw, 2)} kW Heizstrom (+{_de(100.0 * extra_kw / run_kw, 0)} %) "
+            "– bei kleiner Leistung wiegt eine Abtauung schwer.")
+
+
 def cop_sentence(cop: Optional[Dict[str, Any]]) -> Optional[Dict[str, str]]:
     """0.73.0: why the plan's COP is lower than the COP while the heat pump just heats.
 
@@ -171,6 +193,7 @@ def cop_sentence(cop: Optional[Dict[str, Any]]) -> Optional[Dict[str, str]]:
     hf, ef = float(br["heat_factor"]), float(br["el_factor"])
     text += (f"; mit der Erholung danach kommen {_de(hf * 100, 0)} % der Wärme an für {_de(ef * 100, 0)} % des Stroms: "
              f"{_de(steady, 1)} × {_de(hf, 2)} ÷ {_de(ef, 2)} = {_de(cyc, 1)} je Zyklus.")
+    text += _per_hour(br)
     d = float(plan) - float(cyc)
     if d < -0.15:
         text += f" Der Plan rechnet mit dem {src_d} ({_de(plan, 2)}): darin stecken auch Anläufe, Teillast und höherer Vorlauf."

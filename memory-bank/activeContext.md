@@ -1,6 +1,17 @@
 # Active context
 
-_Last updated: 2026-12-13 (0.76.2)_
+_Last updated: 2026-12-13 (0.77.0)_
+
+## 0.77.0 (2026-12-13) – Defrost during hot water, DHW COP line, COP per hour
+- Owner doubted the COP sentence (4.34 in the plan vs 5.0 while heating, one defrost per 6 h). The
+  cycle COP is already an energy ratio over the whole cycle (12.45 kWh / 2.87 kWh) and matches the
+  measured hourly COP; the sentence now adds the per-hour view (0.36 kWh el per defrost = +0.06 kW
+  against 0.45 kW heating electricity at 21 Hz, +13 %).
+- Owner: a defrost during hot water counts as hot water (electricity); the screed heat it takes
+  counts as heating; night hot water (colder) must cost more than day. Done everywhere (stats,
+  observer, interval energies, fit grid, charges, plan cost); DHW COP is a rising line.
+- Next: after the update, check the rebuilt statistics (hot-water TAZ up, heating a little down), the
+  calibrated `floor_kwh` of the charges and the learned slope (owner data now: 0.064 per K).
 
 ## Review 2026-12-13 (no code change)
 - Owner asked for remaining potential, the night evaluation per room and the control. Answer: the

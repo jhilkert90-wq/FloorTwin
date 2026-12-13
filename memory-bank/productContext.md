@@ -27,6 +27,8 @@ Facts stated by the user unless marked otherwise.
   MAZ / JAZ.
 - **Wind data (2026-12-12):** the owner's sensor CSV (`sensordaten_*.csv`) has a `Wind` column
   (m/s). Wind into the model is wanted (0.76.0: option `wind_speed_entity`).
+- **SZ (2026-12-13):** four people sleep there and warm it through the night (+0.75 K relative per
+  night); it has the role "ignorieren" in the balancing. Balancing goal: "equal".
 - **Airing detection (2026-12-13):** the owner runs `two_node_airing_drop_k` 0.07 K within 20 min.
   Owner: the remaining forecast error is fine as long as the control reacts after fires and airing
   so the room does not get too cold.

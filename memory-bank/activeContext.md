@@ -2,6 +2,12 @@
 
 _Last updated: 2026-12-13 (0.76.2)_
 
+## Review 2026-12-13 (no code change)
+- Owner asked for remaining potential, the night evaluation per room and the control. Answer: the
+  balancing uses the last night hour (slope only as weight), which suits morning comfort; SZ is
+  correctly ignored (role "ignorieren"); the 11 throttled circuits come from the goal "equal"
+  (spread 0.35 → 0.20 K, supply +0.16 K). Control has no large lever left after 0.76.2. No open item.
+
 ## 0.76.2 (2026-12-13) – Airing: measured room after one hour
 - Owner asked whether ML could lower the remaining 0.1 K. Offline (ridge, gradient boosting on the
   residual): worse on the held-out week. Live split (log 1.–13.12.): input forecasts barely matter;

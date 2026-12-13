@@ -838,7 +838,9 @@ sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
   start to the end of the horizon. The store itself is unchanged (no new column).
 - Observer `_room_usable`: same rule live on the `obs` history (`state["dip"]` = reference and
   start). While in a dip the room row is left out of the update, `x[2]` is restored and the slow
-  mean is not updated; at the end the room state is set to the measurement. A single jump of
+  mean is not updated; at the end the room state is set to the measurement. Live the dip ends
+  after `OBSERVER_DIP_MAX_STEPS` (6 = 1 h, 0.76.2) at the latest; on that timeout the room is set to
+  the measurement without a Kalman room update (`state["dip_timeout"]`, `x[2]` restored). A single jump of
   `RT_JUMP_K` against the last reading is skipped once (`state["rt_skip"]`). `observe` reports
   `room_measured` and `airing`. The replay `observer_disturbance_series` leaves dip rows out.
 - `gains.py`: `fit_coefficients` fits `N_HARMONICS` (3) sine/cosine pairs of the UTC hour to the

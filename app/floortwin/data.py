@@ -54,7 +54,10 @@ SUNNY_KW = 0.5            # a step counts as sunny above this PV power [kW]
 # Airing (0.43.0): the room falls faster than the slow floor heating can explain
 DIP_LOOKBACK = 6          # steps (60 min) for the fall
 DIP_RECOVER_K = 0.05      # the dip ends once the room is back within this of the value before it
-DIP_MAX_STEPS = 18        # ... or after 3 h (then the loss was real)
+DIP_MAX_STEPS = 18        # ... or after 3 h (then the loss was real) – the fit's window filter
+# 0.76.2: the live observer goes back to the measured room after 1 h (owner's log: 7 of 10 dips
+# never came back and ran the full 3 h while the plan used a room up to 0.26 K too warm)
+OBSERVER_DIP_MAX_STEPS = 6
 # Room template dropouts (0.43.0): a jump that comes back within 30 min
 RT_JUMP_K = 0.15
 RT_JUMP_STEPS = 3

@@ -83,6 +83,29 @@ def test_observer_ignores_an_airing_dip_and_keeps_the_disturbance():
     assert res["airing"] is False and res["room_measured"] is True and o.x[0] == pytest.approx(21.98, abs=0.01)
 
 
+def test_observer_takes_the_measured_room_after_an_hour_of_dip():
+    """0.76.2: a dip that does not come back is real heat loss – after 1 h the observer uses the
+    measured room again (owner's log: 7 of 10 dips ran 3 h with a room up to 0.26 K too warm)."""
+    config.set_option("two_node_airing_drop_k", 0.25)
+    o, p = Observer(), TRUE
+    t = 0.0
+    for _ in range(12):
+        o.observe(t, _m(22.0), p, 2.5)
+        t += 600.0
+    dist0 = o.x[2]
+    assert o.observe(t, _m(21.7), p, 2.5)["airing"] is True
+    for k in range(1, tdd.OBSERVER_DIP_MAX_STEPS):
+        t += 600.0
+        assert o.observe(t, _m(21.7), p, 2.5)["airing"] is True
+    assert o.x[0] > 21.8
+    t += 600.0
+    res = o.observe(t, _m(21.7), p, 2.5)
+    assert res["airing"] is False and res["room_measured"] is True
+    assert o.x[0] == pytest.approx(21.7, abs=0.01)
+    assert o.x[2] == pytest.approx(dist0, abs=0.05)          # the loss is not learned as a disturbance
+    assert tdd.DIP_MAX_STEPS == 18                            # the fit's filter keeps its 3 h
+
+
 def test_airing_needs_the_fall_within_the_window():
     """0.46.0: export 2026-12-07 – 22.66 → 22.58 °C over 40 min after a sunny afternoon is cooling."""
     config.set_option("two_node_airing_drop_k", 0.15)

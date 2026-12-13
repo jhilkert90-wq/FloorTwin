@@ -356,9 +356,10 @@ class Observer:
             x = x + k @ innovation
             cov = (np.eye(3) - k @ h) @ cov
             cov = 0.5 * (cov + cov.T)
-        if self.in_dip:                               # 0.43.0: airing is no heat the model lacks
+        timed_out = bool(self.state.pop("dip_timeout", False))
+        if self.in_dip or timed_out:                  # 0.43.0: airing is no heat the model lacks
             x[2] = dist_before
-        elif self.state.pop("dip_ended", False) and m.room is not None:
+        if not self.in_dip and self.state.pop("dip_ended", False) and m.room is not None:
             x[0] = float(m.room)                      # back on the measured room after the dip
             cov[0, :] = 0.0
             cov[:, 0] = 0.0
@@ -372,7 +373,7 @@ class Observer:
         self.state.update(t=float(now), x=x.tolist(), P=cov.tolist(), last_input=m.as_log(), dist_slow=slow)
         self._record_obs(now, m)
         return {"status": "ok", "power_kw": rnd(power), "power_source": source,
-                "screed_measured": bool(return_ok), "room_measured": bool(room_ok),
+                "screed_measured": bool(return_ok), "room_measured": bool(room_ok or timed_out),
                 "valve_return_corr_k": rnd(shift, 3) if return_ok and (switching or shift) else None,
                 "airing": self.in_dip,
                 "innovation_room": rnd(innovation[0], 4) if innovation is not None and room_ok else None}
@@ -383,8 +384,10 @@ class Observer:
         * Airing: the room fell by ``two_node_airing_drop_k`` within ``two_node_airing_window_min``
           (0.46.0; one hour before – the slow cooling after a sunny afternoon then counted; the floor
           heating and the loss to outside cannot lower the room that fast).  Until it is back within ``DIP_RECOVER_K`` of the
-          value before, or for at most three hours, the room is not used and the disturbance is
-          kept, so the plan expects the room to come back instead of heating against the dip.
+          value before, or for at most one hour (0.76.2; was three), the room is not used and the
+          disturbance is kept, so the plan expects the room to come back instead of heating against
+          the dip.  A loss still there after an hour is real heat: the observer then takes the measured
+          room again (the disturbance keeps its value from before the dip).
         * Template dropout: a single jump of ``RT_JUMP_K`` against the last reading is skipped
           once; if the next reading confirms it, it is used.
         """
@@ -396,10 +399,17 @@ class Observer:
         dip = self.state.get("dip")
         if isinstance(dip, dict):
             ref, t0 = float(dip["ref"]), float(dip["t0"])
-            if m.room >= ref - tdd.DIP_RECOVER_K or now - t0 > tdd.DIP_MAX_STEPS * 600.0 or drop_k <= 0:
+            timeout = now - t0 >= tdd.OBSERVER_DIP_MAX_STEPS * 600.0 - 90.0
+            if m.room >= ref - tdd.DIP_RECOVER_K or timeout or drop_k <= 0:
                 self.state["dip"] = None
                 self.state["dip_ended"] = True
-                LOGGER.info("Observer: airing over (room %.2f °C, before %.2f °C)", m.room, ref)
+                LOGGER.info("Observer: airing over (room %.2f °C, before %.2f °C%s)", m.room, ref,
+                            "; not back after an hour – measured room taken" if timeout else "")
+                if timeout and drop_k > 0:
+                    # 0.76.2: take the measured room as it is (below), without letting the step into
+                    # the disturbance – the airing loss is not a lasting heat deficit
+                    self.state["dip_timeout"] = True
+                    return False
                 return True
             return False
         if drop_k > 0:

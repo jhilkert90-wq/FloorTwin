@@ -27,6 +27,9 @@ Facts stated by the user unless marked otherwise.
   MAZ / JAZ.
 - **Wind data (2026-12-12):** the owner's sensor CSV (`sensordaten_*.csv`) has a `Wind` column
   (m/s). Wind into the model is wanted (0.76.0: option `wind_speed_entity`).
+- **Airing detection (2026-12-13):** the owner runs `two_node_airing_drop_k` 0.07 K within 20 min.
+  Owner: the remaining forecast error is fine as long as the control reacts after fires and airing
+  so the room does not get too cold.
 - **Heating vs hot water (2026-12-12):** the owner wants heat, electricity and TAZ / MAZ / JAZ
   always shown for heating and hot water separately, never as a sum.
 - **Sun protection:** the FloorTwin options use `binary_sensor.sonnenschutz_aktiv` (2026-12-01;

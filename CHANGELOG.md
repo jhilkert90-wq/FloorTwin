@@ -8,6 +8,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.76.2] - 2026-12-13
+
+### Fixed
+- After airing, FloorTwin goes back to the measured room temperature after one hour at most
+  (before: three hours). A room that did not warm up again was planned as if it were up to 0.26 K
+  warmer, and in expensive hours it could fall below the band.
+
 ## [0.76.1] - 2026-12-13
 
 ### Fixed
@@ -1669,7 +1676,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.76.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.76.2...HEAD
+[0.76.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.76.1...v0.76.2
 [0.76.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.76.0...v0.76.1
 [0.76.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.75.2...v0.76.0
 [0.75.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.75.1...v0.75.2

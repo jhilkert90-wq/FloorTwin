@@ -1,6 +1,15 @@
 # Active context
 
-_Last updated: 2026-12-13 (0.76.1)_
+_Last updated: 2026-12-13 (0.76.2)_
+
+## 0.76.2 (2026-12-13) – Airing: measured room after one hour
+- Owner asked whether ML could lower the remaining 0.1 K. Offline (ridge, gradient boosting on the
+  residual): worse on the held-out week. Live split (log 1.–13.12.): input forecasts barely matter;
+  clean windows 0.065 K at 4 h, airing 0.10 K, fires lit after the forecast 0.175 K.
+- Owner: fine as long as the control reacts after fires and airing so the room does not get too
+  cold. Fires OK; airing was not: the observer ignored the room up to 3 h. Now at most 1 h.
+- Next: after the update, check dips in the next export (room below target − 0.2 K after airing).
+- Open: owner's `two_node_airing_drop_k` 0.07 K catches normal cooling; 0.15–0.25 K recommended.
 
 ## 0.76.1 (2026-12-13) – PV in the charts, wind explained
 - Owner (export 13.12. 07:09): PV missing in views and legends; wind not fitted although the data

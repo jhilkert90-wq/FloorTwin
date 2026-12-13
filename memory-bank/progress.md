@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.76.2)
+- Observer takes the measured room after one hour of an airing dip that does not recover.
+
 ## Works (0.76.1)
 - PV production and forecast in all plan / history charts; wind note on the fit page.
 

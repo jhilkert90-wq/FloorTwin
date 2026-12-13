@@ -1278,8 +1278,14 @@ every day. Three additions:
   Since 0.46.0 the window is 10 minutes by default (before: one hour) – on 2026-12-07 the slow
   cooling after a sunny afternoon (22.66 → 22.58 °C in 40 min) was taken as airing and the room
   reading ignored for 3 hours. Until the room is back within 0.05 K of the value
-  before, at most 3 hours, the observer does not use the room reading and keeps its unexplained
-  heat; the plan then expects the room to come back. The Übersicht shows a card "Gerade gelüftet".
+  before, at most **one hour** (0.76.2; before: 3 hours), the observer does not use the room reading
+  and keeps its unexplained heat; the plan then expects the room to come back. A fall that has not
+  come back after an hour is real heat loss: the observer then takes the measured room, so the plan
+  heats it back (the unexplained heat keeps its value from before, the airing is not learned as a
+  lasting deficit). On the owner's log (6.–13.12., 0.07 K in 20 min) 7 of 10 dips ran the full 3
+  hours with a model room up to 0.26 K above the measured one, and the room fell to 0.26 K below the
+  target; with the one-hour limit the gap stays below 0.15 K. A threshold as low as 0.07 K also takes
+  normal cooling as airing; 0.15–0.25 K is safer. The Übersicht shows a card "Gerade gelüftet".
 - **Airing in the nightly fit** (0.60.0, `two_node_fit_airing_drop_k`, default 0.25 K, 0 = off):
   the fit leaves out time windows in which the room fell this much **within one hour**. Until
   0.59.0 it used the observer's setting above. With the owner's sensitive observer setting

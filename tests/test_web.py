@@ -1330,3 +1330,37 @@ def test_stats_page_and_api(client, monkeypatch):
     for s in ("TAZ", "MAZ", "JAZ", "Statistik neu berechnen", "stats_relearn", "${az} Heizen", "${az} Warmwasser"):
         assert s in js
     assert statsview.relearn()["ok"] is False                   # no electricity entity in the test options
+
+
+def test_pv_and_wind_in_history_and_plan(log):
+    """0.76.1: measured PV and the gross PV forecast are shown even when no surplus is left."""
+    t = datetime.fromisoformat(log[-1]["ts"]) + timedelta(minutes=10)
+    row = _row(t)
+    row["meas"]["wind"] = 4.8
+    row["storage"].update(pv_kw=[0.3, 1.2, 0.8, 0.0, 0.0], pv_surplus_kw=[0.0, 0.2, 0.0, 0.0, 0.0])
+    _write_log(log + [row])
+    tl = data.timeline(6)
+    assert tl["history"][-1]["pv"] == 0.28
+    assert [p["pv_fc"] for p in tl["plan"]] == [0.3, 1.2, 0.8, 0.0, 0.0]
+    assert tl["plan"][1]["pv"] == 0.2
+    pts = hp.history(24, max_points=10000)["points"]
+    assert pts[-1]["pv"] == 0.28 and pts[-1]["wind"] == 4.8 and pts[0]["wind"] is None
+    js = open(os.path.join(ROOT, "app/floortwin/web/static/app.js"), encoding="utf-8").read()
+    assert 'name: "PV-Prognose"' in js and "PV-Prognose (kW el)" in js and '"Wind m/s"' in js
+    assert "PV (kW el, gestrichelt: Prognose)" in js
+
+
+def test_wind_note_explains_the_fit():
+    from floortwin import report
+    assert report.wind_note({}) is None
+    base = {"wind_share": 0.966, "wind_mean_ms": 2.91, "fixed": ["gfp", "kv", "uw"]}
+    assert "am Rand 0" in report.wind_note(dict(base, bound_fixed=["uw"]))
+    assert "97 %" in report.wind_note(dict(base, bound_fixed=["uw"]))
+    assert "zu wenig Messwerte" in report.wind_note(dict(base, wind_share=0.2))
+    assert "zu wenig Wind" in report.wind_note(dict(base, wind_mean_ms=0.3))
+    assert "von null" in report.wind_note(dict(base, fixed=[], weak_kept=["uw"]))
+    assert "0,0026" in report.wind_note({"wind_share": 0.9, "wind_mean_ms": 2.0, "fixed": [],
+                                         "params_new": {"uw": 0.0026}})
+    level, text = report.fit_headline({"fit": dict(base, status="accepted", bound_fixed=["uw"]),
+                                       "finished_at": "2026-12-13T06:43:22+00:00"})
+    assert level == "success" and "Wind im Training" in text

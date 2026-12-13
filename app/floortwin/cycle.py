@@ -1002,6 +1002,8 @@ class FloorTwin:
             fire_kw = forecast.fire_steps(m, states, len(ta), now_dt) * float(p.gfp)
             result["fire_kw"] = [round(float(v), 2) for v in storage.hourly_means(fire_kw, hours)]
             result.update(storage.fire_saving(result))              # 0.73.1: the fireplace heat is free
+            # 0.76.1: the gross PV forecast for the charts (the plan itself uses the surplus)
+            result["pv_kw"] = [round(v, 2) for v in storage.hourly_pv_kw(states, now_dt, hours, m.pv_kw)]
         if filled and result.get("status") in ("ok", "band_violated"):
             result["prices_known_hours"] = filled["tibber_hours"]
             result["price_source"] = filled["source"]
@@ -1036,7 +1038,7 @@ class FloorTwin:
                                                            "min_heat_kw_h",
                                                            "max_heat_kw_h", "outdoor", "cop")})
         for k in ("defrost_factor_min_h", "defrost_factor_max_h", "gross_max_heat_kw_h", "humidity",
-                  "fire_kw", "dhw_heat_kw", "dhw_occ", "curve_heat_kw"):
+                  "fire_kw", "dhw_heat_kw", "dhw_occ", "curve_heat_kw", "pv_kw"):
             if result.get(k):
                 row["storage"][k] = result[k][:24]
         if result.get("dhw_start_h") is not None:      # 0.36.0: the dashboard shades the charge from here

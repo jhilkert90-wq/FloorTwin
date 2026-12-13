@@ -8,6 +8,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.76.1] - 2026-12-13
+
+### Fixed
+- PV was missing in the charts and legends whenever no PV surplus was left (winter): Plan,
+  Übersicht, Speicher, the plan table and Verlauf now show the PV production and its forecast;
+  Verlauf also shows the wind speed.
+- Modell & Fit explains what the fit made of the wind sensor; on the owner's last 30 days the
+  wind factor stays 0 because the windy days were the mild ones.
+
 ## [0.76.0] - 2026-12-12
 
 ### Added
@@ -1660,7 +1669,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.76.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.76.1...HEAD
+[0.76.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.76.0...v0.76.1
 [0.76.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.75.2...v0.76.0
 [0.75.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.75.1...v0.75.2
 [0.75.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.75.0...v0.75.1

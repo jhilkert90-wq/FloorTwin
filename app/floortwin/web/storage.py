@@ -36,7 +36,7 @@ SERIES = {"heat": ("heat_kw", 2), "base": ("baseline_heat_kw", 2), "pv": ("pv_su
           "supply_gross": ("supply_gross_expected", 1),
           "min_heat": ("min_heat_kw_h", 2), "max_heat": ("max_heat_kw_h", 2), "gross_max": ("gross_max_heat_kw_h", 2),
           "outdoor": ("outdoor", 1), "cop": ("cop", 2), "dhw": ("dhw_heat_kw", 2), "fire": ("fire_kw", 2),
-          "curve": ("curve_heat_kw", 2)}                 # 0.75.0: heating along the heating curve
+          "curve": ("curve_heat_kw", 2), "pv_fc": ("pv_kw", 2)}                 # 0.75.0: heating along the heating curve
 SOLVER_DE = {"milp": "Ein/Aus-Plan", "lp_fallback": "Rückfall (ohne Ein/Aus)"}
 
 

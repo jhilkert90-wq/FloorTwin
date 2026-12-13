@@ -1309,7 +1309,10 @@ every day. Three additions:
   changes. Setting the sensor rebuilds the fit store (the fitted values are kept); for history,
   map the InfluxDB column `Wind` in the import (suggested automatically). On the owner's data
   (Oct–Nov) `uw` came out at about 0.0026 kW/(K·m/s) and the 4-h / 8-h validation error fell by
-  2.3 % / 4.5 %.
+  2.3 % / 4.5 %. The fit page says what the fit made of the wind (share of the time measured, mean
+  speed, factor or why it stays 0). `uw` can stay 0 when the windy days of the 30-day window were
+  also the mild ones: then wind times the temperature difference looks like the heating curve
+  itself and adds nothing (owner's data, Nov 13–Dec 13).
 
 The sun protection already has its own parameter (`two_node_bl`, the share of the sun's heat it
 keeps out).
@@ -1332,6 +1335,12 @@ entity ids:
 The load forecast is not shared: FloorTwin writes `sensor.floortwin_wp_load_forecast`, the legacy
 add-on writes `sensor.ml_heating_wp_load_forecast`. When you switch add-ons, switch the EOS Connect
 sensor too.
+
+## PV in the charts
+The plan only uses the PV **surplus** (forecast minus `household_power_offset_kw`); in winter it is
+often 0 all day. The charts therefore also show the PV production: Plan (measured, dashed: forecast),
+the plan table (PV kW, the surplus in brackets), Speicher ("PV-Prognose"), the Übersicht strip and
+Verlauf (with the wind speed, right axis of the lower panel).
 
 ## Sensors
 | Sensor | Content |

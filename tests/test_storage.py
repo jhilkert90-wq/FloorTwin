@@ -112,6 +112,8 @@ def test_hourly_inputs():
         (now + timedelta(hours=h)).isoformat(): 2000.0 for h in range(6)}}}}
     s = storage.hourly_pv_surplus_kw(states, now, 8, pv_now_kw=0.5)
     assert s[0] == 0.0 and s[1] == pytest.approx(1.0) and s[7] == 0.0
+    gross = storage.hourly_pv_kw(states, now, 8, pv_now_kw=0.5)
+    assert gross[0] == 0.5 and gross[1] == pytest.approx(2.0) and gross[7] == 0.0
 
 
 def test_shadow_cycle_publishes_plan_and_logs(caplog):
@@ -128,6 +130,7 @@ def test_shadow_cycle_publishes_plan_and_logs(caplog):
     # may buy a little comfort (baseline dips below the target within the first hour)
     assert attrs["savings_eur"] >= -0.02 and value == attrs["heat_kw"][0]
     assert row["storage"]["status"] in ("ok", "band_violated") and len(row["storage"]["heat_kw"]) == 24
+    assert len(row["storage"]["pv_kw"]) == 24              # 0.76.1: gross PV for the charts
     assert "Storage plan (24h" in caplog.text
     # shadow does not change control: same outlet as without the planner
     config.set_option("storage_mode", "off")

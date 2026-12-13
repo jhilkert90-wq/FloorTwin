@@ -297,7 +297,7 @@ def timeline(hours: float = 24.0) -> Dict[str, Any]:
             "heat": _f(max(0.0, m.get("power_kw") or 0.0)), "outlet": _f(m.get("outlet"), 1),
             "setpoint": _f(r.get("published_outlet"), 1), "hz": fl.get("freq_now_hz"), "cap_hz": fl.get("hz"),
             "gm": _f(hp.get("gm_now"), 0), "outdoor": _f(m.get("outdoor"), 1), "screed": _f(c.get("screed"), 2),
-            "dhw": bool(m.get("dhw")),
+            "dhw": bool(m.get("dhw")), "pv": _f(m.get("pv_kw")),
             "fire": _f(((r.get("fire") or {}).get("kw") or 0.0)),
             "fire_temp": _f((r.get("fire") or {}).get("temp", m.get("fire_temp")), 0),     # 0.73.0: Kamin page
         })
@@ -320,6 +320,7 @@ def timeline(hours: float = 24.0) -> Dict[str, Any]:
                 "room": col("room_end_of_hour", h), "base_room": col("baseline_room_end_of_hour", h),
                 "screed": col("screed_end_of_hour", h), "supply": col("supply_expected", h, 1),
                 "outdoor": col("outdoor", h, 1), "cop": col("cop", h), "pv": col("pv_surplus_kw", h),
+                "pv_fc": col("pv_kw", h),
                 "source": (sto.get("price_source") or [None] * n)[h] if h < len(sto.get("price_source") or []) else None,
                 "dhw": col("dhw_heat_kw", h), "dhw_occ": col("dhw_occ", h, 3), "fire": col("fire_kw", h),
             })

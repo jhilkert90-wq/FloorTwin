@@ -280,6 +280,30 @@ def valve_note(fit: Dict[str, Any]) -> Optional[str]:
     return base + "."
 
 
+def wind_note(fit: Dict[str, Any]) -> Optional[str]:
+    """0.76.1: what the fit made of the wind sensor (German, fit page); None without one."""
+    share, mean = fit.get("wind_share"), fit.get("wind_mean_ms")
+    if share is None:
+        return None
+    from . import data as tdd
+    base = f"Wind im Training: {_f(100 * float(share), 0)} % der Zeit gemessen, im Mittel {_f(mean, 1)} m/s"
+    learned = (fit.get("params_new") or {}).get("uw")
+    if "uw" in (fit.get("bound_fixed") or []):
+        return base + (": kein zusätzlicher Wärmeverlust durch Wind erkennbar (Wind-Faktor am Rand 0, z. B. weil die "
+                       "windigen Tage auch die milden waren) – bleibt 0, der Fit prüft es jede Nacht neu.")
+    if "uw" in (fit.get("weak_kept") or []):
+        return base + ": Wind-Einfluss aus diesen Daten nicht sicher von null zu unterscheiden – bisheriger Wert gehalten."
+    if "uw" in (fit.get("fixed") or []):
+        if float(share) < tdd.MIN_WIND_SHARE:
+            return base + f": zu wenig Messwerte (mindestens {_f(100 * tdd.MIN_WIND_SHARE, 0)} %) – Wind-Faktor festgehalten."
+        if mean is not None and float(mean) < tdd.MIN_WIND_MS:
+            return base + f": zu wenig Wind (mindestens {_f(tdd.MIN_WIND_MS, 1)} m/s im Mittel) – Wind-Faktor festgehalten."
+        return base + ": Wind-Faktor festgehalten."
+    if learned is not None:
+        return base + f": Wind-Faktor {_f(learned, 4)} kW je K und m/s."
+    return base + "."
+
+
 def all_windows_note(fit: Dict[str, Any]) -> str:
     """0.60.0: the validation over all time windows (airing included) and the dropped share."""
     mae_all = (fit.get("val_mae_all_new") or {}).get("4h")
@@ -300,7 +324,7 @@ def fit_headline(status: Optional[Dict[str, Any]]) -> Tuple[str, str]:
                         "oder sofort über den Knopf „Fit jetzt starten“.")
     fit = status.get("fit") or {}
     when = _local(status.get("finished_at"))
-    note = valve_note(fit)
+    note = " ".join(n for n in (valve_note(fit), wind_note(fit)) if n) or None
     allw = all_windows_note(fit)
     if fit.get("status") == "accepted":
         return "success", (f"Letzter Lauf {when}: neue Werte übernommen. Sie sagen die zurückgehaltenen Tage mit "

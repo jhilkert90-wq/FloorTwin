@@ -172,6 +172,7 @@ function stripSVG(W) {
     const x = 2 + i * w, hgt = 6 + ((p.heat || 0) / maxH) * 30;
     s += `<rect x="${x.toFixed(1)}" y="4" width="${(w - 2).toFixed(1)}" height="12" rx="3" fill="${col[cls(p.price)]}" opacity=".85"><title>${hhmm(p.t)} · ${fmt(p.price, 1)} ct/kWh</title></rect>`;
     if ((p.pv || 0) > 0.05) s += `<rect x="${x.toFixed(1)}" y="18" width="${(w - 2).toFixed(1)}" height="3" rx="1.5" fill="${css("--warn")}"><title>${hhmm(p.t)} · PV-Überschuss ${fmt(p.pv, 1)} kW</title></rect>`;
+    else if ((p.pv_fc || 0) > 0.05) s += `<rect x="${x.toFixed(1)}" y="18" width="${(w - 2).toFixed(1)}" height="3" rx="1.5" fill="${css("--cheap")}" opacity="0.6"><title>${hhmm(p.t)} · PV-Prognose ${fmt(p.pv_fc, 1)} kW (kein Überschuss)</title></rect>`;
     const occ = (p.dhw || 0) > 0.01 ? Math.min(Math.max(p.dhw_occ || 0, 0), 1) : 0;
     const hz = p.hz != null ? ` · ${p.hz} Hz` : "";
     if (occ > 0) {                                     // hot water and heating one after the other, side by side
@@ -240,7 +241,7 @@ function renderOverview(root) {
     <div class="grid g-main">
       <div class="card"><h3>Energiefluss jetzt</h3><div id="flow"></div></div>
       <div class="card"><h3>Heute geplant</h3><div id="strip"></div>
-        <div class="legend"><span><i style="background:${css("--cheap")}"></i>günstig</span><span><i style="background:${css("--price")}"></i>mittel</span><span><i style="background:${css("--exp")}"></i>teuer</span><span><i style="background:${css("--heat")}"></i>Heizen</span><span><i style="background:${css("--dhw")}"></i>Warmwasser</span>${(S.timeline && S.timeline.plan || []).some((p) => (p.pv || 0) > 0.05) ? `<span><i style="background:${css("--warn")}"></i>PV-Überschuss</span>` : ""}${fireLegend()}</div>
+        <div class="legend"><span><i style="background:${css("--cheap")}"></i>günstig</span><span><i style="background:${css("--price")}"></i>mittel</span><span><i style="background:${css("--exp")}"></i>teuer</span><span><i style="background:${css("--heat")}"></i>Heizen</span><span><i style="background:${css("--dhw")}"></i>Warmwasser</span>${(S.timeline && S.timeline.plan || []).some((p) => (p.pv || 0) > 0.05) ? `<span><i style="background:${css("--warn")}"></i>PV-Überschuss</span>` : ""}${(S.timeline && S.timeline.plan || []).some((p) => (p.pv || 0) <= 0.05 && (p.pv_fc || 0) > 0.05) ? `<span><i style="background:${css("--cheap")};opacity:.6"></i>PV-Prognose</span>` : ""}${fireLegend()}</div>
         <h3 class="mt">Warum macht der Regler das?</h3>${whyHTML(S.why && S.why.items)}
       </div>
     </div>
@@ -323,7 +324,7 @@ function renderPlan(root) {
   root.innerHTML = `
     <div class="card"><h3>24 h zurück · 24 h Plan</h3><div id="tl" class="chart" style="height:560px"></div>
       <div class="legend"><span><i style="background:${css("--room")}"></i>Raum (gestrichelt = Plan)</span><span><i style="background:${css("--mu")}"></i>ohne Speicher</span>
-      <span><i style="background:${css("--heat")}"></i>Wärme</span><span><i style="background:${css("--dhw")}"></i>Warmwasser</span>${(tl.plan || []).some((p) => (p.pv || 0) > 0.01) ? `<span><i style="background:${css("--warn")}"></i>PV-Überschuss (kW el)</span>` : ""}${(tl.plan || []).some((p) => p.hz != null) ? `<span><i style="background:${css("--plan")}"></i>Verdichter Hz (Plan, laut Profil)</span>` : ""}${fireLegend()}<span><i style="background:${css("--cheap")}"></i>günstig</span><span><i style="background:${css("--price")}"></i>mittel</span><span><i style="background:${css("--exp")}"></i>teuer</span></div></div>
+      <span><i style="background:${css("--heat")}"></i>Wärme</span><span><i style="background:${css("--dhw")}"></i>Warmwasser</span>${(tl.plan || []).some((p) => (p.pv || 0) > 0.01) ? `<span><i style="background:${css("--warn")}"></i>PV-Überschuss (kW el)</span>` : ""}${(tl.history || []).some((r) => (r.pv || 0) > 0.01) || (tl.plan || []).some((p) => (p.pv_fc || 0) > 0.01) ? `<span><i style="background:${css("--cheap")}"></i>PV (kW el, gestrichelt: Prognose)</span>` : ""}${(tl.plan || []).some((p) => p.hz != null) ? `<span><i style="background:${css("--plan")}"></i>Verdichter Hz (Plan, laut Profil)</span>` : ""}${fireLegend()}<span><i style="background:${css("--cheap")}"></i>günstig</span><span><i style="background:${css("--price")}"></i>mittel</span><span><i style="background:${css("--exp")}"></i>teuer</span></div></div>
     <div class="card mt"><h3>Plan je Stunde</h3><div id="ptab" class="scroll"></div></div>`;
   const el = $("#tl");
   if (window.innerWidth < 760) el.style.height = "520px";
@@ -383,6 +384,11 @@ function timelineOption(hist, plan, tl) {
     ...(plan.some((p) => (p.pv || 0) > 0.01) ? [{ name: "PV-Überschuss (kW el)", type: "line", xAxisIndex: 1, yAxisIndex: 1, showSymbol: false, step: "middle", z: 5,
       data: plan.map((p) => [new Date(p.t).getTime() + HOUR / 2, p.pv || 0]), lineStyle: { color: css("--warn"), width: 2 },
       areaStyle: { color: css("--warn"), opacity: 0.18 }, itemStyle: { color: css("--warn") } }] : []),
+    // 0.76.1: PV production (measured, then the forecast) – also when nothing is left over in winter
+    ...(hist.some((r) => (r.pv || 0) > 0.01) ? [{ name: "PV", type: "line", xAxisIndex: 1, yAxisIndex: 1, showSymbol: false, z: 5,
+      data: hist.map((r) => [r.t, r.pv]), lineStyle: { color: css("--cheap"), width: 1.6 }, itemStyle: { color: css("--cheap") } }] : []),
+    ...(plan.some((p) => (p.pv_fc || 0) > 0.01) ? [{ name: "PV-Prognose", type: "line", xAxisIndex: 1, yAxisIndex: 1, showSymbol: false, step: "middle", z: 5,
+      data: plan.map((p) => [new Date(p.t).getTime() + HOUR / 2, p.pv_fc]), lineStyle: { color: css("--cheap"), width: 1.6, type: [6, 4] }, itemStyle: { color: css("--cheap") } }] : []),
     ...(hist.some((r) => r.hz != null) ? [{ name: "Verdichter Hz", type: "line", xAxisIndex: 1, yAxisIndex: 3, showSymbol: false, z: 6, tooltip: hzTip,
       data: hist.map((r) => [r.t, r.hz]), lineStyle: { color: css("--plan"), width: 1 }, itemStyle: { color: css("--plan") } }] : []),
     ...(plan.some((p) => p.hz != null) ? [{ name: "Verdichter Hz (Plan)", type: "line", xAxisIndex: 1, yAxisIndex: 3, showSymbol: false, step: "middle", z: 6, tooltip: hzTip,
@@ -437,9 +443,9 @@ const fireNote = (o) => ((o || {}).fire_heat_kwh > 0.01
 function planTable(plan, costs) {
   if (!plan.length) return '<p class="sub">Kein Speicherplan.</p>';
   const fireCol = plan.some((p) => (p.fire || 0) > 0.01);
-  const pvCol = plan.some((p) => (p.pv || 0) > 0.01);
+  const pvCol = plan.some((p) => (p.pv || 0) > 0.01 || (p.pv_fc || 0) > 0.01);
   const hzCol = plan.some((p) => p.hz != null);
-  const rows = plan.map((p) => `<tr><td>${hhmm(p.t)}</td><td>${fmt(p.heat, 2)}${p.rate != null ? ` <span class="sub">(${fmt(p.rate, 2)} in ${fmt((1 - (p.dhw_occ || 0)) * 60, 0)} min)</span>` : ""}</td>${hzCol ? `<td>${p.hz != null ? p.hz : ""}</td>` : ""}<td>${fmt(p.base, 2)}</td><td>${fmt(p.price, 1)}</td>${pvCol ? `<td>${(p.pv || 0) > 0.01 ? fmt(p.pv, 1) : ""}</td>` : ""}<td>${(p.dhw || 0) > 0.01 ? fmt(p.dhw, 1) : ""}</td>${fireCol ? `<td>${(p.fire || 0) > 0.01 ? fmt(p.fire, 1) : ""}</td>` : ""}`
+  const rows = plan.map((p) => `<tr><td>${hhmm(p.t)}</td><td>${fmt(p.heat, 2)}${p.rate != null ? ` <span class="sub">(${fmt(p.rate, 2)} in ${fmt((1 - (p.dhw_occ || 0)) * 60, 0)} min)</span>` : ""}</td>${hzCol ? `<td>${p.hz != null ? p.hz : ""}</td>` : ""}<td>${fmt(p.base, 2)}</td><td>${fmt(p.price, 1)}</td>${pvCol ? `<td>${(p.pv_fc || 0) > 0.01 ? fmt(p.pv_fc, 1) : ""}${(p.pv || 0) > 0.01 ? ` <span class="sub">(${fmt(p.pv, 1)} übrig)</span>` : ""}</td>` : ""}<td>${(p.dhw || 0) > 0.01 ? fmt(p.dhw, 1) : ""}</td>${fireCol ? `<td>${(p.fire || 0) > 0.01 ? fmt(p.fire, 1) : ""}</td>` : ""}`
     + `<td>${fmt(p.room, 2)}</td><td>${fmt(p.screed, 1)}</td><td>${fmt(p.supply, 1)}</td><td>${fmt(p.outdoor, 1)}</td><td>${fmt(p.cop, 2)}</td></tr>`).join("");
   const sum = costs.plan_cost_eur != null
     ? `<p class="sub">Plan ${fmt(costs.plan_cost_eur, 2)} € · ohne Speicher ${fmt(costs.baseline_cost_eur, 2)} € · Ersparnis ${fmt(costs.savings_eur, 2)} €${curveTxt(costs)}${fireSave(costs)}</p>${curveNote(costs)}${fireNote(costs)}` : "";
@@ -777,7 +783,8 @@ function renderHistory(root) {
     grid: grids.map((g) => ({ left: 44, right: 44, ...g })),
     dataZoom: [{ type: "inside", xAxisIndex: [0, 1] }],
     xAxis: [axisX({ gridIndex: 0, axisLabel: { show: false } }), axisX({ gridIndex: 1 })],
-    yAxis: [axisY({ gridIndex: 0 }), axisY({ gridIndex: 0, position: "right", splitLine: { show: false } }), axisY({ gridIndex: 1 })],
+    yAxis: [axisY({ gridIndex: 0 }), axisY({ gridIndex: 0, position: "right", splitLine: { show: false } }), axisY({ gridIndex: 1 }),
+      axisY({ gridIndex: 1, position: "right", min: 0, scale: false, splitLine: { show: false } })],
     series: [
       ln("Raum", T("room"), css("--room"), { xAxisIndex: 0, yAxisIndex: 0, lineStyle: { color: css("--room"), width: 2.2 } }),
       ln("Ziel", T("target"), css("--tx2"), { xAxisIndex: 0, yAxisIndex: 0, step: "end", lineStyle: { color: css("--tx2"), width: 1.2, type: [6, 4] } }),
@@ -788,10 +795,13 @@ function renderHistory(root) {
       ln("Estrich", T("screed"), css("--warn"), { xAxisIndex: 1, yAxisIndex: 2, lineStyle: { color: css("--warn"), width: 2 } }),
       ln("Estrich-Soll", T("slab_target"), css("--warn"), { xAxisIndex: 1, yAxisIndex: 2, lineStyle: { color: css("--warn"), width: 1.2, type: [6, 4] } }),
       ln("Estrich Plan", plan.map((p) => [p.t, p.screed]), css("--plan"), { xAxisIndex: 1, yAxisIndex: 2, lineStyle: { color: css("--plan"), width: 1.6, type: [2, 3] } }),
+      // 0.76.1: PV and wind on the right axis of the lower panel
+      ...(pts.some((p) => (p.pv || 0) > 0.01) ? [ln("PV kW", T("pv"), css("--cheap"), { xAxisIndex: 1, yAxisIndex: 3, lineStyle: { color: css("--cheap"), width: 1 }, areaStyle: { color: css("--cheap"), opacity: 0.2 } })] : []),
+      ...(pts.some((p) => p.wind != null) ? [ln("Wind m/s", T("wind"), css("--mu"), { xAxisIndex: 1, yAxisIndex: 3, lineStyle: { color: css("--mu"), width: 1, type: [2, 3] } })] : []),
     ],
     graphic: [
       { type: "text", left: 52, top: 42, style: { text: "Raum °C · Außen rechts", fill: css("--tx2"), fontSize: 11 } },
-      { type: "text", left: 52, top: "55%", style: { text: "Vorlauf / Estrich °C", fill: css("--tx2"), fontSize: 11 } },
+      { type: "text", left: 52, top: "55%", style: { text: "Vorlauf / Estrich °C" + (pts.some((p) => (p.pv || 0) > 0.01 || p.wind != null) ? " · PV kW / Wind m/s rechts" : ""), fill: css("--tx2"), fontSize: 11 } },
     ],
   });
 }
@@ -1295,6 +1305,7 @@ function drawStorage(D) {
   if (show.dhw && show.dhw.some((v) => v > 0.01)) ser.push({ name: "Warmwasser geplant", type: "bar", barGap: "-100%", data: stoMid(show, "dhw"), itemStyle: { color: css("--dhw"), opacity: 0.6 } });
   if (show.rate && show.rate.some((v) => v != null)) ser.push(Object.assign(rateSeries(stoMid(show, "rate"), 0), { xAxisIndex: undefined, yAxisIndex: undefined }));
   if (show.pv && show.pv.some((v) => v > 0.01)) ser.push({ name: "PV-Überschuss (kW el)", type: "bar", barGap: "-100%", data: stoMid(show, "pv"), itemStyle: { color: css("--cheap"), opacity: 0.35 } });
+  if (show.pv_fc && show.pv_fc.some((v) => v > 0.01)) ser.push(ln("PV-Prognose (kW el)", stoMid(show, "pv_fc"), css("--cheap"), Object.assign({ step: "middle" }, dash(css("--cheap")))));
   if (sim) ser.push(ln("Wärme aktueller Plan", stoMid(plan, "heat"), css("--heat2"), Object.assign({ step: "middle" }, dash(css("--heat2")))));
   ser.push(ln("ohne Speicher", stoMid(show, "base"), css("--mu"), dot(css("--mu"))));
   if (show.curve && show.curve.some((v) => v != null)) ser.push(ln("nur Heizkurve", stoMid(show, "curve"), css("--exp"), Object.assign({ step: "middle" }, dash(css("--exp")))));

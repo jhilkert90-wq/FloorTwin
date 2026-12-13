@@ -1,6 +1,12 @@
 # Active context
 
-_Last updated: 2026-12-12 (0.76.0)_
+_Last updated: 2026-12-13 (0.76.1)_
+
+## 0.76.1 (2026-12-13) – PV in the charts, wind explained
+- Owner (export 13.12. 07:09): PV missing in views and legends; wind not fitted although the data
+  are in HA. PV: the charts only showed the surplus (0 in winter); now production and forecast too.
+  Wind: the fit ran (share 0.97, mean 2.9 m/s) and put uw at 0; the fit page now says why.
+- Next: watch whether uw turns positive once the 30-day window holds cold windy days.
 
 ## 0.76.0 (2026-12-12) – Optional wind
 - Owner asked to start the optional wind implementation. New options `wind_speed_entity` and

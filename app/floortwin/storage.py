@@ -793,10 +793,15 @@ def quarter_prices(now: datetime, hours: int, block_prices: Sequence[Optional[fl
 
 def hourly_pv_surplus_kw(states: Dict[str, Any], now: datetime, hours: int, pv_now_kw: float) -> List[float]:
     """PV forecast minus household consumption per planning hour [kW]."""
+    household = max(0.0, float(config.HOUSEHOLD_POWER_OFFSET_KW))
+    return [max(0.0, v - household) for v in hourly_pv_kw(states, now, hours, pv_now_kw)]
+
+
+def hourly_pv_kw(states: Dict[str, Any], now: datetime, hours: int, pv_now_kw: float) -> List[float]:
+    """0.76.1: electrical PV per planning hour [kW] – hour 0 the measurement, then the forecast."""
     from .forecast import _pv_series
 
     series = _pv_series(states)
-    household = max(0.0, float(config.HOUSEHOLD_POWER_OFFSET_KW))
     out = []
     if series:
         times = sorted(series)
@@ -808,7 +813,7 @@ def hourly_pv_surplus_kw(states: Dict[str, Any], now: datetime, hours: int, pv_n
         else:
             mid = (now + timedelta(hours=h + 0.5)).timestamp()
             pv_kw = float(np.interp(mid, xs, ys, left=ys[0], right=0.0)) / 1000.0 if mid <= xs[-1] + 3600 else 0.0
-        out.append(max(0.0, pv_kw - household))
+        out.append(max(0.0, float(pv_kw or 0.0)))
     return out
 
 

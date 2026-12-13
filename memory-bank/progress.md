@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.76.1)
+- PV production and forecast in all plan / history charts; wind note on the fit page.
+
 ## Works (0.76.0)
 - Optional wind sensor: learned wind heat loss in fit, observer, forecast and plan.
 

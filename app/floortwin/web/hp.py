@@ -22,7 +22,7 @@ LOGGER = logging.getLogger(__name__)
 
 MAX_POINTS = 600
 HISTORY_KEYS = ("room", "target", "plan_room", "setpoint", "outlet", "screed", "slab_target", "plan_screed",
-                "outdoor", "heat", "hz", "cap_hz")
+                "outdoor", "heat", "hz", "cap_hz", "pv", "wind")
 
 
 def clamp_hours(hours: Any, default: float = 24.0) -> float:
@@ -48,6 +48,7 @@ def _history_row(r: Dict[str, Any]) -> Dict[str, Any]:
         "outdoor": _f(m.get("outdoor"), 1), "heat": _f(max(0.0, m.get("power_kw") or 0.0)),
         "hz": _f(fl.get("freq_now_hz"), 1), "cap_hz": _f(fl.get("hz"), 1),
         "dhw": bool(m.get("dhw")),
+        "pv": _f(m.get("pv_kw")), "wind": _f(m.get("wind"), 1),        # 0.76.1
     }
 
 

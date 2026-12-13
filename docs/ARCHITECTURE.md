@@ -869,6 +869,10 @@ sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
   `fixed_params` fixes it without a sensor or with `MIN_WIND_SHARE` (0.5) / `MIN_WIND_MS` (0.5 m/s)
   not met. A sensor change that only adds or swaps wind rebuilds the store without a fresh fit.
 - Import: `influx_import` target `wind` (column hint `Wind`, 0–250).
+- `report.wind_note(fit)` (0.76.1) explains `uw` on the fit page (share, mean, bound / weak / fixed).
+- PV in the charts (0.76.1): `storage.hourly_pv_kw` (gross; `hourly_pv_surplus_kw` subtracts the
+  household) goes into the plan result as `pv_kw` and the log; web timeline `pv` (measured) /
+  `pv_fc`, storage series `pv_fc`, Verlauf rows `pv` and `wind`.
 
 ## Heating-curve cost and statistics (0.75.0)
 - `storage.curve_heat(u, q0, target, outdoor)` = max(0, U·(target − outdoor) − q0);

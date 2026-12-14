@@ -71,28 +71,30 @@ def _flatten(d: Any, prefix: str = "") -> Dict[str, Any]:
 
 
 def read_cycles(days: Optional[float]) -> List[Dict[str, Any]]:
-    """Cycle rows of the log within the last ``days`` (None = all)."""
+    """Cycle rows of the log and its rotated part ``.1`` (0.77.1) within the last ``days`` (None = all),
+    oldest first."""
     path = os.path.join(_data_dir(), "floortwin_log.jsonl")
     since = None if days is None else datetime.now(timezone.utc) - timedelta(days=float(days))
     rows: List[Dict[str, Any]] = []
-    try:
-        with open(path, "r", encoding="utf-8", errors="ignore") as fh:
-            for line in fh:
-                try:
-                    row = json.loads(line)
-                except ValueError:
-                    continue
-                if row.get("type") != "cycle":
-                    continue
-                if since is not None:
+    for p in (path + ".1", path):
+        try:
+            with open(p, "r", encoding="utf-8", errors="ignore") as fh:
+                for line in fh:
                     try:
-                        if pd.Timestamp(row.get("ts")).to_pydatetime() < since:
-                            continue
-                    except (ValueError, TypeError):
+                        row = json.loads(line)
+                    except ValueError:
                         continue
-                rows.append(row)
-    except OSError:
-        pass
+                    if not isinstance(row, dict) or row.get("type") != "cycle":
+                        continue
+                    if since is not None:
+                        try:
+                            if pd.Timestamp(row.get("ts")).to_pydatetime() < since:
+                                continue
+                        except (ValueError, TypeError):
+                            continue
+                    rows.append(row)
+        except OSError:
+            continue
     return rows
 
 

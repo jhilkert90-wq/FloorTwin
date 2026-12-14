@@ -8,6 +8,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.77.1] - 2026-12-14
+
+### Fixed
+- Dashboard views and the analysis export started at the moment the cycle log was rotated (at
+  20 MB, e.g. "data only from 03:30"); they now read the rotated part as well. Nothing was lost.
+- After a statistics rules change the hours the history no longer reaches (e.g. a removed import)
+  are kept instead of dropped.
+
 ## [0.77.0] - 2026-12-13
 
 ### Changed
@@ -1690,7 +1698,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.77.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.77.1...HEAD
+[0.77.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.77.0...v0.77.1
 [0.77.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.76.2...v0.77.0
 [0.76.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.76.1...v0.76.2
 [0.76.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.76.0...v0.76.1

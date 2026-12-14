@@ -1,6 +1,15 @@
 # Active context
 
-_Last updated: 2026-12-13 (0.77.0)_
+_Last updated: 2026-12-14 (0.77.1)_
+
+## 0.77.1 (2026-12-14) – Rotated log in all views
+- Owner (export 14.12. 06:00, import data for heat pump and house removed on purpose): views showed
+  data only from 03:30. Cause: the log rotated at 20 MB (02:31 UTC) and web views / export read only
+  the current file. Fixed; nothing lost.
+- Statistics now start 14.11. (HA recorder): the 0.77.0 rebuild could no longer read the removed
+  import. A future rules change keeps such hours. Old hours come back only with the import applied
+  again and *Statistik neu berechnen*.
+- 0.77.0 check: the rebuild works as intended (numbers in learnings).
 
 ## 0.77.0 (2026-12-13) – Defrost during hot water, DHW COP line, COP per hour
 - Owner doubted the COP sentence (4.34 in the plan vs 5.0 while heating, one defrost per 6 h). The

@@ -85,9 +85,21 @@ def empty() -> Dict[str, Any]:
     return {"version": VERSION, "last_ts": None, "hours": {}}
 
 
+HOUR_KEYS = ("hh", "hw", "eh", "ew", "es")
+
+
 def load() -> Dict[str, Any]:
+    """The store; after a rules change (``VERSION``) a fresh one that keeps the old hours, marked
+    ``old`` (0.77.1): the next update re-reads – and replaces – every hour the history still has,
+    hours the history no longer reaches (an import removed, the recorder's limit) stay."""
     st = _read(STORE_FILE)
-    return st if st.get("version") == VERSION else empty()
+    if st.get("version") == VERSION:
+        return st
+    out = empty()
+    for k, rec in (st.get("hours") or {}).items():
+        if isinstance(rec, dict) and all(x in rec for x in HOUR_KEYS):
+            out["hours"][k] = dict(rec, old=1)
+    return out
 
 
 def load_plan() -> Dict[str, Any]:

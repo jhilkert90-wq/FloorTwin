@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.77.1)
+- Dashboard views and export read the rotated log part too; stats keep unreadable old hours.
+
 ## Works (0.77.0)
 - Defrost during hot water: electricity to hot water, screed heat to heating; rising DHW COP line;
   plan pays the screed heat of a charge's defrosts; COP sentence per hour.

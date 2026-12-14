@@ -648,7 +648,8 @@ s0 from observer consistency). `tests/test_addon_config.py` keeps the three in s
   the import's substitute.
 
 ## Files (`/config/floortwin/` = add-on config folder)
-`floortwin_state.json`, `floortwin_log.jsonl` (+ `.1`), `two_node_data/`
+`floortwin_state.json`, `floortwin_log.jsonl` (+ `.1`, read by `web/data._tail_lines`, `planeval.read_rows`,
+`export.read_cycles`, `report.load_log` and `stats` since 0.77.1), `two_node_data/`
 (store, auto parameters, fit history/status, `fit_flag`, `hp_profile.json`), `legacy_import.json`.
 
 ## Outputs (`outputs.py`, `ha.py`)

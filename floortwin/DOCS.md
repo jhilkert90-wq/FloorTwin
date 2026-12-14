@@ -1057,7 +1057,8 @@ shown apart and never added up (0.75.1): no total heat, electricity, performance
   **standby**, shown on its own (0.75.2). The
   history is read in the background once (from the start of an applied InfluxDB import, else
   `two_node_fit_window_days`), then every hour; the button *Statistik neu berechnen* reads it all
-  again.
+  again (and drops hours the history no longer has). A rules change of an update re-reads the
+  history too but keeps the hours it can no longer read (0.77.1).
 - **Costs:**
   - actual = measured electricity × the grid price of that hour;
   - **nur Heizkurve** = the heat the heating curve gives at that hour's outdoor temperature (as in
@@ -1406,7 +1407,9 @@ heat, so FloorTwin sends "no heat needed" (an outlet below the screed), never a 
 ## Files
 Everything is in the add-on config folder under `floortwin/`:
 - `floortwin_state.json`: state;
-- `floortwin_log.jsonl`: log, one row per cycle;
+- `floortwin_log.jsonl`: log, one row per cycle; at 20 MB it is renamed to `floortwin_log.jsonl.1`
+  (the part before that is dropped). Since 0.77.1 every dashboard view and the export read both
+  parts (before, they began at the rotation);
 - `two_node_data/`: data store and nightly fit, compressor profile (`hp_profile.json`), defrost
   profile (`defrost_profile.json`), outdoor forecast bias (`outdoor_bias.json`), (0.75.0) the
   statistics (`stats_hours.json`, `stats_plan_hours.json`);

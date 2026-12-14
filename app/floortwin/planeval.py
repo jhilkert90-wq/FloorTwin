@@ -35,26 +35,28 @@ def _ts(row: Dict[str, Any]) -> Optional[float]:
 
 def read_rows(path: str, since: Optional[datetime] = None,
               until: Optional[datetime] = None) -> List[Dict[str, Any]]:
-    """Cycle rows of the log (oldest first), from ``since`` to ``until`` (0.48.0)."""
+    """Cycle rows of the log and its rotated part ``.1`` (oldest first), from ``since`` to ``until``
+    (0.48.0; the rotated part since 0.77.1)."""
     t0 = since.timestamp() if since else None
     t1 = until.timestamp() if until else None
     out = []
-    try:
-        with open(path, encoding="utf-8") as fh:
-            for line in fh:
-                if '"cycle"' not in line:
-                    continue
-                try:
-                    row = json.loads(line)
-                except ValueError:
-                    continue
-                t = _ts(row)
-                if t is None or (t0 is not None and t < t0) or (t1 is not None and t > t1):
-                    continue
-                row["_t"] = t
-                out.append(row)
-    except OSError:
-        return []
+    for p in (path + ".1", path):
+        try:
+            with open(p, encoding="utf-8") as fh:
+                for line in fh:
+                    if '"cycle"' not in line:
+                        continue
+                    try:
+                        row = json.loads(line)
+                    except ValueError:
+                        continue
+                    t = _ts(row)
+                    if t is None or (t0 is not None and t < t0) or (t1 is not None and t > t1):
+                        continue
+                    row["_t"] = t
+                    out.append(row)
+        except OSError:
+            continue
     out.sort(key=lambda r: r["_t"])
     return out
 

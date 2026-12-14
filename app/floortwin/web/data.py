@@ -33,11 +33,21 @@ def _parse_ts(value: Any) -> Optional[datetime]:
 
 
 def _tail_lines(path: str, stop):
-    """Lines of ``path`` from the end; ``stop(row)`` True ends the read (that row excluded)."""
+    """Cycle rows of ``path`` from the end, then of its rotated part ``path.1`` (0.77.1: the log is
+    renamed at 20 MB and the views started at the rotation); ``stop(row)`` True ends the read (that
+    row excluded)."""
+    for p in (path, path + ".1"):
+        stopped = yield from _tail_one(p, stop)
+        if stopped:
+            return
+
+
+def _tail_one(path: str, stop):
+    """Rows of one file from the end; returns True when ``stop`` ended the read."""
     try:
         fh = open(path, "rb")
     except OSError:
-        return
+        return False
     with fh:
         fh.seek(0, 2)
         pos = fh.tell()
@@ -57,8 +67,9 @@ def _tail_lines(path: str, stop):
                 if not isinstance(row, dict) or row.get("type") != "cycle":
                     continue
                 if stop(row):
-                    return
+                    return True
                 yield row
+    return False
 
 
 def last_cycle(need: str = "") -> Optional[Dict[str, Any]]:

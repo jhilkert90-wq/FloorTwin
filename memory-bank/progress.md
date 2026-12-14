@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.78.1)
+- Fit keeps s0 when a new value would worsen the validation days; fit page shows s0 by outdoor
+  temperature.
+
 ## Works (0.78.0)
 - Dashboard, messages, charts, sensor names and status texts in English or German (HA language);
   English README with schematic and screenshots; CSV import reads English headers.

@@ -553,7 +553,11 @@ def _fit_files():
               "val_mae_current": {"4h": 0.092}, "val_mae_new": {"4h": 0.093}, "val_mae_all_new": {"4h": 0.093},
               "params_current": {"cr": 28.0, "u": 0.2}, "params_new": {"cr": 26.0, "u": 0.2},
               "params_raw": {"cr": 26.0, "cs": 6.2}, "valve_hours": 148.0, "valve_share": 0.11,
-              "fixed": ["kv"], "weak_kept": ["kv"]}
+              "fixed": ["kv"], "weak_kept": ["kv"],
+              "s0_weather": {"days": 3, "n": 4, "clear": False, "s0_mean": -0.3, "s0_std": 0.31,
+                             "points": [{"from": "2026-11-27T00:00:00+00:00", "at": a, "p": 1.8, "s0": s}
+                                        for a, s in ((-3.3, -0.29), (-2.1, -0.53), (1.0, -0.32), (6.0, 0.18))],
+                             "at": {"slope": 0.028, "intercept": -0.33, "r": 0.32, "rest_std": 0.31}}}
     status = {"finished_at": "2026-12-10T05:10:00+00:00", "store_from": "2025-06-18T00:00:00+00:00",
               "store_to": "2026-12-10T00:00:00+00:00", "fit": fitres}
     tf._write_json(os.path.join(tf.data_dir(), tf.STATUS_FILE), status)
@@ -590,6 +594,9 @@ def test_fit_view_with_status_history_and_compare(client):
     cmp = d["compare"]
     assert cmp["available"] and cmp["better_label"] == "ganzer Zeitraum"
     assert [r["key"] for r in cmp["rows"]] == ["short", "long", "current"]
+    w = d["s0_weather"]                  # 0.78.1: s0 by outdoor temperature
+    assert w["points"][0] == [-3.3, -0.29] and w["clear"] is False
+    assert "Keine klare Abhängigkeit" in w["text"] and "0,028" in w["text"]
 
 
 def test_valve_note_names_the_real_reason():

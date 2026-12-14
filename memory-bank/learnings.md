@@ -644,3 +644,14 @@
 - (0.77.1) 0.77.0 rebuild on the owner's data (25.11.–12.12., old vs new): hot water heat 97 → 111 kWh, AZ 2.94 → 3.19; heating 885 → 869 kWh, AZ 2.97 → 2.92. 21 of 48 charges had a defrost, together −20.6 kWh from the screed (about 0.7 kW per charging hour); DHW COP line 3.23 + 0.062 × outdoor. Statistics without the removed import start 14.11. (HA recorder 30 days).
 - (0.77.2) Storage horizon replay (`planeval.replay`, owner's log 1.–13.12., 292 h, perfect foresight): 24 h 66.47 € vs controller C 75.75 € (saving 9.28 €), 48 h 66.39 € (9.36 €); same 9 starts. Local solve 0.22 s per plan at 24 h, 1.1 s at 48 h. Owner's HA at 24 h: median 0.48 s, p90 4.4 s, max 9.9 s (MILP limit 8 s).
 - (0.78.0) i18n pitfalls: a local variable named `t` (or a JS helper `tr`) shadows the translation function – `balance.night_record`, `settings.import_view`, `editTable` and `renderCircuits` had one; strings evaluated at module load (`PAGES`, `STAT_PERIODS`) need the language before `app.js` runs, so `./api/i18n.js` and `static/i18n.js` load first. Mechanical wrapping of `app.js` (acorn, 900+ edits) missed short words without umlauts (`aus`, `ja`, `frei`) and wrapped attribute templates and URLs; a DOM scan for umlauts in English over all pages found the rest. The dictionary has about 1,490 entries.
+
+## s0 jump after the store rebuild (owner exports 2026-12-14 06:00 and 22:56)
+- The 07:02 run rebuilt the store from HA (import removed) and moved s0 −0.363 → −0.012 K while the
+  validation disturbance went −0.067 → −0.345 kW (still inside ±0.5, so it was accepted then).
+- Cause: the PV column from HA is about 40 % lower for 15.10.–06.12. (weekly ratio 0.60–0.66) than
+  the imported PV; gpv was fitted on the higher PV. Swapping the old PV back alone gives s0 −0.60.
+- s0 per 3-day window (06.11.–12.12., AT −3.7…+7.0 °C) scatters ±0.33 K. Line over AT:
+  +0.028 K/K, r 0.32. Over the floor heat P: −0.43 K/kW, r −0.59, but a P slope replayed in the
+  observer moves the validation disturbance only −0.279 → −0.248 kW and widens the window scatter
+  0.37 → 0.47. One s0 is the better choice for now.
+- One `estimate_s0` per 3-day window costs about 8 observer replays of 4 days.

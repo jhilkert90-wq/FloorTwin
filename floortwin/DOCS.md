@@ -69,7 +69,13 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
   from the Home Assistant history. A new set is accepted only if it predicts the held-out days at
   least 0.5 % better, so the parameters do not wander without a reason.
   - s0 (screed vs return) is re-estimated every night so that the observer needs no unexplained
-    heat on average.
+    heat on average. Since 0.78.1 a new s0 is only taken when the unexplained heat on the held-out
+    days does not grow (reason "der bisherige Wert bleibt" otherwise). A rebuilt data store with a
+    different PV scale, for example, can move s0 a lot without the model getting better.
+  - **s0 by outdoor temperature (0.78.1):** the fit page shows s0 per 3-day window over the mean
+    outdoor temperature, with a regression line and one sentence: a clear dependence
+    (|r| ≥ 0.6 and at least 0.05 K per K), or "a single value fits". This is for checking only;
+    the model keeps one s0.
   - As a check, the mean unexplained heat on the held-out days must stay within ±0.5 kW.
   - **Changing a sensor (0.39.0):** the data store remembers which entities it was built from.
     When one of them changes (e.g. a new room temperature sensor in `indoor_temp_entity`), the

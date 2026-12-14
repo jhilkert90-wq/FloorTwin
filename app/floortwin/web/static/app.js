@@ -577,6 +577,7 @@ function renderLoop(root) {
   wireActions(root);
   wireModel(root);
   drawLearned(S.extras);
+  drawS0Weather(S.fit && S.fit.s0_weather);
   const draw = () => {
     const el = $("#loop");
     el.innerHTML = loopSVG(Math.min(width(el), 1220), L);
@@ -644,7 +645,23 @@ function fitHTML(F) {
   const fit = `<div class="card mt"><h3>${tr("Nächtlicher Fit")}</h3><p class="msgbox ${esc(F.level)}">${esc(F.text)}</p>${kp}
     <div>${actionBtn("fit_now", F.requested ? tr("Fit angefordert") : tr("Fit jetzt starten"), { primary: true, disabled: F.requested })} <span class="act-msg sub"></span></div>${actionNote()}
     <p class="sub">${tr("Startdaten (")}<code>two_node_seed.csv.gz</code>${tr(") hochladen: Seite")} <a href="#/einstellungen">${tr("Einstellungen")}</a>.</p>${params}${hist}</div>`;
-  return fit + compareHTML(F.compare) + `<div class="grid g-why mt">${evalHTML()}${exportHTML(ing)}</div>`;
+  return fit + s0WeatherHTML(F.s0_weather) + compareHTML(F.compare) + `<div class="grid g-why mt">${evalHTML()}${exportHTML(ing)}</div>`;
+}
+function s0WeatherHTML(W) {
+  if (!W) return "";
+  return `<div class="card mt"><h3>${tr("Estrich minus Rücklauf je Außentemperatur")}</h3>
+    <p class="sub">${tr("s0 je {0}-Tage-Fenster aus dem letzten Fit, mit Ausgleichsgerade. Nur zur Kontrolle: das Modell nutzt einen Wert.", [W.days])}</p>
+    ${W.points.length > 1 ? `<div id="s0chart" class="chart" style="height:${chartH(200)}px"></div>` : ""}<p class="msgbox ${W.clear ? "warn" : "info"}">${esc(W.text)}</p></div>`;
+}
+function drawS0Weather(W) {
+  const el = $("#s0chart");
+  if (!W || !el) return;
+  const xs = W.points.map((p) => p[0]), lo = Math.min(...xs), hi = Math.max(...xs);
+  const L = W.line, series = [{ name: "s0", type: "scatter", symbolSize: 8, data: W.points, itemStyle: { color: css("--heat") } }];
+  if (L) series.push({ name: tr("Gerade"), type: "line", showSymbol: false, data: [[lo, L.intercept + L.slope * lo], [hi, L.intercept + L.slope * hi]], lineStyle: { color: css("--mu"), type: "dashed", width: 1.4 } });
+  chart(el).setOption({ animation: false, tooltip: tip({ trigger: "item", formatter: (p) => `${fmt(p.value[0], 1)} °C · s0 ${fmt(p.value[1], 2)} K` }), grid: { left: 44, right: 12, top: 10, bottom: 34 },
+    xAxis: { type: "value", scale: true, name: tr("Außen °C"), nameLocation: "middle", nameGap: 22, nameTextStyle: { color: css("--mu") }, axisLabel: { color: css("--mu") }, splitLine: { show: false }, axisLine: { lineStyle: { color: css("--line") } } },
+    yAxis: axisY({ name: "K", nameTextStyle: { color: css("--mu") }, axisLabel: { color: css("--mu"), formatter: (v) => fmt(v, 2) } }), series });
 }
 function compareHTML(C) {
   if (!C || !C.available) return "";

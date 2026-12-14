@@ -1,6 +1,16 @@
 # Active context
 
-_Last updated: 2026-12-14 (0.78.0)_
+_Last updated: 2026-12-14 (0.78.1)_
+
+## 0.78.1 (2026-12-14) – s0 guard and s0 by outdoor temperature
+- Owner saw "Estrich minus Rücklauf" jump −0.363 → −0.012 K and asked whether mild weather is the
+  cause, then whether a regression line over outdoor temperature would be better (last two weeks
+  covered −5…+5 °C).
+- Answer: mainly the rebuilt store (lower PV from HA); the weather effect is weak and noisy
+  (numbers in learnings). Done: guard `s0_worse`, diagnostic `s0_by_weather` on the fit page.
+- Next: watch the fit page card over the coming weeks; a model slope `s0_at` only if |r| ≥ 0.6
+  holds and a replay improves the validation days.
+- Open: the owner's repo description and topics must be set by hand (proxy blocks the API).
 
 ## 0.78.0 (2026-12-14) – English everywhere, new README
 - Owner: English in the whole add-on (dashboard to config), language detected from HA: German for

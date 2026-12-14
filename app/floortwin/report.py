@@ -49,7 +49,8 @@ PARAM_INFO: Dict[str, Tuple[str, str, str]] = {
            N_("Grundwärme von Geräten und Personen. Kann leicht negativ werden, wenn sie andere Effekte ausgleicht.")),
     "s0": (N_("Estrich minus Rücklauf"), N_("K"),
            N_("Abgleich zwischen Rücklauf und Estrich im Modell: so gewählt, dass der Beobachter im Mittel keine "
-           "unerklärte Wärme braucht. Kann negativ sein, weil der Modell-Estrich die ganze Speichermasse meint.")),
+           "unerklärte Wärme braucht. Kann negativ sein, weil der Modell-Estrich die ganze Speichermasse meint. "
+           "Übernommen wird er nur, wenn die Prüftage nicht schlechter werden.")),
     "eta": (N_("Wärmeübergang Wasser → Estrich"), N_("Anteil"),
             N_("1 = das Heizwasser gibt seine Wärme vollständig an den Estrich ab.")),
     "kv": (N_("Abzweig Rücklauf-Ventil"), N_("kW"),
@@ -245,6 +246,10 @@ def reason_text(code: Dict[str, Any]) -> str:
     if c == "disturbance":
         return (t("Der Beobachter bräuchte an den Prüftagen im Mittel {value} kW unerklärte Wärme (erlaubt "
                   "±{limit} kW) – die Werte passen nicht zur Messung.", value=_f(code.get('value')), limit=_f(code.get('limit'))))
+    if c == "s0_worse":
+        return (t("Der neue Abgleich Estrich/Rücklauf (s0 {s0} K) hätte die unerklärte Wärme an den Prüftagen "
+                  "vergrößert ({old} → {new} kW) – der bisherige Wert bleibt.", s0=_f(code.get('s0')),
+                  old=_f(code.get('old')), new=_f(code.get('new'))))
     if c == "tau":
         return t("Die berechneten Zeitkonstanten wären physikalisch unplausibel.")
     if c == "invalid":

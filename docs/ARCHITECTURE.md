@@ -584,6 +584,13 @@ The legacy `heat_forecast_state.json` (`cop_bins` at half weight, `daily_energy`
    - Check: the mean disturbance on the validation days must stay within ±0.5 kW.
    - If the dynamics are not better but s0 changed, the status is `s0_updated` (dynamics kept,
      s0 corrected).
+   - Guard (0.78.1): a new s0 (≥ `S0_MIN_CHANGE`) is only taken if |validation disturbance| with
+     it is at most `S0_DIST_TOL` (0.02 kW) above the value with the current s0 and the same
+     dynamics; otherwise the code is `s0_worse` and the current s0 stays.
+   - Temperature check (0.78.1, `s0_by_weather`): `estimate_s0` per 3-day window (24 h warm-up,
+     at most 20, newest first), least-squares lines of s0 over the mean AT and the mean P, stored
+     as `s0_weather` in the run result and shown on the fit page. It is a diagnostic only, and
+     `clear` means |r| ≥ 0.6 and |slope| ≥ 0.05 K/K.
    - An auto set without `observer_dist_val_kw` (imported from legacy, or written before 0.4.1)
      triggers a fit right away, at most once a day (`needs_s0_migration`).
 

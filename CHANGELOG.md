@@ -8,6 +8,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.78.1] - 2026-12-14
+
+### Fixed
+- Nightly fit: a new "Estrich minus Rücklauf" (s0) is only taken when it does not increase the
+  unexplained heat on the held-out days. Before, a rebuilt data store could move it a lot (e.g.
+  −0.36 → −0.01 K) although the check got worse.
+
+### Added
+- Fit page: s0 per 3-day window over the outdoor temperature, with a regression line and a short
+  verdict, to show whether the offset depends on the weather.
+
 ## [0.78.0] - 2026-12-14
 
 ### Added
@@ -1723,7 +1734,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.78.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.78.1...HEAD
+[0.78.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.78.0...v0.78.1
 [0.78.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.77.2...v0.78.0
 [0.77.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.77.1...v0.77.2
 [0.77.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.77.0...v0.77.1

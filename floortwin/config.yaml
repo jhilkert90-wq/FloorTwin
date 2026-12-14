@@ -1,10 +1,10 @@
 # FloorTwin add-on. Options must match app/floortwin/config.py DEFAULTS (tests/test_addon_config.py).
 name: FloorTwin
-version: "0.77.2"
+version: "0.78.0"
 slug: floortwin
 image: ghcr.io/jhilkert90-wq/floortwin-{arch}
-description: Underfloor heating control with a two-node room + screed model (controller C). Runs next to or instead of ML
-  Heating Underfloor.
+description: Digital twin for underfloor heating with a heat pump. Plans the heat for the cheapest hours (prices, PV,
+  COP) and keeps the room on target. Any heat pump; English and German.
 url: "https://github.com/jhilkert90-wq/FloorTwin"
 arch:
 - aarch64

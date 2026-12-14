@@ -1,4 +1,4 @@
-"""German texts of the history import on the Einstellungen page of the web dashboard (0.67.0)."""
+"""Texts (German source, see :mod:`floortwin.i18n`) of the history import on the Einstellungen page of the web dashboard (0.67.0)."""
 
 from __future__ import annotations
 
@@ -6,61 +6,63 @@ from datetime import datetime
 from typing import Any, Dict
 
 from . import influx_import as ii
+from .i18n import N_, t
 
 # German names of the targets (the add-on image has no translations folder)
 LABELS: Dict[str, str] = {
-    "indoor_temp_entity": "Raumtemperatur",
-    "outdoor_temp_entity": "Außentemperatur",
-    "outlet_temp_entity": "Vorlauftemperatur",
-    "inlet_temp_entity": "Rücklauftemperatur",
-    "flow_rate_entity": "Durchfluss",
-    "thermal_power_entity": "Wärmeleistung",
-    "power_consumption_entity": "Stromaufnahme Wärmepumpe",
-    "pv_power_entity": "PV-Leistung",
-    "hp_compressor_frequency_entity": "Verdichterfrequenz",
-    "hp_source_temperature_entity": "Quellentemperatur (BT28)",
-    "hp_evaporator_temperature_entity": "Verdampfer (BT16)",
-    "hp_time_to_defrost_entity": "Zeit bis Abtauung",
-    "defrost_status_entity": "Abtauung an/aus",
-    "dhw_status_entity": "Warmwasser an/aus",
-    "dhw_load_temp_entity": "Warmwasser-Ladetemperatur",
-    "dhw_top_temp_entity": "Warmwasser oben",
-    "disinfection_status_entity": "Desinfektion an/aus",
-    "fireplace_status_entity": "Kamin an/aus",
-    "fireplace_temp_entity": "Kamintemperatur",
-    "sun_protection_entity": "Sonnenschutz",
-    "wind_speed_entity": "Windgeschwindigkeit",
-    "return_valve_entities": "Rücklauf-Ventil",
-    "openweathermap_temp_entity#humidity": "Wetter-Luftfeuchte",
-    "helper:dhw_heat": "Hilfsspalte: WW-Wärmeleistung",
-    "helper:heating_heat": "Hilfsspalte: Heiz-Wärmeleistung",
-    "helper:cooling_heat": "Hilfsspalte: Kühlleistung",
-    "helper:basement_temp": "Hilfsspalte: Kellertemperatur (→ Rücklauf-Ventil)",
+    "indoor_temp_entity": N_("Raumtemperatur"),
+    "outdoor_temp_entity": N_("Außentemperatur"),
+    "outlet_temp_entity": N_("Vorlauftemperatur"),
+    "inlet_temp_entity": N_("Rücklauftemperatur"),
+    "flow_rate_entity": N_("Durchfluss"),
+    "thermal_power_entity": N_("Wärmeleistung"),
+    "power_consumption_entity": N_("Stromaufnahme Wärmepumpe"),
+    "pv_power_entity": N_("PV-Leistung"),
+    "hp_compressor_frequency_entity": N_("Verdichterfrequenz"),
+    "hp_source_temperature_entity": N_("Quellentemperatur (BT28)"),
+    "hp_evaporator_temperature_entity": N_("Verdampfer (BT16)"),
+    "hp_time_to_defrost_entity": N_("Zeit bis Abtauung"),
+    "defrost_status_entity": N_("Abtauung an/aus"),
+    "dhw_status_entity": N_("Warmwasser an/aus"),
+    "dhw_load_temp_entity": N_("Warmwasser-Ladetemperatur"),
+    "dhw_top_temp_entity": N_("Warmwasser oben"),
+    "disinfection_status_entity": N_("Desinfektion an/aus"),
+    "fireplace_status_entity": N_("Kamin an/aus"),
+    "fireplace_temp_entity": N_("Kamintemperatur"),
+    "sun_protection_entity": N_("Sonnenschutz"),
+    "wind_speed_entity": N_("Windgeschwindigkeit"),
+    "return_valve_entities": N_("Rücklauf-Ventil"),
+    "openweathermap_temp_entity#humidity": N_("Wetter-Luftfeuchte"),
+    "helper:dhw_heat": N_("Hilfsspalte: WW-Wärmeleistung"),
+    "helper:heating_heat": N_("Hilfsspalte: Heiz-Wärmeleistung"),
+    "helper:cooling_heat": N_("Hilfsspalte: Kühlleistung"),
+    "helper:basement_temp": N_("Hilfsspalte: Kellertemperatur (→ Rücklauf-Ventil)"),
 }
-NONE = "— nicht übernehmen —"
-DERIVE = {"defrost": "Abtauung aus negativer Wärmeleistung bzw. BT16 ableiten",
-          "fireplace": "Kamin an/aus aus der Kamintemperatur ableiten",
-          "dhw": "Warmwasser an/aus aus der WW-Wärmeleistung ableiten",
-          "thermal": "Wärmeleistung aus den Hilfsspalten (Heizen + WW) bilden",
-          "valve": "Rücklauf-Ventil aus der Kellertemperatur ableiten (kalt oder schneller Abfall = offen)"}
-STEP_DE = {"build": "Aufbereiten", "remove": "Entfernen", "fit": "Fit (Neuaufbau angefordert)",
-           "hpprofile": "Verdichterprofil", "dfprofile": "Abtauprofil", "copmap": "COP-Kennfeld",
-           "dhw_calib": "Warmwasser-Kalibrierung", "fireplace": "Kamin"}
+NONE = N_("— nicht übernehmen —")
+DERIVE = {"defrost": N_("Abtauung aus negativer Wärmeleistung bzw. BT16 ableiten"),
+          "fireplace": N_("Kamin an/aus aus der Kamintemperatur ableiten"),
+          "dhw": N_("Warmwasser an/aus aus der WW-Wärmeleistung ableiten"),
+          "thermal": N_("Wärmeleistung aus den Hilfsspalten (Heizen + WW) bilden"),
+          "valve": N_("Rücklauf-Ventil aus der Kellertemperatur ableiten (kalt oder schneller Abfall = offen)")}
+STEP_DE = {"build": N_("Aufbereiten"), "remove": N_("Entfernen"), "fit": N_("Fit (Neuaufbau angefordert)"),
+           "hpprofile": N_("Verdichterprofil"), "dfprofile": N_("Abtauprofil"), "copmap": N_("COP-Kennfeld"),
+           "dhw_calib": N_("Warmwasser-Kalibrierung"), "fireplace": N_("Kamin")}
 
 
 def option_label(target: str) -> str:
     """'Raumtemperatur – sensor.rt_mittelwert' for a target."""
-    name = LABELS.get(target, target)
+    name = t(LABELS.get(target, target))
     if target.startswith("helper:"):
         return name
     ent = ii.option_entity(target)
     if "#" in target:
         ent = f"{ent} ({target.split('#')[1]})" if ent else ""
-    return f"{name} – {ent}" if ent else f"{name} – (nicht konfiguriert)"
+    return f"{name} – {ent}" if ent else t("{name} – (nicht konfiguriert)", name=name)
 
 
 def _dt(ts: Any) -> str:
     try:
-        return datetime.fromtimestamp(float(ts)).strftime("%d.%m.%Y")
+        from .i18n import current
+        return datetime.fromtimestamp(float(ts)).strftime("%d.%m.%Y" if current() == "de" else "%Y-%m-%d")
     except (TypeError, ValueError):
         return ""

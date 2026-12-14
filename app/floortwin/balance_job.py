@@ -25,6 +25,7 @@ import numpy as np
 import pandas as pd
 
 from . import balance, config
+from .i18n import N_, t
 
 LOGGER = logging.getLogger(__name__)
 
@@ -37,7 +38,7 @@ BACKFILL_DAYS = 7
 RETRY_MISSING = timedelta(hours=1)   # 0.61.1: a missing newest night is tried again at most hourly
 # 0.52.0: nights from the heating-circuit import (balance_import)
 IMPORT_NIGHTS_PER_RUN = 60          # per evaluation run; the rest follows with the next run
-BEFORE_START = "vor dem Ausgangsstand – Ventilstand unbekannt"
+BEFORE_START = N_("vor dem Ausgangsstand – Ventilstand unbekannt")
 # 0.50.0: pressure coupling between the circuits (opening one gives the others less)
 PRESSURE_MIN_REL = 0.02       # a new state counts when the total changed by at least 2 %
 PRESSURE_MIN_LPM = 0.5        # ... and the untouched circuits of a distributor carry this much (0.05-l/min meters)
@@ -187,19 +188,19 @@ def phase(data: Dict[str, Any], now: Optional[datetime] = None) -> Dict[str, Any
     now = now or datetime.now(timezone.utc)
     setup = setup_of(data)
     if setup is None or setup.validate():
-        return {"phase": "setup", "text": "Einrichtung – Heizkreisliste ausfüllen"}
+        return {"phase": "setup", "text": t("Einrichtung – Heizkreisliste ausfüllen")}
     rev = current_revision(data)
     settle = datetime.fromisoformat(rev["settle_until"])
     if now < settle:
-        return {"phase": "settling", "text": f"Einschwingen bis {settle.astimezone():%d.%m. %H:%M}",
+        return {"phase": "settling", "text": t("Einschwingen bis {when}", when=f"{settle.astimezone():%d.%m. %H:%M}"),
                 "until": rev["settle_until"]}
     valid = [n for n in nights_of(data, rev["id"]) if n.get("valid")]     # locked nights left out
     rec = data.get("recommendation")
     if rec and rec.get("balanced"):
-        return {"phase": "balanced", "text": "Abgeglichen – Überwachung läuft", "nights": len(valid)}
+        return {"phase": "balanced", "text": t("Abgeglichen – Überwachung läuft"), "nights": len(valid)}
     if rec and rec.get("revision") == rev["id"]:
-        return {"phase": "recommendation", "text": "Empfehlung bereit", "nights": len(valid)}
-    return {"phase": "observing", "text": f"Beobachten – {len(valid)}/{MIN_NIGHTS} gültige Nächte",
+        return {"phase": "recommendation", "text": t("Empfehlung bereit"), "nights": len(valid)}
+    return {"phase": "observing", "text": t("Beobachten – {n}/{need} gültige Nächte", n=len(valid), need=MIN_NIGHTS),
             "nights": len(valid)}
 
 
@@ -407,7 +408,7 @@ def set_initial_since(data: Dict[str, Any], day: Any, tz: str = "Europe/Berlin")
     since = pd.Timestamp(day).tz_localize(tz) if pd.Timestamp(day).tzinfo is None else pd.Timestamp(day)
     since = since.normalize().tz_convert("UTC").to_pydatetime()
     if len(revs) > 1 and since >= datetime.fromisoformat(revs[1]["since"]):
-        raise ValueError("Der Ausgangsstand muss vor dem zweiten Stand beginnen.")
+        raise ValueError(t("Der Ausgangsstand muss vor dem zweiten Stand beginnen."))
     revs[0]["since"] = since.isoformat()
     revs[0]["settle_until"] = since.isoformat()
     setup = setup_of(data)

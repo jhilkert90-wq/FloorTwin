@@ -397,4 +397,5 @@ def due_start_hours_text(st: Dict[str, Any]) -> Optional[str]:
         return None
     order = sorted(range(24), key=lambda h: -hours[h])
     top = sorted(order[:3])
-    return ", ".join(f"{h:02d}–{(h + 1) % 24:02d} Uhr" for h in top if hours[h] > 0)
+    from .i18n import t
+    return ", ".join(t("{a}–{b} Uhr", a=f"{h:02d}", b=f"{(h + 1) % 24:02d}") for h in top if hours[h] > 0)

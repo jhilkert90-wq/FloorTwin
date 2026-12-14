@@ -1,6 +1,20 @@
 # Active context
 
-_Last updated: 2026-12-14 (0.77.2)_
+_Last updated: 2026-12-14 (0.78.0)_
+
+## 0.78.0 (2026-12-14) – English everywhere, new README
+- Owner: English in the whole add-on (dashboard to config), language detected from HA: German for
+  `de*`, English otherwise; then an attractive English README with benefits, target groups, a
+  schematic and that it works without a NIBE heat pump. Owner choices: dashboard = HA profile
+  language, else system; sensors follow the system language; a designed SVG; all four target groups
+  (underfloor + heat pump, dynamic tariff / PV, data fans, fireplace / stove). Owner also asked for
+  example screenshots in the README and new repo topics and description.
+- Done: `i18n.py` + `locale/en.json` (German text = key), middleware and header, `i18n.js`
+  runtime, all backend texts and `app.js` wrapped, English screenshots, `how-it-works.svg`.
+- Next: update the GitHub repo description and topics after the release (owner asked). Owner
+  asked how many people use the add-on: GitHub traffic only (no stars yet); an exact count needs
+  opt-in telemetry with a server – only on the owner's yes.
+- Open: texts stored by background jobs with numbers keep the language they were computed in.
 
 ## 0.77.2 (2026-12-14) – Storage horizon 24 vs 48 h
 - Owner asked whether `storage_horizon_hours` 48 helps and whether costs and statistics stay right.

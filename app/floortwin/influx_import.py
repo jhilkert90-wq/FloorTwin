@@ -40,6 +40,7 @@ import numpy as np
 import pandas as pd
 
 from . import config
+from .i18n import N_, t
 
 LOGGER = logging.getLogger(__name__)
 
@@ -858,7 +859,7 @@ def derive(built: Dict[str, Tuple[np.ndarray, np.ndarray]], flags: Dict[str, boo
         d = minutes("helper:dhw_heat", *sp)
         tot = (h if h is not None else 0.0) + (d.fillna(0.0) if d is not None else 0.0) if h is not None else d
         t, v = changes(tot, 0)
-        out["thermal_power_entity"] = {"t": t, "v": v, "from": "Heiz- + WW-Wärmeleistung"}
+        out["thermal_power_entity"] = {"t": t, "v": v, "from": N_("Heiz- + WW-Wärmeleistung")}
         built["thermal_power_entity"] = (t, v)
     if flags.get("defrost", True) and "defrost_status_entity" not in built:
         if "thermal_power_entity" in built:
@@ -869,7 +870,7 @@ def derive(built: Dict[str, Tuple[np.ndarray, np.ndarray]], flags: Dict[str, boo
                 freq = pd.Series(hpprofile.RUNNING_HZ + 1.0, index=heat.index)
             flag = hpprofile.defrost_from_heat(heat, freq).astype(float).where(heat.notna())
             t, v = changes(flag, 0)
-            out["defrost_status_entity"] = {"t": t, "v": v, "from": "Wärmeleistung negativ"}
+            out["defrost_status_entity"] = {"t": t, "v": v, "from": N_("Wärmeleistung negativ")}
         elif "hp_evaporator_temperature_entity" in built:
             sp = span(["hp_evaporator_temperature_entity"])
             bt16 = minutes("hp_evaporator_temperature_entity", *sp)
@@ -877,18 +878,18 @@ def derive(built: Dict[str, Tuple[np.ndarray, np.ndarray]], flags: Dict[str, boo
             run = (freq.fillna(0.0) > hpprofile.RUNNING_HZ) if freq is not None else True
             flag = ((bt16 > BT16_DEFROST_C) & run).astype(float).where(bt16.notna())
             t, v = changes(flag, 0)
-            out["defrost_status_entity"] = {"t": t, "v": v, "from": "Verdampfer (BT16) > +5 °C"}
+            out["defrost_status_entity"] = {"t": t, "v": v, "from": N_("Verdampfer (BT16) > +5 °C")}
     if flags.get("fireplace", True) and "fireplace_status_entity" not in built and "fireplace_temp_entity" in built:
         sp = span(["fireplace_temp_entity"])
         temp = minutes("fireplace_temp_entity", *sp)
         t, v = changes((temp > FIRE_ON_C).astype(float).where(temp.notna()), 0)
-        out["fireplace_status_entity"] = {"t": t, "v": v, "from": "Kamintemperatur > 55 °C"}
+        out["fireplace_status_entity"] = {"t": t, "v": v, "from": N_("Kamintemperatur > 55 °C")}
     if flags.get("dhw", True) and "dhw_status_entity" not in built and "helper:dhw_heat" in built:
         sp = span(["helper:dhw_heat"])
         heat = minutes("helper:dhw_heat", *sp)
         on = bridge(heat > DHW_HEAT_ON_W, DHW_BRIDGE_MIN)      # a defrost inside a charge: −7 kW
         t, v = changes(on.astype(float).where(heat.notna()), 0)
-        out["dhw_status_entity"] = {"t": t, "v": v, "from": "WW-Wärmeleistung > 0,2 kW"}
+        out["dhw_status_entity"] = {"t": t, "v": v, "from": N_("WW-Wärmeleistung > 0,2 kW")}
     if flags.get("valve", True) and "helper:basement_temp" in built:
         cfg = dict(VALVE_DEFAULTS, **{k: v for k, v in (valve_cfg or {}).items() if k in VALVE_DEFAULTS})
         sp = span(["helper:basement_temp"])

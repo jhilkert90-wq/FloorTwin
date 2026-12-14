@@ -205,7 +205,7 @@ configuration:
     description: 'Brine inlet temperature for ground source heat pumps. Empty = the outdoor temperature is the source temperature (air source).'
   hp_evaporator_temperature_entity:
     name: '[HP] Evaporator temperature (optional)'
-    description: 'Evaporator sensor of the air source heat pump (e.g. NIBE BT16). FloorTwin learns below which evaporator temperature the defrost countdown runs and at which an early defrost comes (page Wärmepumpe).'
+    description: 'Evaporator sensor of the air source heat pump (e.g. NIBE BT16). FloorTwin learns below which evaporator temperature the defrost countdown runs and at which an early defrost comes (page Heat pump).'
   hp_time_to_defrost_entity:
     name: '[HP] Time to defrost (optional)'
     description: 'Sensor with the minutes to the next defrost, if the heat pump reports it (NIBE: a high value = not counting).'

@@ -1429,6 +1429,19 @@ Everything is in the add-on config folder under `floortwin/`:
 ## Web dashboard (0.63.0)
 The sidebar entry **FloorTwin** opens the new dashboard. On the phone it shows one column.
 
+**Language (0.78.0).** The dashboard speaks English and German. It follows the language of your
+Home Assistant profile (German for `de`, `de-AT` …, English for every other language); on port
+8099 without Home Assistant it uses Home Assistant's system language, else the browser's. Add
+`?lang=en` or `?lang=de` to the address to force one. The sensor names and status texts in Home
+Assistant follow the system language; entity ids, states and codes never change. Texts that a
+background job stores (for example the balancing advice of a night) keep the language they were
+computed in. The page names below are the German ones, followed by the English ones in brackets
+where they differ: Übersicht (Overview), Speicher (Storage), Statistik (Statistics), Verlauf
+(History), Wärmepumpe (Heat pump), Heizkreise (Heating circuits), Warmwasser (Hot water), Kamin
+(Fireplace), Modell & Fit (Model & fit), Einstellungen (Settings). The balancing CSV keeps its
+German column names; the import also reads the English ones (`room`, `sensor`, `role`,
+`area m²`, `circuit`, `return sensor`, `length m`, `flow l/min`, `fully open` …).
+
 **Pages**
 - **Übersicht**
   - energy flow: outside, heat pump, screed, room, PV;

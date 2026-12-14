@@ -1,7 +1,7 @@
 # FloorTwin
 
-Underfloor heating control for Home Assistant with a two-node room + screed model and
-controller C (screed cascade). It runs next to or instead of ML Heating Underfloor; the shared
-sensors keep the same entity ids, so you can switch between them in either direction.
+A digital twin for underfloor heating with a heat pump: FloorTwin learns how your house and
+screed store heat, plans the heat for the cheapest hours (dynamic prices, PV, COP) and keeps the
+room on target. Works with any heat pump; the dashboard speaks English and German.
 
 Start in `mode: shadow` and follow the **Documentation** tab.

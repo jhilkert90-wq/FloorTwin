@@ -1,8 +1,8 @@
 """The controller's current decision in words ("Warum?" panel of the web dashboard).
 
-``explain(row)`` turns the newest cycle row into a few short German sentences (the dashboard
-UI is German).  Each sentence is a dict ``{"key": topic, "text": ...}`` so the page can put the
-topic in bold.  Pure function: no I/O.
+``explain(row)`` turns the newest cycle row into a few short sentences in the request's language
+(German source texts, translated by :mod:`floortwin.i18n`).  Each sentence is a dict
+``{"key": topic, "text": ...}`` so the page can put the topic in bold.  Pure function: no I/O.
 """
 
 from __future__ import annotations
@@ -10,21 +10,17 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
-
-def _de(v: Any, digits: int = 1) -> str:
-    try:
-        return f"{float(v):.{digits}f}".replace(".", ",")
-    except (TypeError, ValueError):
-        return "–"
+from ..i18n import N_, t
+from ..i18n import num as _de
 
 
 def _clock(ts: Optional[str], hour: int) -> Optional[int]:
     """Local clock hour ``hour`` hours after the cycle time ``ts``."""
     try:
-        t = datetime.fromisoformat(str(ts))
+        when = datetime.fromisoformat(str(ts))
     except (TypeError, ValueError):
         return None
-    return (t.astimezone() + timedelta(hours=hour)).hour
+    return (when.astimezone() + timedelta(hours=hour)).hour
 
 
 def _pauses(sto: Dict[str, Any]) -> List[tuple]:
@@ -42,6 +38,10 @@ def _pauses(sto: Dict[str, Any]) -> List[tuple]:
     return out
 
 
+def _item(key: str, text: str) -> Dict[str, str]:
+    return {"key": t(key), "text": text}
+
+
 def _plan_sentence(row: Dict[str, Any]) -> Optional[Dict[str, str]]:
     sto = row.get("storage") or {}
     c = row.get("C") or {}
@@ -49,33 +49,33 @@ def _plan_sentence(row: Dict[str, Any]) -> Optional[Dict[str, str]]:
     if not sto or status is None:
         return None
     if status not in ("ok", "band_violated"):
-        return {"key": "Speicherplan", "text": f"nicht nutzbar ({status}) – Regler C regelt ohne Plan."}
+        return _item("Speicherplan", t("nicht nutzbar ({status}) – Regler C regelt ohne Plan.", status=status))
     heat = sto.get("heat_kw") or []
     now_kw = heat[0] if heat else None
     parts = []
     all_pauses = _pauses(sto)
     if now_kw is not None and now_kw >= 0.05:
-        parts.append(f"heizt jetzt {_de(now_kw)} kW")
+        parts.append(t("heizt jetzt {kw} kW", kw=_de(now_kw)))
     else:
         # 0.65.0: a pause that starts now gets its end, and the fire is named when it carries the room
         first = all_pauses[0] if all_pauses and all_pauses[0][0] == 0 else None
         end = _clock(row.get("ts"), first[1]) if first and first[1] < len(heat) else None
-        text = f"pausiert bis {end} Uhr" if end is not None else "pausiert gerade"
+        text = t("pausiert bis {end} Uhr", end=end) if end is not None else t("pausiert gerade")
         fire = row.get("fire") or {}
         if fire.get("burning") or (fire.get("kw") or 0.0) > 0.05:
-            text += " – der Kamin heizt"
+            text += t(" – der Kamin heizt")
         parts.append(text)
     pauses = [p for p in all_pauses if p[0] > 0][:2]
     for h0, h1 in pauses:
         a, b = _clock(row.get("ts"), h0), _clock(row.get("ts"), h1)
         if a is not None and b is not None:
-            parts.append(f"Pause {a}–{b} Uhr")
+            parts.append(t("Pause {a}–{b} Uhr", a=a, b=b))
     text = ", ".join(parts)
     if status == "band_violated":
-        text += " – das Komfortband wird im Plan verletzt"
+        text += t(" – das Komfortband wird im Plan verletzt")
     if c.get("source") != "storage":
-        text += " (Plan rechnet nur mit, Regler C regelt)"
-    return {"key": "Speicherplan", "text": text + "."}
+        text += t(" (Plan rechnet nur mit, Regler C regelt)")
+    return _item("Speicherplan", text + ".")
 
 
 def _hp_sentence(row: Dict[str, Any]) -> Optional[Dict[str, str]]:
@@ -85,47 +85,48 @@ def _hp_sentence(row: Dict[str, Any]) -> Optional[Dict[str, str]]:
     from .data import hp_state
     if hp_state(row) == "defrost":                  # 0.73.0: not "steht"
         heat = (row.get("meas") or {}).get("power_kw")
-        text = "taut ab"
+        text = t("taut ab")
         if heat is not None and float(heat) < 0:
-            text += f" – holt {_de(-float(heat))} kW aus dem Estrich zurück"
+            text += t(" – holt {kw} kW aus dem Estrich zurück", kw=_de(-float(heat)))
         if fl.get("status") == "held":
-            text += f"; FloorTwin hält die letzte Grenze ({fl.get('hz')} Hz)"
-        return {"key": "Wärmepumpe", "text": text + "."}
+            text += t("; FloorTwin hält die letzte Grenze ({hz} Hz)", hz=fl.get("hz"))
+        return _item("Wärmepumpe", text + ".")
     if not hp:
         return None
     gm, tgt, start = hp.get("gm_now"), hp.get("gm_target"), hp.get("gm_start")
     if phase == "waiting_for_start":
-        return {"key": "Wärmepumpe", "text": f"steht und wartet auf den Start: GM {_de(gm, 0)} bis {_de(start, 0)}"
-                                             f" – der Vorlauf wird angehoben, damit sie früher startet."}
+        return _item("Wärmepumpe", t("steht und wartet auf den Start: GM {gm} bis {start} – der Vorlauf wird "
+                                     "angehoben, damit sie früher startet.", gm=_de(gm, 0), start=_de(start, 0)))
     if phase == "stopping":
-        return {"key": "Wärmepumpe", "text": "soll ausgehen – der Vorlauf wird gesenkt."}
+        return _item("Wärmepumpe", t("soll ausgehen – der Vorlauf wird gesenkt."))
     hz, cap = fl.get("freq_now_hz"), fl.get("hz")
     heat = (row.get("meas") or {}).get("power_kw")
     if hz == 0 or (hz is None and heat is not None and heat < 0.1):
         # 0.65.0: was "läuft 0 Hz" while the pump stood still
-        text = "steht"
+        text = t("steht")
         if gm is not None:
-            text += f" (GM {_de(gm, 0)}" + (f", Start bei {_de(start, 0)})" if start is not None else ")")
-        return {"key": "Wärmepumpe", "text": text + "."}
+            text += (t(" (GM {gm}, Start bei {start})", gm=_de(gm, 0), start=_de(start, 0)) if start is not None
+                     else t(" (GM {gm})", gm=_de(gm, 0)))
+        return _item("Wärmepumpe", text + ".")
     push = hp.get("gm_push_k")
     if fl.get("mode") == "cap" and hz is not None and cap is not None and hz <= cap - 3:
-        text = f"läuft {hz} Hz unter der Grenze {cap} Hz"
+        text = t("läuft {hz} Hz unter der Grenze {cap} Hz", hz=hz, cap=cap)
         if tgt is not None:
-            text += f" → GM werden auf {_de(tgt, 0)} gezogen"
+            text += t(" → GM werden auf {gm} gezogen", gm=_de(tgt, 0))
         if push:
-            text += f" (Vorlauf +{_de(push, 2)} K)"
-        return {"key": "Wärmepumpe", "text": text + "."}
+            text += t(" (Vorlauf +{k} K)", k=_de(push, 2))
+        return _item("Wärmepumpe", text + ".")
     if hz is not None:
-        text = f"läuft {hz} Hz"
+        text = t("läuft {hz} Hz", hz=hz)
         if cap is not None and fl.get("mode") == "cap":
-            text += f" an der Grenze {cap} Hz"
+            text += t(" an der Grenze {cap} Hz", cap=cap)
             if int(fl.get("ice_extra_hz") or 0) > 0:
-                text += f" (davon +{int(fl['ice_extra_hz'])} Hz wegen Vereisung)"
+                text += t(" (davon +{hz} Hz wegen Vereisung)", hz=int(fl["ice_extra_hz"]))
         if gm is not None:
-            text += f", GM {_de(gm, 0)}"
+            text += t(", GM {gm}", gm=_de(gm, 0))
             if tgt is not None:
-                text += f" (Ziel {_de(tgt, 0)})"
-        return {"key": "Wärmepumpe", "text": text + "."}
+                text += t(" (Ziel {gm})", gm=_de(tgt, 0))
+        return _item("Wärmepumpe", text + ".")
     return None
 
 
@@ -136,11 +137,11 @@ def _room_sentence(row: Dict[str, Any]) -> Optional[Dict[str, str]]:
     if room is None or target is None:
         return None
     diff = float(room) - float(target)
-    where = "im Band" if abs(diff) <= 0.2 else ("zu warm" if diff > 0 else "zu kalt")
-    text = f"{_de(room, 2)} °C, Ziel {_de(target)} °C – {where}."
+    where = t("im Band") if abs(diff) <= 0.2 else (t("zu warm") if diff > 0 else t("zu kalt"))
+    text = t("{room} °C, Ziel {target} °C – {where}.", room=_de(room, 2), target=_de(target), where=where)
     if c.get("screed") is not None and c.get("slab_target") is not None:
-        text += f" Estrich {_de(c['screed'])} → Soll {_de(c['slab_target'])} °C."
-    return {"key": "Raum", "text": text}
+        text += t(" Estrich {screed} → Soll {slab} °C.", screed=_de(c["screed"]), slab=_de(c["slab_target"]))
+    return _item("Raum", text)
 
 
 def _per_hour(br: Dict[str, Any]) -> str:
@@ -159,10 +160,11 @@ def _per_hour(br: Dict[str, Any]) -> str:
     total = el_dfr + back                         # from the shown parts, so the sum adds up
     extra_kw = total / (cyc_min / 60.0)
     run_kw = heat_kw / steady
-    return (f" Pro Stunde gerechnet: eine Abtauung kostet {_de(total, 2)} kWh Strom ({_de(el_dfr, 2)} fürs Abtauen + "
-            f"{_de(back, 2)}, um die Wärme aus dem Estrich nachzuheizen), über Ø {_de(cyc_min, 0)} min verteilt "
-            f"{_de(extra_kw, 2)} kW zusätzlich zu {_de(run_kw, 2)} kW Heizstrom (+{_de(100.0 * extra_kw / run_kw, 0)} %) "
-            "– bei kleiner Leistung wiegt eine Abtauung schwer.")
+    return t(" Pro Stunde gerechnet: eine Abtauung kostet {total} kWh Strom ({el} fürs Abtauen + {back}, um die "
+             "Wärme aus dem Estrich nachzuheizen), über Ø {mins} min verteilt {extra} kW zusätzlich zu {run} kW "
+             "Heizstrom (+{pct} %) – bei kleiner Leistung wiegt eine Abtauung schwer.",
+             total=_de(total, 2), el=_de(el_dfr, 2), back=_de(back, 2), mins=_de(cyc_min, 0),
+             extra=_de(extra_kw, 2), run=_de(run_kw, 2), pct=_de(100.0 * extra_kw / run_kw, 0))
 
 
 def cop_sentence(cop: Optional[Dict[str, Any]]) -> Optional[Dict[str, str]]:
@@ -172,93 +174,104 @@ def cop_sentence(cop: Optional[Dict[str, Any]]) -> Optional[Dict[str, str]]:
     ``outdoor``, ``hz`` and ``br`` (:func:`floortwin.dfprofile.cop_breakdown`, may be None)."""
     if not cop or cop.get("plan_cop") is None:
         return None
-    plan, t, br = cop["plan_cop"], cop.get("outdoor"), cop.get("br") or None
-    at = f" bei {_de(t)} °C" if t is not None else ""
-    src = f"gemessener Stunden-COP{at}"
-    src_d = f"gemessenen Stunden-COP{at}"
+    plan, out_t, br = cop["plan_cop"], cop.get("outdoor"), cop.get("br") or None
+    src = (t("gemessener Stunden-COP bei {t} °C", t=_de(out_t)) if out_t is not None
+           else t("gemessener Stunden-COP"))
+    src_d = (t("gemessenen Stunden-COP bei {t} °C", t=_de(out_t)) if out_t is not None
+             else t("gemessenen Stunden-COP"))
     if not br or not br.get("steady_cop"):
-        text = (f"{_de(plan, 2)} im Plan – {src}, mit Abtauungen, Anläufen und Teillast. Den COP im reinen "
-                "Heizbetrieb lernt das Abtau-Profil aus den Zyklen (braucht den Stromzähler der Wärmepumpe).")
-        return {"key": "COP", "text": text}
+        return _item("COP", t("{plan} im Plan – {src}, mit Abtauungen, Anläufen und Teillast. Den COP im reinen "
+                              "Heizbetrieb lernt das Abtau-Profil aus den Zyklen (braucht den Stromzähler der "
+                              "Wärmepumpe).", plan=_de(plan, 2), src=src))
     steady, cyc = br["steady_cop"], br["cycle_cop"]
     hz = f", {cop['hz']} Hz" if cop.get("hz") else ""
     if not br.get("frost"):
-        return {"key": "COP", "text": f"{_de(plan, 2)} im Plan ({src}); im reinen Heizbetrieb {_de(steady, 1)} – "
-                                      "keine Abtauung bei dieser Temperatur, der Rest sind Anläufe, Teillast und Vorlauf."}
-    text = (f"{_de(plan, 2)} im Plan statt {_de(steady, 1)} im reinen Heizbetrieb ({_de(t)} °C{hz}). "
-            f"Je Abtauzyklus (Ø {_de(br['cycle_min'], 0)} min) taut die WP {_de(br['defrost_min'], 0)} min ab und holt "
-            f"dabei {_de(max(0.0, -float(br['defrost_heat_kwh'])), 2)} kWh aus dem Estrich zurück")
+        return _item("COP", t("{plan} im Plan ({src}); im reinen Heizbetrieb {steady} – keine Abtauung bei dieser "
+                              "Temperatur, der Rest sind Anläufe, Teillast und Vorlauf.",
+                              plan=_de(plan, 2), src=src, steady=_de(steady, 1)))
+    text = t("{plan} im Plan statt {steady} im reinen Heizbetrieb ({t} °C{hz}). Je Abtauzyklus (Ø {cyc_min} min) "
+             "taut die WP {dfr_min} min ab und holt dabei {back} kWh aus dem Estrich zurück",
+             plan=_de(plan, 2), steady=_de(steady, 1), t=_de(out_t), hz=hz, cyc_min=_de(br["cycle_min"], 0),
+             dfr_min=_de(br["defrost_min"], 0), back=_de(max(0.0, -float(br["defrost_heat_kwh"])), 2))
     if br.get("defrost_el_kwh") is not None:
-        text += f", das kostet {_de(br['defrost_el_kwh'], 2)} kWh Strom"
+        text += t(", das kostet {el} kWh Strom", el=_de(br["defrost_el_kwh"], 2))
     hf, ef = float(br["heat_factor"]), float(br["el_factor"])
-    text += (f"; mit der Erholung danach kommen {_de(hf * 100, 0)} % der Wärme an für {_de(ef * 100, 0)} % des Stroms: "
-             f"{_de(steady, 1)} × {_de(hf, 2)} ÷ {_de(ef, 2)} = {_de(cyc, 1)} je Zyklus.")
+    text += t("; mit der Erholung danach kommen {hp} % der Wärme an für {ep} % des Stroms: "
+              "{steady} × {hf} ÷ {ef} = {cyc} je Zyklus.",
+              hp=_de(hf * 100, 0), ep=_de(ef * 100, 0), steady=_de(steady, 1), hf=_de(hf, 2), ef=_de(ef, 2),
+              cyc=_de(cyc, 1))
     text += _per_hour(br)
     d = float(plan) - float(cyc)
     if d < -0.15:
-        text += f" Der Plan rechnet mit dem {src_d} ({_de(plan, 2)}): darin stecken auch Anläufe, Teillast und höherer Vorlauf."
+        text += t(" Der Plan rechnet mit dem {src} ({plan}): darin stecken auch Anläufe, Teillast und höherer Vorlauf.",
+                  src=src_d, plan=_de(plan, 2))
     elif d > 0.15:
-        text += f" Der Plan rechnet mit dem {src_d} ({_de(plan, 2)}), einem Mittel über alle Heizstunden dieser Temperatur."
+        text += t(" Der Plan rechnet mit dem {src} ({plan}), einem Mittel über alle Heizstunden dieser Temperatur.",
+                  src=src_d, plan=_de(plan, 2))
     else:
-        text += f" Das passt zum {src_d}, mit dem der Plan rechnet."
-    return {"key": "COP", "text": text}
+        text += t(" Das passt zum {src}, mit dem der Plan rechnet.", src=src_d)
+    return _item("COP", text)
 
 
-FALLBACK_DE = {"no plan": "kein gültiger Plan", "fallback": "Beobachter nicht bereit – Heizkurve des Modells",
-               "curve_outside_hours": "außerhalb von active_hours – Heizkurve"}
+FALLBACK_DE = {"no plan": N_("kein gültiger Plan"), "fallback": N_("Beobachter nicht bereit – Heizkurve des Modells"),
+               "curve_outside_hours": N_("außerhalb von active_hours – Heizkurve")}
 
 
 def explain(row: Optional[Dict[str, Any]], lock_minutes: Optional[float] = None,
             cop: Optional[Dict[str, Any]] = None) -> List[Dict[str, str]]:
     """Short sentences on what the controller does now and why."""
     if not row:
-        return [{"key": "Noch keine Daten", "text": "der erste Regelzyklus läuft in wenigen Minuten."}]
+        return [_item("Noch keine Daten", t("der erste Regelzyklus läuft in wenigen Minuten."))]
     out: List[Dict[str, str]] = []
     # 0.69.0: the two warnings of the old status page come first
     if row.get("legacy_lock"):
-        wait = f"{_de(lock_minutes, 0)} Minuten lang" if lock_minutes is not None else "eine Weile"
-        out.append({"key": "Legacy-Add-on aktiv", "text": "es schreibt noch sensor.ml_heating_state. FloorTwin sendet "
-                                                          f"erst, wenn es {wait} nichts mehr geschrieben hat – "
-                                                          "Legacy-Add-on stoppen."})
+        wait = (t("{n} Minuten lang", n=_de(lock_minutes, 0)) if lock_minutes is not None else t("eine Weile"))
+        out.append(_item("Legacy-Add-on aktiv", t("es schreibt noch sensor.ml_heating_state. FloorTwin sendet erst, "
+                                                  "wenn es {wait} nichts mehr geschrieben hat – Legacy-Add-on stoppen.",
+                                                  wait=wait)))
     if row.get("storage_fallback"):
-        why = FALLBACK_DE.get(str(row["storage_fallback"]), str(row["storage_fallback"]))
-        out.append({"key": "Speicherplan nicht ausgeführt", "text": f"({why}). In diesem Zyklus hält Regler C das "
-                                                                    "Ziel ohne Preis-/PV-Offsets."})
+        raw = str(row["storage_fallback"])
+        why = t(FALLBACK_DE[raw]) if raw in FALLBACK_DE else raw
+        out.append(_item("Speicherplan nicht ausgeführt", t("({why}). In diesem Zyklus hält Regler C das Ziel ohne "
+                                                            "Preis-/PV-Offsets.", why=why)))
     if row.get("blocking"):
         reasons = ", ".join(str(r) for r in row["blocking"]) if isinstance(row["blocking"], list) else str(row["blocking"])
         from .data import hp_state
-        kind = {"defrost": "Abtauung", "dhw": "Warmwasser"}.get(hp_state(row))     # 0.73.0
-        out.append({"key": "Sperre", "text": (f"{kind} ({reasons})" if kind else reasons)
-                    + " – FloorTwin sendet nichts, bis sie endet."})
+        kind = {"defrost": t("Abtauung"), "dhw": t("Warmwasser")}.get(hp_state(row))     # 0.73.0
+        out.append(_item("Sperre", (f"{kind} ({reasons})" if kind else reasons)
+                         + t(" – FloorTwin sendet nichts, bis sie endet.")))
     elif row.get("grace"):
-        out.append({"key": "Nach Sperre", "text": "der letzte Vorlauf wird noch kurz gehalten."})
+        out.append(_item("Nach Sperre", t("der letzte Vorlauf wird noch kurz gehalten.")))
     if row.get("mode") == "shadow" or row.get("sent") is False and not row.get("blocking"):
-        out.append({"key": "Schattenbetrieb", "text": "FloorTwin rechnet mit, sendet aber nichts."})
+        out.append(_item("Schattenbetrieb", t("FloorTwin rechnet mit, sendet aber nichts.")))
     m = row.get("meas") or {}
     d = row.get("dhw") or {}
     if m.get("dhw"):
-        out.append({"key": "Warmwasser", "text": "wird gerade geladen."})
+        out.append(_item("Warmwasser", t("wird gerade geladen.")))
     elif d.get("status") in ("planned", "go") and d.get("planned_start"):
         try:
             when = datetime.fromisoformat(str(d["planned_start"])).astimezone().strftime("%H:%M")
         except ValueError:
             when = None
-        src = {"storage_plan": "Speicherplan", "cheapest": "günstigste Zeit"}.get(d.get("source"))
+        src = {"storage_plan": t("Speicherplan"), "cheapest": t("günstigste Zeit")}.get(d.get("source"))
         if when:
-            text = ("Go aktiv, Start " if d.get("status") == "go" else "geplant ") + f"{when} Uhr"
-            out.append({"key": "Warmwasser", "text": text + (f" ({src})." if src else ".")})
+            text = (t("Go aktiv, Start {when} Uhr", when=when) if d.get("status") == "go"
+                    else t("geplant {when} Uhr", when=when))
+            out.append(_item("Warmwasser", text + (f" ({src})." if src else ".")))
     if (row.get("observer") or {}).get("airing"):
-        out.append({"key": "Lüften", "text": "erkannt – die Störung wird nicht gelernt."})
+        out.append(_item("Lüften", t("erkannt – die Störung wird nicht gelernt.")))
     fire = row.get("fire") or {}
-    held = (f" (Sensor nicht verfügbar – geschätzt ab {_de(fire.get('last_temp'), 0)} °C nach dem gelernten Verlauf)"
-            if fire.get("held") else "")                  # 0.74.1
+    held = (t(" (Sensor nicht verfügbar – geschätzt ab {temp} °C nach dem gelernten Verlauf)",
+              temp=_de(fire.get("last_temp"), 0)) if fire.get("held") else "")                  # 0.74.1
     if fire.get("burning"):
-        text = f"brennt seit {_de(fire.get('age_h'))} h: {_de(fire.get('temp'), 0)} °C → {_de(fire.get('kw'))} kW in den Raum"
+        text = t("brennt seit {age} h: {temp} °C → {kw} kW in den Raum", age=_de(fire.get("age_h")),
+                 temp=_de(fire.get("temp"), 0), kw=_de(fire.get("kw")))
         if fire.get("remaining_kwh") is not None:
-            text += f", erwartet noch ≈ {_de(fire['remaining_kwh'])} kWh in {_de(fire.get('remaining_h'))} h (im Plan berücksichtigt)"
-        out.append({"key": "Kamin", "text": text + held + "."})
+            text += t(", erwartet noch ≈ {kwh} kWh in {h} h (im Plan berücksichtigt)",
+                      kwh=_de(fire["remaining_kwh"]), h=_de(fire.get("remaining_h")))
+        out.append(_item("Kamin", text + held + "."))
     elif (fire.get("kw") or 0.0) > 0.05:
-        out.append({"key": "Kamin", "text": f"glüht nach: {_de(fire['kw'])} kW in den Raum{held}."})
+        out.append(_item("Kamin", t("glüht nach: {kw} kW in den Raum", kw=_de(fire["kw"])) + held + "."))
     for f in (_plan_sentence, _hp_sentence, _room_sentence):
         s = f(row)
         if s:
@@ -270,8 +283,8 @@ def explain(row: Optional[Dict[str, Any]], lock_minutes: Optional[float] = None,
     if sto.get("savings_eur") is not None and sto.get("status") in ("ok", "band_violated"):
         from .data import curve_cost                 # 0.75.0: against heating by the heating curve alone
         cc = curve_cost(sto, row.get("target"))
-        tail = (f", gegenüber reiner Heizkurve (ohne Regler, ohne Speicher, ohne PV) {_de(cc['savings_vs_curve_eur'], 2)} €"
-                if cc.get("savings_vs_curve_eur") is not None else "")
-        out.append({"key": "Ersparnis", "text": f"des Plans gegenüber normaler Regelung: {_de(sto['savings_eur'], 2)} €{tail} "
-                                                f"in {len(sto.get('heat_kw') or [])} h."})
+        tail = (t(", gegenüber reiner Heizkurve (ohne Regler, ohne Speicher, ohne PV) {eur} €",
+                  eur=_de(cc["savings_vs_curve_eur"], 2)) if cc.get("savings_vs_curve_eur") is not None else "")
+        out.append(_item("Ersparnis", t("des Plans gegenüber normaler Regelung: {eur} €{tail} in {h} h.",
+                                        eur=_de(sto["savings_eur"], 2), tail=tail, h=len(sto.get("heat_kw") or []))))
     return out

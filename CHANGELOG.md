@@ -8,6 +8,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.78.0] - 2026-12-14
+
+### Added
+- English everywhere: the dashboard, its charts and messages, the sensor names and status texts
+  are now available in English. The dashboard follows the Home Assistant profile language (German
+  for `de`, English for every other language), the sensors follow the system language; `?lang=en`
+  or `?lang=de` forces one. Numbers use a decimal point in English.
+- The balancing CSV import also reads English column names, roles and section names.
+- A new English README with the benefits, the target groups, a "works with any heat pump" section,
+  a schematic of how FloorTwin works and screenshots of the dashboard.
+
+### Changed
+- The add-on description in the store now names what FloorTwin does for you.
+
 ## [0.77.2] - 2026-12-14
 
 ### Fixed
@@ -1709,7 +1723,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.77.2...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.78.0...HEAD
+[0.78.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.77.2...v0.78.0
 [0.77.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.77.1...v0.77.2
 [0.77.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.77.0...v0.77.1
 [0.77.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.76.2...v0.77.0

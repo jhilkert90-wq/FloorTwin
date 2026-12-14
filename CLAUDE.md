@@ -19,7 +19,10 @@ task needs. Treat the memory bank as the project's long-term memory.
 4. **Changelog:** a user-facing entry under `## [Unreleased]` in `CHANGELOG.md` (Keep a Changelog
    categories).
 5. **Language:** everything in the repository is English (code, comments, docs, changelog,
-   memory bank). Exception: the dashboard UI and `floortwin/translations/de.yaml` are German.
+   memory bank). Exceptions: `floortwin/translations/de.yaml`, and the visible texts of the
+   dashboard and the sensors, which are written in German inside `t("…")` / `tr("…")` / `N_("…")`
+   and translated in `app/floortwin/locale/en.json` (every new text needs its English entry;
+   `tests/test_i18n.py` checks it).
 6. **No secrets** anywhere: memory bank, docs, tests, commits.
 
 ## Versioning

@@ -1,7 +1,7 @@
 """Read-only view for the Warmwasser page of the web dashboard (0.65.0).
 
 The newest ``row["dhw"]`` block (``dhw.summary``) plus the tank history from the cycle log.
-The notes are German, as the dashboard.
+The notes are German source texts, translated by :mod:`floortwin.i18n`.
 """
 
 from __future__ import annotations
@@ -12,10 +12,12 @@ from typing import Any, Dict, List, Optional
 from .. import config
 from .data import _f, dhw_window, last_cycle, recent_cycles
 from .hp import clamp_hours
+from ..i18n import N_, num, t
 
-MANUAL_DE = {"pending": "Weitere Ladung angefordert", "done": "weitere Ladung erledigt",
-             "no_demand": "weitere Ladung: Wärmepumpe hat nicht geladen (kein Bedarf)",
-             "expired": "weitere Ladung nicht mehr im Fenster gestartet", "cancelled": "Anforderung zurückgenommen"}
+MANUAL_DE = {"pending": N_("Weitere Ladung angefordert"), "done": N_("weitere Ladung erledigt"),
+             "no_demand": N_("weitere Ladung: Wärmepumpe hat nicht geladen (kein Bedarf)"),
+             "expired": N_("weitere Ladung nicht mehr im Fenster gestartet"),
+             "cancelled": N_("Anforderung zurückgenommen")}
 
 
 def _hm(ts: Any) -> Optional[str]:
@@ -27,26 +29,26 @@ def _hm(ts: Any) -> Optional[str]:
 
 def _n(v: Any, digits: int = 0) -> str:
     x = _f(v, digits)
-    return "–" if x is None else f"{x:.{digits}f}".replace(".", ",").replace("-", "−")
+    return "–" if x is None else num(x, digits)
 
 
 def notes(d: Dict[str, Any], bs: Optional[Dict[str, Any]] = None) -> List[str]:
     """Extra sentences on the charge (start from standstill, preheating, held go, GM steering)."""
     out = []
     if d.get("from_standstill"):
-        out.append("Die Ladung startet die Wärmepumpe aus dem Stillstand – im Plan als Verdichterstart gerechnet"
-                   + (f", mit etwa {_n(d.get('preheat_min'))} min Vorwärmung ohne Wärme" if d.get("preheat_min") else "")
+        out.append(t("Die Ladung startet die Wärmepumpe aus dem Stillstand – im Plan als Verdichterstart gerechnet")
+                   + (t(", mit etwa {n} min Vorwärmung ohne Wärme", n=_n(d.get("preheat_min"))) if d.get("preheat_min") else "")
                    + ".")
     if d.get("preheating"):
-        out.append("Der Verdichter wärmt vor (Frequenz 0) – die eigentliche Ladung hat noch nicht begonnen.")
+        out.append(t("Der Verdichter wärmt vor (Frequenz 0) – die eigentliche Ladung hat noch nicht begonnen."))
     if d.get("hold") == "confirm":
-        out.append("Start jetzt zum ersten Mal gewählt – das Go folgt, wenn der nächste Zyklus es bestätigt.")
+        out.append(t("Start jetzt zum ersten Mal gewählt – das Go folgt, wenn der nächste Zyklus es bestätigt."))
     elif d.get("hold") == "comfort":
-        out.append("Go zurückgehalten: mit der Ladung jetzt fiele der Raum unter das Komfortband; ein späterer "
-                   "Start hält ihn darin.")
+        out.append(t("Go zurückgehalten: mit der Ladung jetzt fiele der Raum unter das Komfortband; ein späterer "
+                     "Start hält ihn darin."))
     if bs and bs.get("phase") == "gm_steer":
-        out.append(f"Gradminuten-Führung: GM {_n(bs.get('gm_now'))} → Ziel {_n(bs.get('target'))}, damit "
-                   "die Wärmepumpe nach dem Warmwasser ohne neuen Start weiterheizt.")
+        out.append(t("Gradminuten-Führung: GM {gm} → Ziel {target}, damit die Wärmepumpe nach dem Warmwasser ohne "
+                     "neuen Start weiterheizt.", gm=_n(bs.get("gm_now")), target=_n(bs.get("target"))))
     return out
 
 
@@ -74,7 +76,7 @@ def dhw_view(hours: float = 48.0) -> Dict[str, Any]:
     return {
         "enabled": True, "available": True, "ts": (newest or {}).get("ts"), "dhw": {k: d.get(k) for k in keys},
         "manual_state": ms, "manual_requested": dhw_mod.manual_requested(),
-        "manual_text": MANUAL_DE.get(d.get("manual") or ""), "calibration_requested": dhw_calib.requested(),
+        "manual_text": t(MANUAL_DE[d.get("manual")]) if d.get("manual") in MANUAL_DE else None, "calibration_requested": dhw_calib.requested(),
         "notes": notes(d, (newest or {}).get("blocking_setpoint")), "history": hist,
         "window": dhw_window(plan_row, newest), "go_entity": getattr(config, "DHW_GO_ENTITY", ""),
         "go_minutes": getattr(config, "DHW_GO_MINUTES", None), "extra_below_c": _f(getattr(config, "DHW_EXTRA_CHARGE_BELOW_C", None), 0),

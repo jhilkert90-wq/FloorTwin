@@ -14,6 +14,7 @@ from .. import config
 from .. import status_texts as tx
 from .data import _f, last_cycle
 from .model import _clean, auto_params
+from ..i18n import N_, dec, num, t
 
 
 def valves_view(row: Dict[str, Any]) -> Dict[str, Any]:
@@ -33,16 +34,17 @@ def gains_view(row: Dict[str, Any]) -> Dict[str, Any]:
     prof = gains.load_profile() if gains.enabled() else None
     lines = []
     if airing:
-        lines.append("Gerade wird **gelüftet** (Raum in einer Stunde deutlich gefallen): Der Einbruch zählt nicht als "
-                     "Wärmeverlust, die Vorhersage erwartet, dass der Raum zurückkommt.")
+        lines.append(t("Gerade wird **gelüftet** (Raum in einer Stunde deutlich gefallen): Der Einbruch zählt nicht als "
+                       "Wärmeverlust, die Vorhersage erwartet, dass der Raum zurückkommt."))
     if prof and prof.get("active"):
-        lines.append(f"Unerklärte Wärme schwankt über den Tag um **{float(prof.get('range_kw') or 0.0):.2f} kW** "
-                     f"und wird in den Vorhersagen berücksichtigt (Vorhersagefehler 4 h auf den Prüftagen "
-                     f"{prof.get('val_mae_4h_without')} → {prof.get('val_mae_4h')} K; Stunden in UTC).")
+        lines.append(t("Unerklärte Wärme schwankt über den Tag um **{kw} kW** und wird in den Vorhersagen "
+                       "berücksichtigt (Vorhersagefehler 4 h auf den Prüftagen {a} → {b} K; Stunden in UTC).",
+                       kw=num(prof.get("range_kw") or 0.0, 2), a=dec(prof.get("val_mae_4h_without")),
+                       b=dec(prof.get("val_mae_4h"))))
     elif prof:
-        lines.append(f"Tagesprofil gelernt ({float(prof.get('range_kw') or 0.0):.2f} kW Schwankung), bringt auf den "
-                     f"Prüftagen aber keinen Vorteil ({prof.get('val_mae_4h_without')} → {prof.get('val_mae_4h')} K) "
-                     "– wird nicht verwendet.")
+        lines.append(t("Tagesprofil gelernt ({kw} kW Schwankung), bringt auf den Prüftagen aber keinen Vorteil "
+                       "({a} → {b} K) – wird nicht verwendet.", kw=num(prof.get("range_kw") or 0.0, 2),
+                       a=dec(prof.get("val_mae_4h_without")), b=dec(prof.get("val_mae_4h"))))
     hourly = (prof or {}).get("hourly_kw") or []
     return {"airing": airing, "has_profile": bool(prof), "active": bool(prof and prof.get("active")),
             "lines": lines, "hourly_kw": [_f(v, 3) for v in hourly] if len(hourly) == 24 else []}
@@ -62,9 +64,9 @@ def fire_status(row: Dict[str, Any]) -> Dict[str, Any]:
     if k is not None:
         curve = [[_f(i * fireplace.STEP_H, 2), _f(v * float(k), 2)] for i, v in enumerate(fireplace.curve(learned))]
     at = learned.get("learned_at")
-    note = ((f"Zuletzt gelernt: {str(at)[:16].replace('T', ' ')} UTC." if at else "Noch nicht gelernt.")
-            + f" Automatisch jede Nacht mit dem Fit ({config.TWO_NODE_FIT_TIME} Uhr)."
-            + ("" if config.TWO_NODE_FIT_ENABLED else " Der nächtliche Fit ist aus (two_node_fit_enabled)."))
+    note = ((t("Zuletzt gelernt: {at} UTC.", at=str(at)[:16].replace("T", " ")) if at else t("Noch nicht gelernt."))
+            + t(" Automatisch jede Nacht mit dem Fit ({time} Uhr).", time=config.TWO_NODE_FIT_TIME)
+            + ("" if config.TWO_NODE_FIT_ENABLED else t(" Der nächtliche Fit ist aus (two_node_fit_enabled).")))
     return {"configured": True, "lines": tx.fire_text(now, learned), "curve": curve, "note": note,
             "requested": os.path.exists(tf.flag_file())}
 
@@ -72,7 +74,7 @@ def fire_status(row: Dict[str, Any]) -> Dict[str, Any]:
 def status_extras(row: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     row = row if row is not None else (last_cycle() or {})
     return _clean({"valves": valves_view(row), "gains": gains_view(row), "fire": fire_status(row),
-                   "glossary": list(tx.GLOSSARY)})
+                   "glossary": [t(g) for g in tx.GLOSSARY]})
 
 
 def fire_relearn() -> Dict[str, Any]:
@@ -80,5 +82,5 @@ def fire_relearn() -> Dict[str, Any]:
     from .model import request_fit
     r = request_fit()
     if r.get("ok"):
-        r["message"] = "Angefordert – läuft im nächsten Zyklus im Hintergrund (einige Minuten)."
+        r["message"] = t("Angefordert – läuft im nächsten Zyklus im Hintergrund (einige Minuten).")
     return r

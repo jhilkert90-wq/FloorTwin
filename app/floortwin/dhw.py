@@ -44,6 +44,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 
 from . import config
+from .i18n import N_, t
 
 LOGGER = logging.getLogger(__name__)
 
@@ -378,15 +379,15 @@ def manual_state(d: Dict[str, Any], now: Optional[datetime] = None) -> Dict[str,
     try:
         ws, we = (datetime.fromisoformat(d[k]) for k in ("window_start", "window_end"))
     except (KeyError, TypeError, ValueError):
-        return {"can": False, "why": "Warmwasserfenster unbekannt."}
+        return {"can": False, "why": t("Warmwasserfenster unbekannt.")}
     if d.get("manual") == "pending":
         return {"can": False, "pending": True, "why": ""}
     if not ws <= now < we:
-        return {"can": False, "why": f"nur im Warmwasserfenster ({ws.astimezone():%H:%M}–{we.astimezone():%H:%M})"}
+        return {"can": False, "why": t("nur im Warmwasserfenster ({a}–{b})", a=f"{ws.astimezone():%H:%M}", b=f"{we.astimezone():%H:%M}")}
     if not d.get("mandatory_done"):
-        return {"can": False, "why": "die Pflichtladung ist heute noch nicht gelaufen"}
+        return {"can": False, "why": t("die Pflichtladung ist heute noch nicht gelaufen")}
     if d.get("kind") or d.get("status") in ("running", "go", "planned"):
-        return {"can": False, "why": "es ist bereits eine Ladung geplant oder aktiv"}
+        return {"can": False, "why": t("es ist bereits eine Ladung geplant oder aktiv")}
     return {"can": True, "why": ""}
 
 

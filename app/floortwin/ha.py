@@ -34,6 +34,15 @@ class HAClient:
         self.timeout = timeout
         self.headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
 
+    # -- config (0.78.0: language) ---------------------------------------------
+    def get_config(self) -> Optional[Dict[str, Any]]:
+        """Home Assistant's core config (``language``, ``time_zone`` …); None on errors."""
+        try:
+            resp = requests.get(f"{self.url}/api/config", headers=self.headers, timeout=self.timeout)
+            return resp.json() if resp.ok else None
+        except Exception:
+            return None
+
     # -- states -------------------------------------------------------------
     def get_all_states(self) -> Dict[str, Any]:
         """All states as {entity_id: state object}; raises on network errors."""

@@ -443,7 +443,7 @@ def test_why_pump_standing_and_pause_now_with_fire():
     row["C"]["hp"] = {"phase": "running", "gm_now": 99, "gm_start": -60}
     row["fire"] = {"burning": True, "temp": 58, "kw": 2.4, "age_h": 2.7}
     items = {i["key"]: i["text"] for i in why.explain(row)}
-    assert items["Wärmepumpe"] == "steht (GM 99, Start bei -60)."
+    assert items["Wärmepumpe"] == "steht (GM 99, Start bei −60)."
     end = (t.astimezone() + timedelta(hours=2)).hour
     assert items["Speicherplan"].startswith(f"pausiert bis {end} Uhr – der Kamin heizt")
     row["fire"] = {}
@@ -979,7 +979,7 @@ def test_status_extras_valves_gains_fire(client, monkeypatch):
     d = client.get("/api/status_extras").json()
     v, g, f = d["valves"], d["gains"], d["fire"]
     assert v["configured"] and "**offen**" in v["lines"][0] and "0,21 kW" in v["lines"][0] and v["hourly_pct"] == [25.0] * 24
-    assert g["airing"] and g["active"] and "gelüftet" in g["lines"][0] and "0.40 kW" in g["lines"][1] and len(g["hourly_kw"]) == 24
+    assert g["airing"] and g["active"] and "gelüftet" in g["lines"][0] and "0,40 kW" in g["lines"][1] and len(g["hourly_kw"]) == 24
     assert f["configured"] and f["lines"][0] == "Kamin aus (23,0 °C)." and f["curve"] and f["curve"][0][0] == 0.0
     assert "Zuletzt gelernt: 2026-12-09 03:20 UTC" in f["note"] and f["requested"] is False
 
@@ -1221,7 +1221,7 @@ def test_simulation_carries_the_frequency(monkeypatch, log):
 
 def test_plan_frequency_is_wired():
     js = open(os.path.join(ROOT, "app/floortwin/web/static/app.js"), encoding="utf-8").read()
-    for needle in ("Verdichter Hz (Plan)", '"<th>Hz</th>"', "Plan-Hz", "Verdichter Hz ${lbl}", "· ${p.hz} Hz"):
+    for needle in ("Verdichter Hz (Plan)", '"<th>Hz</th>"', "Plan-Hz", '${tr("Verdichter Hz")} ${lbl}', "· ${p.hz} Hz"):
         assert needle in js, needle
 
 
@@ -1306,10 +1306,10 @@ def test_why_has_the_cop_sentence(client, log):
 
 def test_fireplace_has_its_own_page():
     js = open(os.path.join(ROOT, "app/floortwin/web/static/app.js"), encoding="utf-8").read()
-    assert 'id: "kamin", label: "Kamin", render: renderFire' in js
+    assert 'id: "kamin", label: tr("Kamin"), render: renderFire' in js
     assert "${fireHTML(X.fire)}" not in js and 'c("Kamin"' not in js          # gone from Übersicht
     assert "Kein Kamin eingestellt" in js and 'href="#/kamin"' in js
-    assert 'BLOCK_DE = { defrost: "Abtauung"' in js and '" zurück"' in js
+    assert 'BLOCK_DE = { defrost: tr("Abtauung")' in js and 'tr(" zurück")' in js
 
 
 # ------------------------------------------------------------------ 0.75.0: heating curve and statistics
@@ -1343,8 +1343,8 @@ def test_stats_page_and_api(client, monkeypatch):
     assert client.get("/api/stats?period=month").json()["period"] == "month"
     assert client.get("/api/stats?period=bogus").json()["period"] == "day"
     js = open(os.path.join(ROOT, "app/floortwin/web/static/app.js"), encoding="utf-8").read()
-    assert 'id: "statistik", label: "Statistik", render: renderStats' in js
-    for s in ("TAZ", "MAZ", "JAZ", "Statistik neu berechnen", "stats_relearn", "${az} Heizen", "${az} Warmwasser"):
+    assert 'id: "statistik", label: tr("Statistik"), render: renderStats' in js
+    for s in ("TAZ", "MAZ", "JAZ", "Statistik neu berechnen", "stats_relearn", 'tr("{0} Heizen", [az])', 'tr("{0} Warmwasser", [az])'):
         assert s in js
     assert statsview.relearn()["ok"] is False                   # no electricity entity in the test options
 
@@ -1363,7 +1363,7 @@ def test_pv_and_wind_in_history_and_plan(log):
     pts = hp.history(24, max_points=10000)["points"]
     assert pts[-1]["pv"] == 0.28 and pts[-1]["wind"] == 4.8 and pts[0]["wind"] is None
     js = open(os.path.join(ROOT, "app/floortwin/web/static/app.js"), encoding="utf-8").read()
-    assert 'name: "PV-Prognose"' in js and "PV-Prognose (kW el)" in js and '"Wind m/s"' in js
+    assert 'name: tr("PV-Prognose")' in js and "PV-Prognose (kW el)" in js and 'tr("Wind m/s")' in js
     assert "PV (kW el, gestrichelt: Prognose)" in js
 
 

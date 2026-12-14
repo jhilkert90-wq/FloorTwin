@@ -28,6 +28,7 @@ import numpy as np
 
 from . import config
 from . import influx_import as ii
+from .i18n import N_, t
 
 LOGGER = logging.getLogger(__name__)
 
@@ -112,13 +113,13 @@ def targets(setup: Any) -> Dict[str, str]:
         return out
     for r in setup.rooms:
         if r.entity:
-            out.setdefault(r.entity, f"Raum {r.name}")
+            out.setdefault(r.entity, t("Raum {name}", name=r.name))
     for c in setup.circuits:
         if c.return_entity:
-            out.setdefault(c.return_entity, f"Rücklauf {c.name}")
+            out.setdefault(c.return_entity, t("Rücklauf {name}", name=c.name))
     for d in setup.distributors:
         if d.supply_entity:
-            out.setdefault(d.supply_entity, f"Vorlauf {d.name}")
+            out.setdefault(d.supply_entity, t("Vorlauf {name}", name=d.name))
     return out
 
 

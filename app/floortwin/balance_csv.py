@@ -15,21 +15,22 @@ from typing import Any, Dict, List, Optional
 import pandas as pd
 
 from . import balance
+from .i18n import N_
 
-GOAL_DE = {"open": "möglichst offen", "balanced": "ausgewogen", "equal": "genau angleichen"}
-GOAL_HELP = {"open": "Nur deutlich zu warme Räume werden gedrosselt, kalte Kreise geöffnet, soweit sie nicht schon "
-                     "voll offen sind. Eine Restspreizung bleibt, wenn die kältesten Räume schon voll offen sind.",
-             "balanced": "Drosseln kostet etwas: die Räume werden weiter angeglichen, dafür werden mehr Kreise "
-                         "etwas gedrosselt und der Vorlauf steigt etwas.",
-             "equal": "Alle Räume genau auf den Mittelwert. Unter allen Lösungen mit dieser Angleichung wird die "
+GOAL_DE = {"open": N_("möglichst offen"), "balanced": N_("ausgewogen"), "equal": N_("genau angleichen")}
+GOAL_HELP = {"open": N_("Nur deutlich zu warme Räume werden gedrosselt, kalte Kreise geöffnet, soweit sie nicht schon "
+                     "voll offen sind. Eine Restspreizung bleibt, wenn die kältesten Räume schon voll offen sind."),
+             "balanced": N_("Drosseln kostet etwas: die Räume werden weiter angeglichen, dafür werden mehr Kreise "
+                         "etwas gedrosselt und der Vorlauf steigt etwas."),
+             "equal": N_("Alle Räume genau auf den Mittelwert. Unter allen Lösungen mit dieser Angleichung wird die "
                       "gewählt, bei der die Kreise am offensten bleiben (der Vorlauf gleicht das Niveau aus). "
-                      "Nur wenn die kältesten Räume voll offen sind, müssen die anderen gedrosselt werden."}
-ROLE_DE = {"regulate": "regeln", "low_priority": "niedrige Priorität", "ignore": "ignorieren", "passive": "passiv"}
+                      "Nur wenn die kältesten Räume voll offen sind, müssen die anderen gedrosselt werden.")}
+ROLE_DE = {"regulate": N_("regeln"), "low_priority": N_("niedrige Priorität"), "ignore": N_("ignorieren"), "passive": N_("passiv")}
 ROLE_EN = {v: k for k, v in ROLE_DE.items()}
-ROOM_COLS = ["Raum", "Fühler", "Rolle", "Fläche m²", "Ziel-Offset K", "Gewicht"]
-CIRCUIT_COLS = ["Kreis", "Raum", "Verteiler", "Rücklauffühler", "Länge m", "Durchfluss l/min", "voll offen",
-                "min l/min", "max l/min"]
-DIST_COLS = ["Verteiler", "Vorlauffühler"]
+ROOM_COLS = [N_("Raum"), N_("Fühler"), N_("Rolle"), N_("Fläche m²"), N_("Ziel-Offset K"), N_("Gewicht")]
+CIRCUIT_COLS = [N_("Kreis"), N_("Raum"), N_("Verteiler"), N_("Rücklauffühler"), N_("Länge m"), N_("Durchfluss l/min"), N_("voll offen"),
+                N_("min l/min"), N_("max l/min")]
+DIST_COLS = [N_("Verteiler"), N_("Vorlauffühler")]
 # CSV import: accepted header names -> column
 CSV_ALIASES = {"kreis": "Kreis", "heizkreis": "Kreis", "name": "Kreis", "circuit": "Kreis",
                "raum": "Raum", "room": "Raum", "verteiler": "Verteiler", "distributor": "Verteiler",
@@ -39,15 +40,17 @@ CSV_ALIASES = {"kreis": "Kreis", "heizkreis": "Kreis", "name": "Kreis", "circuit
                "durchfluss [l/min]": "Durchfluss l/min", "durchfluss l/min": "Durchfluss l/min",
                "flow_lpm": "Durchfluss l/min", "voll offen": "voll offen", "fully_open": "voll offen",
                "min l/min": "min l/min", "min_flow_lpm": "min l/min", "max l/min": "max l/min",
-               "max_flow_lpm": "max l/min"}
+               "max_flow_lpm": "max l/min", "return sensor": "Rücklauffühler", "length m": "Länge m",
+               "flow l/min": "Durchfluss l/min", "distributor": "Verteiler", "fully open": "voll offen"}
 ROOM_ALIASES = {"raum": "Raum", "room": "Raum", "name": "Raum", "fühler": "Fühler", "fuehler": "Fühler",
                 "sensor": "Fühler", "entity": "Fühler", "raumfühler": "Fühler", "rolle": "Rolle", "role": "Rolle",
                 "fläche": "Fläche m²", "fläche m²": "Fläche m²", "fläche m2": "Fläche m²", "area_m2": "Fläche m²",
                 "ziel-offset": "Ziel-Offset K", "ziel-offset k": "Ziel-Offset K", "offset": "Ziel-Offset K",
-                "target_offset_k": "Ziel-Offset K", "gewicht": "Gewicht", "weight": "Gewicht"}
+                "target_offset_k": "Ziel-Offset K", "gewicht": "Gewicht", "weight": "Gewicht",
+                "area m²": "Fläche m²", "target offset k": "Ziel-Offset K"}
 DIST_ALIASES = {"verteiler": "Verteiler", "name": "Verteiler", "distributor": "Verteiler",
                 "vorlauffühler": "Vorlauffühler", "vorlauffuehler": "Vorlauffühler", "vorlauf": "Vorlauffühler",
-                "supply_entity": "Vorlauffühler"}
+                "supply_entity": "Vorlauffühler", "supply sensor": "Vorlauffühler"}
 SETTING_KEYS = {"pumpe jetzt %": "pump_speed_pct", "pumpe jetzt": "pump_speed_pct", "pump_speed_pct": "pump_speed_pct",
                 "pumpe max. %": "pump_speed_max_pct", "pumpe max %": "pump_speed_max_pct",
                 "pumpe max.": "pump_speed_max_pct", "pump_speed_max_pct": "pump_speed_max_pct",
@@ -55,7 +58,7 @@ SETTING_KEYS = {"pumpe jetzt %": "pump_speed_pct", "pumpe jetzt": "pump_speed_pc
                 "nacht von": "night_start", "night_start": "night_start",
                 "nacht bis": "night_end", "night_end": "night_end",
                 "gilt seit": "since", "durchflüsse gelten seit": "since", "since": "since"}
-SECTIONS = {"räume": "rooms", "raeume": "rooms", "rooms": "rooms", "verteiler": "dists", "distributors": "dists",
+SECTIONS = {"räume": "rooms", "raeume": "rooms", "rooms": "rooms", "verteiler": "dists", "distributors": "dists", "manifolds": "dists",
             "heizkreise": "circuits", "kreise": "circuits", "circuits": "circuits",
             "einstellungen": "settings", "settings": "settings"}
 
@@ -143,7 +146,8 @@ def _rooms_table(header: List[str], rows: List[List[str]]) -> pd.DataFrame:
                 return de
         if v in ROLE_DE:
             return ROLE_DE[v]
-        return {"niedrig": "niedrige Priorität", "low": "niedrige Priorität",
+        return {"niedrig": "niedrige Priorität", "low": "niedrige Priorität", "low priority": "niedrige Priorität",
+                "regulate": "regeln", "ignore": "ignorieren", "passive": "passiv",
                 "ignoriert": "ignorieren"}.get(v, "regeln")
 
     out["Rolle"] = out["Rolle"].map(role)

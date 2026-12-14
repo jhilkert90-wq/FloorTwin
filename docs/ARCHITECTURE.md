@@ -347,6 +347,34 @@ R = 1/(h·A), Cr = area × construction factor, gfp, gpv, q0 = s0 = 0, η = 1), 
 while there is no data); *Übernehmen* via `supervisor.save_options`.
 Checked on the owner's house: Cr +1 %, Cs +1 %, R +7 %, U −2 % vs the fit.
 
+## Language (`i18n.py`, `locale/en.json`, `web/static/i18n.js`, 0.78.0)
+- German is the source language. Every visible text is written in German and wrapped in
+  `t("…")` (Python) or `tr("…", [args])` (JavaScript); texts defined in tables are marked with
+  `N_("…")` and translated where used. `locale/en.json` maps the German text (the key) to English;
+  a missing key falls back to German. `tests/test_i18n.py` checks that every literal has an entry,
+  that no entry is unused, and that placeholders and tags match.
+- `i18n.lang_of(code)`: `de*` → German, everything else → English. `t(text, **kw)` translates and
+  then formats; `num(v, digits)` and `dec(text)` give the decimal comma (German) or point
+  (English) and the typographic minus.
+- Language of a request: the context variable `i18n.LANG`, set by the pure-ASGI
+  `LanguageMiddleware` in `web/server.py` from the header `X-FloorTwin-Lang`, else the query
+  `lang`, else the system language. Background threads (`web/jobs.py`, the storage replay) run in
+  `contextvars.copy_context()`, so their messages use the language of the request that started
+  them.
+- System language: Home Assistant's `GET /api/config` → `language`, cached for an hour and kept in
+  `language.json` in the data folder. Used for sensor names and status texts (`outputs.py`) and
+  for texts stored by background jobs (balancing nights, trend labels and pump advice are stored
+  as German keys and translated when shown; formatted reasons keep the language they were
+  computed in).
+- Every view cache (`web/storage._cached`, `web/model._EVAL_CACHE`, `web/statsview`) has the
+  language in its key.
+- Dashboard: `index.html` loads `./api/i18n.js` (`window.FT_I18N = {system, en}`), then
+  `static/i18n.js` and `app.js`. `i18n.js` picks the language (the HA user's profile language from
+  the parent frame's `home-assistant` element, else the parent's `selectedLanguage`, else the system
+  language, else the browser), defines `tr`, `N_`, `decMark`, sets `<html lang>` and wraps
+  `fetch` so every request carries `X-FloorTwin-Lang`. Data keys (balancing columns, role and
+  wizard choice values) stay German; their labels are translated.
+
 ## Web dashboard (`web/`, 0.63.0)
 - Processes (`run.sh`):
   - `python3 -m floortwin.web` runs uvicorn with one FastAPI app on 3001 (ingress) and 8099

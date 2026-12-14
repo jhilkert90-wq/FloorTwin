@@ -250,6 +250,15 @@ above the target. A steady screed below the room only means "gains exceed losses
 - 0.45.1: the learning keeps why it waits (`st["learn"]["blocked"]`); `learn_status` is read-only
   and feeds the status line / attribute `learn`.
 
+## Language (0.78.0, `i18n.py`)
+- German source texts are the keys: `t("…")` / `N_("…")` in Python, `tr("…", [args])` / `N_("…")`
+  in `app.js`, English in `app/floortwin/locale/en.json`. `de*` → German, else English.
+- Request language: context variable `i18n.LANG` from `X-FloorTwin-Lang` (the dashboard's `fetch`
+  wrapper sends the HA profile language), else `?lang=`, else the HA system language. Sensor texts
+  and background jobs use the system language; background threads copy the request context.
+- Every view cache has the language in its key. Data keys (CSV columns, roles, wizard choices)
+  stay German; only labels are translated. `tests/test_i18n.py` keeps `en.json` complete.
+
 ## Web dashboard (0.63.0)
 - The web layer only reads (the cycle log via `web/data.py`). Anything that changes state must go
   through a flag, the options or a background job, behind `server.require_ingress`.

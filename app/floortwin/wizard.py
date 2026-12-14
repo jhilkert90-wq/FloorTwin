@@ -24,12 +24,13 @@ from typing import Dict, List
 import numpy as np
 
 from . import model as tn
+from .i18n import N_
 
 U_FACTOR = 0.8
 SCREED_KWH_PER_M3K = 2000.0 * 1.0 / 3600.0          # 0.556 kWh/(m³·K)
-COVERINGS = {"Fliesen / Stein": 10.8, "Vinyl / Laminat": 8.0, "Parkett": 7.0, "Teppich": 5.0}   # W/(m²·K)
-CONSTRUCTION = {"Holzständer / Leichtbau mit Estrich": 0.17, "gemischt": 0.20, "massiv (Ziegel, Beton)": 0.24}
-GLAZING = {"wenig": 0.3, "mittel": 0.6, "viel (große Südfenster)": 1.0}
+COVERINGS = {N_("Fliesen / Stein"): 10.8, N_("Vinyl / Laminat"): 8.0, N_("Parkett"): 7.0, N_("Teppich"): 5.0}   # W/(m²·K)
+CONSTRUCTION = {N_("Holzständer / Leichtbau mit Estrich"): 0.17, N_("gemischt"): 0.20, N_("massiv (Ziegel, Beton)"): 0.24}
+GLAZING = {N_("wenig"): 0.3, N_("mittel"): 0.6, N_("viel (große Südfenster)"): 1.0}
 FIREPLACE_SHARE = 0.7
 
 
@@ -85,16 +86,16 @@ def checks(p: tn.TwoNodeParams, h: HouseData) -> List[Dict[str, str]]:
     w_m2 = 1000.0 * p.u / U_FACTOR * max(1.0, h.design_indoor_c - h.nat_c) / max(1.0, h.heated_area_m2)
     ss = tn.steady_state(p, h.design_indoor_c, h.nat_c, p.q0)
     out = [
-        {"Prüfung": "Zeitkonstante Estrich (Cs·R)", "Wert": f"{tau_s:.1f} h", "üblich": "2–8 h",
+        {"Prüfung": N_("Zeitkonstante Estrich (Cs·R)"), "Wert": f"{tau_s:.1f} h", "üblich": "2–8 h",
          "ok": "✓" if 2 <= tau_s <= 8 else "⚠"},
-        {"Prüfung": "Zeitkonstante Gebäude (Cr/U)", "Wert": f"{tau_b:.0f} h", "üblich": "40–400 h",
+        {"Prüfung": N_("Zeitkonstante Gebäude (Cr/U)"), "Wert": f"{tau_b:.0f} h", "üblich": "40–400 h",
          "ok": "✓" if 40 <= tau_b <= 400 else "⚠"},
-        {"Prüfung": "Heizlast je m²", "Wert": f"{w_m2:.0f} W/m²", "üblich": "15–80 W/m²",
+        {"Prüfung": N_("Heizlast je m²"), "Wert": f"{w_m2:.0f} W/m²", "üblich": "15–80 W/m²",
          "ok": "✓" if 15 <= w_m2 <= 80 else "⚠"},
-        {"Prüfung": "Vorlauf bei NAT", "Wert": f"{ss['outlet']:.1f} °C", "üblich": "25–40 °C",
+        {"Prüfung": N_("Vorlauf bei NAT"), "Wert": f"{ss['outlet']:.1f} °C", "üblich": "25–40 °C",
          "ok": "✓" if 25 <= ss["outlet"] <= 40 else "⚠"},
-        {"Prüfung": "Heizleistung bei NAT vs. WP", "Wert": f"{ss['power_kw']:.1f} / {p.p_max:.1f} kW",
-         "üblich": "WP ≥ Heizlast", "ok": "✓" if ss["power_kw"] <= p.p_max else "⚠"},
+        {"Prüfung": N_("Heizleistung bei NAT vs. WP"), "Wert": f"{ss['power_kw']:.1f} / {p.p_max:.1f} kW",
+         "üblich": N_("WP ≥ Heizlast"), "ok": "✓" if ss["power_kw"] <= p.p_max else "⚠"},
     ]
     return out
 

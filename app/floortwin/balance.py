@@ -27,6 +27,7 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 import pandas as pd
+from .i18n import N_, num, t
 
 CP_W = 4.186 / 60.0 * 1000.0          # W per (l/min * K)
 ROLES = ("regulate", "low_priority", "ignore", "passive")
@@ -114,34 +115,34 @@ class Setup:
 
 
     def validate(self) -> List[str]:
-        """Plausibility messages (German, shown on the dashboard); empty = fine."""
+        """Plausibility messages (shown on the dashboard, in its language); empty = fine."""
         msgs: List[str] = []
         names = [r.name for r in self.rooms]
         if len(set(names)) != len(names):
-            msgs.append("Raumnamen sind nicht eindeutig.")
+            msgs.append(t("Raumnamen sind nicht eindeutig."))
         dists = {d.name for d in self.distributors}
         for r in self.rooms:
             if r.role not in ROLES:
-                msgs.append(f"Raum {r.name}: unbekannte Rolle {r.role!r}.")
+                msgs.append(t("Raum {name}: unbekannte Rolle {role}.", name=r.name, role=repr(r.role)))
             if r.role != "passive" and not self.circuits_of(r.name) and r.role != "ignore":
-                msgs.append(f"Raum {r.name}: kein Heizkreis – Rolle 'passive' wählen.")
+                msgs.append(t("Raum {name}: kein Heizkreis – Rolle 'passive' wählen.", name=r.name))
             if r.role in ("regulate", "low_priority") and not r.entity:
-                msgs.append(f"Raum {r.name}: kein Temperaturfühler.")
+                msgs.append(t("Raum {name}: kein Temperaturfühler.", name=r.name))
         for c in self.circuits:
             if c.room not in names:
-                msgs.append(f"Kreis {c.name}: Raum {c.room!r} gibt es nicht.")
+                msgs.append(t("Kreis {name}: Raum {room} gibt es nicht.", name=c.name, room=repr(c.room)))
             if not c.return_entity:
-                msgs.append(f"Kreis {c.name}: kein Rücklauffühler.")
+                msgs.append(t("Kreis {name}: kein Rücklauffühler.", name=c.name))
             if c.distributor not in dists:
-                msgs.append(f"Kreis {c.name}: Verteiler {c.distributor!r} gibt es nicht.")
+                msgs.append(t("Kreis {name}: Verteiler {dist} gibt es nicht.", name=c.name, dist=repr(c.distributor)))
             if c.length_m <= 0 or c.flow_lpm <= 0:
-                msgs.append(f"Kreis {c.name}: Länge und Durchfluss müssen > 0 sein.")
+                msgs.append(t("Kreis {name}: Länge und Durchfluss müssen > 0 sein.", name=c.name))
             room = self.room(c.room)
             if room and room.area_m2 > 0 and c.length_m > 0:
                 pass  # length vs area is shown as information on the page, not as an error
         for d in self.distributors:
             if not d.supply_entity:
-                msgs.append(f"Verteiler {d.name}: kein Vorlauffühler.")
+                msgs.append(t("Verteiler {name}: kein Vorlauffühler.", name=d.name))
         return msgs
 
 
@@ -157,10 +158,10 @@ def _slope(hours: np.ndarray, values: np.ndarray) -> Optional[float]:
 
 def trend_label(slope: Optional[float]) -> str:
     if slope is None:
-        return "unbekannt"
+        return N_("unbekannt")
     if abs(slope) <= TREND_FLAT:
-        return "waagrecht"
-    return "fällt" if slope < 0 else "steigt"
+        return N_("waagrecht")
+    return N_("fällt") if slope < 0 else N_("steigt")
 
 
 def trend_weight(slope_last: Optional[float]) -> float:
@@ -181,7 +182,7 @@ def night_record(frame: pd.DataFrame, setup: Setup, target: float) -> Dict[str, 
     """
     out: Dict[str, Any] = {"valid": False, "reason": "", "rooms": {}, "circuits": {}}
     if frame is None or frame.empty:
-        out["reason"] = "keine Daten"
+        out["reason"] = N_("keine Daten")
         return out
     start = pd.Timestamp(frame.index[0])
     fire_before = False
@@ -192,13 +193,13 @@ def night_record(frame: pd.DataFrame, setup: Setup, target: float) -> Dict[str, 
         win = frame[frame["window"].astype(bool)]
         start = pd.Timestamp(win.index[0]) if len(win) else start
     if fire_before:
-        out["reason"] = "Kamin in der Nacht oder in den Stunden davor"
+        out["reason"] = N_("Kamin in der Nacht oder in den Stunden davor")
         return out
 
     needed = [c.return_entity for c in setup.circuits] + [d.supply_entity for d in setup.distributors]
     missing = [e for e in needed if e not in win]
     if missing:
-        out["reason"] = "fehlende Sensoren: " + ", ".join(sorted(missing)[:5])
+        out["reason"] = t("fehlende Sensoren: {list}", list=", ".join(sorted(missing)[:5]))
         return out
 
     # Defrosts stay in: the floor loop keeps circulating and the energy balance needs them.
@@ -208,7 +209,7 @@ def night_record(frame: pd.DataFrame, setup: Setup, target: float) -> Dict[str, 
     coverage = float(ok.mean()) if len(ok) else 0.0
     out["coverage"] = round(coverage, 3)
     if coverage < MIN_COVERAGE:
-        out["reason"] = f"nur {coverage:.0%} ruhige Messwerte (Warmwasser/Lücken)"
+        out["reason"] = t("nur {pct} % ruhige Messwerte (Warmwasser/Lücken)", pct=f"{100 * coverage:.0f}")
         return out
     v = win[ok]
     hours = ((v.index - start).total_seconds() / 3600.0).to_numpy()
@@ -230,11 +231,11 @@ def night_record(frame: pd.DataFrame, setup: Setup, target: float) -> Dict[str, 
     for r in setup.rooms:
         if not r.entity or r.entity not in v or v[r.entity].notna().mean() < MIN_COVERAGE:
             continue
-        t = v[r.entity]
-        rel = t - (target + r.target_offset_k) - rel_base
+        tv = v[r.entity]
+        rel = tv - (target + r.target_offset_k) - rel_base
         s_all, s_last = _slope(hours, rel.to_numpy()), _slope(hours[last], rel.to_numpy()[last])
-        rec = {"temp": float(t[end].mean()) if t[end].notna().any() else float(t.mean()), "temp_mean": float(t.mean()),
-               "slope": _slope(hours, t.to_numpy()), "slope_rel": s_all, "slope_rel_last": s_last,
+        rec = {"temp": float(tv[end].mean()) if tv[end].notna().any() else float(tv.mean()), "temp_mean": float(tv.mean()),
+               "slope": _slope(hours, tv.to_numpy()), "slope_rel": s_all, "slope_rel_last": s_last,
                "trend": trend_label(s_last), "weight": trend_weight(s_last)}
         cs = setup.circuits_of(r.name)
         if cs:
@@ -552,7 +553,7 @@ def recommend(setup: Setup, summary: Dict[str, Any], *, coupling: float = 3.0,
         if c.fully_open and full["flows"][c.name] >= now[c.name] - 0.01 and c.room in model.rooms:
             # GP1 works on the flat part of its curve: throttling the others hardly raises
             # the distributor pressure, so more flow only comes from a higher pump speed.
-            note = "voll offen – mehr nur über die Pumpendrehzahl"
+            note = N_("voll offen – mehr nur über die Pumpendrehzahl")
         circuits.append({"circuit": c.name, "room": c.room, "now": now[c.name], "new": step[c.name],
                          "expected": round(float(end[c.name]), 2),
                          "delta": round(float(d), 2), "optimum": round(float(full["flows"][c.name]), 3),
@@ -583,13 +584,13 @@ def pump_check(setup: Setup, summary: Dict[str, Any], full: Dict[str, Any], pred
     binding = [c.name for c in setup.circuits if c.fully_open and full["flows"][c.name] >= c.flow_lpm - 0.01]
     res["binding"] = binding
     if not binding:
-        res["reason"] = "kein voll offener Kreis begrenzt den Abgleich"
+        res["reason"] = N_("kein voll offener Kreis begrenzt den Abgleich")
         return res
     model, reg, target, mean_now = full["model"], full["reg"], full["target"], full["mean_now"]
     capped = _predict(model, full["actual"], reg, target, mean_now)
     res["capped"] = {"spread": capped["spread"], "supply_change": capped["supply"] - pred_now["supply"]}
     if not s0 or not smax or smax <= s0:
-        res["reason"] = "keine höhere Pumpenstufe angegeben"
+        res["reason"] = N_("keine höhere Pumpenstufe angegeben")
         return res
     gain = float(setup.pump_flow_gain) if setup.pump_flow_gain else smax / s0
     res["gain"], res["gain_measured"] = gain, bool(setup.pump_flow_gain)
@@ -600,9 +601,9 @@ def pump_check(setup: Setup, summary: Dict[str, Any], full: Dict[str, Any], pred
     gain_supply = res["capped"]["supply_change"] - res["faster"]["supply_change"]
     gain_spread = res["capped"]["spread"] - res["faster"]["spread"]
     if res["capped"]["spread"] > 0.2 and gain_spread >= 0.1:
-        res.update(advise=True, reason=f"mit {smax:.0f} % bleibt {gain_spread:.2f} K weniger Spreizung")
+        res.update(advise=True, reason=t("mit {pct} % bleibt {k} K weniger Spreizung", pct=f"{smax:.0f}", k=num(gain_spread, 2)))
     elif res["capped"]["supply_change"] > 1.0 and gain_supply >= 0.5:
-        res.update(advise=True, reason=f"mit {smax:.0f} % braucht der Abgleich {gain_supply:.1f} K weniger Vorlauf")
+        res.update(advise=True, reason=t("mit {pct} % braucht der Abgleich {k} K weniger Vorlauf", pct=f"{smax:.0f}", k=num(gain_supply, 1)))
     else:
-        res["reason"] = "lohnt nicht: der Abgleich gelingt auch mit der jetzigen Stufe"
+        res["reason"] = N_("lohnt nicht: der Abgleich gelingt auch mit der jetzigen Stufe")
     return res

@@ -27,6 +27,9 @@ def floortwin_config(tmp_path, monkeypatch):
         "openweathermap_temp_entity": "",
     }
     config.apply(opts)
+    from floortwin import i18n                     # 0.78.0: the existing tests read German texts
+    i18n.reset()
+    i18n.set_system_language("de")
     # read at call time by legacy_import.addon_configs_root(): never the real /addon_configs
     monkeypatch.setenv("FLOORTWIN_ADDON_CONFIGS", str(tmp_path / "addon_configs"))
     forecast._WEATHER_CACHE.update(t=0.0, values=[], points=[], humidity=[])

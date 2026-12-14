@@ -17,27 +17,28 @@ import os
 from collections import Counter
 from typing import Any, Dict, List, Optional, Tuple
 
-from .. import config
+from .. import config, i18n
 from .data import _f, last_cycle
 from .model import auto_params
+from ..i18n import N_, t
 
 LOGGER = logging.getLogger(__name__)
 
 # key, label, kind, limits (min, max, step) or None, help  – the same fields as the old page
 FIELDS: List[Tuple[str, str, str, Optional[Tuple[float, float, float]], str]] = [
-    ("heat_load_kw", "Heizlast bei NAT (kW)", "num", (1.0, 40.0, 0.5), "Aus der Heizlastberechnung (ganzes Haus)."),
-    ("nat_c", "Norm-Außentemperatur NAT (°C)", "num", (-25.0, 0.0, 1.0), "Auslegungstemperatur des Standorts, z. B. −12 °C."),
-    ("design_indoor_c", "Raumtemperatur der Heizlastberechnung (°C)", "num", (16.0, 24.0, 0.5),
-     "Meist 20 °C – nicht die heutige Soll-Raumtemperatur."),
-    ("heated_area_m2", "Beheizte Wohnfläche (m²)", "num", (20.0, 1000.0, 5.0), ""),
-    ("floor_area_m2", "Fläche mit Fußbodenheizung (m²)", "num", (10.0, 1000.0, 5.0), ""),
-    ("screed_cm", "Estrichdicke (cm)", "num", (2.0, 12.0, 0.5), "Zementestrich über den Rohren, üblich 4,5–7 cm."),
-    ("covering", "Bodenbelag (überwiegend)", "sel", None, ""),
-    ("construction", "Bauweise", "sel", None, "Holzständerhäuser mit Estrichböden sind thermisch schwerer, als man denkt."),
-    ("hp_kw", "Nennwärmeleistung der Wärmepumpe (kW)", "num", (1.0, 40.0, 0.5), ""),
-    ("flow_lpm", "Durchfluss Heizkreis (l/min)", "num", (2.0, 60.0, 0.5), ""),
-    ("fireplace_kw", "Kamin-Nennleistung (kW, 0 = keiner)", "num", (0.0, 20.0, 0.5), ""),
-    ("glazing", "Fensterflächen Richtung Sonne", "sel", None, ""),
+    ("heat_load_kw", N_("Heizlast bei NAT (kW)"), "num", (1.0, 40.0, 0.5), N_("Aus der Heizlastberechnung (ganzes Haus).")),
+    ("nat_c", N_("Norm-Außentemperatur NAT (°C)"), "num", (-25.0, 0.0, 1.0), N_("Auslegungstemperatur des Standorts, z. B. −12 °C.")),
+    ("design_indoor_c", N_("Raumtemperatur der Heizlastberechnung (°C)"), "num", (16.0, 24.0, 0.5),
+     N_("Meist 20 °C – nicht die heutige Soll-Raumtemperatur.")),
+    ("heated_area_m2", N_("Beheizte Wohnfläche (m²)"), "num", (20.0, 1000.0, 5.0), ""),
+    ("floor_area_m2", N_("Fläche mit Fußbodenheizung (m²)"), "num", (10.0, 1000.0, 5.0), ""),
+    ("screed_cm", N_("Estrichdicke (cm)"), "num", (2.0, 12.0, 0.5), N_("Zementestrich über den Rohren, üblich 4,5–7 cm.")),
+    ("covering", N_("Bodenbelag (überwiegend)"), "sel", None, ""),
+    ("construction", N_("Bauweise"), "sel", None, N_("Holzständerhäuser mit Estrichböden sind thermisch schwerer, als man denkt.")),
+    ("hp_kw", N_("Nennwärmeleistung der Wärmepumpe (kW)"), "num", (1.0, 40.0, 0.5), ""),
+    ("flow_lpm", N_("Durchfluss Heizkreis (l/min)"), "num", (2.0, 60.0, 0.5), ""),
+    ("fireplace_kw", N_("Kamin-Nennleistung (kW, 0 = keiner)"), "num", (0.0, 20.0, 0.5), ""),
+    ("glazing", N_("Fensterflächen Richtung Sonne"), "sel", None, ""),
 ]
 WZ_PARAMS = ("u", "cs", "r", "cr", "gpv", "gfp", "q0", "s0", "eta", "flow_lpm", "p_max_kw")
 UPLOAD_MAX_BYTES = 1 << 30           # 1 GB per file
@@ -79,9 +80,10 @@ def wizard_form() -> Dict[str, Any]:
     from .. import wizard
     defaults = wizard.house_defaults()
     choices = _choices()
-    return {"fields": [{"key": k, "label": label, "kind": kind, "min": lim[0] if lim else None,
-                        "max": lim[1] if lim else None, "step": lim[2] if lim else None, "help": hlp,
-                        "options": choices.get(k), "default": defaults[k]} for k, label, kind, lim, hlp in FIELDS],
+    return {"fields": [{"key": k, "label": t(label), "kind": kind, "min": lim[0] if lim else None,
+                        "max": lim[1] if lim else None, "step": lim[2] if lim else None, "help": t(hlp) if hlp else "",
+                        "options": choices.get(k),
+                        "option_labels": [t(o) for o in choices[k]] if k in choices else None, "default": defaults[k]} for k, label, kind, lim, hlp in FIELDS],
             "has_fitted": bool(auto_params())}
 
 
@@ -103,9 +105,9 @@ def wizard_preview(values: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     auto = auto_params() or {}
     rows = []
     for k in WZ_PARAMS:
-        info = rep.PARAM_INFO.get(k, ({"flow_lpm": "Durchfluss", "p_max_kw": "WP-Leistung max."}.get(k, k),
+        info = rep.PARAM_INFO.get(k, ({"flow_lpm": N_("Durchfluss"), "p_max_kw": N_("WP-Leistung max.")}.get(k, k),
                                       {"flow_lpm": "l/min", "p_max_kw": "kW"}.get(k, ""), ""))
-        rows.append({"key": k, "name": info[0], "unit": info[1], "new": new[k],
+        rows.append({"key": k, "name": t(info[0]), "unit": info[1], "new": new[k],
                      "current": _f(getattr(config, f"TWO_NODE_{k.upper()}"), 4),
                      "fit": _f(auto[k], 4) if k in auto else None})
     target = float((last_cycle() or {}).get("target") or 21.0)
@@ -113,7 +115,7 @@ def wizard_preview(values: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     s_new, s_cur = wizard.step_room(p_new), wizard.step_room(p_cur)
     r2 = lambda xs, d=2: [None if x is None else _f(x, d) for x in xs]          # noqa: E731
     return {"house": h.__dict__, "params": rows, "has_fitted": bool(auto),
-            "checks": [{"name": c["Prüfung"], "value": c["Wert"], "usual": c["üblich"], "ok": c["ok"] == "✓"}
+            "checks": [{"name": t(c["Prüfung"]), "value": i18n.dec(c["Wert"]), "usual": t(c["üblich"]), "ok": c["ok"] == "✓"}
                        for c in wizard.checks(p_new, h)],
             "target": _f(target, 1),
             "curve": {"outdoor": [float(x) for x in c_new["outdoor"]], "supply_new": r2(c_new["supply"], 1),
@@ -134,14 +136,14 @@ def wizard_apply(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
 
 # ---------------------------------------------------------------------------- data import
 def _month_classes(day_classes: Dict[str, str]) -> Dict[str, Any]:
-    names = {"heating": "Heiztage", "cooling": "Kühltage", "neutral": "neutral", "not_suitable": "neutral"}
+    names = {"heating": N_("Heiztage"), "cooling": N_("Kühltage"), "neutral": N_("neutral"), "not_suitable": N_("neutral")}
     count: Counter = Counter()
     for day, cls in day_classes.items():
         count[(str(day)[:7], names.get(cls, "neutral"))] += 1
     months = sorted({m for m, _ in count})
     return {"months": months,
-            "series": [{"name": n, "values": [count.get((m, n), 0) for m in months]}
-                       for n in ("Heiztage", "Kühltage", "neutral")]}
+            "series": [{"name": t(n), "values": [count.get((m, n), 0) for m in months]}
+                       for n in (N_("Heiztage"), N_("Kühltage"), N_("neutral"))]}
 
 
 def import_view() -> Dict[str, Any]:
@@ -163,8 +165,8 @@ def import_view() -> Dict[str, Any]:
     man = ii.load_manifest()
     out: Dict[str, Any] = {
         "files": ii.list_files(), "series": series,
-        "targets": [{"key": t, "label": option_label(t)} for t in ii.TARGETS],
-        "derive": [{"key": k, "label": v, "on": bool((mapping.get("derive") or {}).get(k, True))} for k, v in DERIVE.items()],
+        "targets": [{"key": tg, "label": option_label(tg)} for tg in ii.TARGETS],
+        "derive": [{"key": k, "label": t(v), "on": bool((mapping.get("derive") or {}).get(k, True))} for k, v in DERIVE.items()],
         "rt_method": mapping.get("rt_method", "mean"), "heating_only": bool(mapping.get("heating_only", True)),
         "valve": dict(ii.VALVE_DEFAULTS, **(mapping.get("valve") or {})),
         "saved_at": (mapping.get("saved_at") or "")[:16].replace("T", " "),
@@ -175,9 +177,9 @@ def import_view() -> Dict[str, Any]:
         "seed_files": _seed_files(),
     }
     if status:
-        out["status"] = {"state": {"requested": "angefordert", "running": "läuft", "done": "fertig",
-                                   "error": "Fehler"}.get(status.get("state"), status.get("state")),
-                         "steps": [{"step": STEP_DE.get(s["step"], s["step"]), "ok": bool(s.get("ok")),
+        out["status"] = {"state": t({"requested": N_("angefordert"), "running": N_("läuft"), "done": N_("fertig"),
+                                     "error": N_("Fehler")}.get(status.get("state"), status.get("state") or "")),
+                         "steps": [{"step": t(STEP_DE.get(s["step"], s["step"])), "ok": bool(s.get("ok")),
                                     "note": s.get("reason") or ""} for s in status.get("steps", [])]}
     if man:
         vinfo = (man.get("targets") or {}).get("return_valve_entities") or {}
@@ -193,9 +195,9 @@ def import_view() -> Dict[str, Any]:
         out["manifest"] = {
             "from": _dt(man.get("from")), "to": _dt(man.get("to")), "days_heating": man.get("days_heating", 0),
             "days_cooling": man.get("days_cooling", 0), "days_neutral": man.get("days_neutral", 0),
-            "targets": [{"name": LABELS.get(tg, tg), "entity": info.get("entity") or "", "from": _dt(info.get("from")),
+            "targets": [{"name": t(LABELS.get(tg, tg)), "entity": info.get("entity") or "", "from": _dt(info.get("from")),
                          "to": _dt(info.get("to")), "points": info.get("points"),
-                         "source": info.get("derived_from") or ", ".join(info.get("columns") or []),
+                         "source": t(info["derived_from"]) if info.get("derived_from") else ", ".join(info.get("columns") or []),
                          "outliers": info.get("outliers", 0)} for tg, info in sorted((man.get("targets") or {}).items())],
             "valve": valve, "months": _month_classes(man.get("day_classes") or {})}
     return out
@@ -254,35 +256,35 @@ def import_save(body: Optional[Dict[str, Any]], apply: bool = False) -> Dict[str
     from .. import influx_import as ii
     m = mapping_from_body(body or {})
     if m is None:
-        return {"ok": False, "message": "Zuordnung passt nicht zur Analyse – bitte neu analysieren."}
+        return {"ok": False, "message": t("Zuordnung passt nicht zur Analyse – bitte neu analysieren.")}
     if apply and not (body or {}).get("confirm"):
-        return {"ok": False, "message": "Bitte „Ja, alle Berechnungen neu lernen“ anhaken."}
+        return {"ok": False, "message": t("Bitte „Ja, alle Berechnungen neu lernen“ anhaken.")}
     ii.save_mapping(m)
     if apply:
         import_job.request_apply("apply")
-        return {"ok": True, "message": "Übernahme angefordert – der Regelzyklus baut den Import auf und lernt alles neu."}
-    return {"ok": True, "message": "Zuordnung gespeichert."}
+        return {"ok": True, "message": t("Übernahme angefordert – der Regelzyklus baut den Import auf und lernt alles neu.")}
+    return {"ok": True, "message": t("Zuordnung gespeichert.")}
 
 
 def import_remove() -> Dict[str, Any]:
     from .. import import_job
     from .. import influx_import as ii
     if not ii.load_manifest():
-        return {"ok": False, "message": "Es ist kein Import übernommen."}
+        return {"ok": False, "message": t("Es ist kein Import übernommen.")}
     import_job.request_apply("remove")
-    return {"ok": True, "message": "Entfernen angefordert."}
+    return {"ok": True, "message": t("Entfernen angefordert.")}
 
 
 def import_analyse() -> Dict[str, Any]:
     from .. import influx_import as ii
     if not ii.list_files():
-        return {"ok": False, "message": "Noch keine Dateien."}
+        return {"ok": False, "message": t("Noch keine Dateien.")}
     try:
         res = ii.analyse()
     except Exception as exc:                                     # noqa: BLE001 – shown, never fatal
         LOGGER.warning("History import analysis failed", exc_info=True)
-        return {"ok": False, "message": f"Analyse fehlgeschlagen: {exc}"}
-    return {"ok": True, "message": f"{len(res['series'])} Spalten in {len(res['layouts'])} Dateien gefunden."}
+        return {"ok": False, "message": t("Analyse fehlgeschlagen: {exc}", exc=exc)}
+    return {"ok": True, "message": t("{n} Spalten in {files} Dateien gefunden.", n=len(res["series"]), files=len(res["layouts"]))}
 
 
 def remove_file(body: Optional[Dict[str, Any]], seed: bool = False) -> Dict[str, Any]:
@@ -290,9 +292,9 @@ def remove_file(body: Optional[Dict[str, Any]], seed: bool = False) -> Dict[str,
     name = str((body or {}).get("name") or "")
     folder = _seed_dir() if seed else None
     if not name or name not in {f["name"] for f in ii.list_files(folder)}:
-        return {"ok": False, "message": "Datei nicht gefunden."}
+        return {"ok": False, "message": t("Datei nicht gefunden.")}
     ii.remove_file(name, folder)
-    return {"ok": True, "message": f"{name} gelöscht."}
+    return {"ok": True, "message": t("{name} gelöscht.", name=name)}
 
 
 def forget_off() -> Dict[str, Any]:

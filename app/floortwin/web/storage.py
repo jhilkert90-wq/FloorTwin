@@ -12,14 +12,16 @@ its progress.
 
 from __future__ import annotations
 
+import contextvars
 import os
 import threading
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional
 
-from .. import config
+from .. import config, i18n
 from .. import storage_texts as tx
+from ..i18n import N_, t
 from .data import _f, _parse_ts, last_cycle, log_path, recent_cycles
 from .model import _clean
 
@@ -37,7 +39,7 @@ SERIES = {"heat": ("heat_kw", 2), "base": ("baseline_heat_kw", 2), "pv": ("pv_su
           "min_heat": ("min_heat_kw_h", 2), "max_heat": ("max_heat_kw_h", 2), "gross_max": ("gross_max_heat_kw_h", 2),
           "outdoor": ("outdoor", 1), "cop": ("cop", 2), "dhw": ("dhw_heat_kw", 2), "fire": ("fire_kw", 2),
           "curve": ("curve_heat_kw", 2), "pv_fc": ("pv_kw", 2)}                 # 0.75.0: heating along the heating curve
-SOLVER_DE = {"milp": "Ein/Aus-Plan", "lp_fallback": "Rückfall (ohne Ein/Aus)"}
+SOLVER_DE = {"milp": N_("Ein/Aus-Plan"), "lp_fallback": N_("Rückfall (ohne Ein/Aus)")}
 
 
 def clamp_days(days: Any, default: int = 3) -> int:
@@ -50,6 +52,7 @@ def clamp_days(days: Any, default: int = 3) -> int:
 
 def _cached(key: Any, fn: Callable[[], Dict[str, Any]], now: Optional[float] = None) -> Dict[str, Any]:
     now = time.time() if now is None else now
+    key = (i18n.current(), key)                          # 0.78.0: one cache per language
     with _LOCK:
         hit = _CACHE.get(key)
         if hit and now - hit[0] < TTL_S:
@@ -87,32 +90,31 @@ def band_fields() -> List[Dict[str, Any]]:
     d = config.DEFAULTS
 
     def de(v):
-        return f"{v:g}".replace(".", ",")
-    rows = [("expensive_k", "Absenken bis Ziel − K (teurer Strom)", False,
-             "So weit darf der Raum in teuren Stunden unter das Ziel fallen."),
-            ("cheap_k", "Vorheizen bis Ziel + K (günstiger Strom)", False,
-             "So weit darf der Raum mit günstigem Netzstrom über das Ziel geheizt werden."),
-            ("pv_k", "Vorheizen bis Ziel + K (PV-Überschuss)", False,
-             "So weit darf der Raum mit PV-Überschuss über das Ziel geheizt werden."),
-            ("comfort_weight", f"Komfortgewicht €/(K·h) (Standard {de(d['storage_comfort_weight'])})", True,
-             "Malus je Kelvin und Stunde unter dem Ziel. Höher = bleibt näher am Ziel, spart weniger; 0 = nutzt "
-             f"das ganze Band. Obergrenze {de(tx.COMFORT_MAX)}."),
-            ("smoothing", f"Glättung €/kW (Standard {de(d['storage_smoothing_eur_per_kw'])})", True,
-             "Kosten je kW Änderung der Wärme von Stunde zu Stunde. Höher = ruhigere Pläne, kleine Preisvorteile "
-             f"entfallen; 0 = Zickzack möglich. Obergrenze {de(tx.SMOOTHING_MAX)}."),
-            ("start_cost", f"Kosten je Start € (Standard {de(d['storage_start_cost_eur'])})", True,
-             "Jeder Verdichterstart kostet im Plan diesen Betrag. Höher = weniger Starts, längere Läufe. "
-             "Obergrenze 1."),
-            ("min_run_hours", f"Mindestlaufzeit h (Standard {d['storage_min_run_hours']})", True,
-             "Startet der Plan die Wärmepumpe, läuft sie mindestens so lange. Obergrenze 8."),
-            ("plan_change", f"Kosten je kWh Planänderung € (Standard {de(d['storage_plan_change_eur_per_kwh'])})",
-             True, "Jede kWh Abweichung vom vorherigen Plan (nächste Stunden) kostet diesen Betrag. Höher = ruhigere "
-                   "Pläne, kleine Vorteile entfallen. Obergrenze 0,2."),
-            ("deviation_cost", "Abweichungskosten €/kWh (Standard "
-             f"{de(d['storage_deviation_cost_eur_per_kwh'])})", True,
-             "Gestaffelte Kosten für mehr oder weniger Wärme als Regler C in Stunden ohne PV-Überschuss: bis "
-             "0,5 kW einfach, bis 1,5 kW dreifach, darüber 7,5-fach. Höher = näher an Regler C, kein Pendeln "
-             "zwischen Vollgas und Aus; 0 = aus.")]
+        return i18n.dec(f"{v:g}")
+    rows = [("expensive_k", t("Absenken bis Ziel − K (teurer Strom)"), False,
+             t("So weit darf der Raum in teuren Stunden unter das Ziel fallen.")),
+            ("cheap_k", t("Vorheizen bis Ziel + K (günstiger Strom)"), False,
+             t("So weit darf der Raum mit günstigem Netzstrom über das Ziel geheizt werden.")),
+            ("pv_k", t("Vorheizen bis Ziel + K (PV-Überschuss)"), False,
+             t("So weit darf der Raum mit PV-Überschuss über das Ziel geheizt werden.")),
+            ("comfort_weight", t("Komfortgewicht €/(K·h) (Standard {v})", v=de(d["storage_comfort_weight"])), True,
+             t("Malus je Kelvin und Stunde unter dem Ziel. Höher = bleibt näher am Ziel, spart weniger; 0 = nutzt "
+               "das ganze Band. Obergrenze {max}.", max=de(tx.COMFORT_MAX))),
+            ("smoothing", t("Glättung €/kW (Standard {v})", v=de(d["storage_smoothing_eur_per_kw"])), True,
+             t("Kosten je kW Änderung der Wärme von Stunde zu Stunde. Höher = ruhigere Pläne, kleine Preisvorteile "
+               "entfallen; 0 = Zickzack möglich. Obergrenze {max}.", max=de(tx.SMOOTHING_MAX))),
+            ("start_cost", t("Kosten je Start € (Standard {v})", v=de(d["storage_start_cost_eur"])), True,
+             t("Jeder Verdichterstart kostet im Plan diesen Betrag. Höher = weniger Starts, längere Läufe. "
+               "Obergrenze 1.")),
+            ("min_run_hours", t("Mindestlaufzeit h (Standard {v})", v=d["storage_min_run_hours"]), True,
+             t("Startet der Plan die Wärmepumpe, läuft sie mindestens so lange. Obergrenze 8.")),
+            ("plan_change", t("Kosten je kWh Planänderung € (Standard {v})", v=de(d["storage_plan_change_eur_per_kwh"])),
+             True, t("Jede kWh Abweichung vom vorherigen Plan (nächste Stunden) kostet diesen Betrag. Höher = "
+                     "ruhigere Pläne, kleine Vorteile entfallen. Obergrenze {max}.", max=de(0.2))),
+            ("deviation_cost", t("Abweichungskosten €/kWh (Standard {v})", v=de(d["storage_deviation_cost_eur_per_kwh"])),
+             True, t("Gestaffelte Kosten für mehr oder weniger Wärme als Regler C in Stunden ohne PV-Überschuss: bis "
+                     "{a} kW einfach, bis {b} kW dreifach, darüber {c}-fach. Höher = näher an Regler C, kein Pendeln "
+                     "zwischen Vollgas und Aus; 0 = aus.", a=de(0.5), b=de(1.5), c=de(7.5)))]
     out = []
     for key, label, adv, help_ in rows:
         lo, hi, step = tx.BAND_LIMITS[key]
@@ -156,7 +158,7 @@ def kpis(sto: Dict[str, Any], target: Any = None) -> Dict[str, Any]:
     return {"savings_day": _f(sto.get("savings_eur_per_day")), "plan_cost": _f(sto.get("plan_cost_eur")),
             "baseline_cost": _f(sto.get("baseline_cost_eur")), "starts": sto.get("plan_starts"),
             "longest_run_h": sto.get("plan_longest_run_h"), "solver": sto.get("solver"),
-            "solver_label": SOLVER_DE.get(sto.get("solver"), sto.get("solver") or "–"),
+            "solver_label": t(SOLVER_DE.get(sto.get("solver"), sto.get("solver") or "–")),
             "min_heat_kw": _f(sto.get("min_heat_kw")), "start_cost_eur": _f(sto.get("start_cost_eur")),
             "min_run_hours": sto.get("min_run_hours"), "plan_change_kwh": _f(sto.get("plan_change_kwh"), 1),
             "plan_change_eur_per_kwh": _f(sto.get("plan_change_eur_per_kwh")),
@@ -186,8 +188,8 @@ def _inputs_age() -> Optional[float]:
 
 def mode_text(mode: str) -> str:
     if mode == "off":
-        return tx.MODE_OFF
-    return tx.mode_active(str(config.MODE)) if mode == "active" else tx.MODE_SHADOW
+        return t(tx.MODE_OFF)
+    return tx.mode_active(str(config.MODE)) if mode == "active" else t(tx.MODE_SHADOW)
 
 
 def storage_view() -> Dict[str, Any]:
@@ -217,7 +219,7 @@ def storage_view() -> Dict[str, Any]:
         "kpis": kpis(sto, row.get("target")), "change_median_kwh": _f(median, 1), "withdrawn_24h": withdrawn,
         "price_text": tx.price_source_text(sto["price_source"], sto.get("price_fit")) if sto.get("price_source") else "",
         "limits_text": tx.heat_limits_text(sto.get("heat_limits_source")),
-        "cop_source": tx.COP_SOURCE.get(sto.get("cop_source"), ""),
+        "cop_source": t(tx.COP_SOURCE.get(sto.get("cop_source"), "")),
         "net_limits": bool(sto.get("defrost_factor_max_h")),
         "series": series(sto, start),
         "band": band_config(), "fields": band_fields(),
@@ -231,14 +233,14 @@ def simulate(body: Any) -> Dict[str, Any]:
     from .. import storage
     inputs = storage.load_inputs()
     if inputs is None:
-        return {"ok": False, "message": "Für die Simulation fehlen noch die Planeingaben (nach dem nächsten Zyklus)."}
+        return {"ok": False, "message": t("Für die Simulation fehlen noch die Planeingaben (nach dem nächsten Zyklus).")}
     band = band_from_body(body)
     try:
         res = storage.simulate(inputs, band)
     except Exception as exc:                            # noqa: BLE001 – shown to the user
-        return {"ok": False, "message": f"Simulation fehlgeschlagen: {exc}"}
+        return {"ok": False, "message": t("Simulation fehlgeschlagen: {e}", e=exc)}
     if res.get("status") not in ("ok", "band_violated"):
-        return {"ok": False, "message": f"Simulation fehlgeschlagen: {res.get('message', res.get('status'))}"}
+        return {"ok": False, "message": t("Simulation fehlgeschlagen: {e}", e=res.get("message", res.get("status")))}
     row = last_cycle("storage")
     start = _parse_ts((row or {}).get("ts"))
     room = [v for v in res.get("room_end_of_hour") or [] if v is not None]
@@ -284,24 +286,25 @@ def copmap() -> Dict[str, Any]:
     from .. import state as state_store
 
     def de(v):
-        return f"{v:g}".replace(".", ",")
+        return i18n.dec(f"{v:g}")
     lstate = (state_store.load() or {}).get("load_forecast") or {}
     fit = lf.cop_supply_fit(lstate)
     if fit.get("calibrated"):
         level = "success"
-        text = (f"Gelernt: COP sinkt um **{de(round(100 * fit['loss_per_k'], 1))} % je Kelvin Vorlauf** "
-                f"(bei {de(fit['outdoor_ref_c'])} °C außen und {de(fit['supply_ref_c'])} °C Vorlauf, "
-                f"COP {de(round(fit['cop_ref'], 2))}). Der Speicherplan rechnet damit.")
+        text = t("Gelernt: COP sinkt um **{loss} % je Kelvin Vorlauf** (bei {out} °C außen und {sup} °C Vorlauf, "
+                 "COP {cop}). Der Speicherplan rechnet damit.", loss=de(round(100 * fit["loss_per_k"], 1)),
+                 out=de(fit["outdoor_ref_c"]), sup=de(fit["supply_ref_c"]), cop=de(round(fit["cop_ref"], 2)))
     else:
         level = "info"
-        text = (f"Noch nicht kalibriert ({fit.get('bins', 0)} Klassen mit genug Daten; nötig: "
-                f"{lf.MAP_MIN_BINS} Klassen über mindestens {de(lf.MAP_MIN_SUPPLY_RANGE_K)} K Vorlauf). Bis "
-                f"dahin gilt `storage_cop_per_k` = {de(round(100 * float(config.STORAGE_COP_PER_K), 1))} %/K.")
+        text = t("Noch nicht kalibriert ({bins} Klassen mit genug Daten; nötig: {need} Klassen über mindestens "
+                 "{range} K Vorlauf). Bis dahin gilt `storage_cop_per_k` = {per_k} %/K.", bins=fit.get("bins", 0),
+                 need=lf.MAP_MIN_BINS, range=de(lf.MAP_MIN_SUPPLY_RANGE_K),
+                 per_k=de(round(100 * float(config.STORAGE_COP_PER_K), 1)))
     hist = lstate.get("cop_map_history")
     hist_text = ""
     if hist:
-        hist_text = (f"Aus dem Verlauf gelernt: {de(hist.get('intervals') or 0)} Heizintervalle "
-                     f"({str(hist.get('from'))[:10]} bis {str(hist.get('until'))[:10]}), seitdem laufend ergänzt.")
+        hist_text = t("Aus dem Verlauf gelernt: {n} Heizintervalle ({a} bis {b}), seitdem laufend ergänzt.",
+                      n=de(hist.get("intervals") or 0), a=str(hist.get("from"))[:10], b=str(hist.get("until"))[:10])
     bins = []
     for b in (lstate.get("cop_map") or {}).values():
         try:
@@ -321,14 +324,14 @@ def copmap() -> Dict[str, Any]:
 def cop_relearn() -> Dict[str, Any]:
     from .. import copmap_job
     if not copmap_job.configured():
-        return {"ok": False, "message": "Zum Lernen aus dem Verlauf werden Wärme-, Strom-, Außen- und "
-                                        "Vorlauf-Entität benötigt."}
+        return {"ok": False, "message": t("Zum Lernen aus dem Verlauf werden Wärme-, Strom-, Außen- und "
+                                          "Vorlauf-Entität benötigt.")}
     try:
         copmap_job.request_relearn()
     except OSError as exc:
-        return {"ok": False, "message": f"Konnte das Neulernen nicht anfordern: {exc}"}
-    return {"ok": True, "message": "Angefordert – FloorTwin lernt im nächsten Zyklus aus dem Verlauf "
-                                   "(dauert ein paar Minuten)."}
+        return {"ok": False, "message": t("Konnte das Neulernen nicht anfordern: {e}", e=exc)}
+    return {"ok": True, "message": t("Angefordert – FloorTwin lernt im nächsten Zyklus aus dem Verlauf "
+                                     "(dauert ein paar Minuten).")}
 
 
 # ------------------------------------------------------------------ plan against reality
@@ -349,8 +352,9 @@ def planeval_view(days: Any = 3) -> Dict[str, Any]:
 
     def build():
         ev = planeval.evaluate(_rows(d))
-        table = {"columns": ["Tag", "Starts", "geplant (Plan des Tages)", "Ø Lauf h", "längster Lauf h",
-                             "Kosten gemessen €", "Kosten geplant €"], "rows": []}
+        table = {"columns": [t(c) for c in (N_("Tag"), N_("Starts"), N_("geplant (Plan des Tages)"), N_("Ø Lauf h"),
+                                            N_("längster Lauf h"), N_("Kosten gemessen €"), N_("Kosten geplant €"))],
+                 "rows": []}
         for day, v in (ev.get("days") or {}).items():
             table["rows"].append([day, v.get("starts"), v.get("planned_starts"), v.get("mean_run_h"),
                                   v.get("longest_run_h"), v.get("measured_cost_eur"), v.get("planned_cost_eur")])
@@ -387,9 +391,9 @@ def _replay_run(days: int) -> None:
         p, _src = obs_mod.active_params()
         result = planeval.replay(_rows(days), p, progress=progress)
         if result is None:
-            error = "Für das Nachspielen fehlen Daten (Preise, Raum oder Estrich im Log)."
+            error = t("Für das Nachspielen fehlen Daten (Preise, Raum oder Estrich im Log).")
     except Exception as exc:                            # noqa: BLE001 – shown on the page
-        error = f"Nachspielen fehlgeschlagen: {exc}"
+        error = t("Nachspielen fehlgeschlagen: {e}", e=exc)
     with _REPLAY_LOCK:
         _REPLAY.update(running=False, progress=1.0, result=result, error=error,
                        finished=datetime.now(timezone.utc).isoformat())
@@ -399,8 +403,10 @@ def start_replay(body: Any) -> Dict[str, Any]:
     d = clamp_days((body or {}).get("days") if isinstance(body, dict) else None)
     with _REPLAY_LOCK:
         if _REPLAY["running"]:
-            return {"ok": False, "message": "Das Nachspielen läuft schon."}
+            return {"ok": False, "message": t("Das Nachspielen läuft schon.")}
         _REPLAY.update(running=True, progress=0.0, days=d, result=None, error=None,
                        started=datetime.now(timezone.utc).isoformat(), finished=None)
-    threading.Thread(target=_replay_run, args=(d,), name="floortwin-replay", daemon=True).start()
-    return {"ok": True, "message": f"Nachspielen gestartet ({d} {'Tag' if d == 1 else 'Tage'})."}
+    ctx = contextvars.copy_context()                  # 0.78.0: messages in the request's language
+    threading.Thread(target=ctx.run, args=(_replay_run, d), name="floortwin-replay", daemon=True).start()
+    return {"ok": True, "message": (t("Nachspielen gestartet (1 Tag).") if d == 1
+                                    else t("Nachspielen gestartet ({d} Tage).", d=d))}

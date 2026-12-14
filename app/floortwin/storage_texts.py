@@ -1,11 +1,13 @@
 """Texts and limits of the Speicher page of the web dashboard (0.68.0, ``web/storage.py``).
 
-The user-facing texts are German, as the dashboard.
+The user-facing texts are written in German and translated by :mod:`floortwin.i18n`.
 """
 
 from __future__ import annotations
 
 from typing import Any, Dict, Optional, Sequence
+
+from .i18n import N_, dec, t
 
 # widget key → (band key of storage.plan, config attribute, option name)
 SIM_KEYS = {"sim_expensive_k": ("expensive_k", "PRICE_EXPENSIVE_OFFSET_K", "price_expensive_offset_k"),
@@ -28,24 +30,25 @@ BAND_LIMITS = {"expensive_k": (0.0, 2.0, 0.05), "cheap_k": (0.0, 2.0, 0.05), "pv
                "start_cost": (0.0, 1.0, 0.05), "min_run_hours": (0.0, 8.0, 1.0),
                "plan_change": (0.0, 0.2, 0.01), "deviation_cost": (0.0, 0.2, 0.01)}
 
-MODE_OFF = ("Ausgeschaltet – die Preis-/PV-Offsets und Strompreise wirken dann nicht. Mit `storage_mode: shadow` "
+MODE_OFF = N_("Ausgeschaltet – die Preis-/PV-Offsets und Strompreise wirken dann nicht. Mit `storage_mode: shadow` "
             "plant FloorTwin, wann geheizt werden sollte, und zeigt die erwartete Ersparnis – ohne die Regelung "
             "zu ändern; mit `active` regelt der Plan.")
-MODE_SHADOW = ("Shadow: der Plan wird nur berechnet und angezeigt. Regler C hält das Ziel ohne Preis-/PV-Offsets; "
+MODE_SHADOW = N_("Shadow: der Plan wird nur berechnet und angezeigt. Regler C hält das Ziel ohne Preis-/PV-Offsets; "
                "die Offsets sind nur das Band des Plans.")
-NO_PLAN_REASON = {6: "die Heizung ist aus", 9: "Kühlbetrieb", 4: "Fühler fehlen", 3: "Home Assistant nicht erreichbar"}
+NO_PLAN_REASON = {6: N_("die Heizung ist aus"), 9: N_("Kühlbetrieb"), 4: N_("Fühler fehlen"),
+                  3: N_("Home Assistant nicht erreichbar")}
 
 
 def mode_active(floortwin_mode: str) -> str:
-    return ("Aktiv: der Vorlauf folgt dem Plan" + ("" if floortwin_mode == "active" else
-            " (FloorTwin selbst ist im Shadow-Modus – nichts wird gesendet)") + ". Die Preis-/PV-Offsets "
-            "verschieben das Ziel nicht, sie sind das Band. Ohne gültigen Plan hält Regler C das Ziel ohne Offsets.")
+    return (t("Aktiv: der Vorlauf folgt dem Plan") + ("" if floortwin_mode == "active" else
+            t(" (FloorTwin selbst ist im Shadow-Modus – nichts wird gesendet)")) + t(". Die Preis-/PV-Offsets "
+            "verschieben das Ziel nicht, sie sind das Band. Ohne gültigen Plan hält Regler C das Ziel ohne Offsets."))
 
 
 def no_plan_text(status: Any) -> str:
-    reason = NO_PLAN_REASON.get(status, "der Beobachter ist noch nicht bereit oder es läuft noch eine ältere Version")
-    return (f"Noch kein Plan – {reason}. Der Planer rechnet in jedem Zyklus der Heizperiode "
-            "(auch während Warmwasser/Abtauen), sobald der Beobachter bereit ist.")
+    reason = t(NO_PLAN_REASON.get(status, N_("der Beobachter ist noch nicht bereit oder es läuft noch eine ältere Version")))
+    return t("Noch kein Plan – {reason}. Der Planer rechnet in jedem Zyklus der Heizperiode "
+             "(auch während Warmwasser/Abtauen), sobald der Beobachter bereit ist.", reason=reason)
 
 
 def limit(band_key: str, value: Any) -> float:
@@ -64,39 +67,39 @@ def limit(band_key: str, value: Any) -> float:
 def heat_limits_text(source: Optional[str]) -> str:
     source = str(source or "")
     if source.startswith("profile+defrost"):
-        return ("Kleinste und größte Leistung je Stunde aus dem Verdichterprofil bei der vorhergesagten "
+        return t("Kleinste und größte Leistung je Stunde aus dem Verdichterprofil bei der vorhergesagten "
                 "Außentemperatur, **netto nach Abtauen** (Abtauprofil, Seite Wärmepumpe): damit rechnet der "
                 "Planer. „Brutto“ ist die höchste gehaltene Frequenz ohne Abtauverluste – so viel liefert der "
                 "Verdichter, während er heizt; im Mittel über die Abtauzyklen kommt nur „netto“ an.")
     if source.startswith("profile"):
-        return ("Kleinste und größte Leistung je Stunde aus dem Verdichterprofil bei der vorhergesagten "
-                "Außentemperatur (Seite Wärmepumpe).")
+        return t("Kleinste und größte Leistung je Stunde aus dem Verdichterprofil bei der vorhergesagten "
+                 "Außentemperatur (Seite Wärmepumpe).")
     return ""
 
 
-COP_SOURCE = {"defrost_profile": " (Netto-COP aus den Abtaudaten je Frequenz)",
-              "mixed": " (bei Frost Netto-COP aus den Abtaudaten, sonst COP-Kennlinie)",
-              "cop_line": " (COP-Kennlinie)"}
+COP_SOURCE = {"defrost_profile": N_(" (Netto-COP aus den Abtaudaten je Frequenz)"),
+              "mixed": N_(" (bei Frost Netto-COP aus den Abtaudaten, sonst COP-Kennlinie)"),
+              "cop_line": N_(" (COP-Kennlinie)")}
 
 
 def price_source_text(source: Sequence[str], line: Optional[Dict[str, Any]] = None) -> str:
     """Where the plan's prices come from (0.31.0)."""
     def _de(v, digits):
-        return f"{round(float(v or 0.0), digits):g}".replace(".", ",")
+        return dec(f"{round(float(v or 0.0), digits):g}")
     n = {k: list(source).count(k) for k in ("tibber", "forecast", "pattern", "mean")}
-    parts = [f"{n['tibber']} h Tibber"]
+    parts = [t("{n} h Tibber", n=n["tibber"])]
     if n["forecast"]:
         line = line or {}
-        how = {"linear": f"umgerechnet mit {_de(line.get('factor'), 3)} × Prognose "
-                         f"{'+' if float(line.get('offset') or 0) >= 0 else '−'} "
-                         f"{_de(abs(float(line.get('offset') or 0)) * 100, 1)} ct",
-               "offset": f"Prognose {'+' if float(line.get('offset') or 0) >= 0 else '−'} "
-                         f"{_de(abs(float(line.get('offset') or 0)) * 100, 1)} ct"}.get(
-            line.get("method"), "Prognose ohne Umrechnung (noch zu wenig gemeinsame Stunden)")
-        parts.append(f"{n['forecast']} h Börsenprognose ({how}, gelernt aus {line.get('pairs', 0)} h)")
+        sign = "+" if float(line.get("offset") or 0) >= 0 else "−"
+        ct = _de(abs(float(line.get("offset") or 0)) * 100, 1)
+        how = {"linear": t("umgerechnet mit {f} × Prognose {sign} {ct} ct", f=_de(line.get("factor"), 3), sign=sign, ct=ct),
+               "offset": t("Prognose {sign} {ct} ct", sign=sign, ct=ct)}.get(
+            line.get("method"), t("Prognose ohne Umrechnung (noch zu wenig gemeinsame Stunden)"))
+        parts.append(t("{n} h Börsenprognose ({how}, gelernt aus {pairs} h)", n=n["forecast"], how=how,
+                       pairs=line.get("pairs", 0)))
     if n["pattern"]:
-        parts.append(f"{n['pattern']} h Preisverlauf vom Vortag")
+        parts.append(t("{n} h Preisverlauf vom Vortag", n=n["pattern"]))
     if n["mean"]:
-        parts.append(f"{n['mean']} h Mittelwert der bekannten Preise")
-    return "Preise: " + ", ".join(parts) + ". Gestrichelt = geschätzt, bis Tibber die Preise für morgen " \
-        "liefert (ab 13 Uhr alle 5 Minuten abgefragt)."
+        parts.append(t("{n} h Mittelwert der bekannten Preise", n=n["mean"]))
+    return t("Preise: ") + ", ".join(parts) + t(". Gestrichelt = geschätzt, bis Tibber die Preise für morgen "
+                                                "liefert (ab 13 Uhr alle 5 Minuten abgefragt).")

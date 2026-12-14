@@ -16,6 +16,7 @@ uploads) or gives out the options (the export) is limited to requests from the S
 
 from __future__ import annotations
 
+import json
 import os
 import time
 from typing import Any, Dict, Optional
@@ -25,8 +26,9 @@ from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 
-from .. import __version__, config
+from .. import __version__, config, i18n
 from . import circuits, data, hotwater, hp, jobs, model, settings, status, statsview, storage, why
+from ..i18n import N_, t
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 INGRESS_GATEWAY = "172.30.32.2"       # Home Assistant Supervisor ingress proxy
@@ -63,7 +65,7 @@ def is_ingress(conn: Any) -> bool:
 def require_ingress(request: Request) -> None:
     """Dependency: only the Home Assistant ingress gateway may use this route."""
     if not is_ingress(request):
-        raise HTTPException(status_code=403, detail="Nur über Home Assistant (Ingress) erlaubt.")
+        raise HTTPException(status_code=403, detail=t("Nur über Home Assistant (Ingress) erlaubt."))
 
 
 def _action_dhw_manual(_body: Dict[str, Any]) -> Dict[str, Any]:
@@ -71,27 +73,27 @@ def _action_dhw_manual(_body: Dict[str, Any]) -> Dict[str, Any]:
     row = data.last_cycle() or {}
     ms = dhw_mod.manual_state(row.get("dhw") or {})
     if not ms.get("can"):
-        return {"ok": False, "message": "Nicht möglich: " + (ms.get("why") or "bereits angefordert") + "."}
+        return {"ok": False, "message": t("Nicht möglich: {why}.", why=ms.get("why") or t("bereits angefordert"))}
     dhw_mod.request_manual()
-    return {"ok": True, "message": "Angefordert – der nächste Zyklus plant die Ladung."}
+    return {"ok": True, "message": t("Angefordert – der nächste Zyklus plant die Ladung.")}
 
 
 def _action_dhw_manual_cancel(_body: Dict[str, Any]) -> Dict[str, Any]:
     from .. import dhw as dhw_mod
     dhw_mod.request_manual(cancel=True)
-    return {"ok": True, "message": "Wird im nächsten Zyklus zurückgenommen."}
+    return {"ok": True, "message": t("Wird im nächsten Zyklus zurückgenommen.")}
 
 
 def _action_dhw_calibrate(_body: Dict[str, Any]) -> Dict[str, Any]:
     from .. import dhw_calib
     dhw_calib.request()
-    return {"ok": True, "message": "Kalibrierung angefordert – sie läuft im nächsten Zyklus im Hintergrund."}
+    return {"ok": True, "message": t("Kalibrierung angefordert – sie läuft im nächsten Zyklus im Hintergrund.")}
 
 
 def _action_balance_run(_body: Dict[str, Any]) -> Dict[str, Any]:
     from .. import balance_job
     balance_job.request_run()
-    return {"ok": True, "message": "Angestoßen – das Ergebnis kommt mit dem nächsten Regelzyklus (≤ 10 min)."}
+    return {"ok": True, "message": t("Angestoßen – das Ergebnis kommt mit dem nächsten Regelzyklus (≤ 10 min).")}
 
 
 # 0.65.0: write actions. Each only drops the flag file the old dashboard's button drops (0.67.0:
@@ -140,7 +142,7 @@ async def _stream_to(request: Request, folder: str, name: str, limit: int) -> in
             async for chunk in request.stream():
                 size += len(chunk)
                 if size > limit:
-                    raise HTTPException(status_code=413, detail="Datei zu groß (höchstens 1 GB).")
+                    raise HTTPException(status_code=413, detail=t("Datei zu groß (höchstens 1 GB)."))
                 fh.write(chunk)
         os.replace(tmp, path)
     finally:
@@ -149,8 +151,38 @@ async def _stream_to(request: Request, folder: str, name: str, limit: int) -> in
     return size
 
 
+class LanguageMiddleware:
+    """0.78.0: the language of a request – header ``X-FloorTwin-Lang`` (the dashboard sends the HA
+    user's profile language), else the query ``lang``, else Home Assistant's system language.
+    A pure ASGI middleware, so the context variable reaches the endpoint (also in the threadpool)."""
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            return await self.app(scope, receive, send)
+        code = None
+        for k, v in scope.get("headers") or []:
+            if k == b"x-floortwin-lang":
+                code = v.decode("latin-1")
+                break
+        if code is None:
+            from urllib.parse import parse_qs
+            q = parse_qs((scope.get("query_string") or b"").decode("latin-1"))
+            code = (q.get("lang") or [None])[0]
+        if code is None:
+            code = await run_in_threadpool(i18n.system_language)
+        token = i18n.set_lang(code)
+        try:
+            return await self.app(scope, receive, send)
+        finally:
+            i18n.LANG.reset(token)
+
+
 def create_app() -> FastAPI:
     app = FastAPI(title="FloorTwin", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
+    app.add_middleware(LanguageMiddleware)
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     no_cache = {"Cache-Control": "no-cache"}
 
@@ -167,6 +199,20 @@ def create_app() -> FastAPI:
     @app.get("/api/meta")
     def meta(request: Request) -> Dict[str, Any]:
         return {"version": __version__, "ingress": is_ingress(request)}
+
+    @app.get("/api/i18n")
+    def i18n_texts() -> JSONResponse:
+        # 0.78.0: the request's language, Home Assistant's system language and the English texts
+        return JSONResponse({"lang": i18n.current(), "system": i18n.system_language(), "en": i18n.en_dict()},
+                            headers={"Cache-Control": "max-age=300"})
+
+    @app.get("/api/i18n.js")
+    def i18n_script() -> Response:
+        # 0.78.0: the same as a script, loaded before app.js so its texts are known at start
+        body = "window.FT_I18N = " + json.dumps({"system": i18n.system_language(), "en": i18n.en_dict()},
+                                                 ensure_ascii=False, separators=(",", ":")) + ";\n"
+        return Response(body, media_type="application/javascript; charset=utf-8",
+                        headers={"Cache-Control": "max-age=300"})
 
     @app.get("/api/now")
     def now() -> JSONResponse:
@@ -230,16 +276,16 @@ def create_app() -> FastAPI:
     @app.post("/api/action/{name}", dependencies=[Depends(require_ingress)])
     async def action(name: str, request: Request) -> JSONResponse:
         if not (request.headers.get("content-type") or "").startswith("application/json"):
-            raise HTTPException(status_code=415, detail="JSON erwartet.")
+            raise HTTPException(status_code=415, detail=t("JSON erwartet."))
         fn = ACTIONS.get(name)
         if fn is None:
-            raise HTTPException(status_code=404, detail="Unbekannte Aktion.")
+            raise HTTPException(status_code=404, detail=t("Unbekannte Aktion."))
         try:
             body = await request.json()
         except ValueError:
             body = None
         if not isinstance(body, dict):
-            raise HTTPException(status_code=400, detail="JSON-Objekt erwartet.")
+            raise HTTPException(status_code=400, detail=t("JSON-Objekt erwartet."))
         return JSONResponse(await run_in_threadpool(fn, body), headers=no_cache)
 
     # ------------------------------------------------------------------ 0.67.0: Einstellungen
@@ -261,26 +307,28 @@ def create_app() -> FastAPI:
     async def upload(kind: str, name: str, request: Request) -> JSONResponse:
         # the raw file as the body; a cross-site form cannot send this content type
         if (request.headers.get("content-type") or "").split(";")[0].strip() != "application/octet-stream":
-            raise HTTPException(status_code=415, detail="Datei als application/octet-stream erwartet.")
+            raise HTTPException(status_code=415, detail=t("Datei als application/octet-stream erwartet."))
         target = settings.upload_target(kind, name)
         if target is None:
-            raise HTTPException(status_code=400, detail="Dateityp nicht erlaubt.")
+            raise HTTPException(status_code=400, detail=t("Dateityp nicht erlaubt."))
         try:
             declared = int(request.headers.get("content-length") or 0)
         except ValueError:
             declared = 0
         if declared > settings.UPLOAD_MAX_BYTES:
-            raise HTTPException(status_code=413, detail="Datei zu groß (höchstens 1 GB).")
+            raise HTTPException(status_code=413, detail=t("Datei zu groß (höchstens 1 GB)."))
         size = await _stream_to(request, target[0], target[1], settings.UPLOAD_MAX_BYTES)
-        what = {"seed": "Übernahme beim nächsten Fit.", "balance": "Jetzt „Dateien einlesen“."}.get(kind, "Jetzt „Analysieren“.")
-        return JSONResponse({"ok": True, "message": f"{target[1]} gespeichert ({size / 1e6:.1f} MB). {what}"},
+        what = {"seed": t("Übernahme beim nächsten Fit."), "balance": t("Jetzt „Dateien einlesen“.")}.get(
+            kind, t("Jetzt „Analysieren“."))
+        return JSONResponse({"ok": True, "message": t("{name} gespeichert ({mb} MB). {what}", name=target[1],
+                                                      mb=i18n.num(size / 1e6, 1), what=what)},
                             headers=no_cache)
 
     @app.post("/api/balance/parse-csv", dependencies=[Depends(require_ingress)])
     async def balance_parse_csv(request: Request) -> JSONResponse:
         raw = await request.body()
         if len(raw) > 1 << 20:
-            raise HTTPException(status_code=413, detail="CSV zu groß.")
+            raise HTTPException(status_code=413, detail=t("CSV zu groß."))
         return JSONResponse(circuits.parse_csv(raw.decode("utf-8-sig", "ignore")), headers=no_cache)
 
     @app.get("/api/balance/setup.csv")
@@ -317,13 +365,13 @@ def create_app() -> FastAPI:
     async def storage_simulate(request: Request) -> JSONResponse:
         # a full plan solve (up to seconds): ingress only, as the other heavy calculations
         if not (request.headers.get("content-type") or "").startswith("application/json"):
-            raise HTTPException(status_code=415, detail="JSON erwartet.")
+            raise HTTPException(status_code=415, detail=t("JSON erwartet."))
         try:
             body = await request.json()
         except ValueError:
             body = None
         if not isinstance(body, dict):
-            raise HTTPException(status_code=400, detail="JSON-Objekt erwartet.")
+            raise HTTPException(status_code=400, detail=t("JSON-Objekt erwartet."))
         return JSONResponse(await run_in_threadpool(storage.simulate, body), headers=no_cache)
 
     # ------------------------------------------------------------------ 0.70.0
@@ -344,7 +392,7 @@ def create_app() -> FastAPI:
         require_ingress(request)
         data = jobs.payload("balance_raw")
         if data is None:
-            raise HTTPException(status_code=404, detail="Noch kein ZIP mit Rohdaten – erst „Mit Rohdaten laden“.")
+            raise HTTPException(status_code=404, detail=t("Noch kein ZIP mit Rohdaten – erst „Mit Rohdaten laden“."))
         stamp = time.strftime("%Y%m%d_%H%M")
         return Response(data, media_type="application/zip",
                         headers={"Content-Disposition": f'attachment; filename="floortwin_heizkreise_roh_{stamp}.zip"',

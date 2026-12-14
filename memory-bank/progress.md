@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.78.0)
+- Dashboard, messages, charts, sensor names and status texts in English or German (HA language);
+  English README with schematic and screenshots; CSV import reads English headers.
+
 ## Works (0.77.2)
 - Plan views and plan evaluation correct for any storage horizon (first 24 h compared with a day).
 

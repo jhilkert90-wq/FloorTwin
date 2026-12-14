@@ -12,12 +12,14 @@ import logging
 import os
 from typing import Any, Dict, List, Optional, Tuple
 
+from ..i18n import N_, num, t
 from .data import _f
 
 LOGGER = logging.getLogger(__name__)
 
-ROLE_DE = {"regulate": "regeln", "low_priority": "niedrige Priorität", "ignore": "ignorieren", "passive": "passiv"}
-GOAL_DE = {"open": "möglichst offen", "balanced": "ausgewogen", "equal": "genau angleichen"}
+ROLE_DE = {"regulate": N_("regeln"), "low_priority": N_("niedrige Priorität"), "ignore": N_("ignorieren"),
+           "passive": N_("passiv")}
+GOAL_DE = {"open": N_("möglichst offen"), "balanced": N_("ausgewogen"), "equal": N_("genau angleichen")}
 
 
 def rooms(data: Dict[str, Any], setup: Any) -> List[Dict[str, Any]]:
@@ -33,9 +35,9 @@ def rooms(data: Dict[str, Any], setup: Any) -> List[Dict[str, Any]]:
             if rl and sum(rl) / len(rl) - info["temp"] > 0.2 and getattr(r, "area_m2", 0) > 0:
                 floor_k = heat / (sum(rl) / len(rl) - info["temp"]) / r.area_m2
         area = getattr(r, "area_m2", 0) or 0
-        out.append({"name": r.name, "role": ROLE_DE.get(r.role, r.role), "regulate": r.role == "regulate",
+        out.append({"name": r.name, "role": t(ROLE_DE.get(r.role, r.role)), "regulate": r.role == "regulate",
                     "temp": _f(info.get("temp")), "bias": _f(info.get("bias")), "bias_rel": _f(info.get("bias_rel")),
-                    "trend": info.get("trend"), "heat_w": _f(heat, 0) if heat else None,
+                    "trend": t(info["trend"]) if info.get("trend") else None, "heat_w": _f(heat, 0) if heat else None,
                     "w_m2": _f(heat / area, 1) if heat and area else None, "floor_w_m2k": _f(floor_k, 1)})
     return out
 
@@ -61,8 +63,8 @@ def nights(data: Dict[str, Any]) -> List[Dict[str, Any]]:
     out = []
     for key, n in sorted((data.get("nights") or {}).items(), reverse=True):
         out.append({"night": key, "locked": key in ex, "note": ex.get(key, ""), "revision": n.get("revision"),
-                    "source": "Import" if n.get("source") == "import" else "HA", "valid": bool(n.get("valid")),
-                    "reason": n.get("reason") or "", "quiet_pct": _f((n.get("coverage") or 0) * 100, 0),
+                    "source": t("Import") if n.get("source") == "import" else "HA", "valid": bool(n.get("valid")),
+                    "reason": t(n["reason"]) if n.get("reason") else "", "quiet_pct": _f((n.get("coverage") or 0) * 100, 0),
                     "energy_pct": _f((n.get("energy_ratio") or 0) * 100, 0) if n.get("energy_ratio") else None,
                     "outdoor": _f(n.get("outdoor"), 1)})
     return out
@@ -90,17 +92,18 @@ def pressure_text(data: Dict[str, Any]) -> str:
     pr = data.get("pressure") or {}
     learned = {d: v for d, v in pr.items() if v.get("samples")}
     if not learned:
-        return ("Kopplung der Kreise noch nicht gelernt: das Modell nimmt an, dass Öffnen eines Kreises die anderen "
-                "nicht ändert. Lies nach dem Einstellen alle Kreise neu ab (auch die nicht verstellten).")
-    parts = [f"{d}: {_de(-v['eps'] * 100, 0)} % je % mehr Summe ({len(v['samples'])} Stand"
-             f"{'' if len(v['samples']) == 1 else 'e'})" for d, v in sorted(learned.items())]
-    return ("Kopplung der Kreise gelernt – so viel Durchfluss verlieren die übrigen Kreise eines Verteilers, wenn "
-            "die Summe steigt: " + "; ".join(parts) + ".")
+        return t("Kopplung der Kreise noch nicht gelernt: das Modell nimmt an, dass Öffnen eines Kreises die anderen "
+                 "nicht ändert. Lies nach dem Einstellen alle Kreise neu ab (auch die nicht verstellten).")
+    parts = [(t("{d}: {pct} % je % mehr Summe (1 Stand)", d=d, pct=_de(-v["eps"] * 100, 0)) if len(v["samples"]) == 1
+              else t("{d}: {pct} % je % mehr Summe ({n} Stände)", d=d, pct=_de(-v["eps"] * 100, 0), n=len(v["samples"])))
+             for d, v in sorted(learned.items())]
+    return t("Kopplung der Kreise gelernt – so viel Durchfluss verlieren die übrigen Kreise eines Verteilers, wenn "
+             "die Summe steigt: {parts}.", parts="; ".join(parts))
 
 
 def _de(v: Any, digits: int = 2) -> str:
     x = _f(v, digits)
-    return "–" if x is None else f"{x:.{digits}f}".replace(".", ",").replace("-", "−")
+    return "–" if x is None else num(x, digits)
 
 
 def recommendation(data: Dict[str, Any], rev: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
@@ -116,7 +119,7 @@ def recommendation(data: Dict[str, Any], rev: Optional[Dict[str, Any]]) -> Optio
              if c.get("delta") or c.get("note") or (press and abs(c.get("expected", c["new"]) - c["new"]) >= 0.03)]
     pump = rec.get("pump") or {}
     return {
-        "balanced": False, "goal": GOAL_DE.get(rec.get("goal"), rec.get("goal")),
+        "balanced": False, "goal": t(GOAL_DE.get(rec.get("goal"), rec.get("goal"))),
         "spread_now": _f(rec.get("spread_now")), "spread_after": _f(rec.get("spread_after")),
         "spread_full": _f(rec.get("spread_full")), "supply_change": _f(rec.get("supply_change")),
         "supply_change_full": _f(rec.get("supply_change_full")), "total_now": _f(rec.get("total_now")),
@@ -124,12 +127,12 @@ def recommendation(data: Dict[str, Any], rev: Optional[Dict[str, Any]]) -> Optio
         "pressure": bool(press),
         "circuits": [{"circuit": c["circuit"], "room": c.get("room"), "now": _f(c.get("now")), "new": _f(c.get("new")),
                       "delta": _f(c.get("delta")), "expected": _f(c.get("expected", c.get("new"))),
-                      "note": c.get("note") or ""} for c in shown],
+                      "note": t(c["note"]) if c.get("note") else ""} for c in shown],
         "order": list(rec.get("order") or []),
         "rooms": [{"room": r, "now": _f(v.get("now")), "predicted": _f(v.get("predicted"))}
                   for r, v in (rec.get("rooms") or {}).items()],
         "pump": {"advise": bool(pump.get("advise")), "binding": bool(pump.get("binding")),
-                 "reason": pump.get("reason") or "", "gain_measured": bool(pump.get("gain_measured"))},
+                 "reason": t(pump["reason"]) if pump.get("reason") else "", "gain_measured": bool(pump.get("gain_measured"))},
     }
 
 
@@ -199,7 +202,7 @@ def edit_view(data: Dict[str, Any]) -> Dict[str, Any]:
                      "night_end": setup.night_end if setup else "06:00"},
         "backfill_days": bj.BACKFILL_DAYS,
         "reading": reading,
-        "goal": goal, "goals": [{"key": k, "label": GOAL_DE[k], "help": bc.GOAL_HELP[k]} for k in GOAL_DE],
+        "goal": goal, "goals": [{"key": k, "label": t(GOAL_DE[k]), "help": t(bc.GOAL_HELP[k])} for k in GOAL_DE],
     }
 
 
@@ -233,9 +236,9 @@ def save_setup(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     try:
         setup, problems, extra = setup_from_body(body or {})
     except ValueError as exc:
-        return {"ok": False, "message": f"Ungültige Eingabe: {exc}."}
+        return {"ok": False, "message": t("Ungültige Eingabe: {exc}.", exc=exc)}
     if not setup.rooms or not setup.circuits:
-        return {"ok": False, "message": "Mindestens ein Raum und ein Heizkreis."}
+        return {"ok": False, "message": t("Mindestens ein Raum und ein Heizkreis.")}
     if problems:
         return {"ok": False, "message": " ".join(problems)}
     bj, data = _load()
@@ -245,7 +248,7 @@ def save_setup(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     bj.save_setup(data, setup, since)
     bj.save(data)
     bj.request_run()
-    return {"ok": True, "message": "Gespeichert. Die Nächte werden im nächsten Regelzyklus ausgewertet (≤ 10 min)."}
+    return {"ok": True, "message": t("Gespeichert. Die Nächte werden im nächsten Regelzyklus ausgewertet (≤ 10 min).")}
 
 
 def parse_csv(text: str) -> Dict[str, Any]:
@@ -254,21 +257,21 @@ def parse_csv(text: str) -> Dict[str, Any]:
     try:
         imp = bc.parse_setup_csv(str(text or "").encode("utf-8"))
     except Exception as exc:                                     # noqa: BLE001 – malformed file
-        return {"ok": False, "message": f"CSV konnte nicht gelesen werden: {exc}"}
+        return {"ok": False, "message": t("CSV konnte nicht gelesen werden: {exc}", exc=exc)}
     out: Dict[str, Any] = {"ok": True}
     done = []
-    for key, label in (("rooms", "Räume"), ("dists", "Verteiler"), ("circuits", "Heizkreise")):
+    for key, label in (("rooms", N_("{n} Räume")), ("dists", N_("{n} Verteiler")), ("circuits", N_("{n} Heizkreise"))):
         if imp.get(key) is not None:
             out[key] = _records(imp[key])
-            done.append(f"{len(imp[key])} {label}")
+            done.append(t(label, n=len(imp[key])))
     st = dict(imp.get("settings") or {})
     if "since" in st:
         st["since"] = st["since"].isoformat()
     out["settings"] = st
     if st:
-        done.append("Einstellungen")
-    out["message"] = ("Aus der CSV übernommen: " + ", ".join(done) + ". Prüfen und dann „Einrichtung speichern“."
-                      if done else "In der CSV wurde nichts gefunden.")
+        done.append(t("Einstellungen"))
+    out["message"] = (t("Aus der CSV übernommen: {done}. Prüfen und dann „Einrichtung speichern“.", done=", ".join(done))
+                      if done else t("In der CSV wurde nichts gefunden."))
     return out
 
 
@@ -285,30 +288,30 @@ def setup_csv() -> str:
 def set_goal(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     goal = str((body or {}).get("goal") or "")
     if goal not in GOAL_DE:
-        return {"ok": False, "message": "Unbekanntes Ziel."}
+        return {"ok": False, "message": t("Unbekanntes Ziel.")}
     bj, data = _load()
     if bj.setup_of(data) is None:
-        return {"ok": False, "message": "Erst die Einrichtung speichern."}
+        return {"ok": False, "message": t("Erst die Einrichtung speichern.")}
     data["goal"] = goal
     bj.refresh_recommendation(data)
     bj.save(data)
-    return {"ok": True, "message": f"Ziel „{GOAL_DE[goal]}“ – Empfehlung neu gerechnet."}
+    return {"ok": True, "message": t("Ziel „{goal}“ – Empfehlung neu gerechnet.", goal=t(GOAL_DE[goal]))}
 
 
 def set_locks(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     locks = (body or {}).get("locks")
     if not isinstance(locks, list):
-        return {"ok": False, "message": "Ungültige Eingabe."}
+        return {"ok": False, "message": t("Ungültige Eingabe.")}
     bj, data = _load()
     known = set((data.get("nights") or {}).keys())
     for item in locks:
         if not isinstance(item, dict) or str(item.get("night")) not in known:
-            return {"ok": False, "message": "Unbekannte Nacht."}
+            return {"ok": False, "message": t("Unbekannte Nacht.")}
     for item in locks:
         bj.set_excluded(data, str(item["night"]), bool(item.get("locked")), str(item.get("note") or "")[:200])
     bj.refresh_recommendation(data)
     bj.save(data)
-    return {"ok": True, "message": "Gespeichert – Mittelwerte und Empfehlung sind neu gerechnet."}
+    return {"ok": True, "message": t("Gespeichert – Mittelwerte und Empfehlung sind neu gerechnet.")}
 
 
 def new_reading(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
@@ -317,18 +320,18 @@ def new_reading(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     bj, data = _load()
     setup = bj.setup_with_revision(data)
     if setup is None:
-        return {"ok": False, "message": "Erst die Einrichtung speichern."}
+        return {"ok": False, "message": t("Erst die Einrichtung speichern.")}
     names = {c.name for c in setup.circuits}
     if not isinstance(rows, list) or {str((r or {}).get("Kreis")) for r in rows if isinstance(r, dict)} != names:
-        return {"ok": False, "message": "Die Ablesung muss jeden Heizkreis genau einmal enthalten."}
+        return {"ok": False, "message": t("Die Ablesung muss jeden Heizkreis genau einmal enthalten.")}
     flows, fully, adjusted = {}, [], []
     for r in rows:
         try:
             v = float(str(r.get("abgelesen")).replace(",", "."))
         except (TypeError, ValueError):
-            return {"ok": False, "message": f"Kreis {r.get('Kreis')}: Durchfluss fehlt."}
+            return {"ok": False, "message": t("Kreis {name}: Durchfluss fehlt.", name=r.get("Kreis"))}
         if not v > 0:
-            return {"ok": False, "message": f"Kreis {r.get('Kreis')}: Durchfluss muss > 0 sein."}
+            return {"ok": False, "message": t("Kreis {name}: Durchfluss muss > 0 sein.", name=r.get("Kreis"))}
         flows[str(r["Kreis"])] = v
         if r.get("voll offen"):
             fully.append(str(r["Kreis"]))
@@ -337,8 +340,8 @@ def new_reading(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     new = bj.new_revision(data, flows, fully, note=str(body.get("note") or "")[:200], adjusted=adjusted,
                           all_read=bool(body.get("all_read")))
     bj.save(data)
-    return {"ok": True, "message": f"Stand {new['id']} gespeichert. Einschwingen {bj.SETTLE_HOURS} h, danach wird "
-                                   "wieder beobachtet."}
+    return {"ok": True, "message": t("Stand {id} gespeichert. Einschwingen {h} h, danach wird wieder beobachtet.",
+                                     id=new["id"], h=bj.SETTLE_HOURS)}
 
 
 # ---------------------------------------------------------------------------- 0.70.0: import / export
@@ -396,7 +399,7 @@ def _setup_or_error() -> Tuple[Any, Any, Optional[Dict[str, Any]]]:
     data = bj.load()
     setup = bj.setup_with_revision(data)
     if setup is None:
-        return data, None, {"ok": False, "message": "Erst die Heizkreise einrichten."}
+        return data, None, {"ok": False, "message": t("Erst die Heizkreise einrichten.")}
     return data, setup, None
 
 
@@ -404,7 +407,7 @@ def import_select(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     from .. import balance_import as bi
     key = str((body or {}).get("key") or "")
     if key not in {f["key"] for f in bi.list_files()}:
-        return {"ok": False, "message": "Datei nicht gefunden."}
+        return {"ok": False, "message": t("Datei nicht gefunden.")}
     sel = bi.load_selection()
     sel[key] = bool((body or {}).get("use"))
     bi.save_selection(sel)
@@ -415,9 +418,9 @@ def import_delete(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     from .. import balance_import as bi
     name = str((body or {}).get("name") or "")
     if name not in {f["name"] for f in bi.list_files() if f["source"] == "upload"}:
-        return {"ok": False, "message": "Datei nicht gefunden (Dateien aus dem Datenimport-Ordner werden hier nie gelöscht)."}
+        return {"ok": False, "message": t("Datei nicht gefunden (Dateien aus dem Datenimport-Ordner werden hier nie gelöscht).")}
     bi.remove_file(name)
-    return {"ok": True, "message": f"{name} gelöscht."}
+    return {"ok": True, "message": t("{name} gelöscht.", name=name)}
 
 
 def import_analyse() -> Dict[str, Any]:
@@ -426,13 +429,13 @@ def import_analyse() -> Dict[str, Any]:
     if err:
         return err
     if not any(f["use"] for f in bi.list_files()):
-        return {"ok": False, "message": "Keine Datei ausgewählt."}
+        return {"ok": False, "message": t("Keine Datei ausgewählt.")}
     try:
         res = bi.analyse(setup)
     except Exception as exc:                                     # noqa: BLE001 – shown, never fatal
         LOGGER.warning("Heating-circuit import analysis failed", exc_info=True)
-        return {"ok": False, "message": f"Einlesen fehlgeschlagen: {exc}"}
-    return {"ok": True, "message": f"{len(res['series'])} Reihen in {len(res['layouts'])} Dateien gefunden."}
+        return {"ok": False, "message": t("Einlesen fehlgeschlagen: {exc}", exc=exc)}
+    return {"ok": True, "message": t("{n} Reihen in {files} Dateien gefunden.", n=len(res["series"]), files=len(res["layouts"]))}
 
 
 def import_apply(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
@@ -444,28 +447,28 @@ def import_apply(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     analysis = bi.load_analysis() or {}
     ids = {r["id"] for r in analysis.get("series") or []}
     if not ids:
-        return {"ok": False, "message": "Erst die Dateien einlesen."}
+        return {"ok": False, "message": t("Erst die Dateien einlesen.")}
     labels = bi.targets(setup)
     given = (body or {}).get("mapping")
     if not isinstance(given, dict):
-        return {"ok": False, "message": "Zuordnung fehlt."}
+        return {"ok": False, "message": t("Zuordnung fehlt.")}
     mapping = {}
     for sid in ids:
         m = given.get(sid) if isinstance(given.get(sid), dict) else {}
         ent = str(m.get("entity") or "")
         if ent and ent not in labels:
-            return {"ok": False, "message": f"Unbekannter Fühler für {sid}: {ent}"}
+            return {"ok": False, "message": t("Unbekannter Fühler für {sid}: {ent}", sid=sid, ent=ent)}
         mapping[sid] = {"use": bool(m.get("use")) and bool(ent), "entity": ent}
     man = bi.apply(mapping)
     bj.request_run()
-    return {"ok": True, "message": f"{len(man['entities'])} Fühler übernommen – die Nächte erscheinen mit dem nächsten "
-                                   "Regelzyklus unter „Nächte“ (bis zu 60 je Lauf)."}
+    return {"ok": True, "message": t("{n} Fühler übernommen – die Nächte erscheinen mit dem nächsten Regelzyklus unter „Nächte“ "
+                                     "(bis zu 60 je Lauf).", n=len(man["entities"]))}
 
 
 def import_clear() -> Dict[str, Any]:
     from .. import balance_import as bi
     bi.clear()
-    return {"ok": True, "message": "Import zurückgenommen."}
+    return {"ok": True, "message": t("Import zurückgenommen.")}
 
 
 def set_since(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
@@ -477,7 +480,7 @@ def set_since(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     try:
         day = date.fromisoformat(str((body or {}).get("since") or ""))
     except ValueError:
-        return {"ok": False, "message": "Datum fehlt oder ist ungültig."}
+        return {"ok": False, "message": t("Datum fehlt oder ist ungültig.")}
     try:
         bj.set_initial_since(data, day)
     except ValueError as exc:
@@ -485,7 +488,7 @@ def set_since(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     bj.refresh_recommendation(data)
     bj.save(data)
     bj.request_run()
-    return {"ok": True, "message": "Gespeichert – betroffene Nächte werden mit dem nächsten Regelzyklus ausgewertet."}
+    return {"ok": True, "message": t("Gespeichert – betroffene Nächte werden mit dem nächsten Regelzyklus ausgewertet.")}
 
 
 def export_zip() -> bytes:
@@ -501,7 +504,7 @@ def _raw_export() -> tuple:
     from ..ha import create_ha_client
     data = bj.load()
     raw = bj.raw_nights(bi.wrap(create_ha_client()), data)
-    return True, f"ZIP mit Rohdaten bereit ({len(raw)} Nächte).", build(data, raw)
+    return True, t("ZIP mit Rohdaten bereit ({n} Nächte).", n=len(raw)), build(data, raw)
 
 
 def start_raw_export() -> Dict[str, Any]:
@@ -509,5 +512,5 @@ def start_raw_export() -> Dict[str, Any]:
     _data, _setup, err = _setup_or_error()
     if err:
         return err
-    return jobs.start("balance_raw", _raw_export, "Lese die Nächte aus dem Home-Assistant-Verlauf – dauert je "
-                                                  "Nacht einige Sekunden.")
+    return jobs.start("balance_raw", _raw_export, t("Lese die Nächte aus dem Home-Assistant-Verlauf – dauert je "
+                                                    "Nacht einige Sekunden."))

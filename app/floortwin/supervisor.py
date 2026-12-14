@@ -18,6 +18,7 @@ from typing import Any, Dict, Tuple
 import requests
 
 from . import config
+from .i18n import N_, t
 
 LOGGER = logging.getLogger(__name__)
 SUPERVISOR_URL = os.environ.get("FLOORTWIN_SUPERVISOR_URL", "http://supervisor")
@@ -42,19 +43,19 @@ def save_options(changes: Dict[str, Any]) -> Tuple[bool, str]:
             resp = requests.post(f"{SUPERVISOR_URL}/addons/self/options", json={"options": options},
                                  headers={"Authorization": f"Bearer {token}"}, timeout=15)
         except requests.RequestException as exc:
-            return False, f"Supervisor nicht erreichbar: {exc}"
+            return False, t("Supervisor nicht erreichbar: {e}", e=exc)
         if resp.status_code >= 300:
             try:
                 msg = resp.json().get("message") or resp.text
             except ValueError:
                 msg = resp.text
-            return False, f"Supervisor lehnt die Optionen ab: {msg}"
+            return False, t("Supervisor lehnt die Optionen ab: {msg}", msg=msg)
     try:
         with open(path + ".tmp", "w", encoding="utf-8") as fh:
             json.dump(options, fh, indent=2)
         os.replace(path + ".tmp", path)
     except OSError as exc:
         if not token:
-            return False, f"Optionsdatei nicht schreibbar: {exc}"
+            return False, t("Optionsdatei nicht schreibbar: {e}", e=exc)
         LOGGER.warning("Options file not written (%s); the Supervisor has the new options", exc)
-    return True, "Übernommen – FloorTwin nutzt die Werte ab dem nächsten Zyklus."
+    return True, t("Übernommen – FloorTwin nutzt die Werte ab dem nächsten Zyklus.")

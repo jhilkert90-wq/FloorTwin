@@ -17,10 +17,11 @@ from typing import Any, Dict, List, Optional
 
 import pandas as pd
 
-from .. import config
+from .. import config, i18n
 from .. import fit as tf
 from .. import report as rep
 from .data import _f, log_path
+from ..i18n import N_, t
 
 EVAL_TTL_S = 300.0            # the evaluation reads the whole log: cache it per range
 EVAL_DAYS = (1, 3, 7, 14, 0)  # 0 = the whole log
@@ -73,12 +74,12 @@ def compare_view() -> Dict[str, Any]:
     uses = bool(config.TWO_NODE_FIT_USE_IMPORT)
     out: Dict[str, Any] = {"available": bool(cmp) or tf.import_start() is not None,
                            "short_days": short_days, "uses_long": uses,
-                           "current_label": "ganzer Zeitraum" if uses else f"{short_days} Tage",
+                           "current_label": t("ganzer Zeitraum") if uses else t("{n} Tage", n=short_days),
                            "status": (cmp or {}).get("status"), "reason": (cmp or {}).get("reason"),
                            "rows": [], "better": None}
     if not cmp or cmp.get("status") != "ok":
         return out
-    names = {"short": f"{short_days} Tage", "long": "ganzer Zeitraum"}
+    names = {"short": t("{n} Tage", n=short_days), "long": t("ganzer Zeitraum")}
     for key in ("short", "long"):
         v = (cmp.get("variants") or {}).get(key) or {}
         out["rows"].append({"key": key, "name": names[key], "days": v.get("days"), "n_train": v.get("n_train"),
@@ -86,7 +87,7 @@ def compare_view() -> Dict[str, Any]:
                             "mae_new": _f(v.get("mae_new"), 3), "mae_cold": _f(v.get("mae_cold"), 3),
                             "duration_s": _f(v.get("duration_s"), 0), "note": v.get("reason") or ""})
     cur = cmp.get("current") or {}
-    out["rows"].append({"key": "current", "name": "aktueller Satz", "mae_new": _f(cur.get("mae_new"), 3),
+    out["rows"].append({"key": "current", "name": t("aktueller Satz"), "mae_new": _f(cur.get("mae_new"), 3),
                         "mae_cold": _f(cur.get("mae_cold"), 3)})
     out["cold_days"] = list(cmp.get("cold_days") or [])
     out["cold_at"] = _f(cmp.get("cold_at"), 1)
@@ -110,13 +111,13 @@ def fit_view() -> Dict[str, Any]:
     fitres = (status or {}).get("fit") or {}
     params = None
     if fitres:
-        params = _records(rep.param_table({"fest (Optionen)": config_params(), "gefittet": auto,
-                                           "Vorschlag letzter Lauf": fitres.get("params_raw")}))
+        params = _records(rep.param_table({t("fest (Optionen)"): config_params(), t("gefittet"): auto,
+                                           t("Vorschlag letzter Lauf"): fitres.get("params_raw")}))
     history = rep.history_table(os.path.join(tf.data_dir(), tf.HISTORY_FILE))
     return _clean({
         "level": level, "text": text, "data_days": days,
         "enabled": bool(config.TWO_NODE_FIT_ENABLED),
-        "next_run": nxt.strftime("%d.%m. %H:%M") if config.TWO_NODE_FIT_ENABLED else None,
+        "next_run": nxt.strftime("%d.%m. %H:%M" if i18n.current() == "de" else "%m-%d %H:%M") if config.TWO_NODE_FIT_ENABLED else None,
         "uses_fitted": source == "auto", "has_fitted": bool(auto),
         "requested": os.path.exists(tf.flag_file()),
         "compare_requested": _meta_flag("compare_requested"),
@@ -139,8 +140,9 @@ def evaluation(days: Any = 7, now: Optional[float] = None) -> Dict[str, Any]:
     """The log evaluation of the old page (``explain_floortwin`` + ``accuracy_table``), cached 5 min."""
     d = clamp_days(days)
     now = time.time() if now is None else now
+    ck = (i18n.current(), d)                             # 0.78.0: one cache per language
     with _EVAL_LOCK:
-        hit = _EVAL_CACHE.get(d)
+        hit = _EVAL_CACHE.get(ck)
         if hit and now - hit[0] < EVAL_TTL_S:
             return hit[1]
     path = log_path()
@@ -155,7 +157,7 @@ def evaluation(days: Any = 7, now: Optional[float] = None) -> Dict[str, Any]:
                "computed": time.strftime("%H:%M", time.localtime(now))}
     out = _clean(out)
     with _EVAL_LOCK:
-        _EVAL_CACHE[d] = (now, out)
+        _EVAL_CACHE[ck] = (now, out)
     return out
 
 
@@ -177,16 +179,16 @@ def request_fit() -> Dict[str, Any]:
         with open(tf.flag_file(), "w", encoding="utf-8") as fh:
             fh.write(datetime.now(timezone.utc).isoformat())
     except OSError as exc:
-        return {"ok": False, "message": f"Konnte den Fit nicht anfordern: {exc}"}
-    return {"ok": True, "message": "Fit angefordert – startet im nächsten Zyklus."}
+        return {"ok": False, "message": t("Konnte den Fit nicht anfordern: {exc}", exc=exc)}
+    return {"ok": True, "message": t("Fit angefordert – startet im nächsten Zyklus.")}
 
 
 def request_compare() -> Dict[str, Any]:
     try:
         tf.request_compare()
     except OSError as exc:
-        return {"ok": False, "message": f"Konnte den Vergleich nicht anfordern: {exc}"}
-    return {"ok": True, "message": "Vergleich angefordert – läuft mit dem nächsten Fit (startet im nächsten Zyklus)."}
+        return {"ok": False, "message": t("Konnte den Vergleich nicht anfordern: {exc}", exc=exc)}
+    return {"ok": True, "message": t("Vergleich angefordert – läuft mit dem nächsten Fit (startet im nächsten Zyklus).")}
 
 
 def rows_of(table: Dict[str, Any]) -> List[Dict[str, Any]]:

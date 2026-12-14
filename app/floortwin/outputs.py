@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
 from . import config
+from .i18n import N_, t
 
 LOGGER = logging.getLogger(__name__)
 PRODUCER = "floortwin"
@@ -41,15 +42,15 @@ LEGACY_CODE = {STATE_OK: 0, STATE_BLOCKING: 2, STATE_NETWORK: 3, STATE_MISSING_S
                STATE_GRACE: 2, STATE_OFF: 6, STATE_ERROR: 7, STATE_FALLBACK: 1,
                STATE_COOLING_INACTIVE: 6}
 STATE_TEXT = {
-    STATE_OK: "OK – Regler C aktiv",
-    STATE_BLOCKING: "Sperre (Warmwasser/Enteisen) – nichts gesendet",
-    STATE_NETWORK: "Netzwerkfehler",
-    STATE_MISSING_SENSORS: "Fühler fehlen – nichts gesendet",
-    STATE_GRACE: "Nach Sperre – letzter Vorlauf gehalten",
-    STATE_OFF: "Heizung aus",
-    STATE_ERROR: "Fehler",
-    STATE_FALLBACK: "Heizkurve des Modells (Beobachter nicht bereit oder außerhalb der aktiven Zeiten)",
-    STATE_COOLING_INACTIVE: "Kühlen: FloorTwin regelt noch nicht (nur Planer-Log)",
+    STATE_OK: N_("OK – Regler C aktiv"),
+    STATE_BLOCKING: N_("Sperre (Warmwasser/Enteisen) – nichts gesendet"),
+    STATE_NETWORK: N_("Netzwerkfehler"),
+    STATE_MISSING_SENSORS: N_("Fühler fehlen – nichts gesendet"),
+    STATE_GRACE: N_("Nach Sperre – letzter Vorlauf gehalten"),
+    STATE_OFF: N_("Heizung aus"),
+    STATE_ERROR: N_("Fehler"),
+    STATE_FALLBACK: N_("Heizkurve des Modells (Beobachter nicht bereit oder außerhalb der aktiven Zeiten)"),
+    STATE_COOLING_INACTIVE: N_("Kühlen: FloorTwin regelt noch nicht (nur Planer-Log)"),
 }
 
 _TEMP = {"unit_of_measurement": "°C", "device_class": "temperature", "state_class": "measurement"}
@@ -107,10 +108,10 @@ def shared_meta() -> Dict[str, Dict[str, Any]]:
 
 OWN: Dict[str, Dict[str, Any]] = {
     "sensor.floortwin_outlet": {"unique_id": "floortwin_outlet", "icon": "mdi:thermometer-water",
-                                "friendly_name": "FloorTwin Vorlauf (gesendet bzw. im Shadow berechnet)",
+                                "friendly_name": N_("FloorTwin Vorlauf (gesendet bzw. im Shadow berechnet)"),
                                 **_TEMP},
     "sensor.floortwin_controller": {"unique_id": "floortwin_controller", "icon": "mdi:floor-plan",
-                                    "friendly_name": "FloorTwin Regler (Estrich-Soll)", **_TEMP},
+                                    "friendly_name": N_("FloorTwin Regler (Estrich-Soll)"), **_TEMP},
     "sensor.floortwin_status": {"unique_id": "floortwin_status", "icon": "mdi:information-outline",
                                 "friendly_name": "FloorTwin Status"},
     "sensor.floortwin_wp_load_forecast": {"unique_id": "floortwin_wp_load_forecast",
@@ -122,23 +123,23 @@ OWN: Dict[str, Dict[str, Any]] = {
                                            "unit_of_measurement": "kW", "device_class": "power",
                                            "icon": "mdi:heat-pump", "state_class": "measurement"},
     "sensor.floortwin_storage_plan": {"unique_id": "floortwin_storage_plan",
-                                      "friendly_name": "FloorTwin Speicherplan (Wärme diese Stunde)",
+                                      "friendly_name": N_("FloorTwin Speicherplan (Wärme diese Stunde)"),
                                       "unit_of_measurement": "kW", "device_class": "power",
                                       "icon": "mdi:battery-heart-variant", "state_class": "measurement"},
     "sensor.floortwin_building_load_kw": {"unique_id": "floortwin_building_load_kw",
-                                          "friendly_name": "FloorTwin Gebäudeheizlast (Soll-RT, ohne Gewinne)",
+                                          "friendly_name": N_("FloorTwin Gebäudeheizlast (Soll-RT, ohne Gewinne)"),
                                           "unit_of_measurement": "kW", "device_class": "power",
                                           "icon": "mdi:home-thermometer", "state_class": "measurement"},
     "sensor.floortwin_compressor_max_hz": {"unique_id": "floortwin_compressor_max_hz", "icon": "mdi:sine-wave",
-                                           "friendly_name": "FloorTwin Verdichter-Maximalfrequenz",
+                                           "friendly_name": N_("FloorTwin Verdichter-Maximalfrequenz"),
                                            "unit_of_measurement": "Hz", "device_class": "frequency",
                                            "state_class": "measurement"},
     "sensor.floortwin_cooling_plan": {"unique_id": "floortwin_cooling_plan", "icon": "mdi:snowflake",
-                                      "friendly_name": "FloorTwin Kühlplaner (vorbereitet)",
+                                      "friendly_name": N_("FloorTwin Kühlplaner (vorbereitet)"),
                                       "unit_of_measurement": "h", "device_class": "duration",
                                       "state_class": "measurement"},
     "sensor.floortwin_dhw_go": {"unique_id": "floortwin_dhw_go", "icon": "mdi:water-boiler",
-                                "friendly_name": "FloorTwin Warmwasser-Freigabe"},
+                                "friendly_name": N_("FloorTwin Warmwasser-Freigabe")},
 }
 FREQ_LIMIT_DEFAULT = "sensor.floortwin_compressor_max_hz"
 DHW_GO_DEFAULT = "sensor.floortwin_dhw_go"
@@ -148,11 +149,18 @@ def own_meta(entity: str) -> Dict[str, Any]:
     """Metadata of an own sensor (0.56.0): also for the configurable ids (``hp_freq_limit_entity``,
     ``dhw_go_entity``), so a renamed entity keeps its name, icon, unit and device class."""
     if entity in OWN:
-        return dict(OWN[entity])
+        return _named(dict(OWN[entity]))
     for option, default in ((config.HP_FREQ_LIMIT_ENTITY, FREQ_LIMIT_DEFAULT), (config.DHW_GO_ENTITY, DHW_GO_DEFAULT)):
         if entity and entity == str(option):
-            return dict(OWN[default], unique_id=entity.split(".", 1)[-1])
+            return _named(dict(OWN[default], unique_id=entity.split(".", 1)[-1]))
     return {}
+
+
+def _named(meta: Dict[str, Any]) -> Dict[str, Any]:
+    """0.78.0: the friendly name in Home Assistant's language."""
+    if meta.get("friendly_name"):
+        meta["friendly_name"] = t(meta["friendly_name"])
+    return meta
 
 
 def _now_iso() -> str:
@@ -181,14 +189,14 @@ class Publisher:
         self.ha.set_state(entity, value, meta, round_digits=digits)
 
     def status(self, code: int, attrs: Optional[Dict[str, Any]] = None) -> None:
-        text = STATE_TEXT.get(code, str(code))
+        text = t(STATE_TEXT.get(code, str(code)))         # 0.78.0: Home Assistant's language
         source = (attrs or {}).get("controller")
         if code == STATE_OK and source == "storage":
-            text = "OK – Speicherplan aktiv" if self.active else "Shadow – Speicherplan rechnet mit (nichts gesendet)"
+            text = t("OK – Speicherplan aktiv") if self.active else t("Shadow – Speicherplan rechnet mit (nichts gesendet)")
         elif code == STATE_OK and not self.active:
-            text = "Shadow – Regler C rechnet mit (nichts gesendet)"
+            text = t("Shadow – Regler C rechnet mit (nichts gesendet)")
         if code == STATE_OK and str((attrs or {}).get("storage_plan", "")).startswith("not executed"):
-            text += " – Speicherplan ungültig, Regler C ohne Offsets"
+            text += t(" – Speicherplan ungültig, Regler C ohne Offsets")
         extra = dict(attrs or {})
         extra.setdefault("state_description", text)
         self.shared(STATE_ENTITY, LEGACY_CODE.get(code, 7), {**extra, "floortwin_code": code}, digits=None)

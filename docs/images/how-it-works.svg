@@ -1,0 +1,155 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" width="960" height="600" role="img" aria-labelledby="title desc">
+  <title id="title">How FloorTwin works</title>
+  <desc id="desc">Sensors and forecasts from Home Assistant feed a digital twin of the room and the screed. A storage plan picks the cheapest hours, controller C turns the plan into a supply temperature for the heat pump, and every night FloorTwin relearns the house and the heat pump from the history.</desc>
+  <style>
+    .bg { fill: #f7f8fb; stroke: #dfe3ea; }
+    .card { fill: #ffffff; stroke: #d5dae3; }
+    .group { fill: #eef1f6; stroke: #d5dae3; }
+    .ttl { fill: #1b2230; font: 600 17px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+    .h { fill: #1b2230; font: 600 15px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+    .t { fill: #4a5363; font: 13px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+    .s { fill: #6b7482; font: 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+    .cap { fill: #6b7482; font: 600 11px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; letter-spacing: 0.08em; }
+    .flow { stroke: #e8742f; stroke-width: 2.5; fill: none; }
+    .data { stroke: #8a93a3; stroke-width: 2; fill: none; }
+    .learn { stroke: #2f9e6e; stroke-width: 2.5; fill: none; stroke-dasharray: 7 5; }
+    .accent-o { fill: #e8742f; } .accent-b { fill: #4a7bd8; } .accent-g { fill: #2f9e6e; } .accent-p { fill: #8b5cf6; }
+    .chip { fill: #fff4ec; stroke: #f2c3a3; }
+    .chip-t { fill: #a24a14; font: 600 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+    .ah-o { fill: #e8742f; } .ah-d { fill: #8a93a3; } .ah-g { fill: #2f9e6e; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #0f141c; stroke: #263041; }
+      .card { fill: #171e2a; stroke: #2b3546; }
+      .group { fill: #131a25; stroke: #2b3546; }
+      .ttl, .h { fill: #e8ecf3; }
+      .t { fill: #b5bdca; }
+      .s, .cap { fill: #8c96a6; }
+      .data { stroke: #6d7787; } .ah-d { fill: #6d7787; }
+      .chip { fill: #2a1d14; stroke: #6b3f22; }
+      .chip-t { fill: #f3a774; }
+    }
+  </style>
+  <defs>
+    <marker id="ao" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="ah-o"/></marker>
+    <marker id="ad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="ah-d"/></marker>
+    <marker id="ag" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="ah-g"/></marker>
+  </defs>
+
+  <rect class="bg" x="1" y="1" width="958" height="598" rx="18"/>
+
+  <!-- column captions -->
+  <text class="cap" x="36" y="44">HOME ASSISTANT</text>
+  <text class="cap" x="336" y="44">FLOORTWIN</text>
+  <text class="cap" x="700" y="44">RESULT</text>
+
+  <!-- inputs -->
+  <rect class="group" x="24" y="58" width="262" height="384" rx="14"/>
+  <g>
+    <rect class="card" x="38" y="72" width="234" height="66" rx="10"/>
+    <rect class="accent-b" x="38" y="72" width="5" height="66" rx="2"/>
+    <text class="h" x="54" y="97">Sensors</text>
+    <text class="t" x="54" y="118">room · outdoor · supply · heat</text>
+    <text class="s" x="54" y="133">(or return temperature)</text>
+
+    <rect class="card" x="38" y="148" width="234" height="66" rx="10"/>
+    <rect class="accent-o" x="38" y="148" width="5" height="66" rx="2"/>
+    <text class="h" x="54" y="173">Electricity price</text>
+    <text class="t" x="54" y="194">hourly tariff (e.g. Tibber)</text>
+    <text class="s" x="54" y="209">or a fixed price</text>
+
+    <rect class="card" x="38" y="224" width="234" height="66" rx="10"/>
+    <rect class="accent-g" x="38" y="224" width="5" height="66" rx="2"/>
+    <text class="h" x="54" y="249">Forecasts</text>
+    <text class="t" x="54" y="270">weather · PV surplus</text>
+    <text class="s" x="54" y="285">outdoor temperature, sun, wind</text>
+
+    <rect class="card" x="38" y="300" width="234" height="128" rx="10"/>
+    <rect class="accent-p" x="38" y="300" width="5" height="128" rx="2"/>
+    <text class="h" x="54" y="325">Optional extras</text>
+    <text class="t" x="54" y="347">fireplace temperature</text>
+    <text class="t" x="54" y="366">compressor Hz · degree minutes</text>
+    <text class="t" x="54" y="385">defrost · hot-water tank</text>
+    <text class="t" x="54" y="404">wind · switched circuits</text>
+    <text class="s" x="54" y="420">each one makes the plan sharper</text>
+  </g>
+
+  <!-- core -->
+  <g>
+    <rect class="card" x="336" y="72" width="300" height="92" rx="12"/>
+    <rect class="accent-b" x="336" y="72" width="5" height="92" rx="2"/>
+    <text class="h" x="354" y="99">① Digital twin</text>
+    <text class="t" x="354" y="121">two-node model: room + screed</text>
+    <text class="t" x="354" y="140">observer estimates the hidden screed</text>
+    <text class="s" x="354" y="156">and the disturbance (sun, people, airing)</text>
+
+    <rect class="card" x="336" y="196" width="300" height="104" rx="12"/>
+    <rect class="accent-o" x="336" y="196" width="5" height="104" rx="2"/>
+    <text class="h" x="354" y="223">② Storage plan</text>
+    <text class="t" x="354" y="245">hourly optimisation over 24–48 h</text>
+    <text class="t" x="354" y="264">price · PV · COP · defrost · start costs</text>
+    <text class="s" x="354" y="282">charges the screed when heat is cheap,</text>
+    <text class="s" x="354" y="296">coasts through expensive hours</text>
+
+    <rect class="card" x="336" y="332" width="300" height="92" rx="12"/>
+    <rect class="accent-p" x="336" y="332" width="5" height="92" rx="2"/>
+    <text class="h" x="354" y="359">③ Controller C</text>
+    <text class="t" x="354" y="381">screed cascade, every minute</text>
+    <text class="t" x="354" y="400">holds the room on target (typ. ±0.1 K)</text>
+    <text class="s" x="354" y="416">outlet bounds are applied last</text>
+  </g>
+
+  <!-- results -->
+  <g>
+    <rect class="card" x="700" y="72" width="236" height="104" rx="12"/>
+    <rect class="accent-o" x="700" y="72" width="5" height="104" rx="2"/>
+    <text class="h" x="718" y="99">Supply setpoint</text>
+    <text class="t" x="718" y="121">→ any heat pump</text>
+    <text class="s" x="718" y="141">written to an entity that your</text>
+    <text class="s" x="718" y="156">automation passes on</text>
+
+    <rect class="card" x="700" y="196" width="236" height="104" rx="12"/>
+    <rect class="accent-b" x="700" y="196" width="5" height="104" rx="2"/>
+    <text class="h" x="718" y="223">Extra outputs</text>
+    <text class="t" x="718" y="245">compressor frequency cap</text>
+    <text class="t" x="718" y="264">hot-water “go” in cheap hours</text>
+    <text class="s" x="718" y="284">load forecast for energy managers</text>
+
+    <rect class="card" x="700" y="332" width="236" height="92" rx="12"/>
+    <rect class="accent-g" x="700" y="332" width="5" height="92" rx="2"/>
+    <text class="h" x="718" y="359">Dashboard</text>
+    <text class="t" x="718" y="381">“Why?” in plain words</text>
+    <text class="t" x="718" y="400">savings · statistics · charts</text>
+    <text class="s" x="718" y="416">English or German, automatically</text>
+  </g>
+
+  <!-- data flow -->
+  <path class="data" d="M286 118 C 310 118, 312 118, 330 118" marker-end="url(#ad)"/>
+  <path class="data" d="M286 250 C 310 250, 310 250, 330 250" marker-end="url(#ad)"/>
+  <path class="flow" d="M486 164 L486 190" marker-end="url(#ao)"/>
+  <path class="flow" d="M486 300 L486 326" marker-end="url(#ao)"/>
+  <path class="flow" d="M636 378 C 668 378, 664 124, 694 124" marker-end="url(#ao)"/>
+  <path class="data" d="M636 248 L694 248" marker-end="url(#ad)"/>
+  <path class="data" d="M636 396 L694 396" marker-end="url(#ad)"/>
+
+  <!-- learning loop -->
+  <rect class="group" x="24" y="470" width="912" height="106" rx="14"/>
+  <text class="cap" x="44" y="498">LEARNS EVERY NIGHT FROM THE HISTORY</text>
+  <g>
+    <rect class="chip" x="44" y="512" width="150" height="40" rx="20"/>
+    <text class="chip-t" x="119" y="537" text-anchor="middle">house model fit</text>
+    <rect class="chip" x="206" y="512" width="168" height="40" rx="20"/>
+    <text class="chip-t" x="290" y="537" text-anchor="middle">compressor profile</text>
+    <rect class="chip" x="386" y="512" width="144" height="40" rx="20"/>
+    <text class="chip-t" x="458" y="537" text-anchor="middle">defrost profile</text>
+    <rect class="chip" x="542" y="512" width="110" height="40" rx="20"/>
+    <text class="chip-t" x="597" y="537" text-anchor="middle">COP map</text>
+    <rect class="chip" x="664" y="512" width="110" height="40" rx="20"/>
+    <text class="chip-t" x="719" y="537" text-anchor="middle">fireplace</text>
+    <rect class="chip" x="786" y="512" width="130" height="40" rx="20"/>
+    <text class="chip-t" x="851" y="537" text-anchor="middle">hot-water tank</text>
+  </g>
+  <path class="learn" d="M155 442 L155 466" marker-end="url(#ag)"/>
+  <path class="learn" d="M310 468 L310 158 Q310 146 322 146 L330 146" marker-end="url(#ag)"/>
+  <text class="s" x="168" y="460">history</text>
+  <text class="s" x="318" y="460">better model, every day</text>
+</svg>

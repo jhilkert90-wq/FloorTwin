@@ -229,6 +229,12 @@ def test_why_planned_dhw():
 FIRE = {"temp": 182.0, "burning": True, "age_h": 2.0, "kw": 4.2, "remaining_kwh": 6.0, "remaining_h": 3.5, "share": 0.6}
 
 
+def test_now_view_gives_the_plan_length():
+    row = _row(T)
+    row["storage"] = dict(row.get("storage") or {}, heat_kw=[1.0] * 48)
+    assert data.now_view(row)["plan_hours"] == 48
+
+
 def test_now_view_fire_block():
     n = data.now_view(_row(T, fire=dict(FIRE)))
     assert n["fire"]["burning"] and n["fire"]["active"] and n["fire"]["kw"] == 4.2

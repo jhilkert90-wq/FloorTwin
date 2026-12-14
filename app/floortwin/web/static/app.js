@@ -234,7 +234,7 @@ function renderOverview(root) {
     c("Warmwasser", `${fmt(n.dhw_temp)} <small>°C</small>`, esc(dhwSub || "–") + (n.dhw_charges != null ? ` · heute ${n.dhw_charges}×` : "")),
     ...(X.gains && X.gains.airing ? [c("Gerade gelüftet", "Lüften", "Der Raum ist in einer Stunde deutlich gefallen – das zählt nicht als Wärmeverlust, die Vorhersage erwartet, dass er zurückkommt.")] : []),
     n.savings_eur != null
-      ? c("Plan · 24 h", `${fmt(n.savings_eur, 2)} <small>€ gespart</small>`, `${fmt(n.plan_cost_eur, 2)} € statt ${fmt(n.baseline_cost_eur, 2)} €${curveTxt(n)}${fireSave(n)}`)
+      ? c(`Plan · ${n.plan_hours || 24} h`, `${fmt(n.savings_eur, 2)} <small>€ gespart</small>`, `${fmt(n.plan_cost_eur, 2)} € statt ${fmt(n.baseline_cost_eur, 2)} €${curveTxt(n)}${fireSave(n)}`)
       : c("Plan", "–", "kein Speicherplan"),
   ];
   root.innerHTML = `
@@ -322,7 +322,7 @@ function renderPlan(root) {
     return;
   }
   root.innerHTML = `
-    <div class="card"><h3>24 h zurück · 24 h Plan</h3><div id="tl" class="chart" style="height:560px"></div>
+    <div class="card"><h3>24 h zurück · ${(tl.plan || []).length || 24} h Plan</h3><div id="tl" class="chart" style="height:560px"></div>
       <div class="legend"><span><i style="background:${css("--room")}"></i>Raum (gestrichelt = Plan)</span><span><i style="background:${css("--mu")}"></i>ohne Speicher</span>
       <span><i style="background:${css("--heat")}"></i>Wärme</span><span><i style="background:${css("--dhw")}"></i>Warmwasser</span>${(tl.plan || []).some((p) => (p.pv || 0) > 0.01) ? `<span><i style="background:${css("--warn")}"></i>PV-Überschuss (kW el)</span>` : ""}${(tl.history || []).some((r) => (r.pv || 0) > 0.01) || (tl.plan || []).some((p) => (p.pv_fc || 0) > 0.01) ? `<span><i style="background:${css("--cheap")}"></i>PV (kW el, gestrichelt: Prognose)</span>` : ""}${(tl.plan || []).some((p) => p.hz != null) ? `<span><i style="background:${css("--plan")}"></i>Verdichter Hz (Plan, laut Profil)</span>` : ""}${fireLegend()}<span><i style="background:${css("--cheap")}"></i>günstig</span><span><i style="background:${css("--price")}"></i>mittel</span><span><i style="background:${css("--exp")}"></i>teuer</span></div></div>
     <div class="card mt"><h3>Plan je Stunde</h3><div id="ptab" class="scroll"></div></div>`;

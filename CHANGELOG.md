@@ -8,6 +8,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.77.2] - 2026-12-14
+
+### Fixed
+- With a storage horizon other than 24 h the Übersicht card and the timeline showed "24 h" for the
+  whole plan, and the plan evaluation compared a 48-h plan's cost and starts with one measured day.
+  They now give the plan's length and compare its first 24 h.
+
+### Changed
+- Documentation: 24 h is the recommended storage horizon (48 h gains next to nothing and costs about
+  five times the solve time).
+
 ## [0.77.1] - 2026-12-14
 
 ### Fixed
@@ -1698,7 +1709,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.77.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.77.2...HEAD
+[0.77.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.77.1...v0.77.2
 [0.77.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.77.0...v0.77.1
 [0.77.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.76.2...v0.77.0
 [0.76.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.76.1...v0.76.2

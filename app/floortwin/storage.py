@@ -644,6 +644,9 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         "baseline_supply_expected": [rnd(v, 1) if qq >= HEAT_ON_KW else None for v, qq in
                                      zip(tsb.reshape(H, STEPS_PER_H).mean(axis=1) + base_h / kw, base_h)],
         "plan_cost_eur": round(plan_cost, 3), "baseline_cost_eur": round(base_cost, 3),
+        # 0.77.2: the first 24 h, so a longer horizon compares with a measured day
+        "plan_cost_24h_eur": round(float(np.sum((price * el_grid + feed_in * el_pv)[:24])), 3),
+        "plan_starts_24h": run_stats(q[:24], running_now, "x")["x_starts"],
         "savings_eur": round(base_cost - plan_cost, 3),
         "savings_eur_per_day": round((base_cost - plan_cost) * 24.0 / H, 3),
         "curve_heat_kw": [rnd(v, 3) for v in curve_q], "curve_heat_kwh": round(float(np.sum(curve_q)), 2),

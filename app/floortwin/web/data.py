@@ -247,6 +247,7 @@ def _now_view(row: Dict[str, Any]) -> Dict[str, Any]:
         "savings_eur": _f(sto.get("savings_eur")),
         "plan_cost_eur": _f(sto.get("plan_cost_eur")),
         "baseline_cost_eur": _f(sto.get("baseline_cost_eur")),
+        "plan_hours": len(sto.get("heat_kw") or []) or None,    # 0.77.2: storage_horizon_hours
         **{k: _f(v) for k, v in fire_saving(sto).items()},     # 0.73.1
         **{k: _f(v) for k, v in curve_cost(sto, row.get("target")).items()},   # 0.75.0
         "pause": pause,

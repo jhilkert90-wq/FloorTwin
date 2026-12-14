@@ -31,6 +31,20 @@ def _plan(prices, surplus=None, ta=0.0, room=22.3, target=22.3, gain=None):
                         prices=prices, pv_surplus_kw=surplus or [0.0] * H, cop=[4.6] * H, baseline_heat=base)
 
 
+def test_first_24_hours_of_a_longer_plan():
+    """0.77.2: cost and starts of the first 24 h; at 24 h the same as the whole plan."""
+    r = _plan([0.30, 0.45] * 12)
+    assert r["plan_cost_24h_eur"] == pytest.approx(r["plan_cost_eur"], abs=1e-3)
+    assert r["plan_starts_24h"] == r["plan_starts"]
+    h2, n2 = 2 * H, 2 * N
+    ss = tn.steady_state(P, 22.3, 0.0, P.q0)
+    ta, gain = np.zeros(n2), np.full(n2, P.q0)
+    base = lf.simulate_heat(P, 22.3, ss["slab"], ta, gain, 22.3)
+    r2 = storage.plan(P, room=22.3, screed=ss["slab"], ta=ta, gain=gain, target=22.3, prices=[0.30, 0.45] * H,
+                      pv_surplus_kw=[0.0] * h2, cop=[4.6] * h2, baseline_heat=base)
+    assert r2["hours"] == h2 and 0 < r2["plan_cost_24h_eur"] < r2["plan_cost_eur"]
+
+
 def test_flat_prices_give_the_baseline():
     r = _plan([0.40] * H)
     assert r["status"] == "ok" and r["savings_eur"] == pytest.approx(0.0, abs=1e-3)

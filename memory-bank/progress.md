@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.77.2)
+- Plan views and plan evaluation correct for any storage horizon (first 24 h compared with a day).
+
 ## Works (0.77.1)
 - Dashboard views and export read the rotated log part too; stats keep unreadable old hours.
 

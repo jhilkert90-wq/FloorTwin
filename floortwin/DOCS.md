@@ -779,7 +779,15 @@ How to see whether the plan runs (`storage_mode: active`):
   this cycle (reason)`.
 
 The planner: FloorTwin plans the heat for the next `storage_horizon_hours` hour by
-hour. The goal is the lowest electricity cost within your comfort band, which reuses the target
+hour. **24 h is recommended** (0.77.2): on the owner's log (1.–13.12., 292 h, real prices, PV and
+outdoor known in advance) 48 h saved 0.08 € more in 12 days than 24 h (9.36 € against 9.28 €
+against controller C) – the screed stores heat for hours, not days, and the end condition (stored
+heat ≥ controller C's) already looks past the horizon; beyond ~35 h the prices are only forecasts.
+48 h takes about five times the solve time; on a Home Assistant host that already needs several
+seconds at 24 h the on/off plan may then run out of its 8-s limit and fall back to the plan without
+on/off and minimum run. The statistics do not depend on the horizon (measured hours, controller-C
+replay, the plan's first hour); plan views give the plan's length and the plan evaluation compares
+the first 24 h of a longer plan with the measured day. The goal is the lowest electricity cost within your comfort band, which reuses the target
 offsets:
 - **Lower limit:** target − `price_expensive_offset_k`, to coast through expensive hours.
 - **Grid charging:** up to target + `price_cheap_offset_k`.

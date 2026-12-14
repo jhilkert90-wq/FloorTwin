@@ -159,10 +159,13 @@ def evaluate(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
         if "planned_starts" in d:
             continue
         st = r["storage"]
-        if st.get("plan_starts") is not None:
-            d["planned_starts"] = st["plan_starts"]
-        if st.get("plan_cost_eur") is not None:
-            d["planned_cost_eur"] = st["plan_cost_eur"]
+        # 0.77.2: the plan's first 24 h (a 48-h plan doubled "geplant"); older rows: the whole plan
+        starts = st.get("plan_starts_24h", st.get("plan_starts"))
+        cost_p = st.get("plan_cost_24h_eur", st.get("plan_cost_eur"))
+        if starts is not None:
+            d["planned_starts"] = starts
+        if cost_p is not None:
+            d["planned_cost_eur"] = cost_p
             cost, el, covered = 0.0, 0.0, 0.0
             for x in rows:
                 if r["_t"] < x["_t"] <= r["_t"] + 86400.0 and x.get("energy"):

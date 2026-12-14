@@ -1,6 +1,13 @@
 # Active context
 
-_Last updated: 2026-12-14 (0.77.1)_
+_Last updated: 2026-12-14 (0.77.2)_
+
+## 0.77.2 (2026-12-14) – Storage horizon 24 vs 48 h
+- Owner asked whether `storage_horizon_hours` 48 helps and whether costs and statistics stay right.
+  Replay: 48 h gains 0.08 € in 12 days with perfect foresight, solve time ×5 (owner's HA already
+  up to 9.9 s at 24 h, MILP limit 8 s). Recommendation: keep 24 h.
+- Statistics are horizon-independent; the Übersicht label, timeline title and plan evaluation
+  assumed 24 h and are fixed.
 
 ## 0.77.1 (2026-12-14) – Rotated log in all views
 - Owner (export 14.12. 06:00, import data for heat pump and house removed on purpose): views showed

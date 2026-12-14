@@ -48,6 +48,19 @@ def test_evaluate_room_error_heat_and_days():
     assert ev["in_band_share"] == 1.0
 
 
+def test_days_use_the_plans_first_24_hours():
+    """0.77.2: a 48-h plan's whole cost would double "geplant" against one measured day."""
+    rows = []
+    for k in range(60):
+        plan = None
+        if k % 6 == 0:
+            plan = dict(_plan([22.35] * 24, 2.5), plan_cost_eur=6.0, plan_cost_24h_eur=3.1,
+                        plan_starts=3, plan_starts_24h=2)
+        rows.append(_row(k, 22.30, 2.0, plan=plan, el=0.08))
+    day = planeval.evaluate(rows)["days"]["2026-12-02"]
+    assert day["planned_starts"] == 2 and day["planned_cost_eur"] == 3.1
+
+
 def test_replay_storage_vs_without(monkeypatch):
     for k, v in (("price_cheap_offset_k", 0.1), ("price_expensive_offset_k", 0.1), ("pv_offset_k", 0.4),
                  ("storage_smoothing_eur_per_kw", 0.002)):      # the replay itself, not the smoothing (0.54.0)

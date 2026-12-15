@@ -143,7 +143,7 @@ function flowSVG(W) {
   const stale = (k) => ((n.stale || []).includes(k) ? " ·" + (narrow ? tr(" vorher") : tr(" vor der Sperre")) : "");
   const hpSub = defrost ? (narrow ? tr("holt Wärme zurück") : tr("holt Wärme aus dem Estrich"))
     : st === "dhw" ? `${n.hz != null ? n.hz + " Hz · " : ""}${tr("lädt den Speicher")}`
-    : running ? (narrow ? `COP ${fmt(n.cop, 2)}` : `COP ${fmt(n.cop, 2)} · ${tr("GM")} ${fmt(n.gm, 0)}`) : `${tr("steht · GM")} ${fmt(n.gm, 0)}${stale("gm")}`;
+    : running ? (narrow ? `COP ${fmt(n.cop, 2)}` : `COP ${fmt(n.cop, 2)} · ${tr("GM")} ${fmt(n.gm, 0)}`) + (n.cap_hz != null && n.freq_mode ? ` · ${tr("Grenze {0} Hz", [n.cap_hz])}` : "") : `${tr("steht · GM")} ${fmt(n.gm, 0)}${stale("gm")}`;
   const hpVal = defrost ? tr("Abtauung") : st === "dhw" ? tr("Warmwasser") : running ? `${n.hz != null ? n.hz : "–"} Hz` : tr("aus");
   const arrowCol = running ? c.heat : defrost ? css("--dhw") : c.mu;
   let s = `<svg viewBox="0 0 ${W} ${h}" width="100%"><defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="${arrowCol}"/></marker><marker id="arh" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="${c.heat}"/></marker></defs>`;

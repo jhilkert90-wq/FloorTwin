@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.82.2)
+- Frequency card separates limit, plan and measurement and explains a heat pump above the limit.
+
 ## Works (0.82.1)
 - Auto-tune over its own range (default 14 days) with coverage, savings column, remaining time and
   an honest text when no step saves a start.

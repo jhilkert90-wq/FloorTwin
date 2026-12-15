@@ -8,6 +8,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.82.2] - 2026-12-15
+
+### Changed
+- Frequency card ("So entsteht die Frequenz"): the plan's frequency names its basis (the hour's mean
+  heat at the forecast temperature), the difference sentence names limit and plan, and a new sentence
+  explains when the heat pump runs above the limit – normal shortly after a start, hot water, a
+  defrost or a lowered limit; after 30 min it asks to check the automation. The overview names the
+  limit next to the measured Hz.
+
 ## [0.82.1] - 2026-12-15
 
 ### Changed
@@ -1857,7 +1866,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.82.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.82.2...HEAD
+[0.82.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.82.1...v0.82.2
 [0.82.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.82.0...v0.82.1
 [0.82.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.81.0...v0.82.0
 [0.81.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.80.0...v0.81.0

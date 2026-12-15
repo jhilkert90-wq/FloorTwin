@@ -736,6 +736,21 @@ such entries are removed, and following the 25-Hz cap there removes an entry ins
   shows `switched_off`) compare `would_hz` with the actual compressor frequency before passing the
   number on.
 
+**Limit, plan and measurement (0.82.2):** the card shows three different frequencies.
+- The **limit** is computed for the heat of this cycle: the plan's net heat (after the soft start), divided by the defrost
+  factor, corrected by the minute controller, through the profile and the icing correction.
+- The **plan's** frequency (`storage.freq_hz`) is for the hour's mean heat at the forecast outdoor temperature,
+  without the minute controller and icing. In a start hour or with icing it differs from the limit by a few Hz.
+- The **measurement** is the compressor's real frequency, the one every page shows. The NIBE follows a lower
+  limit only slowly. On the owner's log 01.–15.12. the frequency was more than 2 Hz above the limit in 153 of
+  742 limited cycles: 96 episodes, median 10 min, longest 80 min, almost all right after a lowered limit, a
+  start, hot water or a defrost.
+
+`freqlimit.track` remembers the last of these events (`last_event`, `last_event_min`) and the minutes
+above the limit (`above_min`). Within 30 min of an event the card calls the excess normal; after
+30 min above the limit it asks to check the automation that passes the limit to the heat pump. The
+overview's heat pump box names the limit next to the measured Hz.
+
 ## Time range of the charts (0.48.0, web dashboard since 0.64.0)
 Every chart over past log data has a time range selector, always ending now:
 - Verlauf and Wärmepumpe → Verdichtergrenze (the time charts and the profile-vs-measurement

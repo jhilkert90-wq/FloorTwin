@@ -1,6 +1,14 @@
 # Active context
 
-_Last updated: 2026-12-15 (0.82.1)_
+_Last updated: 2026-12-16 (0.82.2)_
+
+## 0.82.2 (2026-12-16) – Frequency card: limit, plan and measurement apart
+- Owner (00:23): limit 27 Hz, plan 30 Hz, heat pump 33 Hz – why? The plan's Hz is for the hour's
+  mean heat at the forecast temperature; the limit for this cycle's heat; 33 Hz was the NIBE still
+  coming down after a release (60 Hz peak shortly before). The card mixed "3 Hz difference" (limit
+  vs plan) with the measured value.
+- Done: `freqlimit.track` (last event, minutes above the limit), clearer texts, limit in the overview.
+- Next: if the card asks to check the automation (> 30 min above the limit), look at the export.
 
 ## 0.82.1 (2026-12-15) – Auto-tune range and recommendation text
 - Owner ran the tune over 3 days (it took the planeval range by mistake), got 0 % with 1 start a

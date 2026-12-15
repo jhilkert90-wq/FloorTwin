@@ -581,3 +581,20 @@ def test_plan_freqs_follow_heat_and_temperature(monkeypatch):
     monkeypatch.setattr(dfprofile, "calibrated", lambda st=None: True)
     monkeypatch.setattr(dfprofile, "gross_for_net", lambda q, t, rh=None, st=None: {"gross_kw": q / 0.8})
     assert freqlimit.plan_freqs([4.0], [-3.0], st={}, prof=prof)[0] > hz[8]
+
+
+def test_track_remembers_the_last_event_and_the_time_above_the_limit():
+    """0.82.2: start, hot water, defrost and a lowered limit; minutes above the limit."""
+    st, t0 = {}, 1_000_000.0
+    lim = lambda hz, f: {"status": "limiting", "hz": hz, "freq_now_hz": f}
+    assert freqlimit.track(st, t0, lim(30, 0)) == {}                      # standing
+    out = freqlimit.track(st, t0 + 600, lim(30, 40))                     # start, above the limit
+    assert out == {"last_event": "start", "last_event_min": 0, "above_min": 0}
+    out = freqlimit.track(st, t0 + 1200, lim(27, 33))                    # limit lowered, still above
+    assert out["last_event"] == "lowered" and out["above_min"] == 10
+    out = freqlimit.track(st, t0 + 1800, lim(27, 28))                    # within 2 Hz: not above
+    assert "above_min" not in out and out["last_event_min"] == 10
+    out = freqlimit.track(st, t0 + 2400, {"status": "released", "reason": "dhw", "hz": 80, "freq_now_hz": 60})
+    assert out["last_event"] == "dhw" and "above_min" not in out
+    out = freqlimit.track(st, t0 + 3000, {"status": "held", "reason": "defrost", "hz": 27, "freq_now_hz": 0})
+    assert out["last_event"] == "defrost"

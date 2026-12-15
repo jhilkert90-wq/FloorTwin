@@ -1371,6 +1371,26 @@ def test_defrost_lock_shows_defrost_and_values_from_before(client, monkeypatch):
     assert data.hp_state(ok) == "running" and data.hp_state(dict(ok, meas=dict(ok["meas"], dhw=True))) == "dhw"
 
 
+def test_hz_chain_names_plan_limit_and_measurement_apart():
+    """0.82.2: limit 27, plan 30, measured 33 – each number with its basis (owner, 16.12. 00:23)."""
+    from floortwin.freqlimit_texts import hz_chain
+    t0 = datetime(2026, 12, 16, 0, 20, tzinfo=timezone.utc)
+    r = _row(t0)
+    r["C"].update(source="storage", plan_net_kw=2.21, power_kw=2.77, defrost_factor=0.80)
+    r["storage"].update(freq_hz=[30, 30], heat_kw=[2.45, 2.5], outdoor=[0.4, 0.2])
+    r["freqlimit"].update(status="limiting", mode="cap", hz=27, freq_now_hz=33, delivered_kw=3.26, wanted_kw=2.77,
+                          base_hz=28, ice_extra_hz=-1, ice_full_hz=-1, want_hz=27, kept=False,
+                          last_event="dhw", last_event_min=12, above_min=10)
+    text = " ".join(hz_chain(r))
+    assert "Sie liegt noch 6 Hz über der Grenze von 27 Hz: nach dem Warmwasser vor 12 min" in text
+    assert "mit 30 Hz für 2,45 kW im Stundenmittel bei 0,4 °C laut Vorhersage" in text
+    assert "die Grenze (27 Hz) gilt für die Wärme dieses Zyklus, daher 3 Hz Unterschied" in text
+    r["freqlimit"].update(last_event="start", last_event_min=90, above_min=45)
+    assert "seit 45 min 6 Hz über der Grenze" in " ".join(hz_chain(r))
+    r["freqlimit"].update(freq_now_hz=28)
+    assert "über der Grenze" not in " ".join(hz_chain(r))
+
+
 def test_loop_explains_how_the_frequency_arises(client):
     t0 = datetime(2026, 12, 11, 19, 50, tzinfo=timezone.utc)
     r = _row(t0)
@@ -1384,7 +1404,7 @@ def test_loop_explains_how_the_frequency_arises(client):
     assert chain[0].startswith("**1. Wärme:**") and "3,95 kW netto" in text and "81 %" in text
     assert "45 Hz" in text and "−0,10 kW" in text
     assert "8 % weniger" in text and "+6 Hz" in text and "höchstens 2 Hz je Regelzyklus" in text and "→ 49 Hz" in text
-    assert "**5. Grenze:** 49 Hz" in text and "mit 44 Hz" in text and "5 Hz Unterschied" in text
+    assert "**5. Grenze:** 49 Hz" in text and "mit 44 Hz" in text and "daher 5 Hz Unterschied" in text
     old = dict(r["freqlimit"])
     for k in ("base_hz", "base_kw", "ice_full_hz", "want_hz", "kept"):
         old.pop(k)

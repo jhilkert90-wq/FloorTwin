@@ -335,17 +335,39 @@ def hz_chain(row: dict) -> list:
         tail.append(t("Die Wärmepumpe läuft jetzt mit {hz} Hz", hz=now_hz)
                     + (t(" und bringt {kw} kW", kw=_f(fl.get("delivered_kw"), 2)) if fl.get("delivered_kw") is not None
                        else "") + ".")
-    plan_hz = ((row.get("storage") or {}).get("freq_hz") or [None])[0]
+    cap = int(fl.get("would_hz") if status == "shadow" else fl.get("hz") or 0)
+    above = fl.get("above_min")
+    if now_hz is not None and above is not None and status == "limiting" and int(now_hz) > cap + 2:
+        # 0.82.2: the NIBE follows a lower limit only slowly (owner's log: median 10 min)
+        ev, ev_min = fl.get("last_event"), fl.get("last_event_min")
+        if ev in EVENT and ev_min is not None and int(ev_min) <= ABOVE_CALM_MIN:
+            tail.append(t("Sie liegt noch {n} Hz über der Grenze von {cap} Hz: nach {what} vor {m} min kommt die NIBE nur "
+                          "langsam herunter, meist innerhalb von 10 min.", n=int(now_hz) - cap, cap=cap, what=t(EVENT[ev]),
+                          m=int(ev_min)))
+        elif int(above) > ABOVE_CALM_MIN:
+            tail.append(t("Sie liegt seit {m} min {n} Hz über der Grenze von {cap} Hz – kommt die Grenze bei der "
+                          "Wärmepumpe an? Bitte die Automation prüfen, die sie überträgt.", m=int(above),
+                          n=int(now_hz) - cap, cap=cap))
+        else:
+            tail.append(t("Sie liegt {n} Hz über der Grenze von {cap} Hz; die NIBE folgt einer Grenze nur langsam.",
+                          n=int(now_hz) - cap, cap=cap))
+    sto = row.get("storage") or {}
+    plan_hz = (sto.get("freq_hz") or [None])[0]
     if plan_hz is not None and fl.get("mode") == "cap":
-        hz = int(fl.get("would_hz") if status == "shadow" else fl.get("hz") or 0)
-        diff = hz - int(plan_hz)
-        tail.append(t("Der Plan rechnet für diese Stunde mit {hz} Hz – mit dem Profil, aber ohne die aktuelle Vereisung",
-                      hz=plan_hz)
-                    + (t("; die {n} Hz Unterschied kommen vor allem von Eis, Minutenregler und Halten.", n=abs(diff))
-                       if abs(diff) >= 2 else "."))
+        diff = cap - int(plan_hz)
+        q_h, t_h = (sto.get("heat_kw") or [None])[0], (sto.get("outdoor") or [None])[0]
+        basis = (t(" für {kw} kW im Stundenmittel bei {temp} °C laut Vorhersage", kw=_f(q_h, 2), temp=_f(t_h, 1))
+                 if q_h is not None and t_h is not None else "")
+        tail.append(t("Der Plan rechnet für die ganze Stunde mit {hz} Hz{basis} – ohne Minutenregler und Vereisung",
+                      hz=plan_hz, basis=basis)
+                    + (t("; die Grenze ({cap} Hz) gilt für die Wärme dieses Zyklus, daher {n} Hz Unterschied.",
+                         cap=cap, n=abs(diff)) if abs(diff) >= 2 else "."))
     if tail:
         out.append(t("**Messung:** ") + " ".join(tail))
     return out
 
 
 ICE_STEP = 2      # = freqlimit.ICE_STEP_HZ (kept here so the texts need no numpy import)
+ABOVE_CALM_MIN = 30        # 0.82.2: above the limit this long after an event is normal
+EVENT = {"start": N_("dem Start"), "dhw": N_("dem Warmwasser"), "defrost": N_("der Abtauung"),
+         "lowered": N_("dem Senken der Grenze")}

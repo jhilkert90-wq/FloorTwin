@@ -594,6 +594,46 @@ def learn_status(st: Dict[str, Any], now: float) -> Dict[str, Any]:
     return out
 
 
+RUN_HZ = 5.0               # 0.82.2: above this the compressor runs
+ABOVE_HZ = 2               # the measured frequency counts as above the limit beyond this
+
+
+def track(st: Dict[str, Any], now: float, info: Dict[str, Any]) -> Dict[str, Any]:
+    """0.82.2: what happened last (start, hot water, defrost, a lowered limit) and since when the
+    compressor runs above the limit – the NIBE follows a lower limit only slowly (owner's log
+    01.–15.12.: 96 episodes above it, median 10 min, after a lowered limit or a start/release).
+
+    Called once per cycle after :func:`decide` with ``freq_now_hz`` in ``info``; returns the
+    fields for the cycle row (``last_event``, ``last_event_min``, ``above_min``)."""
+    freq, status, hz = info.get("freq_now_hz"), info.get("status"), info.get("hz")
+    running = freq is not None and float(freq) >= RUN_HZ
+    ev = None
+    if status in ("released", "held"):
+        reason = info.get("reason")
+        ev = "dhw" if reason == "dhw" else "defrost" if reason == "defrost" or status == "held" else None
+    elif running and st.get("was_running") is False:
+        ev = "start"
+    elif status == "limiting" and hz is not None and st.get("prev_hz") is not None and int(hz) < int(st["prev_hz"]):
+        ev = "lowered"
+    if ev:
+        st["last_event"] = {"kind": ev, "at": float(now)}
+    if freq is not None:
+        st["was_running"] = running
+    st["prev_hz"] = int(hz) if status == "limiting" and hz is not None else None
+    above = status == "limiting" and running and hz is not None and float(freq) > float(hz) + ABOVE_HZ
+    if not above:
+        st["above_since"] = None
+    elif st.get("above_since") is None:
+        st["above_since"] = float(now)
+    out: Dict[str, Any] = {}
+    last = st.get("last_event") or {}
+    if last.get("kind"):
+        out.update(last_event=last["kind"], last_event_min=int(round((float(now) - float(last["at"])) / 60.0)))
+    if st.get("above_since") is not None:
+        out["above_min"] = int(round((float(now) - float(st["above_since"])) / 60.0))
+    return out
+
+
 def decide(st: Dict[str, Any], now: float, *, on: bool, sending: bool, demand_kw: float,
            temp: Optional[float], dhw_on: bool, f_low: Optional[float],
            prof: Optional[Dict[str, Any]] = None, evap: Optional[float] = None) -> Dict[str, Any]:

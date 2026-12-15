@@ -256,6 +256,10 @@ class FloorTwin:
         st["last_status"] = info.get("status")
         info["freq_now_hz"] = None if freq is None else int(round(float(freq)))     # 0.46.0: for the charts
         info["delivered_kw"] = None if self._delivered is None else round(float(self._delivered), 3)
+        try:
+            info.update(freqlimit.track(st, now, info))      # 0.82.2: why it runs above the limit
+        except Exception:
+            LOGGER.debug("Frequency-limit tracking failed", exc_info=True)
         if on:
             try:
                 info["learn"] = freqlimit.learn_status(st, now)

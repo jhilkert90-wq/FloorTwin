@@ -703,6 +703,10 @@
   St ≤ 1 − On_h−1.
 - Pitfall: the replay (`planeval.replay`) priced every kWh at a flat COP of 4.6 without the net
   limits, so full-power plans looked cheaper than they are.
+- Measured above the limit (owner's log 01.–15.12., limited cycles): 589 at or below, 80 2–5 Hz above,
+  73 more than 5 Hz above; 96 episodes, median 10 min, max 80 min; 47 after a lowered limit, 42
+  after a start, defrost or hot water. Starts: the NIBE runs about 40 Hz for the first minutes even
+  with a 25 Hz limit.
 - Auto-tune on the owner's 14 days (01.–15.12., −6 … 6 °C): 0 % 7.47 €/day 0.71 starts/day 30 h;
   2 % 7.49 0.71 31 h; 5 % 7.51 0.50 45 h; 10 % 7.55 0.50 45 h; controller C 8.44 0.50 43 h. 5 % is as
   calm as C and 0.93 €/day cheaper. Pitfall: comparing steps only with their neighbour stopped at 2 %.

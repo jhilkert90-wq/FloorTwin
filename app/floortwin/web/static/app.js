@@ -32,7 +32,7 @@ const PAGES = [
 /* routes of the pages before 0.81.0 */
 const ROUTES = { speicher: "plan", warmwasser: "waermepumpe" };
 const REFRESH_MS = 60000;
-const S = { jobs: null, extras: null, meta: null, now: null, why: null, timeline: null, loop: null, history: null, hp: null, freqlimit: null, defrost: null, dhw: null, circuits: null, fit: null, settings: null, wz: null, wzPrev: null, dirty: false, flash: null, evalRes: null, evalDays: 7, expDays: 7, storage: null, stoSav: null, stoCop: null, stoPe: null, stoReplay: null, stoSim: null, stoBand: null, stoRuns: [], stoAdv: false, stoSavDays: 3, stoPeDays: 3, charts: [], sel: "gm", hours: 24 };
+const S = { jobs: null, extras: null, meta: null, now: null, why: null, timeline: null, loop: null, history: null, hp: null, freqlimit: null, defrost: null, dhw: null, circuits: null, fit: null, settings: null, wz: null, wzPrev: null, dirty: false, flash: null, evalRes: null, evalDays: 7, expDays: 7, storage: null, stoSav: null, stoCop: null, stoPe: null, stoReplay: null, stoSim: null, stoBand: null, stoRuns: [], stoAdv: false, stoSavDays: 3, stoPeDays: 3, stoTuneDays: 14, charts: [], sel: "gm", hours: 24 };
 
 /* ------------------------------------------------------------------ helpers */
 const $ = (sel) => document.querySelector(sel);
@@ -1272,6 +1272,7 @@ async function uploadFiles(kind, files, out) {
 
 /* ------------------------------------------------------------------ Speicher (0.68.0) */
 const STO_RANGES = [[1, "24 h"], [3, "3 T"], [7, "7 T"], [14, "14 T"]];
+const TUNE_RANGES = [[7, "7 T"], [14, "14 T"], [31, tr("alles")]];   // 0.82.1: the tune's own range
 const H_MS = 3600000;
 function stoTime(v, days) { return days > 1 ? `${dayMonth(new Date(v).getDate(), new Date(v).getMonth() + 1)} ${hh(v)}h` : `${hh(v)}h`; }
 function sigEur(v) { return v == null ? "–" : (v > 0 ? "+" : "") + fmt(v, 2); }
@@ -1335,7 +1336,7 @@ function readBand() {
 }
 COLLECT.storage_apply = () => ({ band: readBand() });
 COLLECT.storage_replay = () => ({ days: S.stoPeDays });
-COLLECT.storage_autotune = () => ({ days: S.stoPeDays });
+COLLECT.storage_autotune = () => ({ days: S.stoTuneDays });
 function drawStorage(D) {
   const plan = D.series, sim = S.stoSim ? S.stoSim.series : null, show = sim || plan;
   const lbl = sim ? tr("Simulation") : tr("Plan");
@@ -1431,16 +1432,21 @@ function copHTML() {
 function replayHTML() {
   const R = S.stoReplay || {};
   let out = "";
-  if (R.running) out = `<p class="sub">${tr("Läuft … {0} %", [fmt(100 * (R.progress || 0), 0)])}</p><progress max="1" value="${R.progress || 0}" style="width:100%"></progress>`;
+  if (R.running) out = `<p class="sub">${tr("Läuft … {0} %", [fmt(100 * (R.progress || 0), 0)])}${R.eta_s != null ? ` · ${tr("noch etwa {0} min", [fmt(Math.max(1, R.eta_s / 60), 0)])}` : ""}</p><progress max="1" value="${R.progress || 0}" style="width:100%"></progress>`;
   else if (R.error) out = `<p class="msgbox warning">${esc(R.error)}</p>`;
   else if (R.result && R.result.rows) {         // 0.82.0: "Automatisch abstimmen"
     const r = R.result, rec = r.recommended || {}, b = r.without_storage || {};
-    const row = (x) => [`${fmt(x.tolerance_pct, 0)} %${rec.tolerance_pct === x.tolerance_pct ? " ★" : ""}`, fmt(x.cost_eur_per_day, 2), fmt(x.starts_per_day, 2), fmt(x.mean_run_h, 1), x.first_hour_max_kw == null ? "–" : fmt(x.first_hour_max_kw, 2), fmt(x.room_min, 2)];
-    out = recTable({ columns: [tr("Mehrkosten für Ruhe"), tr("Kosten €/Tag"), tr("Starts/Tag"), tr("Ø Lauf h"), tr("erste Stunde max kW"), tr("Raum min °C")],
-      rows: r.rows.map(row).concat([[tr("ohne Speicher"), fmt(b.cost_eur_per_day, 2), fmt(b.starts_per_day, 2), fmt(b.mean_run_h, 1), b.first_hour_max_kw == null ? "–" : fmt(b.first_hour_max_kw, 2), fmt(b.room_min, 2)]]) })
+    const cv = r.coverage || {};
+    const age = R.finished ? (Date.now() - Date.parse(R.finished)) / 86400000 : 0;
+    const head = (cv.days != null ? `<p class="sub">${tr("Abgedeckt: {0} Tage, außen {1} … {2} °C (Ø {3}), PV-Überschuss {4} kWh, Preisspanne Ø {5} ct pro Tag.", [fmt(cv.days, 1), fmt(cv.outdoor_min, 0), fmt(cv.outdoor_max, 0), fmt(cv.outdoor_mean, 1), fmt(cv.pv_surplus_kwh, 0), cv.price_spread_ct == null ? "–" : fmt(cv.price_spread_ct, 0)])}</p>` : "")
+      + (r.short ? `<p class="msgbox warning">${tr("Der Zeitraum ist kürzer als 7 Tage – zu kurz für eine sichere Empfehlung.")}</p>` : "")
+      + (age > 30 ? `<p class="msgbox info">${tr("Letzte Abstimmung vor {0} Tagen – im Winter etwa monatlich wiederholen, Wetter und Preise ändern sich.", [fmt(age, 0)])}</p>` : "");
+    const row = (x) => [`${fmt(x.tolerance_pct, 0)} %${rec.tolerance_pct === x.tolerance_pct ? " ★" : ""}`, fmt(x.cost_eur_per_day, 2), x.saving_eur_per_day == null ? "–" : fmt(x.saving_eur_per_day, 2), fmt(x.starts_per_day, 2), fmt(x.mean_run_h, 1), x.first_hour_max_kw == null ? "–" : fmt(x.first_hour_max_kw, 2), fmt(x.room_min, 2)];
+    out = head + recTable({ columns: [tr("Mehrkosten für Ruhe"), tr("Kosten €/Tag"), tr("Ersparnis €/Tag"), tr("Starts/Tag"), tr("Ø Lauf h"), tr("erste Stunde max kW"), tr("Raum min °C")],
+      rows: r.rows.map(row).concat([[tr("ohne Speicher"), fmt(b.cost_eur_per_day, 2), "–", fmt(b.starts_per_day, 2), fmt(b.mean_run_h, 1), b.first_hour_max_kw == null ? "–" : fmt(b.first_hour_max_kw, 2), fmt(b.room_min, 2)]]) })
       + (rec.tolerance_pct != null ? `<p><b>${tr("Empfehlung: {0} %", [fmt(rec.tolerance_pct, 0)])}</b> – ${esc(rec.why || "")}</p>
         <div>${actionBtn("storage_tolerance_apply", tr("Übernehmen"), { reload: true, confirm: tr("Die empfohlene Mehrkosten-Grenze in die Konfiguration schreiben?") })} <span class="act-msg sub"></span></div>` : "")
-      + `<p class="sub">${r.hours} ${tr("Stunden (")}${R.days} ${R.days === 1 ? tr("Tag") : tr("Tage")}${tr(") · Modellrechnung mit den echten Eingangsdaten (die Zukunft ist dabei bekannt).")}</p>`;
+      + `<p class="sub">${tr("Modellrechnung mit den echten Eingangsdaten (die Zukunft ist dabei bekannt); Ersparnis gegenüber ohne Speicher.")}</p>`;
   } else if (R.result && R.result.storage) {
     const r = R.result, row = (n, x) => [n, x.cost_eur_per_day, x.starts, x.mean_run_h, `${fmt(100 * x.in_band_share, 0)} %`, `${fmt(x.room_min, 2)}–${fmt(x.room_max, 2)}`];
     out = recTable({ columns: ["", tr("Kosten €/Tag"), tr("Starts"), tr("Ø Lauf h"), tr("Zeit im Band"), tr("Raum min–max °C")], rows: [row(tr("mit Speicher"), r.storage), row(tr("ohne Speicher"), r.without_storage)] })
@@ -1464,8 +1470,8 @@ function planevalHTML() {
   return `<div class="card mt"><h3>${tr("Plan gegen Wirklichkeit")} ${selChips("pe", STO_RANGES, S.stoPeDays)}</h3>${body}
     <h4>${tr("Auswertung mehrerer Tage (Nachspielen)")}</h4>
     <p class="sub">${tr("Der Zeitraum wird auf dem Modell mit den aufgezeichneten Preisen, PV und Außentemperaturen nachgespielt: Speicherplan mit den aktuellen Einstellungen gegen Regelung (C) ohne Speicher. Dauert je Tag etwa eine halbe Minute.")}</p>
-    <div>${actionBtn("storage_replay", tr("Nachspielen"), { disabled: R.running })} ${actionBtn("storage_autotune", tr("Automatisch abstimmen"), { disabled: R.running })} <span class="act-msg sub"></span></div>
-    <p class="sub">${tr("Automatisch abstimmen spielt den Zeitraum mit 0, 2, 5 und 10 % Mehrkosten für Ruhe nach und empfiehlt die Stufe, nach der weitere Ruhe kaum noch Starts spart.")}</p>${actionNote()}<div id="replayout">${replayHTML()}</div></div>`;
+    <div>${actionBtn("storage_replay", tr("Nachspielen"), { disabled: R.running })} ${actionBtn("storage_autotune", tr("Automatisch abstimmen"), { disabled: R.running })} ${selChips("tune", TUNE_RANGES, S.stoTuneDays)} <span class="act-msg sub"></span></div>
+    <p class="sub">${tr("Automatisch abstimmen spielt die gewählten Tage (eigene Auswahl, Standard 14; „alles“ = das ganze Log, etwa 2–4 Wochen) mit 0, 2, 5 und 10 % Mehrkosten für Ruhe nach und empfiehlt die Stufe, nach der weitere Ruhe kaum noch Starts spart. Je Tag und Stufe etwa eine halbe Minute; es läuft im Hintergrund weiter.")}</p>${actionNote()}<div id="replayout">${replayHTML()}</div></div>`;
 }
 function drawStorageExtras() {
   const V = S.stoSav || {};
@@ -1527,6 +1533,7 @@ function renderStorage(root) {
   wireActions(root);
   root.querySelectorAll(".chips.sel button").forEach((b) => b.addEventListener("click", async () => {
     const kind = b.parentElement.dataset.kind, v = Number(b.dataset.v);
+    if (kind === "tune") { S.stoTuneDays = v; b.parentElement.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); return; }
     if (kind === "sav") S.stoSavDays = v; else S.stoPeDays = v;
     b.parentElement.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
     try { await load([kind === "sav" ? "stoSav" : "stoPe"]); } catch (e) { return; }

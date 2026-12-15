@@ -941,23 +941,78 @@ def test_recommend_takes_the_knee_of_cost_and_calm():
             {"tolerance_pct": 5.0, "cost_eur_per_day": 7.40, "starts_per_day": 0.43, "mean_run_h": 52.0},
             {"tolerance_pct": 10.0, "cost_eur_per_day": 7.52, "starts_per_day": 0.36, "mean_run_h": 64.0}]
     rec = web_storage.recommend(rows)
-    assert rec["tolerance_pct"] == 2.0 and "Starts pro Tag" in rec["why"]
+    assert rec["tolerance_pct"] == 2.0 and "Starts pro Tag 0,50 statt 0,93" in rec["why"]
     rows[2]["starts_per_day"] = 0.2                      # a big gain for 0.07 €: worth it
     assert web_storage.recommend(rows)["tolerance_pct"] == 5.0
     assert web_storage.recommend([]) is None
 
 
+def test_recommend_looks_past_a_step_that_saves_nothing():
+    """0.82.1: the owner's 14 days – 2 % saves no start, 5 % brings 0.71 down to 0.5 a day."""
+    rows = [{"tolerance_pct": 0.0, "cost_eur_per_day": 7.466, "starts_per_day": 0.71, "mean_run_h": 30.0},
+            {"tolerance_pct": 2.0, "cost_eur_per_day": 7.49, "starts_per_day": 0.71, "mean_run_h": 30.9},
+            {"tolerance_pct": 5.0, "cost_eur_per_day": 7.507, "starts_per_day": 0.5, "mean_run_h": 44.9},
+            {"tolerance_pct": 10.0, "cost_eur_per_day": 7.545, "starts_per_day": 0.5, "mean_run_h": 45.3}]
+    rec = web_storage.recommend(rows, {"cost_eur_per_day": 8.437, "starts_per_day": 0.5})
+    assert rec["tolerance_pct"] == 5.0 and "Starts pro Tag 0,50 statt 0,71" in rec["why"] and "0,04 €" in rec["why"]
+
+
+def test_recommend_says_plainly_when_no_step_saves_a_start():
+    """0.82.1: the owner's 3 days – 1 start a day at every step, 0.67 without the store."""
+    rows = [{"tolerance_pct": 0.0, "cost_eur_per_day": 3.84, "starts_per_day": 1.0, "mean_run_h": 14.8},
+            {"tolerance_pct": 2.0, "cost_eur_per_day": 3.87, "starts_per_day": 1.0, "mean_run_h": 15.0},
+            {"tolerance_pct": 5.0, "cost_eur_per_day": 3.90, "starts_per_day": 1.0, "mean_run_h": 15.5},
+            {"tolerance_pct": 10.0, "cost_eur_per_day": 3.90, "starts_per_day": 1.0, "mean_run_h": 15.5}]
+    base = {"cost_eur_per_day": 4.19, "starts_per_day": 0.67}
+    rec = web_storage.recommend(rows, base)
+    assert rec["tolerance_pct"] == 0.0
+    assert rec["why"].startswith("Keine Stufe spart in diesem Zeitraum einen Start")
+    assert "15,5 h statt 14,8 h" in rec["why"] and "0,06 €" in rec["why"]
+    assert "1,00 statt 0,67 pro Tag" in rec["why"] and "0,35 € pro Tag" in rec["why"]
+    assert "Starts pro Tag statt" not in rec["why"]
+
+
+def test_autotune_has_its_own_range():
+    started = []
+    web_storage._REPLAY.update(running=False)
+    import threading as _th
+    orig = _th.Thread
+
+    class Fake:
+        def __init__(self, target=None, args=(), **kw):
+            started.append(args)
+
+        def start(self):
+            pass
+    _th.Thread = Fake
+    try:
+        assert web_storage.start_autotune({})["ok"] and web_storage.replay_state()["days"] == 14
+        web_storage._REPLAY.update(running=False)
+        web_storage.start_autotune({"days": 31})
+        assert web_storage.replay_state()["days"] == 31
+        web_storage._REPLAY.update(running=False)
+        web_storage.start_autotune({"days": 3})                 # not a tune range: the default
+        assert web_storage.replay_state()["days"] == 14
+        web_storage._REPLAY.update(running=False)
+        web_storage.start_replay({"days": 3})                   # the replay keeps its own ranges
+        assert web_storage.replay_state()["days"] == 3
+    finally:
+        _th.Thread = orig
+        web_storage._REPLAY.update(running=False)
+
+
 def test_autotune_replays_each_tolerance_and_applies_the_recommendation(client, log, monkeypatch):
     from floortwin import planeval, supervisor
-    calls = []
+    calls, etas = [], []
 
     def fake(rows, p, progress=None, band=None, runs=("storage", "without_storage")):
         calls.append((tuple(runs), dict(band or {})))
         progress(1.0)
+        etas.append(web_storage._REPLAY.get("eta_s"))              # 0.82.1: the remaining time
         tol = float((band or {}).get("tolerance_pct", 0.0))
         run = {"cost_eur_per_day": 7.0 + 0.01 * tol, "starts_per_day": max(0.2, 1.0 - 0.2 * tol),
                "mean_run_h": 20.0 + tol, "first_hour_max_kw": 1.9, "room_min": 22.1}
-        return {"hours": 24, "start": 0.0, "note": "x", **{name: run for name in runs}}
+        return {"hours": 24, "start": 0.0, "note": "x", "coverage": {"days": 1.0}, **{name: run for name in runs}}
     monkeypatch.setattr(planeval, "replay", fake)
     web_storage._REPLAY.update(running=False)
     web_storage._replay_run(1, tune=True)
@@ -966,6 +1021,9 @@ def test_autotune_replays_each_tolerance_and_applies_the_recommendation(client, 
     assert [c[1]["tolerance_pct"] for c in calls[1:]] == list(web_storage.TUNE_TOLERANCES)
     res = st["result"]
     assert [r["tolerance_pct"] for r in res["rows"]] == [0.0, 2.0, 5.0, 10.0]
+    assert res["short"] and res["coverage"]["days"] == 1.0 and st["eta_s"] is None
+    assert all(isinstance(e, int) and e >= 0 for e in etas)
+    assert res["rows"][0]["saving_eur_per_day"] == 0.0 and res["rows"][1]["saving_eur_per_day"] == -0.02
     assert res["recommended"]["tolerance_pct"] == 5.0          # 10 %: no start saved any more
     saved = {}
     monkeypatch.setattr(supervisor, "save_options", lambda ch: (saved.update(ch) or True, ""))

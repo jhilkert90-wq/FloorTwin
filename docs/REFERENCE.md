@@ -362,8 +362,20 @@ data and assumes the planned heat arrives. Since 0.82.0 both runs are priced on 
 net-COP curve of each hour, as the plan is (before, every kWh at a flat COP of 4.6, so full-power
 hours looked too cheap). *Automatisch abstimmen* replays the period once without the store and
 with `storage_cost_tolerance_pct` 0, 2, 5 and 10 %, shows cost per day, starts per day, mean run,
-the largest first hour of a run and the room minimum, and recommends the largest step that still
-saves at least one start per 0.50 € a day; *Übernehmen* writes it (and `storage_objective: goals`).
+the largest first hour of a run, the room minimum and the saving against controller C, and
+recommends the largest step that still saves at least one start per 0.50 € a day; *Übernehmen*
+writes it (and `storage_objective: goals`). Since 0.82.1 it has its own range: 7 or 14 days (the
+default) or the whole log (`31`; two files of 20 MB, about 2–4 weeks), independent of the chips of
+*Plan gegen Wirklichkeit*. The result names what the period covered (days, outdoor min / mean /
+max, PV surplus, mean daily price spread) and warns below 7 days; the progress shows the
+remaining time. When no step saves a start, the recommendation is 0 % and says so: in the owner's
+first tune (3 days) every step kept one start a day, from a daily pause in the expensive evening
+hours that saved about 0.35 €/day against controller C – more than the steps allow. Each step is
+compared with the best step so far, so a step that saves nothing does not hide a later one. On the
+owner's 14 days (01.–15.12., outdoor −6 … 6 °C, PV surplus 40 kWh, price spread 27 ct a day):
+0 % 7.47 €/day, 0.71 starts a day, mean run 30 h; 2 % 7.49 €, 0.71, 31 h; 5 % 7.51 €, 0.50, 45 h;
+10 % 7.55 €, 0.50, 45 h; controller C 8.44 €, 0.50, 43 h. Recommended: 5 % (as calm as C, 0.93 €/day
+cheaper). One step took about 5.5 min for 14 days here, controller C 45 s.
 
 **COP vs outdoor temperature:** every plan hour uses the COP of the learned COP line at the
 forecast outdoor temperature of that hour, so warmer hours are cheaper and the plan shifts heat

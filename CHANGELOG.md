@@ -8,6 +8,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.82.1] - 2026-12-15
+
+### Changed
+- *Automatisch abstimmen* has its own range: 7 days, 14 days (default) or the whole log, instead of
+  the 3 days of *Plan gegen Wirklichkeit*. The result shows what the period covered (outdoor
+  temperatures, PV surplus, price spread), a saving column against control without the store, and
+  warns when the period is shorter than 7 days or the tune is older than 30 days. The progress
+  shows the remaining time.
+
+### Fixed
+- The recommendation compared each step only with the one before, so a step that saved nothing
+  (2 %) hid a later one that did (5 %); it now compares with the best step so far.
+- The recommendation text when no step saves a start: it now says so, names what longer runs would
+  cost, and explains when the plan starts more often than without the store.
+
 ## [0.82.0] - 2026-12-15
 
 ### Added
@@ -1842,7 +1857,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.82.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.82.1...HEAD
+[0.82.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.82.0...v0.82.1
 [0.82.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.81.0...v0.82.0
 [0.81.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.80.0...v0.81.0
 [0.80.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.79.0...v0.80.0

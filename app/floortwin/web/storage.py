@@ -363,7 +363,7 @@ def planeval_view(days: Any = 3) -> Dict[str, Any]:
 
 # ------------------------------------------------------------------ replay (background thread)
 _REPLAY: Dict[str, Any] = {"running": False, "progress": 0.0, "days": None, "result": None, "error": None,
-                           "started": None, "finished": None}
+                           "started": None, "finished": None, "eta_s": None}
 _REPLAY_LOCK = threading.Lock()
 
 
@@ -374,31 +374,52 @@ def replay_state() -> Dict[str, Any]:
 
 TUNE_TOLERANCES = (0.0, 2.0, 5.0, 10.0)              # 0.82.0: tried by "Automatisch abstimmen"
 TUNE_KNEE_STARTS_PER_EUR = 2.0                       # a step must save ≥ 1 start per 0.50 € to be worth it
+TUNE_DAYS = (7, 14, 31)                              # 0.82.1: its own range (31 = the whole log)
+TUNE_DEFAULT_DAYS = 14
+TUNE_MIN_DAYS = 7.0                                  # shorter: the recommendation is shaky
 
 
-def recommend(rows: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
-    """The knee of the cost/calm curve: the largest tolerance whose step from the one before still
-    saves at least one start per 0.50 € (per day) – after it, more calm costs more than it gives."""
+def _d(v: float, fmt: str = "g") -> str:
+    return i18n.dec(format(float(v), fmt))
+
+
+def recommend(rows: List[Dict[str, Any]], base: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
+    """The knee of the cost/calm curve: going up the tolerances, a step is taken when it saves at
+    least one start per 0.50 € (per day) against the best step so far – after it, more calm costs
+    more than it gives.
+
+    ``base``: the run without the store, to explain when the plan starts more often (0.82.1)."""
     ok = [r for r in rows if r.get("cost_eur_per_day") is not None and r.get("starts_per_day") is not None]
     if not ok:
         return None
     best = ok[0]
-    for prev, cur in zip(ok, ok[1:]):
-        d_cost = float(cur["cost_eur_per_day"]) - float(prev["cost_eur_per_day"])
-        d_starts = float(prev["starts_per_day"]) - float(cur["starts_per_day"])
-        if d_starts <= 0:
-            break
-        if d_cost > 0 and d_starts / d_cost < TUNE_KNEE_STARTS_PER_EUR:
-            break
-        best = cur
-    first = ok[0]
-    why = t("{p} %: {s} Starts pro Tag statt {s0}, Ø Lauf {r} h statt {r0} h, für {c} € pro Tag mehr als die "
-            "billigste Fahrweise. Ein weiterer Schritt spart kaum noch Starts.",
-            p=i18n.dec(f"{best['tolerance_pct']:g}"), s=i18n.dec(f"{best['starts_per_day']:g}"),
-            s0=i18n.dec(f"{first['starts_per_day']:g}"), r=i18n.dec(f"{best['mean_run_h']:g}"),
-            r0=i18n.dec(f"{first['mean_run_h']:g}"),
-            c=i18n.dec(f"{max(0.0, best['cost_eur_per_day'] - first['cost_eur_per_day']):.2f}"))
-    return {"tolerance_pct": best["tolerance_pct"], "why": why}
+    for cur in ok[1:]:
+        # 0.82.1: against the best step so far, not the one before – a step that saves nothing
+        # (2 % on the owner's 14 days) must not hide a later one that does (5 %: 0.71 → 0.5 a day)
+        d_cost = float(cur["cost_eur_per_day"]) - float(best["cost_eur_per_day"])
+        d_starts = float(best["starts_per_day"]) - float(cur["starts_per_day"])
+        if d_starts > 1e-6 and (d_cost <= 0 or d_starts / d_cost >= TUNE_KNEE_STARTS_PER_EUR):
+            best = cur
+    first, last = ok[0], ok[-1]
+    if best is not first:
+        why = t("{p} %: Starts pro Tag {s} statt {s0}, Ø Lauf {r} h statt {r0} h, für {c} € pro Tag mehr als die "
+                "billigste Fahrweise. Ein weiterer Schritt spart kaum noch Starts.",
+                p=_d(best["tolerance_pct"]), s=_d(best["starts_per_day"], ".2f"), s0=_d(first["starts_per_day"], ".2f"),
+                r=_d(best["mean_run_h"]), r0=_d(first["mean_run_h"]),
+                c=_d(max(0.0, best["cost_eur_per_day"] - first["cost_eur_per_day"]), ".2f"))
+        return {"tolerance_pct": best["tolerance_pct"], "why": why}
+    parts = [t("Keine Stufe spart in diesem Zeitraum einen Start – 0 % ist am billigsten.")]
+    if float(last.get("mean_run_h") or 0.0) > float(first.get("mean_run_h") or 0.0) + 0.05:
+        parts.append(t("Mit {p} % wären die Läufe im Mittel {r} h statt {r0} h lang, für {c} € pro Tag mehr.",
+                       p=_d(last["tolerance_pct"]), r=_d(last["mean_run_h"]), r0=_d(first["mean_run_h"]),
+                       c=_d(max(0.0, last["cost_eur_per_day"] - first["cost_eur_per_day"]), ".2f")))
+    if base and base.get("starts_per_day") is not None and base.get("cost_eur_per_day") is not None \
+            and float(first["starts_per_day"]) > float(base["starts_per_day"]) + 0.01:
+        parts.append(t("Mit Speicher startet die Wärmepumpe öfter als ohne ({s} statt {sb} pro Tag): der Plan pausiert "
+                       "in teuren Stunden und spart damit {e} € pro Tag – mehr, als die Mehrkosten-Stufen erlauben.",
+                       s=_d(first["starts_per_day"], ".2f"), sb=_d(base["starts_per_day"], ".2f"),
+                       e=_d(max(0.0, base["cost_eur_per_day"] - first["cost_eur_per_day"]), ".2f")))
+    return {"tolerance_pct": first["tolerance_pct"], "why": " ".join(parts)}
 
 
 def _tune(rows: List[Dict[str, Any]], p: Any, progress) -> Optional[Dict[str, Any]]:
@@ -407,24 +428,34 @@ def _tune(rows: List[Dict[str, Any]], p: Any, progress) -> Optional[Dict[str, An
     base = planeval.replay(rows, p, runs=("without_storage",), progress=lambda f: progress(f / n_steps))
     if base is None:
         return None
+    b = base["without_storage"]
     out = []
     for i, tol in enumerate(TUNE_TOLERANCES):
         r = planeval.replay(rows, p, runs=("storage",), band={"tolerance_pct": tol, "objective": "goals"},
                             progress=lambda f, i=i: progress((i + 1 + f) / n_steps))
         s = (r or {}).get("storage") or {}
-        out.append(dict(s, tolerance_pct=tol))
-    b = base["without_storage"]
+        row = dict(s, tolerance_pct=tol)
+        if s.get("cost_eur_per_day") is not None and b.get("cost_eur_per_day") is not None:
+            row["saving_eur_per_day"] = round(float(b["cost_eur_per_day"]) - float(s["cost_eur_per_day"]), 3)
+        out.append(row)
+    cov = base.get("coverage") or {}
     return {"hours": base["hours"], "start": base["start"], "without_storage": b, "rows": out,
-            "recommended": recommend(out), "note": base["note"]}
+            "coverage": cov, "short": float(cov.get("days") or 0.0) < TUNE_MIN_DAYS,
+            "recommended": recommend(out, b), "note": base["note"]}
 
 
 def _replay_run(days: int, tune: bool = False) -> None:
     from .. import observer as obs_mod
     from .. import planeval
 
+    t_start = time.time()
+
     def progress(f: float) -> None:
+        f = min(1.0, max(0.0, float(f)))
         with _REPLAY_LOCK:
-            _REPLAY["progress"] = round(min(1.0, max(0.0, float(f))), 3)
+            _REPLAY["progress"] = round(f, 3)
+            if f >= 0.01:                                 # 0.82.1: the remaining time from the pace so far
+                _REPLAY["eta_s"] = int(round((time.time() - t_start) * (1.0 - f) / f))
     result, error = None, None
     try:
         p, _src = obs_mod.active_params()
@@ -435,21 +466,30 @@ def _replay_run(days: int, tune: bool = False) -> None:
     except Exception as exc:                            # noqa: BLE001 – shown on the page
         error = t("Nachspielen fehlgeschlagen: {e}", e=exc)
     with _REPLAY_LOCK:
-        _REPLAY.update(running=False, progress=1.0, result=result, error=error,
+        _REPLAY.update(running=False, progress=1.0, result=result, error=error, eta_s=None,
                        finished=datetime.now(timezone.utc).isoformat())
 
 
 def start_replay(body: Any, tune: bool = False) -> Dict[str, Any]:
-    d = clamp_days((body or {}).get("days") if isinstance(body, dict) else None)
+    days = (body or {}).get("days") if isinstance(body, dict) else None
+    if tune:                                          # 0.82.1: its own range, 14 days by default
+        try:
+            d = int(float(days))
+        except (TypeError, ValueError):
+            d = TUNE_DEFAULT_DAYS
+        d = d if d in TUNE_DAYS else TUNE_DEFAULT_DAYS
+    else:
+        d = clamp_days(days)
     with _REPLAY_LOCK:
         if _REPLAY["running"]:
             return {"ok": False, "message": t("Das Nachspielen läuft schon.")}
-        _REPLAY.update(running=True, progress=0.0, days=d, result=None, error=None, tune=bool(tune),
+        _REPLAY.update(running=True, progress=0.0, days=d, result=None, error=None, tune=bool(tune), eta_s=None,
                        started=datetime.now(timezone.utc).isoformat(), finished=None)
     ctx = contextvars.copy_context()                  # 0.78.0: messages in the request's language
     threading.Thread(target=ctx.run, args=(_replay_run, d, bool(tune)), name="floortwin-replay", daemon=True).start()
     if tune:
-        return {"ok": True, "message": t("Abstimmen gestartet ({d} Tage, {n} Stufen).", d=d, n=len(TUNE_TOLERANCES))}
+        return {"ok": True, "message": t("Abstimmen gestartet ({d} Tage, {n} Stufen) – das dauert eine Weile, die Seite "
+                                         "zeigt die Restzeit.", d=d, n=len(TUNE_TOLERANCES))}
     return {"ok": True, "message": (t("Nachspielen gestartet (1 Tag).") if d == 1
                                     else t("Nachspielen gestartet ({d} Tage).", d=d))}
 

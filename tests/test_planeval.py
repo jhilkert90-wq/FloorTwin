@@ -94,5 +94,8 @@ def test_replay_prices_both_runs_on_the_measured_curve(monkeypatch):
     rows = [_row(k, 22.3, 2.5, plan={"price": [0.30], "pv_surplus_kw": [0.0]}) for k in range(6 * 12)]
     res = planeval.replay(rows, tn.TwoNodeParams(), horizon_h=12, runs=("without_storage",))
     assert "storage" not in res and "saving_eur" not in res
+    cov = res["coverage"]                             # 0.82.1: what the period covered
+    assert cov["days"] == pytest.approx(res["hours"] / 24.0, abs=0.05) and cov["pv_surplus_kwh"] == 0.0
+    assert cov["outdoor_min"] <= cov["outdoor_mean"] <= cov["outdoor_max"]
     b = res["without_storage"]
     assert b["cost_eur"] > 0 and {"starts_per_day", "first_hour_max_kw"} <= set(b)

@@ -90,8 +90,11 @@ Every run starts gently: the first hour at the smallest power (+ 0.2 kW), then a
 `storage_ramp_kw_per_h` (default 0.8 kW) more per hour. The plan starts heating earlier for it,
 instead of jumping from off to full power.
 
-**Automatisch abstimmen** (in *Plan gegen Wirklichkeit*) replays the chosen days with 0, 2, 5 and
-10 % and recommends the step after which more calm hardly saves starts; *Übernehmen* stores it.
+**Automatisch abstimmen** (in *Plan gegen Wirklichkeit*) replays 7, 14 (default) or all logged
+days (the log holds about 2–4 weeks) with 0, 2, 5 and 10 % and recommends the step after which
+more calm hardly saves starts; *Übernehmen* stores it. It shows which outdoor temperatures, PV
+and price spreads the period covered. It takes about half a minute per day and step and keeps
+running in the background. Repeat it about monthly in winter.
 
 ## Options
 The **Configuration** tab shows only the basic options. All other options (about 140 expert

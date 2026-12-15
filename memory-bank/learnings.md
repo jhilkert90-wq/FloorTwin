@@ -703,5 +703,11 @@
   St ≤ 1 − On_h−1.
 - Pitfall: the replay (`planeval.replay`) priced every kWh at a flat COP of 4.6 without the net
   limits, so full-power plans looked cheaper than they are.
+- Auto-tune on the owner's 14 days (01.–15.12., −6 … 6 °C): 0 % 7.47 €/day 0.71 starts/day 30 h;
+  2 % 7.49 0.71 31 h; 5 % 7.51 0.50 45 h; 10 % 7.55 0.50 45 h; controller C 8.44 0.50 43 h. 5 % is as
+  calm as C and 0.93 €/day cheaper. Pitfall: comparing steps only with their neighbour stopped at 2 %.
+  About 5.5 min per step for 14 days on 4 busy cores, C 45 s.
+- On the owner's first 3-day tune every step kept 1 start a day (C 0.67): the daily evening pause
+  saved about 0.35 €/day, more than 10 % allows.
 - With flat prices the soft start makes the plan cost a few tenths of a cent more than controller C
   when the heat pump is off at the start: an honest cost, tests use ramp 0 there.

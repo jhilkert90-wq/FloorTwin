@@ -436,7 +436,10 @@ Checked on the owner's house: Cr +1 %, Cs +1 %, R +7 %, U −2 % vs the fit.
   thread of the web process, `replay_state()` gives running / progress / result / error;
   (0.82.0) `start_autotune` runs the same job with `tune=True` (`_tune`: C once, then the plan at
   `TUNE_TOLERANCES`; `recommend` = the largest step saving ≥ `TUNE_KNEE_STARTS_PER_EUR` starts per
-  € a day), `apply_tolerance` writes `storage_cost_tolerance_pct`. The
+  € a day, else 0 % with the reason, using the C run), `apply_tolerance` writes
+  `storage_cost_tolerance_pct`; (0.82.1) the tune range is `TUNE_DAYS` (default 14, 31 = whole
+  log), `planeval.coverage` describes the period, `eta_s` in the state is the remaining time from
+  the pace so far. The
   texts and limits live in `storage_texts.py`.
 - `web/status.py` (0.69.0): `status_extras()` – switched circuits (`valves.load_profile`), the
   daily profile and airing (`gains.load_profile`, `observer.airing`), the fireplace (`fireplace.load`

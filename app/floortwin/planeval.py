@@ -250,6 +250,17 @@ def hourly_inputs(rows: List[Dict[str, Any]], p: tn.TwoNodeParams) -> Optional[D
     return out
 
 
+def coverage(data: Dict[str, Any]) -> Dict[str, Any]:
+    """What a replayed period covered (0.82.1): days, outdoor range, PV surplus and price spread."""
+    n = int(data["hours"])
+    ta = [float(v) for v in data["ta"]]
+    price = [float(v) for v in data["price"]]
+    spreads = [max(price[k:k + 24]) - min(price[k:k + 24]) for k in range(0, n - 23, 24)]
+    return {"days": round(n / 24.0, 1), "outdoor_min": round(min(ta), 1), "outdoor_mean": round(float(np.mean(ta)), 1),
+            "outdoor_max": round(max(ta), 1), "pv_surplus_kwh": round(float(sum(data["pv"])), 1),
+            "price_spread_ct": round(100.0 * float(np.mean(spreads)), 1) if spreads else None}
+
+
 def _limits(temps: List[float]) -> Optional[Dict[str, Any]]:
     """Heat limits and the measured electricity curve per hour, as in the control loop (0.82.0:
     before, the replay priced every kWh at a flat COP and missed that full power is less efficient)."""
@@ -336,7 +347,7 @@ def replay(rows: List[Dict[str, Any]], p: tn.TwoNodeParams, horizon_h: int = 24,
                          "first_hour_max_kw": round(max(first), 2) if first else None,
                          "room_min": round(min(rooms), 2), "room_max": round(max(rooms), 2),
                          "in_band_share": round(inside / n, 3), "heat_kwh": round(sum(heat_hist), 1)}
-    out = {"hours": n, "start": data["start"],
+    out = {"hours": n, "start": data["start"], "coverage": coverage(data),
            "note": "model replay with the recorded prices, PV and outdoor temperatures (perfect foresight)"}
     out.update(results)
     if "storage" in results and "without_storage" in results:

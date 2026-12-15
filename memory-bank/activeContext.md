@@ -1,6 +1,16 @@
 # Active context
 
-_Last updated: 2026-12-15 (0.82.0)_
+_Last updated: 2026-12-15 (0.82.1)_
+
+## 0.82.1 (2026-12-15) – Auto-tune range and recommendation text
+- Owner ran the tune over 3 days (it took the planeval range by mistake), got 0 % with 1 start a
+  day at every step (0.67 without the store) and asked why 3 days and whether it should be longer.
+- Done: own range (7 / 14 / whole log, default 14), coverage line, saving column, remaining time,
+  plain text when no step saves a start, reminder after 30 days.
+- Checked on the export: 14 days recommend 5 % (0.71 → 0.5 starts/day for 0.04 €/day); the knee
+  rule now compares with the best step so far.
+- Next: ask the owner for a 14-day tune and its table after the update.
+- Open: the log holds only 2–4 weeks, so a season cannot be tuned at once.
 
 ## 0.82.0 (2026-12-15) – Storage plan by goals, soft start, auto-tune
 - Owner found the six advanced simulation weights too technical and named the goals: lowest cost

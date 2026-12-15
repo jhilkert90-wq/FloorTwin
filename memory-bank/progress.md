@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.82.1)
+- Auto-tune over its own range (default 14 days) with coverage, savings column, remaining time and
+  an honest text when no step saves a start.
+
 ## Works (0.82.0)
 - Storage plan by goals (cost, then starts, then run hours) with `storage_cost_tolerance_pct`;
   soft start (`storage_ramp_kw_per_h`) in the plan and in each cycle; *Automatisch abstimmen*

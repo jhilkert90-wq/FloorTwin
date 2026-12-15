@@ -28,6 +28,8 @@ LOGGER = logging.getLogger(__name__)
 
 LEADS_H = (1.0, 2.0, 4.0, 8.0)
 MAX_GAP_S = 2 * 3600.0           # longer pauses restart the observer
+FIRE_ON_SHARE = 0.05               # 0.80.0: fireplace share above this counts as burning
+AIRING_AFTER_FIRE_H = 2.0          # 0.80.0: no airing detection within this time after a fire
 OBS_KEEP_S = 9.5 * 3600.0
 STATS_KEEP_S = 48 * 3600.0
 MAX_OBS_GAP_S = 45 * 60.0
@@ -116,7 +118,7 @@ class Measurement:
         """The return stands for the screed: floor heating, no DHW.  Since 0.53.0 also while a
         switched circuit flows (its shift is taken off, see :meth:`Observer.observe`)."""
         return (not self.dhw and self.outlet is not None and self.inlet is not None
-                and self.outlet - self.inlet >= 1.0)
+                and self.outlet - self.inlet >= tn.floor_min_spread_k())
 
     def as_log(self) -> Dict[str, Any]:
         return {"room": rnd(self.room), "outdoor": rnd(self.outdoor, 2), "outlet": rnd(self.outlet, 2),
@@ -140,7 +142,7 @@ def read_measurement(ha: Any, states: Dict[str, Any]) -> Measurement:
     if power_w is not None:
         power = power_w / 1000.0
     elif outlet is not None and inlet is not None:
-        power = (flow or config.TWO_NODE_FLOW_LPM) * 4.186 / 60.0 * (outlet - inlet)
+        power = (flow or config.TWO_NODE_FLOW_LPM) * tn.kj_per_l_k() / 60.0 * (outlet - inlet)
     else:
         power = None
     if dhw and power is not None:
@@ -418,7 +420,13 @@ class Observer:
                     return False
                 return True
             return False
-        if drop_k > 0:
+        if float(m.fireplace or 0.0) > FIRE_ON_SHARE:
+            self.state["fire_t"] = float(now)
+        fire_t = self.state.get("fire_t")
+        after_fire = fire_t is not None and now - float(fire_t) <= AIRING_AFTER_FIRE_H * 3600.0
+        if drop_k > 0 and not after_fire:
+            # 0.80.0: not while a fire burns or within 2 h after it – the room then falls fast as the
+            # fire's heat leaves (owner: 3 of 16 airing starts in 14 days came after a fire)
             window_s = tdd.window_steps() * 600.0 + 90.0          # one 10-min cycle late still counts
             recent = [o[1] for o in self.state["obs"] if now - o[0] <= window_s]
             if recent and max(recent) - m.room >= drop_k:

@@ -210,12 +210,14 @@ def _pv_series(states: Dict[str, Any]) -> Dict[datetime, float]:
     series: Dict[datetime, float] = {}
     if not isinstance(watts, dict):
         return series
+    from . import pvshift                                # 0.80.0: the forecast acts early (learned)
+    shift = timedelta(minutes=pvshift.shift_min())
     for ts_str, w in watts.items():
         try:
             ts = datetime.fromisoformat(str(ts_str))
             if ts.tzinfo is None:
                 ts = ts.replace(tzinfo=timezone.utc)
-            series[ts.astimezone(timezone.utc)] = float(w)
+            series[ts.astimezone(timezone.utc) + shift] = float(w)
         except (TypeError, ValueError):
             continue
     return series

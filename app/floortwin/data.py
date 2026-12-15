@@ -30,6 +30,7 @@ GRID_COLUMNS = ["RT", "AT", "VLT", "RLT", "P", "PV", "sun", "fireplace", "dhw", 
 LEADS = np.array([6, 12, 18, 24, 36, 48])  # steps (1, 2, 3, 4, 6, 8 h)
 HORIZON = 48
 WARMUP = 72  # 12 h screed observer before each window
+AIRING_AFTER_FIRE_STEPS = 12  # 0.80.0: 2 h after a fire no airing dip starts
 START_LOOKBACK = 72  # 0.79.0: steps back to the last heating row for the warm-up start
 # s0 is not fitted by least squares: the predictions barely depend on it (the
 # screed start value is forgotten during the 12-h warm-up), while the observer
@@ -90,7 +91,7 @@ def finalize(g: pd.DataFrame) -> pd.DataFrame:
     g = g.copy()
     for col in ("sun", "fireplace", "dhw", "valve"):
         g[col] = g[col].fillna(0.0) if col in g else 0.0
-    g["heating"] = (((g.VLT - g.RLT) >= 1.0) & (g.dhw < 0.5)).astype(float)
+    g["heating"] = (((g.VLT - g.RLT) >= tn.floor_min_spread_k()) & (g.dhw < 0.5)).astype(float)
     if "ok" not in g:
         g["ok"] = g[["RT", "AT", "P", "VLT", "RLT"]].notna().all(axis=1)
     g["ok"] = g["ok"].astype(bool) & g[["RT", "AT", "P", "VLT", "RLT", "PV"]].notna().all(axis=1)
@@ -236,7 +237,8 @@ def window_steps(window_min: Optional[float] = None) -> int:
     return int(max(1, min(DIP_LOOKBACK, round(float(window_min) / 10.0))))
 
 
-def dip_mask(rt: np.ndarray, drop_k: float, steps: Optional[int] = None) -> np.ndarray:
+def dip_mask(rt: np.ndarray, drop_k: float, steps: Optional[int] = None,
+             fire: Optional[np.ndarray] = None) -> np.ndarray:
     """Rows of an airing dip (0.43.0).
 
     The floor heating cannot lower the room by ``drop_k`` within an hour (it needs ~8 h for 0.2 K)
@@ -244,6 +246,8 @@ def dip_mask(rt: np.ndarray, drop_k: float, steps: Optional[int] = None) -> np.n
     airing or a door left open.  The dip lasts until the room is back within ``DIP_RECOVER_K`` of
     the value before it, at most ``DIP_MAX_STEPS`` rows.  ``drop_k`` <= 0: off.  ``steps``: rows
     the fall may take (0.46.0, default from ``two_node_airing_window_min``; 6 = one hour as before).
+    ``fire`` (0.80.0): fireplace share per row; no dip starts while it burns or within
+    ``AIRING_AFTER_FIRE_STEPS`` after it (the room falls fast as the fire's heat leaves).
     """
     rt = np.asarray(rt, dtype=float)
     n = len(rt)
@@ -251,8 +255,17 @@ def dip_mask(rt: np.ndarray, drop_k: float, steps: Optional[int] = None) -> np.n
     look = window_steps() if steps is None else int(max(1, steps))
     if drop_k <= 0 or n <= look:
         return out
+    blocked = np.zeros(n, dtype=bool)
+    if fire is not None and len(fire) == n:
+        burning = np.nan_to_num(np.asarray(fire, dtype=float), nan=0.0) > 0.05
+        last = np.where(burning, np.arange(n), -10 ** 9)
+        last = np.maximum.accumulate(last)
+        blocked = np.arange(n) - last <= AIRING_AFTER_FIRE_STEPS
     i = look
     while i < n:
+        if blocked[i]:
+            i += 1
+            continue
         prev = rt[i - look:i]
         prev = prev[np.isfinite(prev)]
         if not np.isfinite(rt[i]) or not len(prev) or prev.max() - rt[i] < drop_k:
@@ -274,7 +287,8 @@ def prepare(g: pd.DataFrame, drop_k: float, steps: Optional[int] = None) -> pd.D
     if g.empty:
         return g.assign(dip=False)
     rt = repair_rt_dropouts(g["RT"].to_numpy(dtype=float))
-    return g.assign(RT=rt, dip=dip_mask(rt, drop_k, steps))
+    fire = g["fireplace"].to_numpy(dtype=float) if "fireplace" in g else None
+    return g.assign(RT=rt, dip=dip_mask(rt, drop_k, steps, fire))
 
 
 class Windows:

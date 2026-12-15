@@ -940,6 +940,25 @@ sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
   household) goes into the plan result as `pv_kw` and the log; web timeline `pv` (measured) /
   `pv_fc`, storage series `pv_fc`, Verlauf rows `pv` and `wind`.
 
+## PV forecast shift (`pvshift.py`, 0.80.0)
+- `maybe_learn(log_path, now)` (from `FloorTwin._log`, once per UTC day): reads the log (+ `.1`) of
+  the last 14 days, pairs `C.pv_forecast_w[h-1]` of a row at t (moved back by the row's
+  `C.pv_shift_min`, so the learned lag is that of the raw forecast and does not feed back) with
+  `meas.pv_kw` at t + h + lag (± 10 min), skipping dark pairs (< 50 W both); MAE per lag −60…+90 min.
+  The best lag is taken if it beats 0 by ≥ 3 % with ≥ 300 pairs on ≥ 5 days (`reason`: learned,
+  no_clear_gain, too_little_data). State `pv_forecast_shift.json` in the fit data folder.
+- `forecast._pv_series` adds `pvshift.shift_min()` (option `pv_forecast_shift_min`, else learned)
+  to every timestamp, so `pv_hourly_w` and `storage` use it alike. `web/model.pv_shift_view` →
+  one line on the fit page.
+
+## Airing after a fire, heat carrier, spread (0.80.0)
+- Observer: `fire_t` in the state (fireplace share > `FIRE_ON_SHARE`); no airing start within
+  `AIRING_AFTER_FIRE_H` (2 h). `data.dip_mask(..., fire=)` blocks dip starts within
+  `AIRING_AFTER_FIRE_STEPS` (12) after a burning row; `prepare` passes the grid's `fireplace`.
+- `model.kj_per_l_k()` (option `heat_carrier`, `HEAT_CARRIER_FACTOR`) for `m_cp`, the observer's
+  power fallback and `balance.cp_w()`; `model.floor_min_spread_k()` (option, ≥ 0.3 K) for
+  `Measurement.heating_floor` and the grid's `heating` column.
+
 ## Units and location (`units.py`, `location.py`, 0.79.0)
 - `units.convert(entity, value, unit)` for the configured inputs only (`POWER_KEYS`, `TEMP_KEYS`,
   `FLOW_KEYS`; FloorTwin's own sensors are kW and stay as they are). `HAClient.get_state` converts

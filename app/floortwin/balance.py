@@ -29,7 +29,13 @@ import numpy as np
 import pandas as pd
 from .i18n import N_, num, t
 
-CP_W = 4.186 / 60.0 * 1000.0          # W per (l/min * K)
+CP_W = 4.186 / 60.0 * 1000.0          # W per (l/min * K), water
+
+
+def cp_w() -> float:
+    """W per (l/min · K) of the configured heat carrier (0.80.0, option ``heat_carrier``)."""
+    from .model import kj_per_l_k
+    return kj_per_l_k() / 60.0 * 1000.0
 ROLES = ("regulate", "low_priority", "ignore", "passive")
 FLOW_STEP = 0.05                       # flow meter resolution [l/min]
 
@@ -221,7 +227,7 @@ def night_record(frame: pd.DataFrame, setup: Setup, target: float) -> Dict[str, 
     q_sum = 0.0
     for c in setup.circuits:
         vl = v[dist.get(c.distributor, setup.distributors[0].supply_entity)]
-        heat = CP_W * c.flow_lpm * (vl - v[c.return_entity])
+        heat = cp_w() * c.flow_lpm * (vl - v[c.return_entity])
         out["circuits"][c.name] = {"heat_w": float(heat.mean()), "return": float(v[c.return_entity].mean())}
         q_sum += float(heat.mean())
 
@@ -334,7 +340,7 @@ class RoomModel:
         self.res = {r: self.q0[r] - self._gt(r, self.flow0) * (self.vl0 - self.t0[r]) for r in self.rooms}
 
     def _gt(self, room: str, flows: Dict[str, float]) -> float:
-        return float(sum(1.0 / (1.0 / (CP_W * max(1e-3, flows[c.name])) + 1.0 / self.kc[c.name])
+        return float(sum(1.0 / (1.0 / (cp_w() * max(1e-3, flows[c.name])) + 1.0 / self.kc[c.name])
                          for c in self.setup.circuits_of(room)))
 
     def temps(self, flows: Dict[str, float], supply: float) -> Dict[str, float]:

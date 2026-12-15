@@ -1,5 +1,10 @@
 # Progress
 
+## Works (0.80.0)
+- PV forecast shift learned daily from the log (owner: +45 min); airing detection paused 2 h after
+  a fire; heat carrier and spread options. Review items A8 and A10 closed without code.
+- Open from the review: end-user release 0.81.0 (B1–B6), needs the owner's go.
+
 ## Works (0.79.0)
 - Correctness release from the full review: observer restart keeps the slow disturbance; clean
   train/validation split with a noise test for new sets; cluster-robust standard errors; sensor

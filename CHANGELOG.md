@@ -8,6 +8,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.80.0] - 2026-12-15
+
+### Added
+- The PV forecast's timing is learned every day from the cycle log: on the owner's data the
+  forecast was 45 min early (error 544 → 507 W with the shift). The plan and controller C use the
+  shifted forecast. Option `pv_forecast_shift_min` (`auto`, or fixed minutes; 0 turns it off); the
+  "Modell & Fit" page shows the shift.
+- Options `heat_carrier` (water, glycol 25 % / 35 %) for the heat per litre, and
+  `floor_min_spread_k` (default 1 K) for the supply–return spread from which the return counts as
+  the screed temperature.
+
+### Fixed
+- No airing detection while the fireplace burns or within 2 h after it (observer and fit): the
+  room falls fast when the fire's heat leaves; on the owner's logs 3 of 16 airing starts came
+  after a fire.
+
 ## [0.79.0] - 2026-12-15
 
 ### Fixed
@@ -1777,7 +1793,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.79.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.80.0...HEAD
+[0.80.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.79.0...v0.80.0
 [0.79.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.78.2...v0.79.0
 [0.78.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.78.1...v0.78.2
 [0.78.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.78.0...v0.78.1

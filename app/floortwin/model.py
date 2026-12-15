@@ -42,6 +42,20 @@ STEP_H = 10.0 / 60.0
 SOLAR_NOON_UTC_H = 11.5
 # Specific heat of water [kJ/(kg K)] / 60 s -> kW per (l/min * K)
 _KW_PER_LPM_K = 4.186 / 60.0
+# 0.80.0: volumetric heat of the heat carrier relative to water (propylene glycol mixtures at ~30 °C)
+HEAT_CARRIER_FACTOR = {"water": 1.0, "glycol_25": 0.96, "glycol_35": 0.93}
+
+
+def kj_per_l_k() -> float:
+    """Heat per litre and K of the heating water [kJ/(l·K)] (option ``heat_carrier``)."""
+    from . import config
+    return 4.186 * HEAT_CARRIER_FACTOR.get(str(getattr(config, "HEAT_CARRIER", "water") or "water"), 1.0)
+
+
+def floor_min_spread_k() -> float:
+    """Supply − return needed before the return counts as a screed measurement (option, ≥ 0.3 K)."""
+    from . import config
+    return max(0.3, float(getattr(config, "FLOOR_MIN_SPREAD_K", 1.0) or 1.0))
 
 
 @dataclass(frozen=True)
@@ -67,7 +81,7 @@ class TwoNodeParams:
 
     @property
     def m_cp(self) -> float:
-        return max(0.0, self.flow_lpm) * _KW_PER_LPM_K
+        return max(0.0, self.flow_lpm) * kj_per_l_k() / 60.0
 
     @property
     def kw(self) -> float:

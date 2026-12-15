@@ -68,3 +68,22 @@ def test_wind_loss_follows_the_simulated_room():
     f0, _ = Observer._matrices(None, p, tn.STEP_H)
     f8, _ = Observer._matrices(None, p, tn.STEP_H, 8.0)
     assert f8[0, 0] == pytest.approx(f0[0, 0] - tn.STEP_H * 0.005 * 8.0 / p.cr)
+
+
+def test_heat_carrier_and_spread_options(monkeypatch):
+    """0.80.0: glycol holds less heat per litre; the screed spread threshold is an option."""
+    from floortwin import balance
+    from floortwin import model as tn
+    from floortwin.observer import Measurement
+    p = tn.TwoNodeParams()
+    water = p.m_cp
+    monkeypatch.setattr(config, "HEAT_CARRIER", "glycol_35")
+    assert p.m_cp == pytest.approx(0.93 * water)
+    assert balance.cp_w() == pytest.approx(0.93 * balance.CP_W)
+    m = Measurement(room=21.0, outdoor=0.0, outlet=27.6, inlet=27.0, power_kw=1.0, flow_lpm=20.0,
+                    pv_kw=0.0, sun=0.0, fireplace=0.0, dhw=False)
+    assert not m.heating_floor
+    monkeypatch.setattr(config, "FLOOR_MIN_SPREAD_K", 0.5)
+    assert m.heating_floor
+    monkeypatch.setattr(config, "FLOOR_MIN_SPREAD_K", 0.1)
+    assert tn.floor_min_spread_k() == 0.3

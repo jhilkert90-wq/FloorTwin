@@ -266,6 +266,10 @@ above the target. A steady screed below the room only means "gains exceed losses
   `TZ` is set, so `astimezone()` means HA local time; `location.tz()` for explicit zones;
   solar noon = 12 − longitude/15 UTC; € in texts becomes the HA currency symbol.
 
+## PV forecast shift (0.80.0, `pvshift.py`)
+- Learned once a day from the cycle log; applied in `forecast._pv_series`; the log records the
+  applied shift and learning takes it out again (no feedback loop).
+
 ## Fit acceptance (0.79.0)
 - Training windows end one horizon before the held-out days; a new set needs the paired 4-h gain
   ≥ `GAIN_Z` × its block standard error; standard errors are cluster-robust over 8-h blocks.

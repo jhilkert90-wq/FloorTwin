@@ -645,7 +645,7 @@ function fitHTML(F) {
   const fit = `<div class="card mt"><h3>${tr("Nächtlicher Fit")}</h3><p class="msgbox ${esc(F.level)}">${esc(F.text)}</p>${kp}
     <div>${actionBtn("fit_now", F.requested ? tr("Fit angefordert") : tr("Fit jetzt starten"), { primary: true, disabled: F.requested })} <span class="act-msg sub"></span></div>${actionNote()}
     <p class="sub">${tr("Startdaten (")}<code>two_node_seed.csv.gz</code>${tr(") hochladen: Seite")} <a href="#/einstellungen">${tr("Einstellungen")}</a>.</p>${params}${hist}</div>`;
-  return fit + s0WeatherHTML(F.s0_weather) + compareHTML(F.compare) + `<div class="grid g-why mt">${evalHTML()}${exportHTML(ing)}</div>`;
+  return fit + s0WeatherHTML(F.s0_weather) + (F.pv_shift ? `<div class="card mt"><h3>${tr("PV-Prognose")}</h3><p class="sub">${esc(F.pv_shift.text)}</p></div>` : "") + compareHTML(F.compare) + `<div class="grid g-why mt">${evalHTML()}${exportHTML(ing)}</div>`;
 }
 function s0WeatherHTML(W) {
   if (!W) return "";

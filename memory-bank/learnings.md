@@ -675,3 +675,15 @@
   standing loop, yet the 4-h MAE moves only 0.0917 → 0.0918 K (12-h warm-up forgets the start).
   Kept for physical correctness, not for accuracy.
 
+## Physics checks for 0.80.0 (owner exports 2026-12-01 … 12-15)
+- PV forecast timing: 2,122 logged forecasts (+1…+6 h) against measured PV. MAE by lag: 0 min
+  544 W, +30 min 510 W, +45 min 507 W, +60 min 521 W, −30 min 594 W. Measured PV centroid 11:19
+  UTC (about solar noon), so the forecast sensor is early, not the PV sensor late.
+- COP against supply temperature (cop_map, outdoor-bin fixed effects): +0.0015 per K, bins from
+  −0.02 to +0.09; no measurable gain from a lower supply. The plan's learned `cop_per_k` is
+  about 0.0055 per K; the baseline heat 0.8–1.3 kW lies below the minimum modulation
+  (2.0–2.4 kW at 20 Hz), where the heat pump cycles.
+- Spread: median VLT − RLT 2.6 K while running; only 3.6 % of running rows below 1 K.
+- Airing: 16 airing starts in 14 days of logs, 3 within 2 h after a fire; the room falls a median
+  0.05 K (max 0.18 K) in the 2 h after a fire goes out.
+

@@ -158,6 +158,11 @@ class FloorTwin:
             stats.on_cycle(row, float(getattr(self, "_now", time.time())), entries, self.log_path)
         except Exception:
             LOGGER.debug("Statistics hour not recorded", exc_info=True)
+        try:                                     # 0.80.0: PV forecast time shift, once a day
+            from . import pvshift
+            pvshift.maybe_learn(self.log_path, float(getattr(self, "_now", time.time())))
+        except Exception:
+            LOGGER.debug("PV forecast shift not learned", exc_info=True)
 
     def _heat_limits(self, outdoor_h, states: Dict[str, Any], net: bool = True,
                      humidity=None) -> Optional[Dict[str, Any]]:
@@ -766,7 +771,7 @@ class FloorTwin:
                 LOGGER.info("Fireplace: burning for %.1f h, assumed %.1f h more (fireplace_duration_hours %.1f h)",
                             fire_t["elapsed_h"], fire_t["remaining_h"], float(config.FIREPLACE_DURATION_HOURS))
             c.update(observer_room=rnd(x[0]), screed=rnd(x[1]), dist_kw=rnd(x[2], 3), pv_now_kw=rnd(m.pv_kw),
-                     pv_forecast_w=[round(v) for v in pv_fc], outdoor_now=m.outdoor,
+                     pv_forecast_w=[round(v) for v in pv_fc], pv_shift_min=_pv_shift(), outdoor_now=m.outdoor,
                      ff_hours=rnd(n_ff * tn.STEP_H, 2))
             LOGGER.info("Controller C: target %.2f (offset %+.2f), room %.2f → error %+.2f K; feed-forward %.1f h: "
                         "outdoor %.1f °C, gains %.2f kW (PV now %.2f kW, forecast %s W, unexplained %+.2f kW) → "
@@ -1583,3 +1588,9 @@ class FloorTwin:
             if dhw_on != bool((self.state.get("dhw") or {}).get("run")):
                 return True
         return False
+
+
+def _pv_shift() -> float:
+    """0.80.0: the shift applied to the logged PV forecast (the learning takes it out again)."""
+    from . import pvshift
+    return float(pvshift.shift_min())

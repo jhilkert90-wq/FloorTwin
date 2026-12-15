@@ -1315,7 +1315,8 @@ every day. Three additions:
 - **Airing** (`two_node_airing_drop_k`, default 0.25 K, 0 = off; `two_node_airing_window_min`,
   default 10 min, 10–60): the floor heating needs about 8 hours for 0.2 K and the loss to outside
   alone is about 0.1 K per hour, so a fall of that much within the window is airing or an open door.
-  Since 0.46.0 the window is 10 minutes by default (before: one hour) – on 2026-12-07 the slow
+  Not while the fireplace burns or within 2 hours after it (0.80.0, observer and fit): the room
+  then falls fast as the fire's heat leaves. Since 0.46.0 the window is 10 minutes by default (before: one hour) – on 2026-12-07 the slow
   cooling after a sunny afternoon (22.66 → 22.58 °C in 40 min) was taken as airing and the room
   reading ignored for 3 hours. Until the room is back within 0.05 K of the value
   before, at most **one hour** (0.76.2; before: 3 hours), the observer does not use the room reading
@@ -1387,6 +1388,21 @@ The plan only uses the PV **surplus** (forecast minus `household_power_offset_kw
 often 0 all day. The charts therefore also show the PV production: Plan (measured, dashed: forecast),
 the plan table (PV kW, the surplus in brackets), Speicher ("PV-Prognose"), the Übersicht strip and
 Verlauf (with the wind speed, right axis of the lower panel).
+
+## PV forecast timing (0.80.0)
+FloorTwin compares each day the PV forecast it used (the next 6 h, in the cycle log) with the PV
+that was measured, for shifts from −60 to +90 min in 15-min steps over the last 14 days. When a
+shift lowers the error by at least 3 % (with at least 300 pairs on 5 days with sun), the forecast's
+times are moved by it, for controller C and the storage plan alike. The owner's forecast was 45 min
+early (error 544 → 507 W). `pv_forecast_shift_min`: `auto` (learned, default), a number of minutes
+(fixed), `0` (off). The page "Modell & Fit" shows the current shift.
+
+## Heat carrier and spread (0.80.0)
+- `heat_carrier`: `water`, `glycol_25` or `glycol_35` – the heat per litre is 4 % / 7 % lower with
+  glycol. It is used for the heat from flow × spread (when there is no `thermal_power_entity`), the
+  model's loop conductance and the hydraulic balancing.
+- `floor_min_spread_k` (default 1.0 K, at least 0.3 K): the return counts as the screed temperature
+  only while supply − return is at least this.
 
 ## Units, time zone and currency (0.79.0)
 - **Units:** FloorTwin reads each input sensor's `unit_of_measurement` and converts power (W, kW,

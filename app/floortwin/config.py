@@ -41,6 +41,7 @@ DEFAULTS: Dict[str, Any] = {
     "power_consumption_entity": "",
     "pv_power_entity": "",
     "pv_forecast_entity": "",
+    "pv_forecast_shift_min": "auto",       # 0.80.0: minutes the PV forecast is moved later; auto = learned
     "openweathermap_temp_entity": "weather.home",
     "outdoor_forecast_bias_correction": True,   # forecast shifted by the measured outdoor error (0.27.0)
     "outdoor_forecast_bias_decay_hours": 3.0,   # the current error fades with this time constant
@@ -110,6 +111,8 @@ DEFAULTS: Dict[str, Any] = {
     "two_node_dpv": 0.0,                        # 0.43.0: extra PV gain after solar noon
     "two_node_uw": 0.0,                         # 0.76.0: extra heat loss per K and m/s wind [kW/(K·m/s)]
     "two_node_flow_lpm": 13.2,
+    "heat_carrier": "water",               # 0.80.0: water, glycol_25, glycol_35 (heat per litre)
+    "floor_min_spread_k": 1.0,             # 0.80.0: supply − return for the return to measure the screed
     "two_node_p_max_kw": 8.0,
     "two_node_horizon_hours": 12,
     "two_node_disturbance_sigma_kw": 0.001,

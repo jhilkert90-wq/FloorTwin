@@ -1,6 +1,14 @@
 # Active context
 
-_Last updated: 2026-12-15 (0.79.0)_
+_Last updated: 2026-12-15 (0.80.0)_
+
+## 0.80.0 (2026-12-15) – Physics items, measured first
+- Owner: "mach mit 0.80.0 weiter". Measured on the exports 01.–15.12. before coding (numbers in
+  learnings). Adopted: learned PV forecast shift (+45 min), no airing within 2 h after a fire,
+  options `heat_carrier` and `floor_min_spread_k`. Dropped with reasons: COP curve below the
+  baseline heat (A8), heat-dependent s0 (A10).
+- Next: ask the owner for the go on 0.81.0 (end user: basic/expert options, fewer pages, one
+  savings number, shorter docs). Watch the fit page line for the PV shift after the update.
 
 ## 0.79.0 (2026-12-15) – Correctness release from the full review
 - Owner asked for a full review as mathematician, physicist and end user; plan approved with three

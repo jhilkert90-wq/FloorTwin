@@ -21,7 +21,7 @@ from .. import config, i18n
 from .. import fit as tf
 from .. import report as rep
 from .data import _f, log_path
-from ..i18n import N_, t
+from ..i18n import N_, num, t
 
 EVAL_TTL_S = 300.0            # the evaluation reads the whole log: cache it per range
 EVAL_DAYS = (1, 3, 7, 14, 0)  # 0 = the whole log
@@ -98,6 +98,23 @@ def compare_view() -> Dict[str, Any]:
     return out
 
 
+def pv_shift_view() -> Optional[Dict[str, Any]]:
+    """0.80.0: the PV forecast's time shift, one sentence for the fit page."""
+    from .. import pvshift
+    st, fixed = pvshift.state(), pvshift.fixed_min()
+    if fixed is not None:
+        return {"text": t("PV-Prognose fest um {m} min verschoben (Option).", m=f"{fixed:+.0f}")}
+    if not st.get("day"):
+        return None
+    if st.get("reason") == "learned":
+        return {"text": t("PV-Prognose um {m} min verschoben: Fehler {a} statt {b} W über {d} Tage.",
+                          m=f"{float(st['lag_min']):+.0f}", a=num(st.get("mae_w"), 0), b=num(st.get("mae0_w"), 0),
+                          d=st.get("days"))}
+    if st.get("reason") == "no_clear_gain":
+        return {"text": t("PV-Prognose passt zeitlich, keine Verschiebung (Fehler {a} W).", a=num(st.get("mae0_w"), 0))}
+    return {"text": t("PV-Prognose: noch zu wenig Daten für die Zeitverschiebung.")}
+
+
 def s0_weather_view(w: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     """0.78.1: s0 per window over the outdoor temperature (fit page), with one sentence."""
     if not w or not w.get("points"):
@@ -146,6 +163,7 @@ def fit_view() -> Dict[str, Any]:
         "history": _records(history),
         "compare": compare_view(),
         "s0_weather": s0_weather_view(fitres.get("s0_weather")),
+        "pv_shift": pv_shift_view(),
     })
 
 

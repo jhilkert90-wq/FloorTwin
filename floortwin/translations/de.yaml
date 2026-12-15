@@ -70,6 +70,9 @@ configuration:
     name: '[Kern] PV-Prognosesensor'
     description: HA sensor that provides today's PV power forecast with 'watts' attributes in 15-minute
       steps (e.g. from Forecast.Solar integration). Used for solar-aware trajectory planning.
+  pv_forecast_shift_min:
+    name: '[Solar] PV-Prognose verschieben (min)'
+    description: 'auto: FloorTwin lernt täglich, um wie viele Minuten die PV-Prognose zu früh oder zu spät liegt, und verschiebt sie. Eine Zahl (z. B. 30) legt die Verschiebung fest, 0 schaltet sie ab.'
   outdoor_forecast_bias_correction:
     name: '[Kern] Vorhersage an gemessene Außentemperatur anpassen'
     description: 'Verschiebt die Außentemperatur-Vorhersage um den gemessenen Fehler: eine dauerhafte Abweichung (Standort des Fühlers, über ~2 Tage gelernt) für alle Stunden, die aktuelle Abweichung klingt mit outdoor_forecast_bias_decay_hours ab.'
@@ -272,6 +275,12 @@ configuration:
   two_node_flow_lpm:
     name: '[Modell] Durchfluss Heizkreis (l/min)'
     description: Gilt, wenn kein Durchfluss-Sensor eingetragen ist.
+  heat_carrier:
+    name: '[Kern] Wärmeträger'
+    description: 'Wasser oder Glykolgemisch (25 % / 35 %) im Heizkreis. Glykol nimmt je Liter weniger Wärme auf (4 % / 7 %); das betrifft die Wärme aus Durchfluss und Spreizung, wenn kein Wärmemengensensor da ist, und den hydraulischen Abgleich.'
+  floor_min_spread_k:
+    name: '[Kern] Mindestspreizung für Estrichmessung (K)'
+    description: 'Vorlauf minus Rücklauf, ab der der Rücklauf als Estrichtemperatur zählt. 1 K passt für die meisten Anlagen; bei sehr kleiner Spreizung (großer Durchfluss) kleiner wählen, mindestens 0,3 K.'
   two_node_p_max_kw:
     name: '[Modell] Max. Heizleistung (kW)'
     description: '[Modell] Max. Heizleistung (kW)'

@@ -294,3 +294,28 @@ def test_forecast_adds_the_curve_and_takes_its_current_value_out(data_dir, monke
         assert gains.value_now(now) == 0.0 and not gains.expected_steps(6, now=now).any()
     finally:
         config.set_option("two_node_gain_profile", True)
+
+
+def test_no_airing_within_two_hours_after_a_fire():
+    """0.80.0: owner's logs – 3 of 16 airing starts came right after a fire; the room falls fast
+    as the fire's heat leaves, that is no airing."""
+    from dataclasses import replace as dc_replace
+    config.set_option("two_node_airing_drop_k", 0.25)
+    o, p = Observer(), TRUE
+    t = 0.0
+    for _ in range(6):
+        o.observe(t, dc_replace(_m(22.5), fireplace=1.0), p, 0.0)
+        t += 600.0
+    for _ in range(6):                                                # fire out, room steady
+        o.observe(t, _m(22.5), p, 0.0)
+        t += 600.0
+    assert o.observe(t, _m(22.2), p, 0.0)["airing"] is False          # 1 h after the fire
+    t += 3 * 3600.0                                                    # long after it
+    for _ in range(6):
+        o.observe(t, _m(22.2), p, 0.0)
+        t += 600.0
+    assert o.observe(t, _m(21.9), p, 0.0)["airing"] is True
+    rt = np.array([22.5] * 20 + [22.2] * 10)
+    fire = np.array([1.0] * 12 + [0.0] * 18)
+    assert tdd.dip_mask(rt, 0.25, steps=1).any()
+    assert not tdd.dip_mask(rt, 0.25, steps=1, fire=fire).any()

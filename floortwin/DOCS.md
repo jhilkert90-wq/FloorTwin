@@ -78,6 +78,21 @@ It can be negative on single days: the plan then heated more for comfort, or the
 (prices, sun, outdoor temperature) was wrong. The comparison with a plain heating curve (a heat
 pump without FloorTwin) is in the collapsed **Details** below it.
 
+### How the storage plan decides
+The plan has three goals, in this order: **lowest electricity cost** (it knows from the
+compressor profile that full power is less efficient than medium power), then **fewest
+compressor starts**, then **the longest runs**. One number sets how much calm may cost:
+**Mehrkosten für Ruhe** (`storage_cost_tolerance_pct`). Pick a profile in **Plan & Speicher →
+Simulation**: *Sparsam* 0 %, *Ausgewogen* 3 % (default), *Ruhig* 8 %, or *Eigene*. The plan is
+never dearer than control without the store.
+
+Every run starts gently: the first hour at the smallest power (+ 0.2 kW), then at most
+`storage_ramp_kw_per_h` (default 0.8 kW) more per hour. The plan starts heating earlier for it,
+instead of jumping from off to full power.
+
+**Automatisch abstimmen** (in *Plan gegen Wirklichkeit*) replays the chosen days with 0, 2, 5 and
+10 % and recommends the step after which more calm hardly saves starts; *Übernehmen* stores it.
+
 ## Options
 The **Configuration** tab shows only the basic options. All other options (about 140 expert
 options) keep FloorTwin's defaults and are hidden by Home Assistant under *Show unused optional

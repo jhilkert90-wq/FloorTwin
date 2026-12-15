@@ -552,6 +552,15 @@ configuration:
   storage_plan_change_eur_per_kwh:
     name: '[Storage] Cost per kWh of plan change EUR (default 0.03, max. 0.2)'
     description: 'Every kWh the new plan deviates from the previous one in the next hours costs this much in the plan (full in the next 3 h, fading to 0 at 12 h). A new schedule must be clearly cheaper to replace the old one, so the plan no longer jumps for cents. 0 = off.'
+  storage_objective:
+    name: '[Storage] Objective (default goals)'
+    description: 'goals: the plan is the cheapest one; within the cost tolerance it then takes the fewest compressor starts and the longest runtime. weights: the weights of before 0.82.0 (smoothing, plan change, deviation and start cost).'
+  storage_cost_tolerance_pct:
+    name: '[Storage] Extra cost for calm operation % (default 3)'
+    description: 'How much more than the cheapest plan the plan may cost for fewer starts and longer runs. 0 = cheapest plan only; Sparsam 0, Ausgewogen 3, Ruhig 8.'
+  storage_ramp_kw_per_h:
+    name: '[Storage] Soft start: rise per hour kW (default 0.8)'
+    description: 'A run starts with the minimum heat and rises by at most this much per hour, so the heat pump never starts at full power and starts early enough instead. 0 = off.'
   storage_cop_per_k:
     name: '[Storage] COP loss per K of supply'
     description: How much the COP drops per kelvin of higher supply (cost of charging).

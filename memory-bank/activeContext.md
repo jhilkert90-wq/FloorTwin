@@ -1,6 +1,20 @@
 # Active context
 
-_Last updated: 2026-12-15 (0.81.0)_
+_Last updated: 2026-12-15 (0.82.0)_
+
+## 0.82.0 (2026-12-15) – Storage plan by goals, soft start, auto-tune
+- Owner found the six advanced simulation weights too technical and named the goals: lowest cost
+  (full power is less efficient), longest runtime, fewest starts; every run must start at the
+  minimum frequency and rise slowly. Asked for an auto-tune button. The 14.12. high output was a
+  heat-pump fault (it refused hot water), not a planner topic.
+- Simulated the goals against 0.81.0 on 01.–15.12. (numbers in learnings), plan approved.
+- Done: lexicographic MILP (cost, starts, run hours) with one tolerance, soft start in plan and
+  execution, replay on the measured curve, auto-tune job, form with profiles.
+- Next: after the update, ask the owner to run *Automatisch abstimmen* over 7 days and report the
+  table; watch the first starts in the log (`soft_start` in the cycle row) and the plan solve time
+  (about 1 s instead of 0.25 s).
+- Open: freqlimit and hpdrive get the capped heat only; a dedicated frequency ramp after a start
+  was not needed in the simulation (the NIBE itself runs about 40 Hz for the first 10 min).
 
 ## 0.81.0 (2026-12-15) – End user: options, pages, savings, prices, docs
 - Owner: "mach mit 0.81.0 weiter" and chose expert options hidden, 5 pages + Diagnose, a generic

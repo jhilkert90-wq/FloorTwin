@@ -687,3 +687,21 @@
 - Airing: 16 airing starts in 14 days of logs, 3 within 2 h after a fire; the room falls a median
   0.05 K (max 0.18 K) in the 2 h after a fire goes out.
 
+
+## 0.82.0 storage goals (2026-12-15)
+- COP by heating power on the owner's log 01.–15.12. (heating rows without hot water): below 0 °C
+  3.96 (< 2.5 kW), 4.13 (2.5–3.5 kW), 3.82 (≥ 4.5 kW); at 3 °C and more 4.99 / 5.01 / 4.90. Full power
+  is about 8 % worse than medium power in frost. No COP loss is visible in the first 30 min after a
+  start; the NIBE runs about 40 Hz for the first 10 min.
+- Replay 01.–15.12. (336 h, re-planned hourly, perfect foresight, measured curve): 0.81.0 weights
+  7.46 €/day, 8 starts, mean run 38 h, first hour up to 4.14 kW, largest rise 1.74 kW/h; goals 0 %
+  7.27 €/day, 13 starts, 23 h; goals 3 % 7.39 €/day, 6 starts, 52 h, first hour ≤ 1.93 kW, rise
+  ≤ 0.8; goals 3 % without ramp 7.38 €/day, 7 starts, rise up to 3.54; goals 8 % 7.45 €/day, 5
+  starts, 64 h. Solve time per plan 0.25 s → about 1 s.
+- Pitfall: the start variable St is continuous (0..1) and costs nothing in the goals' first stage,
+  so the solver set spurious starts to lift the ramp limit (a 1.8 kW rise). Fixed by St ≤ On_h and
+  St ≤ 1 − On_h−1.
+- Pitfall: the replay (`planeval.replay`) priced every kWh at a flat COP of 4.6 without the net
+  limits, so full-power plans looked cheaper than they are.
+- With flat prices the soft start makes the plan cost a few tenths of a cent more than controller C
+  when the heat pump is off at the start: an honest cost, tests use ramp 0 there.

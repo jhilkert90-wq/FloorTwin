@@ -1,5 +1,11 @@
 # Progress
 
+## Works (0.82.0)
+- Storage plan by goals (cost, then starts, then run hours) with `storage_cost_tolerance_pct`;
+  soft start (`storage_ramp_kw_per_h`) in the plan and in each cycle; *Automatisch abstimmen*
+  with a recommendation; replay priced on the measured efficiency curve; simulation form with the
+  profiles Sparsam / Ausgewogen / Ruhig / Eigene.
+
 ## Works (0.81.0)
 - Basic/expert options (HA tab shows 26), expert editor and cleanup on the dashboard; five pages
   plus a Diagnose menu, hidden pages and cards without their feature; one savings number against

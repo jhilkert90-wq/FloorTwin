@@ -78,3 +78,21 @@ def test_replay_storage_vs_without(monkeypatch):
 def test_replay_needs_prices():
     rows = [_row(k, 22.3, 2.5) for k in range(60)]
     assert planeval.replay(rows, tn.TwoNodeParams()) is None
+
+
+def test_replay_prices_both_runs_on_the_measured_curve(monkeypatch):
+    """0.82.0: the replay used a flat COP of 4.6; now the hour's net-COP curve, as the plan."""
+    from floortwin import storage
+    curve = [[2.0, 0.25], [3.5, 0.3], [5.0, 0.5]]
+    assert storage.hour_electricity(2.0, curve, 4.6) == pytest.approx(0.5)
+    assert storage.hour_electricity(4.0, curve, 4.6) == pytest.approx(0.5 + 1.5 * 0.3 + 0.5 * 0.5)
+    assert storage.hour_electricity(6.0, curve, 4.6) == pytest.approx(0.5 + 0.45 + 1.5 * 0.5 + 1.0 * 0.5)
+    assert storage.hour_electricity(4.6, None, 4.6) == pytest.approx(1.0)
+    lim = {"min_kw": [1.5] * 12, "max_kw": [5.0] * 12, "el_curve": [curve] * 12}
+    monkeypatch.setattr(planeval, "_limits", lambda temps: {k: v[:len(temps)] for k, v in lim.items()})
+    monkeypatch.setattr(config, "STORAGE_COP_FROM_DEFROST_PROFILE", True)
+    rows = [_row(k, 22.3, 2.5, plan={"price": [0.30], "pv_surplus_kw": [0.0]}) for k in range(6 * 12)]
+    res = planeval.replay(rows, tn.TwoNodeParams(), horizon_h=12, runs=("without_storage",))
+    assert "storage" not in res and "saving_eur" not in res
+    b = res["without_storage"]
+    assert b["cost_eur"] > 0 and {"starts_per_day", "first_hour_max_kw"} <= set(b)

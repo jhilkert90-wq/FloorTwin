@@ -17,6 +17,8 @@ N = H * 6
 
 @pytest.fixture(autouse=True)
 def offsets():
+    config.set_option("storage_objective", "weights")    # 0.82.0: these tests pin the legacy weights
+    config.set_option("storage_ramp_kw_per_h", 0.0)      # and the plan without the soft start
     config.set_option("storage_deviation_cost_eur_per_kwh", 0.0)   # plan-change mechanics (0.58.0 off)
     for k, v in (("price_cheap_offset_k", 0.1), ("price_expensive_offset_k", 0.1), ("pv_offset_k", 0.5)):
         config.set_option(k, v)

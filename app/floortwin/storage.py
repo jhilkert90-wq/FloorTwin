@@ -63,6 +63,11 @@ FLAT_PRICE_EUR_KWH = 0.30        # used for the grid when no prices are known
 VIOLATION_REPORT_KH = 0.01
 HEAT_ON_KW = 0.05                # below this planned heat the heat pump is off (no supply to show)
 MILP_TIME_LIMIT_S = 8.0          # the on/off plan must be found within this time, else the LP is used
+# 0.82.0: goals instead of weights (owner 2026-12-15: cost first, then few starts and long runs)
+SOFT_START_EXTRA_KW = 0.2        # a run starts with at most the minimum heat + this
+TIE_SMOOTH_EUR_PER_KW = 0.002    # goals: tiny tie-breaks against numerical zig-zag ...
+TIE_CHANGE_EUR_PER_KWH = 0.003   # ... and against needless plan changes
+STAGE_TIME_LIMIT_S = 4.0         # goals: time for each of the follow-up solves (starts, run hours)
 
 
 def run_stats(heat: Sequence[float], running_now: Optional[bool], prefix: str) -> Dict[str, Any]:
@@ -180,6 +185,14 @@ def _electricity(q: float, segs: List[tuple]) -> float:
     return el
 
 
+def hour_electricity(q: float, el_curve: Optional[Sequence[Sequence[float]]], cop: float) -> float:
+    """Electricity of ``q`` kW heat for one hour: on the measured net-COP curve if there is one,
+    else at a flat COP (0.82.0: the replay prices both runs like the plan does)."""
+    if el_curve:
+        return _electricity(q, _curve_segments(el_curve, max(float(q), float(el_curve[-1][0]))))
+    return max(0.0, float(q)) / max(float(cop), 0.5)
+
+
 def _keep_eur() -> float:
     from .dhw import KEEP_EUR
     return KEEP_EUR
@@ -193,7 +206,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
          heat_limits: Optional[Dict[str, Sequence[float]]] = None,
          prev_heat: Optional[Sequence[Optional[float]]] = None,
          run_hours_left: float = 0.0, dhw: Optional[Dict[str, Any]] = None,
-         prices_q: Optional[Sequence[float]] = None) -> Dict[str, Any]:
+         prices_q: Optional[Sequence[float]] = None, heat_now_kw: Optional[float] = None) -> Dict[str, Any]:
     """Solve the storage plan.  ``ta``/``gain``/``baseline_heat`` are per 10-min step.
 
     ``band`` overrides the options for a what-if simulation (dashboard): keys
@@ -224,6 +237,15 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     may continue across it without a new start (``Q ≥ p_min · (on − occ)``).  0.34.0: a charge
     from standstill costs a compressor start (``U_j ≥ Z_j − on_before``), and a floor run that
     starts in or right after a DHW hour is no new start (the compressor already runs).
+
+    Goals (0.82.0, ``storage_objective: goals``, the default): the cost is the electricity alone
+    (smoothing, plan-change, deviation and start weights only as tiny tie-breaks).  Solved
+    lexicographically: (1) cheapest plan C*; (2) fewest starts with cost ≤ C* + tolerance
+    (``storage_cost_tolerance_pct``); (3) most run hours with that cost and those starts.
+    Soft start (every objective): a run starts with at most the minimum heat + 0.2 kW and rises by
+    at most ``storage_ramp_kw_per_h`` per hour (``heat_now_kw``: the running heat now, for hour 0);
+    hours touched by hot water are exempt.  ``storage_objective: weights`` keeps the weights of
+    before 0.82.0.
     """
     band = band or {}
 
@@ -343,8 +365,15 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     start_cost = max(0.0, opt("start_cost", config.STORAGE_START_COST_EUR))
     min_run = max(0, int(round(opt("min_run_hours", config.STORAGE_MIN_RUN_HOURS))))
     on_before = 1.0 if running_now else 0.0
-    smooth = max(0.0, opt("smoothing", config.STORAGE_SMOOTHING_EUR_PER_KW))
-    change = max(0.0, opt("plan_change", config.STORAGE_PLAN_CHANGE_EUR_PER_KWH))
+    goals = str(band.get("objective") or config.STORAGE_OBJECTIVE) != "weights"
+    tol = max(0.0, opt("tolerance_pct", config.STORAGE_COST_TOLERANCE_PCT)) / 100.0
+    ramp = max(0.0, opt("ramp_kw", config.STORAGE_RAMP_KW_PER_H))
+    if goals:
+        start_cost = 0.0
+        smooth, change = TIE_SMOOTH_EUR_PER_KW, TIE_CHANGE_EUR_PER_KWH
+    else:
+        smooth = max(0.0, opt("smoothing", config.STORAGE_SMOOTHING_EUR_PER_KW))
+        change = max(0.0, opt("plan_change", config.STORAGE_PLAN_CHANGE_EUR_PER_KWH))
     prev = list(prev_heat or [])[:H]
     prev_h = np.array([float(prev[h]) if h < len(prev) and prev[h] is not None else np.nan for h in range(H)])
     w_change = np.where(np.isnan(prev_h), 0.0, change * change_weights(H))
@@ -368,7 +397,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     iK = nv                                               # K[H] ≥ |Q_h − baseline_h| (tracked hours)
     nv += H
     # 0.58.0: graduated deviation cost – K2/K3 ≥ |Q_h − baseline_h| − 0.5 / 1.5 kW
-    dev_eur = max(0.0, opt("deviation_cost", config.STORAGE_DEVIATION_COST_EUR_PER_KWH))
+    dev_eur = 0.0 if goals else max(0.0, opt("deviation_cost", config.STORAGE_DEVIATION_COST_EUR_PER_KWH))
     grad_h = [h for h in range(H) if dev_eur > 0 and surplus[h] <= 1e-6 and fixed_occ[h] <= 1e-9]
     iK2 = nv                                              # K2[H], K3[H]
     nv += 2 * H
@@ -388,7 +417,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
             c[iZ + j] = candidate_cost(cd, price, surplus, feed_in, prices_q)
             if cd.get("kept"):                            # 0.37.0: the start chosen before stays unless
                 c[iZ + j] -= KEEP_START_EUR               # another one is clearly cheaper
-    c[iU:iU + nZ] = max(0.0, opt("start_cost", config.STORAGE_START_COST_EUR))
+    c[iU:iU + nZ] = start_cost
     for j, (h, w, m) in enumerate(seg_index):
         c[iY + j] = price[h] * m                          # all electricity at the grid price ...
     c[iE:iE + H] = feed_in - price                        # ... PV electricity replaces it by feed-in
@@ -482,6 +511,39 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
             r = np.zeros(nv)
             r[iSt + h] = 1.0; r[iOn + k] = -1.0
             extra_A.append(r); extra_b.append(0.0)
+    ramp_A, ramp_b = [], []                               # 0.82.0: soft start (kept apart: may be relaxed)
+    if ramp > 0:
+        for h in range(H):
+            # St is 0..1 and free of cost in the goals' first stage: tie it to a real start, or a
+            # spurious "start" would lift the ramp limit (St ≤ on_h, St ≤ 1 − on_h−1)
+            r = np.zeros(nv)
+            r[iSt + h] = 1.0; r[iOn + h] = -1.0
+            ramp_A.append(r); ramp_b.append(0.0)
+            r = np.zeros(nv)
+            r[iSt + h] = 1.0
+            if h > 0:
+                r[iOn + h - 1] = 1.0
+                ramp_A.append(r); ramp_b.append(1.0)
+            else:
+                ramp_A.append(r); ramp_b.append(max(0.0, 1.0 - on_before))
+            dhw_h = fixed_in[h] + (fixed_in[h - 1] if h > 0 else 0.0)
+            room_kw = float(pmax_h[h] - pmin_h[h] - SOFT_START_EXTRA_KW)
+            if room_kw > 0:                               # start hour: Q ≤ p_min + 0.2 (St = 1)
+                r = np.zeros(nv)
+                r[iQg + h] = r[iQp + h] = 1.0; r[iSt + h] = room_kw
+                ramp_A.append(r); ramp_b.append(float(pmax_h[h]))
+            if dhw_h > 0:                                 # a hot-water hour: the compressor runs anyway
+                continue
+            r = np.zeros(nv)                              # rise ≤ ramp (a start: from the minimum)
+            r[iQg + h] = r[iQp + h] = 1.0
+            r[iSt + h] = -(float(pmin_h[h]) + SOFT_START_EXTRA_KW)
+            r[iZ:iZ + nZ] = -float(pmax_h[h]) * np.maximum(dhw_in[:, h], dhw_in[:, h - 1] if h > 0 else 0.0)
+            if h > 0:
+                r[iQg + h - 1] = r[iQp + h - 1] = -1.0
+                ramp_A.append(r); ramp_b.append(ramp)
+            elif running_now and heat_now_kw is not None:
+                # hour 0 is a mean over the next hour: a ramp from now reaches half of it on average
+                ramp_A.append(r); ramp_b.append(max(float(heat_now_kw), float(pmin_h[0])) + ramp / 2.0)
     for j, cd in enumerate(cands):                        # U_j ≥ Z_j − on(before the charge)
         s0 = float(cd["start_h"])
         k0 = int(np.floor(s0 + 1e-9))
@@ -552,6 +614,10 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         b_eq = np.concatenate([b_eq, [1.0]])
     solver = "milp"
     x = None
+    stage_info: Dict[str, Any] = {}
+    ramp_used = bool(ramp_A)
+    A_all = np.vstack([A] + ([np.array(ramp_A)] if ramp_A else []))
+    b_all = np.concatenate([b] + ([np.array(ramp_b)] if ramp_A else []))
     try:
         from scipy.optimize import Bounds, LinearConstraint, milp
         integrality = np.zeros(nv)
@@ -559,18 +625,60 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         integrality[iZ:iZ + nZ] = 1
         lo, hi = np.array([bd[0] for bd in bounds], float), np.array([np.inf if bd[1] is None else bd[1]
                                                                        for bd in bounds], float)
-        mres = milp(c, integrality=integrality, bounds=Bounds(lo, hi),
-                    constraints=[LinearConstraint(A, -np.inf, b), LinearConstraint(A_eq, b_eq, b_eq)],
-                    options={"time_limit": MILP_TIME_LIMIT_S, "mip_rel_gap": 1e-3})
-        if mres.x is not None and mres.status in (0, 1):
-            x = mres.x
+
+        def solve(cc, extra=(), limit=MILP_TIME_LIMIT_S, AA=None, bb=None):
+            cons = [LinearConstraint(A_all if AA is None else AA, -np.inf, b_all if bb is None else bb),
+                    LinearConstraint(A_eq, b_eq, b_eq)] + list(extra)
+            mres = milp(cc, integrality=integrality, bounds=Bounds(lo, hi), constraints=cons,
+                        options={"time_limit": limit, "mip_rel_gap": 1e-3})
+            return mres.x if mres.x is not None and mres.status in (0, 1) else None
+
+        x = solve(c)
+        if x is None and ramp_A:                          # the soft start made it infeasible: without it
+            ramp_used = False
+            A_all, b_all = A, b
+            x = solve(c)
+        if x is not None and goals:
+            # 0.82.0: cost first, then fewest starts, then most run hours – each within the tolerance
+            c_star = float(c @ x)
+            # the calm plan may cost up to the tolerance more than the optimum, but never more than
+            # heating without the store (controller C): "savings" stay ≥ the optimum's or ≥ 0
+            c_eur = np.zeros(nv)
+            c_eur[iY:iE + H] = c[iY:iE + H]
+            c_eur[iQg:iQg + H] = screed_cost
+            c_eur[iQp:iQp + H] = screed_cost
+            el_b = np.array([_electricity(base_h[h], segs[h]) for h in range(H)])
+            pv_b = np.minimum(surplus, el_b)
+            gap = float(np.sum(price * (el_b - pv_b) + feed_in * pv_b)) - float(c_eur @ x)
+            cap = c_star + min(abs(c_star) * tol, max(0.0, gap)) + 1e-4
+            cost_cap = LinearConstraint(c.reshape(1, -1), -np.inf, cap)
+            c2 = np.zeros(nv)
+            c2[iSt:iSt + H] = 1.0
+            c2[iU:iU + nZ] = 1.0
+            x2 = solve(c2 + 1e-4 * c, [cost_cap], STAGE_TIME_LIMIT_S)
+            stage_info = {"cost_optimum_eur": round(c_star, 3), "tolerance_pct": round(tol * 100.0, 2)}
+            if x2 is not None:
+                x = x2
+                n_st = float(np.sum(x2[iSt:iSt + H]) + np.sum(x2[iU:iU + nZ]))
+                st_row = LinearConstraint(c2.reshape(1, -1), -np.inf, n_st + 1e-6)
+                c3 = np.zeros(nv)
+                c3[iOn:iOn + H] = -1.0
+                x3 = solve(c3 + 1e-3 * c, [cost_cap, st_row], STAGE_TIME_LIMIT_S)
+                if x3 is not None:
+                    x = x3
+                stage_info["stages"] = 3 if x3 is not None else 2
+            else:
+                stage_info["stages"] = 1
     except Exception:
         LOGGER.debug("Storage MILP failed", exc_info=True)
     if x is None:                                         # continuous plan without on/off (as before 0.20)
         solver = "lp_fallback"
         lp_bounds = bounds[:iOn] + [(0.0, 1.0)] * (2 * H) + [(0.0, None)] * H + [(0.0, 1.0)] * (2 * nZ) \
             + [(0.0, None)] * H + [(0.0, None)] * (2 * H)
-        res = linprog(c, A_ub=A, b_ub=b, A_eq=A_eq, b_eq=b_eq, bounds=lp_bounds, method="highs")
+        res = linprog(c, A_ub=A_all, b_ub=b_all, A_eq=A_eq, b_eq=b_eq, bounds=lp_bounds, method="highs")
+        if res.status != 0 and ramp_A:
+            ramp_used = False
+            res = linprog(c, A_ub=A, b_ub=b, A_eq=A_eq, b_eq=b_eq, bounds=lp_bounds, method="highs")
         if res.status != 0:
             return {"status": "failed", "message": str(res.message)}
         x = res.x
@@ -668,6 +776,8 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         "gross_max_heat_kw_h": [rnd(min(float(p.p_max), float(v)), 2) for v in (lim.get("gross_max_kw") or [])[:H]],
         "humidity": list(lim.get("humidity") or [])[:H], "outdoor": [rnd(v, 1) for v in hourly_means(ta, H)], "start_cost_eur": rnd(start_cost, 3),
         "min_run_hours": min_run, "running_now": bool(running_now),
+        "objective": "goals" if goals else "weights", "ramp_kw_per_h": rnd(ramp, 2) if ramp_used else None,
+        "soft_start_relaxed": bool(ramp_A) and not ramp_used, **stage_info,
         "plan_change_eur_per_kwh": rnd(change, 4), "run_hours_left": rnd(float(run_hours_left) if running_now else 0.0, 2),
         "plan_change_kwh": None if not prev else rnd(plan_change_kwh(q, prev, CHANGE_REPORT_H), 2),
         **run_stats(q, running_now, "plan"), **run_stats(base_h, running_now, "baseline"),
@@ -754,7 +864,7 @@ def simulate(inputs: Dict[str, Any], band: Dict[str, float]) -> Dict[str, Any]:
                 running_now=inputs.get("running_now"), cop_per_k=inputs.get("cop_per_k"),
                 heat_limits=inputs.get("heat_limits"), prev_heat=inputs.get("prev_heat"),
                 run_hours_left=float(inputs.get("run_hours_left") or 0.0), dhw=inputs.get("dhw"),
-                prices_q=inputs.get("prices_q"))
+                prices_q=inputs.get("prices_q"), heat_now_kw=inputs.get("heat_now_kw"))
     return res
 
 

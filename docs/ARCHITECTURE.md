@@ -227,6 +227,21 @@ An hourly LP (scipy HiGHS, about 40 ms):
   max(track, d), K2_h ≥ |Q_h − baseline_h| − 0.5 costs 2d and K3_h ≥ |Q_h − baseline_h| − 1.5 costs
   4.5d (`DEV_TIERS`: ×1 / ×3 / ×7.5, a convex piecewise-linear cost, still an LP / MILP). Result
   `deviation_cost_hours`, `deviation_from_c_kwh`.
+- **Goals (0.82.0, `storage_objective: goals`, default):** the weights above apply only with
+  `weights`. With `goals` the deviation and start cost are 0 and smoothing / plan change are the
+  tie-breaks `TIE_SMOOTH_EUR_PER_KW` / `TIE_CHANGE_EUR_PER_KWH`. Lexicographic solve: stage 1
+  min c·x = C*; stage 2 min Σ St + Σ U (+1e-4 c) with c·x ≤ cap; stage 3 min −Σ On (+1e-3 c) with
+  c·x ≤ cap and Σ St + Σ U ≤ stage-2 starts. cap = C* + min(|C*|·tol, max(0, gap)) where gap =
+  controller C's € − stage 1's € (never dearer than C). Stages 2/3 have `STAGE_TIME_LIMIT_S`; a
+  stage that fails keeps the stage before. Result `objective`, `cost_optimum_eur`, `tolerance_pct`,
+  `stages`.
+- **Soft start (0.82.0, both objectives, `storage_ramp_kw_per_h` > 0):** rows kept apart
+  (`ramp_A`) so they can be dropped when infeasible (`soft_start_relaxed`): St_h ≤ On_h and
+  St_h ≤ 1 − On_h−1 (St is otherwise free in stage 1 and would lift the ramp); start hour
+  Q_h + (pmax − pmin − 0.2)·St_h ≤ pmax; rise Q_h − Q_h−1 − (pmin + 0.2)·St_h − pmax·Z(DHW) ≤ ramp
+  (not in fixed-DHW hours); hour 0 of a running heat pump with `heat_now_kw`:
+  Q_0 ≤ max(heat_now, pmin) + ramp/2. Execution: `cycle._soft_start` caps the heat sent per cycle
+  (pmin + 0.2 after a start, else max(prev, pmin) + ramp·cycle/60 h; not in DHW hours).
 - **Net COP per frequency (0.55.0):** hours with an `el_curve` (from `dfprofile.el_curve`: net heat
   and net COP of whole defrost cycles per 5 Hz, lower convex hull of (net kW, el kW)) take its
   slopes as the segments' kWh_el per kWh; cop0 of the hour becomes the curve's mean COP at the
@@ -245,7 +260,11 @@ An hourly LP (scipy HiGHS, about 40 ms):
   keep the state), per local day starts/runs and the first plan's starts/cost vs the measured cost
   (`row["energy"]` = interval energies, logged since 0.23.0). `replay` builds hourly inputs from
   the log (outdoor, gains incl. the observer disturbance, price, PV surplus, target) and runs the
-  plan (MILP, current settings) and C (`simulate_heat`) hour by hour on the model.
+  plan (MILP, current settings) and C (`simulate_heat`) hour by hour on the model. 0.82.0: the
+  hour's heat limits and `el_curve` as in the control loop (`planeval._limits`); both runs are
+  priced with `storage.hour_electricity` (measured curve, else the flat COP); `band` and `runs`
+  let the auto-tune replay several tolerances against one C run; per run `starts_per_day` and
+  `first_hour_max_kw`.
 - **COP vs supply (0.22.0):** `loadforecast.learn(..., supply_c)` books running intervals into
   `cop_map` (2 K outdoor × 1 K supply; supply = mean of the interval start and end readings);
   `cop_supply_fit` = energy-weighted least squares a + b·T + c·S (half-life as the COP line);
@@ -414,7 +433,10 @@ Checked on the owner's house: Cr +1 %, Cs +1 %, R +7 %, U −2 % vs the fit.
   the band clamped to `storage_texts.BAND_LIMITS`), `apply_band`, `savings(days)` and
   `planeval_view(days)` (cached 5 min per range; ranges count back from the newest log row),
   `copmap()` and `cop_relearn()`, and the replay: `start_replay` runs `planeval.replay` in a daemon
-  thread of the web process, `replay_state()` gives running / progress / result / error. The
+  thread of the web process, `replay_state()` gives running / progress / result / error;
+  (0.82.0) `start_autotune` runs the same job with `tune=True` (`_tune`: C once, then the plan at
+  `TUNE_TOLERANCES`; `recommend` = the largest step saving ≥ `TUNE_KNEE_STARTS_PER_EUR` starts per
+  € a day), `apply_tolerance` writes `storage_cost_tolerance_pct`. The
   texts and limits live in `storage_texts.py`.
 - `web/status.py` (0.69.0): `status_extras()` – switched circuits (`valves.load_profile`), the
   daily profile and airing (`gains.load_profile`, `observer.airing`), the fireplace (`fireplace.load`
@@ -429,7 +451,8 @@ Checked on the owner's house: Cr +1 %, Cs +1 %, R +7 %, U −2 % vs the fit.
   JSON body (a dict, else 400) and runs in the thread pool: `wizard_apply`, `import_analyse`,
   `import_save`, `import_apply`, `import_remove`, `import_delete_file`, `seed_delete_file`,
   `forget_off`, `balance_setup`, `balance_goal`, `balance_lock`, `balance_reading`; (0.68.0)
-  `storage_apply`, `cop_relearn`, `storage_replay`; (0.69.0) `fire_relearn` (fit flag); (0.70.0)
+  `storage_apply`, `cop_relearn`, `storage_replay`; (0.82.0) `storage_autotune`,
+  `storage_tolerance_apply`; (0.69.0) `fire_relearn` (fit flag); (0.70.0)
   `hp_learn`, `defrost_learn` (background jobs), `hp_min_heat_apply` (value from `hp_view`, never
   from the body), `hp_freq_reset`, `balimp_select`, `balimp_delete` (uploads only), `balimp_analyse`,
   `balimp_apply` (mapping validated against `analysis.json` and the setup's sensors), `balimp_clear`,
@@ -481,7 +504,8 @@ Checked on the owner's house: Cr +1 %, Cs +1 %, R +7 %, U −2 % vs the fit.
 - `cycle._storage_plan` saves the plan inputs (`storage.save_inputs` → `plan_inputs.json`: params,
   room, screed, ta/gain per step, target, prices, PV surplus, COP, baseline heat).
 - The dashboard re-runs `storage.simulate(inputs, band)`; `storage.plan(..., band=...)` takes
-  `expensive_k`, `cheap_k`, `pv_k`, `comfort_weight`, `smoothing` overrides (defaults = options).
+  `expensive_k`, `cheap_k`, `pv_k`, `tolerance_pct`, `ramp_kw`, `min_run_hours` (the form, 0.82.0)
+  and `objective`, `comfort_weight`, `smoothing`, … overrides (defaults = options).
 - *Übernehmen*: `supervisor.save_options` (POST `/addons/self/options` + options file);
   `config.reload_if_changed` (options file mtime) reloads the options at the next cycle.
 - Navigation with `st.segmented_control` (the active page is known); `_refresh_watch` is a

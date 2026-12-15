@@ -992,7 +992,9 @@ class FloorTwin:
                               prices=prices, pv_surplus_kw=surplus, cop=cop, baseline_heat=base,
                               running_now=running, cop_per_k=loss, heat_limits=limits,
                               prev_heat=prev_heat, run_hours_left=run_left,
-                              prices_q=storage.quarter_prices(now_dt, hours, prices))    # 0.39.0
+                              prices_q=storage.quarter_prices(now_dt, hours, prices),    # 0.39.0
+                              heat_now_kw=self._delivered if running and self._delivered is not None
+                              and self._delivered > 0 else None)                       # 0.82.0: soft start
         self.plan_p = p
         result = storage.plan(p, dhw=self.dhw_prep, **self.plan_args)
         # inputs of this plan for the dashboard's what-if simulation (0.18.0)
@@ -1002,7 +1004,7 @@ class FloorTwin:
                                  cop=[float(v) for v in cop], baseline_heat=[float(v) for v in base],
                                  running_now=bool(running), cop_per_k=loss, heat_limits=limits,
                                  prev_heat=prev_heat, run_hours_left=run_left,
-                                 prices_q=self.plan_args["prices_q"],
+                                 prices_q=self.plan_args["prices_q"], heat_now_kw=self.plan_args["heat_now_kw"],
                                  price_source=filled["source"] if filled else None,
                                  dhw={k: (self.dhw_prep or {}).get(k) for k in ("fixed_occ", "fixed_el_kwh", "fixed_rate_kw",
                                                                                 "fixed_heat_occ", "candidates")}
@@ -1443,6 +1445,29 @@ class FloorTwin:
         m.fire_temp, m.fireplace = held["temp"], sh
         row["fire_temp_held"] = {"since": iso(held["since"]), "last_temp": held["last_temp"], "temp": held["temp"]}
 
+    def _soft_start(self, q: float, prev: Optional[float], plan: Dict[str, Any], occ0: Any,
+                    c: Dict[str, Any]) -> float:
+        """0.82.0: the applied heat starts at the minimum and rises by at most the ramp per hour.
+
+        The plan already starts soft, but it is an hourly mean re-planned every cycle; this keeps
+        the heat sent in each cycle on the ramp (not in hot-water hours: the compressor runs anyway)."""
+        ramp = float(config.STORAGE_RAMP_KW_PER_H)
+        if ramp <= 0 or q < PLAN_OFF_KW or (occ0 is not None and float(occ0) > 0):
+            return q
+        delivered = getattr(self, "_delivered", None)
+        if prev is None and delivered is not None and delivered >= PLAN_OFF_KW:
+            prev = float(delivered)                        # after a restart while running
+        pmin = _first(plan.get("min_heat_kw_h"))
+        pmin = float(pmin) if pmin is not None else float(config.HP_MIN_HEAT_KW)
+        if prev is None or prev < PLAN_OFF_KW:
+            cap, why = pmin + storage.SOFT_START_EXTRA_KW, "start"
+        else:
+            cap, why = max(prev, pmin) + ramp * float(config.CYCLE_INTERVAL_MINUTES) / 60.0, "ramp"
+        if q <= cap + 1e-9:
+            return q
+        c.update(soft_start=why, soft_start_from_kw=rnd(q), soft_start_kw=rnd(cap))
+        return cap
+
     def _plan_outlet(self, p, screed: float, c: Dict[str, Any]) -> float:
         """Outlet for the planned heat of the current hour (re-planned every cycle = feedback)."""
         plan = self.plan_now or {}
@@ -1463,6 +1488,7 @@ class FloorTwin:
         q, stepped = storage.step_heat(q, prev, PLAN_OFF_KW)       # 0.54.0: intermediate step
         if stepped:
             c.update(plan_step_from_kw=rnd(prev), plan_step_to_kw=rnd(float(c.get("plan_rate_kw") or plan["heat_kw"][0])))
+        q = self._soft_start(q, prev, plan, occ0, c)
         self.state["plan_q_applied"] = {"kw": q, "at": now}
         off = q < PLAN_OFF_KW
         q_run = q

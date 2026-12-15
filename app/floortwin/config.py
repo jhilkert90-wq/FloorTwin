@@ -194,6 +194,9 @@ DEFAULTS: Dict[str, Any] = {
     "storage_min_run_hours": 3,             # a run started by the plan lasts at least this long
     "storage_comfort_reserve_k": 0.05,      # planning reserve above the lower band edge (0.37.0)
     "storage_plan_change_eur_per_kwh": 0.03,  # € per kWh the new plan deviates from the previous one (0.30.0)
+    "storage_objective": "goals",           # 0.82.0: goals (cost → starts → run hours) | weights (before 0.82.0)
+    "storage_cost_tolerance_pct": 3.0,      # 0.82.0: extra cost allowed for fewer starts and longer runs
+    "storage_ramp_kw_per_h": 0.8,           # 0.82.0: soft start – rise of the heat per hour (0 = off)
     # --- cooling (prepared, 0.4.0 logs only) ---------------------------------
     "cooling_mode": "shadow",               # off | shadow
     "cooling_clamp_min_abs": 18.0,

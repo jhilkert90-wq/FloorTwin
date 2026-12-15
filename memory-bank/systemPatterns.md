@@ -96,6 +96,10 @@ and its own previous calculation in shadow.
 - Band from the offsets: the grid-only part ≤ +cheap, all heat ≤ +PV, room ≥ −expensive.
 - Convex COP segments; terminal stored heat ≥ baseline.
 - Baseline = controller C as hourly blocks.
+- Objective (0.82.0): goals by default – solved in stages (cost C*, then fewest starts, then most
+  run hours, each within C* + `storage_cost_tolerance_pct` and never above controller C);
+  `storage_objective: weights` keeps the € weights. Soft-start rows are a separate block that may
+  be dropped when infeasible; the cycle caps the heat sent by the same ramp.
 - Shadow only (no effect on control).
 
 ## Nightly fit

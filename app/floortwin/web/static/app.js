@@ -1309,10 +1309,15 @@ function stoKpis(D) {
 function stoFormHTML(D) {
   if (!(S.meta && S.meta.ingress)) return `<div class="card mt"><h3>${tr("Simulation")}</h3>${ingOnly()}</div>`;
   const band = stoBand();
-  const field = (f) => `<label title="${esc(f.help)}">${esc(f.label)}<input class="in n" inputmode="decimal" data-band="${f.key}" value="${esc(band[f.key] == null ? "" : decMark(band[f.key]))}"><small class="mu">${esc(f.help)}</small></label>`;
+  const prof = (f) => {                       // 0.82.0: Sparsam / Ausgewogen / Ruhig / Eigene
+    if (!f.profiles) return "";
+    const cur = band[f.key], hit = f.profiles.find((p) => cur != null && Math.abs(p.value - cur) < 1e-6);
+    return `<span class="chips">${f.profiles.map((p) => `<button type="button" class="chip${hit === p ? " on" : ""}" data-profile="${f.key}" data-v="${p.value}">${esc(p.label)}</button>`).join("")}<button type="button" class="chip${hit ? "" : " on"}" data-profile="${f.key}" data-v="">${tr("Eigene")}</button></span>`;
+  };
+  const field = (f) => `<label title="${esc(f.help)}">${esc(f.label)}${prof(f)}<input class="in n" inputmode="decimal" data-band="${f.key}" value="${esc(band[f.key] == null ? "" : decMark(band[f.key]))}"><small class="mu">${esc(f.help)}</small></label>`;
   const main = (D.fields || []).filter((f) => !f.advanced), adv = (D.fields || []).filter((f) => f.advanced);
   const sim = !!S.stoSim;
-  const runs = S.stoRuns.length ? `<h4>${tr("Simulationsläufe")}</h4>${recTable({ columns: [tr("Lauf"), tr("Ausrollen −K"), tr("Netz +K"), "PV +K", tr("Ersparnis €/Tag"), tr("Start €"), tr("Mindestlauf h"), tr("Starts"), tr("längster Lauf h"), tr("Raum min °C"), tr("Raum max °C"), tr("Estrich max °C"), tr("Status")], rows: S.stoRuns })}` : "";
+  const runs = S.stoRuns.length ? `<h4>${tr("Simulationsläufe")}</h4>${recTable({ columns: [tr("Lauf"), tr("Ausrollen −K"), tr("Netz +K"), "PV +K", tr("Ersparnis €/Tag"), tr("Mehrkosten für Ruhe %"), tr("Mindestlauf h"), tr("Starts"), tr("längster Lauf h"), tr("Raum min °C"), tr("Raum max °C"), tr("Estrich max °C"), tr("Status")], rows: S.stoRuns })}` : "";
   return `<div class="card mt" id="simcard"><h3>${tr("Simulation")}</h3>
     <p class="sub">${tr("Band ändern, simulieren, vergleichen – die Simulation rechnet den aktuellen Plan mit anderen Werten neu (gleiche Prognosen und Preise).")} <b>${tr("Übernehmen")}</b> ${tr("schreibt die Werte in die Konfiguration.")}</p>
     <div class="wzgrid">${main.map(field).join("")}</div>
@@ -1330,6 +1335,7 @@ function readBand() {
 }
 COLLECT.storage_apply = () => ({ band: readBand() });
 COLLECT.storage_replay = () => ({ days: S.stoPeDays });
+COLLECT.storage_autotune = () => ({ days: S.stoPeDays });
 function drawStorage(D) {
   const plan = D.series, sim = S.stoSim ? S.stoSim.series : null, show = sim || plan;
   const lbl = sim ? tr("Simulation") : tr("Plan");
@@ -1427,7 +1433,15 @@ function replayHTML() {
   let out = "";
   if (R.running) out = `<p class="sub">${tr("Läuft … {0} %", [fmt(100 * (R.progress || 0), 0)])}</p><progress max="1" value="${R.progress || 0}" style="width:100%"></progress>`;
   else if (R.error) out = `<p class="msgbox warning">${esc(R.error)}</p>`;
-  else if (R.result) {
+  else if (R.result && R.result.rows) {         // 0.82.0: "Automatisch abstimmen"
+    const r = R.result, rec = r.recommended || {}, b = r.without_storage || {};
+    const row = (x) => [`${fmt(x.tolerance_pct, 0)} %${rec.tolerance_pct === x.tolerance_pct ? " ★" : ""}`, fmt(x.cost_eur_per_day, 2), fmt(x.starts_per_day, 2), fmt(x.mean_run_h, 1), x.first_hour_max_kw == null ? "–" : fmt(x.first_hour_max_kw, 2), fmt(x.room_min, 2)];
+    out = recTable({ columns: [tr("Mehrkosten für Ruhe"), tr("Kosten €/Tag"), tr("Starts/Tag"), tr("Ø Lauf h"), tr("erste Stunde max kW"), tr("Raum min °C")],
+      rows: r.rows.map(row).concat([[tr("ohne Speicher"), fmt(b.cost_eur_per_day, 2), fmt(b.starts_per_day, 2), fmt(b.mean_run_h, 1), b.first_hour_max_kw == null ? "–" : fmt(b.first_hour_max_kw, 2), fmt(b.room_min, 2)]]) })
+      + (rec.tolerance_pct != null ? `<p><b>${tr("Empfehlung: {0} %", [fmt(rec.tolerance_pct, 0)])}</b> – ${esc(rec.why || "")}</p>
+        <div>${actionBtn("storage_tolerance_apply", tr("Übernehmen"), { reload: true, confirm: tr("Die empfohlene Mehrkosten-Grenze in die Konfiguration schreiben?") })} <span class="act-msg sub"></span></div>` : "")
+      + `<p class="sub">${r.hours} ${tr("Stunden (")}${R.days} ${R.days === 1 ? tr("Tag") : tr("Tage")}${tr(") · Modellrechnung mit den echten Eingangsdaten (die Zukunft ist dabei bekannt).")}</p>`;
+  } else if (R.result && R.result.storage) {
     const r = R.result, row = (n, x) => [n, x.cost_eur_per_day, x.starts, x.mean_run_h, `${fmt(100 * x.in_band_share, 0)} %`, `${fmt(x.room_min, 2)}–${fmt(x.room_max, 2)}`];
     out = recTable({ columns: ["", tr("Kosten €/Tag"), tr("Starts"), tr("Ø Lauf h"), tr("Zeit im Band"), tr("Raum min–max °C")], rows: [row(tr("mit Speicher"), r.storage), row(tr("ohne Speicher"), r.without_storage)] })
       + `<p class="sub">${r.hours} ${tr("Stunden (")}${R.days} ${R.days === 1 ? tr("Tag") : tr("Tage")}${tr(") · Ersparnis")} ${fmt(r.saving_eur_per_day, 3)} ${tr("€/Tag · Modellrechnung mit den echten Eingangsdaten (die Zukunft ist dabei bekannt).")}</p>`;
@@ -1450,7 +1464,8 @@ function planevalHTML() {
   return `<div class="card mt"><h3>${tr("Plan gegen Wirklichkeit")} ${selChips("pe", STO_RANGES, S.stoPeDays)}</h3>${body}
     <h4>${tr("Auswertung mehrerer Tage (Nachspielen)")}</h4>
     <p class="sub">${tr("Der Zeitraum wird auf dem Modell mit den aufgezeichneten Preisen, PV und Außentemperaturen nachgespielt: Speicherplan mit den aktuellen Einstellungen gegen Regelung (C) ohne Speicher. Dauert je Tag etwa eine halbe Minute.")}</p>
-    <div>${actionBtn("storage_replay", tr("Nachspielen"), { disabled: R.running })} <span class="act-msg sub"></span></div>${actionNote()}<div id="replayout">${replayHTML()}</div></div>`;
+    <div>${actionBtn("storage_replay", tr("Nachspielen"), { disabled: R.running })} ${actionBtn("storage_autotune", tr("Automatisch abstimmen"), { disabled: R.running })} <span class="act-msg sub"></span></div>
+    <p class="sub">${tr("Automatisch abstimmen spielt den Zeitraum mit 0, 2, 5 und 10 % Mehrkosten für Ruhe nach und empfiehlt die Stufe, nach der weitere Ruhe kaum noch Starts spart.")}</p>${actionNote()}<div id="replayout">${replayHTML()}</div></div>`;
 }
 function drawStorageExtras() {
   const V = S.stoSav || {};
@@ -1489,7 +1504,7 @@ function pollReplay(tries = 0) {
     const out = $("#replayout");
     if (out) out.innerHTML = replayHTML();
     if (S.stoReplay.running || tries > 0) pollReplay(S.stoReplay.running ? 0 : tries - 1);
-    else { const b = document.querySelector('button[data-action="storage_replay"]'); if (b) b.disabled = false; }
+    else document.querySelectorAll('button[data-action="storage_replay"], button[data-action="storage_autotune"]').forEach((b) => { b.disabled = false; });
   }, 1500);
 }
 function renderStorage(root) {
@@ -1523,6 +1538,15 @@ function renderStorage(root) {
     const r = $("#simreset");
     if (r) r.disabled = false;
   }));
+  root.querySelectorAll("[data-profile]").forEach((b) => b.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    const inp = root.querySelector(`[data-band="${b.dataset.profile}"]`);
+    root.querySelectorAll(`[data-profile="${b.dataset.profile}"]`).forEach((x) => x.classList.toggle("on", x === b));
+    if (!inp) return;
+    if (b.dataset.v === "") { inp.focus(); return; }          // Eigene: type any value
+    inp.value = decMark(Number(b.dataset.v));
+    inp.dispatchEvent(new Event("change"));
+  }));
   const adv = $("#simadv");
   if (adv) adv.addEventListener("toggle", () => { S.stoAdv = adv.open; });
   const sb = $("#simbtn");
@@ -1538,13 +1562,13 @@ function renderStorage(root) {
       S.stoSim = j;
       S.stoBand = j.band;
       const b = j.band, k = j.kpis;
-      S.stoRuns.push([S.stoRuns.length + 1, b.expensive_k, b.cheap_k, b.pv_k, k.savings_day, b.start_cost, b.min_run_hours, k.starts, k.longest_run_h, j.room_min, j.room_max, j.screed_max, k.status]);
+      S.stoRuns.push([S.stoRuns.length + 1, b.expensive_k, b.cheap_k, b.pv_k, k.savings_day, b.tolerance_pct, b.min_run_hours, k.starts, k.longest_run_h, j.room_min, j.room_max, j.screed_max, k.status]);
       show();
     } catch (e) { $("#simmsg").textContent = e.message; sb.disabled = false; }
   });
   const rs = $("#simreset");
   if (rs) rs.addEventListener("click", () => { S.stoSim = null; S.stoBand = null; S.stoRuns = []; show(); });
-  root.querySelectorAll('button[data-action="storage_replay"]').forEach((b) => b.addEventListener("click", () => setTimeout(() => pollReplay(4), 300)));
+  root.querySelectorAll('button[data-action="storage_replay"], button[data-action="storage_autotune"]').forEach((b) => b.addEventListener("click", () => setTimeout(() => pollReplay(4), 300)));
   if ((S.stoReplay || {}).running) pollReplay();
 }
 

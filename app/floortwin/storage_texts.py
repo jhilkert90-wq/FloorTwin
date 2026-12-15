@@ -13,22 +13,17 @@ from .i18n import N_, dec, t
 SIM_KEYS = {"sim_expensive_k": ("expensive_k", "PRICE_EXPENSIVE_OFFSET_K", "price_expensive_offset_k"),
             "sim_cheap_k": ("cheap_k", "PRICE_CHEAP_OFFSET_K", "price_cheap_offset_k"),
             "sim_pv_k": ("pv_k", "PV_OFFSET_K", "pv_offset_k"),
-            "sim_comfort_weight": ("comfort_weight", "STORAGE_COMFORT_WEIGHT", "storage_comfort_weight"),
-            "sim_smoothing": ("smoothing", "STORAGE_SMOOTHING_EUR_PER_KW", "storage_smoothing_eur_per_kw"),
-            "sim_start_cost": ("start_cost", "STORAGE_START_COST_EUR", "storage_start_cost_eur"),
-            "sim_min_run": ("min_run_hours", "STORAGE_MIN_RUN_HOURS", "storage_min_run_hours"),
-            "sim_plan_change": ("plan_change", "STORAGE_PLAN_CHANGE_EUR_PER_KWH", "storage_plan_change_eur_per_kwh"),
-            "sim_deviation": ("deviation_cost", "STORAGE_DEVIATION_COST_EUR_PER_KWH",
-                              "storage_deviation_cost_eur_per_kwh")}
+            # 0.82.0: one knob for calm instead of five € weights (they stay expert options)
+            "sim_tolerance": ("tolerance_pct", "STORAGE_COST_TOLERANCE_PCT", "storage_cost_tolerance_pct"),
+            "sim_ramp": ("ramp_kw", "STORAGE_RAMP_KW_PER_H", "storage_ramp_kw_per_h"),
+            "sim_min_run": ("min_run_hours", "STORAGE_MIN_RUN_HOURS", "storage_min_run_hours")}
 
-COMFORT_MAX = 0.5          # €/(K·h): above this the plan practically never goes below the target
-SMOOTHING_MAX = 0.2        # €/kW, as the option schema (0.55.0: was 0.02 and cut the 0.03 default)
+# 0.82.0: the calm profiles – the cost tolerance of each (Eigene = any value)
+PROFILES = ((N_("Sparsam"), 0.0), (N_("Ausgewogen"), 3.0), (N_("Ruhig"), 8.0))
 
 # band key → (min, max, step) of the simulation inputs (the old page's number inputs)
 BAND_LIMITS = {"expensive_k": (0.0, 2.0, 0.05), "cheap_k": (0.0, 2.0, 0.05), "pv_k": (0.0, 2.0, 0.05),
-               "comfort_weight": (0.0, COMFORT_MAX, 0.01), "smoothing": (0.0, SMOOTHING_MAX, 0.001),
-               "start_cost": (0.0, 1.0, 0.05), "min_run_hours": (0.0, 8.0, 1.0),
-               "plan_change": (0.0, 0.2, 0.01), "deviation_cost": (0.0, 0.2, 0.01)}
+               "tolerance_pct": (0.0, 20.0, 0.5), "ramp_kw": (0.0, 5.0, 0.1), "min_run_hours": (0.0, 8.0, 1.0)}
 
 MODE_OFF = N_("Ausgeschaltet – die Preis-/PV-Offsets und Strompreise wirken dann nicht. Mit `storage_mode: shadow` "
             "plant FloorTwin, wann geheizt werden sollte, und zeigt die erwartete Ersparnis – ohne die Regelung "

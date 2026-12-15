@@ -8,6 +8,31 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.82.0] - 2026-12-15
+
+### Added
+- The storage plan follows the owner's goals instead of € weights: first the lowest electricity
+  cost (on the measured efficiency per power), then the fewest compressor starts, then the longest
+  runs. One option sets how much calm may cost: `storage_cost_tolerance_pct` (default 3 %), shown
+  as the profiles *Sparsam* 0 %, *Ausgewogen* 3 %, *Ruhig* 8 % and *Eigene* in the simulation.
+  The plan is never dearer than control without the store. `storage_objective: weights` keeps
+  the old behaviour.
+- Soft start: every run begins at the smallest power (+ 0.2 kW) and rises by at most
+  `storage_ramp_kw_per_h` (default 0.8 kW) per hour, in the plan and in each cycle; the plan
+  starts earlier instead of jumping from off to full power.
+- **Automatisch abstimmen** on *Plan & Speicher*: replays the chosen days with 0, 2, 5 and 10 %,
+  shows cost, starts, run length and the first hour of each run, recommends a step and stores it
+  with *Übernehmen*.
+
+### Changed
+- The simulation form shows the band, the calm profile, the soft-start ramp and the minimum run;
+  comfort weight, smoothing, start cost, plan change and deviation cost left the form (they stay
+  expert options for `storage_objective: weights`).
+
+### Fixed
+- *Nachspielen* priced every kWh at a flat COP of 4.6; it now uses the measured efficiency curve
+  of each hour like the plan, so full-power hours are no longer too cheap.
+
 ## [0.81.0] - 2026-12-15
 
 ### Added
@@ -1817,7 +1842,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.81.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.82.0...HEAD
+[0.82.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.81.0...v0.82.0
 [0.81.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.80.0...v0.81.0
 [0.80.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.79.0...v0.80.0
 [0.79.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.78.2...v0.79.0

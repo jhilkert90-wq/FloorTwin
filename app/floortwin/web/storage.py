@@ -69,7 +69,7 @@ def clear_cache() -> None:
 
 
 def band_config() -> Dict[str, float]:
-    """The 9 band values as configured (clamped to the simulation limits, as the old page)."""
+    """The band values as configured (clamped to the simulation limits, as the old page)."""
     out = {bk: tx.limit(bk, getattr(config, attr)) for _, (bk, attr, _) in tx.SIM_KEYS.items()}
     out["min_run_hours"] = int(out["min_run_hours"])
     return out
@@ -97,28 +97,21 @@ def band_fields() -> List[Dict[str, Any]]:
              t("So weit darf der Raum mit günstigem Netzstrom über das Ziel geheizt werden.")),
             ("pv_k", t("Vorheizen bis Ziel + K (PV-Überschuss)"), False,
              t("So weit darf der Raum mit PV-Überschuss über das Ziel geheizt werden.")),
-            ("comfort_weight", t("Komfortgewicht €/(K·h) (Standard {v})", v=de(d["storage_comfort_weight"])), True,
-             t("Malus je Kelvin und Stunde unter dem Ziel. Höher = bleibt näher am Ziel, spart weniger; 0 = nutzt "
-               "das ganze Band. Obergrenze {max}.", max=de(tx.COMFORT_MAX))),
-            ("smoothing", t("Glättung €/kW (Standard {v})", v=de(d["storage_smoothing_eur_per_kw"])), True,
-             t("Kosten je kW Änderung der Wärme von Stunde zu Stunde. Höher = ruhigere Pläne, kleine Preisvorteile "
-               "entfallen; 0 = Zickzack möglich. Obergrenze {max}.", max=de(tx.SMOOTHING_MAX))),
-            ("start_cost", t("Kosten je Start € (Standard {v})", v=de(d["storage_start_cost_eur"])), True,
-             t("Jeder Verdichterstart kostet im Plan diesen Betrag. Höher = weniger Starts, längere Läufe. "
-               "Obergrenze 1.")),
+            ("tolerance_pct", t("Mehrkosten für Ruhe % (Standard {v})", v=de(d["storage_cost_tolerance_pct"])), False,
+             t("Der Plan sucht zuerst die billigste Fahrweise. Dann darf er bis zu so viel Prozent teurer werden, "
+               "um weniger Starts und längere Läufe zu bekommen – nie teurer als ohne Speicher. Sparsam 0 %, "
+               "Ausgewogen 3 %, Ruhig 8 %.")),
+            ("ramp_kw", t("Sanftanlauf: Anstieg kW pro Stunde (Standard {v})", v=de(d["storage_ramp_kw_per_h"])), True,
+             t("Jeder Lauf beginnt mit der kleinsten Leistung (+ 0,2 kW) und steigt höchstens so schnell – der "
+               "Plan fängt dafür früher an. 0 = aus.")),
             ("min_run_hours", t("Mindestlaufzeit h (Standard {v})", v=d["storage_min_run_hours"]), True,
-             t("Startet der Plan die Wärmepumpe, läuft sie mindestens so lange. Obergrenze 8.")),
-            ("plan_change", t("Kosten je kWh Planänderung € (Standard {v})", v=de(d["storage_plan_change_eur_per_kwh"])),
-             True, t("Jede kWh Abweichung vom vorherigen Plan (nächste Stunden) kostet diesen Betrag. Höher = "
-                     "ruhigere Pläne, kleine Vorteile entfallen. Obergrenze {max}.", max=de(0.2))),
-            ("deviation_cost", t("Abweichungskosten €/kWh (Standard {v})", v=de(d["storage_deviation_cost_eur_per_kwh"])),
-             True, t("Gestaffelte Kosten für mehr oder weniger Wärme als Regler C in Stunden ohne PV-Überschuss: bis "
-                     "{a} kW einfach, bis {b} kW dreifach, darüber {c}-fach. Höher = näher an Regler C, kein Pendeln "
-                     "zwischen Vollgas und Aus; 0 = aus.", a=de(0.5), b=de(1.5), c=de(7.5)))]
+             t("Startet der Plan die Wärmepumpe, läuft sie mindestens so lange. Obergrenze 8."))]
     out = []
     for key, label, adv, help_ in rows:
         lo, hi, step = tx.BAND_LIMITS[key]
         out.append({"key": key, "label": label, "advanced": adv, "help": help_, "min": lo, "max": hi, "step": step})
+        if key == "tolerance_pct":
+            out[-1]["profiles"] = [{"label": t(name), "value": v} for name, v in tx.PROFILES]
     return out
 
 
@@ -251,7 +244,7 @@ def simulate(body: Any) -> Dict[str, Any]:
 
 
 def apply_band(body: Any) -> Dict[str, Any]:
-    """The old "Übernehmen": write the 9 band options."""
+    """The old "Übernehmen": write the band options."""
     from .. import supervisor
     band = band_from_body(body)
     ok, msg = supervisor.save_options({opt: band[bk] for _, (bk, _, opt) in tx.SIM_KEYS.items()})
@@ -379,7 +372,53 @@ def replay_state() -> Dict[str, Any]:
         return _clean(dict(_REPLAY))
 
 
-def _replay_run(days: int) -> None:
+TUNE_TOLERANCES = (0.0, 2.0, 5.0, 10.0)              # 0.82.0: tried by "Automatisch abstimmen"
+TUNE_KNEE_STARTS_PER_EUR = 2.0                       # a step must save ≥ 1 start per 0.50 € to be worth it
+
+
+def recommend(rows: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """The knee of the cost/calm curve: the largest tolerance whose step from the one before still
+    saves at least one start per 0.50 € (per day) – after it, more calm costs more than it gives."""
+    ok = [r for r in rows if r.get("cost_eur_per_day") is not None and r.get("starts_per_day") is not None]
+    if not ok:
+        return None
+    best = ok[0]
+    for prev, cur in zip(ok, ok[1:]):
+        d_cost = float(cur["cost_eur_per_day"]) - float(prev["cost_eur_per_day"])
+        d_starts = float(prev["starts_per_day"]) - float(cur["starts_per_day"])
+        if d_starts <= 0:
+            break
+        if d_cost > 0 and d_starts / d_cost < TUNE_KNEE_STARTS_PER_EUR:
+            break
+        best = cur
+    first = ok[0]
+    why = t("{p} %: {s} Starts pro Tag statt {s0}, Ø Lauf {r} h statt {r0} h, für {c} € pro Tag mehr als die "
+            "billigste Fahrweise. Ein weiterer Schritt spart kaum noch Starts.",
+            p=i18n.dec(f"{best['tolerance_pct']:g}"), s=i18n.dec(f"{best['starts_per_day']:g}"),
+            s0=i18n.dec(f"{first['starts_per_day']:g}"), r=i18n.dec(f"{best['mean_run_h']:g}"),
+            r0=i18n.dec(f"{first['mean_run_h']:g}"),
+            c=i18n.dec(f"{max(0.0, best['cost_eur_per_day'] - first['cost_eur_per_day']):.2f}"))
+    return {"tolerance_pct": best["tolerance_pct"], "why": why}
+
+
+def _tune(rows: List[Dict[str, Any]], p: Any, progress) -> Optional[Dict[str, Any]]:
+    from .. import planeval
+    n_steps = len(TUNE_TOLERANCES) + 1
+    base = planeval.replay(rows, p, runs=("without_storage",), progress=lambda f: progress(f / n_steps))
+    if base is None:
+        return None
+    out = []
+    for i, tol in enumerate(TUNE_TOLERANCES):
+        r = planeval.replay(rows, p, runs=("storage",), band={"tolerance_pct": tol, "objective": "goals"},
+                            progress=lambda f, i=i: progress((i + 1 + f) / n_steps))
+        s = (r or {}).get("storage") or {}
+        out.append(dict(s, tolerance_pct=tol))
+    b = base["without_storage"]
+    return {"hours": base["hours"], "start": base["start"], "without_storage": b, "rows": out,
+            "recommended": recommend(out), "note": base["note"]}
+
+
+def _replay_run(days: int, tune: bool = False) -> None:
     from .. import observer as obs_mod
     from .. import planeval
 
@@ -389,7 +428,8 @@ def _replay_run(days: int) -> None:
     result, error = None, None
     try:
         p, _src = obs_mod.active_params()
-        result = planeval.replay(_rows(days), p, progress=progress)
+        rows = _rows(days)
+        result = _tune(rows, p, progress) if tune else planeval.replay(rows, p, progress=progress)
         if result is None:
             error = t("Für das Nachspielen fehlen Daten (Preise, Raum oder Estrich im Log).")
     except Exception as exc:                            # noqa: BLE001 – shown on the page
@@ -399,14 +439,39 @@ def _replay_run(days: int) -> None:
                        finished=datetime.now(timezone.utc).isoformat())
 
 
-def start_replay(body: Any) -> Dict[str, Any]:
+def start_replay(body: Any, tune: bool = False) -> Dict[str, Any]:
     d = clamp_days((body or {}).get("days") if isinstance(body, dict) else None)
     with _REPLAY_LOCK:
         if _REPLAY["running"]:
             return {"ok": False, "message": t("Das Nachspielen läuft schon.")}
-        _REPLAY.update(running=True, progress=0.0, days=d, result=None, error=None,
+        _REPLAY.update(running=True, progress=0.0, days=d, result=None, error=None, tune=bool(tune),
                        started=datetime.now(timezone.utc).isoformat(), finished=None)
     ctx = contextvars.copy_context()                  # 0.78.0: messages in the request's language
-    threading.Thread(target=ctx.run, args=(_replay_run, d), name="floortwin-replay", daemon=True).start()
+    threading.Thread(target=ctx.run, args=(_replay_run, d, bool(tune)), name="floortwin-replay", daemon=True).start()
+    if tune:
+        return {"ok": True, "message": t("Abstimmen gestartet ({d} Tage, {n} Stufen).", d=d, n=len(TUNE_TOLERANCES))}
     return {"ok": True, "message": (t("Nachspielen gestartet (1 Tag).") if d == 1
                                     else t("Nachspielen gestartet ({d} Tage).", d=d))}
+
+
+def start_autotune(body: Any) -> Dict[str, Any]:
+    return start_replay(body, tune=True)
+
+
+def apply_tolerance(body: Any) -> Dict[str, Any]:
+    """Write the cost tolerance the auto-tune recommends (or the one in the body)."""
+    from .. import supervisor
+    v = (body or {}).get("tolerance_pct") if isinstance(body, dict) else None
+    if v is None:
+        with _REPLAY_LOCK:
+            rec = ((_REPLAY.get("result") or {}).get("recommended") or {})
+        v = rec.get("tolerance_pct")
+    if v is None:
+        return {"ok": False, "message": t("Noch keine Empfehlung – erst abstimmen.")}
+    v = tx.limit("tolerance_pct", v)
+    ok, msg = supervisor.save_options({"storage_cost_tolerance_pct": v, "storage_objective": "goals"})
+    if ok:
+        config.load()
+    return {"ok": bool(ok), "message": msg or t("Mehrkosten für Ruhe auf {v} % gesetzt.", v=i18n.dec(f"{v:g}"))}
+
+

@@ -358,7 +358,12 @@ run, the planned starts and the heating cost measured (heating electricity × th
 the plan's cost. *Nachspielen* replays the period on the model with the recorded prices, PV and
 outdoor temperatures: the storage plan with the current settings against controller C without
 storage (cost per day, starts, mean run, time in band). The replay knows the future of the recorded
-data and assumes the planned heat arrives.
+data and assumes the planned heat arrives. Since 0.82.0 both runs are priced on the measured
+net-COP curve of each hour, as the plan is (before, every kWh at a flat COP of 4.6, so full-power
+hours looked too cheap). *Automatisch abstimmen* replays the period once without the store and
+with `storage_cost_tolerance_pct` 0, 2, 5 and 10 %, shows cost per day, starts per day, mean run,
+the largest first hour of a run and the room minimum, and recommends the largest step that still
+saves at least one start per 0.50 € a day; *Übernehmen* writes it (and `storage_objective: goals`).
 
 **COP vs outdoor temperature:** every plan hour uses the COP of the learned COP line at the
 forecast outdoor temperature of that hour, so warmer hours are cheaper and the plan shifts heat
@@ -403,6 +408,38 @@ forecasts): 0.02–0.03 € cut the plan change in the next 6 h by 60–75 % at 
 solved within a few seconds, the plan of before (without on/off) is used (`solver: lp_fallback`).
 While heat is wanted, the heat pump drive does not steer the degree minutes to the stop any more
 (setpoint at least supply − 0.5 K, at the supply close to GM 0), also without the storage plan.
+
+**Goals instead of weights (0.82.0, `storage_objective: goals`, the default):** the plan no longer
+adds artificial € weights. It solves three short MILPs in a row:
+1. the cheapest plan C* – electricity only, on the measured net-COP curve per power and outdoor
+   temperature (full power costs more per kWh than medium power: on the owner's log at < 0 °C a
+   COP of 3.96 below 2.5 kW, 4.13 at 2.5–3.5 kW, 3.82 at 4.5 kW and more);
+2. the fewest starts (compressor starts + hot-water starts) whose cost stays within
+   C* + `storage_cost_tolerance_pct` (default 3 %, 0–20), and never above controller C without the
+   store;
+3. the most run hours with that cost and at most those starts.
+Smoothing, plan change and deviation cost stay only as tiny internal tie-breaks (0.002 €/kW,
+0.003 €/kWh) against numerical zig-zag; the start cost is 0. The result carries `objective`,
+`cost_optimum_eur`, `tolerance_pct` and `stages` (3 = all solved; a stage that does not finish
+within 4 s keeps the one before). `storage_objective: weights` brings back the weights of before
+0.82.0 (`storage_comfort_weight`, `storage_smoothing_eur_per_kw`, `storage_start_cost_eur`,
+`storage_plan_change_eur_per_kwh`, `storage_deviation_cost_eur_per_kwh`); with `goals` only the
+comfort weight is still used.
+
+**Soft start (0.82.0, every objective):** a run's first hour delivers at most the minimum heat
++ 0.2 kW, then the heat rises by at most `storage_ramp_kw_per_h` (default 0.8 kW, 0 = off) per hour;
+hours touched by hot water are exempt. For hour 0 of a running heat pump the ramp starts from the
+heat delivered now. A big demand therefore starts earlier and lower instead of jumping from 0 to
+full power. If the soft start makes the plan infeasible, it is dropped for that plan
+(`soft_start_relaxed`). The execution keeps it too: the heat sent in a cycle is capped at the
+minimum + 0.2 kW after a start and then rises by the ramp per cycle (`soft_start`,
+`soft_start_from_kw`, `soft_start_kw` in the cycle log); the frequency limit and the
+degree-minute drive get the capped heat.
+
+Replay of 01.–15.12. on the owner's data (re-planned every hour, perfect foresight, costs on the
+measured curve): weights of 0.81.0 7.46 €/day, 8 starts, mean run 38 h, first hour up to 4.1 kW;
+goals at 0 % 7.27 €/day, 13 starts, 23 h; at 3 % 7.39 €/day, 6 starts, 52 h, first hour ≤ 1.9 kW,
+rises ≤ 0.8 kW/h; at 8 % 7.45 €/day, 5 starts, 64 h. The soft start itself costs about 0.01 €/day.
 
 `storage_comfort_weight` (default 0.05 €/(K·h), max. 0.5) and `storage_smoothing_eur_per_kw`
 (default 0.03 €/kW since 0.54.0, before 0.002; max. 0.2) fine-tune the plan: a higher comfort weight keeps the room closer
@@ -886,8 +923,8 @@ same prices and PV. Where to see it:
   band lines (room with and without storage); a chart "Estrich und erwarteter Vorlauf" with the
   screed and the expected supply (hourly mean, gaps = heat pump off), each with and without
   storage (`baseline_room_end_of_hour`, `baseline_screed_end_of_hour`, `supply_expected`,
-  `baseline_supply_expected`). **Simulation:** change the three band values
-  (and, under "Erweitert", the comfort weight and the smoothing), click *Simulieren* – the plan is
+  `baseline_supply_expected`). **Simulation:** change the three band values and the profile
+  (Mehrkosten für Ruhe; under "Erweitert" the soft-start ramp and the minimum run), click *Simulieren* – the plan is
   recomputed from the inputs of the last cycle (`plan_inputs.json`) and shown against the current
   plan, as often as you like (table of runs). While you simulate the page is frozen; *Übernehmen*
   writes the values into the add-on configuration (Supervisor API) and FloorTwin uses them from the
@@ -1547,19 +1584,21 @@ German column names; the import also reads the English ones (`room`, `sensor`, `
     sent now); outdoor temperature and COP. Captions say where the prices and the heat limits come
     from; (0.72.0) the heat chart has the planned compressor frequency on a right axis (a
     simulation shows its own and, dashed, the current plan's);
-  - Simulation (through Home Assistant only): the three band values and, under "Erweitert",
-    comfort weight, smoothing, start cost, minimum run, plan change and deviation cost, within
-    fixed limits. "Simulieren" recomputes the current plan with these values (same
+  - Simulation (through Home Assistant only): the three band values, the profile Sparsam 0 % /
+    Ausgewogen 3 % / Ruhig 8 % / Eigene (`storage_cost_tolerance_pct`) and, under "Erweitert",
+    the soft-start ramp and the minimum run, within fixed limits (0.82.0: the five € weights left
+    the form; they stay expert options). "Simulieren" recomputes the current plan with these values (same
     forecasts and prices) and draws it over the plan (current plan dashed); each run adds a row to
     the runs table. While a simulation is shown the page does not refresh. "Übernehmen" (asks
-    first) writes the nine options, "Zurücksetzen" goes back to the plan;
+    first) writes the six options, "Zurücksetzen" goes back to the plan;
   - Erwartete Ersparnis je Plan over 24 h to 14 days;
   - COP-Kennfeld: the learned COP loss per kelvin of supply, the points outdoor × supply coloured
     by COP (size = hours), and "Aus dem Verlauf neu lernen";
   - Plan gegen Wirklichkeit over 24 h to 14 days: room error after 1, 3 and 6 h, time in the band,
     heat planned against delivered, the charts and the table per day; "Nachspielen" replays the
     range on the model (storage plan against controller C without storage) in the background and
-    shows its progress and the result.
+    shows its progress and the result; "Automatisch abstimmen" (0.82.0) replays it with four
+    tolerances and recommends one, "Übernehmen" stores it.
 - **Modell & Fit**
   - the control loop as a block diagram with live values: inputs → storage plan → controller C →
     degree-minute steering → heat pump → screed → room → observer, with the dashed feedback to

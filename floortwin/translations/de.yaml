@@ -557,6 +557,15 @@ configuration:
   storage_plan_change_eur_per_kwh:
     name: '[Speicher] Kosten je kWh Planänderung € (Standard 0,03, max. 0,2)'
     description: 'Jede kWh, die der neue Plan in den nächsten Stunden vom vorherigen abweicht, kostet im Plan diesen Betrag (voll in den nächsten 3 h, bis 12 h auf 0). Ein neuer Plan muss dadurch spürbar günstiger sein, um den alten zu ersetzen – der Plan springt nicht mehr wegen Cent-Beträgen. 0 = aus.'
+  storage_objective:
+    name: '[Speicher] Ziel (Standard goals)'
+    description: 'goals: der Plan ist der günstigste; innerhalb der Kosten-Toleranz nimmt er dann die wenigsten Verdichterstarts und die längste Laufzeit. weights: die Gewichte von vor 0.82.0 (Glättung, Planänderung, Abweichung, Startkosten).'
+  storage_cost_tolerance_pct:
+    name: '[Speicher] Mehrkosten für ruhigen Betrieb % (Standard 3)'
+    description: 'So viel mehr als der günstigste Plan darf der Plan kosten, um weniger Starts und längere Läufe zu bekommen. 0 = nur der günstigste Plan; Sparsam 0, Ausgewogen 3, Ruhig 8.'
+  storage_ramp_kw_per_h:
+    name: '[Speicher] Sanftanlauf: Anstieg je Stunde kW (Standard 0,8)'
+    description: 'Ein Lauf beginnt mit der Mindestleistung und steigt je Stunde höchstens um so viel – die Wärmepumpe startet nie mit voller Leistung, sondern früh genug. 0 = aus.'
   storage_cop_per_k:
     name: '[Speicher] COP-Verlust je K Vorlauf'
     description: Wie stark der COP pro Kelvin höherem Vorlauf sinkt (Kosten des Ladens).

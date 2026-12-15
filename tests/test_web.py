@@ -830,21 +830,22 @@ def test_storage_view_off_no_plan_and_plan(client, monkeypatch):
     s = d["series"]
     assert len(s["t"]) == 5 and s["price"][0] == 37.5 and s["screed"][0] == 24.6
     assert s["dhw_window"] == {"start_h": 2.0, "hours": 1.0}
-    assert set(d["band"]) == {"expensive_k", "cheap_k", "pv_k", "comfort_weight", "smoothing", "start_cost",
-                              "min_run_hours", "plan_change", "deviation_cost"}
-    assert [f["key"] for f in d["fields"] if not f["advanced"]] == ["expensive_k", "cheap_k", "pv_k"]
+    assert set(d["band"]) == {"expensive_k", "cheap_k", "pv_k", "tolerance_pct", "ramp_kw", "min_run_hours"}
+    assert [f["key"] for f in d["fields"] if not f["advanced"]] == ["expensive_k", "cheap_k", "pv_k", "tolerance_pct"]
+    tol = next(f for f in d["fields"] if f["key"] == "tolerance_pct")      # 0.82.0: the calm profiles
+    assert [(p["label"], p["value"]) for p in tol["profiles"]] == [("Sparsam", 0.0), ("Ausgewogen", 3.0), ("Ruhig", 8.0)]
     assert d["inputs"] is False
     config.set_option("storage_mode", "active")
     assert client.get("/api/storage").json()["mode_text"].startswith("Aktiv")
 
 
 def test_band_clamped():
-    b = web_storage.band_from_body({"band": {"expensive_k": 9, "comfort_weight": 3, "smoothing": -1,
+    b = web_storage.band_from_body({"band": {"expensive_k": 9, "tolerance_pct": 30, "ramp_kw": -1,
                                              "min_run_hours": 2.6, "cheap_k": "x"}})
-    assert b["expensive_k"] == 2.0 and b["comfort_weight"] == 0.5 and b["smoothing"] == 0.0
+    assert b["expensive_k"] == 2.0 and b["tolerance_pct"] == 20.0 and b["ramp_kw"] == 0.0
     assert b["min_run_hours"] == 3 and isinstance(b["min_run_hours"], int) and b["cheap_k"] == 0.0
     assert b["pv_k"] == pytest.approx(float(config.PV_OFFSET_K))      # missing = configured
-    assert web_storage.band_from_body(None)["start_cost"] == pytest.approx(float(config.STORAGE_START_COST_EUR))
+    assert web_storage.band_from_body(None)["tolerance_pct"] == pytest.approx(float(config.STORAGE_COST_TOLERANCE_PCT))
 
 
 def test_simulate_ingress_only_and_on_saved_inputs(monkeypatch, log):
@@ -864,7 +865,7 @@ def test_simulate_ingress_only_and_on_saved_inputs(monkeypatch, log):
     assert r["room_min"] is not None and r["kpis"]["status"] in ("ok", "band_violated")
 
 
-def test_storage_apply_writes_the_nine_options(monkeypatch):
+def test_storage_apply_writes_the_band_options(monkeypatch):
     from floortwin import supervisor
     sent = []
     monkeypatch.setattr(supervisor, "save_options", lambda ch: (sent.append(ch) or (True, "Übernommen")))
@@ -872,7 +873,7 @@ def test_storage_apply_writes_the_nine_options(monkeypatch):
     c = TestClient(server.create_app())
     r = c.post("/api/action/storage_apply", json={"band": {"expensive_k": 0.6, "min_run_hours": 4}}).json()
     assert r == {"ok": True, "message": "Übernommen"}
-    assert len(sent[0]) == 9 and sent[0]["price_expensive_offset_k"] == 0.6 and sent[0]["storage_min_run_hours"] == 4
+    assert len(sent[0]) == 6 and sent[0]["price_expensive_offset_k"] == 0.6 and sent[0]["storage_min_run_hours"] == 4
 
 
 def test_savings_copmap_and_relearn(client, log, monkeypatch):
@@ -931,6 +932,47 @@ def test_planeval_and_replay(client, log, monkeypatch):
     monkeypatch.setattr(planeval, "replay", lambda rows, p, progress=None: None)
     web_storage._replay_run(1)
     assert "fehlen Daten" in web_storage.replay_state()["error"]
+
+
+def test_recommend_takes_the_knee_of_cost_and_calm():
+    """0.82.0: the largest tolerance whose step still saves ≥ 1 start per 0.50 € a day."""
+    rows = [{"tolerance_pct": 0.0, "cost_eur_per_day": 7.27, "starts_per_day": 0.93, "mean_run_h": 23.0},
+            {"tolerance_pct": 2.0, "cost_eur_per_day": 7.33, "starts_per_day": 0.5, "mean_run_h": 45.0},
+            {"tolerance_pct": 5.0, "cost_eur_per_day": 7.40, "starts_per_day": 0.43, "mean_run_h": 52.0},
+            {"tolerance_pct": 10.0, "cost_eur_per_day": 7.52, "starts_per_day": 0.36, "mean_run_h": 64.0}]
+    rec = web_storage.recommend(rows)
+    assert rec["tolerance_pct"] == 2.0 and "Starts pro Tag" in rec["why"]
+    rows[2]["starts_per_day"] = 0.2                      # a big gain for 0.07 €: worth it
+    assert web_storage.recommend(rows)["tolerance_pct"] == 5.0
+    assert web_storage.recommend([]) is None
+
+
+def test_autotune_replays_each_tolerance_and_applies_the_recommendation(client, log, monkeypatch):
+    from floortwin import planeval, supervisor
+    calls = []
+
+    def fake(rows, p, progress=None, band=None, runs=("storage", "without_storage")):
+        calls.append((tuple(runs), dict(band or {})))
+        progress(1.0)
+        tol = float((band or {}).get("tolerance_pct", 0.0))
+        run = {"cost_eur_per_day": 7.0 + 0.01 * tol, "starts_per_day": max(0.2, 1.0 - 0.2 * tol),
+               "mean_run_h": 20.0 + tol, "first_hour_max_kw": 1.9, "room_min": 22.1}
+        return {"hours": 24, "start": 0.0, "note": "x", **{name: run for name in runs}}
+    monkeypatch.setattr(planeval, "replay", fake)
+    web_storage._REPLAY.update(running=False)
+    web_storage._replay_run(1, tune=True)
+    st = web_storage.replay_state()
+    assert st["error"] is None and calls[0][0] == ("without_storage",)
+    assert [c[1]["tolerance_pct"] for c in calls[1:]] == list(web_storage.TUNE_TOLERANCES)
+    res = st["result"]
+    assert [r["tolerance_pct"] for r in res["rows"]] == [0.0, 2.0, 5.0, 10.0]
+    assert res["recommended"]["tolerance_pct"] == 5.0          # 10 %: no start saved any more
+    saved = {}
+    monkeypatch.setattr(supervisor, "save_options", lambda ch: (saved.update(ch) or True, ""))
+    assert web_storage.apply_tolerance({})["ok"] and saved["storage_cost_tolerance_pct"] == 5.0
+    assert web_storage.apply_tolerance({"tolerance_pct": 99})["ok"] and saved["storage_cost_tolerance_pct"] == 20.0
+    web_storage._REPLAY.update(result=None)
+    assert not web_storage.apply_tolerance({})["ok"]
 
 
 def test_storage_page_is_wired():

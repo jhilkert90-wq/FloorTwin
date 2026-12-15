@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 import math
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence
 
 import numpy as np
 
@@ -250,10 +250,28 @@ def hourly_inputs(rows: List[Dict[str, Any]], p: tn.TwoNodeParams) -> Optional[D
     return out
 
 
+def _limits(temps: List[float]) -> Optional[Dict[str, Any]]:
+    """Heat limits and the measured electricity curve per hour, as in the control loop (0.82.0:
+    before, the replay priced every kWh at a flat COP and missed that full power is less efficient)."""
+    from . import dfprofile, hpprofile
+    if not (config.STORAGE_HEAT_LIMITS_FROM_PROFILE and hpprofile.configured()):
+        return None
+    try:
+        lim = hpprofile.heat_limits(temps)                # 0.26.0
+        if lim and config.STORAGE_DEFROST_NET_HEAT and dfprofile.configured() and dfprofile.calibrated():
+            lim = dfprofile.net_limits(temps, [None] * len(temps), lim)
+        return lim
+    except Exception:
+        return None
+
+
 def replay(rows: List[Dict[str, Any]], p: tn.TwoNodeParams, horizon_h: int = 24,
-           cop: float = 4.6, progress=None) -> Optional[Dict[str, Any]]:
-    """Storage plan vs controller C without storage over the recorded period (on the model)."""
-    from . import hpprofile
+           cop: float = 4.6, progress=None, band: Optional[Dict[str, Any]] = None,
+           runs: Sequence[str] = ("storage", "without_storage")) -> Optional[Dict[str, Any]]:
+    """Storage plan vs controller C without storage over the recorded period (on the model).
+
+    ``band``: plan options for this replay (the auto-tune tries several tolerances); ``runs``:
+    which of the two runs to compute (the auto-tune needs controller C only once)."""
     from . import loadforecast as lf
     from . import storage
     data = hourly_inputs(rows, p)
@@ -267,22 +285,21 @@ def replay(rows: List[Dict[str, Any]], p: tn.TwoNodeParams, horizon_h: int = 24,
         return v + [v[-1]] * (horizon_h - len(v))
 
     results = {}
-    for name in ("storage", "without_storage"):
-        room, ts, running = data["room"], data["screed"], False
+    for name in runs:
+        room, ts, running, heat_now = data["room"], data["screed"], False, 0.0
         cost, heat_hist, rooms, inside = 0.0, [], [], 0
         for h in range(n):
             ta = np.repeat(window("ta", h), S6)
             gain = np.repeat(window("gain", h), S6)
             target = data["target"][h]
             base = lf.simulate_heat(p, room, ts, ta, gain, target)
+            limits = _limits(window("ta", h))
+            elc = ((limits or {}).get("el_curve") or [None])[0] if config.STORAGE_COP_FROM_DEFROST_PROFILE else None
             if name == "storage":
-                limits = None
-                if config.STORAGE_HEAT_LIMITS_FROM_PROFILE and hpprofile.configured():
-                    limits = hpprofile.heat_limits(window("ta", h))      # 0.26.0, as in the control loop
                 r = storage.plan(p, room=room, screed=ts, ta=ta, gain=gain, target=target,
                                  prices=window("price", h), pv_surplus_kw=window("pv", h),
                                  cop=[cop] * horizon_h, baseline_heat=base, running_now=running,
-                                 heat_limits=limits)
+                                 heat_limits=limits, band=band, heat_now_kw=heat_now if running else None)
                 q = float(r["heat_kw"][0]) if r.get("heat_kw") else float(np.mean(base[:S6]))
                 power = np.full(S6, q)
             else:
@@ -290,32 +307,40 @@ def replay(rows: List[Dict[str, Any]], p: tn.TwoNodeParams, horizon_h: int = 24,
                 q = float(power.mean())
             tr_, ts_ = tn.simulate(p, room, ts, ta[:S6], gain[:S6], power=power)
             room, ts = float(tr_[-1]), float(ts_[-1])
-            el = q / cop
+            el = storage.hour_electricity(q, elc, cop)        # 0.82.0: the measured curve, as the plan
             pv_used = min(float(data["pv"][h]), el)
             cost += float(data["price"][h]) * (el - pv_used) + feed_in * pv_used
             heat_hist.append(q)
             running = q >= storage.HEAT_ON_KW
+            heat_now = q
             rooms.append(room)
             inside += (target - float(config.PRICE_EXPENSIVE_OFFSET_K) - 0.02) <= room <= (
                 target + max(float(config.PRICE_CHEAP_OFFSET_K), float(config.PV_OFFSET_K)) + 0.02)
             if progress:
-                progress((h + 1 + (n if name == "without_storage" else 0)) / (2 * n))
+                progress((h + 1 + n * list(runs).index(name)) / (len(runs) * n))
         stats = storage.run_stats(heat_hist, True, "x")
-        runs, cur = [], 0
-        for q in heat_hist:
+        lens, cur, first = [], 0, []
+        for i, q in enumerate(heat_hist):
             if q >= storage.HEAT_ON_KW:
+                if cur == 0 and i > 0:
+                    first.append(q)                       # the first hour of a run (0.82.0)
                 cur += 1
             elif cur:
-                runs.append(cur)
+                lens.append(cur)
                 cur = 0
         if cur:
-            runs.append(cur)
+            lens.append(cur)
         results[name] = {"cost_eur": round(cost, 2), "cost_eur_per_day": round(cost * 24.0 / n, 3),
-                         "starts": stats["x_starts"], "mean_run_h": round(float(np.mean(runs)), 1) if runs else 0.0,
+                         "starts": stats["x_starts"], "starts_per_day": round(stats["x_starts"] * 24.0 / n, 2),
+                         "mean_run_h": round(float(np.mean(lens)), 1) if lens else 0.0,
+                         "first_hour_max_kw": round(max(first), 2) if first else None,
                          "room_min": round(min(rooms), 2), "room_max": round(max(rooms), 2),
                          "in_band_share": round(inside / n, 3), "heat_kwh": round(sum(heat_hist), 1)}
-    s, b = results["storage"], results["without_storage"]
-    return {"hours": n, "start": data["start"], "storage": s, "without_storage": b,
-            "saving_eur": round(b["cost_eur"] - s["cost_eur"], 2),
-            "saving_eur_per_day": round((b["cost_eur"] - s["cost_eur"]) * 24.0 / n, 3),
-            "note": "model replay with the recorded prices, PV and outdoor temperatures (perfect foresight)"}
+    out = {"hours": n, "start": data["start"],
+           "note": "model replay with the recorded prices, PV and outdoor temperatures (perfect foresight)"}
+    out.update(results)
+    if "storage" in results and "without_storage" in results:
+        s, b = results["storage"], results["without_storage"]
+        out.update(saving_eur=round(b["cost_eur"] - s["cost_eur"], 2),
+                   saving_eur_per_day=round((b["cost_eur"] - s["cost_eur"]) * 24.0 / n, 3))
+    return out

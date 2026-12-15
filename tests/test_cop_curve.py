@@ -77,9 +77,11 @@ def test_option_off_gives_the_cop_line(monkeypatch):
     assert off["plan_cost_eur"] == pytest.approx(_plan(None, PRICES)["plan_cost_eur"], abs=1e-6)
 
 
-def test_storage_page_allows_the_smoothing_default():
+def test_storage_page_allows_the_calm_defaults():
     from floortwin import storage_texts
-    assert storage_texts.SMOOTHING_MAX >= config.DEFAULTS["storage_smoothing_eur_per_kw"]
+    lim = storage_texts.BAND_LIMITS                  # 0.82.0: the form's knobs hold their defaults
+    assert lim["tolerance_pct"][1] >= config.DEFAULTS["storage_cost_tolerance_pct"]
+    assert lim["ramp_kw"][1] >= config.DEFAULTS["storage_ramp_kw_per_h"]
 
 
 def test_curve_fades_into_the_cop_line_below_the_frost_limit():

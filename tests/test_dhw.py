@@ -339,6 +339,7 @@ def test_cycle_takes_the_dashboard_request():
 def _plan_outlet_rate(occ, cap=6.0, heat=1.956):
     from types import SimpleNamespace
     from floortwin import cycle
+    config.set_option("storage_ramp_kw_per_h", 0.0)      # the rate mechanics, without the soft start
     ft = cycle.FloorTwin.__new__(cycle.FloorTwin)
     ft.state, ft._now = {}, 1_000_000.0
     ft.plan_now = {"heat_kw": [heat, 2.0], "dhw_occ": [occ, 0.0], "max_heat_kw_h": [cap, cap],

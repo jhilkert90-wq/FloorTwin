@@ -138,6 +138,7 @@ DEFAULTS: Dict[str, Any] = {
     "two_node_fit_max_step": 0.15,
     # --- target offsets: cheap / expensive power, PV surplus ------------------
     "electricity_price_enabled": False,
+    "price_entity": "",                    # 0.81.0: HA price sensor (Nordpool, EPEX Spot, Octopus …); empty = Tibber
     "price_cheap_offset_k": 0.2,
     "price_expensive_offset_k": 0.2,
     "pv_offset_k": 0.5,
@@ -221,6 +222,19 @@ ALIASES: Dict[str, str] = {
     "TWO_NODE_DPV": "two_node_dpv",
     "TWO_NODE_UW": "two_node_uw",
 }
+
+# 0.81.0: the options shown in Home Assistant's configuration tab; every other option is "expert":
+# optional in the schema (HA hides it until set) and edited on the dashboard's settings page.
+BASIC = (
+    "mode", "log_level",
+    "target_indoor_temp_entity", "indoor_temp_entity", "outdoor_temp_entity", "heating_control_entity",
+    "outlet_temp_entity", "inlet_temp_entity", "flow_rate_entity", "thermal_power_entity",
+    "power_consumption_entity", "pv_power_entity", "pv_forecast_entity", "openweathermap_temp_entity",
+    "fireplace_temp_entity", "dhw_status_entity", "defrost_status_entity", "target_outlet_temp_entity",
+    "clamp_min_abs", "clamp_max_abs",
+    "electricity_price_enabled", "price_entity", "feed_in_tariff_eur_kwh",
+    "storage_mode", "dhw_plan_enabled", "cooling_mode",
+)
 
 OPTIONS_FILE = os.environ.get("FLOORTWIN_OPTIONS", "/data/options.json")
 

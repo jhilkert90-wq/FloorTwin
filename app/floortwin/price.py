@@ -10,7 +10,7 @@
 import logging
 from collections import deque
 from datetime import date, datetime, timedelta, timezone, tzinfo
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from . import config
 
@@ -98,6 +98,19 @@ class PriceOptimizer:
         start_str = today_start.strftime("%Y-%m-%d %H:%M:%S")
         end_str = end.strftime("%Y-%m-%d %H:%M:%S")
 
+        entity = str(getattr(config, "PRICE_ENTITY", "") or "")
+        if entity:                       # 0.81.0: any HA price sensor instead of Tibber
+            try:
+                state = ha_client.get_entity(entity)
+            except Exception as exc:
+                logger.warning("Price sensor %s unreadable: %s", entity, exc)
+                return
+            raw_entries = parse_price_sensor(state)
+            if not raw_entries:
+                logger.warning("Price sensor %s has no hourly prices in its attributes", entity)
+                return
+            self._parse_price_entries(raw_entries, now_local)
+            return
         try:
             raw_entries = ha_client.call_tibber_get_prices(start_str, end_str)
         except Exception as exc:
@@ -462,6 +475,64 @@ def get_hp_power_tracker() -> HPPowerTracker:
 # ------------------------------------------------------------------
 
 _optimizer: Optional[PriceOptimizer] = None
+
+
+# ---------------------------------------------------------------------------
+# 0.81.0: prices from any HA price sensor
+# ---------------------------------------------------------------------------
+_LIST_KEYS = ("raw_today", "raw_tomorrow", "data", "rates", "prices", "forecast", "today", "tomorrow")
+_START_KEYS = ("start", "start_time", "startsAt", "from", "valid_from", "period_start", "time")
+_PRICE_KEYS = ("price_per_kwh", "price", "value_inc_vat", "value", "total", "price_ct_per_kwh")
+
+
+def _price_factor(unit: Any, key: str) -> float:
+    """To currency per kWh: ct/kWh ÷ 100, …/MWh ÷ 1000; ``price_ct_per_kwh`` is in cents."""
+    u = str(unit or "").lower().replace(" ", "")
+    if key == "price_ct_per_kwh" or u.startswith(("ct/", "c/", "cent", "p/", "øre/", "öre/", "gr/")):
+        return 0.01
+    if "/mwh" in u:
+        return 0.001
+    return 1.0
+
+
+def parse_price_sensor(state: Any) -> List[Dict[str, Any]]:
+    """``[{"start_time", "price"}]`` (currency/kWh) from a price sensor's attributes.
+
+    Known shapes: Nordpool ``raw_today`` / ``raw_tomorrow`` ``[{start, end, value}]``, EPEX Spot
+    ``data`` ``[{start_time, price_per_kwh}]``, Octopus Energy ``rates`` ``[{start, value_inc_vat}]`` and
+    generic ``prices`` / ``forecast`` lists with a start and a price; the unit comes from
+    ``unit_of_measurement`` (ct/kWh, €/MWh …).  15-minute entries are merged to hours later."""
+    if not isinstance(state, dict):
+        return []
+    attrs = state.get("attributes") or {}
+    unit = attrs.get("unit_of_measurement")
+    out: Dict[str, float] = {}
+    for lk in _LIST_KEYS:
+        items = attrs.get(lk)
+        if not isinstance(items, list):
+            continue
+        for it in items:
+            if not isinstance(it, dict):
+                continue
+            start = next((it[k] for k in _START_KEYS if it.get(k) not in (None, "")), None)
+            pk = next((k for k in _PRICE_KEYS if isinstance(it.get(k), (int, float, str)) and it.get(k) != ""), None)
+            if start is None or pk is None:
+                continue
+            try:
+                ts = datetime.fromisoformat(str(start).replace("Z", "+00:00"))
+                price = float(it[pk]) * _price_factor(unit, pk)
+            except (TypeError, ValueError):
+                continue
+            if ts.tzinfo is None:
+                from . import location
+                ts = ts.replace(tzinfo=location.tz())
+            out[ts.isoformat()] = price
+    return [{"start_time": k, "price": v} for k, v in sorted(out.items(), key=lambda kv: datetime.fromisoformat(kv[0]))]
+
+
+def price_source() -> str:
+    """``tibber`` or the configured price sensor (0.81.0)."""
+    return str(getattr(config, "PRICE_ENTITY", "") or "") or "tibber"
 
 
 def get_price_optimizer() -> PriceOptimizer:

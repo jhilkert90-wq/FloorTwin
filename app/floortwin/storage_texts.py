@@ -87,7 +87,10 @@ def price_source_text(source: Sequence[str], line: Optional[Dict[str, Any]] = No
     def _de(v, digits):
         return dec(f"{round(float(v or 0.0), digits):g}")
     n = {k: list(source).count(k) for k in ("tibber", "forecast", "pattern", "mean")}
-    parts = [t("{n} h Tibber", n=n["tibber"])]
+    from . import price as _price
+    src = _price.price_source()
+    parts = [t("{n} h Tibber", n=n["tibber"]) if src == "tibber"
+             else t("{n} h vom Preissensor {entity}", n=n["tibber"], entity=src)]
     if n["forecast"]:
         line = line or {}
         sign = "+" if float(line.get("offset") or 0) >= 0 else "−"

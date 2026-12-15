@@ -9,19 +9,28 @@
  * All URLs are relative so the page works behind Home Assistant ingress. */
 "use strict";
 
+/* 0.81.0: five main pages and a "Diagnose" menu; pages whose feature is missing are hidden */
+function combo(...fns) {
+  return (root) => {
+    const parts = fns.filter((f) => f);
+    root.innerHTML = parts.map((_, i) => `<section id="part${i}"${i ? ' class="mt"' : ""}></section>`).join("");
+    parts.forEach((f, i) => f($(`#part${i}`)));
+  };
+}
+function hasFeature(f) { return !f || !S.meta || !S.meta.features || S.meta.features[f] !== false; }
 const PAGES = [
   { id: "uebersicht", label: tr("Übersicht"), render: renderOverview, needs: ["now", "why", "timeline", "extras"] },
-  { id: "plan", label: tr("Plan"), render: renderPlan, needs: ["now", "timeline"] },
-  { id: "speicher", label: tr("Speicher"), render: renderStorage, needs: ["storage", "stoSav", "stoCop", "stoPe", "stoReplay"] },
+  { id: "plan", label: tr("Plan & Speicher"), render: combo(renderPlan, renderStorage), needs: ["now", "timeline", "storage", "stoSav", "stoCop", "stoPe", "stoReplay"] },
   { id: "statistik", label: tr("Statistik"), render: renderStats, needs: ["stats", "jobs"] },
-  { id: "verlauf", label: tr("Verlauf"), render: renderHistory, needs: ["history"] },
-  { id: "waermepumpe", label: tr("Wärmepumpe"), render: renderHeatPump, needs: ["hp", "freqlimit", "defrost", "jobs"] },
-  { id: "heizkreise", label: tr("Heizkreise"), render: renderCircuits, needs: ["circuits", "jobs"] },
-  { id: "warmwasser", label: tr("Warmwasser"), render: renderDhw, needs: ["dhw"] },
-  { id: "kamin", label: tr("Kamin"), render: renderFire, needs: ["now", "timeline", "extras"] },
-  { id: "modell", label: tr("Modell & Fit"), render: renderLoop, needs: ["loop", "why", "timeline", "fit", "extras"] },
+  { id: "waermepumpe", label: tr("Wärmepumpe & Warmwasser"), render: (root) => combo(renderHeatPump, hasFeature("dhw") ? renderDhw : null)(root), needs: ["hp", "freqlimit", "defrost", "jobs", "dhw"] },
   { id: "einstellungen", label: tr("Einstellungen"), render: renderSettings, needs: ["settings"] },
+  { id: "verlauf", label: tr("Verlauf"), render: renderHistory, needs: ["history"], diag: true },
+  { id: "heizkreise", label: tr("Heizkreise"), render: renderCircuits, needs: ["circuits", "jobs"], diag: true },
+  { id: "kamin", label: tr("Kamin"), render: renderFire, needs: ["now", "timeline", "extras"], diag: true, feature: "fireplace" },
+  { id: "modell", label: tr("Modell & Fit"), render: renderLoop, needs: ["loop", "why", "timeline", "fit", "extras"], diag: true },
 ];
+/* routes of the pages before 0.81.0 */
+const ROUTES = { speicher: "plan", warmwasser: "waermepumpe" };
 const REFRESH_MS = 60000;
 const S = { jobs: null, extras: null, meta: null, now: null, why: null, timeline: null, loop: null, history: null, hp: null, freqlimit: null, defrost: null, dhw: null, circuits: null, fit: null, settings: null, wz: null, wzPrev: null, dirty: false, flash: null, evalRes: null, evalDays: 7, expDays: 7, storage: null, stoSav: null, stoCop: null, stoPe: null, stoReplay: null, stoSim: null, stoBand: null, stoRuns: [], stoAdv: false, stoSavDays: 3, stoPeDays: 3, charts: [], sel: "gm", hours: 24 };
 
@@ -73,7 +82,7 @@ async function load(keys) {
 /* ------------------------------------------------------------------ header + nav */
 const BLOCK_DE = { defrost: tr("Abtauung"), dhw: tr("Warmwasser") };
 const MODE = { active: [tr("aktiv"), "ok"], shadow: [tr("Schatten"), "warn"], off: [tr("aus"), "bad"] };
-const SOURCE = { storage: tr("Speicherplan"), C: tr("Regler C"), fallback: tr("Heizkurve"), floortwin: tr("Regler C") };
+const SOURCE = { storage: tr("Speicherplan"), C: tr("Regelung (C)"), fallback: tr("Heizkurve"), floortwin: tr("Regelung (C)") };
 function renderHeader() {
   const n = S.now || {};
   const m = MODE[n.mode] || [n.mode || "–", ""];
@@ -87,11 +96,16 @@ function renderHeader() {
   $("#st-fire").hidden = !(n.fire && n.fire.burning);
 }
 function currentPage() {
-  const id = (location.hash || "").replace(/^#\/?/, "");
-  return PAGES.find((p) => p.id === id) || PAGES[0];
+  let id = (location.hash || "").replace(/^#\/?/, "");
+  id = ROUTES[id] || id;
+  return PAGES.find((p) => p.id === id && hasFeature(p.feature)) || PAGES[0];
 }
 function renderNav(active) {
-  $("#nav").innerHTML = PAGES.map((p) => `<a href="#/${p.id}" class="${p.id === active.id ? "on" : ""}">${esc(p.label)}</a>`).join("");
+  const link = (p) => `<a href="#/${p.id}" class="${p.id === active.id ? "on" : ""}">${esc(p.label)}</a>`;
+  const shown = PAGES.filter((p) => hasFeature(p.feature));
+  const diag = shown.filter((p) => p.diag);
+  $("#nav").innerHTML = shown.filter((p) => !p.diag).map(link).join("") +
+    `<details class="diag${active.diag ? " on" : ""}"${active.diag ? " open" : ""}><summary>${tr("Diagnose")}</summary><div>${diag.map(link).join("")}</div></details>`;
 }
 
 /* ------------------------------------------------------------------ shared SVG bits */
@@ -235,10 +249,10 @@ function renderOverview(root) {
       ? c(tr("Wärmepumpe"), tr("Abtauung"), `${tr("holt")} ${fmt(Math.abs(n.heat_kw || 0))} ${tr("kW aus dem Estrich ·")} ${n.defrost_today != null ? n.defrost_today : "–"} ${tr("Abtauungen heute")}`, sparkSVG(hist.map((r) => r.hz), css("--heat")))
       : c(tr("Wärmepumpe"), `${n.hz != null ? n.hz : "–"} <small>Hz${n.cap_hz != null ? " / " + n.cap_hz : ""}</small>`,
       `${fmt(n.heat_kw)} kW · ${n.defrost_today != null ? n.defrost_today : "–"} ${tr("Abtauungen heute")}`, sparkSVG(hist.map((r) => r.hz), css("--heat"))),
-    c(tr("Warmwasser"), `${fmt(n.dhw_temp)} <small>°C</small>`, esc(dhwSub || "–") + (n.dhw_charges != null ? ` ${tr("· heute {0}×", [n.dhw_charges])}` : "")),
+    ...(hasFeature("dhw") ? [c(tr("Warmwasser"), `${fmt(n.dhw_temp)} <small>°C</small>`, esc(dhwSub || "–") + (n.dhw_charges != null ? ` ${tr("· heute {0}×", [n.dhw_charges])}` : ""))] : []),
     ...(X.gains && X.gains.airing ? [c(tr("Gerade gelüftet"), tr("Lüften"), tr("Der Raum ist in einer Stunde deutlich gefallen – das zählt nicht als Wärmeverlust, die Vorhersage erwartet, dass er zurückkommt."))] : []),
     n.savings_eur != null
-      ? c(`${tr("Plan · {0} h", [n.plan_hours || 24])}`, `${fmt(n.savings_eur, 2)} <small>${tr("€ gespart")}</small>`, `${fmt(n.plan_cost_eur, 2)} ${tr("€ statt {0} €", [fmt(n.baseline_cost_eur, 2)])}${curveTxt(n)}${fireSave(n)}`)
+      ? c(`${SAVE_TITLE} · ${tr("{0} h", [n.plan_hours || 24])}`, `${fmt(n.savings_eur, 2)} <small>${FT_CUR}</small>`, `${tr("Plan")} ${fmt(n.plan_cost_eur, 2)} ${tr("€ statt {0} €", [fmt(n.baseline_cost_eur, 2)])}${fireSave(n)}${negNote(n.savings_eur)}`)
       : c(tr("Plan"), "–", tr("kein Speicherplan")),
   ];
   root.innerHTML = `
@@ -436,9 +450,13 @@ function rateSeries(data, axis) {
 }
 
 // 0.75.0: heating by the heating curve alone – no controller, no storage, no PV
-const curveTxt = (o) => ((o || {}).curve_cost_eur != null ? ` ${tr("· nur Heizkurve {0} €", [fmt(o.curve_cost_eur, 2)])}` : "");
 const curveNote = (o) => ((o || {}).curve_cost_eur != null
   ? `<p class="sub">${tr("Nur Heizkurve: was die Wärmepumpe ohne Regler und ohne Speicher kosten würde – Wärme streng nach Außentemperatur (Hausverlust beim Raumziel minus Grundlast, ohne Sonne, Kamin und PV) = {0} kWh, ÷ gemessener Stunden-COP bei dieser Außentemperatur (Abtauung inklusive) = {1} kWh Strom, × Strompreis der jeweiligen Stunde. Der Plan spart dagegen {2} €.", [fmt(o.curve_heat_kwh, 1), fmt(o.curve_el_kwh, 1), fmt(o.savings_vs_curve_eur, 2)])}</p>` : "");
+// 0.81.0: one headline savings number – against normal control (controller C without storage)
+const SAVE_TITLE = tr("Ersparnis gegenüber normaler Regelung");
+const negNote = (v) => (v != null && v < -0.005 ? ` ${tr("· teurer als ohne Speicher: Komfort oder Prognosefehler – siehe Details")}` : "");
+const curveDetails = (o, extra = "") => ((o || {}).curve_cost_eur != null || extra
+  ? `<details class="mt"><summary>${tr("Details: Vergleich mit „nur Heizkurve“")}</summary>${(o || {}).curve_cost_eur != null ? `<p class="sub">${tr("Nur Heizkurve {0} € · Plan spart dagegen {1} €. Das ist ein Vergleich mit einer Wärmepumpe ohne FloorTwin; die Zahl oben vergleicht mit FloorTwins eigener Regelung ohne Speicher.", [fmt(o.curve_cost_eur, 2), fmt(o.savings_vs_curve_eur, 2)])}</p>` : ""}${extra}</details>` : "");
 // 0.73.1: the planned fireplace heat is free – the heat pump heats that much less
 const fireSave = (o) => ((o || {}).fire_saving_eur > 0.0005 ? ` ${tr("· Kamin spart {0} €", [fmt(o.fire_saving_eur, 2)])}` : "");
 const fireNote = (o) => ((o || {}).fire_heat_kwh > 0.01
@@ -452,12 +470,12 @@ function planTable(plan, costs) {
   const rows = plan.map((p) => `<tr><td>${hhmm(p.t)}</td><td>${fmt(p.heat, 2)}${p.rate != null ? ` <span class="sub">(${fmt(p.rate, 2)} in ${fmt((1 - (p.dhw_occ || 0)) * 60, 0)} min)</span>` : ""}</td>${hzCol ? `<td>${p.hz != null ? p.hz : ""}</td>` : ""}<td>${fmt(p.base, 2)}</td><td>${fmt(p.price, 1)}</td>${pvCol ? `<td>${(p.pv_fc || 0) > 0.01 ? fmt(p.pv_fc, 1) : ""}${(p.pv || 0) > 0.01 ? ` <span class="sub">${tr("({0} übrig)", [fmt(p.pv, 1)])}</span>` : ""}</td>` : ""}<td>${(p.dhw || 0) > 0.01 ? fmt(p.dhw, 1) : ""}</td>${fireCol ? `<td>${(p.fire || 0) > 0.01 ? fmt(p.fire, 1) : ""}</td>` : ""}`
     + `<td>${fmt(p.room, 2)}</td><td>${fmt(p.screed, 1)}</td><td>${fmt(p.supply, 1)}</td><td>${fmt(p.outdoor, 1)}</td><td>${fmt(p.cop, 2)}</td></tr>`).join("");
   const sum = costs.plan_cost_eur != null
-    ? `<p class="sub">${tr("Plan {0} € · ohne Speicher {1} € · Ersparnis {2} €", [fmt(costs.plan_cost_eur, 2), fmt(costs.baseline_cost_eur, 2), fmt(costs.savings_eur, 2)])}${curveTxt(costs)}${fireSave(costs)}</p>${curveNote(costs)}${fireNote(costs)}` : "";
+    ? `<p class="sub">${tr("Plan {0} € · ohne Speicher {1} € · Ersparnis {2} €", [fmt(costs.plan_cost_eur, 2), fmt(costs.baseline_cost_eur, 2), fmt(costs.savings_eur, 2)])}${fireSave(costs)}${negNote(costs.savings_eur)}</p>${fireNote(costs)}${curveDetails(costs, curveNote(costs))}` : "";
   return `${sum}<table class="t"><thead><tr><th>${tr("Stunde")}</th><th>${tr("Wärme kW")}</th>${hzCol ? "<th>Hz</th>" : ""}<th>${tr("ohne Sp.")}</th><th>ct/kWh</th>${pvCol ? "<th>PV kW</th>" : ""}<th>${tr("WW kW")}</th>${fireCol ? tr("<th>Kamin kW</th>") : ""}<th>${tr("Raum °C")}</th><th>${tr("Estrich")}</th><th>${tr("VL erw.")}</th><th>${tr("Außen")}</th><th>COP</th></tr></thead><tbody>${rows}</tbody></table>${hzCol ? tr("<p class=\"sub\">Hz: Verdichterfrequenz, mit der die Wärmepumpe die geplante Wärme bringt – laut gelerntem Leistungsprofil (bei Frost inklusive Abtau-Zuschlag, ohne aktuelle Vereisung). Die Frequenzgrenze stellt sie Minute für Minute nach.</p>") : ""}${plan.some((p) => p.rate != null) ? tr("<p class=\"sub\">Stunden mit Warmwasser: Wärme ist der Stundenmittelwert. Die Wärmepumpe heizt nicht gleichzeitig, sondern bringt sie in den Minuten ohne Warmwasser – in Klammern die Leistung dann; Hz gilt für diese Minuten.</p>") : ""}`;
 }
 
 /* ------------------------------------------------------------------ Modell & Fit: control loop */
-const STEP_DE = { deadband: tr("Totzone"), clamp: tr("Grenze"), step: tr("Schrittbegrenzung"), start_push: tr("Startschub"), stage_down: tr("Stufe runter"), gm_direct: tr("GM direkt") };
+const STEP_DE = { deadband: tr("Totzone"), clamp: tr("Grenze"), step: tr("Schrittbegrenzung"), start_push: tr("Startschub"), stage_down: tr("Stufe runter"), gm_direct: tr("Gradminuten direkt (GM)") };
 const PHASE_DE = { running: tr("läuft"), waiting_for_start: tr("wartet auf Start"), stopping: tr("geht aus") };
 
 function loopBlocks(L) {
@@ -467,8 +485,8 @@ function loopBlocks(L) {
   return {
     input: { title: tr("Ziel + Preis · PV · Wetter"), val: `${fmt(L.input.target)} °C`, sub: `${fmt(L.input.price_ct, 1)} ct · ${fmt(L.input.outdoor)} °C · ` + (L.input.fire_kw != null ? `${tr("Kamin {0} kW", [fmt(L.input.fire_kw, 1)])}` : `PV ${fmt(L.input.pv_kw, 1)} kW`), col: "--room" },
     plan: { title: tr("① Speicherplan"), val: p.heat_kw != null ? `${fmt(p.heat_kw)} kW` : "–", sub: p.status ? `${tr("spart {0} €", [fmt(p.savings_eur, 2)])}${pauseTxt}` : tr("aus"), col: "--plan", active: ctl.source === "storage" },
-    ctl: { title: tr("② Regler C"), val: `${tr("VL")} ${fmt(ctl.outlet)} °C`, sub: `${tr("Estrich-Soll")} ${fmt(ctl.slab_target)}`, col: "--plan" },
-    gm: { title: tr("③ GM-Steuerung"), val: `GM ${fmt(g.now, 0)} → ${fmt(g.target, 0)}`, sub: `${PHASE_DE[g.phase] || g.phase || "–"}${g.cap_hz != null ? tr(" · Grenze ") + g.cap_hz + " Hz" : ""}`, col: "--warn", active: true },
+    ctl: { title: tr("② Regelung (C)"), val: `${tr("VL")} ${fmt(ctl.outlet)} °C`, sub: `${tr("Estrich-Soll")} ${fmt(ctl.slab_target)}`, col: "--plan" },
+    gm: { title: tr("③ Gradminuten-Steuerung (GM)"), val: `GM ${fmt(g.now, 0)} → ${fmt(g.target, 0)}`, sub: `${PHASE_DE[g.phase] || g.phase || "–"}${g.cap_hz != null ? tr(" · Grenze ") + g.cap_hz + " Hz" : ""}`, col: "--warn", active: true },
     hp: { title: tr("④ Wärmepumpe"), val: hp.state === "defrost" ? `${tr("Abtauung · {0} kW", [fmt(hp.heat_kw)])}` : `${hp.hz != null ? hp.hz : "–"} Hz · ${fmt(hp.heat_kw)} kW`, sub: `COP ${fmt(hp.cop, 2)} · ${hp.defrost_today != null ? hp.defrost_today : "–"} ${tr("Abtauungen")}`, col: "--heat" },
     screed: { title: tr("Estrich"), val: `${fmt(L.screed.value)} °C`, sub: `${tr("Soll")} ${fmt(L.screed.target)}`, col: "--heat" },
     room: { title: tr("Raum"), val: `${fmt(L.room.value, 2)} °C`, sub: `${tr("Ziel")} ${fmt(L.room.target)}`, col: "--room" },
@@ -525,9 +543,9 @@ function loopDetail(L) {
     plan: [tr("① Speicherplan – Details"), [kv(tr("Wärme jetzt"), `${fmt(p.heat_kw)} <small>kW</small>`), kv(tr("Ersparnis"), `${fmt(p.savings_eur, 2)} <small>${FT_CUR}</small>`),
       ...(p.curve_cost_eur != null ? [kv(tr("Nur Heizkurve"), `${fmt(p.curve_cost_eur, 2)} <small>${tr("€ · Plan spart {0} €", [fmt(p.savings_vs_curve_eur, 2)])}</small>`)] : []),
       kv(tr("Preise bekannt"), `${p.prices_known_hours != null ? p.prices_known_hours : "–"} <small>h</small>`), kv(tr("Rechenzeit"), `${fmt(p.solve_ms, 0)} <small>ms</small>`)]],
-    ctl: [tr("② Regler C – Details"), [kv(tr("Vorlauf"), `${fmt(ctl.outlet)} <small>°C</small>`), kv(tr("Estrich-Soll"), `${fmt(ctl.slab_target)} <small>°C</small>`),
+    ctl: [tr("② Regelung (C) – Details"), [kv(tr("Vorlauf"), `${fmt(ctl.outlet)} <small>°C</small>`), kv(tr("Estrich-Soll"), `${fmt(ctl.slab_target)} <small>°C</small>`),
       kv(tr("Abweichung"), `${fmt(ctl.error, 2)} <small>K</small>`), kv(tr("Schritte"), `<small>${esc((ctl.steps || []).map((x) => STEP_DE[x] || x).join(", ") || tr("keine"))}</small>`)]],
-    gm: [tr("③ GM-Steuerung – Details"), [kv(tr("GM jetzt"), fmt(g.now, 0)), kv(tr("Ziel"), fmt(g.target, 0)),
+    gm: [tr("③ Gradminuten-Steuerung (GM) – Details"), [kv(tr("Gradminuten (GM) jetzt"), fmt(g.now, 0)), kv(tr("Ziel"), fmt(g.target, 0)),
       kv(tr("Grenze / Ist"), `${g.cap_hz != null ? g.cap_hz : "–"} <small>/ ${g.hz != null ? g.hz : "–"} Hz</small>`), kv(tr("Push"), `${g.push_k > 0 ? "+" : ""}${fmt(g.push_k, 2)} <small>K</small>`)]],
     hp: [tr("④ Wärmepumpe – Details"), [kv(tr("Frequenz"), `${hp.hz != null ? hp.hz : "–"} <small>Hz</small>`), kv(tr("Wärme"), `${fmt(hp.heat_kw)} <small>kW</small>`),
       kv(tr("Vorlauf / Rücklauf"), `${fmt(hp.outlet)} <small>/ ${fmt(hp.inlet)} °C</small>`), kv(tr("COP (Plan)"), fmt(hp.cop, 2))]],
@@ -793,7 +811,7 @@ function renderHistory(root) {
       ${k(tr("Wärme Heizen"), `${fmt(st.heat_kwh, 1)} <small>kWh</small>`, `${tr("von der Wärmepumpe in den Estrich · Warmwasser {0} kWh separat", [fmt(st.heat_dhw_kwh, 1)])}`)}
       ${k(tr("Außen"), `${fmt(Math.min(...pts.map((p) => p.outdoor).filter((x) => x != null)), 1)} … ${fmt(Math.max(...pts.map((p) => p.outdoor).filter((x) => x != null)), 1)} <small>°C</small>`, tr("Spanne im Zeitraum"))}
     </div>
-    <div class="mt">${chartCard("hc", tr("Raum und Vorlauf/Estrich"), chartH(600), tr("Planwerte gelten fürs Stundenende und sind deshalb um 1 h nach rechts versetzt. Estrich-Soll von Regler C nur, wo kein Speicherplan lief."))}</div>`;
+    <div class="mt">${chartCard("hc", tr("Raum und Vorlauf/Estrich"), chartH(600), tr("Planwerte gelten fürs Stundenende und sind deshalb um 1 h nach rechts versetzt. Estrich-Soll von Regelung (C) nur, wo kein Speicherplan lief."))}</div>`;
   wireChips(root);
   const T = (key) => pts.map((p) => [p.t, p[key]]);
   const plan = H.plan || [];
@@ -849,7 +867,7 @@ function hpProfileHTML(P) {
     : `<p class="sub">${tr("Noch nicht kalibriert: nötig sind {0} Klassen (je {1} min) über mindestens {2} Hz.", [need.bins, fmt(need.bin_minutes, 0), fmt(need.freq_range_hz, 0)])}</p>`;
   const mh = P.min_heat || {};
   const hint = mh.hint_kw != null
-    ? `<p class="sub">${tr("Kleinste Dauerleistung bei {0} °C:", [fmt(mh.outdoor)])} <b>${fmt(mh.hint_kw, 2)} kW</b> ${tr("– eingestellt")} <code>hp_min_heat_kw</code> = ${fmt(mh.current_kw, 1)} kW${mh.from_profile ? tr(" (der Speicherplan nimmt kleinste und größte Leistung jeder Stunde aus diesem Profil; der Wert gilt für Regler C ohne Plan)") : ""}.</p>` : "";
+    ? `<p class="sub">${tr("Kleinste Dauerleistung bei {0} °C:", [fmt(mh.outdoor)])} <b>${fmt(mh.hint_kw, 2)} kW</b> ${tr("– eingestellt")} <code>hp_min_heat_kw</code> = ${fmt(mh.current_kw, 1)} kW${mh.from_profile ? tr(" (der Speicherplan nimmt kleinste und größte Leistung jeder Stunde aus diesem Profil; der Wert gilt für Regelung (C) ohne Plan)") : ""}.</p>` : "";
   return `<div class="card"><h3>${tr("Verdichter-Leistungsprofil")}</h3>
       <div class="grid g-4">${kpi(tr("Verdichter"), esc(KIND_DE[P.kind] || P.kind || "–"))}${kpi(tr("Stationäre Laufzeit"), `${fmt(P.minutes / 60, 0)} <small>h</small>`)}${kpi(tr("Klassen"), String(P.bins))}${kpi(tr("Kalibriert"), P.calibrated ? tr("ja") : tr("nein"))}</div>
       ${status}<div id="hp-scatter" class="chart" style="height:${chartH(340)}px"></div>
@@ -1099,7 +1117,7 @@ function hpLearnHTML(P) {
   if (!P || !P.configured) return "";
   const M = P.min_heat || {};
   const adopt = M.hint_kw != null && M.current_kw != null && Math.abs(M.hint_kw - M.current_kw) >= 0.1
-    ? `<h4 class="mt">${tr("Kleinste Dauerleistung")}</h4><p class="sub">${tr("Bei {0} °C:", [fmt(M.outdoor, 1)])} <b>${fmt(M.hint_kw, 2)} kW</b> ${tr("– derzeit")} <code>hp_min_heat_kw</code> = ${fmt(M.current_kw, 2)} kW.${M.from_profile ? tr(" Der Speicherplan nimmt die Grenzen je Stunde aus dem Profil; <code>hp_min_heat_kw</code> gilt für Regler C ohne Plan und als Rückfall.") : ""}</p>
+    ? `<h4 class="mt">${tr("Kleinste Dauerleistung")}</h4><p class="sub">${tr("Bei {0} °C:", [fmt(M.outdoor, 1)])} <b>${fmt(M.hint_kw, 2)} kW</b> ${tr("– derzeit")} <code>hp_min_heat_kw</code> = ${fmt(M.current_kw, 2)} kW.${M.from_profile ? tr(" Der Speicherplan nimmt die Grenzen je Stunde aus dem Profil; <code>hp_min_heat_kw</code> gilt für Regelung (C) ohne Plan und als Rückfall.") : ""}</p>
        <div>${actionBtn("hp_min_heat_apply", `${tr("hp_min_heat_kw = {0} übernehmen", [fmt(Math.round(M.hint_kw * 10) / 10, 1)])}`, { reload: true, confirm: tr("Den Vorschlag als hp_min_heat_kw in die Konfiguration schreiben?") })} <span class="act-msg sub"></span></div>` : "";
   const defrost = P.source === "outdoor"
     ? `<div class="mt">${actionBtn("defrost_learn", tr("Abtau-Profil aus dem Verlauf lernen"), { job: "defrost_learn", disabled: jobRunning("defrost_learn") })} <span class="act-msg sub"></span> ${jobLine("defrost_learn")}</div>` : "";
@@ -1275,8 +1293,7 @@ function stoKpis(D) {
   const sim = S.stoSim, k = (sim || {}).kpis || D.kpis || {}, p = D.kpis || {};
   const lbl = sim ? tr("Simulation") : tr("Plan");
   const delta = sim ? `${sigEur(k.savings_day - (p.savings_day || 0))} ${tr("gegenüber aktuellem Plan")}` : tr("gegenüber Heizen ohne Speicher");
-  let out = `<div class="kpis">${kpi(`${tr("Ersparnis ({0})", [lbl])}`, `${fmt(k.savings_day, 2)} <small>${tr("€/Tag")}</small>`, delta)}
-    ${k.curve_cost_eur != null ? kpi(tr("Kosten nur Heizkurve"), `${fmt(k.curve_cost_eur, 2)} <small>${FT_CUR}</small>`, `${tr("ohne Regler, ohne Speicher, ohne PV · {0} spart {1} €", [lbl, fmt(k.savings_vs_curve_eur, 2)])}`) : ""}
+  let out = `<div class="kpis">${kpi(sim ? `${SAVE_TITLE} (${lbl})` : SAVE_TITLE, `${fmt(k.savings_day, 2)} <small>${tr("€/Tag")}</small>`, delta + negNote(k.savings_day))}
     ${kpi(`${tr("Kosten")} ${lbl}`, `${fmt(k.plan_cost, 2)} <small>${FT_CUR}</small>`, k.fire_saving_eur > 0.0005 ? `${tr("Kamin spart schon {0} € ({1} kWh Wärme)", [fmt(k.fire_saving_eur, 2), fmt(k.fire_heat_kwh, 1)])}` : "")}${kpi(tr("Kosten ohne Speicher"), `${fmt(k.baseline_cost, 2)} <small>${FT_CUR}</small>`)}`;
   if (k.starts != null) {
     out += `${kpi(tr("Verdichterstarts"), k.starts, tr("eine schon laufende WP zählt nicht"))}${kpi(tr("Längster Lauf"), `${k.longest_run_h} <small>h</small>`)}
@@ -1287,7 +1304,7 @@ function stoKpis(D) {
       ${kpi(tr("Planänderung Median 24 h"), D.change_median_kwh == null ? "–" : `${fmt(D.change_median_kwh, 1)} <small>kWh</small>`)}
       ${kpi(tr("Zurückgezogene Starts 24 h"), D.withdrawn_24h, p.run_hours_left ? `${tr("laufender Verdichter hält noch {0} h", [fmt(p.run_hours_left, 1)])}` : tr("vor dem Anlaufen wieder abgesagt"))}`;
   }
-  return out + "</div>";
+  return out + "</div>" + curveDetails(k);
 }
 function stoFormHTML(D) {
   if (!(S.meta && S.meta.ingress)) return `<div class="card mt"><h3>${tr("Simulation")}</h3>${ingOnly()}</div>`;
@@ -1338,7 +1355,7 @@ function drawStorage(D) {
   const src = plan.price_source || [];
   const price = stoMid(show, "price");
   if (src.some((s) => s && s !== "tibber")) {
-    ser.push(ln(tr("Preis Tibber (ct/kWh)"), price.map((p, i) => [p[0], src[i] === "tibber" ? p[1] : null]), css("--exp"), { yAxisIndex: 1 }));
+    ser.push(ln(tr("Preis bekannt (ct/kWh)"), price.map((p, i) => [p[0], src[i] === "tibber" ? p[1] : null]), css("--exp"), { yAxisIndex: 1 }));
     ser.push(ln(tr("Preis geschätzt (ct/kWh)"), price.map((p, i) => [p[0], src[i] !== "tibber" || src[i + 1] !== "tibber" ? p[1] : null]), css("--exp"), Object.assign({ yAxisIndex: 1 }, dash(css("--exp")))));
   } else {
     ser.push(ln(tr("Preis (ct/kWh)"), price, css("--exp"), { yAxisIndex: 1, lineStyle: { color: css("--exp"), width: 1.4 } }));
@@ -1432,7 +1449,7 @@ function planevalHTML() {
   const R = S.stoReplay || {};
   return `<div class="card mt"><h3>${tr("Plan gegen Wirklichkeit")} ${selChips("pe", STO_RANGES, S.stoPeDays)}</h3>${body}
     <h4>${tr("Auswertung mehrerer Tage (Nachspielen)")}</h4>
-    <p class="sub">${tr("Der Zeitraum wird auf dem Modell mit den aufgezeichneten Preisen, PV und Außentemperaturen nachgespielt: Speicherplan mit den aktuellen Einstellungen gegen Regler C ohne Speicher. Dauert je Tag etwa eine halbe Minute.")}</p>
+    <p class="sub">${tr("Der Zeitraum wird auf dem Modell mit den aufgezeichneten Preisen, PV und Außentemperaturen nachgespielt: Speicherplan mit den aktuellen Einstellungen gegen Regelung (C) ohne Speicher. Dauert je Tag etwa eine halbe Minute.")}</p>
     <div>${actionBtn("storage_replay", tr("Nachspielen"), { disabled: R.running })} <span class="act-msg sub"></span></div>${actionNote()}<div id="replayout">${replayHTML()}</div></div>`;
 }
 function drawStorageExtras() {
@@ -1563,8 +1580,7 @@ function renderStats(root) {
     ${kpi(tr("Strom"), `${fmt(r0.el_heating_kwh, 1)} <small>kWh</small>`, tr("Heizen inklusive Abtauung"))}
     ${kpi(tr("{0} Heizen", [az]), azv(r0.az_heating), tr("Wärme ÷ Strom beim Heizen"))}
     ${kpi(tr("Kosten Heizen"), eur(r0.cost_heating_eur), ct(r0, "price_heating_ct"))}
-    ${kpi(tr("Nur Heizkurve"), eur(r0.curve_cost_eur), r0.savings_vs_curve_eur != null ? `${tr("gespart {0} €", [fmt(r0.savings_vs_curve_eur, 2)])}` : `${fmt(r0.curve_el_kwh, 1)} ${tr("kWh Strom")}`)}
-    ${kpi(tr("Ohne Speicher"), eur(r0.c_cost_eur), r0.savings_vs_c_eur != null ? `${tr("gespart {0} € · Regler C {1} kWh", [fmt(r0.savings_vs_c_eur, 2), fmt(r0.c_heat_kwh, 1)])}` : tr("Regler C, nachgerechnet nach Tagesende"))}
+    ${kpi(SAVE_TITLE, r0.savings_vs_c_eur != null ? eur(r0.savings_vs_c_eur) : "–", r0.c_cost_eur != null ? `${tr("ohne Speicher {0} € · Regelung (C) {1} kWh", [fmt(r0.c_cost_eur, 2), fmt(r0.c_heat_kwh, 1)])}${negNote(r0.savings_vs_c_eur)}` : tr("Regelung (C), nachgerechnet nach Tagesende"))}
     ${kpi(tr("PV-Strom"), `${fmt(r0.pv_el_kwh, 1)} <small>kWh</small>`, tr("vom PV-Überschuss gedeckt, zum Einspeisetarif gerechnet"))}
     ${kpi(tr("Standby"), `${fmt(r0.standby_kwh, 2)} <small>kWh</small>`, r0.cost_standby_eur != null ? `${fmt(r0.cost_standby_eur, 2)} ${tr("€ · Wärmepumpe aus, weder Heizen noch Warmwasser")}` : tr("Wärmepumpe aus, weder Heizen noch Warmwasser"))}
   </div><h4 class="mt">${tr("Warmwasser")}</h4><div class="kpis">
@@ -1574,14 +1590,14 @@ function renderStats(root) {
     ${kpi(tr("Kosten Warmwasser"), eur(r0.cost_dhw_eur), ct(r0, "price_dhw_ct"))}
   </div>` : tr("<p class=\"sub\">Noch keine Stunden gerechnet – die Statistik füllt sich im Hintergrund aus dem Verlauf.</p>");
   const cols = [tr("Zeitraum"), tr("Außen °C"), tr("Heizen Wärme kWh"), tr("Heizen Strom kWh"), tr("{0} Heizen", [az]), tr("Heizen Kosten €"), tr("Heizen ct/kWh"),
-    tr("nur Heizkurve €"), tr("gespart €"), tr("Regler C kWh"), tr("ohne Speicher €"), tr("gespart €"), tr("WW Wärme kWh"), tr("WW Strom kWh"), tr("{0} WW", [az]), tr("WW Kosten €"), tr("WW ct/kWh"), tr("Standby kWh"), tr("Preise")];
+    tr("nur Heizkurve €"), tr("gespart €"), tr("Regelung (C) kWh"), tr("ohne Speicher €"), tr("gespart €"), tr("WW Wärme kWh"), tr("WW Strom kWh"), tr("{0} WW", [az]), tr("WW Kosten €"), tr("WW ct/kWh"), tr("Standby kWh"), tr("Preise")];
   const tbl = recTable({ columns: cols, rows: rows.map((r) => [statLabel(r.key, per), r.outdoor, r.heat_heating_kwh, r.el_heating_kwh, r.az_heating,
     r.cost_heating_eur, r.price_heating_ct, r.curve_cost_eur, r.savings_vs_curve_eur, r.c_heat_kwh, r.c_cost_eur, r.savings_vs_c_eur,
     r.heat_dhw_kwh, r.el_dhw_kwh, r.az_dhw, r.cost_dhw_eur, r.price_dhw_ct, r.standby_kwh, `${fmt(100 * r.price_share, 0)} %`]) });
   const lr = V.last_run || {};
   root.innerHTML = `<div class="card"><h3>${tr("Statistik")} ${chips}</h3>${kp}</div>
     ${chartCard("statenergy", tr("Wärme und Strom"), chartH(280), `${tr("Balken: Wärme und Strom, Heizen und Warmwasser getrennt (nicht addiert); Linien: {0} Heizen und {1} Warmwasser (Wärme ÷ Strom). Abtauungen zählen mit: die Wärme, die sie dem Estrich entziehen, wird abgezogen.", [az, az])}`)}
-    ${chartCard("statcost", tr("Kosten"), chartH(260), tr("Ist: gemessener Strom × Strompreis der Stunde. Nur Heizkurve: Wärme streng nach Außentemperatur (Hausverlust beim Raumziel minus Grundlast, ohne Sonne, Kamin und PV), ohne Regler, ohne Speicher, ohne PV. Ohne Speicher: Regler C, nach Tagesende nachgerechnet ab Mitternacht mit dem echten Wetter, Kamin und allen Störungen des Tages; der Speicherstand am Tagesende ist ausgeglichen. Strom für beide: gelernte COP-Linie bei der Außentemperatur der Stunde, auf die an dem Tag gemessene Heiz-Arbeitszahl skaliert (Abtauungen inklusive). Ist: nur der Strom, während der Verdichter läuft; Standby extra."))}
+    ${chartCard("statcost", tr("Kosten"), chartH(260), tr("Ist: gemessener Strom × Strompreis der Stunde. Nur Heizkurve: Wärme streng nach Außentemperatur (Hausverlust beim Raumziel minus Grundlast, ohne Sonne, Kamin und PV), ohne Regler, ohne Speicher, ohne PV. Ohne Speicher: Regelung (C), nach Tagesende nachgerechnet ab Mitternacht mit dem echten Wetter, Kamin und allen Störungen des Tages; der Speicherstand am Tagesende ist ausgeglichen. Strom für beide: gelernte COP-Linie bei der Außentemperatur der Stunde, auf die an dem Tag gemessene Heiz-Arbeitszahl skaliert (Abtauungen inklusive). Ist: nur der Strom, während der Verdichter läuft; Standby extra."))}
     <div class="card mt"><h3>${tr("Je {0}", [STAT_PERIODS.find((o) => o[0] === per)[1]])}</h3>${tbl || tr("<p class=\"sub\">Keine Daten.</p>")}
       <p class="sub">${tr("Kosten erscheinen erst, wenn für mindestens")} ${fmt(100 * (V.price_cover_min || 0.9), 0)} ${tr("% der Stunden ein Strompreis bekannt ist: FloorTwin speichert die Tibber-Preise seit 0.75.0 und hat ältere aus dem Log übernommen (")}${fmt(V.priced_hours, 0)} ${tr("Stunden mit Preis). Wärme, Strom und")} ${az} ${tr("gibt es für den ganzen Verlauf (")}${fmt(V.hours, 0)} ${tr("Stunden")}${lr.to ? `${tr(", gerechnet bis")} ${hhmm(lr.to)}` : ""}).${V.running ? tr(" Wird gerade gerechnet …") : ""}</p>
       <div>${actionBtn("stats_relearn", tr("Statistik neu berechnen"), { confirm: tr("Die Statistik aus dem ganzen Verlauf neu rechnen?") })} <span class="act-msg sub"></span></div>${actionNote()}</div>`;
@@ -1618,7 +1634,7 @@ function renderDhw(root) {
   }
   const d = V.dhw, ms = V.manual_state || {};
   const reason = (DHW_REASON_LONG[d.reason] || d.reason || "–").replace("{below}", fmt(V.extra_below_c, 0)).replace("{cross}", fmt(d.extra_from_h, 1));
-  const src = { storage_plan: tr("Speicherplan"), cheapest: tr("günstigste Zeit für Regler C") }[d.source];
+  const src = { storage_plan: tr("Speicherplan"), cheapest: tr("günstigste Zeit für Regelung (C)") }[d.source];
   const win = V.window;
   const status = (DHW_STATUS[d.status] || d.status || "–") + (d.status === "planned" && V.planned_hm ? ` ${V.planned_hm} ${tr("Uhr")}` : "") + (d.status === "planned" && src ? ` (${src})` : "");
   const hasNeed = d.status !== "no_demand" && (d.heat_kwh || 0) >= 0.2;
@@ -1939,6 +1955,42 @@ function importHTML(I, ing) {
     <div class="card mt"><h3>${tr("Startdaten für den nächtlichen Fit")}</h3><p class="sub"><code>two_node_seed.csv.gz</code> ${tr("– wird beim nächsten Fit übernommen.")}</p>${seeds}
       ${ing ? `<div><input type="file" id="seedfile" accept=".gz,.csv"> <button class="btn act" id="seedup">${tr("Hochladen")}</button> <span class="sub" id="seedmsg"></span></div>` : ingOnly()}</div>`;
 }
+/* 0.81.0: expert options – Home Assistant's configuration tab shows only the basic ones */
+function expertValue(o) {
+  return o.kind === "bool" ? (o.value ? tr("an") : tr("aus")) : String(o.value === "" ? "–" : o.value);
+}
+function expertInput(o) {
+  const id = `exp-${o.key}`;
+  if (o.kind === "bool") return `<input type="checkbox" id="${id}" data-exp="${o.key}" data-kind="bool"${o.value ? " checked" : ""}>`;
+  return `<input type="text" id="${id}" data-exp="${o.key}" data-kind="${o.kind}" value="${esc(String(o.value))}" size="${o.kind === "text" ? 28 : 8}">`;
+}
+function expertHTML(E, ing) {
+  if (!E) return "";
+  const groups = E.groups.map((g) => `<details class="mt"><summary><b>${esc(g.name)}</b> <span class="sub">(${g.options.length}${g.options.some((o) => o.changed) ? ` · ${tr("{0} geändert", [g.options.filter((o) => o.changed).length])}` : ""})</span></summary>
+    <div class="scroll"><table class="t"><thead><tr><th>${tr("Option")}</th><th>${tr("Wert")}</th><th>${tr("Standard")}</th></tr></thead><tbody>${g.options.map((o) => `<tr${o.changed ? ' class="on"' : ""}>
+      <td class="wrap"><span title="${esc(o.key)}">${esc(o.name)}</span>${o.help ? `<br><span class="sub">${esc(o.help)}</span>` : ""}</td>
+      <td class="txt">${ing ? expertInput(o) : esc(expertValue(o))}</td>
+      <td class="txt">${esc(o.kind === "bool" ? (o.default ? tr("an") : tr("aus")) : String(o.default === "" ? "–" : o.default))}</td></tr>`).join("")}</tbody></table></div></details>`).join("");
+  return `<div class="card mt"><h3>${tr("Experteneinstellungen")}</h3>
+    <p class="sub">${tr("Die Konfiguration in Home Assistant zeigt nur die Grundeinstellungen. Die übrigen {0} Optionen haben gute Standardwerte; hier kannst du sie ansehen und ändern.", [E.count])}</p>
+    ${groups}
+    ${ing ? `<div class="mt">${actionBtn("expert_save", tr("Speichern"), { primary: true, reload: true })} ${E.saved_defaults ? actionBtn("expert_cleanup", tr("Auf Standard aufräumen ({0})", [E.saved_defaults]), { reload: true, confirm: tr("Gespeicherte Expertenoptionen, die ihrem Standardwert entsprechen, entfernen? Geänderte Werte bleiben.") }) : ""} <span class="act-msg sub"></span></div>` : ingOnly()}</div>`;
+}
+COLLECT.expert_save = () => {
+  const E = (S.settings || {}).expert;
+  if (!E) return null;
+  const cur = {};
+  E.groups.forEach((g) => g.options.forEach((o) => { cur[o.key] = o; }));
+  const values = {};
+  document.querySelectorAll("[data-exp]").forEach((el) => {
+    const o = cur[el.dataset.exp];
+    if (!o) return;
+    const v = el.dataset.kind === "bool" ? el.checked : el.value.trim();
+    if (el.dataset.kind === "bool" ? v !== o.value : v !== String(o.value)) values[o.key] = v;
+  });
+  if (!Object.keys(values).length) { window.alert(tr("Nichts geändert.")); return null; }
+  return { values };
+};
 function renderSettings(root) {
   const D = S.settings || {}, W = D.wizard, I = D.import;
   const ing = S.meta && S.meta.ingress;
@@ -1950,6 +2002,7 @@ function renderSettings(root) {
       <p class="sub mt">${W.has_fitted ? tr("Es gibt bereits gefittete Werte. „Übernehmen“ schreibt die Startwerte in die Konfiguration und stellt <code>two_node_params_source</code> auf <code>auto</code>: FloorTwin rechnet weiter mit dem Fit, die Startwerte wirken erst, wenn du auf <code>config</code> umstellst oder der Fit zurückgesetzt wird.") : tr("„Übernehmen“ schreibt die Startwerte und stellt <code>two_node_params_source</code> auf <code>auto</code>: sobald der nächtliche Fit gelaufen ist, rechnet FloorTwin mit den gelernten Werten.")}</p>
       ${ing ? `<div>${actionBtn("wizard_apply", tr("Übernehmen"), { primary: true, reload: true, confirm: tr("Die Startwerte in die Add-on-Optionen schreiben?") })} <span class="act-msg sub"></span></div>` : ingOnly()}</div>
     ${importHTML(I, ing)}
+    ${expertHTML(D.expert, ing)}
     <div class="card mt"><h3>${tr("Heizkreise")}</h3><p class="sub">${tr("Räume, Heizkreise, Verteiler, neue Ablesungen und gesperrte Nächte bearbeitest du auf der Seite")} <a href="#/heizkreise">${tr("Heizkreise")}</a>.</p></div>`;
   wireActions(root);
   wireForms(root);
@@ -2063,6 +2116,7 @@ function wireBalanceEdit(root) {
 /* ------------------------------------------------------------------ main loop */
 let timer = null;
 async function show() {
+  if (!S.meta) { try { S.meta = await getJSON("./api/meta"); } catch (e) { /* shown below */ } }
   const page = currentPage();
   renderNav(page);
   const root = $("#page");

@@ -936,11 +936,23 @@ def test_planeval_and_replay(client, log, monkeypatch):
 def test_storage_page_is_wired():
     with open(os.path.join(ROOT, "app/floortwin/web/static/app.js"), encoding="utf-8") as fh:
         js = fh.read()
-    for needle in ("render: renderStorage", '"./api/storage"', "./api/storage/savings?days=", "./api/storage/copmap",
+    for needle in ("combo(renderPlan, renderStorage)", '"./api/storage"', "./api/storage/savings?days=", "./api/storage/copmap",
                    "./api/storage/planeval?days=", "./api/storage/replay", "./api/storage/simulate", "!!S.stoSim"):
         assert needle in js
     for name in ("storage_apply", "cop_relearn", "storage_replay"):
         assert name in server.ACTIONS and f'"{name}"' in js
+
+
+def test_meta_features_and_new_pages(client, monkeypatch):
+    from floortwin import config
+    monkeypatch.setattr(config, "FIREPLACE_TEMP_ENTITY", "", raising=False)
+    monkeypatch.setattr(config, "PRICE_ENTITY", "sensor.nordpool", raising=False)
+    f = client.get("/api/meta").json()["features"]
+    assert f["fireplace"] is False and f["price_sensor"] is True
+    js = open(os.path.join(ROOT, "app/floortwin/web/static/app.js"), encoding="utf-8").read()
+    for needle in ('feature: "fireplace"', 'ROUTES = { speicher: "plan", warmwasser: "waermepumpe" }', 'class="diag',
+                   'hasFeature("dhw")'):
+        assert needle in js
 
 
 def test_price_source_text_moved():
@@ -1338,8 +1350,10 @@ def test_heating_curve_cost_everywhere(log):
     assert cc["curve_heat_kwh"] > 0 and cc["curve_cost_eur"] > 0
     assert data.curve_cost(_row(t)["storage"]) == {}            # no target: nothing
     js = open(os.path.join(ROOT, "app/floortwin/web/static/app.js"), encoding="utf-8").read()
-    for s in ("nur Heizkurve", "Kosten nur Heizkurve", "curveTxt(n)", "curveTxt(costs)", "gegenüber Heizkurve", '"Nur Heizkurve"'):
+    # 0.81.0: one headline number against normal control; the curve comparison in "Details"
+    for s in ("nur Heizkurve", "curveDetails(k)", "curveDetails(costs", "Ersparnis gegenüber normaler Regelung", '"Nur Heizkurve"'):
         assert s in js
+    assert "curveTxt(" not in js
 
 
 def test_stats_page_and_api(client, monkeypatch):

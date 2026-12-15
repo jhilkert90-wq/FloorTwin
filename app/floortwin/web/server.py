@@ -114,6 +114,8 @@ ACTIONS = {"dhw_manual": _action_dhw_manual, "dhw_manual_cancel": _action_dhw_ma
            "import_delete_file": lambda b: settings.remove_file(b),
            "seed_delete_file": lambda b: settings.remove_file(b, seed=True),
            "forget_off": lambda b: settings.forget_off(),
+           # 0.81.0: expert options
+           "expert_save": settings.expert_save, "expert_cleanup": lambda b: settings.expert_cleanup(),
            "balance_setup": circuits.save_setup, "balance_goal": circuits.set_goal,
            "balance_lock": circuits.set_locks, "balance_reading": circuits.new_reading,
            # 0.68.0: Speicher
@@ -196,9 +198,21 @@ def create_app() -> FastAPI:
     def health() -> Dict[str, Any]:
         return {"ok": True, "version": __version__}
 
+    def features() -> Dict[str, bool]:
+        """Which optional parts this installation has (0.81.0): the dashboard hides the rest."""
+        c = config
+        return {"fireplace": bool(c.FIREPLACE_TEMP_ENTITY),
+                "dhw": bool(c.DHW_PLAN_ENABLED or c.DHW_STATUS_ENTITY),
+                "nibe_gm": bool(c.HP_START_ESTIMATE_ENTITY),
+                "freqlimit": bool(c.HP_FREQ_LIMIT_ENABLED),
+                "defrost": bool(c.DEFROST_STATUS_ENTITY or c.HP_TIME_TO_DEFROST_ENTITY),
+                "wind": bool(c.WIND_SPEED_ENTITY),
+                "valves": bool(c.RETURN_VALVE_ENTITIES),
+                "price_sensor": bool(c.PRICE_ENTITY)}
+
     @app.get("/api/meta")
     def meta(request: Request) -> Dict[str, Any]:
-        return {"version": __version__, "ingress": is_ingress(request)}
+        return {"version": __version__, "ingress": is_ingress(request), "features": features()}
 
     @app.get("/api/i18n")
     def i18n_texts() -> JSONResponse:
@@ -293,7 +307,8 @@ def create_app() -> FastAPI:
     # ------------------------------------------------------------------ 0.67.0: Einstellungen
     @app.get("/api/settings")
     def settings_view() -> JSONResponse:
-        return JSONResponse({"wizard": settings.wizard_form(), "import": settings.import_view()}, headers=no_cache)
+        return JSONResponse({"wizard": settings.wizard_form(), "import": settings.import_view(),
+                             "expert": settings.expert_view()}, headers=no_cache)
 
     @app.post("/api/wizard/preview")
     async def wizard_preview(request: Request) -> JSONResponse:

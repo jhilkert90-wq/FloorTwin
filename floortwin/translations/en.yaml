@@ -359,6 +359,9 @@ configuration:
   electricity_price_enabled:
     name: '[Price] Tibber prices for the storage plan'
     description: The storage plan uses the Tibber prices (only with storage_mode shadow or active; with off no prices are fetched). Off = the plan only uses PV.
+  price_entity:
+    name: '[Prices] Electricity price sensor'
+    description: 'Empty = Tibber (service tibber.get_prices). Otherwise a Home Assistant sensor with hourly prices in its attributes: Nordpool (raw_today/raw_tomorrow), EPEX Spot (data), Octopus Energy (rates) or a list prices/forecast with start and price. ct/kWh and €/MWh are converted.'
   price_forecast_entity:
     name: '[Price] Exchange price forecast sensor (optional)'
     description: 'Sensor of the Energy Price Forecast EU integration (e.g. sensor.energy_price_forecast_eu_de_current_retail_price). Fills the plan hours Tibber does not cover yet (before tomorrow''s prices are published at about 13:00) with the forecast, converted to the Tibber price by a line FloorTwin learns from the overlapping hours. Empty = those hours use yesterday''s price profile.'

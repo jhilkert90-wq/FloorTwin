@@ -1,6 +1,18 @@
 # Active context
 
-_Last updated: 2026-12-15 (0.80.0)_
+_Last updated: 2026-12-15 (0.81.0)_
+
+## 0.81.0 (2026-12-15) – End user: options, pages, savings, prices, docs
+- Owner: "mach mit 0.81.0 weiter" and chose expert options hidden, 5 pages + Diagnose, a generic
+  price sensor. Done: `config.BASIC` (26) in the HA tab, the rest optional in the schema; expert
+  editor and cleanup on the settings page; nav with five pages and a Diagnose menu, `/api/meta`
+  features; one savings number against controller C; `price_entity`; short DOCS.md, full text in
+  docs/REFERENCE.md.
+- Next: after the update, ask the owner whether the Configuration tab still lists old values
+  (then the cleanup button) and whether the new nav reads well on the phone. The review (B1–B6)
+  is complete with this release.
+- Open: backend texts (why, status, sensor texts) still use the old German label for controller C; only the dashboard labels
+  changed, so sensor texts stay stable.
 
 ## 0.80.0 (2026-12-15) – Physics items, measured first
 - Owner: "mach mit 0.80.0 weiter". Measured on the exports 01.–15.12. before coding (numbers in

@@ -11,8 +11,13 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 def test_options_and_schema_match_defaults():
     doc = yaml.safe_load((ROOT / "floortwin" / "config.yaml").read_text())
-    assert set(doc["options"]) == set(config.DEFAULTS)
+    assert set(doc["options"]) == set(config.BASIC)              # 0.81.0: HA shows the basic options
     assert set(doc["schema"]) == set(config.DEFAULTS)
+    assert set(config.BASIC) <= set(config.DEFAULTS) and len(config.BASIC) == len(set(config.BASIC))
+    for key, typ in doc["schema"].items():                        # expert options are optional
+        assert key in config.BASIC or str(typ).endswith("?"), key
+    for key, value in doc["options"].items():
+        assert value == config.DEFAULTS[key] or (value in ("off", False) and config.DEFAULTS[key] == "off"), key
     assert doc["slug"] == "floortwin" and doc["version"] == __version__
     assert "all_addon_configs:ro" in doc["map"]
 
@@ -35,6 +40,3 @@ def test_model_defaults_match_option_defaults():
     p = tn.TwoNodeParams()
     for k in ("cr", "cs", "r", "u", "gpv", "bl", "gfp", "q0", "s0", "eta"):
         assert getattr(p, k) == config.DEFAULTS[f"two_node_{k}"], k
-    doc = yaml.safe_load((ROOT / "floortwin" / "config.yaml").read_text())
-    for k in ("cr", "gfp", "s0"):
-        assert doc["options"][f"two_node_{k}"] == config.DEFAULTS[f"two_node_{k}"], k

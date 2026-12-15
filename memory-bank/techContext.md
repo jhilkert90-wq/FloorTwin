@@ -11,7 +11,8 @@
   - `floortwin/`: add-on folder (`config.yaml`, `DOCS.md`, `README.md`, translations, the
     `CHANGELOG.md` link);
   - `tests/`;
-  - `docs/`: architecture and releasing;
+  - `docs/`: architecture, releasing and `REFERENCE.md` (the full user reference; `floortwin/DOCS.md`
+    is the short guide since 0.81.0);
   - `plans/ROADMAP.md`;
   - `memory-bank/`;
   - `scripts/`: `check_docs.py`, `release.py`.

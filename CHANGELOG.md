@@ -8,6 +8,30 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.81.0] - 2026-12-15
+
+### Added
+- Option `price_entity`: prices from any Home Assistant price sensor instead of Tibber – Nord Pool
+  (`raw_today` / `raw_tomorrow`), EPEX Spot (`data`), Octopus Energy (`rates`) and generic
+  `prices` / `forecast` lists; ct/kWh and €/MWh are converted. The storage page names the source.
+- Dashboard **Einstellungen → Experteneinstellungen**: every expert option in groups with help
+  text, value and default; *Speichern* writes changes, *Auf Standard aufräumen* removes saved
+  values that equal their defaults.
+
+### Changed
+- The add-on's Configuration tab shows only the 26 basic options (sensors, limits, prices, modes).
+  The other options are optional and keep FloorTwin's defaults; Home Assistant hides them under
+  "Show unused optional configuration options". Values you saved before stay.
+- Dashboard: five main pages (Übersicht, Plan & Speicher, Statistik, Wärmepumpe & Warmwasser,
+  Einstellungen) and a "Diagnose" menu (Verlauf, Heizkreise, Kamin, Modell & Fit). Old links
+  still work. The Kamin page and the hot-water card are hidden without their sensors.
+- One savings number everywhere: "Ersparnis gegenüber normaler Regelung" (against controller C
+  without the screed store). The heating-curve comparison moved into a collapsed "Details"
+  block; negative values say why.
+- Plainer labels: "Regelung (C)" for controller C, "Gradminuten (GM)" for degree minutes.
+- The add-on's Documentation tab is now a short user guide; the full text moved to
+  `docs/REFERENCE.md`.
+
 ## [0.80.0] - 2026-12-15
 
 ### Added
@@ -1793,7 +1817,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.80.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.81.0...HEAD
+[0.81.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.80.0...v0.81.0
 [0.80.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.79.0...v0.80.0
 [0.79.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.78.2...v0.79.0
 [0.78.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.78.1...v0.78.2

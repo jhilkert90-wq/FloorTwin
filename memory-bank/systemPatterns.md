@@ -274,6 +274,15 @@ above the target. A steady screed below the room only means "gains exceed losses
 - Training windows end one horizon before the held-out days; a new set needs the paired 4-h gain
   ≥ `GAIN_Z` × its block standard error; standard errors are cluster-robust over 8-h blocks.
 
+## Options and pages (0.81.0)
+- `config.BASIC` is the HA options block; the schema covers all of `DEFAULTS`, non-basic types end
+  in `?` (tests/test_addon_config.py). `web/settings.expert_view/save/cleanup` edit the rest via
+  `supervisor.save_options` / `replace_options`; labels from `addon_translations` in the image.
+- Pages in app.js: `PAGES` with `diag` (Diagnose menu) and `feature` (from `/api/meta` features);
+  `combo()` renders several old pages into one; `ROUTES` maps old hashes.
+- `price.parse_price_sensor` normalises sensor attributes to `{start_time, price}` for
+  `_parse_price_entries`; `price.price_source()` names the source.
+
 ## Web dashboard (0.63.0)
 - The web layer only reads (the cycle log via `web/data.py`). Anything that changes state must go
   through a flag, the options or a background job, behind `server.require_ingress`.

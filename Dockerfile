@@ -31,6 +31,8 @@ RUN pip3 install --no-cache-dir --upgrade pip \
 
 # Only the FloorTwin package.
 COPY app/floortwin/ /app/floortwin/
+# 0.81.0: option names and help texts for the expert settings on the dashboard
+COPY floortwin/translations/ /app/floortwin/addon_translations/
 RUN chmod +x /app/floortwin/run.sh
 
 EXPOSE 3001 8099

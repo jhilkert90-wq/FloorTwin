@@ -1013,3 +1013,21 @@ sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
   `_day_cop_scale` (measured heating el ÷ el the line expects, clipped 0.4–1.6); costs None below
   `PRICE_COVER` (0.9) priced hours.
   `web/statsview.view` caches it 60 s for `/api/stats`; action `stats_relearn`.
+
+## Options, pages and price sources (0.81.0)
+- **Options:** `config.BASIC` (26 keys) is the add-on's `options:` block; `schema:` lists all of
+  `config.DEFAULTS`, every non-basic type ends in `?`, so Home Assistant hides it until set.
+  `web/settings.py`: `expert_view()` groups the other keys (labels and help from the add-on
+  translations, copied into the image as `addon_translations/`), `expert_save(body)` coerces and
+  writes through `supervisor.save_options`, `expert_cleanup()` drops saved values equal to their
+  defaults with `supervisor.replace_options`.
+- **Pages:** `app.js` `PAGES` holds five main pages and the `diag` pages of the Diagnose menu;
+  `combo()` renders Plan + Speicher and Wärmepumpe + Warmwasser into one page; `ROUTES` maps the
+  old hashes. `/api/meta` returns `features` (fireplace, dhw, nibe_gm, freqlimit, defrost, wind,
+  valves, price_sensor); `hasFeature()` hides the Kamin page and the hot-water parts.
+- **Savings:** the headline is `savings_eur` / `savings_day` / `savings_vs_c_eur` (plan or actual
+  against controller C without storage); the heating-curve comparison sits in `curveDetails()`.
+- **Prices:** `price.PriceOptimizer.refresh_prices_if_needed` reads `config.PRICE_ENTITY` with
+  `ha.get_entity` and `parse_price_sensor(state)` when set, else `tibber.get_prices`; both feed
+  `_parse_price_entries` (15-min → hourly merge). `storage_texts.price_source_text` names the source.
+

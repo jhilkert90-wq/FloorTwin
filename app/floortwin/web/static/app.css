@@ -26,6 +26,14 @@ nav{display:flex;gap:6px;overflow-x:auto;padding-bottom:10px;margin-bottom:6px;s
 nav::-webkit-scrollbar{display:none}
 nav a{flex:none;color:var(--mu);text-decoration:none;padding:6px 11px;border-radius:9px;font-size:13px;border:1px solid transparent}
 nav a.on{background:var(--card2);color:var(--tx);border-color:var(--line)}
+nav details.diag{flex:none;display:flex}
+nav details.diag summary{list-style:none;cursor:pointer;color:var(--mu);padding:6px 11px;border-radius:9px;font-size:13px;border:1px dashed var(--line)}
+nav details.diag summary::-webkit-details-marker{display:none}
+nav details.diag summary::after{content:" ▸"}
+nav details.diag[open] summary::after{content:" ▾"}
+nav details.diag.on summary{color:var(--tx)}
+nav details.diag>div{display:inline-flex;gap:6px;margin-left:6px}
+nav details.diag[open]{display:inline-flex;align-items:center}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0}
 .k{color:var(--mu);font-size:12px;text-transform:uppercase;letter-spacing:.6px}
 .v{font-size:22px;font-weight:650;font-variant-numeric:tabular-nums}

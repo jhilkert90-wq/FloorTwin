@@ -319,3 +319,112 @@ def upload_target(kind: str, name: str) -> Optional[Tuple[str, str]]:
         from .. import balance_import as bi
         return bi.files_dir(), base
     return None
+
+
+# ---------------------------------------------------------------------------- expert options (0.81.0)
+# Home Assistant's configuration tab shows only ``config.BASIC``; every other option is optional
+# there and edited here.  Groups by key prefix, first match wins.
+EXPERT_GROUPS: List[Tuple[str, Tuple[str, ...]]] = [
+    (N_("Regelung"), ("cascade_", "clamp_", "max_step_", "deadband_", "outlet_round", "off_margin", "grace_",
+                      "active_hours", "cycle_interval", "legacy_", "target_", "heating_min", "defrost_recovery")),
+    (N_("Speicher und Preise"), ("storage_", "price_", "pv_offset", "household_", "electricity_", "feed_in")),
+    (N_("Warmwasser"), ("dhw_",)),
+    (N_("Wärmepumpe"), ("hp_", "cop_", "profile_", "standby_", "heat_forecast")),
+    (N_("Modell und Fit"), ("two_node_", "heat_carrier", "floor_min_spread", "fireplace_duration")),
+    (N_("Kühlung"), ("cooling_",)),
+]
+OTHER_GROUP = N_("Sonstiges")
+_TR_CACHE: Dict[str, Dict[str, Any]] = {}
+
+
+def _addon_translations(lang: str) -> Dict[str, Any]:
+    """Names and help texts of the options (``floortwin/translations``; in the image next to the package)."""
+    if lang in _TR_CACHE:
+        return _TR_CACHE[lang]
+    import yaml
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    for folder in (os.path.join(here, "addon_translations"),
+                   os.path.join(here, "..", "..", "floortwin", "translations")):
+        try:
+            with open(os.path.join(folder, f"{lang}.yaml"), encoding="utf-8") as fh:
+                _TR_CACHE[lang] = (yaml.safe_load(fh) or {}).get("configuration") or {}
+                return _TR_CACHE[lang]
+        except (OSError, ValueError):
+            continue
+    _TR_CACHE[lang] = {}
+    return _TR_CACHE[lang]
+
+
+def _group_of(key: str) -> str:
+    for name, prefixes in EXPERT_GROUPS:
+        if key.startswith(prefixes):
+            return name
+    return OTHER_GROUP
+
+
+def _kind(default: Any) -> str:
+    return "bool" if isinstance(default, bool) else "int" if isinstance(default, int) else \
+        "float" if isinstance(default, float) else "text"
+
+
+def expert_view() -> Dict[str, Any]:
+    """The expert options grouped, with name, help, current value, default and whether it is saved."""
+    from .. import supervisor
+    saved = supervisor.read_options()
+    tr = _addon_translations(i18n.current())
+    groups: Dict[str, List[Dict[str, Any]]] = {}
+    for key, default in config.DEFAULTS.items():
+        if key in config.BASIC:
+            continue
+        info = tr.get(key) or {}
+        value = getattr(config, key.upper(), default)
+        groups.setdefault(_group_of(key), []).append({
+            "key": key, "name": str(info.get("name") or key), "help": str(info.get("description") or ""),
+            "kind": _kind(default), "value": value, "default": default,
+            "changed": value != default, "saved": key in saved})
+    order = [n for n, _ in EXPERT_GROUPS] + [OTHER_GROUP]
+    out = [{"name": t(n), "options": groups[n]} for n in order if n in groups]
+    n_saved_default = sum(1 for g in out for o in g["options"] if o["saved"] and not o["changed"])
+    return {"groups": out, "count": sum(len(g["options"]) for g in out), "saved_defaults": n_saved_default}
+
+
+def expert_save(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Save changed expert options (``{"values": {key: value}}``), typed like their defaults."""
+    from .. import supervisor
+    values = (body or {}).get("values") if isinstance(body, dict) else None
+    if not isinstance(values, dict) or not values:
+        return {"ok": False, "message": t("Nichts geändert.")}
+    changes = {}
+    for key, raw in values.items():
+        if key not in config.DEFAULTS or key in config.BASIC:
+            continue
+        default = config.DEFAULTS[key]
+        if isinstance(default, (int, float)) and not isinstance(default, bool) and isinstance(raw, str):
+            try:
+                raw = float(raw.strip().replace(",", "."))
+            except ValueError:
+                return {"ok": False, "message": t("{key}: keine Zahl.", key=key)}
+        value = config._coerce(default, raw)
+        changes[key] = value
+    if not changes:
+        return {"ok": False, "message": t("Nichts geändert.")}
+    ok, msg = supervisor.save_options(changes)
+    if ok:
+        config.load()
+    return {"ok": bool(ok), "message": msg, "saved": sorted(changes)}
+
+
+def expert_cleanup() -> Dict[str, Any]:
+    """Drop every saved expert option that equals its default, so Home Assistant hides it again."""
+    from .. import supervisor
+    saved = supervisor.read_options()
+    drop = [k for k, v in saved.items() if k in config.DEFAULTS and k not in config.BASIC
+            and config._coerce(config.DEFAULTS[k], v) == config.DEFAULTS[k]]
+    if not drop:
+        return {"ok": True, "message": t("Keine gespeicherten Standardwerte – nichts aufzuräumen."), "removed": 0}
+    keep = {k: v for k, v in saved.items() if k not in drop}
+    ok, msg = supervisor.replace_options(keep)
+    if ok:
+        config.load()
+        msg = t("{n} Expertenoptionen mit Standardwert entfernt; Home Assistant blendet sie aus.", n=len(drop))
+    return {"ok": bool(ok), "message": msg, "removed": len(drop) if ok else 0}

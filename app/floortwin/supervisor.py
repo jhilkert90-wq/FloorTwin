@@ -34,9 +34,19 @@ def _read_options(path: str) -> Dict[str, Any]:
 
 def save_options(changes: Dict[str, Any]) -> Tuple[bool, str]:
     """Merge ``changes`` into the add-on options. Returns (ok, message)."""
-    path = config.OPTIONS_FILE
-    options = _read_options(path)
+    options = _read_options(config.OPTIONS_FILE)
     options.update(changes)
+    return replace_options(options)
+
+
+def read_options() -> Dict[str, Any]:
+    """The saved add-on options (what the user set; missing keys use the defaults)."""
+    return _read_options(config.OPTIONS_FILE)
+
+
+def replace_options(options: Dict[str, Any]) -> Tuple[bool, str]:
+    """Write the whole option set (0.81.0: also to drop expert values). Returns (ok, message)."""
+    path = config.OPTIONS_FILE
     token = os.environ.get("SUPERVISOR_TOKEN")
     if token:
         try:

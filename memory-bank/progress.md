@@ -1,9 +1,14 @@
 # Progress
 
+## Works (0.81.0)
+- Basic/expert options (HA tab shows 26), expert editor and cleanup on the dashboard; five pages
+  plus a Diagnose menu, hidden pages and cards without their feature; one savings number against
+  controller C; prices from any HA price sensor (`price_entity`); short add-on docs with the full
+  reference in docs/REFERENCE.md. The full review (A and B items) is done.
+
 ## Works (0.80.0)
 - PV forecast shift learned daily from the log (owner: +45 min); airing detection paused 2 h after
   a fire; heat carrier and spread options. Review items A8 and A10 closed without code.
-- Open from the review: end-user release 0.81.0 (B1–B6), needs the owner's go.
 
 ## Works (0.79.0)
 - Correctness release from the full review: observer restart keeps the slow disturbance; clean

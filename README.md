@@ -61,7 +61,8 @@ FloorTwin writes the wanted **supply temperature** to an entity; a small automat
 passes it to the heat pump (Modbus, a "virtual outdoor temperature", an API …). Everything else
 is optional and switches itself on once its entity is set:
 
-- hourly prices (Home Assistant Tibber integration, plus a price forecast for later hours),
+- hourly or 15-minute prices (the Tibber integration, or any price sensor such as Nord Pool,
+  EPEX Spot or Octopus Energy, plus a price forecast for later hours),
   PV power and PV forecast, weather forecast, wind speed;
 - fireplace temperature, switched circuits (room thermostats, a basement valve);
 - heat pump details such as compressor frequency, degree minutes, defrost and the hot-water tank.
@@ -90,13 +91,16 @@ your Home Assistant profile language (German for `de`, English for every other l
 | | |
 |---|---|
 | ![Plan page: the last 24 h and the next 24 h on one time axis](docs/images/screenshot-plan.png) | ![Statistics page: heat, electricity and SPF per day](docs/images/screenshot-statistics.png) |
-| **Plan** – the last 24 h and the next 24 h on one axis: room with band, heat, price, compressor Hz | **Statistics** – heat, electricity, SPF and costs for heating and hot water, per day, month and year |
+| **Plan & storage** – the last 24 h and the next 24 h on one axis: room with band, heat, price, compressor Hz | **Statistics** – heat, electricity, SPF and costs for heating and hot water, per day, month and year |
 | ![Storage page: the plan, its costs and a what-if simulation](docs/images/screenshot-storage.png) | ![Heat pump page: the learned compressor power profile](docs/images/screenshot-heat-pump.png) |
-| **Storage** – the plan, its savings, a what-if simulation, the COP map and plan against reality | **Heat pump** – the learned power profile, frequency limit and defrost profile |
+| **Plan & storage** (lower part) – the plan, its savings, a what-if simulation, the COP map and plan against reality | **Heat pump & hot water** – the learned power profile, frequency limit, defrost profile and hot-water plan |
 
-Further pages: **History**, **Heating circuits** (room-by-room balancing of the floor circuits),
-**Hot water**, **Fireplace**, **Model & fit** (the control loop live, the nightly fit, log
-evaluation and export) and **Settings** (start values from house data, history import).
+Five main pages – **Overview**, **Plan & storage**, **Statistics**, **Heat pump & hot water**
+and **Settings** (start values from house data, history import, expert options) – and a
+**Diagnostics** menu with **History**, **Heating circuits** (room-by-room balancing of the floor
+circuits), **Fireplace** and **Model & fit** (the control loop live, the nightly fit, log
+evaluation and export). Pages for parts you have not set up are hidden. Savings are shown as one
+number: against FloorTwin's normal control without the screed store.
 
 ## Getting started
 
@@ -110,8 +114,10 @@ evaluation and export) and **Settings** (start values from house data, history i
 4. Compare its supply temperature with your heating curve for a few days, then switch to
    `mode: active` and let your automation pass the setpoint on.
 
-The add-on's **Documentation** tab ([floortwin/DOCS.md](floortwin/DOCS.md)) walks through every
-option and page.
+The add-on's **Configuration** tab shows only the 26 basic options; the expert options keep
+their defaults and are edited on the dashboard (**Settings → Expert settings**). The
+**Documentation** tab ([floortwin/DOCS.md](floortwin/DOCS.md)) is a short guide; every option and
+formula is in [docs/REFERENCE.md](docs/REFERENCE.md).
 
 ## Safety
 

@@ -94,6 +94,17 @@ def test_no_gain_keeps_dynamics_but_corrects_s0(store_cfg, monkeypatch):
     assert "nicht spürbar besser" in " ".join(rep.fit_reasons(r))
     hist = rep.history_table  # history table knows the new status
     assert hist is not None
+    # 0.78.2: the written set carries the disturbance its observer needs on the newest hours
+    assert r["dist_start_kw"] is not None and abs(r["dist_start_kw"]) < 0.2
+    assert json.load(open(os.path.join(fit.data_dir(), fit.PARAMS_FILE)))["dist_start_kw"] == r["dist_start_kw"]
+
+
+def test_dist_start_is_the_mean_of_the_newest_hours_clipped():
+    g = synthetic_grid(TRUE, days=4)
+    assert abs(fit.dist_start(g, TRUE)) < 0.1
+    off = fit.dist_start(g, replace(TRUE, s0=2.5))          # a wrong s0 needs a large disturbance
+    assert off is not None and -fit.DIST_START_MAX <= off < -0.3
+    assert fit.dist_start(g.iloc[:0], TRUE) is None
 
 
 def test_better_set_is_accepted_with_consistent_s0(store_cfg, monkeypatch):

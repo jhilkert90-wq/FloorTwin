@@ -50,6 +50,7 @@ PARAMS_FILE = "params_auto.json"
 HISTORY_FILE = "fit_history.jsonl"
 STATUS_FILE = "fit_status.json"
 LAST_RUN_FILE = "fit_last_run.json"
+WRITTEN = ("accepted", "kv_updated", "s0_updated")     # statuses that write params_auto.json
 FLAG_FILE_NAME = "fit_flag"
 PRIOR_WEIGHT = 0.05
 WEAK_REL_SE = 1.0          # 0.59.0: standard error above the value = not told from zero ...
@@ -64,6 +65,8 @@ MIN_GAIN = 0.005          # later sets must improve the validation MAE 4 h by >=
 MAX_DIST_KW = 0.5         # mean observer disturbance on the validation days
 S0_RANGE = (-3.0, 3.0)
 S0_MIN_CHANGE = 0.05      # smaller s0 changes are not written
+DIST_START_HOURS = 24.0   # 0.78.2: the observer of a new set starts with its mean disturbance of the
+DIST_START_MAX = 1.0      # newest hours of the replay (clipped to ± this) instead of 0 [kW]
 S0_DIST_TOL = 0.02        # 0.78.1: an s0 may raise |validation disturbance| by at most this [kW]
 S0_WEATHER_DAYS = 3       # 0.78.1: window length of the s0 temperature check [days]
 S0_WEATHER_MAX = 20       # at most this many windows (newest first)
@@ -524,6 +527,32 @@ def load_auto_params() -> Optional[tn.TwoNodeParams]:
         return None
 
 
+def auto_dist_start() -> float:
+    """0.78.2: start disturbance [kW] of the current auto set (0 if unknown)."""
+    data = _read_json(_path(PARAMS_FILE)) or {}
+    try:
+        v = float(data.get("dist_start_kw") or 0.0)
+    except (TypeError, ValueError):
+        return 0.0
+    return float(np.clip(v, -DIST_START_MAX, DIST_START_MAX)) if np.isfinite(v) else 0.0
+
+
+def dist_start(g: pd.DataFrame, p: tn.TwoNodeParams, hours: float = DIST_START_HOURS) -> Optional[float]:
+    """0.78.2: mean observer disturbance [kW] of ``p`` over the newest ``hours`` of ``g``.
+
+    On a parameter change the runtime observer starts with this value: resetting it to 0 threw
+    away a loss the new set is known to need and let the plan coast too long (owner, 15.12.)."""
+    try:
+        ser = observer_disturbance_series(g, p)
+    except Exception:  # pragma: no cover - logged, never fatal
+        LOGGER.warning("Start disturbance not computed", exc_info=True)
+        return None
+    if ser is None or not len(ser):
+        return None
+    last = ser[ser.index >= ser.index[-1] - pd.Timedelta(hours=hours)]
+    return round(float(np.clip(last.mean(), -DIST_START_MAX, DIST_START_MAX)), 3)
+
+
 def limit_step(new: tn.TwoNodeParams, cur: tn.TwoNodeParams, max_step: float,
                free: Iterable[str] = ()) -> Tuple[tn.TwoNodeParams, Dict[str, float]]:
     """Clip each parameter change to ``max_step`` of max(|current|, scale); ``free`` keys (kv with
@@ -822,6 +851,7 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = 
         result["val_mae_all_new"] = result["val_mae_all_current"]
     else:
         return result
+    result["dist_start_kw"] = dist_start(g_val, replace(chosen, **result["params_new"]))
     _write_json(_path(PARAMS_FILE), {
         "params": result["params_new"], "accepted_at": now.isoformat(), "status": result["status"],
         "data_from": result["data_from"], "data_to": result["data_to"],
@@ -832,6 +862,7 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = 
         "weak_kept": result.get("weak_kept", []), "std_err": result.get("std_err", {}),
         "val_mae_4h_all_windows": result["val_mae_all_new"]["4h"],
         "airing_windows_dropped": result.get("airing_windows_dropped"),
+        "dist_start_kw": result["dist_start_kw"],
     })
     return result
 
@@ -1039,7 +1070,7 @@ def run(do_ingest: bool = True, do_fit: bool = True, ha_client: Any = None) -> D
             _write_json(_path(META_FILE), m2)
         try:
             summary["fit"] = fit_once(store, fresh=fresh)
-            if fresh and summary["fit"].get("status") == "accepted" and len(store):
+            if fresh and summary["fit"].get("status") in WRITTEN and len(store):
                 save_store(store, fresh_fit_pending=False)        # the next fits are ordinary again
         except Exception as exc:  # pragma: no cover - logged, never fatal
             LOGGER.exception("Two-node fit failed")

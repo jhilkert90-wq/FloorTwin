@@ -1,6 +1,14 @@
 # Active context
 
-_Last updated: 2026-12-14 (0.78.1)_
+_Last updated: 2026-12-15 (0.78.2)_
+
+## 0.78.2 (2026-12-15) – Observer keeps the expected disturbance on a new set
+- Owner asked what went wrong in the night 14./15.12. (export 06:44): after a manual fit the
+  observer disturbance was reset to 0, the plan coasted 4 h and the room fell 0.06 K below target.
+- Done: `dist_start_kw` in params_auto.json, `Observer.rebase(reason, dist_kw)`, fresh mode ends
+  after any written run. Numbers in learnings.
+- Next: check in the next export that a new set starts near the replayed value and the plan does
+  not pause longer than before.
 
 ## 0.78.1 (2026-12-14) – s0 guard and s0 by outdoor temperature
 - Owner saw "Estrich minus Rücklauf" jump −0.363 → −0.012 K and asked whether mild weather is the

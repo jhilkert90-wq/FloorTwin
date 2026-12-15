@@ -329,6 +329,29 @@ def test_disturbance_reset_when_parameters_change():
     assert row["observer_rebased"] == "parameter set changed" and abs(row["state"]["dist_kw"]) < 0.2
 
 
+def test_new_auto_set_starts_with_its_expected_disturbance(monkeypatch):
+    # 0.78.2: the owner's night 14./15.12. – a reset to 0 kW let the plan coast four hours
+    from floortwin import fit as tf
+    config.set_option("two_node_params_source", "auto")
+    from floortwin import data as tdd
+    base = {k: getattr(tf.config_params(), k) for k in tdd.PARAM_KEYS}
+    tf._write_json(tf._path(tf.PARAMS_FILE), {"params": dict(base, u=0.15), "dist_start_kw": -0.3})
+    ft = cycle.FloorTwin(FakeHA(BASE))
+    ft.run_cycle(T0)
+    ft.observer.state["x"][2] = 1.5
+    tf._write_json(tf._path(tf.PARAMS_FILE), {"params": dict(base, u=0.16), "dist_start_kw": -0.3})
+    row = ft.run_cycle(T0 + 600)
+    assert row["observer_rebased"] == "parameter set changed, start -0.30 kW"
+    assert abs(row["state"]["dist_kw"] + 0.3) < 0.2 and ft.observer.state["rebased"]["start_kw"] == -0.3
+    config.set_option("two_node_params_source", "config")   # switch to the options: back to 0
+    ft.observer.state["x"][2] = 1.5
+    row = ft.run_cycle(T0 + 1200)
+    assert row["observer_rebased"] == "parameter set changed" and abs(row["state"]["dist_kw"]) < 0.2
+    assert tf.auto_dist_start() == -0.3
+    tf._write_json(tf._path(tf.PARAMS_FILE), {"params": {}, "dist_start_kw": 7})
+    assert tf.auto_dist_start() == 1.0
+
+
 def test_cycle_explains_itself_in_the_log(caplog):
     import logging
     config.set_option("pv_forecast_entity", "sensor.pv_fc")

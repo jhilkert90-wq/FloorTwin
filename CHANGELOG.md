@@ -8,6 +8,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.78.2] - 2026-12-15
+
+### Fixed
+- After a new fit set the observer kept the unexplained heat loss the new set is known to need
+  (from the fit's replay of the last 24 h) instead of resetting it to 0. The reset made the plan
+  too optimistic: on 15.12. the heat pump paused 4 h and the room fell below target.
+- The lenient fit mode after a rebuilt data store now ends after the first run that writes
+  values (also "s0 nachgeführt"), so a slightly worse set is no longer taken later.
+
 ## [0.78.1] - 2026-12-14
 
 ### Fixed
@@ -1734,7 +1743,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.78.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.78.2...HEAD
+[0.78.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.78.1...v0.78.2
 [0.78.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.78.0...v0.78.1
 [0.78.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.77.2...v0.78.0
 [0.77.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.77.1...v0.77.2

@@ -98,6 +98,9 @@ def test_slow_mean_follows_a_lasting_disturbance():
     assert -0.95 < o.slow_dist < -0.6
     o.rebase("test")
     assert o.slow_dist == 0.0
+    o.rebase("new set", -0.3)                       # 0.78.2: start from the expected disturbance
+    assert o.slow_dist == pytest.approx(-0.3) and o.x[2] == pytest.approx(-0.3)
+    assert o.state["rebased"]["start_kw"] == -0.3 and o.state["P"][2][2] == pytest.approx(0.09)
 
 
 def test_lasting_part_stays_over_the_horizon():

@@ -587,6 +587,12 @@ The legacy `heat_forecast_state.json` (`cop_bins` at half weight, `daily_energy`
    - Guard (0.78.1): a new s0 (≥ `S0_MIN_CHANGE`) is only taken if |validation disturbance| with
      it is at most `S0_DIST_TOL` (0.02 kW) above the value with the current s0 and the same
      dynamics; otherwise the code is `s0_worse` and the current s0 stays.
+   - Start disturbance (0.78.2): every written set stores `dist_start_kw`, the mean replayed
+     observer disturbance of that set over the newest 24 h of the validation grid (`dist_start`,
+     clipped ±`DIST_START_MAX`). The cycle passes it to `Observer.rebase(reason, dist_kw)` when
+     the auto set changes (`fit.auto_dist_start`); a switch to the options or the first start
+     still begin at 0. The fresh mode after a sensor change ends after any written run
+     (`WRITTEN`: accepted, kv_updated, s0_updated), not only after `accepted`.
    - Temperature check (0.78.1, `s0_by_weather`): `estimate_s0` per 3-day window (24 h warm-up,
      at most 20, newest first), least-squares lines of s0 over the mean AT and the mean P, stored
      as `s0_weather` in the run result and shown on the fit page. It is a diagnostic only, and

@@ -428,26 +428,28 @@ class Observer:
         self.state["rt_skip"] = False
         return True
 
-    def rebase(self, reason: str) -> bool:
+    def rebase(self, reason: str, dist_kw: float = 0.0) -> bool:
         """Forget the disturbance estimate (e.g. after a parameter change).
 
         The disturbance compensated the errors of the previous parameter set (or
         of the legacy observer it was imported from); with new parameters it
-        must start again at 0 with a wide variance so it adapts quickly.  Room
-        and screed estimates are kept.
+        starts again at ``dist_kw`` with a wide variance so it adapts quickly.
+        0.78.2: ``dist_kw`` is the mean disturbance the fit replayed for the new set
+        on the newest hours (0 if unknown).  Room and screed estimates are kept.
         """
         if not self.ready:
             return False
         x = list(self.state["x"])
         old = x[2]
-        x[2] = 0.0
+        dist_kw = float(dist_kw) if dist_kw is not None and math.isfinite(dist_kw) else 0.0
+        x[2] = dist_kw
         cov = np.array(self.state["P"], dtype=float)
         cov[2, :] = 0.0
         cov[:, 2] = 0.0
         cov[2, 2] = 0.3 ** 2
-        self.state.update(x=x, P=cov.tolist(), dist_slow=0.0,
-                          rebased={"reason": reason, "old_dist_kw": rnd(old, 3)})
-        LOGGER.info("Observer: disturbance reset from %+.2f kW to 0 (%s)", old, reason)
+        self.state.update(x=x, P=cov.tolist(), dist_slow=dist_kw,
+                          rebased={"reason": reason, "old_dist_kw": rnd(old, 3), "start_kw": rnd(dist_kw, 3)})
+        LOGGER.info("Observer: disturbance reset from %+.2f kW to %+.2f kW (%s)", old, dist_kw, reason)
         return True
 
     def screed_sd(self) -> Optional[float]:

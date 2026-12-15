@@ -72,6 +72,10 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
     heat on average. Since 0.78.1 a new s0 is only taken when the unexplained heat on the held-out
     days does not grow (reason "der bisherige Wert bleibt" otherwise). A rebuilt data store with a
     different PV scale, for example, can move s0 a lot without the model getting better.
+  - **New set, same expected loss (0.78.2):** when a new set is taken, the observer's unexplained
+    heat no longer starts at 0 but at the value the fit replayed for the new set on the newest
+    24 h (clipped to ±1 kW). Before, a reset to 0 could make the plan too optimistic and let the
+    heat pump pause for hours.
   - **s0 by outdoor temperature (0.78.1):** the fit page shows s0 per 3-day window over the mean
     outdoor temperature, with a regression line and one sentence: a clear dependence
     (|r| ≥ 0.6 and at least 0.05 K per K), or "a single value fits". This is for checking only;

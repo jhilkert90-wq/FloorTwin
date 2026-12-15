@@ -655,3 +655,12 @@
   observer moves the validation disturbance only −0.279 → −0.248 kW and widens the window scatter
   0.37 → 0.47. One s0 is the better choice for now.
 - One `estimate_s0` per 3-day window costs about 8 observer replays of 4 days.
+
+## Observer reset after a new set (owner export 2026-12-15 06:44)
+- Manual fit 00:39 local accepted a set (s0 −0.012 → −0.152, validation disturbance −0.445 →
+  −0.408 kW). The cycle reset the disturbance from −0.15 (slow −0.22) to 0 kW.
+- The plan then let the heat pump pause 01:40–05:54 (room 22.59 °C, 0.3 K above target); the
+  disturbance ran back to −0.9 kW, screed 25.05 → 23.67 °C, room 22.60 → 22.24 °C.
+- Replaying the observer over the last 72 h: new set −0.30 kW on the last 24 h, old set −0.35 kW.
+- The run was still "fresh" (tolerance 2 %) because the rebuild run ended `s0_updated`; the 4-h
+  MAE got 1.5 % worse (0.0549 → 0.0557) and was accepted.

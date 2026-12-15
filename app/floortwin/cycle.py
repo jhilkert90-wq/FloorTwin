@@ -511,8 +511,12 @@ class FloorTwin:
         if self.state.get("params_signature") != signature:
             reason = ("first start / legacy import" if self.state.get("params_signature") is None
                       else "parameter set changed")
-            if self.observer.rebase(reason):
-                row_rebased = reason
+            start = 0.0
+            if p_source == "auto" and self.state.get("params_signature") is not None:
+                from . import fit as tf          # 0.78.2: start from the disturbance the new set needs
+                start = tf.auto_dist_start()
+            if self.observer.rebase(reason, start):
+                row_rebased = reason if not start else f"{reason}, start {start:+.2f} kW"
             self.state["params_signature"] = signature
         LOGGER.debug("Inputs: room=%s outdoor=%s supply=%s return=%s heat=%s kW pv=%.2f kW sun=%s fire=%s dhw=%s "
                      "mode=%s (%s=%r) params=%s %s", m.room, m.outdoor, m.outlet, m.inlet, m.power_kw, m.pv_kw, m.sun,

@@ -24,7 +24,7 @@ def entities():
     config.set_option("indoor_temp_entity", "sensor.room_old")
 
 
-def _run(monkeypatch, store_before):
+def _run(monkeypatch, store_before, status="rejected"):
     seen = {}
 
     def fake_ingest(ha, store, now=None):
@@ -33,7 +33,7 @@ def _run(monkeypatch, store_before):
         return fit.upsert(store, new), {"status": "ok"}
 
     monkeypatch.setattr(fit, "ingest", fake_ingest)
-    monkeypatch.setattr(fit, "fit_once", lambda store, now=None, fresh=False: seen.update(fresh=fresh) or {"status": "rejected"})
+    monkeypatch.setattr(fit, "fit_once", lambda store, now=None, fresh=False: seen.update(fresh=fresh) or {"status": status})
     summary = fit.run(do_ingest=True, do_fit=True, ha_client=object())
     return seen, summary
 
@@ -55,6 +55,18 @@ def test_changed_room_sensor_rebuilds_the_store(store_cfg, entities, monkeypatch
     # the next night (fit still not accepted): incremental again, but the fit stays fresh
     seen2, summary2 = _run(monkeypatch, None)
     assert seen2["rows_in"] > 0 and "sensor_change" not in summary2 and seen2["fresh"] is True
+
+
+def test_fresh_mode_ends_after_an_s0_only_run(store_cfg, entities, monkeypatch):  # noqa: F811
+    # 0.78.2: after a rebuild the first written run (here only s0) ends the lenient fresh mode
+    fit.save_store(synthetic_grid(TRUE, days=3.0))
+    config.set_option("indoor_temp_entity", "sensor.room_new")
+    seen, _ = _run(monkeypatch, None, status="s0_updated")
+    assert seen["fresh"] is True
+    meta = json.load(open(os.path.join(fit.data_dir(), fit.META_FILE)))
+    assert meta["fresh_fit_pending"] is False
+    seen2, _ = _run(monkeypatch, None)
+    assert seen2["fresh"] is False
 
 
 def test_unchanged_sensors_keep_the_incremental_ingest(store_cfg, entities, monkeypatch):  # noqa: F811

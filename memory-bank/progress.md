@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.78.2)
+- A new fit set keeps the expected disturbance; the lenient fresh mode ends after any written run.
+
 ## Works (0.78.1)
 - Fit keeps s0 when a new value would worsen the validation days; fit page shows s0 by outdoor
   temperature.

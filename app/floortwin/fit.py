@@ -61,6 +61,7 @@ MIN_VAL_WINDOWS = 50
 MIN_AT_RANGE_K = 5.0
 MAX_CURVE_CHANGE_K = 1.0
 VAL_TOLERANCE = 1.02      # only for the very first auto set (current = config options)
+GAIN_Z = 1.0              # 0.79.0: the 4-h gain must exceed this many block standard errors
 MIN_GAIN = 0.005          # later sets must improve the validation MAE 4 h by >= 0.5 %
 MAX_DIST_KW = 0.5         # mean observer disturbance on the validation days
 S0_RANGE = (-3.0, 3.0)
@@ -669,16 +670,20 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = 
         return result
     end = g.index.max()
     val_from = end - pd.Timedelta(days=val_days)
-    train = tdd.Windows(g, tdd.window_starts(g, g.index.min(), val_from, every=stride(wdays)))
-    val = tdd.Windows(g, tdd.window_starts(g, val_from - pd.Timedelta(hours=8), end))
+    # 0.79.0: clean hold-out – a training window predicts up to 8 h after its start, so training
+    # starts end one horizon before the validation days, and validation windows start in them
+    # (before, both overlapped by 8 h)
+    train_to = val_from - pd.Timedelta(hours=tdd.HORIZON * tn.STEP_H)
+    train = tdd.Windows(g, tdd.window_starts(g, g.index.min(), train_to, every=stride(wdays)))
+    val = tdd.Windows(g, tdd.window_starts(g, val_from, end))
     fire = tdd.Windows(g, tdd.window_starts(g, g.index.min(), end, with_fireplace=True))
     result.update(data_from=g.index.min().isoformat(), data_to=end.isoformat(),
                   n_train=len(train), n_val=len(val), n_fireplace=len(fire))
     # 0.60.0: the validation over all windows, airing included (information only – the acceptance
     # stays on the filtered windows), and the share of training windows the airing filter drops
     g_all = g.assign(dip=False)
-    val_all = tdd.Windows(g_all, tdd.window_starts(g_all, val_from - pd.Timedelta(hours=8), end))
-    n_train_all = len(tdd.window_starts(g_all, g.index.min(), val_from, every=stride(wdays)))
+    val_all = tdd.Windows(g_all, tdd.window_starts(g_all, val_from, end))
+    n_train_all = len(tdd.window_starts(g_all, g.index.min(), train_to, every=stride(wdays)))
     result.update(n_val_all=len(val_all), airing_windows_dropped=round(1.0 - len(train) / n_train_all, 3)
                   if n_train_all else 0.0)
     if len(train) < MIN_TRAIN_WINDOWS or len(val) < MIN_VAL_WINDOWS:
@@ -741,8 +746,14 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = 
         limited, clipped = limit_step(raw, current, float(config.TWO_NODE_FIT_MAX_STEP),
                                       free=("kv",) if "kv_anchor" in result else ())
 
-    mae_cur = tdd.metrics(tdd.predict(current, val), val.obs)
-    mae_new = tdd.metrics(tdd.predict(limited, val), val.obs)
+    pred_cur, pred_new = tdd.predict(current, val), tdd.predict(limited, val)
+    mae_cur = tdd.metrics(pred_cur, val.obs)
+    mae_new = tdd.metrics(pred_new, val.obs)
+    # 0.79.0: the gain at 4 h and its standard error from 8-h blocks (overlapping windows are not
+    # independent: ~80 validation windows hold only a handful of independent periods)
+    gain4, gain_se, n_blocks = tdd.paired_gain(val, pred_cur, pred_new)
+    result.update(val_gain_4h=round(gain4, 5), val_gain_4h_se=None if not np.isfinite(gain_se) else round(gain_se, 5),
+                  val_blocks=n_blocks)
     mae_all_cur = tdd.metrics(tdd.predict(current, val_all), val_all.obs)
     mae_all_new = tdd.metrics(tdd.predict(limited, val_all), val_all.obs)
     curve_cur, curve_new = tdd.heating_curve(current), tdd.heating_curve(limited)
@@ -761,6 +772,11 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = 
         # not better: keep the current set (no parameter random walk)
         reasons.append(f"no real improvement ({new4:.4f} vs {cur4:.4f}, at least {MIN_GAIN:.1%} needed)")
         codes.append({"code": "no_gain", "new": round(new4, 4), "old": round(cur4, 4), "min_gain": MIN_GAIN})
+    elif not first_set and not (np.isfinite(gain_se) and gain4 >= GAIN_Z * gain_se):
+        # 0.79.0: better on average, but not by more than the scatter between the 8-h blocks
+        reasons.append(f"improvement within the noise ({gain4:.4f} K, standard error {gain_se:.4f} K)")
+        codes.append({"code": "not_significant", "new": round(new4, 4), "old": round(cur4, 4),
+                      "gain": round(gain4, 4), "se": None if not np.isfinite(gain_se) else round(gain_se, 4)})
     if curve_change > MAX_CURVE_CHANGE_K and not fresh:
         reasons.append(f"heating curve changes by {curve_change:.2f} K")
         codes.append({"code": "curve", "change": round(curve_change, 2)})

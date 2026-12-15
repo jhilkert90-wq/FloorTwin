@@ -26,7 +26,7 @@ from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 
-from .. import __version__, config, i18n
+from .. import __version__, config, i18n, location
 from . import circuits, data, hotwater, hp, jobs, model, settings, status, statsview, storage, why
 from ..i18n import N_, t
 
@@ -203,13 +203,15 @@ def create_app() -> FastAPI:
     @app.get("/api/i18n")
     def i18n_texts() -> JSONResponse:
         # 0.78.0: the request's language, Home Assistant's system language and the English texts
-        return JSONResponse({"lang": i18n.current(), "system": i18n.system_language(), "en": i18n.en_dict()},
+        return JSONResponse({"lang": i18n.current(), "system": i18n.system_language(), "en": i18n.en_dict(),
+                             "currency": location.currency_symbol()},
                             headers={"Cache-Control": "max-age=300"})
 
     @app.get("/api/i18n.js")
     def i18n_script() -> Response:
         # 0.78.0: the same as a script, loaded before app.js so its texts are known at start
-        body = "window.FT_I18N = " + json.dumps({"system": i18n.system_language(), "en": i18n.en_dict()},
+        body = "window.FT_I18N = " + json.dumps({"system": i18n.system_language(), "en": i18n.en_dict(),
+                                                 "currency": location.currency_symbol()},
                                                  ensure_ascii=False, separators=(",", ":")) + ";\n"
         return Response(body, media_type="application/javascript; charset=utf-8",
                         headers={"Cache-Control": "max-age=300"})

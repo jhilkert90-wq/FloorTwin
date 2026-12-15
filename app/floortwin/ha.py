@@ -10,6 +10,8 @@ from typing import Any, Dict, List, Optional
 
 import requests
 
+from . import units
+
 LOGGER = logging.getLogger(__name__)
 
 
@@ -74,9 +76,10 @@ class HAClient:
         if is_binary:
             return str(state).lower() in ("on", "true", "1", "heat", "open")
         try:
-            return float(state)
+            value = float(state)
         except (TypeError, ValueError):
             return state
+        return units.convert(entity_id, value, units.unit_of(data))     # 0.79.0: kW, °F, l/h …
 
     def set_state(self, entity_id: str, value: Any, attributes: Optional[Dict[str, Any]] = None,
                   round_digits: Optional[int] = 1) -> bool:
@@ -258,10 +261,17 @@ class HAClient:
                                 headers=self.headers, params=params, timeout=timeout)
             resp.raise_for_status()
             data = resp.json()
-            return data if isinstance(data, list) else None
+            return units.convert_history(data, self.unit_of) if isinstance(data, list) else None
         except requests.RequestException as exc:
             LOGGER.warning("HA history request failed: %s", exc)
             return None
+
+    def unit_of(self, entity_id: str) -> Any:
+        """Current ``unit_of_measurement`` of an entity (cached; history carries no attributes)."""
+        cache = self.__dict__.setdefault("_units", {})
+        if cache.get(entity_id) is None:
+            cache[entity_id] = units.unit_of(self.get_entity(entity_id))
+        return cache[entity_id]
 
 
 def create_ha_client() -> HAClient:

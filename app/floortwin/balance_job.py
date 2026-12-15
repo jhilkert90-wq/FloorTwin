@@ -24,7 +24,7 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 import pandas as pd
 
-from . import balance, config
+from . import balance, config, location
 from .i18n import N_, t
 
 LOGGER = logging.getLogger(__name__)
@@ -237,7 +237,7 @@ def _numeric(v: Any) -> float:
 
 
 def build_frame(raw: List[List[Dict[str, Any]]], start: pd.Timestamp, end: pd.Timestamp,
-                tz: str = "Europe/Berlin") -> pd.DataFrame:
+                tz: Optional[str] = None) -> pd.DataFrame:
     """Zero-order hold of every entity on a regular grid (local time index)."""
     idx = pd.date_range(start.tz_convert("UTC").ceil(GRID), end.tz_convert("UTC"), freq=GRID)
     cols = {}
@@ -251,7 +251,7 @@ def build_frame(raw: List[List[Dict[str, Any]]], start: pd.Timestamp, end: pd.Ti
         vals = np.where(pos >= 0, s.to_numpy()[np.clip(pos, 0, None)], np.nan)
         cols[eid] = pd.Series(vals, index=idx)
     frame = pd.DataFrame(cols, index=idx)
-    frame.index = frame.index.tz_convert(tz)
+    frame.index = frame.index.tz_convert(tz or location.time_zone())
     return frame
 
 
@@ -263,11 +263,11 @@ def _entities() -> Dict[str, str]:
     return {k: v for k, v in out.items() if v}
 
 
-def night_frame(ha: Any, setup: balance.Setup, day: datetime, tz: str = "Europe/Berlin") -> Optional[pd.DataFrame]:
+def night_frame(ha: Any, setup: balance.Setup, day: datetime, tz: Optional[str] = None) -> Optional[pd.DataFrame]:
     """History of one night: window plus FIRE_LOOKBACK_H before it, with the helper columns."""
     h0, m0 = (int(x) for x in setup.night_start.split(":"))
     h1, m1 = (int(x) for x in setup.night_end.split(":"))
-    d = pd.Timestamp(day.date() if isinstance(day, datetime) else day).tz_localize(tz)
+    d = pd.Timestamp(day.date() if isinstance(day, datetime) else day).tz_localize(tz or location.time_zone())
     w_start, w_end = d + pd.Timedelta(hours=h0, minutes=m0), d + pd.Timedelta(hours=h1, minutes=m1)
     start = w_start - pd.Timedelta(hours=balance.FIRE_LOOKBACK_H)
     extra = _entities()
@@ -329,13 +329,13 @@ def _evaluate_day(ha: Any, data: Dict[str, Any], day: pd.Timestamp, target_fallb
 
 
 def evaluate_nights(ha: Any, data: Dict[str, Any], now: datetime, target_fallback: float,
-                    tz: str = "Europe/Berlin", redo: bool = False) -> int:
+                    tz: Optional[str] = None, redo: bool = False) -> int:
     """Evaluate the nights of the last BACKFILL_DAYS that are over and not stored yet."""
     setup = setup_with_revision(data)
     if setup is None or setup.validate():
         return 0
     h1, m1 = (int(x) for x in setup.night_end.split(":"))
-    local_now = pd.Timestamp(now).tz_convert(tz)
+    local_now = pd.Timestamp(now).tz_convert(tz or location.time_zone())
     done = 0
     for back in range(BACKFILL_DAYS, -1, -1):
         day = (local_now - pd.Timedelta(days=back)).normalize()
@@ -355,7 +355,7 @@ def first_since(data: Dict[str, Any]) -> Optional[datetime]:
 
 
 def import_days(data: Dict[str, Any], cov: Optional[tuple], now: datetime,
-                tz: str = "Europe/Berlin") -> List[pd.Timestamp]:
+                tz: Optional[str] = None) -> List[pd.Timestamp]:
     """Local midnights of the nights the heating-circuit import covers (window inside the import,
     the night over), oldest first."""
     setup = setup_of(data)
@@ -363,8 +363,8 @@ def import_days(data: Dict[str, Any], cov: Optional[tuple], now: datetime,
         return []
     h0, m0 = (int(x) for x in setup.night_start.split(":"))
     h1, m1 = (int(x) for x in setup.night_end.split(":"))
-    lo = pd.Timestamp(cov[0], unit="s", tz="UTC").tz_convert(tz)
-    hi = min(pd.Timestamp(cov[1], unit="s", tz="UTC").tz_convert(tz), pd.Timestamp(now).tz_convert(tz))
+    lo = pd.Timestamp(cov[0], unit="s", tz="UTC").tz_convert(tz or location.time_zone())
+    hi = min(pd.Timestamp(cov[1], unit="s", tz="UTC").tz_convert(tz or location.time_zone()), pd.Timestamp(now).tz_convert(tz or location.time_zone()))
     out = []
     day = lo.normalize()
     while day <= hi:
@@ -375,7 +375,7 @@ def import_days(data: Dict[str, Any], cov: Optional[tuple], now: datetime,
 
 
 def evaluate_imported(ha: Any, data: Dict[str, Any], now: datetime, target_fallback: float,
-                      cov: Optional[tuple], tz: str = "Europe/Berlin",
+                      cov: Optional[tuple], tz: Optional[str] = None,
                       limit: Optional[int] = None) -> Dict[str, int]:
     """0.52.0: the nights of the heating-circuit import that are not stored yet.  A night before the
     first state ("Ausgangsstand gilt seit") is listed as invalid – its valve settings are unknown."""
@@ -398,14 +398,14 @@ def evaluate_imported(ha: Any, data: Dict[str, Any], now: datetime, target_fallb
     return {"done": done, "left": max(0, len(todo) - limit)}
 
 
-def set_initial_since(data: Dict[str, Any], day: Any, tz: str = "Europe/Berlin") -> None:
+def set_initial_since(data: Dict[str, Any], day: Any, tz: Optional[str] = None) -> None:
     """0.52.0: from when the first state (Ausgangsstand) held – imported nights from then on count.
     Nights before it are marked invalid, nights marked so that now lie after it are evaluated anew
     with the next run."""
     revs = data.get("revisions") or []
     if not revs:
         return
-    since = pd.Timestamp(day).tz_localize(tz) if pd.Timestamp(day).tzinfo is None else pd.Timestamp(day)
+    since = pd.Timestamp(day).tz_localize(tz or location.time_zone()) if pd.Timestamp(day).tzinfo is None else pd.Timestamp(day)
     since = since.normalize().tz_convert("UTC").to_pydatetime()
     if len(revs) > 1 and since >= datetime.fromisoformat(revs[1]["since"]):
         raise ValueError(t("Der Ausgangsstand muss vor dem zweiten Stand beginnen."))
@@ -415,7 +415,7 @@ def set_initial_since(data: Dict[str, Any], day: Any, tz: str = "Europe/Berlin")
     h0, m0 = (int(x) for x in setup.night_start.split(":")) if setup else (0, 0)
     for key in list(data.get("nights") or {}):
         n = data["nights"][key]
-        start = pd.Timestamp(key).tz_localize(tz) + pd.Timedelta(hours=h0, minutes=m0)
+        start = pd.Timestamp(key).tz_localize(tz or location.time_zone()) + pd.Timedelta(hours=h0, minutes=m0)
         before = start.to_pydatetime() < since
         if before and n.get("revision") == revs[0]["id"]:
             data["nights"][key] = {"date": key, "valid": False, "reason": BEFORE_START, "revision": None,
@@ -538,7 +538,7 @@ raw/<night>.csv         (only with "mit Rohdaten") the 5-min history of the nigh
 
 
 def raw_nights(ha: Any, data: Dict[str, Any], days: Optional[List[str]] = None,
-               tz: str = "Europe/Berlin") -> Dict[str, pd.DataFrame]:
+               tz: Optional[str] = None) -> Dict[str, pd.DataFrame]:
     """The 5-min frames of the stored nights from the HA history (what :func:`evaluate_nights` read)."""
     out: Dict[str, pd.DataFrame] = {}
     for key in sorted(days or (data.get("nights") or {}).keys()):

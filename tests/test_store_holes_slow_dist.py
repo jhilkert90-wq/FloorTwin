@@ -103,6 +103,22 @@ def test_slow_mean_follows_a_lasting_disturbance():
     assert o.state["rebased"]["start_kw"] == -0.3 and o.state["P"][2][2] == pytest.approx(0.09)
 
 
+def test_restart_after_a_gap_keeps_the_slow_disturbance():
+    # 0.79.0: a restart after more than MAX_GAP_S started from 0 kW, the plan then expected the
+    # house warmer than it is
+    from floortwin.observer import MAX_GAP_S
+    o = Observer()
+    p = tn.TwoNodeParams()
+    o.observe(0.0, _meas(), p, 2.0)
+    o.state["dist_slow"] = -0.3
+    r = o.observe(MAX_GAP_S + 600.0, _meas(), p, 2.0)
+    assert r["status"] == "restarted"
+    assert o.x[2] == pytest.approx(-0.3) and o.slow_dist == pytest.approx(-0.3)
+    fresh = Observer()
+    fresh.reset(0.0, _meas(), p)
+    assert fresh.x[2] == 0.0
+
+
 def test_lasting_part_stays_over_the_horizon():
     n = 36
     fade = disturbance_series(-0.9, 0.0, n)

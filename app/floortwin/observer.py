@@ -275,9 +275,11 @@ class Observer:
         t = self.state.get("t")
         return None if t is None else now - float(t)
 
-    def _matrices(self, p: tn.TwoNodeParams, dt_h: float):
+    def _matrices(self, p: tn.TwoNodeParams, dt_h: float, wind_ms: float = 0.0):
+        # 0.79.0: the wind loss −uw·wind·(room − outdoor) also depends on the room (Jacobian term)
+        uw = float(getattr(p, "uw", 0.0) or 0.0) * max(0.0, float(wind_ms or 0.0))
         a = np.array([
-            [-(1 / p.r + p.u) / p.cr, 1 / (p.r * p.cr), 1 / p.cr],
+            [-(1 / p.r + p.u + uw) / p.cr, 1 / (p.r * p.cr), 1 / p.cr],
             [1 / (p.r * p.cs), -1 / (p.r * p.cs), 0.0],
             [0.0, 0.0, 0.0],
         ])
@@ -294,9 +296,13 @@ class Observer:
         else:
             ta = m.outdoor if m.outdoor is not None else 5.0
             screed, var = tn.steady_state(p, m.room, ta, p.q0)["slab"], 2.0 ** 2
-        self.state.update(t=float(now), x=[float(m.room), float(screed), 0.0], dist_slow=0.0,
+        # 0.79.0: the slow mean of the disturbance is a property of the house, not of the filter
+        # state – a restart after a gap (add-on / HA restart, sensor outage) starts from it instead
+        # of 0, which made the plan too optimistic (same failure as after a new fit set, 0.78.2)
+        slow = float(np.clip(self.slow_dist, -3.0, 3.0))
+        self.state.update(t=float(now), x=[float(m.room), float(screed), slow], dist_slow=slow,
                           P=np.diag([SIGMA_ROOM ** 2, var, 0.3 ** 2]).tolist(), last_input=m.as_log())
-        LOGGER.info("Observer (re)started: room %.2f °C, screed %.2f °C", m.room, screed)
+        LOGGER.info("Observer (re)started: room %.2f °C, screed %.2f °C, disturbance %+.2f kW", m.room, screed, slow)
         return True
 
     def observe(self, now: float, m: Measurement, p: tn.TwoNodeParams,
@@ -326,7 +332,7 @@ class Observer:
         remaining = (now - last_t) / 3600.0
         while remaining > 1e-9:
             dt = min(tn.STEP_H, remaining)
-            f, q = self._matrices(p, dt)
+            f, q = self._matrices(p, dt, num(inp.get("wind")) or 0.0)
             tr, ts = tn.step(p, x[0], x[1], ta, gain + x[2], power, dt)
             x = np.array([tr, ts, x[2]])
             cov = f @ cov @ f.T + q

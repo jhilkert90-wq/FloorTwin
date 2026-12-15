@@ -664,3 +664,14 @@
 - Replaying the observer over the last 72 h: new set −0.30 kW on the last 24 h, old set −0.35 kW.
 - The run was still "fresh" (tolerance 2 %) because the rebuild run ended `s0_updated`; the 4-h
   MAE got 1.5 % worse (0.0549 → 0.0557) and was accepted.
+
+## Review replays (owner export 2026-12-15 06:44, 0.79.0)
+- Validation with the clean split: the paired 4-h gain of the 00:39 set is 0.0007 K with a block
+  standard error of 0.0015 K over 7 blocks of 8 h, so the set would now have been kept
+  (`not_significant`).
+- Cluster-robust standard errors are about 6× the naive Gauss-Newton ones (cr 3.41 vs 0.57, u
+  0.016 vs 0.0026, q0 0.23 vs 0.035): overlapping 8-h windows every 30 min share their errors.
+- Warm-up from the last heating row instead of a standing return: 404 of 1076 windows start on a
+  standing loop, yet the 4-h MAE moves only 0.0917 → 0.0918 K (12-h warm-up forgets the start).
+  Kept for physical correctness, not for accuracy.
+

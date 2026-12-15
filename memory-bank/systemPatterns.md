@@ -259,6 +259,17 @@ above the target. A steady screed below the room only means "gains exceed losses
 - Every view cache has the language in its key. Data keys (CSV columns, roles, wizard choices)
   stay German; only labels are translated. `tests/test_i18n.py` keeps `en.json` complete.
 
+## Units and location (0.79.0, `units.py`, `location.py`)
+- Input sensors are converted to W, °C and l/min at the HA client (`get_state`, history via
+  `unit_of`); FloorTwin's own published sensors are never converted.
+- Time zone, longitude and currency come from HA's `/api/config` (with the language); the process
+  `TZ` is set, so `astimezone()` means HA local time; `location.tz()` for explicit zones;
+  solar noon = 12 − longitude/15 UTC; € in texts becomes the HA currency symbol.
+
+## Fit acceptance (0.79.0)
+- Training windows end one horizon before the held-out days; a new set needs the paired 4-h gain
+  ≥ `GAIN_Z` × its block standard error; standard errors are cluster-robust over 8-h blocks.
+
 ## Web dashboard (0.63.0)
 - The web layer only reads (the cycle log via `web/data.py`). Anything that changes state must go
   through a flag, the options or a background job, behind `server.require_ingress`.

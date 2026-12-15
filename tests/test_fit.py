@@ -261,6 +261,58 @@ def test_standard_errors_small_for_identified_and_infinite_without_effect():
     assert se["kv"] == float("inf")                     # no valve in the data: kv has no effect
 
 
+def test_robust_standard_errors_are_larger_than_the_naive_ones():
+    # 0.79.0: windows overlap 16-fold, so the plain Gauss-Newton errors were too small
+    g = tdd.prepare(synthetic_grid(TRUE, days=6, seed=4), 0.0)
+    w = tdd.Windows(g, tdd.window_starts(g, g.index.min(), g.index.max(), every=3))
+    se = tdd.standard_errors(w, replace(TRUE, u=TRUE.u * 1.05), ["cr", "u"])
+    r0 = (w.obs - tdd.predict(replace(TRUE, u=TRUE.u * 1.05), w)).ravel()
+    assert np.isfinite(se["u"]) and se["u"] > 0
+    blocks = tdd.window_blocks(w)
+    assert blocks[0] == 0 and len(np.unique(blocks)) >= 10 and r0.size == len(w) * len(tdd.LEADS)
+
+
+def test_paired_gain_counts_blocks_not_windows():
+    g = tdd.prepare(synthetic_grid(TRUE, days=3, seed=5), 0.0)
+    w = tdd.Windows(g, tdd.window_starts(g, g.index.min(), g.index.max()))
+    cur = tdd.predict(replace(TRUE, u=TRUE.u * 1.2), w)
+    gain, se, n = tdd.paired_gain(w, cur, tdd.predict(TRUE, w))
+    assert gain > 0 and 0 < se < gain and n == len(np.unique(tdd.window_blocks(w))) and n < len(w) / 5
+    same, se0, _ = tdd.paired_gain(w, cur, cur)
+    assert same == 0.0 and se0 == 0.0
+    assert tdd.paired_gain(tdd.Windows(g, np.array([], dtype=int)), cur[:0], cur[:0])[2] == 0
+
+
+def test_gain_within_the_noise_keeps_the_set(store_cfg, monkeypatch):
+    config.set_option("two_node_params_source", "auto")
+    _write_auto(TRUE)
+    monkeypatch.setattr(tdd, "fit", lambda train, base, *a, **k: replace(base, u=base.u * 0.97))
+    monkeypatch.setattr(tdd, "paired_gain", lambda w, a, b, lead=3: (0.001, 0.004, 6))
+    monkeypatch.setattr(tdd, "metrics", lambda pred, obs: {k: ((0.05 if pred is not None and pred.sum() > -1e9 else 0.0), 0.0)
+                                                           for k in ("1h", "2h", "3h", "4h", "6h", "8h")})
+    r = fit.fit_once(synthetic_grid(TRUE))
+    assert r["val_blocks"] == 6 and r["val_gain_4h_se"] == 0.004
+    assert r["status"] != "accepted"
+    assert rep.reason_text({"code": "not_significant", "new": 0.05, "old": 0.051, "se": 0.004})
+
+
+def test_training_windows_end_one_horizon_before_the_validation(store_cfg, monkeypatch):
+    seen = {}
+    real = tdd.window_starts
+
+    def spy(g, t_from, t_to, **k):
+        out = real(g, t_from, t_to, **k)
+        seen.setdefault("calls", []).append((pd.Timestamp(t_from), pd.Timestamp(t_to), out))
+        return out
+    monkeypatch.setattr(tdd, "window_starts", spy)
+    g = synthetic_grid(TRUE)
+    fit.fit_once(g)
+    (_, train_to, tr), (val_from, _, va) = seen["calls"][0], seen["calls"][1]
+    assert val_from - train_to == pd.Timedelta(hours=8)
+    gp = g.index
+    assert gp[tr.max() + tdd.HORIZON] <= val_from <= gp[va.min()]
+
+
 def test_weak_parameter_keeps_its_value_unless_the_change_is_significant(store_cfg, monkeypatch):
     # 0.59.0: q0 cannot be told from zero → it keeps the previous value and the rest is refitted
     config.set_option("two_node_params_source", "auto")
@@ -311,3 +363,29 @@ def test_fit_reports_the_validation_over_all_windows(store_cfg, monkeypatch):
     assert "Über alle Zeitfenster" in rep.fit_headline({"finished_at": END.isoformat(), "fit": r})[1]
     note = rep.all_windows_note({"val_mae_all_new": {"4h": 0.11}, "airing_windows_dropped": 0.3})
     assert "0.110 K" in note.replace(",", ".") and "30 %" in note
+
+
+def test_warm_up_starts_from_the_last_heating_row_not_a_standing_return():
+    """0.79.0: a standing loop's return (pipe water near the room) is no screed measurement."""
+    import numpy as np
+    import pandas as pd
+    from floortwin import data as tdd
+    from floortwin import model as tn
+    p = tn.TwoNodeParams()
+    n = tdd.WARMUP + tdd.HORIZON + 40
+    idx = pd.date_range("2026-12-01", periods=n, freq="10min", tz="UTC")
+    g = pd.DataFrame({"RT": 21.0, "AT": 0.0, "VLT": 30.0, "RLT": 26.0, "P": 0.0, "PV": 0.0, "sun": 0.0,
+                      "fireplace": 0.0, "dhw": 0.0, "heating": 1.0, "ok": True, "valve": 0.0}, index=idx)
+    g.iloc[20:, g.columns.get_loc("heating")] = 0.0                   # loop stops at row 20
+    g.iloc[20:, g.columns.get_loc("RLT")] = 21.5                      # the return water cools to the room
+    w = tdd.Windows(g, np.array([20 + tdd.WARMUP + 6]))               # warm-up starts 1 h after the stop
+    assert w.w_rlt0[0] == 26.0 and w.w_age_h[0] == pytest.approx(7 / 6)   # last heating row: 19
+    start = 21.0 + (26.0 + p.s0 - 21.0) * np.exp(-(7 / 6) / (p.r * p.cs))
+    w.w_p[:] = 0.0
+    ts = tdd.screed_at_start(p, w)[0]
+    by_hand = start
+    for k in range(tdd.WARMUP):
+        by_hand += tn.STEP_H * (0.0 - (by_hand - 21.0) / p.r) / p.cs
+    assert ts == pytest.approx(by_hand) and ts > 21.0 + 0.1
+    far = tdd.Windows(g, np.array([n - tdd.HORIZON - 1]))             # no heating row within the lookback
+    assert np.isnan(far.w_rlt0[0]) or far.w_age_h[0] * 6 <= tdd.START_LOOKBACK

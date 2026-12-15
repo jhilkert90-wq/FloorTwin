@@ -30,6 +30,7 @@ GRID_COLUMNS = ["RT", "AT", "VLT", "RLT", "P", "PV", "sun", "fireplace", "dhw", 
 LEADS = np.array([6, 12, 18, 24, 36, 48])  # steps (1, 2, 3, 4, 6, 8 h)
 HORIZON = 48
 WARMUP = 72  # 12 h screed observer before each window
+START_LOOKBACK = 72  # 0.79.0: steps back to the last heating row for the warm-up start
 # s0 is not fitted by least squares: the predictions barely depend on it (the
 # screed start value is forgotten during the 12-h warm-up), while the observer
 # uses RLT + s0 as a screed measurement.  It is estimated separately so that
@@ -305,14 +306,31 @@ class Windows:
         self.w_valve = take("valve", -WARMUP + 1, WARMUP)
         self.w_p = take("P", -WARMUP + 1, WARMUP)
         self.w_rt = take("RT", -WARMUP + 1, WARMUP)
-        self.w_rlt0 = g.RLT.to_numpy(float)[starts - WARMUP] if len(starts) else np.empty(0)
+        # 0.79.0: the return only measures the screed while the loop runs; the warm-up starts from
+        # the last heating row (at most START_LOOKBACK back), cooled towards the room since then
+        i0 = starts - WARMUP if len(starts) else np.empty(0, dtype=int)
+        rlt = g.RLT.to_numpy(float)
+        heat = np.nan_to_num(g["heating"].to_numpy(float), nan=0.0) > 0.5 if "heating" in g else np.ones(len(g), bool)
+        last = np.where(heat & np.isfinite(rlt), np.arange(len(g)), -1)
+        last = np.maximum.accumulate(last) if len(last) else last
+        j = last[i0] if len(i0) else np.empty(0, dtype=int)
+        ok = (j >= 0) & (i0 - j <= START_LOOKBACK)
+        self.w_rlt0 = np.where(ok, rlt[np.maximum(j, 0)], np.nan) if len(i0) else np.empty(0)
+        self.w_age_h = np.where(ok, (i0 - j) * tn.STEP_H, np.nan) if len(i0) else np.empty(0)
+        self.w_rt_start = g.RT.to_numpy(float)[i0] if len(i0) else np.empty(0)
 
     def __len__(self):
         return len(self.starts)
 
 
 def screed_at_start(p: tn.TwoNodeParams, w: Windows) -> np.ndarray:
-    ts = w.w_rlt0 + p.s0
+    """Screed at the end of the warm-up.  Start: return + s0 of the last heating row, relaxed towards
+    the room with the screed's time constant R·Cs for the hours since (0.79.0: before, a standing
+    loop's return – pipe water cooling towards the room – was taken as the screed); no heating row
+    within ``START_LOOKBACK``: the room temperature."""
+    tau = max(1e-6, float(p.r) * float(p.cs))
+    rel = np.exp(-np.nan_to_num(w.w_age_h, nan=0.0) / tau)
+    ts = np.where(np.isfinite(w.w_rlt0), w.w_rt_start + (w.w_rlt0 + p.s0 - w.w_rt_start) * rel, w.w_rt_start)
     for k in range(WARMUP):
         ts = ts + tn.STEP_H * (w.w_p[:, k] - p.kv * w.w_valve[:, k] - (ts - w.w_rt[:, k]) / p.r) / p.cs
     return ts
@@ -320,13 +338,35 @@ def screed_at_start(p: tn.TwoNodeParams, w: Windows) -> np.ndarray:
 
 def predict(p: tn.TwoNodeParams, w: Windows, extra_gain: Optional[np.ndarray] = None) -> np.ndarray:
     gain = tn.gains_kw(p, w.pv, w.sun, w.fire, afternoon_share=w.pm)
-    if p.uw:                                       # 0.76.0: wind loss at the measured room temperature
-        gain = gain + np.nan_to_num(tn.wind_gain(p, w.wind, w.rt_prev, w.ta), nan=0.0)
     if extra_gain is not None:
         gain = gain + extra_gain
+    # 0.79.0: the wind loss at the predicted room (before: the measured one – future information)
     tr, _ = tn.simulate(p, w.rt0, screed_at_start(p, w), w.ta, gain,
-                        outlet=w.outlet, heating=w.heating, valve=w.valve)
+                        outlet=w.outlet, heating=w.heating, valve=w.valve, wind=w.wind)
     return tr[:, LEADS - 1]
+
+
+BLOCK_H = HORIZON * tn.STEP_H      # 0.79.0: windows starting within one horizon share their prediction period
+
+
+def window_blocks(w: "Windows", block_h: float = BLOCK_H) -> np.ndarray:
+    """Block number per window (0.79.0): starts within the same ``block_h`` hours predict the same
+    period, so their errors are not independent – statistics treat each block as one sample."""
+    if not len(w):
+        return np.empty(0, dtype=int)
+    return np.floor((w.t0 - w.t0.min()) / (block_h * 3600.0)).astype(int)
+
+
+def paired_gain(w: "Windows", pred_cur: np.ndarray, pred_new: np.ndarray, lead: int = 3) -> Tuple[float, float, int]:
+    """Mean gain |err_cur| − |err_new| at ``LEADS[lead]`` (4 h) [K], its standard error from the
+    block means and the number of blocks (0.79.0).  Standard error inf with fewer than 2 blocks."""
+    if not len(w):
+        return 0.0, float("inf"), 0
+    d = np.abs(w.obs[:, lead] - pred_cur[:, lead]) - np.abs(w.obs[:, lead] - pred_new[:, lead])
+    b = window_blocks(w)
+    means = np.array([d[b == k].mean() for k in np.unique(b)])
+    se = float(means.std(ddof=1) / np.sqrt(len(means))) if len(means) > 1 else float("inf")
+    return float(d.mean()), se, int(len(means))
 
 
 def metrics(pred: np.ndarray, obs: np.ndarray) -> Dict[str, Tuple[float, float]]:
@@ -413,7 +453,20 @@ def standard_errors(train: Windows, p: tn.TwoNodeParams, names: Iterable[str]) -
     out = {n: float("inf") for n, s in zip(names, seen) if not s}
     if seen.any():
         js = jac[:, seen]
-        cov = np.linalg.pinv(js.T @ js) * float(r0 @ r0) / dof
+        bread = np.linalg.pinv(js.T @ js)
+        # 0.79.0: cluster-robust ("sandwich") covariance over 8-h blocks of windows – the windows
+        # overlap 16-fold and the leads of one window are correlated, so the plain Gauss-Newton
+        # covariance (independent residuals) was several times too small
+        blk = np.repeat(window_blocks(train), r0.size // len(train))
+        ids = np.unique(blk)
+        if len(ids) >= 2:
+            meat = np.zeros((js.shape[1], js.shape[1]))
+            for k in ids:
+                s = js[blk == k].T @ r0[blk == k]
+                meat += np.outer(s, s)
+            cov = bread @ meat @ bread * len(ids) / (len(ids) - 1)
+        else:
+            cov = bread * float(r0 @ r0) / dof
         out.update({n: float(np.sqrt(max(0.0, c))) for n, c in zip([n for n, s in zip(names, seen) if s],
                                                                     np.diag(cov))})
     return out

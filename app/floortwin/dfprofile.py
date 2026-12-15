@@ -44,6 +44,7 @@ import pandas as pd
 from . import config
 from . import data as tdd
 from . import hpprofile
+from . import units
 
 LOGGER = logging.getLogger(__name__)
 
@@ -762,7 +763,9 @@ def live(states: Dict[str, Any]) -> Optional[Dict[str, Any]]:
                      ("countdown", config.HP_TIME_TO_DEFROST_ENTITY)):
         if ent:
             try:
-                out[key] = _f((states.get(ent) or {}).get("state"))
+                st = states.get(ent) or {}
+                v = _f(st.get("state"))
+                out[key] = units.convert(ent, v, units.unit_of(st)) if v is not None else None
             except AttributeError:
                 out[key] = None
     if not out:

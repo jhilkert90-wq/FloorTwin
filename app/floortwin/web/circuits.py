@@ -357,8 +357,8 @@ def transfer_view(data: Dict[str, Any], setup: Any) -> Dict[str, Any]:
     """The CSV history import of the heating circuits (files, series, mapping, status) and the
     export state – what the old page's "Import und Export" showed."""
     from datetime import datetime
-    from zoneinfo import ZoneInfo
     from .. import balance_import as bi
+    from .. import location
     from . import jobs
     labels = bi.targets(setup)
     files = [{"key": f["key"], "name": f["name"], "source": f["source"], "mb": _f(f["bytes"] / 1e6, 2),
@@ -384,7 +384,7 @@ def transfer_view(data: Dict[str, Any], setup: Any) -> Dict[str, Any]:
     revs = data.get("revisions") or []
     if revs:
         try:
-            since = datetime.fromisoformat(revs[0]["since"]).astimezone(ZoneInfo("Europe/Berlin")).date().isoformat()
+            since = datetime.fromisoformat(revs[0]["since"]).astimezone(location.tz()).date().isoformat()
         except (KeyError, TypeError, ValueError):
             since = None
     raw = jobs.state("balance_raw")

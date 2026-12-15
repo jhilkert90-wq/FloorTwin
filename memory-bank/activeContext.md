@@ -1,6 +1,17 @@
 # Active context
 
-_Last updated: 2026-12-15 (0.78.2)_
+_Last updated: 2026-12-15 (0.79.0)_
+
+## 0.79.0 (2026-12-15) – Correctness release from the full review
+- Owner asked for a full review as mathematician, physicist and end user; plan approved with three
+  releases, each approved on its own: 0.79.0 correctness (A1–A7, A9, A12, A13), 0.80.0 physics
+  (A8, A10, A11, A14, A15, measure on the exports first), 0.81.0 end user (B1–B6).
+- Done in 0.79.0: see progress; replay numbers in learnings.
+- Next: ask the owner for the go on 0.80.0. Watch after the update: the statistics store rebuilds
+  once (version 4), replayed days get the heating-curve replay once, the fit may answer
+  `not_significant` more often.
+- Open: the forecast's wind loss still uses the current room for the whole horizon (small while
+  uw is small).
 
 ## 0.78.2 (2026-12-15) – Observer keeps the expected disturbance on a new set
 - Owner asked what went wrong in the night 14./15.12. (export 06:44): after a manual fit the

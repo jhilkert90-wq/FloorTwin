@@ -8,6 +8,40 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.79.0] - 2026-12-15
+
+### Fixed
+- Observer: a restart after a gap of more than 2 h (add-on or Home Assistant restart, sensor
+  outage) keeps the learned slow heat loss instead of starting from 0, which made the plan too
+  optimistic (same failure as the night of 15.12.).
+- Nightly fit: training windows now end one horizon (8 h) before the held-out days, and the held-out
+  windows start on them, so no training data leaks into the check.
+- Nightly fit: a new set must beat the current one by more than the noise of the held-out days
+  (paired gain larger than its standard error over 8-h blocks), otherwise the current set stays
+  ("Gewinn im Rauschen").
+- Nightly fit: the parameter uncertainties now account for overlapping windows (cluster-robust over
+  8-h blocks). On the owner's data they are about 6× larger than before, so the weak-parameter rule
+  pins badly identified values more often.
+- Sensor units are read from Home Assistant: power in kW or MW, temperatures in °F or K and flow in
+  l/h, m³/h or l/s are converted (live and from the history). Before, a power sensor in kW was read
+  1000× too small. An unknown unit is logged once.
+- Time zone, longitude and currency come from Home Assistant's configuration instead of being fixed
+  to Germany: local days and hours (statistics, balancing nights, load forecast, reports), solar
+  noon for the afternoon PV term (12:00 − longitude / 15 in UTC) and the currency symbol in the
+  dashboard and texts.
+- Statistics: heat-pump electricity covered by PV surplus (PV minus the household offset, as in the
+  plan) is priced at the feed-in tariff, not the grid price. The store is rebuilt once from the
+  history (new "PV-Strom" share per period).
+- Statistics: the heating-curve comparison is now a replay of the real day: the supply temperature
+  follows the outdoor temperature alone and meets the day's real gains (sun, fireplace, unexplained
+  heat), so the floor takes less heat on sunny or fire days. Days already replayed are redone once
+  while the log still covers them.
+- Fit warm-up: the screed starts from the return of the last heating row, cooled towards the room
+  since then, not from a standing return (pipe water near room temperature).
+- Wind loss in the fit's predictions is taken at the predicted room temperature (before: the
+  measured one), and the observer's filter includes the wind term in its room dynamics. No effect
+  while the wind coefficient is 0.
+
 ## [0.78.2] - 2026-12-15
 
 ### Fixed
@@ -1743,7 +1777,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.78.2...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.79.0...HEAD
+[0.79.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.78.2...v0.79.0
 [0.78.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.78.1...v0.78.2
 [0.78.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.78.0...v0.78.1
 [0.78.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.77.2...v0.78.0

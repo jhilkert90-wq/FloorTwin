@@ -67,7 +67,13 @@ def t(text: str, lang: Optional[str] = None, **kw: Any) -> str:
     """``text`` (German) in the current language, then ``.format(**kw)`` when keywords are given."""
     if (lang or current()) == "en":
         text = en_dict().get(text, text)
-    return text.format(**kw) if kw else text
+    text = text.format(**kw) if kw else text
+    if "€" in text:                                      # 0.79.0: Home Assistant's currency
+        from . import location
+        sym = location.currency_symbol()
+        if sym != "€":
+            text = text.replace("€", sym)
+    return text
 
 
 def N_(text: str) -> str:
@@ -170,6 +176,9 @@ def _ask_ha(ha: Any) -> Optional[str]:
             ha = HAClient("http://supervisor/core", token, timeout=5.0) if token else HAClient(
                 os.environ.get("HASS_URL", "http://localhost:8123"), os.environ.get("HASS_TOKEN", ""), timeout=5.0)
         cfg = ha.get_config() if hasattr(ha, "get_config") else None
+        if isinstance(cfg, dict):
+            from . import location
+            location.apply(cfg)                          # 0.79.0: time zone, longitude, currency
         return (cfg or {}).get("language") if isinstance(cfg, dict) else None
     except Exception:                                    # noqa: BLE001
         LOGGER.debug("Home Assistant language unavailable", exc_info=True)

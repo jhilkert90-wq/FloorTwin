@@ -1078,9 +1078,15 @@ shown apart and never added up (0.75.1): no total heat, electricity, performance
   again (and drops hours the history no longer has). A rules change of an update re-reads the
   history too but keeps the hours it can no longer read (0.77.1).
 - **Costs:**
-  - actual = measured electricity × the grid price of that hour;
-  - **nur Heizkurve** = the heat the heating curve gives at that hour's outdoor temperature (as in
-    the storage plan's comparison: no controller, no storage, no PV) ÷ COP × the price;
+  - actual = measured electricity × the price of that hour. Since 0.79.0 the part the PV surplus
+    covers (PV minus `household_power_offset_kw`, as in the plan; needs `pv_power_entity`) costs the
+    feed-in tariff (`feed_in_tariff_eur_kwh`), the rest the grid price; the comparisons below use
+    the same rule. Column "PV-Strom": the heat pump's electricity the surplus covered;
+  - **nur Heizkurve** = the heat a heating curve would have given that day ÷ COP × the price.
+    Since 0.79.0 a replay of the real day: the supply temperature depends on the outdoor
+    temperature alone (tuned so the model house holds the target with its base gain) and meets the
+    day's real gains, so on sunny or fire days the floor takes less heat, as a real curve does.
+    Hours without a replay use the simple estimate U·(target − outdoor) − q0;
   - **ohne Speicher** (0.75.2) = controller C, recomputed after the day has ended: from the
     house's state at midnight, with the day's real outdoor temperature and the real gains (fire,
     sun, people, airing – taken from how the room really moved), the heat C would have given; plus
@@ -1105,7 +1111,7 @@ FloorTwin publishes the heat pump's electrical load forecast as
 the legacy `sensor.ml_heating_wp_load_forecast`; point EOS Connect at the FloorTwin sensor.
 - **State:** kWh of the current hour, i.e. the electricity already measured in this hour plus the
   forecast for its rest.
-- **`attributes.forecast`:** 48 rows `{"start": "<hour start, Europe/Berlin>", "value": <kWh>}`,
+- **`attributes.forecast`:** 48 rows `{"start": "<hour start, local time zone of Home Assistant>", "value": <kWh>}`,
   starting with the current hour.
 
 How the forecast is built:
@@ -1338,7 +1344,7 @@ every day. Three additions:
   validation days by at least 1 %; the page Modell & Fit ("Gelernte Einflüsse") shows the curve and whether it is used. On the
   owner's data it is about +0.9 kW in the evening, +0.3 kW in the morning and −0.5 kW at night.
 - **Afternoon sun** (`two_node_dpv`, learned): extra room heat per kW PV after solar noon
-  (11:30 UTC), for houses whose windows face east and west differently. It is learned only when
+  (12:00 − longitude / 15 in UTC from Home Assistant; 11:30 UTC without it), for houses whose windows face east and west differently. It is learned only when
   both halves of the day had sun in at least 5 % of the steps; otherwise it stays 0.
 - **Wind** (`two_node_uw`, learned, optional): extra heat loss per m/s of wind and per kelvin
   between room and outdoors. It needs `wind_speed_entity` (a wind-speed sensor; m/s, km/h, mph,
@@ -1381,6 +1387,16 @@ The plan only uses the PV **surplus** (forecast minus `household_power_offset_kw
 often 0 all day. The charts therefore also show the PV production: Plan (measured, dashed: forecast),
 the plan table (PV kW, the surplus in brackets), Speicher ("PV-Prognose"), the Übersicht strip and
 Verlauf (with the wind speed, right axis of the lower panel).
+
+## Units, time zone and currency (0.79.0)
+- **Units:** FloorTwin reads each input sensor's `unit_of_measurement` and converts power (W, kW,
+  MW → W), temperatures (°C, °F, K → °C) and flow (l/min, l/h, m³/h, l/s → l/min), live and from
+  the history. An unknown unit is logged once and the value is used as it is.
+- **Location:** time zone, longitude and currency come from Home Assistant's configuration
+  (Settings → System → General). Local days and hours follow the time zone, solar noon for the
+  afternoon PV term is 12:00 − longitude / 15 (UTC), and costs show the currency's symbol. Without
+  an answer from Home Assistant the last known values (`location.json`) or Europe/Berlin, 7.5 °E and
+  € are used.
 
 ## Sensors
 | Sensor | Content |

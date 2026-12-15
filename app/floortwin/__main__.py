@@ -14,6 +14,7 @@ import time
 from typing import Any, Callable, Optional
 
 from . import config
+from . import location
 from .cycle import FloorTwin
 from .ha import create_ha_client
 
@@ -64,7 +65,10 @@ def main() -> int:
         logging.getLogger(noisy).setLevel(logging.WARNING)
     LOG.info("FloorTwin starting (mode=%s, params=%s, data=%s)", config.MODE,
              config.TWO_NODE_PARAMS_SOURCE, config.DATA_DIR)
-    run_forever(FloorTwin(create_ha_client()), max(1, int(config.CYCLE_INTERVAL_MINUTES)) * 60)
+    ha = create_ha_client()
+    location.load_saved()                          # 0.79.0: HA time zone, longitude and currency
+    location.apply(ha.get_config() if hasattr(ha, "get_config") else None)
+    run_forever(FloorTwin(ha), max(1, int(config.CYCLE_INTERVAL_MINUTES)) * 60)
     return 0
 
 

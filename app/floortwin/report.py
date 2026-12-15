@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import pandas as pd
 from .i18n import N_, dec, num, t
+from . import location
 
 
 LEADS = (1.0, 2.0, 4.0, 8.0)
@@ -94,7 +95,7 @@ def _local(ts: Any) -> str:
         t = pd.Timestamp(ts)
         if t.tzinfo is None:
             t = t.tz_localize("UTC")
-        return t.tz_convert("Europe/Berlin").strftime("%d.%m.%Y %H:%M")
+        return t.tz_convert(location.time_zone()).strftime("%d.%m.%Y %H:%M")
     except Exception:
         return str(ts or "–")
 
@@ -155,7 +156,7 @@ def load_log(path: str, since: Optional[pd.Timestamp] = None,
 
 
 def _night(ts: pd.Series) -> pd.Series:
-    h = ts.dt.tz_convert("Europe/Berlin").dt.hour
+    h = ts.dt.tz_convert(location.time_zone()).dt.hour
     return (h >= 22) | (h < 6)
 
 
@@ -243,6 +244,10 @@ def reason_text(code: Dict[str, Any]) -> str:
         return (t("Die neuen Werte wären nicht spürbar besser ({new} K statt {old} K nach 4 h, nötig sind "
                   "mindestens {min_gain} % Verbesserung). Die bisherigen Werte bleiben – so wandern die "
                   "Parameter nicht ziellos.", new=_f(code.get('new'), 3), old=_f(code.get('old'), 3), min_gain=_f((code.get('min_gain') or 0.005) * 100, 1)))
+    if c == "not_significant":
+        return (t("Die neuen Werte wären im Mittel etwas besser ({new} K statt {old} K nach 4 h), aber nicht mehr, "
+                  "als die Prüftage untereinander streuen (±{se} K). Die bisherigen Werte bleiben.",
+                  new=_f(code.get('new'), 3), old=_f(code.get('old'), 3), se=_f(code.get('se'), 3)))
     if c == "disturbance":
         return (t("Der Beobachter bräuchte an den Prüftagen im Mittel {value} kW unerklärte Wärme (erlaubt "
                   "±{limit} kW) – die Werte passen nicht zur Messung.", value=_f(code.get('value')), limit=_f(code.get('limit'))))

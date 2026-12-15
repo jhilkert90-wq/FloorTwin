@@ -536,7 +536,7 @@ Output: `sensor.floortwin_wp_load_forecast` in every mode (never the legacy sens
 format of the legacy `sensor.ml_heating_wp_load_forecast`:
 - state = kWh of the current hour;
 - `attributes.forecast` = `[{start, value}]` for `heat_forecast_horizon_hours` hourly slots, in
-  local time (Europe/Berlin), starting with the current hour.
+  local time (Home Assistant's time zone, `location.py`, 0.79.0), starting with the current hour.
 
 Every cycle:
 1. **Interval energies.** One HA history request covers thermal power, electrical power and DHW.
@@ -568,12 +568,21 @@ The legacy `heat_forecast_state.json` (`cop_bins` at half weight, `daily_energy`
    `fireplace.learn`). Warm start and a weak prior; U is fixed when the
    outdoor range is < 5 K.
    0.59.0: after the fit `data.standard_errors` (Gauss-Newton, data rows only; a parameter without
-   effect = inf) marks *weak* parameters: standard error > |value| (`WEAK_REL_SE`) and change from
+   effect = inf; 0.79.0: cluster-robust sandwich over 8-h blocks of window starts, `window_blocks`,
+   because overlapping windows share their errors) marks *weak* parameters: standard error > |value| (`WEAK_REL_SE`) and change from
    the prior < 2 standard errors (`WEAK_SIGNIFICANCE`). They are fixed at the prior and the rest is
    refitted (`weak_kept`, `std_err` in the result and in `params_auto.json`).
 3. **Acceptance:**
    - the first auto set may be up to 2 % worse than the options;
-   - later sets must improve the validation MAE after 4 h by at least 0.5 % (`MIN_GAIN`);
+   - later sets must improve the validation MAE after 4 h by at least 0.5 % (`MIN_GAIN`) and
+     (0.79.0) the paired gain |err_cur| − |err_new| at 4 h must be at least `GAIN_Z` (1.0) times its
+     standard error over 8-h blocks (`data.paired_gain`), else `not_significant`;
+   - split (0.79.0): training windows end one horizon before `val_from`, validation windows start
+     at `val_from` (before they started 8 h earlier and training ran into the held-out days);
+   - warm-up start (0.79.0, `screed_at_start`): return + s0 of the last heating row within
+     `START_LOOKBACK` (12 h), relaxed towards the room with R·Cs; none → the room temperature.
+     On the owner's export neutral (4-h MAE 0.0917 → 0.0918 K): the 12-h warm-up forgets the start;
+   - wind (0.79.0): `model.simulate(wind=…)` takes the wind loss at the simulated room;
    - also required: no bound hits, a heating-curve change ≤ 1 K, plausible time constants and a
      per-night step limit of 15 %.
 4. **s0 (observer consistency):** the predictions barely depend on s0, because the screed start
@@ -849,7 +858,7 @@ sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
   start in the past matches the first candidate; `_dhw_decide` confirms only when the previous
   start is more than `KEEP_MATCH_S` ahead.
 - 0.48.0: dashboard `timerange.py` – `resolve(choice, dates, now)` (presets end now; `Datum` = whole
-  Europe/Berlin days, end ≤ now) and `pick(key, default)` (segmented control + `date_input`, state
+  local days (HA time zone), end ≤ now) and `pick(key, default)` (segmented control + `date_input`, state
   `tr_<key>`). `report.load_log(path, since, until)`, `planeval.read_rows(path, since, until)`,
   `app._freqlimit_series(start, end)`; used by Verlauf, Wärmepumpe (freqlimit), Speicher savings,
   Plan gegen Wirklichkeit, Log-Auswertung (`PERIODS` removed).
@@ -931,6 +940,20 @@ sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
   household) goes into the plan result as `pv_kw` and the log; web timeline `pv` (measured) /
   `pv_fc`, storage series `pv_fc`, Verlauf rows `pv` and `wind`.
 
+## Units and location (`units.py`, `location.py`, 0.79.0)
+- `units.convert(entity, value, unit)` for the configured inputs only (`POWER_KEYS`, `TEMP_KEYS`,
+  `FLOW_KEYS`; FloorTwin's own sensors are kW and stay as they are). `HAClient.get_state` converts
+  live values from the state's attributes; `get_history_bulk` converts the history with
+  `HAClient.unit_of` (the entity's current unit, cached, because history is fetched without
+  attributes). `dfprofile.live` reads its evaporator state directly and converts too.
+- `location.apply(cfg)` takes `time_zone`, `longitude`, `currency` from `GET /api/config` (at start
+  in `__main__` and whenever `i18n` asks for the language), saves `location.json`, and sets the
+  process `TZ` (so every `astimezone()` is HA local time; `FLOORTWIN_KEEP_TZ` skips it in tests).
+  `location.tz()` replaces the fixed Europe/Berlin (load forecast, reports, balancing nights,
+  circuits); `solar_noon_utc_h()` = 12 − longitude/15 replaces `model.SOLAR_NOON_UTC_H` (kept as the
+  fallback value); `currency_symbol()` replaces € in `i18n.t` and, via `FT_I18N.currency`, in `tr()`
+  and the dashboard's unit labels.
+
 ## Heating-curve cost and statistics (0.75.0)
 - `storage.curve_heat(u, q0, target, outdoor)` = max(0, U·(target − outdoor) − q0);
   `storage.curve_cost(result, u, q0, target)` sums it over the plan hours ÷ the plan's `cop` × `price`
@@ -958,6 +981,13 @@ sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
   `cs·ΔTs + cr·ΔTr` of the end states to C (spread pro rata). Result per hour → `cr`; per day →
   `replay_days[day]` (`c_kwh`, `c_raw_kwh`, `stored_kwh`, `actual_kwh`, `status`). < 80 % coverage
   or a gap > 1 h → `too_little_log`.
+- 0.79.0: `replay_day` also runs `simulate_curve` (supply = target + R·Q + Q/kw with
+  Q = max(0, U·(target − Ta) − q0), clipped to the outlet bounds, against the day's backed-out
+  gains) with the same stored-heat correction → `cv` per hour, `curve_kwh` per day; `summary` uses
+  `cv` before `storage.curve_heat`. Days replayed before 0.79.0 (no `curve_kwh`) are redone once
+  while the log covers them. Store version 4 adds `sur` (PV surplus kWh per hour, PV −
+  household offset); `hour_price(price, feed_in, sur, el)` prices the covered share at the feed-in
+  tariff for actual, curve and C alike.
 - `stats.summary(period)` (day 31 / month 13 / year 5, local time): energy, AZ = heat ÷ el, actual
   cost, curve cost (current `active_params`, `loadforecast.cop_curve` at the hour's outdoor),
   controller C cost from `cr` and savings, standby; curve and C use the COP line × the day factor

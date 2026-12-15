@@ -59,7 +59,7 @@ def test_measured_hours_split_heating_hot_water_and_defrost():
     assert info["status"] == "ok"
     h = stats.load()["hours"]
     k = lambda i: stats.hour_key(T0 + pd.Timedelta(hours=i))      # noqa: E731
-    assert h[k(0)] == {"hh": 2.0, "hw": 0.0, "eh": 0.5, "ew": 0.0, "es": 0.0, "ta": 0.0}
+    assert h[k(0)] == {"hh": 2.0, "hw": 0.0, "eh": 0.5, "ew": 0.0, "es": 0.0, "sur": 0.0, "ta": 0.0}
     assert h[k(5)]["eh"] == pytest.approx(0.25) and h[k(5)]["es"] == pytest.approx(0.02)   # standby apart
     assert h[k(2)]["hw"] == pytest.approx(3.0) and h[k(2)]["ew"] == pytest.approx(1.0)
     assert h[k(2)]["hh"] == pytest.approx(1.0) and h[k(2)]["eh"] == pytest.approx(0.25)
@@ -224,3 +224,55 @@ def test_replay_pending_stores_the_hours(tmp_path):
     assert plan["replay_days"]["2026-12-11"]["status"] == "ok"
     assert sum(h.get("cr", 0.0) for h in plan["hours"].values()) == pytest.approx(actual, rel=0.03)
     assert stats.replay_pending(str(log), now) == 0                  # done once
+
+
+def test_heating_curve_replay_takes_less_heat_on_a_fire_day():
+    """0.79.0: the curve meets the day's real gains; a fire warms the house and the floor takes less."""
+    from floortwin import observer
+    p, _ = observer.active_params()
+    start, end = stats._day_bounds("2026-12-11")
+    pts = lambda rows: sorted(x for x in map(stats._row_point, rows) if x)          # noqa: E731
+    plain = stats.replay_day(pts(_replay_log(p)[0]), p, start, end)
+    fire = stats.replay_day(pts(_replay_log(p, fire_h=10)[0]), p, start, end)
+    assert plain["curve_kwh"] > 0 and fire["curve_kwh"] < plain["curve_kwh"]
+    assert sum(plain["curve_hours"].values()) == pytest.approx(plain["curve_kwh"], abs=0.05)
+
+
+def test_replay_pending_stores_the_curve_and_redoes_old_days(tmp_path):
+    from floortwin import observer
+    p, _ = observer.active_params()
+    rows, _, _ = _replay_log(p)
+    log = tmp_path / "log.jsonl"
+    log.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+    now = stats._day_bounds("2026-12-12")[0].timestamp() + 7200
+    stats._write(stats.PLAN_FILE, {"hours": {}, "replay_days": {"2026-12-11": {"status": "ok", "c_kwh": 1.0},
+                                                                 "2026-11-01": {"status": "ok", "c_kwh": 2.0}}})
+    assert stats.replay_pending(str(log), now) == 1                  # a replay from before 0.79.0: again
+    plan = stats.load_plan()
+    assert "curve_kwh" in plan["replay_days"]["2026-12-11"]
+    assert plan["replay_days"]["2026-11-01"]["c_kwh"] == 2.0        # outside the log: kept
+    assert sum(h.get("cv", 0.0) for h in plan["hours"].values()) > 0
+    assert stats.replay_pending(str(log), now) == 0
+
+
+def test_pv_surplus_is_priced_at_the_feed_in_tariff(monkeypatch):
+    """0.79.0: electricity the PV surplus covers costs the feed-in tariff, as in the plan."""
+    assert stats.hour_price(0.30, 0.08, 0.0, 1.0) == 0.30
+    assert stats.hour_price(0.30, 0.08, 2.0, 1.0) == pytest.approx(0.08)
+    assert stats.hour_price(0.30, 0.08, 0.5, 1.0) == pytest.approx(0.19)
+    monkeypatch.setattr(stats.config, "FEED_IN_TARIFF_EUR_KWH", 0.08)
+    key = stats.hour_key(T0)
+    st = stats.empty()
+    st["hours"][key] = {"hh": 4.0, "hw": 0.0, "eh": 1.0, "ew": 0.0, "es": 0.0, "sur": 0.5, "ta": 0.0}
+    stats._write(stats.STORE_FILE, st)
+    stats._write(stats.PLAN_FILE, {"hours": {key: {"p": 0.30, "tg": 22.0}}})
+    r = stats.summary("day", now=(T0 + pd.Timedelta(hours=2)).to_pydatetime())["rows"][0]
+    assert r["cost_heating_eur"] == pytest.approx(0.19, abs=0.005) and r["pv_el_kwh"] == pytest.approx(0.5)
+
+
+def test_hour_records_keep_the_pv_surplus(monkeypatch):
+    monkeypatch.setattr(stats.config, "HOUSEHOLD_POWER_OFFSET_KW", 0.5)
+    idx = pd.date_range(T0, periods=60, freq="min")
+    df = pd.DataFrame({"power_w": 4000.0, "el_w": 1000.0, "outdoor": 0.0, "pv_w": 2000.0}, index=idx)
+    rec = stats.hour_records(df)[stats.hour_key(T0)]
+    assert rec["sur"] == pytest.approx(1.5)

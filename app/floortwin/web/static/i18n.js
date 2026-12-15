@@ -24,11 +24,13 @@ const FT_LANG = (() => {
   return pick(sys) || pick(navigator.language) || "en";
 })();
 const FT_EN = (window.FT_I18N && window.FT_I18N.en) || {};
+/* 0.79.0: Home Assistant's currency symbol (€ in the source texts) */
+const FT_CUR = (window.FT_I18N && window.FT_I18N.currency) || "€";
 
 function tr(text, args) {
   let s = FT_LANG === "en" && Object.prototype.hasOwnProperty.call(FT_EN, text) ? FT_EN[text] : text;
   if (args) s = s.replace(/\{(\d+)\}/g, (m, i) => (args[i] == null ? "" : String(args[i])));
-  return s;
+  return FT_CUR === "€" ? s : s.split("€").join(FT_CUR);
 }
 /* marks a German text (a data key shown as a label) for the dictionary; translated where shown */
 function N_(text) { return text; }

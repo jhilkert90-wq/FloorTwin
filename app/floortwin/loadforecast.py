@@ -36,12 +36,12 @@ from zoneinfo import ZoneInfo
 
 import numpy as np
 
-from . import config, controller
+from . import config, controller, location
 from . import model as tn
 
 LOGGER = logging.getLogger(__name__)
 STEPS_PER_H = int(round(1.0 / tn.STEP_H))
-BERLIN = ZoneInfo("Europe/Berlin")
+BERLIN = ZoneInfo("Europe/Berlin")      # kept for old imports; local time is location.tz() (0.79.0)
 LEGACY_STATE_FILE = "heat_forecast_state.json"
 LEGACY_WEIGHT = 0.5          # imported legacy bins count half (own data takes over sooner)
 ACCURACY_KEEP = 48
@@ -186,7 +186,7 @@ def _add_interval(days: dict, start: datetime, stop: datetime, energy: float, fi
         nxt = cursor.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
         seg_stop = min(stop, nxt)
         seg_h = (seg_stop - cursor).total_seconds() / 3600.0
-        local = (cursor + (seg_stop - cursor) / 2).astimezone(BERLIN)
+        local = (cursor + (seg_stop - cursor) / 2).astimezone(location.tz())
         day = days.setdefault(local.date().isoformat(), {"dhw": [0.0] * 24, "standby": [0.0] * 24,
                                                          "dhw_coverage_h": 0.0, "standby_coverage_h": 0.0})
         day[field][local.hour] += energy * seg_h / total_h
@@ -469,7 +469,7 @@ def simulate_heat(p: tn.TwoNodeParams, room: float, screed: float, ta: np.ndarra
 
 def hour_starts(now: datetime, hours: int) -> List[datetime]:
     hour = now.astimezone(timezone.utc).replace(minute=0, second=0, microsecond=0)
-    return [(hour + timedelta(hours=i)).astimezone(BERLIN) for i in range(max(0, int(hours)))]
+    return [(hour + timedelta(hours=i)).astimezone(location.tz()) for i in range(max(0, int(hours)))]
 
 
 def build(state: dict, now: datetime, *, p: Optional[tn.TwoNodeParams], room: Optional[float],

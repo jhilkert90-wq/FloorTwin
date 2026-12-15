@@ -7,7 +7,7 @@ Energy balance in kW / kWh / K::
 
     gains = (gpv + dpv * afternoon) * PV_kW * (1 - bl * sun_protection) + gfp * fireplace + q0 + qd
 
-``afternoon`` (0.43.0) is 1 after solar noon (``SOLAR_NOON_UTC_H``): windows facing east and west
+``afternoon`` (0.43.0) is 1 after solar noon (``location.solar_noon_utc_h()``, 0.79.0): windows facing east and west
 do not turn the same PV power into the same room heat.
 
 ``P`` is the heat delivered into the floor loop.  The state observer uses the
@@ -34,8 +34,11 @@ from typing import Any, Dict, Optional, Tuple
 
 import numpy as np
 
+from . import location
+
 STEP_H = 10.0 / 60.0
-# Solar noon in Central Europe (about 10 °E) is about 11:20 UTC, ±15 min over the year.
+# Solar noon before 0.79.0 (Central Europe); now location.solar_noon_utc_h() from HA's longitude,
+# with this value as the fallback.
 SOLAR_NOON_UTC_H = 11.5
 # Specific heat of water [kJ/(kg K)] / 60 s -> kW per (l/min * K)
 _KW_PER_LPM_K = 4.186 / 60.0
@@ -114,7 +117,7 @@ def gains_kw(
 def afternoon(epoch_s: Any) -> Any:
     """1.0 after solar noon, 0.0 before (UTC epoch seconds, scalar or array)."""
     hours = (np.asarray(epoch_s, dtype=float) / 3600.0) % 24.0
-    return (hours >= SOLAR_NOON_UTC_H).astype(float)
+    return (hours >= location.solar_noon_utc_h()).astype(float)     # 0.79.0: HA longitude
 
 
 def wind_gain(p: TwoNodeParams, wind_ms: Any, room: Any, outdoor: Any) -> Any:
@@ -154,8 +157,12 @@ def simulate(
     heating: Any = 1.0,
     dt_h: float = STEP_H,
     valve: Any = None,
+    wind: Any = None,
 ) -> Tuple[np.ndarray, np.ndarray]:
     """Simulate room and screed; arrays have time on the last axis.
+
+    ``wind`` (0.79.0): wind speed per step [m/s]; its loss (:func:`wind_gain`) is taken at the
+    simulated room temperature (before, callers passed it at the measured room).
 
     ``valve`` (0.42.0): open share of the return valves per step; ``kv · valve`` leaves the screed
     (a basement circuit takes it from the floor loop).
@@ -174,6 +181,8 @@ def simulate(
         heating = np.broadcast_to(np.asarray(heating, dtype=float), ta.shape)
     sink = (None if valve is None or p.kv == 0.0
             else p.kv * np.broadcast_to(np.asarray(valve, dtype=float), ta.shape))
+    wind_a = (None if wind is None or not p.uw
+              else np.broadcast_to(np.nan_to_num(np.asarray(wind, dtype=float), nan=0.0), ta.shape))
     tr = np.asarray(tr0, dtype=float).copy()
     ts = np.asarray(ts0, dtype=float).copy()
     out_r = np.empty(ta.shape)
@@ -185,7 +194,10 @@ def simulate(
         )
         if sink is not None:
             pk = pk - sink[..., k]
-        tr, ts = step(p, tr, ts, ta[..., k], gain[..., k], pk, dt_h)
+        g = gain[..., k]
+        if wind_a is not None:
+            g = g + wind_gain(p, wind_a[..., k], tr, ta[..., k])
+        tr, ts = step(p, tr, ts, ta[..., k], g, pk, dt_h)
         out_r[..., k] = tr
         out_s[..., k] = ts
     return out_r, out_s

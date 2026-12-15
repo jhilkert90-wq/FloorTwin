@@ -1,5 +1,14 @@
 # Progress
 
+## Works (0.79.0)
+- Correctness release from the full review: observer restart keeps the slow disturbance; clean
+  train/validation split with a noise test for new sets; cluster-robust standard errors; sensor
+  units (kW, °F, l/h …) converted; time zone, longitude and currency from HA; statistics price PV
+  surplus at the feed-in tariff and replay the heating curve; fit warm-up from the last heating
+  row; wind loss at the simulated room and in the filter's Jacobian.
+- Still open from the review: physics release 0.80.0 (A8, A10, A11, A14, A15) and end-user release
+  0.81.0 (B1–B6), each needs the owner's go.
+
 ## Works (0.78.2)
 - A new fit set keeps the expected disturbance; the lenient fresh mode ends after any written run.
 

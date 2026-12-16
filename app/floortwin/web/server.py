@@ -17,6 +17,7 @@ uploads) or gives out the options (the export) is limited to requests from the S
 from __future__ import annotations
 
 import json
+import logging
 import os
 import time
 from typing import Any, Dict, Optional
@@ -29,6 +30,8 @@ from fastapi.staticfiles import StaticFiles
 from .. import __version__, config, i18n, location
 from . import circuits, data, hotwater, hp, jobs, model, settings, status, statsview, storage, why
 from ..i18n import N_, t
+
+LOGGER = logging.getLogger(__name__)
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 INGRESS_GATEWAY = "172.30.32.2"       # Home Assistant Supervisor ingress proxy
@@ -308,8 +311,17 @@ def create_app() -> FastAPI:
     # ------------------------------------------------------------------ 0.67.0: Einstellungen
     @app.get("/api/settings")
     def settings_view() -> JSONResponse:
-        return JSONResponse({"wizard": settings.wizard_form(), "import": settings.import_view(),
-                             "expert": settings.expert_view()}, headers=no_cache)
+        # 0.83.1: one failing section no longer takes the whole page down (owner: "./api/settings: 500")
+        out: Dict[str, Any] = {}
+        for key, fn in (("wizard", settings.wizard_form), ("import", settings.import_view),
+                        ("expert", settings.expert_view)):
+            try:
+                out[key] = fn()
+                json.dumps(out[key], allow_nan=False)
+            except Exception as exc:
+                LOGGER.exception("Einstellungen: section %s failed", key)
+                out[key] = {"error": f"{type(exc).__name__}: {exc}"[:300]}
+        return JSONResponse(out, headers=no_cache)
 
     @app.post("/api/wizard/preview")
     async def wizard_preview(request: Request) -> JSONResponse:

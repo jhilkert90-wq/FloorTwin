@@ -2022,26 +2022,29 @@ COLLECT.expert_save = () => {
   if (!Object.keys(values).length) { window.alert(tr("Nichts geändert.")); return null; }
   return { values };
 };
+const secErr = (x) => `<div class="card mt"><p class="msgbox warning">${tr("Dieser Bereich konnte nicht geladen werden: {0}", [esc(x.error)])}</p></div>`;
 function renderSettings(root) {
-  const D = S.settings || {}, W = D.wizard, I = D.import;
+  const D = S.settings || {}, W = D.wizard || {}, I = D.import || {};
   const ing = S.meta && S.meta.ingress;
   root.innerHTML = `${dirtyNote()}
-    <div class="card"><h3>${tr("Einrichtung – Startwerte aus den Hausdaten")}</h3>
+    ${W.error ? secErr(W) : `<div class="card"><h3>${tr("Einrichtung – Startwerte aus den Hausdaten")}</h3>
       <p class="sub">${tr("Aus wenigen Hausdaten errechnet FloorTwin die ersten Modellparameter. Der nächtliche Fit verbessert sie danach aus den Messwerten – die Startwerte müssen nur ungefähr stimmen.")}</p>
       ${wzFormHTML(W)}
       <div id="wzprev" class="mt">${wzPreviewHTML(S.wzPrev)}</div>
       <p class="sub mt">${W.has_fitted ? tr("Es gibt bereits gefittete Werte. „Übernehmen“ schreibt die Startwerte in die Konfiguration und stellt <code>two_node_params_source</code> auf <code>auto</code>: FloorTwin rechnet weiter mit dem Fit, die Startwerte wirken erst, wenn du auf <code>config</code> umstellst oder der Fit zurückgesetzt wird.") : tr("„Übernehmen“ schreibt die Startwerte und stellt <code>two_node_params_source</code> auf <code>auto</code>: sobald der nächtliche Fit gelaufen ist, rechnet FloorTwin mit den gelernten Werten.")}</p>
-      ${ing ? `<div>${actionBtn("wizard_apply", tr("Übernehmen"), { primary: true, reload: true, confirm: tr("Die Startwerte in die Add-on-Optionen schreiben?") })} <span class="act-msg sub"></span></div>` : ingOnly()}</div>
-    ${importHTML(I, ing)}
-    ${expertHTML(D.expert, ing)}
+      ${ing ? `<div>${actionBtn("wizard_apply", tr("Übernehmen"), { primary: true, reload: true, confirm: tr("Die Startwerte in die Add-on-Optionen schreiben?") })} <span class="act-msg sub"></span></div>` : ingOnly()}</div>`}
+    ${I.error ? secErr(I) : importHTML(I, ing)}
+    ${D.expert && D.expert.error ? secErr(D.expert) : expertHTML(D.expert, ing)}
     <div class="card mt"><h3>${tr("Heizkreise")}</h3><p class="sub">${tr("Räume, Heizkreise, Verteiler, neue Ablesungen und gesperrte Nächte bearbeitest du auf der Seite")} <a href="#/heizkreise">${tr("Heizkreise")}</a>.</p></div>`;
   wireActions(root);
   wireForms(root);
   wireDiscard();
   const form = $("#wzform");
+  if (form) {
   form.addEventListener("input", () => { S.wz = wzValues(); clearTimeout(wzT); wzT = setTimeout(wzRefresh, 400); });
   form.addEventListener("change", () => { S.wz = wzValues(); clearTimeout(wzT); wzT = setTimeout(wzRefresh, 50); });
   if (S.wzPrev) drawWz(S.wzPrev); else wzRefresh();
+  }
   const up = $("#impup");
   if (up) up.addEventListener("click", () => { const f = $("#impfile").files; if (f.length) uploadFiles("import", Array.from(f), $("#impmsg")); });
   const sup = $("#seedup");

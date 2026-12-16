@@ -1,6 +1,14 @@
 # Active context
 
-_Last updated: 2026-12-16 (0.83.0)_
+_Last updated: 2026-12-16 (0.83.1)_
+
+## 0.83.1 (2026-12-16) – Einstellungen per section
+- Owner after 0.83.0: Einstellungen shows "Keine Verbindung – ./api/settings: 500". With defaults and
+  with the owner's exported options all three sections load locally; the cause needs files only the
+  live add-on has (import analysis, manifest, live states).
+- Done: each section built on its own (error text in the section, traceback in the log; NaN is
+  caught too).
+- Next: ask the owner for the section's error text or the add-on log line, then fix the cause.
 
 ## 0.83.0 (2026-12-16) – Comfort start, no withdrawal of a start under way
 - Owner (export 08:26): room fell to 22.0 °C, expected an emergency start. Analysis: the plan rode the

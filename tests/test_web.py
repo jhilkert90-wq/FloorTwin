@@ -1522,3 +1522,19 @@ def test_wind_note_explains_the_fit():
     level, text = report.fit_headline({"fit": dict(base, status="accepted", bound_fixed=["uw"]),
                                        "finished_at": "2026-12-13T06:43:22+00:00"})
     assert level == "success" and "Wind im Training" in text
+
+
+def test_settings_section_error_keeps_the_page(client, monkeypatch):
+    # 0.83.1: owner saw "./api/settings: 500" – one failing section must not take the page down
+    from floortwin.web import settings as web_settings
+
+    def boom():
+        raise KeyError("months")
+    monkeypatch.setattr(web_settings, "import_view", boom)
+    r = client.get("/api/settings")
+    assert r.status_code == 200
+    d = r.json()
+    assert d["import"]["error"] == "KeyError: 'months'"
+    assert d["wizard"]["fields"] and d["expert"]["groups"]
+    monkeypatch.setattr(web_settings, "expert_view", lambda: {"x": float("nan")})
+    assert "error" in client.get("/api/settings").json()["expert"]       # NaN would break the JSON

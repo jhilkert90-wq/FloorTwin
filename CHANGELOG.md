@@ -8,6 +8,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.83.1] - 2026-12-16
+
+### Fixed
+- *Einstellungen*: one section that cannot be loaded no longer makes the whole page fail with
+  "Keine Verbindung – ./api/settings: 500". The section shows its error, the others work, and the
+  add-on log has the details.
+
 ## [0.83.0] - 2026-12-16
 
 ### Added
@@ -1879,7 +1886,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.83.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.83.1...HEAD
+[0.83.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.83.0...v0.83.1
 [0.83.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.82.2...v0.83.0
 [0.82.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.82.1...v0.82.2
 [0.82.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.82.0...v0.82.1

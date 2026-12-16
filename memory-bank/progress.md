@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.83.1)
+- Einstellungen loads section by section; a failing section names its error.
+
 ## Works (0.83.0)
 - Comfort start before the room leaves the band; an announced start is held once under way.
 

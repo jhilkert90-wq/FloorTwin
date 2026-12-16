@@ -151,6 +151,11 @@ values into the configuration and sets `two_node_params_source: auto` (0.56.0); 
 them from the next cycle. Once the nightly fit has run (or when a fit exists already), the fit is
 in charge.
 
+The page has three sections: *Einrichtung*, *Datenimport* and the expert options. Since 0.83.1,
+a section that fails to load shows "Dieser Bereich konnte nicht geladen werden: …" with the error,
+and the other sections still work. The full traceback is in the add-on log ("Einstellungen:
+section … failed").
+
 ## Hydraulic balancing (dashboard page "Heizkreise")
 FloorTwin controls the **mean** of your room sensors. The page *Heizkreise* helps to bring the
 single rooms to the same level by setting the flow meters on the distributors. It only

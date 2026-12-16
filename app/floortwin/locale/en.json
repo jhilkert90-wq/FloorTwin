@@ -381,6 +381,7 @@
  "Die neuen Werte wären nicht spürbar besser ({new} K statt {old} K nach 4 h, nötig sind mindestens {min_gain} % Verbesserung). Die bisherigen Werte bleiben – so wandern die Parameter nicht ziellos.": "The new values would not be noticeably better ({new} K instead of {old} K after 4 h, at least {min_gain} % improvement needed). The previous values stay – so the parameters do not wander aimlessly.",
  "Diese Ablesung als neuen Stand speichern?": "Save this reading as a new state?",
  "Diese Durchflüsse gelten seit": "These flows apply since",
+ "Dieser Bereich konnte nicht geladen werden: {0}": "This section could not be loaded: {0}",
  "Dieser Monat": "This month",
  "Dieses Jahr": "This year",
  "Drosseln kostet etwas: die Räume werden weiter angeglichen, dafür werden mehr Kreise etwas gedrosselt und der Vorlauf steigt etwas.": "Throttling has a cost: the rooms are matched more closely, in exchange more circuits are throttled a little and the supply temperature rises a little.",

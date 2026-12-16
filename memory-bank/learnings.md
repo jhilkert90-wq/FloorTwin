@@ -721,3 +721,6 @@
   to 29.5 °C (45-min delay) took them down about 6 per minute; at 08:02 the plan withdrew the start
   at GM −105, the setpoint fell to 24 °C and the GM stalled at −155. A comfort start would have
   fired at about 06:52 (room 22.12, 22.09 an hour later without heat).
+- Pitfall: Starlette's JSONResponse refuses NaN and infinity (allow_nan off), so one NaN in a view
+  gives a 500 for the whole endpoint; `/api/settings` now checks each section with
+  `json.dumps(..., allow_nan=False)`.

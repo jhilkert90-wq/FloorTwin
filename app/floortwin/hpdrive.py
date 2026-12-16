@@ -178,7 +178,8 @@ def drive(raw: float, demand_kw: float, off: bool, *, supply: Optional[float],
           now: float, frozen: bool = False, plan_heat_kw: Optional[list] = None,
           plan_min_kw: Optional[list] = None, min_heat_kw: Optional[float] = None,
           max_heat_kw: Optional[float] = None, freq_mode: Optional[str] = None,
-          gm_target: Optional[float] = None, freq_lagging: bool = False) -> tuple:
+          gm_target: Optional[float] = None, freq_lagging: bool = False,
+          push_to: Optional[float] = None) -> tuple:
     """(adapted outlet, info).  ``st`` is persisted (correction, waiting time).
 
     ``plan_heat_kw`` (storage plan executed, hourly blocks from now): the start is due at the
@@ -196,7 +197,8 @@ def drive(raw: float, demand_kw: float, off: bool, *, supply: Optional[float],
     ``gm_target``: while the compressor runs, the published frequency cap sets the power, so the
     delivered-heat feedback is off and the setpoint only steers the degree minutes to ``gm_target``
     (:func:`gm_steer`).  ``freq_lagging`` (0.61.2): the compressor stays below the cap – the
-    GM are pulled to the target faster (:func:`gm_steer` ``lagging``).
+    GM are pulled to the target faster (:func:`gm_steer` ``lagging``).  ``push_to`` (0.83.0, comfort
+    start): while the compressor stands, the setpoint is at least this value.
     """
     last_t = st.get("t")
     dt_h = min(0.5, max(0.0, (now - float(last_t)) / 3600.0)) if last_t else 0.0
@@ -337,6 +339,11 @@ def drive(raw: float, demand_kw: float, off: bool, *, supply: Optional[float],
         if plan_due is not None and remaining <= 60.0:   # plan needs real heat within the hour
             start_sp = max(start_sp, supply + 3.0)
     out = max(raw, start_sp)
+    if push_to is not None:
+        # 0.83.0 comfort start: the room is about to leave the band – the degree minutes fall as fast
+        # as the heat pump allows (setpoint at the maximum) until the compressor runs
+        out = max(out, float(push_to))
+        info["comfort_start"] = True
     m_out = minutes_to_start(est, supply, out)
     info.update(start_outlet=round(start_sp, 2),
                 minutes_to_start=None if m_out is None or math.isinf(m_out) else round(m_out, 1))

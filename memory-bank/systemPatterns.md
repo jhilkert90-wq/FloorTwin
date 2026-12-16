@@ -100,6 +100,11 @@ and its own previous calculation in shadow.
   run hours, each within C* + `storage_cost_tolerance_pct` and never above controller C);
   `storage_objective: weights` keeps the € weights. Soft-start rows are a separate block that may
   be dropped when infeasible; the cycle caps the heat sent by the same ramp.
+- Comfort start (0.83.0, `comfortguard.py`): in `_storage_plan` before the solve. Room without heat
+  over the start delay (minutes to start at `clamp_max_abs` + 10, 30–90 min) below the edge
+  (target − max(expensive, 0.1)) → `start_hold` (plan row On_0 ≥ 1) and the drive's `push_to`
+  = clamp max until the compressor runs. `hold_start` keeps an announced start (below the edge, or
+  GM half way; `plan_prev` stores `announced_at` and `gm_at_announce`). Active storage only.
 - Shadow only (no effect on control).
 
 ## Nightly fit

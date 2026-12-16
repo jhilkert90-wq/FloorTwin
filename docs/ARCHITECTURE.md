@@ -40,6 +40,11 @@ the legacy `sensor.ml_heating_cost_offset` stays). `price.py` keeps the
      grace, and while |error| > `cascade_i_zone_k` (integral zone, 0.12.0),
    * power = Cs·(target − screed)/slab_hours + (screed − room)/R;
      outlet = screed + power/(η·ṁcp), or screed − `off_margin_k` when no heat is needed.
+5a. Comfort start (`floortwin/comfortguard.py`, 0.83.0, storage active): before the plan is
+   solved, the room without heat over the start delay is checked against the band edge; if it
+   falls below, the plan's first hour is held on (`start_hold`) and the drive gets
+   `push_to = clamp_max_abs` until the compressor runs. An announced start is held below the edge
+   or once the GM went half way to the start.
 5b. Heat pump drive (`floortwin/hpdrive.py`, 0.16.0): the outlet from C or the storage plan is
    adapted to the NIBE's degree-minute logic – start push (supply + GM gap / minutes left within
    `hp_start_max_delay_min`, longer for demands below `hp_min_heat_kw`; without the start sensor

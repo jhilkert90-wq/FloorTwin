@@ -1,6 +1,17 @@
 # Active context
 
-_Last updated: 2026-12-16 (0.82.2)_
+_Last updated: 2026-12-16 (0.83.0)_
+
+## 0.83.0 (2026-12-16) – Comfort start, no withdrawal of a start under way
+- Owner (export 08:26): room fell to 22.0 °C, expected an emergency start. Analysis: the plan rode the
+  edge 22.1 on purpose, the NIBE needed about an hour from GM +54 to the start, and the plan withdrew
+  the start at GM −105 (numbers in learnings). No airing, model fine.
+- Owner chose: trigger on the prediction within the start delay, maximum supply only until the
+  start then the soft start, hold a start under way.
+- Done: `comfortguard.py`, `start_hold` in the plan, `push_to` in the drive, option
+  `comfort_start_enabled`, Status sentence and step *Notstart*.
+- Next: check the next cold morning in an export: `comfort_start` rows, start time, room minimum.
+- Open: with reserve 0 the plan still plans right at the edge; the comfort start only catches it.
 
 ## 0.82.2 (2026-12-16) – Frequency card: limit, plan and measurement apart
 - Owner (00:23): limit 27 Hz, plan 30 Hz, heat pump 33 Hz – why? The plan's Hz is for the hour's

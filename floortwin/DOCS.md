@@ -90,6 +90,11 @@ Every run starts gently: the first hour at the smallest power (+ 0.2 kW), then a
 `storage_ramp_kw_per_h` (default 0.8 kW) more per hour. The plan starts heating earlier for it,
 instead of jumping from off to full power.
 
+**Notstart** (`comfort_start_enabled`, default on): would the room fall below the lower band edge
+without heating before the heat pump can start, FloorTwin starts at once. The supply setpoint goes
+to the maximum until the compressor runs (the degree minutes fall faster), then the gentle start
+applies. A start already under way is not withdrawn by a new plan.
+
 **Automatisch abstimmen** (in *Plan gegen Wirklichkeit*) replays 7, 14 (default) or all logged
 days (the log holds about 2–4 weeks) with 0, 2, 5 and 10 % and recommends the step after which
 more calm hardly saves starts; *Übernehmen* stores it. It shows which outdoor temperatures, PV

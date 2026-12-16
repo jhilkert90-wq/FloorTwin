@@ -772,6 +772,8 @@
  "Notfall-Heizkurve": "Emergency heating curve",
  "Notiz": "Note",
  "Notiz (optional)": "Note (optional)",
+ "Notstart": "Comfort start",
+ "Notstart: Der Raum würde ohne Heizen unter die Bandgrenze von {edge} °C fallen – Vorlauf auf dem Maximum, bis sie startet (GM {gm} bis {start}).": "comfort start: without heating the room would fall below the band edge of {edge} °C – supply setpoint at the maximum until it starts (DM {gm} to {start}).",
  "Nur Heizkurve": "Heating curve only",
  "Nur Heizkurve {0} € · Plan spart dagegen {1} €. Das ist ein Vergleich mit einer Wärmepumpe ohne FloorTwin; die Zahl oben vergleicht mit FloorTwins eigener Regelung ohne Speicher.": "Heating curve only {0} € · the plan saves {1} € against it. This compares with a heat pump without FloorTwin; the number above compares with FloorTwin's own control without storage.",
  "Nur Heizkurve: was die Wärmepumpe ohne Regler und ohne Speicher kosten würde – Wärme streng nach Außentemperatur (Hausverlust beim Raumziel minus Grundlast, ohne Sonne, Kamin und PV) = {0} kWh, ÷ gemessener Stunden-COP bei dieser Außentemperatur (Abtauung inklusive) = {1} kWh Strom, × Strompreis der jeweiligen Stunde. Der Plan spart dagegen {2} €.": "Heating curve only: what the heat pump would cost without controller and without storage – heat strictly by outdoor temperature (house loss at the room target minus base load, without sun, fireplace and PV) = {0} kWh, ÷ measured hourly COP at that outdoor temperature (defrost included) = {1} kWh electricity, × electricity price of each hour. The plan saves {2} € against it.",

@@ -18,7 +18,7 @@ treats the floor as a **thermal battery** and plans ahead.
 
 - **Comfort first.** The room stays on target – typically within ±0.1 K. The plan only moves
   inside the band you allow, and a controller that measures every minute catches sun, airing and
-  guests.
+  guests. If the room would leave the band before the heat pump can start, it starts at once.
 - **Pays less for the same heat.** An hourly plan over the next 24–48 h charges the screed when
   heat is cheap (low price, PV surplus, mild hours with a better COP) and coasts through expensive
   hours.

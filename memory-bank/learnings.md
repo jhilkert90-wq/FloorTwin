@@ -715,3 +715,9 @@
   saved about 0.35 €/day, more than 10 % allows.
 - With flat prices the soft start makes the plan cost a few tenths of a cent more than controller C
   when the heat pump is off at the start: an honest cost, tests use ramp 0 there.
+- Owner's night 15./16.12. (0.82.2): room 22.7 → 22.0 °C with band edge 22.1 (reserve 0). The plan
+  rode the edge on purpose (minimum 22.09–22.12), predictions within 0.05 K; heat moved to 09–10 h
+  (33 instead of 38 ct) next to the mandatory hot water. After 3 h off the GM stood at +54; the push
+  to 29.5 °C (45-min delay) took them down about 6 per minute; at 08:02 the plan withdrew the start
+  at GM −105, the setpoint fell to 24 °C and the GM stalled at −155. A comfort start would have
+  fired at about 06:52 (room 22.12, 22.09 an hour later without heat).

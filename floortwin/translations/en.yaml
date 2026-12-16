@@ -561,6 +561,9 @@ configuration:
   storage_ramp_kw_per_h:
     name: '[Storage] Soft start: rise per hour kW (default 0.8)'
     description: 'A run starts with the minimum heat and rises by at most this much per hour, so the heat pump never starts at full power and starts early enough instead. 0 = off.'
+  comfort_start_enabled:
+    name: '[Storage] Comfort start before the room leaves the band (default on)'
+    description: 'If the room would fall below the lower band edge without heating within the heat pump''s start delay, FloorTwin starts at once: supply setpoint at the maximum until the compressor runs, then the soft start. A start under way is no longer withdrawn.'
   storage_cop_per_k:
     name: '[Storage] COP loss per K of supply'
     description: How much the COP drops per kelvin of higher supply (cost of charging).

@@ -94,6 +94,11 @@ def _hp_sentence(row: Dict[str, Any]) -> Optional[Dict[str, str]]:
     if not hp:
         return None
     gm, tgt, start = hp.get("gm_now"), hp.get("gm_target"), hp.get("gm_start")
+    if phase == "waiting_for_start" and hp.get("comfort_start"):
+        cs = row.get("comfort_start") or {}
+        return _item("Wärmepumpe", t("Notstart: Der Raum würde ohne Heizen unter die Bandgrenze von {edge} °C fallen – "
+                                     "Vorlauf auf dem Maximum, bis sie startet (GM {gm} bis {start}).",
+                                     edge=_de(cs.get("edge"), 2), gm=_de(gm, 0), start=_de(start, 0)))
     if phase == "waiting_for_start":
         return _item("Wärmepumpe", t("steht und wartet auf den Start: GM {gm} bis {start} – der Vorlauf wird "
                                      "angehoben, damit sie früher startet.", gm=_de(gm, 0), start=_de(start, 0)))

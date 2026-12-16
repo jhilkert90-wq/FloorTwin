@@ -475,7 +475,7 @@ function planTable(plan, costs) {
 }
 
 /* ------------------------------------------------------------------ Modell & Fit: control loop */
-const STEP_DE = { deadband: tr("Totzone"), clamp: tr("Grenze"), step: tr("Schrittbegrenzung"), start_push: tr("Startschub"), stage_down: tr("Stufe runter"), gm_direct: tr("Gradminuten direkt (GM)") };
+const STEP_DE = { deadband: tr("Totzone"), clamp: tr("Grenze"), step: tr("Schrittbegrenzung"), start_push: tr("Startschub"), stage_down: tr("Stufe runter"), gm_direct: tr("Gradminuten direkt (GM)"), comfort_start: tr("Notstart") };
 const PHASE_DE = { running: tr("läuft"), waiting_for_start: tr("wartet auf Start"), stopping: tr("geht aus") };
 
 function loopBlocks(L) {

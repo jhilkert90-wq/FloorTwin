@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
-from . import balance_job, import_job, blocking, copmap_job, building, config, dfprofile, freqctl, freqlimit, hpdrive, hpprofile, controller, cooling, fit, fireplace, forecast, legacy_import, loadforecast, outputs, dhw, dhw_calib, pricefill, pricing, storage
+from . import balance_job, import_job, blocking, comfortguard, copmap_job, building, config, dfprofile, freqctl, freqlimit, hpdrive, hpprofile, controller, cooling, fit, fireplace, forecast, legacy_import, loadforecast, outputs, dhw, dhw_calib, pricefill, pricing, storage
 from . import model as tn
 from . import stats
 from . import state as state_store
@@ -750,7 +750,9 @@ class FloorTwin:
                                          min_heat_kw=self._min_heat_now(m.outdoor, states),
                                          max_heat_kw=max_now, freq_mode=fl.get("mode"),
                                          gm_target=freqlimit.gm_target(est, fl["mode"], lagging=lag)
-                                         if fl.get("mode") else None, freq_lagging=lag)
+                                         if fl.get("mode") else None, freq_lagging=lag,
+                                         push_to=float(config.CLAMP_MAX_ABS) if use_plan and self.comfort_push()
+                                         else None)                       # 0.83.0: comfort start
             hp_info["defrost"] = dfr
             hp_info["defrost_today"] = dict(self.ctrl.get("hp", {}).get("defrost_day") or {})
             c.update(outlet_raw=rnd(raw, 2), hp=hp_info)
@@ -814,6 +816,8 @@ class FloorTwin:
             if free:
                 final["steps"] = final["steps"] + ["start_push" if phase == "waiting_for_start" else
                                                    "stage_down" if phase == "running" else "gm_direct"]
+            if (c.get("hp") or {}).get("comfort_start"):
+                final["steps"] = final["steps"] + ["comfort_start"]
         outlet = float(final["outlet"])
         c.update(outlet=outlet, steps=final["steps"], source=source)
         row["C"] = c
@@ -985,6 +989,7 @@ class FloorTwin:
                                      defrost=self._defrost_on)
         run_left = self._run_hours_left(now, running)
         prev = self.state.get("plan_prev") or {}
+        hold = self._comfort_start(now, p, m, x, ta, gain, target, running, states, prev, row)
         elapsed = (now - float(prev.get("t") or 0.0)) / 3600.0
         prev_heat = storage.shift_plan(prev["heat_kw"], elapsed, hours) \
             if prev.get("heat_kw") and 0.0 <= elapsed <= PLAN_PREV_MAX_H else None
@@ -998,7 +1003,8 @@ class FloorTwin:
                               prev_heat=prev_heat, run_hours_left=run_left,
                               prices_q=storage.quarter_prices(now_dt, hours, prices),    # 0.39.0
                               heat_now_kw=self._delivered if running and self._delivered is not None
-                              and self._delivered > 0 else None)                       # 0.82.0: soft start
+                              and self._delivered > 0 else None,                       # 0.82.0: soft start
+                              start_hold=bool(hold))                                   # 0.83.0
         self.plan_p = p
         result = storage.plan(p, dhw=self.dhw_prep, **self.plan_args)
         # inputs of this plan for the dashboard's what-if simulation (0.18.0)
@@ -1009,6 +1015,7 @@ class FloorTwin:
                                  running_now=bool(running), cop_per_k=loss, heat_limits=limits,
                                  prev_heat=prev_heat, run_hours_left=run_left,
                                  prices_q=self.plan_args["prices_q"], heat_now_kw=self.plan_args["heat_now_kw"],
+                                 start_hold=bool(hold),
                                  price_source=filled["source"] if filled else None,
                                  dhw={k: (self.dhw_prep or {}).get(k) for k in ("fixed_occ", "fixed_el_kwh", "fixed_rate_kw",
                                                                                 "fixed_heat_occ", "candidates")}
@@ -1031,8 +1038,14 @@ class FloorTwin:
         self.plan_now = result
         self._add_gross_supply(result, p)
         withdrawn = bool(prev.get("start_announced") and not running and result["heat_kw"][0] < PLAN_OFF_KW)
-        self.state["plan_prev"] = {"t": now, "heat_kw": result["heat_kw"],
-                                   "start_announced": (not running) and result["heat_kw"][0] >= PLAN_OFF_KW}
+        announced = (not running) and result["heat_kw"][0] >= PLAN_OFF_KW
+        est_plan = hpdrive.read_start_estimate(states) or {}
+        self.state["plan_prev"] = {"t": now, "heat_kw": result["heat_kw"], "start_announced": announced,
+                                   # 0.83.0: where the degree minutes stood when the start was announced
+                                   "announced_at": (prev.get("announced_at") if prev.get("start_announced")
+                                                    else now) if announced else None,
+                                   "gm_at_announce": (prev.get("gm_at_announce") if prev.get("start_announced")
+                                                      else est_plan.get("gm_now")) if announced else None}
         keys = ("status", "savings_eur", "savings_eur_per_day", "plan_cost_eur", "baseline_cost_eur",
                 "band_violation_kh", "prices_known_hours", "solve_ms", "solver", "plan_starts",
                 "plan_longest_run_h", "baseline_starts", "baseline_longest_run_h", "min_heat_kw",
@@ -1042,6 +1055,8 @@ class FloorTwin:
                 "curve_heat_kwh", "curve_el_kwh", "curve_cost_eur", "savings_vs_curve_eur")
         row["storage"] = {k: result.get(k) for k in keys}
         row["storage"]["start_withdrawn"] = withdrawn
+        if hold:
+            row["storage"]["start_hold"] = hold
         if result.get("price_source"):
             row["storage"]["price_source"] = result["price_source"][:24]
             row["storage"]["price_fit"] = result["price_fit"]
@@ -1510,6 +1525,44 @@ class FloorTwin:
                     " (no heat)" if off else "", c.get("power_c_kw") or 0.0, c.get("outlet_c") or 0.0,
                     plan["room_end_of_hour"][0])
         return raw
+
+    def _comfort_start(self, now, p, m, x, ta, gain, target, running, states, prev, row) -> Optional[str]:
+        """Comfort start and start hold (0.83.0, :mod:`floortwin.comfortguard`).
+
+        Returns why the plan's first hour is held on (``comfort_start``, ``below_band``,
+        ``gm_halfway``) or None.  Only with storage active; in shadow mode it is logged only."""
+        st = self.state.setdefault("comfort_start", {})
+        edge_c = comfortguard.edge(target, float(config.PRICE_EXPENSIVE_OFFSET_K))
+        room = float(x[0]) if x is not None and x[0] is not None else m.room
+        est = hpdrive.read_start_estimate(states)
+        wait = comfortguard.start_delay_min(hpdrive.minutes_to_start(est, m.outlet, float(config.CLAMP_MAX_ABS)))
+        n = min(len(ta), int(math.ceil(comfortguard.WAIT_MAX_MIN / (tn.STEP_H * 60.0))))
+        free, _ = tn.simulate(p, room, x[1], ta[:n], gain[:n], power=np.zeros(n))
+        acts = self.storage_active()
+        cs = comfortguard.update(st, now, enabled=bool(config.COMFORT_START_ENABLED) and acts, running=running,
+                                 blocked=bool(m.dhw or self._defrost_on), room=room, edge_c=edge_c,
+                                 room_free=[float(v) for v in free], step_min=tn.STEP_H * 60.0, wait_min=wait)
+        if not acts and bool(config.COMFORT_START_ENABLED) and not running and room is not None:
+            would = room < edge_c or comfortguard.below_in(free, edge_c, tn.STEP_H * 60.0, wait) is not None
+            cs["would_start"] = bool(would)
+        if cs.get("started_now"):
+            LOGGER.warning("Comfort start: room %.2f °C would fall below the band edge %.2f °C within %s min "
+                           "(start delay %.0f min) – heat pump on, setpoint to the maximum until it runs",
+                           room, edge_c, cs.get("falls_in_min") if cs.get("reason") == "forecast" else 0, wait)
+        elif cs.get("ended"):
+            LOGGER.info("Comfort start ended: %s", cs["ended"])
+        row["comfort_start"] = {k: (rnd(v, 2) if isinstance(v, float) else v) for k, v in cs.items()
+                                if k not in ("since", "started_now")}
+        if cs.get("active"):
+            return "comfort_start"
+        if not acts:
+            return None
+        return comfortguard.hold_start(prev, now, running=running, room=room, edge_c=edge_c,
+                                       gm_now=(est or {}).get("gm_now"), gm_start=(est or {}).get("gm_start"))
+
+    def comfort_push(self) -> bool:
+        """True while a comfort start waits for the compressor (drive: setpoint to the maximum)."""
+        return bool((self.state.get("comfort_start") or {}).get("since") is not None)
 
     def _run_hours_left(self, now: float, running: bool) -> float:
         """Hours the current compressor run still needs to reach ``storage_min_run_hours`` (0.30.0).

@@ -8,6 +8,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.83.0] - 2026-12-16
+
+### Added
+- **Notstart (comfort start):** if the room would fall below the lower band edge without heating
+  before the heat pump can start, FloorTwin starts at once. The supply setpoint goes to the maximum
+  until the compressor runs, then the gentle start applies. Option `comfort_start_enabled`
+  (default on); the Status page and the control loop show *Notstart*.
+
+### Changed
+- A start the plan announced is no longer withdrawn while the room is below the band, or once the
+  degree minutes have gone half the way to the start. Before, a new plan could move it an hour
+  later and the room fell further.
+
 ## [0.82.2] - 2026-12-15
 
 ### Changed
@@ -1866,7 +1879,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.82.2...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.83.0...HEAD
+[0.83.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.82.2...v0.83.0
 [0.82.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.82.1...v0.82.2
 [0.82.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.82.0...v0.82.1
 [0.82.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.81.0...v0.82.0

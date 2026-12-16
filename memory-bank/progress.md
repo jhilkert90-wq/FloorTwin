@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.83.0)
+- Comfort start before the room leaves the band; an announced start is held once under way.
+
 ## Works (0.82.2)
 - Frequency card separates limit, plan and measurement and explains a heat pump above the limit.
 

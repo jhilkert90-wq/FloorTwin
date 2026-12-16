@@ -333,6 +333,29 @@ this much above the lower edge, so a disturbance the plan cannot foresee (airing
 water charge) does not take the room below the band at once. It applies to the planning only and
 is never larger than `price_expensive_offset_k`; 0 plans right to the edge as before.
 
+**Comfort start (0.83.0, `comfort_start_enabled`, default on, storage active only):** the plan may
+plan the room right at the lower edge, but the NIBE needs its degree minutes to reach the start
+value first (owner's night 15./16.12.: GM +54 → −200 took about an hour) and a model error of
+0.05–0.1 K then takes the room below the band. Every cycle, `comfortguard` simulates the room
+without heat from the observer state. The edge is target − max(`price_expensive_offset_k`, 0.1 K).
+The start delay is the minutes to the start at the maximum setpoint + 10 min, limited to 30–90 min;
+it is 60 min without the start-estimate sensor. The comfort start begins when the compressor is
+off, there is no hot water or defrost, and the room is below the edge or would fall below it within
+the start delay. Then:
+- the plan's first hour is held on (`start_hold`, at least the minimum heat, gentle start);
+- the drive sets the supply to `clamp_max_abs` until the compressor runs (step *Notstart*).
+
+It ends when the compressor runs (the plan's minimum run keeps it going), when the room is 0.1 K
+above the edge again with no fall predicted, or after 180 min. In shadow mode the row only notes
+`would_start`. Log: `comfort_start` in each cycle row.
+
+**No withdrawal of a start under way (0.83.0):** a start the plan announced (heat in hour 0 with
+the compressor off) stays held while the room is below the edge, or once the degree minutes have
+gone half the way from their value at the announcement to the start value (owner's night: withdrawn
+at GM −105 of +54 → −200; the setpoint fell and the start came 50 min later). After 120 min the
+hold is released. `storage.start_hold` in the row names the reason (`comfort_start`, `below_band`,
+`gm_halfway`).
+
 **Tiny price band = controller C without PV (0.45.1):** when both price offsets are at most
 0.05 K, prices are not meant to move the room. The planner then makes the heat of every hour
 without PV surplus and without a fixed hot-water charge follow controller C's heat (each kWh off

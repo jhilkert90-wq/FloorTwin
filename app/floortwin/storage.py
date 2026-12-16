@@ -206,7 +206,8 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
          heat_limits: Optional[Dict[str, Sequence[float]]] = None,
          prev_heat: Optional[Sequence[Optional[float]]] = None,
          run_hours_left: float = 0.0, dhw: Optional[Dict[str, Any]] = None,
-         prices_q: Optional[Sequence[float]] = None, heat_now_kw: Optional[float] = None) -> Dict[str, Any]:
+         prices_q: Optional[Sequence[float]] = None, heat_now_kw: Optional[float] = None,
+         start_hold: bool = False) -> Dict[str, Any]:
     """Solve the storage plan.  ``ta``/``gain``/``baseline_heat`` are per 10-min step.
 
     ``band`` overrides the options for a what-if simulation (dashboard): keys
@@ -246,6 +247,9 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     at most ``storage_ramp_kw_per_h`` per hour (``heat_now_kw``: the running heat now, for hour 0);
     hours touched by hot water are exempt.  ``storage_objective: weights`` keeps the weights of
     before 0.82.0.
+
+    ``start_hold`` (0.83.0): the heat pump is on in the first hour (comfort start, or a start already
+    under way that may not be withdrawn – see :mod:`floortwin.comfortguard`).
     """
     band = band or {}
 
@@ -588,6 +592,10 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         r = np.zeros(nv)
         r[iOn + h] = -1.0
         extra_A.append(r); extra_b.append(-1.0)
+    if start_hold and H > 0:                              # 0.83.0: comfort start / start under way
+        r = np.zeros(nv)
+        r[iOn] = -1.0
+        extra_A.append(r); extra_b.append(-1.0)
     r = np.zeros(nv)                                      # stored heat at the end ≥ baseline
     end = p.cr * R[:, -1] + p.cs * S[:, -1]
     r[iQg:iQg + H] = -end; r[iQp:iQp + H] = -end
@@ -775,7 +783,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         "defrost_factor_max_h": list(lim.get("defrost_factor_max") or [])[:H],
         "gross_max_heat_kw_h": [rnd(min(float(p.p_max), float(v)), 2) for v in (lim.get("gross_max_kw") or [])[:H]],
         "humidity": list(lim.get("humidity") or [])[:H], "outdoor": [rnd(v, 1) for v in hourly_means(ta, H)], "start_cost_eur": rnd(start_cost, 3),
-        "min_run_hours": min_run, "running_now": bool(running_now),
+        "min_run_hours": min_run, "running_now": bool(running_now), "start_hold": bool(start_hold),
         "objective": "goals" if goals else "weights", "ramp_kw_per_h": rnd(ramp, 2) if ramp_used else None,
         "soft_start_relaxed": bool(ramp_A) and not ramp_used, **stage_info,
         "plan_change_eur_per_kwh": rnd(change, 4), "run_hours_left": rnd(float(run_hours_left) if running_now else 0.0, 2),
@@ -864,7 +872,8 @@ def simulate(inputs: Dict[str, Any], band: Dict[str, float]) -> Dict[str, Any]:
                 running_now=inputs.get("running_now"), cop_per_k=inputs.get("cop_per_k"),
                 heat_limits=inputs.get("heat_limits"), prev_heat=inputs.get("prev_heat"),
                 run_hours_left=float(inputs.get("run_hours_left") or 0.0), dhw=inputs.get("dhw"),
-                prices_q=inputs.get("prices_q"), heat_now_kw=inputs.get("heat_now_kw"))
+                prices_q=inputs.get("prices_q"), heat_now_kw=inputs.get("heat_now_kw"),
+                start_hold=bool(inputs.get("start_hold")))
     return res
 
 

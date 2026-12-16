@@ -566,6 +566,9 @@ configuration:
   storage_ramp_kw_per_h:
     name: '[Speicher] Sanftanlauf: Anstieg je Stunde kW (Standard 0,8)'
     description: 'Ein Lauf beginnt mit der Mindestleistung und steigt je Stunde höchstens um so viel – die Wärmepumpe startet nie mit voller Leistung, sondern früh genug. 0 = aus.'
+  comfort_start_enabled:
+    name: '[Speicher] Notstart vor dem Verlassen des Bands (Standard an)'
+    description: 'Würde der Raum ohne Heizen innerhalb der Startverzögerung der Wärmepumpe unter die untere Bandgrenze fallen, startet FloorTwin sofort: Vorlauf-Anforderung auf das Maximum, bis der Verdichter läuft, dann Sanftanlauf. Ein begonnener Start wird nicht mehr zurückgezogen.'
   storage_cop_per_k:
     name: '[Speicher] COP-Verlust je K Vorlauf'
     description: Wie stark der COP pro Kelvin höherem Vorlauf sinkt (Kosten des Ladens).

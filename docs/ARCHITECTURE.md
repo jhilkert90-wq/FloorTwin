@@ -1046,6 +1046,20 @@ sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
   `PRICE_COVER` (0.9) priced hours.
   `web/statsview.view` caches it 60 s for `/api/stats`; action `stats_relearn`.
 
+## Room models (`rooms.py`, `web/roomsview.py`, 0.84.0)
+- `rooms.nightly(ha, store)` runs in `fit.run` after the ingest (`room_control_mode` not off):
+  `ingest` (HA history of the setup's room sensors → 10-min grid, `rooms_grid.csv.gz`, 60 days),
+  `fit_all` (`clean` → deviation from the store's `RT` → `fit_room`: Huber IRLS, τ clip, 7-day 3-h
+  validation) → `rooms_model.json`.
+- `cycle._room_control` (before the storage plan, heating only): reads the room sensors, filters
+  the deviations (`live_update`, state `rooms_live`), builds the horizon inputs
+  (`horizon_inputs`: fireplace course, PV, previous plan heat, outdoor), `target_shift` → row
+  `rooms`, sensor `sensor.floortwin_room_weighted`; in `active` it sets `self.room_shift`, which
+  `target_eff` (C), `_comfort_start` and `storage.plan(target_shift=…)` use.
+- Weights live in `rooms_weights.json`, not in the circuit setup, so the Heizkreise page is
+  untouched. `/api/rooms` (`roomsview.rooms_view`), actions `rooms_weights` and `rooms_mode`
+  (writes the option through `settings.expert_save`); page `raeume` in the Diagnose menu.
+
 ## Options, pages and price sources (0.81.0)
 - **Options:** `config.BASIC` (26 keys) is the add-on's `options:` block; `schema:` lists all of
   `config.DEFAULTS`, every non-basic type ends in `?`, so Home Assistant hides it until set.

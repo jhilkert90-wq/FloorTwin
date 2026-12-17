@@ -207,7 +207,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
          prev_heat: Optional[Sequence[Optional[float]]] = None,
          run_hours_left: float = 0.0, dhw: Optional[Dict[str, Any]] = None,
          prices_q: Optional[Sequence[float]] = None, heat_now_kw: Optional[float] = None,
-         start_hold: bool = False) -> Dict[str, Any]:
+         start_hold: bool = False, target_shift: Optional[Sequence[float]] = None) -> Dict[str, Any]:
     """Solve the storage plan.  ``ta``/``gain``/``baseline_heat`` are per 10-min step.
 
     ``band`` overrides the options for a what-if simulation (dashboard): keys
@@ -272,6 +272,13 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     low_plan = low + reserve
     up_grid = target + cheap_k
     up_pv = target + max(pv_k, cheap_k, 0.0)
+    # 0.84.0: weighted room mean – the band and the comfort term move per step with the shift of
+    # the reference target (rooms.target_shift); the baseline and the curve keep the plain target
+    sh = np.zeros(n)
+    if target_shift is not None and len(target_shift):
+        ts_in = np.asarray(list(target_shift)[:n], float)
+        sh = np.r_[ts_in, np.full(n - len(ts_in), ts_in[-1])]
+    tgt_step = target + sh
     feed_in = float(config.FEED_IN_TARIFF_EUR_KWH)
     known = [float(v) for v in prices if v is not None]
     fill = float(np.mean(known)) if known else FLAT_PRICE_EUR_KWH
@@ -457,8 +464,8 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     # (controller C), whichever is higher.  A room above the band anyway (fireplace,
     # sun) is no violation, and what C would do (e.g. pre-charging the screed while the
     # fire still burns) stays allowed – so the baseline is always feasible.
-    b_ub = [tr_free - low_plan, np.maximum(up_grid, trb) - tr_free, np.maximum(up_pv, trb) - tr_free,
-            np.maximum(max_screed, tsb) - ts_free, tr_free - target]
+    b_ub = [tr_free - (low_plan + sh), np.maximum(up_grid + sh, trb) - tr_free,
+            np.maximum(up_pv + sh, trb) - tr_free, np.maximum(max_screed, tsb) - ts_free, tr_free - tgt_step]
     extra_A, extra_b = [], []
     for h in range(H):
         # supply = screed + Q/kw ≤ clamp_max at the start AND the end of the hour (the screed
@@ -774,6 +781,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         "heat_changes_kw": rnd(float(np.sum(np.abs(np.diff(q))))),
         "baseline_heat_changes_kw": rnd(float(np.sum(np.abs(np.diff(base_h))))),
         "band": {"low": rnd(low, 2), "low_planned": rnd(low_plan, 2), "reserve_k": rnd(reserve, 3), "grid_high": rnd(up_grid, 2), "pv_high": rnd(up_pv, 2)},
+        "target_shift_k": [rnd(v, 2) for v in hourly_means(sh, H)] if np.any(sh) else None,     # 0.84.0
         "cop_loss_per_k": [rnd(v, 4) for v in k_cop], "cop_loss_source": cop_loss_source,
         "solver": solver, "min_heat_kw": rnd(p_min, 2),
         "min_heat_kw_h": [rnd(v, 2) for v in pmin_h], "max_heat_kw_h": [rnd(v, 2) for v in pmax_h],
@@ -873,7 +881,7 @@ def simulate(inputs: Dict[str, Any], band: Dict[str, float]) -> Dict[str, Any]:
                 heat_limits=inputs.get("heat_limits"), prev_heat=inputs.get("prev_heat"),
                 run_hours_left=float(inputs.get("run_hours_left") or 0.0), dhw=inputs.get("dhw"),
                 prices_q=inputs.get("prices_q"), heat_now_kw=inputs.get("heat_now_kw"),
-                start_hold=bool(inputs.get("start_hold")))
+                start_hold=bool(inputs.get("start_hold")), target_shift=inputs.get("target_shift"))
     return res
 
 

@@ -28,7 +28,7 @@ from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 
 from .. import __version__, config, i18n, location
-from . import circuits, data, hotwater, hp, jobs, model, settings, status, statsview, storage, why
+from . import circuits, data, hotwater, hp, jobs, model, roomsview, settings, status, statsview, storage, why
 from ..i18n import N_, t
 
 LOGGER = logging.getLogger(__name__)
@@ -128,6 +128,7 @@ ACTIONS = {"dhw_manual": _action_dhw_manual, "dhw_manual_cancel": _action_dhw_ma
            # 0.69.0: status extras
            "fire_relearn": lambda b: status.fire_relearn(),
            "stats_relearn": lambda b: statsview.relearn(),            # 0.75.0
+           "rooms_weights": roomsview.save_weights, "rooms_mode": roomsview.set_mode,   # 0.84.0
            # 0.70.0: Wärmepumpe buttons and the balancing import/export
            "hp_learn": lambda b: hp.learn_hp(), "defrost_learn": lambda b: hp.learn_defrost(),
            "hp_min_heat_apply": lambda b: hp.apply_min_heat(), "hp_freq_reset": lambda b: hp.reset_frequencies(),
@@ -275,6 +276,10 @@ def create_app() -> FastAPI:
     @app.get("/api/circuits")
     def heating_circuits() -> JSONResponse:
         return JSONResponse(circuits.circuits_view(), headers=no_cache)
+
+    @app.get("/api/rooms")
+    def rooms_page() -> JSONResponse:                     # 0.84.0: Diagnose → Räume
+        return JSONResponse(roomsview.rooms_view(), headers=no_cache)
 
     @app.get("/api/fit")
     def fit() -> JSONResponse:

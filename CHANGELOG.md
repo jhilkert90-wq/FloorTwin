@@ -8,6 +8,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.84.0] - 2026-12-17
+
+### Added
+- **Room models and the weighted room mean** (new page *Diagnose → Räume*): every room with a
+  sensor in the circuit setup gets its own model of how it deviates from the reference sensor
+  with the fireplace, sun, heating and outdoor temperature (learned at night with the fit). The
+  page shows each room now and in 1 and 3 hours, the model quality and the weights. Switch on the
+  page: *Aus*, *Nur anzeigen (shadow)* (default: learns and shows, controls nothing) and
+  *Regelung aktiv*: the reference sensor's target is shifted (at most ±0.5 K,
+  `room_control_max_shift_k`) so that the weighted mean of the rooms holds the target – e.g. the
+  north bathrooms stay warm while the fireplace burns or the sun shines. New option
+  `room_control_mode` (off | shadow | active), new sensor `sensor.floortwin_room_weighted`. The
+  other pages are unchanged.
+
 ## [0.83.1] - 2026-12-16
 
 ### Fixed
@@ -1886,7 +1900,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.83.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.84.0...HEAD
+[0.84.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.83.1...v0.84.0
 [0.83.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.83.0...v0.83.1
 [0.83.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.82.2...v0.83.0
 [0.82.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.82.1...v0.82.2

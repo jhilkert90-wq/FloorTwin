@@ -98,8 +98,9 @@ your Home Assistant profile language (German for `de`, English for every other l
 Five main pages – **Overview**, **Plan & storage**, **Statistics**, **Heat pump & hot water**
 and **Settings** (start values from house data, history import, expert options) – and a
 **Diagnostics** menu with **History**, **Heating circuits** (room-by-room balancing of the floor
-circuits), **Fireplace** and **Model & fit** (the control loop live, the nightly fit, log
-evaluation and export). Pages for parts you have not set up are hidden. Savings are shown as one
+circuits), **Fireplace**, **Model & fit** (the control loop live, the nightly fit, log
+evaluation and export) and **Rooms** (a model per room and, if you switch it on, control on a
+weighted mean of the rooms – e.g. the north bathrooms stay warm while the fireplace burns). Pages for parts you have not set up are hidden. Savings are shown as one
 number: against FloorTwin's normal control without the screed store.
 
 ## Getting started

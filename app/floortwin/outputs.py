@@ -140,6 +140,8 @@ OWN: Dict[str, Dict[str, Any]] = {
                                       "state_class": "measurement"},
     "sensor.floortwin_dhw_go": {"unique_id": "floortwin_dhw_go", "icon": "mdi:water-boiler",
                                 "friendly_name": N_("FloorTwin Warmwasser-Freigabe")},
+    "sensor.floortwin_room_weighted": {"unique_id": "floortwin_room_weighted", "icon": "mdi:home-group",
+                                       "friendly_name": N_("FloorTwin Gewichtetes Raummittel"), **_TEMP},   # 0.84.0
 }
 FREQ_LIMIT_DEFAULT = "sensor.floortwin_compressor_max_hz"
 DHW_GO_DEFAULT = "sensor.floortwin_dhw_go"

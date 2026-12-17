@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
-from . import balance_job, import_job, blocking, comfortguard, copmap_job, building, config, dfprofile, freqctl, freqlimit, hpdrive, hpprofile, controller, cooling, fit, fireplace, forecast, legacy_import, loadforecast, outputs, dhw, dhw_calib, pricefill, pricing, storage
+from . import balance_job, import_job, blocking, comfortguard, copmap_job, building, config, dfprofile, freqctl, freqlimit, hpdrive, hpprofile, controller, cooling, fit, fireplace, forecast, legacy_import, loadforecast, outputs, dhw, dhw_calib, pricefill, pricing, rooms, storage
 from . import model as tn
 from . import stats
 from . import state as state_store
@@ -93,6 +93,7 @@ class _Active:
 class FloorTwin:
     def __init__(self, ha: Any):
         self.ha = ha
+        self.room_shift = None                       # 0.84.0: per-step target shift (room_control_mode active)
         os.makedirs(str(config.DATA_DIR), exist_ok=True)
         self.state = state_store.load()
         try:
@@ -623,6 +624,12 @@ class FloorTwin:
         except Exception:
             self.dhw_prep = None
             LOGGER.warning("DHW planning failed", exc_info=True)
+        self.room_shift = None                        # 0.84.0: weighted room mean (rooms.py)
+        if mode == "heating" and x is not None and m.room is not None and rooms.mode() != "off":
+            try:
+                self._room_control(pub, now, states, m, x, row)
+            except Exception:
+                LOGGER.warning("Room control failed", exc_info=True)
         # Storage plan in every heating-season cycle (also during DHW/defrost and grace):
         # it only needs the observer state, the target and the forecasts.
         if (str(config.STORAGE_MODE) != "off" and mode == "heating" and x is not None and m.room is not None
@@ -693,6 +700,8 @@ class FloorTwin:
             LOGGER.warning("Storage active but no valid plan this cycle (%s) – controller C on the plain target",
                            row["storage_fallback"])
         target_eff = target
+        if self.room_shift is not None and len(self.room_shift):        # 0.84.0: room_control_mode active
+            target_eff = target + float(self.room_shift[0])
         if price_info.get("power"):
             pw = price_info["power"]
             LOGGER.info("Target %.2f °C (price/PV offsets are only the storage band: −%.2f / +%.2f grid / +%.2f PV K; "
@@ -989,7 +998,11 @@ class FloorTwin:
                                      defrost=self._defrost_on)
         run_left = self._run_hours_left(now, running)
         prev = self.state.get("plan_prev") or {}
-        hold = self._comfort_start(now, p, m, x, ta, gain, target, running, states, prev, row)
+        shift = None
+        if self.room_shift is not None and len(self.room_shift):        # 0.84.0: weighted room mean
+            shift = [round(float(v), 3) for v in self.room_shift[:len(ta)]]
+        hold = self._comfort_start(now, p, m, x, ta, gain, target + (shift[0] if shift else 0.0), running,
+                                   states, prev, row)
         elapsed = (now - float(prev.get("t") or 0.0)) / 3600.0
         prev_heat = storage.shift_plan(prev["heat_kw"], elapsed, hours) \
             if prev.get("heat_kw") and 0.0 <= elapsed <= PLAN_PREV_MAX_H else None
@@ -1004,7 +1017,8 @@ class FloorTwin:
                               prices_q=storage.quarter_prices(now_dt, hours, prices),    # 0.39.0
                               heat_now_kw=self._delivered if running and self._delivered is not None
                               and self._delivered > 0 else None,                       # 0.82.0: soft start
-                              start_hold=bool(hold))                                   # 0.83.0
+                              start_hold=bool(hold),                                   # 0.83.0
+                              target_shift=shift)                                      # 0.84.0
         self.plan_p = p
         result = storage.plan(p, dhw=self.dhw_prep, **self.plan_args)
         # inputs of this plan for the dashboard's what-if simulation (0.18.0)
@@ -1015,7 +1029,7 @@ class FloorTwin:
                                  running_now=bool(running), cop_per_k=loss, heat_limits=limits,
                                  prev_heat=prev_heat, run_hours_left=run_left,
                                  prices_q=self.plan_args["prices_q"], heat_now_kw=self.plan_args["heat_now_kw"],
-                                 start_hold=bool(hold),
+                                 start_hold=bool(hold), target_shift=shift,
                                  price_source=filled["source"] if filled else None,
                                  dhw={k: (self.dhw_prep or {}).get(k) for k in ("fixed_occ", "fixed_el_kwh", "fixed_rate_kw",
                                                                                 "fixed_heat_occ", "candidates")}
@@ -1559,6 +1573,76 @@ class FloorTwin:
             return None
         return comfortguard.hold_start(prev, now, running=running, room=room, edge_c=edge_c,
                                        gm_now=(est or {}).get("gm_now"), gm_start=(est or {}).get("gm_start"))
+
+    def _room_control(self, pub, now, states, m, x, row) -> None:
+        """Weighted room mean (0.84.0, :mod:`floortwin.rooms`): live deviations, forecast and the
+        shift of the reference target.  ``active`` sets ``self.room_shift``; ``shadow`` only shows it."""
+        mode_r = rooms.mode()
+        target = num(self.ha.get_state(config.TARGET_INDOOR_TEMP_ENTITY, states))
+        rl = rooms.setup_rooms()
+        if target is None or not rl:
+            row["rooms"] = {"mode": mode_r, "status": "no_target" if target is None else "no_rooms"}
+            return
+        model = rooms.load_model()
+        now_dt = datetime.fromtimestamp(now, tz=timezone.utc)
+        hours = max(6, int(config.STORAGE_HORIZON_HOURS))
+        n = int(round(hours / tn.STEP_H))
+        ta = tn.hourly_to_steps(forecast.outdoor_hourly(self.ha, hours, m.outdoor, now_dt), n)
+        pv_fc = forecast.pv_hourly_w(states, hours, now_dt)
+        pv = tn.hourly_to_steps([max(0.0, v) for v in [m.pv_kw * 1000.0] + (pv_fc + [0.0] * hours)[:hours]], n) / 1000.0
+        fire = forecast.fire_steps(m, states, n, now_dt)
+        prev = self.state.get("plan_prev") or {}
+        elapsed = (now - float(prev.get("t") or 0.0)) / 3600.0
+        heat_h = storage.shift_plan(prev["heat_kw"], elapsed, hours) \
+            if prev.get("heat_kw") and 0.0 <= elapsed <= PLAN_PREV_MAX_H else None
+        now_kw = float(m.power_kw or 0.0)
+        heat_h = [now_kw if v is None else float(v) for v in heat_h] if heat_h else [now_kw] * hours
+        X = rooms.horizon_inputs(n, fire=fire, pv_kw=pv, heat_kw=tn.hourly_to_steps(heat_h, n), ta=ta,
+                                 room_ref=float(m.room))
+        live = self.state.setdefault("rooms_live", {})
+        mrooms = model.get("rooms") or {}
+        dev, measured = {}, {}
+        for r in rl:
+            v = num(self.ha.get_state(r.entity, states))
+            mr = mrooms.get(r.name) or {}
+            coef = mr.get("coef") if mr.get("accepted") else None
+            if v is not None:
+                measured[r.name] = v
+            d = rooms.live_update(live, r.name, None if v is None else v - float(m.room), coef, X[0])
+            if d is not None and r.name in measured:
+                dev[r.name] = d
+        w = rooms.weights(rl)
+        max_shift = float(config.ROOM_CONTROL_MAX_SHIFT_K)
+        res = rooms.target_shift(rl, model, dev, X, max_shift, w)
+        for name, info in res["rooms"].items():
+            info["temp"] = rnd(measured.get(name), 2)
+        wsum = res["weight_sum"]
+        mean = None
+        if wsum > 0:
+            mean = sum(w[nm] * measured[nm] for nm in dev if w.get(nm, 0) > 0) / wsum
+        shift = res["shift"]
+        target_ref = target + float(shift[0]) if len(shift) else target
+        row["rooms"] = {"mode": mode_r, "status": "ok" if wsum > 0 else "no_weights",
+                        "target": rnd(target, 2), "reference": rnd(m.room, 2), "weighted_mean": rnd(mean, 2),
+                        "target_ref": rnd(target_ref, 2), "shift_k": rnd(float(shift[0]) if len(shift) else 0.0, 3),
+                        "shift_1h_k": rnd(float(shift[min(n, 6) - 1]), 3) if n else None,
+                        "shift_3h_k": rnd(float(shift[min(n, 18) - 1]), 3) if n else None,
+                        "limited": bool(res.get("limited")), "weight_sum": rnd(wsum, 2),
+                        "models_fitted_at": model.get("fitted_at"), "rooms": res["rooms"]}
+        if mode_r == "active" and wsum > 0:
+            self.room_shift = shift
+        if mean is not None:
+            try:
+                pub.own("sensor.floortwin_room_weighted", round(mean, 2),
+                        {"target_ref": rnd(target_ref, 2), "shift_k": row["rooms"]["shift_k"],
+                         "room_control_mode": mode_r,
+                         "rooms": {k: {"temp": v.get("temp"), "weight": v.get("weight"), "d_3h": v.get("d_3h")}
+                                   for k, v in res["rooms"].items()}})
+            except Exception:
+                LOGGER.debug("Room sensor publish failed", exc_info=True)
+        LOGGER.info("Rooms (%s): weighted mean %s °C, reference %.2f °C, target for the reference %.2f °C "
+                    "(shift %+.2f K%s)", mode_r, "–" if mean is None else "%.2f" % mean, m.room, target_ref,
+                    float(shift[0]) if len(shift) else 0.0, ", limited" if res.get("limited") else "")
 
     def comfort_push(self) -> bool:
         """True while a comfort start waits for the compressor (drive: setpoint to the maximum)."""

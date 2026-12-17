@@ -1528,6 +1528,7 @@ early (error 544 → 507 W). `pv_forecast_shift_min`: `auto` (learned, default),
 | `sensor.floortwin_wp_load_forecast` | heat pump load forecast for EOS Connect, `attributes.forecast` (every mode) |
 | `sensor.floortwin_cooling_plan` | cooling planner (prepared, cooling mode only): hours until the planned start, `unknown` when no cooling is needed |
 | `sensor.floortwin_dhw_go` | hot-water release (`dhw_go_entity`, `dhw_go_format`) |
+| `sensor.floortwin_room_weighted` | weighted room mean [°C] (0.84.0, room_control_mode shadow / active); attributes `target_ref`, `shift_k`, `room_control_mode`, `rooms` (temperature, weight, deviation in 3 h per room) |
 | `sensor.floortwin_compressor_max_hz` | compressor frequency limit in Hz (`hp_freq_limit_entity`, 0.44.0); `hp_freq_limit_max_hz` when not limiting; with `hp_freq_limit_control_entity` the same value is set on that number entity (0.45.0) |
 
 ## Cooling
@@ -1798,11 +1799,45 @@ The page refreshes every minute.
 - To switch the port off, open the add-on's *Configuration → Network* and clear the port field.
   You can also choose another host port there.
 
+## Room models and weighted control (0.84.0, Diagnose → Räume)
+The house model, its fit and the observer stay on the reference sensor (`indoor_temp_entity`).
+On top of it, every room of the circuit setup (*Diagnose → Heizkreise*) that has a sensor gets a
+first-order model of its **deviation** from the reference, d = T_room − T_ref, per 10-min step:
+
+d(t+1) − d(t) = a·d + b_fire·fire + b_pv·PV [kW] + b_heat·heat [kW] + b_out·(T_out − T_ref) + k
+
+- **Learning** (nightly with the fit, not in mode `off`): the room sensors' history (60 days,
+  `rooms_grid.csv.gz`) against the fit store; values more than 0.15 K away from the 70-min median
+  are dropped (shower, airing); hot-water rows are left out. Robust least squares (Huber);
+  τ = −1/(6·a) h is limited to 2–48 h. **Validation:** 3-h simulation from every 30-min start of
+  the last 7 days against "the deviation stays as now"; a model is **accepted** with at least 50
+  starts and no larger error. A room without an accepted model keeps its current deviation in the
+  forecast. Stored in `rooms_model.json`.
+- **Live** (every cycle): the measured deviation is filtered (gain 0.3, innovation clipped to
+  ±0.2 K, so a shower hardly moves it) and forecast over the plan horizon with the PV and
+  outdoor forecast, the fireplace course and the previous plan's heat.
+- **Weights** (0–5, *Diagnose → Räume*, `rooms_weights.json`): default 1 for a room with role
+  regulate or passive, 0 for low_priority and ignore. The target offset of the circuit setup
+  (`target_offset_k`) counts as the room's own target.
+- **Target for the reference:** target_ref(t) = target − Σ w·(d̂(t) − offset) / Σ w, limited to
+  ±`room_control_max_shift_k` (default 0.5 K). With the fireplace burning, a high bath weight and a
+  low living-room weight raise target_ref: the heat pump keeps heating. One heat pump and one
+  supply temperature cannot hold every room: the weights set the trade-off.
+- **`room_control_mode`:** `off` – nothing learned or computed; `shadow` (default) – learned,
+  shown and published as `sensor.floortwin_room_weighted`, control unchanged; `active` – controller
+  C uses target_ref(now), the storage plan moves its band edges and the comfort term per step
+  (`storage.plan(target_shift=…)`, result `target_shift_k`; the baseline and the heating curve keep
+  the plain target), the comfort start uses target_ref(now). The cycle row has the block `rooms`.
+  The page switches the mode with the buttons *Aus*, *Nur anzeigen (shadow)*, *Regelung aktiv*.
+- **Owner's data (Oct–Nov 2026, offline):** all 11 rooms accepted; fireplace +0.12 K/h WZ,
+  +0.07 K/h Küche, −0.03 / −0.02 K/h Bad EG / Bad OG; PV −0.015 / −0.009 K/h per kW in the
+  baths; τ 8–16 h (AZ 37 h); 3-h error Bad EG 0.084 K against 0.115 K constant.
+
 ## Dashboard pages and options since 0.81.0
 - **Pages:** five main pages – Übersicht (Overview), Plan & Speicher (Plan & storage: the Plan and
   Speicher pages below, one after the other), Statistik (Statistics), Wärmepumpe & Warmwasser
   (Heat pump & hot water), Einstellungen (Settings) – and a **Diagnose** (Diagnostics) menu with
-  Verlauf, Heizkreise, Kamin and Modell & Fit. Old addresses (`#/speicher`, `#/warmwasser`) open
+  Verlauf, Heizkreise, Kamin, Modell & Fit and (0.84.0) Räume. Old addresses (`#/speicher`, `#/warmwasser`) open
   the new page. `/api/meta` lists the installation's `features` (fireplace, dhw, nibe_gm,
   freqlimit, defrost, wind, valves, price_sensor); the Kamin page and the hot-water card and part
   are hidden without their sensors.

@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.84.0)
+- Room models per room of the circuit setup, the weighted room mean on *Diagnose → Räume*
+  (shadow by default) and, when switched to active, control on it.
+
 ## Works (0.83.1)
 - Einstellungen loads section by section; a failing section names its error.
 

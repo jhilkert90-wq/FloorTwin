@@ -724,3 +724,16 @@
 - Pitfall: Starlette's JSONResponse refuses NaN and infinity (allow_nan off), so one NaN in a view
   gives a 500 for the whole endpoint; `/api/settings` now checks each section with
   `json.dumps(..., allow_nan=False)`.
+
+## Room deviations (owner, Sep–Nov 2026, analysis for 0.84.0)
+- Fire with the heat pump off (11 evenings), change from fire start to end + 3 h: WZ +0.46 K,
+  Küche +0.23 K, Flur EG/OG about +0.2 K, controlled mean +0.10 K, K2 and the baths about 0; on
+  cold evenings (01.11., 14.11.) the baths down to −0.5 K.
+- PV (55 days without fire), room − mean from 09:40 to 16:40: Bad EG −0.27 K on sunny days against
+  −0.09 K on dull days; K1 and AZ rise. Heat 9–17 h: 0.96 kW sunny against 1.68 kW dull.
+- `rooms.fit_all` on Oct–Nov (fire = BT53 > 40 °C, PV hourly, validation 24.–30.11.): all 11 rooms
+  accepted. Fire K/h: WZ +0.12, Küche +0.07, Flur EG +0.03, Bad EG −0.03, Bad OG −0.02, K2 −0.03,
+  SZ −0.05. PV K/h per kW: Bad EG −0.015, Bad OG −0.009, SZ −0.021, Küche/K2 about +0.006.
+  τ 8–16 h (AZ 37 h, SZ 23 h). 3-h error model/constant: Bad EG 0.084/0.115, Bad OG 0.122/0.151,
+  WZ 0.181/0.206, SZ 0.42/0.50 (occupants; better than constant but large).
+- Pitfall: the fit store has P and PV in W; the room features use kW.

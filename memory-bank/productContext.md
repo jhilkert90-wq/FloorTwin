@@ -156,3 +156,8 @@ Facts stated by the user unless marked otherwise.
   from the defrost data.
 - 2026-12-09: the owner set `hp_freq_limit_low_zone_above_c` from +1 to −1 °C (the NIBE runs
   20–25 Hz itself from there).
+- (2026-12-17) Both bathrooms face north; Bad OG has shower and bath jumps and is aired.
+- (2026-12-17) The owner wants control on a weighted mean of the rooms, weights chosen on the
+  dashboard; for the first test every room except SZ and Ankleide/WF. New things go on their own
+  page under Diagnose; the existing pages stay as they are; the room control runs in the background
+  first and is switched on by hand.

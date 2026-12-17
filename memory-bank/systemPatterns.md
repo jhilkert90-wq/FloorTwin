@@ -292,6 +292,15 @@ above the target. A steady screed below the room only means "gains exceed losses
 - `price.parse_price_sensor` normalises sensor attributes to `{start_time, price}` for
   `_parse_price_entries`; `price.price_source()` names the source.
 
+## Room models (0.84.0, `rooms.py`)
+- The house model stays on the reference sensor; each room only models d = T_room − T_ref
+  (first order, inputs fire, PV kW, heat kW, outdoor − reference). Nightly in `fit.run`, live in
+  `cycle._room_control` before the storage plan.
+- target_ref(t) = target − Σ w·(d̂ − offset)/Σ w, clipped; `active` feeds it to C (`target_eff`),
+  the comfort start and `storage.plan(target_shift)` (band and comfort term per step; baseline and
+  curve keep the plain target). `shadow` only shows and publishes.
+- Weights in `rooms_weights.json` (default by role), page `raeume` under Diagnose.
+
 ## Web dashboard (0.63.0)
 - The web layer only reads (the cycle log via `web/data.py`). Anything that changes state must go
   through a flag, the options or a background job, behind `server.require_ingress`.

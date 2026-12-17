@@ -1,0 +1,202 @@
+"""0.84.0: room models and the weighted room mean (rooms.py, cycle, plan, Diagnose → Räume)."""
+
+from datetime import datetime, timezone
+
+import numpy as np
+import pandas as pd
+import pytest
+from fastapi.testclient import TestClient
+
+from floortwin import balance, balance_job, config, cycle, rooms, storage
+from floortwin import loadforecast as lf
+from floortwin import model as tn
+from floortwin.web import server
+
+from .fake_ha import BASE, FakeHA
+
+
+def _setup(rooms_list):
+    data = balance_job.load()
+    setup = balance.Setup(rooms=rooms_list, circuits=[balance.Circuit(name="c1", room=rooms_list[0].name)],
+                          distributors=[balance.Distributor(name="d1")])
+    balance_job.save_setup(data, setup)
+    balance_job.save(data)
+
+
+ROOMS = [balance.Room("WZ", "sensor.wz", "regulate"), balance.Room("Bad", "sensor.bad", "regulate"),
+         balance.Room("SZ", "sensor.sz", "ignore"), balance.Room("Abstell", "", "regulate")]
+
+
+# ------------------------------------------------------------------ fit
+def _synthetic(days=20, a=-1.0 / (6 * 8), b_fire=0.012, b_pv=-0.004, seed=1):
+    rng = np.random.default_rng(seed)
+    n = days * 144
+    idx = pd.date_range("2026-11-01", periods=n, freq="10min", tz="UTC")
+    hour = (np.arange(n) % 144) / 6.0
+    fire = ((hour >= 18) & (hour < 22) & (np.arange(n) // 144 % 2 == 0)).astype(float)
+    pv = np.clip(np.sin((hour - 8) / 8 * np.pi), 0, None) * 4.0 * (np.arange(n) // 144 % 3 != 0)
+    heat = np.full(n, 2.0)
+    dout = np.full(n, -20.0)
+    d = np.zeros(n)
+    k = 0.002
+    for i in range(1, n):
+        d[i] = d[i - 1] + a * d[i - 1] + b_fire * fire[i - 1] + b_pv * pv[i - 1] + k + rng.normal(0, 0.003)
+    X = pd.DataFrame({"fire": fire, "pv": pv, "heat": heat, "dout": dout}, index=idx)
+    return pd.Series(d, index=idx), X
+
+
+def test_fit_recovers_fire_pv_and_tau():
+    d, X = _synthetic()
+    res = rooms.fit_room(d, X, pd.Series(True, index=d.index))
+    assert res["status"] == "ok" and res["accepted"]
+    assert res["fire_k_per_h"] > 0.03 and res["pv_k_per_h_kw"] < -0.01
+    assert 5.0 <= res["tau_h"] <= 12.0
+    assert res["mae3h_model"] < res["mae3h_const"]
+
+
+def test_fit_needs_data():
+    d, X = _synthetic(days=2)
+    assert rooms.fit_room(d, X, pd.Series(True, index=d.index))["status"] == "too_little_data"
+
+
+def test_clean_drops_shower_jumps():
+    s = pd.Series([21.0] * 20)
+    s.iloc[10] = 22.0                       # shower
+    out = rooms.clean(s)
+    assert np.isnan(out.iloc[10]) and out.drop(10).notna().all()
+
+
+def test_features_in_kw():
+    house = pd.DataFrame({"fireplace": [0.0, 1.0], "PV": [2000.0, 0.0], "P": [3000.0, 1000.0],
+                          "AT": [0.0, 1.0], "RT": [22.0, 22.0]})
+    f = rooms.features(house)
+    assert list(f["pv"]) == [2.0, 0.0] and list(f["heat"]) == [3.0, 1.0] and list(f["dout"]) == [-22.0, -21.0]
+
+
+# ------------------------------------------------------------------ weights and shift
+def test_default_weights_and_saved_weights():
+    w = rooms.weights(ROOMS, stored={})
+    assert w == {"WZ": 1.0, "Bad": 1.0, "SZ": 0.0, "Abstell": 0.0}
+    rooms.save_weights({"Bad": 3, "WZ": 9, "SZ": -1})
+    assert rooms.load_weights() == {"Bad": 3.0, "WZ": 5.0, "SZ": 0.0}
+
+
+def test_target_shift_weighted_and_limited():
+    X = np.zeros((18, 4))
+    model = {"rooms": {}}
+    dev = {"WZ": 0.5, "Bad": -0.3}
+    r = rooms.target_shift(ROOMS, model, dev, X, 0.5, {"WZ": 0.5, "Bad": 2.0})
+    assert r["shift"][0] == pytest.approx(-(0.5 * 0.5 + 2.0 * -0.3) / 2.5)      # +0.14: heat more
+    assert np.allclose(r["shift"], r["shift"][0])                               # no model: constant
+    assert not r["limited"] and r["rooms"]["Bad"]["d_3h"] == -0.3
+    r0 = rooms.target_shift(ROOMS, model, dev, X, 0.5, {})
+    assert not np.any(r0["shift"]) and r0["weight_sum"] == 0.0
+    r2 = rooms.target_shift(ROOMS, model, {"Bad": -2.0}, X, 0.5, {"Bad": 1.0})
+    assert r2["shift"][0] == pytest.approx(0.5) and r2["limited"]
+
+
+def test_target_shift_follows_the_model():
+    X = np.zeros((18, 4))
+    X[:, 0] = 1.0                                                               # fire burns
+    model = {"rooms": {"WZ": {"accepted": True, "coef": {"a": -0.02, "fire": 0.02, "pv": 0, "heat": 0, "dout": 0, "k": 0}}}}
+    r = rooms.target_shift(ROOMS, model, {"WZ": 0.0}, X, 1.0, {"WZ": 1.0})
+    assert r["rooms"]["WZ"]["d_3h"] > 0.2 and r["shift"][-1] < r["shift"][0] <= 0.0
+
+
+def test_live_update_clips_a_shower():
+    st = {}
+    assert rooms.live_update(st, "Bad", -0.2, None, [0, 0, 0, 0]) == -0.2
+    v = rooms.live_update(st, "Bad", 1.5, None, [0, 0, 0, 0])
+    assert v == pytest.approx(-0.2 + rooms.LIVE_GAIN * rooms.LIVE_CLIP_K)
+    assert rooms.live_update(st, "Bad", None, None, [0, 0, 0, 0]) == v
+
+
+# ------------------------------------------------------------------ plan
+P = tn.TwoNodeParams()
+H, N = 24, 144
+
+
+def _plan(shift=None):
+    config.set_option("storage_objective", "weights")
+    config.set_option("storage_ramp_kw_per_h", 0.0)
+    ss = tn.steady_state(P, 22.3, 0.0, P.q0)
+    ta, gain = np.zeros(N), np.full(N, P.q0)
+    base = lf.simulate_heat(P, 22.3, ss["slab"], ta, gain, 22.3)
+    return storage.plan(P, room=22.3, screed=ss["slab"], ta=ta, gain=gain, target=22.3, prices=[0.30, 0.45] * 12,
+                        pv_surplus_kw=[0.0] * H, cop=[4.6] * H, baseline_heat=base, target_shift=shift)
+
+
+def test_plan_zero_shift_is_the_plain_plan():
+    a, b = _plan(), _plan([0.0] * N)
+    assert a["heat_kw"] == b["heat_kw"] and b["target_shift_k"] is None
+
+
+def test_plan_shift_raises_the_room():
+    a, b = _plan(), _plan([0.3] * N)
+    assert b["target_shift_k"][0] == pytest.approx(0.3)
+    assert sum(b["heat_kw"]) > sum(a["heat_kw"])
+    assert min(b["room_end_of_hour"][6:]) > min(a["room_end_of_hour"][6:])
+
+
+# ------------------------------------------------------------------ cycle
+def _cycle(mode, values):
+    config.set_option("room_control_mode", mode)
+    _setup(ROOMS)
+    rooms.save_weights({"WZ": 0.5, "Bad": 2.0})
+    ha = FakeHA(dict(BASE, **values))
+    t0 = datetime(2026, 12, 1, 9, 0, tzinfo=timezone.utc).timestamp()
+    ft = cycle.FloorTwin(ha)
+    ft.run_cycle(t0)
+    return ft.run_cycle(t0 + 600), ha
+
+
+def test_cycle_shadow_shows_but_does_not_shift():
+    row, ha = _cycle("shadow", {"sensor.wz": 22.8, "sensor.bad": 22.0, "sensor.sz": 19.0})
+    R = row["rooms"]
+    assert R["mode"] == "shadow" and R["status"] == "ok"
+    assert R["weighted_mean"] == pytest.approx((0.5 * 22.8 + 2.0 * 22.0) / 2.5, abs=0.01)
+    assert R["target_ref"] > R["target"]                      # bath too cold → heat the reference more
+    assert row["target_eff"] == pytest.approx(22.3)           # shadow: control unchanged
+    assert "SZ" in R["rooms"] and R["rooms"]["SZ"]["weight"] == 0.0
+    value, attrs = ha.written["sensor.floortwin_room_weighted"]
+    assert value == pytest.approx(R["weighted_mean"]) and attrs["room_control_mode"] == "shadow"
+
+
+def test_cycle_active_shifts_the_target():
+    row, _ = _cycle("active", {"sensor.wz": 22.8, "sensor.bad": 22.0, "sensor.sz": 19.0})
+    assert row["target_eff"] == pytest.approx(row["rooms"]["target_ref"], abs=0.01) and row["target_eff"] > 22.3
+
+
+def test_cycle_off_has_no_room_block():
+    row, ha = _cycle("off", {"sensor.wz": 22.8, "sensor.bad": 22.0})
+    assert "rooms" not in row and "sensor.floortwin_room_weighted" not in ha.written
+
+
+# ------------------------------------------------------------------ web
+def test_rooms_page_and_actions(monkeypatch):
+    _setup(ROOMS)
+    c = TestClient(server.create_app())
+    j = c.get("/api/rooms").json()
+    assert j["configured"] and j["mode"] == config.ROOM_CONTROL_MODE
+    assert [r["name"] for r in j["rooms"]] == ["WZ", "Bad", "SZ"] and j["rooms"][2]["weight"] == 0.0
+    monkeypatch.setattr(server, "is_ingress", lambda conn: True)
+    r = c.post("/api/action/rooms_weights", json={"weights": {"Bad": "2,5", "Nope": 1}}).json()
+    assert r["ok"] and rooms.load_weights() == {"Bad": 2.5}
+    assert not c.post("/api/action/rooms_mode", json={"mode": "bogus"}).json()["ok"]
+
+
+def test_nightly_fits_and_stores(monkeypatch):
+    config.set_option("room_control_mode", "shadow")
+    _setup(ROOMS)
+    d, X = _synthetic()
+    house = pd.DataFrame({"RT": 22.0, "AT": X["dout"] + 22.0, "P": X["heat"] * 1000, "PV": X["pv"] * 1000,
+                          "fireplace": X["fire"], "dhw": 0.0, "ok": True}, index=d.index)
+    grid = pd.DataFrame({"WZ": 22.0 + d, "Bad": 22.0 - d}, index=d.index)
+    monkeypatch.setattr(rooms, "ingest", lambda ha, g, rl, now=None: (grid, {"status": "ok"}))
+    out = rooms.nightly(None, house, now=d.index[-1].to_pydatetime())
+    assert out["status"] == "ok" and set(out["accepted"]) == {"WZ", "Bad"}
+    m = rooms.load_model()
+    assert m["rooms"]["Bad"]["fire_k_per_h"] < 0 < m["rooms"]["WZ"]["fire_k_per_h"]
+    assert list(rooms.load_grid().columns) == ["WZ", "Bad"]
+    config.set_option("room_control_mode", "off")
+    assert rooms.nightly(None, house)["status"] == "skipped"

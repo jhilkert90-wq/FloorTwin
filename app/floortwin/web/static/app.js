@@ -28,11 +28,12 @@ const PAGES = [
   { id: "heizkreise", label: tr("Heizkreise"), render: renderCircuits, needs: ["circuits", "jobs"], diag: true },
   { id: "kamin", label: tr("Kamin"), render: renderFire, needs: ["now", "timeline", "extras"], diag: true, feature: "fireplace" },
   { id: "modell", label: tr("Modell & Fit"), render: renderLoop, needs: ["loop", "why", "timeline", "fit", "extras"], diag: true },
+  { id: "raeume", label: tr("Räume"), render: renderRooms, needs: ["rooms"], diag: true },
 ];
 /* routes of the pages before 0.81.0 */
 const ROUTES = { speicher: "plan", warmwasser: "waermepumpe" };
 const REFRESH_MS = 60000;
-const S = { jobs: null, extras: null, meta: null, now: null, why: null, timeline: null, loop: null, history: null, hp: null, freqlimit: null, defrost: null, dhw: null, circuits: null, fit: null, settings: null, wz: null, wzPrev: null, dirty: false, flash: null, evalRes: null, evalDays: 7, expDays: 7, storage: null, stoSav: null, stoCop: null, stoPe: null, stoReplay: null, stoSim: null, stoBand: null, stoRuns: [], stoAdv: false, stoSavDays: 3, stoPeDays: 3, stoTuneDays: 14, charts: [], sel: "gm", hours: 24 };
+const S = { jobs: null, extras: null, meta: null, now: null, why: null, timeline: null, loop: null, history: null, hp: null, freqlimit: null, defrost: null, dhw: null, circuits: null, rooms: null, fit: null, settings: null, wz: null, wzPrev: null, dirty: false, flash: null, evalRes: null, evalDays: 7, expDays: 7, storage: null, stoSav: null, stoCop: null, stoPe: null, stoReplay: null, stoSim: null, stoBand: null, stoRuns: [], stoAdv: false, stoSavDays: 3, stoPeDays: 3, stoTuneDays: 14, charts: [], sel: "gm", hours: 24 };
 
 /* ------------------------------------------------------------------ helpers */
 const $ = (sel) => document.querySelector(sel);
@@ -70,7 +71,7 @@ function width(el, fallback = 600) { return Math.max(260, Math.floor((el && el.c
 async function load(keys) {
   const map = { now: "./api/now", why: "./api/why", timeline: "./api/timeline?hours=24", loop: "./api/loop",
     history: `./api/history?hours=${S.hours}`, freqlimit: `./api/freqlimit?hours=${S.hours}`, hp: "./api/hp", defrost: "./api/defrost",
-    dhw: "./api/dhw?hours=48", circuits: "./api/circuits", fit: "./api/fit", settings: "./api/settings",
+    dhw: "./api/dhw?hours=48", circuits: "./api/circuits", rooms: "./api/rooms", fit: "./api/fit", settings: "./api/settings",
     storage: "./api/storage", stoSav: `./api/storage/savings?days=${S.stoSavDays}`, stoCop: "./api/storage/copmap",
     stoPe: `./api/storage/planeval?days=${S.stoPeDays}`, stoReplay: "./api/storage/replay", extras: "./api/status_extras", jobs: "./api/jobs",
     stats: `./api/stats?period=${S.statPeriod || "day"}` };
@@ -1799,6 +1800,69 @@ function renderCircuits(root) {
       series: T.series.map((s, i) => ({ name: s.room, type: "line", data: s.values, connectNulls: true, symbolSize: 5, lineStyle: { color: pal[i % pal.length], width: 1.6 }, itemStyle: { color: pal[i % pal.length] },
         markLine: i === 0 ? { symbol: "none", silent: true, label: { show: false }, data: [{ yAxis: 0, lineStyle: { color: css("--mu"), type: "solid" } }]
           .concat(T.revisions.filter((r) => T.dates.indexOf(r) >= 0).map((r) => ({ xAxis: dayMonth(r.slice(8, 10), r.slice(5, 7)), lineStyle: { color: css("--mu"), type: "dotted" } }))) } : undefined })),
+    });
+  }
+}
+
+/* ------------------------------------------------------------------ Räume (0.84.0, Diagnose) */
+const ROOMW_COLS = [{ k: "name", label: tr("Raum"), ro: true }, { k: "weight", label: tr("Gewicht (0–5)"), t: "num" }];
+COLLECT.rooms_weights = () => {
+  const rows = readTable("roomw", ROOMW_COLS), w = {};
+  (S.rooms.rooms || []).forEach((r, i) => { const v = (rows[i] || {}).weight; if (v != null) w[r.name] = v; });
+  return { weights: w };
+};
+function renderRooms(root) {
+  const R = S.rooms || {};
+  const L = R.live || {};
+  const modeText = { off: tr("aus – wie bisher, nur der Referenzfühler"), shadow: tr("shadow – rechnet mit, regelt nicht"), active: tr("active – regelt auf das gewichtete Mittel") };
+  const modeLabel = { off: tr("Aus"), shadow: tr("Nur anzeigen (shadow)"), active: tr("Regelung aktiv") };
+  const modeBtns = (R.modes || []).map((m) => actionBtn("rooms_mode", modeLabel[m] || m, { body: { mode: m }, primary: m === R.mode, disabled: m === R.mode, reload: true,
+    confirm: m === "active" ? tr("Die Regelung auf das gewichtete Raummittel einschalten? Das Ziel des Referenzfühlers wird dann um höchstens ±{0} K verschoben.", [fmt(R.max_shift_k, 1)]) : "" })).join(" ");
+  const head = `<div class="card"><h3>${tr("Räume – gewichtetes Raummittel")}</h3>
+    <p class="sub">${tr("Jeder Raum mit Fühler aus dem Heizkreis-Setup bekommt ein eigenes Modell seiner Abweichung vom Referenzfühler (Kamin, PV, Heizung, Außentemperatur). Geregelt wird – im Modus active – so, dass das gewichtete Mittel der Räume das Ziel hält: das Ziel des Referenzfühlers wird dafür verschoben.")}</p>
+    <p><span class="pill info">${esc(modeText[R.mode] || R.mode || "–")}</span> <span class="sub">${tr("größte Verschiebung ±{0} K", [fmt(R.max_shift_k, 1)])}</span></p>
+    <div>${modeBtns} <span class="act-msg sub"></span></div>${actionNote()}
+    ${R.mode === "off" ? `<p class="sub">${tr("Im Modus aus werden keine Raummodelle gelernt. Mit shadow lernt FloorTwin sie in der nächsten Nacht und zeigt hier das gewichtete Mittel, ohne zu regeln.")}</p>` : ""}
+    ${L.status === "ok" ? `<div class="grid g-4 mt">${kpi(tr("Gewichtetes Raummittel"), `${fmt(L.weighted_mean, 2)} <small>°C</small>`)}${kpi(tr("Referenzfühler"), `${fmt(L.reference, 2)} <small>°C</small>`)}${kpi(tr("Ziel"), `${fmt(L.target, 2)} <small>°C</small>`)}${kpi(tr("Ziel für den Referenzfühler"), `${fmt(L.target_ref, 2)} <small>°C</small>`, `${signed(L.shift_k, 2)} K · ${tr("in 3 h")} ${signed(L.shift_3h_k, 2)} K${L.limited ? " · " + tr("begrenzt") : ""}${R.mode === "shadow" ? " · " + tr("nur angezeigt") : ""}`)}</div>` : ""}
+  </div>`;
+  if (!R.configured) {
+    root.innerHTML = `${head}<div class="card mt"><p class="sub">${tr("Keine Räume mit Fühler im Heizkreis-Setup (Diagnose → Heizkreise).")}</p></div>`;
+    wireActions(root);
+    return;
+  }
+  const trow = (cells) => `<tr>${cells.map((c) => `<td>${c}</td>`).join("")}</tr>`;
+  const live = (R.rooms || []).map((r) => trow([esc(r.name), fmt(r.weight, 1), fmt(r.temp, 2), signed(r.d, 2), signed(r.d_1h, 2), signed(r.d_3h, 2), r.model && r.model.accepted ? tr("Modell") : tr("konstant")])).join("");
+  const mrows = (R.rooms || []).map((r) => {
+    const m = r.model || {};
+    const st = !r.model ? tr("noch nicht gelernt") : m.status === "ok" ? (m.accepted ? "✔" : tr("✘ nicht besser als konstant")) : esc(m.status === "too_little_data" ? tr("zu wenig Daten") : m.status === "no_history" ? tr("kein Verlauf") : m.status || "–");
+    return trow([esc(r.name), fmt(m.tau_h, 1), signed(m.fire_k_per_h, 2), signed(m.pv_k_per_h_kw, 3), signed(m.heat_k_per_h_kw, 3), signed(m.out_k_per_h_k, 3), fmt(m.mae3h_model, 2), fmt(m.mae3h_const, 2), m.val_starts != null ? String(m.val_starts) : "–", st]);
+  }).join("");
+  const H = R.history || { ts: [] };
+  root.innerHTML = `${dirtyNote()}${head}
+    ${H.ts.length ? `<div class="mt">${chartCard("rooms-hist", tr("Gewichtetes Raummittel und Referenzfühler (°C)"), chartH(300))}</div>` : ""}
+    <div class="card mt"><h3>${tr("Räume jetzt und in 1 / 3 h")}</h3><div class="scroll"><table class="t"><thead><tr><th>${tr("Raum")}</th><th>${tr("Gewicht")}</th><th>°C</th><th>${tr("Abw. Referenz K")}</th><th>${tr("in 1 h")}</th><th>${tr("in 3 h")}</th><th>${tr("Prognose")}</th></tr></thead><tbody>${live}</tbody></table></div>
+      <p class="sub">${tr("Abweichung = Raum − Referenzfühler, gefiltert (Duschen und Lüften bewegen sie kaum). Ein Raum ohne angenommenes Modell bleibt in der Prognose bei seiner jetzigen Abweichung.")}</p></div>
+    <div class="card mt"><h3>${tr("Raummodelle")}</h3><p class="sub">${R.fitted_at ? tr("gelernt {0}", [dayTime(R.fitted_at)]) : tr("noch nicht gelernt – das passiert nachts mit dem Fit")}</p>
+      <div class="scroll"><table class="t"><thead><tr><th>${tr("Raum")}</th><th>τ h</th><th>${tr("Kamin K/h")}</th><th>${tr("PV K/h je kW")}</th><th>${tr("Heizung K/h je kW")}</th><th>${tr("Außen K/h je K")}</th><th>${tr("Fehler 3 h Modell")}</th><th>${tr("Fehler 3 h konstant")}</th><th>${tr("Starts")}</th><th>${tr("angenommen")}</th></tr></thead><tbody>${mrows}</tbody></table></div>
+      <p class="sub">${tr("Wirkung auf die Abweichung vom Referenzfühler. Angenommen wird ein Modell, wenn es über 3 h in den letzten 7 Tagen nicht schlechter vorhersagt als „bleibt wie jetzt“.")}</p></div>
+    <div class="card mt form"><h3>${tr("Gewichte")}</h3><p class="sub">${tr("0 = zählt nicht. Ein hohes Gewicht für die Bäder hält sie bei Kamin und Sonne warm – das Wohnzimmer wird dann wärmer. Vorgabe: 1 für geregelte und passive Räume, 0 für die übrigen.")}</p>
+      ${editTable("roomw", ROOMW_COLS, R.rooms || [])}
+      <div class="mt">${actionBtn("rooms_weights", tr("Gewichte speichern"), { primary: true, reload: true })} <span class="act-msg sub"></span></div></div>`;
+  wireActions(root);
+  wireForms(root);
+  wireDiscard();
+  const el = $("#rooms-hist");
+  if (el) {
+    const x = H.ts.map((t) => new Date(t).getTime());
+    const pair = (a) => x.map((t, i) => [t, a[i]]);
+    chart(el).setOption({
+      animation: false, legend: legendOpt(), tooltip: tip({ valueFormatter: (v) => fmt(v, 2) }), grid: { left: 48, right: 16, top: 34, bottom: 30 },
+      xAxis: { type: "time", axisLabel: { color: css("--mu"), formatter: (v) => timeLabel(v) }, axisLine: { lineStyle: { color: css("--line") } } },
+      yAxis: axisY({ scale: true, axisLabel: { color: css("--mu"), formatter: (v) => fmt(v, 2) } }),
+      series: [ln(tr("Gewichtetes Mittel"), pair(H.weighted_mean), css("--room"), { lineStyle: { color: css("--room"), width: 2.2 } }),
+        ln(tr("Referenzfühler"), pair(H.reference), css("--tx2")),
+        ln(tr("Ziel"), pair(H.target), css("--mu"), { lineStyle: { color: css("--mu"), width: 1.2, type: "dashed" } }),
+        ln(tr("Ziel für den Referenzfühler"), pair(H.target_ref), css("--plan"), { lineStyle: { color: css("--plan"), width: 1.6, type: "dotted" } })],
     });
   }
 }

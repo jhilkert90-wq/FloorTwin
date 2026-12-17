@@ -198,6 +198,8 @@ DEFAULTS: Dict[str, Any] = {
     "storage_cost_tolerance_pct": 3.0,      # 0.82.0: extra cost allowed for fewer starts and longer runs
     "storage_ramp_kw_per_h": 0.8,           # 0.82.0: soft start – rise of the heat per hour (0 = off)
     "comfort_start_enabled": True,          # 0.83.0: start before the room leaves the band (comfortguard)
+    "room_control_mode": "shadow",          # 0.84.0: off | shadow | active – weighted room mean (rooms.py)
+    "room_control_max_shift_k": 0.5,        # 0.84.0: limit of the reference target shift
     # --- cooling (prepared, 0.4.0 logs only) ---------------------------------
     "cooling_mode": "shadow",               # off | shadow
     "cooling_clamp_min_abs": 18.0,

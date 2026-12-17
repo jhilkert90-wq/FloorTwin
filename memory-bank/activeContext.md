@@ -1,6 +1,23 @@
 # Active context
 
-_Last updated: 2026-12-16 (0.83.1)_
+_Last updated: 2026-12-17 (0.84.0)_
+
+## 0.84.0 (2026-12-17) – Room models and the weighted room mean
+- Owner: rooms the fireplace does not reach cool down with the heat pump off, and a north bath
+  cools down with much PV; wants a model per room and control on a combination.
+- Owner chose: weighted mean with weights on the dashboard (first test: all rooms except SZ and
+  Ankleide/WF), staged (stage 1 relative room models now, stage 2 full physical per-room
+  parameters later), everything new on its own page under Diagnose, switchable, running in the
+  background first.
+- Done: `rooms.py` (nightly room models, live deviations, target shift), `storage.plan`
+  `target_shift`, cycle `_room_control`, option `room_control_mode` (default shadow) and
+  `room_control_max_shift_k`, page *Diagnose → Räume* with the switch and the weights, sensor
+  `sensor.floortwin_room_weighted`. Offline on Oct–Nov all 11 rooms accepted (numbers in learnings).
+- Next: after the update, the first night learns the models; ask the owner for an export after a
+  few days in shadow (fire evening, sunny day), compare target_ref with the room course, then
+  `active`. Set the weights of SZ and Ankleide/WF to 0 if the setup gives them weight.
+- Open: stage 2 (full per-room physics, balancing with the dynamic room models) only after an
+  offline check with the circuit heat history. Still open from 0.83.1: the settings error text.
 
 ## 0.83.1 (2026-12-16) – Einstellungen per section
 - Owner after 0.83.0: Einstellungen shows "Keine Verbindung – ./api/settings: 500". With defaults and

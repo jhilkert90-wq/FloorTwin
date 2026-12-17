@@ -1099,6 +1099,13 @@ def run(do_ingest: bool = True, do_fit: bool = True, ha_client: Any = None) -> D
         except Exception as exc:  # pragma: no cover - logged, never fatal
             LOGGER.exception("Gain profile failed")
             summary["gain_profile"] = {"status": "error", "reason": str(exc)}
+        if do_ingest:
+            try:                                # 0.84.0: room models against the reference room
+                from . import rooms
+                summary["room_models"] = rooms.nightly(ha_client, store)
+            except Exception as exc:  # pragma: no cover - logged, never fatal
+                LOGGER.exception("Room models failed")
+                summary["room_models"] = {"status": "error", "reason": str(exc)}
     summary["finished_at"] = _now().isoformat()
     summary["duration_s"] = round((_now() - started).total_seconds(), 1)
     os.makedirs(data_dir(), exist_ok=True)

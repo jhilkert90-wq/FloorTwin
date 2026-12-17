@@ -68,6 +68,7 @@ not set up (fireplace, hot water, NIBE degree minutes, frequency limit, defrost)
 | **Diagnose → Heizkreise** | hydraulic balancing per circuit |
 | **Diagnose → Kamin** | fireplace heat, learned fire course (only with a fireplace sensor) |
 | **Diagnose → Modell & Fit** | control-loop diagram, nightly fit, parameters with their uncertainty, log evaluation, PV forecast timing |
+| **Diagnose → Räume** | room models, the weighted room mean, the weights and the switch for the room control (0.84.0) |
 
 Old links such as `#/speicher` or `#/warmwasser` still open the right page.
 
@@ -164,6 +165,7 @@ Configuration tab gets short again. Values you changed stay.
 | `sensor.floortwin_status` | status text with a code |
 | `sensor.floortwin_storage_plan` | heat this hour, plan per hour, expected savings |
 | `sensor.floortwin_wp_load_forecast` | heat-pump load forecast (e.g. for EOS Connect) |
+| `sensor.floortwin_room_weighted` | weighted mean of the rooms and the target for the reference sensor (room control) |
 | `sensor.ml_heating_state`, `sensor.ml_heating_two_node_*` | shared with the legacy add-on, same meaning |
 
 The full list with every attribute is in the reference.

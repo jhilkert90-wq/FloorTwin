@@ -1805,11 +1805,16 @@ function renderCircuits(root) {
 }
 
 /* ------------------------------------------------------------------ Räume (0.84.0, Diagnose) */
-const ROOMW_COLS = [{ k: "name", label: tr("Raum"), ro: true }, { k: "weight", label: tr("Gewicht (0–5)"), t: "num" }];
+const ROOMW_COLS = [{ k: "name", label: tr("Raum"), ro: true }, { k: "weight", label: tr("Gewicht (0–5)"), t: "num" },
+  { k: "offset_k", label: tr("Offset K (±2)"), t: "num" }, { k: "room_target", label: tr("Ziel °C"), ro: true }];
 COLLECT.rooms_weights = () => {
-  const rows = readTable("roomw", ROOMW_COLS), w = {};
-  (S.rooms.rooms || []).forEach((r, i) => { const v = (rows[i] || {}).weight; if (v != null) w[r.name] = v; });
-  return { weights: w };
+  const rows = readTable("roomw", ROOMW_COLS), w = {}, o = {};
+  (S.rooms.rooms || []).forEach((r, i) => {
+    const x = rows[i] || {};
+    if (x.weight != null) w[r.name] = x.weight;
+    if (x.offset_k != null) o[r.name] = x.offset_k;
+  });
+  return { weights: w, offsets: o };
 };
 function renderRooms(root) {
   const R = S.rooms || {};
@@ -1823,7 +1828,7 @@ function renderRooms(root) {
     <p><span class="pill info">${esc(modeText[R.mode] || R.mode || "–")}</span> <span class="sub">${tr("größte Verschiebung ±{0} K", [fmt(R.max_shift_k, 1)])}</span></p>
     <div>${modeBtns} <span class="act-msg sub"></span></div>${actionNote()}
     ${R.mode === "off" ? `<p class="sub">${tr("Im Modus aus werden keine Raummodelle gelernt. Mit shadow lernt FloorTwin sie in der nächsten Nacht und zeigt hier das gewichtete Mittel, ohne zu regeln.")}</p>` : ""}
-    ${L.status === "ok" ? `<div class="grid g-4 mt">${kpi(tr("Gewichtetes Raummittel"), `${fmt(L.weighted_mean, 2)} <small>°C</small>`)}${kpi(tr("Referenzfühler"), `${fmt(L.reference, 2)} <small>°C</small>`)}${kpi(tr("Ziel"), `${fmt(L.target, 2)} <small>°C</small>`)}${kpi(tr("Ziel für den Referenzfühler"), `${fmt(L.target_ref, 2)} <small>°C</small>`, `${signed(L.shift_k, 2)} K · ${tr("in 3 h")} ${signed(L.shift_3h_k, 2)} K${L.limited ? " · " + tr("begrenzt") : ""}${R.mode === "shadow" ? " · " + tr("nur angezeigt") : ""}`)}</div>` : ""}
+    ${L.status === "ok" ? `<div class="grid g-4 mt">${kpi(tr("Gewichtetes Raummittel"), `${fmt(L.weighted_mean, 2)} <small>°C</small>`, `${tr("Mittlere Abweichung vom Raumziel")} ${signed(L.weighted_error_k, 2)} K`)}${kpi(tr("Referenzfühler"), `${fmt(L.reference, 2)} <small>°C</small>`)}${kpi(tr("Ziel"), `${fmt(L.target, 2)} <small>°C</small>`)}${kpi(tr("Ziel für den Referenzfühler"), `${fmt(L.target_ref, 2)} <small>°C</small>`, `${signed(L.shift_k, 2)} K · ${tr("in 3 h")} ${signed(L.shift_3h_k, 2)} K${L.limited ? " · " + tr("begrenzt") : ""}${R.mode === "shadow" ? " · " + tr("nur angezeigt") : ""}`)}</div>` : ""}
   </div>`;
   if (!R.configured) {
     root.innerHTML = `${head}<div class="card mt"><p class="sub">${tr("Keine Räume mit Fühler im Heizkreis-Setup (Diagnose → Heizkreise).")}</p></div>`;
@@ -1831,7 +1836,7 @@ function renderRooms(root) {
     return;
   }
   const trow = (cells) => `<tr>${cells.map((c) => `<td>${c}</td>`).join("")}</tr>`;
-  const live = (R.rooms || []).map((r) => trow([esc(r.name), fmt(r.weight, 1), fmt(r.temp, 2), signed(r.d, 2), signed(r.d_1h, 2), signed(r.d_3h, 2), r.model && r.model.accepted ? tr("Modell") : tr("konstant")])).join("");
+  const live = (R.rooms || []).map((r) => trow([esc(r.name), fmt(r.weight, 1), fmt(r.temp, 2), fmt(r.room_target, 2), signed(r.error_k, 2), signed(r.d, 2), signed(r.d_1h, 2), signed(r.d_3h, 2), r.model && r.model.accepted ? tr("Modell") : tr("konstant")])).join("");
   const mrows = (R.rooms || []).map((r) => {
     const m = r.model || {};
     const st = !r.model ? tr("noch nicht gelernt") : m.status === "ok" ? (m.accepted ? "✔" : tr("✘ nicht besser als konstant")) : esc(m.status === "too_little_data" ? tr("zu wenig Daten") : m.status === "no_history" ? tr("kein Verlauf") : m.status || "–");
@@ -1840,14 +1845,15 @@ function renderRooms(root) {
   const H = R.history || { ts: [] };
   root.innerHTML = `${dirtyNote()}${head}
     ${H.ts.length ? `<div class="mt">${chartCard("rooms-hist", tr("Gewichtetes Raummittel und Referenzfühler (°C)"), chartH(300))}</div>` : ""}
-    <div class="card mt"><h3>${tr("Räume jetzt und in 1 / 3 h")}</h3><div class="scroll"><table class="t"><thead><tr><th>${tr("Raum")}</th><th>${tr("Gewicht")}</th><th>°C</th><th>${tr("Abw. Referenz K")}</th><th>${tr("in 1 h")}</th><th>${tr("in 3 h")}</th><th>${tr("Prognose")}</th></tr></thead><tbody>${live}</tbody></table></div>
+    <div class="card mt"><h3>${tr("Räume jetzt und in 1 / 3 h")}</h3><div class="scroll"><table class="t"><thead><tr><th>${tr("Raum")}</th><th>${tr("Gewicht")}</th><th>°C</th><th>${tr("Ziel °C")}</th><th>${tr("Abw. eigenes Ziel K")}</th><th>${tr("Abw. Referenz K")}</th><th>${tr("in 1 h")}</th><th>${tr("in 3 h")}</th><th>${tr("Prognose")}</th></tr></thead><tbody>${live}</tbody></table></div>
       <p class="sub">${tr("Abweichung = Raum − Referenzfühler, gefiltert (Duschen und Lüften bewegen sie kaum). Ein Raum ohne angenommenes Modell bleibt in der Prognose bei seiner jetzigen Abweichung.")}</p></div>
     <div class="card mt"><h3>${tr("Raummodelle")}</h3><p class="sub">${R.fitted_at ? tr("gelernt {0}", [dayTime(R.fitted_at)]) : tr("noch nicht gelernt – das passiert nachts mit dem Fit")}</p>
       <div class="scroll"><table class="t"><thead><tr><th>${tr("Raum")}</th><th>τ h</th><th>${tr("Kamin K/h")}</th><th>${tr("PV K/h je kW")}</th><th>${tr("Heizung K/h je kW")}</th><th>${tr("Außen K/h je K")}</th><th>${tr("Fehler 3 h Modell")}</th><th>${tr("Fehler 3 h konstant")}</th><th>${tr("Starts")}</th><th>${tr("angenommen")}</th></tr></thead><tbody>${mrows}</tbody></table></div>
       <p class="sub">${tr("Wirkung auf die Abweichung vom Referenzfühler. Angenommen wird ein Modell, wenn es über 3 h in den letzten 7 Tagen nicht schlechter vorhersagt als „bleibt wie jetzt“.")}</p></div>
-    <div class="card mt form"><h3>${tr("Gewichte")}</h3><p class="sub">${tr("0 = zählt nicht. Ein hohes Gewicht für die Bäder hält sie bei Kamin und Sonne warm – das Wohnzimmer wird dann wärmer. Vorgabe: 1 für geregelte und passive Räume, 0 für die übrigen.")}</p>
+    <div class="card mt form"><h3>${tr("Gewichte und Ziel-Offsets")}</h3><p class="sub">${tr("0 = zählt nicht. Ein hohes Gewicht für die Bäder hält sie bei Kamin und Sonne warm – das Wohnzimmer wird dann wärmer. Vorgabe: 1 für geregelte und passive Räume, 0 für die übrigen.")}</p>
+      <p class="sub">${tr("Offset: Ein Raum gilt bei globalem Ziel + Offset als im Ziel (z. B. Bad +1,0 K, Schlafzimmer −1,5 K). Startwert ist der Ziel-Offset aus dem Heizkreis-Setup; der Abgleich bleibt davon unberührt. Die Regelung verschiebt den Referenzfühler höchstens um ±{0} K – Offsets mit verschiedenem Vorzeichen verschieben vor allem die Gewichtung zwischen den Räumen, nicht das ganze Haus.", [fmt(R.max_shift_k, 1)])}</p>
       ${editTable("roomw", ROOMW_COLS, R.rooms || [])}
-      <div class="mt">${actionBtn("rooms_weights", tr("Gewichte speichern"), { primary: true, reload: true })} <span class="act-msg sub"></span></div></div>`;
+      <div class="mt">${actionBtn("rooms_weights", tr("Speichern"), { primary: true, reload: true })} <span class="act-msg sub"></span></div></div>`;
   wireActions(root);
   wireForms(root);
   wireDiscard();

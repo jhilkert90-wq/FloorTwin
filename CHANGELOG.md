@@ -8,6 +8,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.85.0] - 2026-12-17
+
+### Added
+- *Diagnose → Räume*: every room gets its own **target offset** to the global target room
+  temperature (±2 K, e.g. bathroom +1.0 K, bedroom −1.5 K), edited next to its weight. The room
+  control counts a room as on target at target + offset. The start value is the room's target
+  offset from the circuit setup; the balancing does not change. The page shows each room's target
+  and its deviation from it and the mean deviation from the room targets
+  (`sensor.floortwin_room_weighted` attribute `weighted_error_k`).
+
 ## [0.84.0] - 2026-12-17
 
 ### Added
@@ -1900,7 +1910,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.84.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.85.0...HEAD
+[0.85.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.84.0...v0.85.0
 [0.84.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.83.1...v0.84.0
 [0.83.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.83.0...v0.83.1
 [0.83.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.82.2...v0.83.0

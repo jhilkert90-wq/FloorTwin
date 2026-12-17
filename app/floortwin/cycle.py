@@ -1612,18 +1612,23 @@ class FloorTwin:
             if d is not None and r.name in measured:
                 dev[r.name] = d
         w = rooms.weights(rl)
+        off = rooms.offsets(rl)                       # 0.84.1: each room's own offset to the target
         max_shift = float(config.ROOM_CONTROL_MAX_SHIFT_K)
-        res = rooms.target_shift(rl, model, dev, X, max_shift, w)
+        res = rooms.target_shift(rl, model, dev, X, max_shift, w, off)
         for name, info in res["rooms"].items():
             info["temp"] = rnd(measured.get(name), 2)
+            info["room_target"] = rnd(target + off.get(name, 0.0), 2)
+            info["error_k"] = rnd(measured[name] - target - off.get(name, 0.0), 3) if name in measured else None
         wsum = res["weight_sum"]
-        mean = None
+        mean = err = None
         if wsum > 0:
             mean = sum(w[nm] * measured[nm] for nm in dev if w.get(nm, 0) > 0) / wsum
+            err = sum(w[nm] * (measured[nm] - target - off.get(nm, 0.0)) for nm in dev if w.get(nm, 0) > 0) / wsum
         shift = res["shift"]
         target_ref = target + float(shift[0]) if len(shift) else target
         row["rooms"] = {"mode": mode_r, "status": "ok" if wsum > 0 else "no_weights",
                         "target": rnd(target, 2), "reference": rnd(m.room, 2), "weighted_mean": rnd(mean, 2),
+                        "weighted_error_k": rnd(err, 3),
                         "target_ref": rnd(target_ref, 2), "shift_k": rnd(float(shift[0]) if len(shift) else 0.0, 3),
                         "shift_1h_k": rnd(float(shift[min(n, 6) - 1]), 3) if n else None,
                         "shift_3h_k": rnd(float(shift[min(n, 18) - 1]), 3) if n else None,
@@ -1635,8 +1640,10 @@ class FloorTwin:
             try:
                 pub.own("sensor.floortwin_room_weighted", round(mean, 2),
                         {"target_ref": rnd(target_ref, 2), "shift_k": row["rooms"]["shift_k"],
+                         "weighted_error_k": row["rooms"]["weighted_error_k"],
                          "room_control_mode": mode_r,
-                         "rooms": {k: {"temp": v.get("temp"), "weight": v.get("weight"), "d_3h": v.get("d_3h")}
+                         "rooms": {k: {"temp": v.get("temp"), "weight": v.get("weight"), "offset_k": v.get("offset_k"),
+                                       "error_k": v.get("error_k"), "d_3h": v.get("d_3h")}
                                    for k, v in res["rooms"].items()}})
             except Exception:
                 LOGGER.debug("Room sensor publish failed", exc_info=True)

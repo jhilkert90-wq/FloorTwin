@@ -103,6 +103,42 @@ def weights(rooms: Sequence[Any], stored: Optional[Dict[str, float]] = None) -> 
     return {r.name: float(stored.get(r.name, default_weight(r))) for r in rooms}
 
 
+OFFSETS_FILE = "rooms_offsets.json"
+MAX_OFFSET_K = 2.0
+
+
+def load_offsets() -> Dict[str, float]:
+    """0.84.1: each room's own offset to the global target (room control only)."""
+    try:
+        with open(_path(OFFSETS_FILE), encoding="utf-8") as fh:
+            raw = json.load(fh)
+        return {str(k): float(v) for k, v in (raw or {}).items()}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {}
+
+
+def save_offsets(o: Dict[str, float]) -> Dict[str, float]:
+    clean_o = {str(k): round(round(float(min(MAX_OFFSET_K, max(-MAX_OFFSET_K, float(v)))) / 0.05) * 0.05, 2)
+               for k, v in o.items() if v is not None and math.isfinite(float(v))}
+    os.makedirs(data_dir(), exist_ok=True)
+    tmp = _path(OFFSETS_FILE + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(clean_o, fh, indent=1, sort_keys=True)
+    os.replace(tmp, _path(OFFSETS_FILE))
+    return clean_o
+
+
+def default_offset(room: Any) -> float:
+    """Start value: the circuit setup's target offset (clipped to ±2 K)."""
+    return float(min(MAX_OFFSET_K, max(-MAX_OFFSET_K, float(getattr(room, "target_offset_k", 0.0) or 0.0))))
+
+
+def offsets(rooms: Sequence[Any], stored: Optional[Dict[str, float]] = None) -> Dict[str, float]:
+    """Offset of every room to the global target (stored value, else the setup's)."""
+    stored = load_offsets() if stored is None else stored
+    return {r.name: float(stored.get(r.name, default_offset(r))) for r in rooms}
+
+
 # ---------------------------------------------------------------------------
 # Grid: 10-min room temperatures from HA history
 # ---------------------------------------------------------------------------
@@ -333,7 +369,8 @@ def horizon_inputs(n: int, *, fire: np.ndarray, pv_kw: np.ndarray, heat_kw: np.n
 
 
 def target_shift(rooms: Sequence[Any], model: Dict[str, Any], dev_now: Dict[str, float],
-                 X: np.ndarray, max_shift: float, w: Optional[Dict[str, float]] = None) -> Dict[str, Any]:
+                 X: np.ndarray, max_shift: float, w: Optional[Dict[str, float]] = None,
+                 off: Optional[Dict[str, float]] = None) -> Dict[str, Any]:
     """Shift of the reference target per step and the forecast per room.
 
     shift(t) = −Σ w·(d̂_i(t) − off_i) / Σ w, limited to ±``max_shift``.  Rooms without a live
@@ -350,12 +387,12 @@ def target_shift(rooms: Sequence[Any], model: Dict[str, Any], dev_now: Dict[str,
         m = mrooms.get(r.name) or {}
         path = simulate(m["coef"], d0, X) if m.get("accepted") and m.get("coef") else np.full(n, float(d0))
         wi = float((w or {}).get(r.name, 0.0))
-        off = float(getattr(r, "target_offset_k", 0.0) or 0.0)
+        o = float(off[r.name]) if off is not None and r.name in off else default_offset(r)
         per[r.name] = {"d": round(float(d0), 3), "d_1h": round(float(path[min(n, 6) - 1]), 3) if n else None,
                        "d_3h": round(float(path[min(n, 18) - 1]), 3) if n else None, "weight": wi,
-                       "offset_k": off, "model": bool(m.get("accepted"))}
+                       "offset_k": o, "model": bool(m.get("accepted"))}
         if wi > 0:
-            num += wi * (path - off)
+            num += wi * (path - o)
             wsum += wi
     if wsum <= 0:
         return {"shift": np.zeros(n), "rooms": per, "weight_sum": 0.0, "limited": False, "raw0": 0.0}

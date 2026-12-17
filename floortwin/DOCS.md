@@ -68,7 +68,7 @@ not set up (fireplace, hot water, NIBE degree minutes, frequency limit, defrost)
 | **Diagnose → Heizkreise** | hydraulic balancing per circuit |
 | **Diagnose → Kamin** | fireplace heat, learned fire course (only with a fireplace sensor) |
 | **Diagnose → Modell & Fit** | control-loop diagram, nightly fit, parameters with their uncertainty, log evaluation, PV forecast timing |
-| **Diagnose → Räume** | room models, the weighted room mean, the weights and the switch for the room control (0.84.0) |
+| **Diagnose → Räume** | room models, the weighted room mean, weights and target offsets per room, and the switch for the room control (0.84.0) |
 
 Old links such as `#/speicher` or `#/warmwasser` still open the right page.
 

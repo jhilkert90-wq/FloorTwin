@@ -1528,7 +1528,7 @@ early (error 544 → 507 W). `pv_forecast_shift_min`: `auto` (learned, default),
 | `sensor.floortwin_wp_load_forecast` | heat pump load forecast for EOS Connect, `attributes.forecast` (every mode) |
 | `sensor.floortwin_cooling_plan` | cooling planner (prepared, cooling mode only): hours until the planned start, `unknown` when no cooling is needed |
 | `sensor.floortwin_dhw_go` | hot-water release (`dhw_go_entity`, `dhw_go_format`) |
-| `sensor.floortwin_room_weighted` | weighted room mean [°C] (0.84.0, room_control_mode shadow / active); attributes `target_ref`, `shift_k`, `room_control_mode`, `rooms` (temperature, weight, deviation in 3 h per room) |
+| `sensor.floortwin_room_weighted` | weighted room mean [°C] (0.84.0, room_control_mode shadow / active); attributes `target_ref`, `shift_k`, `weighted_error_k`, `room_control_mode`, `rooms` (temperature, weight, offset, deviation from its target, deviation in 3 h per room) |
 | `sensor.floortwin_compressor_max_hz` | compressor frequency limit in Hz (`hp_freq_limit_entity`, 0.44.0); `hp_freq_limit_max_hz` when not limiting; with `hp_freq_limit_control_entity` the same value is set on that number entity (0.45.0) |
 
 ## Cooling
@@ -1817,8 +1817,12 @@ d(t+1) − d(t) = a·d + b_fire·fire + b_pv·PV [kW] + b_heat·heat [kW] + b_ou
   ±0.2 K, so a shower hardly moves it) and forecast over the plan horizon with the PV and
   outdoor forecast, the fireplace course and the previous plan's heat.
 - **Weights** (0–5, *Diagnose → Räume*, `rooms_weights.json`): default 1 for a room with role
-  regulate or passive, 0 for low_priority and ignore. The target offset of the circuit setup
-  (`target_offset_k`) counts as the room's own target.
+  regulate or passive, 0 for low_priority and ignore.
+- **Offsets** (0.85.0, ±2 K in 0.05-K steps, *Diagnose → Räume*, `rooms_offsets.json`): each
+  room's own offset to the global target; the room is on target at target + offset. Default: the
+  circuit setup's `target_offset_k` (the balancing keeps using that one). The row block `rooms`
+  has per room `room_target` and `error_k` (T_room − target − offset) and `weighted_error_k` =
+  Σ w·(T_i − target − off_i) / Σ w, the value the control holds at 0.
 - **Target for the reference:** target_ref(t) = target − Σ w·(d̂(t) − offset) / Σ w, limited to
   ±`room_control_max_shift_k` (default 0.5 K). With the fireplace burning, a high bath weight and a
   low living-room weight raise target_ref: the heat pump keeps heating. One heat pump and one

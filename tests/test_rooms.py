@@ -180,8 +180,13 @@ def test_rooms_page_and_actions(monkeypatch):
     assert j["configured"] and j["mode"] == config.ROOM_CONTROL_MODE
     assert [r["name"] for r in j["rooms"]] == ["WZ", "Bad", "SZ"] and j["rooms"][2]["weight"] == 0.0
     monkeypatch.setattr(server, "is_ingress", lambda conn: True)
-    r = c.post("/api/action/rooms_weights", json={"weights": {"Bad": "2,5", "Nope": 1}}).json()
+    r = c.post("/api/action/rooms_weights", json={"weights": {"Bad": "2,5", "Nope": 1},
+                                                    "offsets": {"Bad": "1,0", "SZ": "−1,5"}}).json()
     assert r["ok"] and rooms.load_weights() == {"Bad": 2.5}
+    assert rooms.load_offsets() == {"Bad": 1.0, "SZ": -1.5}
+    j = c.get("/api/rooms").json()
+    assert j["rooms"][1]["offset_k"] == 1.0 and j["rooms"][0]["offset_k"] == 0.0 and j["max_offset_k"] == 2.0
+    assert not c.post("/api/action/rooms_weights", json={"offsets": {"Bad": "x"}}).json()["ok"]
     assert not c.post("/api/action/rooms_mode", json={"mode": "bogus"}).json()["ok"]
 
 
@@ -200,3 +205,30 @@ def test_nightly_fits_and_stores(monkeypatch):
     assert list(rooms.load_grid().columns) == ["WZ", "Bad"]
     config.set_option("room_control_mode", "off")
     assert rooms.nightly(None, house)["status"] == "skipped"
+
+
+# ------------------------------------------------------------------ 0.84.1: own offsets
+def test_offsets_default_store_and_clip():
+    rl = [balance.Room("Bad", "sensor.bad", "regulate", target_offset_k=0.5), balance.Room("WZ", "sensor.wz")]
+    assert rooms.offsets(rl, stored={}) == {"Bad": 0.5, "WZ": 0.0}
+    rooms.save_offsets({"Bad": 3.0, "WZ": -0.73})
+    assert rooms.load_offsets() == {"Bad": 2.0, "WZ": -0.75}
+    assert rooms.offsets(rl) == {"Bad": 2.0, "WZ": -0.75}
+
+
+def test_target_shift_uses_own_offsets():
+    X = np.zeros((18, 4))
+    w = {"WZ": 1.0, "Bad": 1.0}
+    r = rooms.target_shift(ROOMS, {}, {"WZ": 0.0, "Bad": 0.0}, X, 2.0, w, {"WZ": 0.0, "Bad": 1.0})
+    assert r["shift"][0] == pytest.approx(0.5) and r["rooms"]["Bad"]["offset_k"] == 1.0
+    r0 = rooms.target_shift(ROOMS, {}, {"WZ": 0.4, "Bad": -0.3}, X, 2.0, w, {"WZ": 0.4, "Bad": -0.3})
+    assert r0["shift"][0] == pytest.approx(0.0)
+
+
+def test_cycle_reports_room_targets_and_error():
+    rooms.save_offsets({"Bad": 0.5})
+    row, ha = _cycle("shadow", {"sensor.wz": 22.8, "sensor.bad": 22.0})
+    R = row["rooms"]
+    assert R["rooms"]["Bad"]["room_target"] == pytest.approx(22.8) and R["rooms"]["Bad"]["error_k"] == pytest.approx(-0.8)
+    assert R["weighted_error_k"] == pytest.approx((0.5 * 0.5 + 2.0 * -0.8) / 2.5, abs=0.002)
+    assert ha.written["sensor.floortwin_room_weighted"][1]["weighted_error_k"] == R["weighted_error_k"]

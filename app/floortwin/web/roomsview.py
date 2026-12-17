@@ -38,10 +38,12 @@ def rooms_view(hours: float = 48.0) -> Dict[str, Any]:
     model = rooms.load_model()
     setup = rooms.setup_rooms()
     stored = rooms.load_weights()
+    offs = rooms.load_offsets()
     row = last_cycle_with(lambda r: isinstance(r.get("rooms"), dict), max_rows=12)
     live = (row or {}).get("rooms") or {}
     per_live = live.get("rooms") or {}
     mrooms = model.get("rooms") or {}
+    target = _f(live.get("target"))
     table = []
     for r in setup:
         m = mrooms.get(r.name) or {}
@@ -49,7 +51,10 @@ def rooms_view(hours: float = 48.0) -> Dict[str, Any]:
         table.append({
             "name": r.name, "entity": r.entity, "role": r.role,
             "weight": float(stored.get(r.name, rooms.default_weight(r))),
-            "weight_default": rooms.default_weight(r), "offset_k": _f(getattr(r, "target_offset_k", 0.0)),
+            "weight_default": rooms.default_weight(r),
+            "offset_k": float(offs.get(r.name, rooms.default_offset(r))), "offset_default": rooms.default_offset(r),
+            "room_target": _f(target + float(offs.get(r.name, rooms.default_offset(r)))) if target is not None else None,
+            "error_k": _f(lv.get("error_k"), 3),
             "temp": _f(lv.get("temp")), "d": _f(lv.get("d"), 3), "d_1h": _f(lv.get("d_1h"), 3),
             "d_3h": _f(lv.get("d_3h"), 3),
             "model": {k: m.get(k) for k in ("status", "tau_h", "fire_k_per_h", "pv_k_per_h_kw", "heat_k_per_h_kw",
@@ -59,7 +64,8 @@ def rooms_view(hours: float = 48.0) -> Dict[str, Any]:
     return {
         "mode": rooms.mode(), "modes": list(MODES), "max_shift_k": float(config.ROOM_CONTROL_MAX_SHIFT_K),
         "configured": bool(setup),
-        "live": {k: live.get(k) for k in ("status", "target", "reference", "weighted_mean", "target_ref",
+        "max_offset_k": rooms.MAX_OFFSET_K,
+        "live": {k: live.get(k) for k in ("status", "target", "reference", "weighted_mean", "weighted_error_k", "target_ref",
                                           "shift_k", "shift_1h_k", "shift_3h_k", "limited", "weight_sum")}
         if live else None,
         "live_ts": (row or {}).get("ts"),
@@ -68,22 +74,31 @@ def rooms_view(hours: float = 48.0) -> Dict[str, Any]:
     }
 
 
-def save_weights(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
-    """``{"weights": {room: weight}}`` – 0 … 5; rooms not listed keep their weight."""
-    raw = (body or {}).get("weights") if isinstance(body, dict) else None
-    if not isinstance(raw, dict) or not raw:
-        return {"ok": False, "message": t("Nichts geändert.")}
-    names = {r.name for r in rooms.setup_rooms()}
-    w = rooms.load_weights()
-    for name, v in raw.items():
-        if name not in names:
+def _merge(raw: Any, names: set, into: Dict[str, float]) -> Optional[str]:
+    for name, v in (raw or {}).items():
+        if name not in names or v is None or str(v).strip() == "":
             continue
         try:
-            w[name] = float(str(v).strip().replace(",", "."))
+            into[name] = float(str(v).strip().replace(",", ".").replace("−", "-"))
         except ValueError:
-            return {"ok": False, "message": t("{key}: keine Zahl.", key=name)}
+            return name
+    return None
+
+
+def save_weights(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """``{"weights": {room: 0 … 5}, "offsets": {room: −2 … +2 K}}``; rooms not listed keep theirs."""
+    body = body if isinstance(body, dict) else {}
+    rw, ro = body.get("weights"), body.get("offsets")
+    if not (isinstance(rw, dict) and rw) and not (isinstance(ro, dict) and ro):
+        return {"ok": False, "message": t("Nichts geändert.")}
+    names = {r.name for r in rooms.setup_rooms()}
+    w, o = rooms.load_weights(), rooms.load_offsets()
+    bad = _merge(rw if isinstance(rw, dict) else {}, names, w) or _merge(ro if isinstance(ro, dict) else {}, names, o)
+    if bad:
+        return {"ok": False, "message": t("{key}: keine Zahl.", key=bad)}
     rooms.save_weights(w)
-    return {"ok": True, "message": t("Gewichte gespeichert – sie gelten ab dem nächsten Regelzyklus.")}
+    rooms.save_offsets(o)
+    return {"ok": True, "message": t("Gewichte und Offsets gespeichert – sie gelten ab dem nächsten Regelzyklus.")}
 
 
 def set_mode(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:

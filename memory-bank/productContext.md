@@ -161,3 +161,5 @@ Facts stated by the user unless marked otherwise.
   dashboard; for the first test every room except SZ and Ankleide/WF. New things go on their own
   page under Diagnose; the existing pages stay as they are; the room control runs in the background
   first and is switched on by hand.
+- (2026-12-17) The owner wants each room to have its own offset to the global target room
+  temperature (room control only, ±2 K).

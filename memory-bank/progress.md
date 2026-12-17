@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.85.0)
+- Own target offset per room (±2 K) for the room control on *Diagnose → Räume*.
+
 ## Works (0.84.0)
 - Room models per room of the circuit setup, the weighted room mean on *Diagnose → Räume*
   (shadow by default) and, when switched to active, control on it.

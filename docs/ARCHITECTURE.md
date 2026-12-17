@@ -1056,8 +1056,10 @@ sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
   (`horizon_inputs`: fireplace course, PV, previous plan heat, outdoor), `target_shift` → row
   `rooms`, sensor `sensor.floortwin_room_weighted`; in `active` it sets `self.room_shift`, which
   `target_eff` (C), `_comfort_start` and `storage.plan(target_shift=…)` use.
-- Weights live in `rooms_weights.json`, not in the circuit setup, so the Heizkreise page is
-  untouched. `/api/rooms` (`roomsview.rooms_view`), actions `rooms_weights` and `rooms_mode`
+- Weights live in `rooms_weights.json` and (0.85.0) the rooms' own target offsets in
+  `rooms_offsets.json` (`rooms.offsets()`: stored, else the setup's `target_offset_k`), not in
+  the circuit setup, so the Heizkreise page and the balancing are untouched. The action
+  `rooms_weights` saves both. `/api/rooms` (`roomsview.rooms_view`), actions `rooms_weights` and `rooms_mode`
   (writes the option through `settings.expert_save`); page `raeume` in the Diagnose menu.
 
 ## Options, pages and price sources (0.81.0)

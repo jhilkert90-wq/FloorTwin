@@ -1,6 +1,13 @@
 # Active context
 
-_Last updated: 2026-12-17 (0.84.0)_
+_Last updated: 2026-12-17 (0.85.0)_
+
+## 0.85.0 (2026-12-17) – Own target offset per room
+- Owner: every room should have an offset to the global target. Chose an own offset for the room
+  control (start value: the setup's target offset; balancing unchanged), range ±2 K.
+- Done: `rooms_offsets.json`, `rooms.offsets()`, `target_shift(off=…)`, room target and deviation
+  from it in the row, `weighted_error_k`, offset column on *Diagnose → Räume*.
+- Next: as for 0.84.0 – an export after a few days in shadow, then `active`.
 
 ## 0.84.0 (2026-12-17) – Room models and the weighted room mean
 - Owner: rooms the fireplace does not reach cool down with the heat pump off, and a north bath

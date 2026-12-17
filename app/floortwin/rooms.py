@@ -43,6 +43,8 @@ SPIKE_K = 0.15                 # |value − 70-min median| above this: shower / 
 HUBER_K = 0.02                 # K per step: Huber threshold of the residual
 LIVE_GAIN = 0.3                # live state: share of the innovation taken per cycle
 LIVE_CLIP_K = 0.2              # ... and the innovation is clipped (a shower does not move it)
+MODEL_VERSION = 2              # 0.85.1: heat in kW (0.84.0 divided the store's kW by 1000 again)
+PATH_CLIP_K = 3.0              # forecast deviation never beyond this (last guard)
 
 
 def data_dir() -> str:
@@ -207,12 +209,12 @@ def clean(series: pd.Series) -> pd.Series:
 
 
 def features(house: pd.DataFrame) -> pd.DataFrame:
-    """Inputs per 10-min row from the house store (fit grid; P and PV in W → kW)."""
+    """Inputs per 10-min row from the house store (fit grid: P already in kW, PV in W → kW)."""
     fire = house["fireplace"].fillna(0.0) if "fireplace" in house else pd.Series(0.0, index=house.index)
     return pd.DataFrame({
         "fire": fire.clip(0.0, 1.0),
         "pv": house["PV"].fillna(0.0).clip(lower=0.0) / 1000.0 if "PV" in house else 0.0,
-        "heat": house["P"].fillna(0.0).clip(lower=0.0) / 1000.0 if "P" in house else 0.0,
+        "heat": house["P"].fillna(0.0).clip(lower=0.0) if "P" in house else 0.0,
         "dout": house["AT"] - house["RT"],
     }, index=house.index)
 
@@ -229,14 +231,20 @@ def _huber_lstsq(A: np.ndarray, y: np.ndarray, iters: int = 6) -> np.ndarray:
 
 
 def simulate(coef: Dict[str, float], d0: float, X: np.ndarray) -> np.ndarray:
-    """Deviation per step for inputs ``X`` (rows: fire, pv, heat, dout); [d after step 1, ...]."""
+    """Deviation per step for inputs ``X`` (rows: fire, pv, heat, dout); [d after step 1, ...].
+
+    0.85.1: inputs are clipped to the range the model was learned on (``x_lo`` / ``x_hi``) and the
+    path to ±``PATH_CLIP_K`` – an input in other units can no longer run away."""
+    X = np.asarray(X, float)
+    if coef.get("x_lo") is not None and coef.get("x_hi") is not None and len(X):
+        X = np.clip(X, np.asarray(coef["x_lo"], float), np.asarray(coef["x_hi"], float))
     a = float(coef.get("a", 0.0))
     b = np.array([float(coef.get(k, 0.0)) for k in FEATURES])
     k = float(coef.get("k", 0.0))
     out = np.empty(len(X))
     d = float(d0)
     for i, x in enumerate(X):
-        d = d + a * d + float(np.dot(b, x)) + k
+        d = float(np.clip(d + a * d + float(np.dot(b, x)) + k, -PATH_CLIP_K, PATH_CLIP_K))
         out[i] = d
     return out
 
@@ -260,7 +268,9 @@ def fit_room(d: pd.Series, X: pd.DataFrame, usable: pd.Series) -> Dict[str, Any]
         a = float(np.clip(coef[0], a_lo, a_hi))
         rest = _huber_lstsq(A[:, 1:], y - a * A[:, 0])
         coef = np.r_[a, rest]
-    c = {"a": float(coef[0]), **{k: float(v) for k, v in zip(FEATURES, coef[1:5])}, "k": float(coef[5])}
+    c = {"a": float(coef[0]), **{k: float(v) for k, v in zip(FEATURES, coef[1:5])}, "k": float(coef[5]),
+         "x_lo": [float(v) for v in train[list(FEATURES)].quantile(0.01)],
+         "x_hi": [float(v) for v in train[list(FEATURES)].quantile(0.99)]}
     # validation: 3-h simulation from every 30-min start in the last VAL_DAYS against "stays as now"
     full = pd.concat({"d": d, "use": usable}, axis=1).join(X)
     val = full[full.index > split]
@@ -300,7 +310,7 @@ def fit_all(house: pd.DataFrame, grid: pd.DataFrame, rooms: Sequence[Any],
         t_room = clean(grid[r.name].reindex(house.index))
         d = t_room - house["RT"]
         out[r.name] = fit_room(d, X, usable & d.notna())
-    return {"status": "ok", "fitted_at": pd.Timestamp(now).isoformat(), "rooms": out}
+    return {"status": "ok", "version": MODEL_VERSION, "fitted_at": pd.Timestamp(now).isoformat(), "rooms": out}
 
 
 def save_model(model: Dict[str, Any]) -> None:
@@ -312,11 +322,15 @@ def save_model(model: Dict[str, Any]) -> None:
 
 
 def load_model() -> Dict[str, Any]:
+    """The stored room models; one of another version (0.84.0: heat units) counts as not learned."""
     try:
         with open(_path(MODEL_FILE), encoding="utf-8") as fh:
-            return json.load(fh)
+            m = json.load(fh)
     except (OSError, ValueError):
         return {}
+    if not isinstance(m, dict) or m.get("version") != MODEL_VERSION:
+        return {}
+    return m
 
 
 def mode() -> str:

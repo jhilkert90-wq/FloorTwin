@@ -8,6 +8,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.85.1] - 2026-12-17
+
+### Fixed
+- Room models (*Diagnose → Räume*): after a fit the room forecasts ran away (e.g. living room
+  −18 K in 3 h) and the shift of the reference target stuck at its limit. The heat input was
+  learned in the wrong unit. Models from 0.84.0/0.85.0 are no longer used; the next fit (night or
+  *Fit jetzt*) learns them again. Inputs are now kept within the range a model was learned on, and
+  a forecast deviation never exceeds ±3 K. Only shadow mode was affected by default.
+- The analysis export now holds the room files (`rooms_model.json`, `rooms_weights.json`,
+  `rooms_offsets.json`, `rooms_grid.csv.gz`).
+
 ## [0.85.0] - 2026-12-17
 
 ### Added
@@ -1910,7 +1921,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.85.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.85.1...HEAD
+[0.85.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.85.0...v0.85.1
 [0.85.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.84.0...v0.85.0
 [0.84.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.83.1...v0.84.0
 [0.83.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.83.0...v0.83.1

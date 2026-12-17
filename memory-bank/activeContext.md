@@ -1,6 +1,17 @@
 # Active context
 
-_Last updated: 2026-12-17 (0.85.0)_
+_Last updated: 2026-12-17 (0.85.1)_
+
+## 0.85.1 (2026-12-17) – Room model units, room files in the export
+- Owner's export 17:57 after a manual fit: room forecasts −18 / +14 K in 3 h, target_ref stuck at
+  +0.5 K (shadow, no effect). Cause: heat P divided by 1000 twice (details in learnings).
+- Done: heat in kW, model version 2 (old models ignored), input range clip, path clip ±3 K, room
+  files in the export.
+- Also seen: WZ and Küche show identical values (same sensor? owner to check); Ankleide/WF
+  offset −3.5 K in the setup starts clipped to −2 K (weight 0). Rest of the control fine on
+  17.12. (room 22.20–22.80, start hold 7 cycles, no comfort start needed); manual fit only
+  updated s0 (val MAE 4 h 0.0695 K).
+- Next: owner presses *Fit jetzt* or waits for the night, then an export after 1–2 days.
 
 ## 0.85.0 (2026-12-17) – Own target offset per room
 - Owner: every room should have an offset to the global target. Chose an own offset for the room

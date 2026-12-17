@@ -736,4 +736,11 @@
   SZ −0.05. PV K/h per kW: Bad EG −0.015, Bad OG −0.009, SZ −0.021, Küche/K2 about +0.006.
   τ 8–16 h (AZ 37 h, SZ 23 h). 3-h error model/constant: Bad EG 0.084/0.115, Bad OG 0.122/0.151,
   WZ 0.181/0.206, SZ 0.42/0.50 (occupants; better than constant but large).
-- Pitfall: the fit store has P and PV in W; the room features use kW.
+- Pitfall (bug in 0.84.0/0.85.0, fixed 0.85.1): the fit store has **P in kW** (`data.py` divides
+  by 1000) and **PV in W**. 0.84.0 divided P by 1000 again: heat coefficient 1000× too large; live
+  heat in kW sent the forecasts to −18 / +14 K in 3 h after the owner's first fit (17.12.). The
+  offline check used the CSV's `Pth_H` in W and the validation used the same wrong scale, so
+  neither showed it. Guard now: inputs clipped to the learned range, path to ±3 K.
+- With store units (export grid + RT CSV, Oct–Nov): all 11 rooms accepted; 3 h with fire and no
+  heat: WZ +0.86 K, Küche +0.52 K, Flur EG +0.32 K, K2 −0.25 K, Bad OG −0.17 K; with 3 kW heat
+  every room within ±0.2 K.

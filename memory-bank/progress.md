@@ -1,5 +1,8 @@
 # Progress
 
+## Fixed (0.85.1)
+- Room models learn heat in kW; inputs are kept in the learned range; room files in the export.
+
 ## Works (0.85.0)
 - Own target offset per room (±2 K) for the room control on *Diagnose → Räume*.
 

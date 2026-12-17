@@ -67,7 +67,8 @@ def test_clean_drops_shower_jumps():
 
 
 def test_features_in_kw():
-    house = pd.DataFrame({"fireplace": [0.0, 1.0], "PV": [2000.0, 0.0], "P": [3000.0, 1000.0],
+    """The fit store has P in kW already and PV in W (0.85.1: 0.84.0 divided P by 1000 again)."""
+    house = pd.DataFrame({"fireplace": [0.0, 1.0], "PV": [2000.0, 0.0], "P": [3.0, 1.0],
                           "AT": [0.0, 1.0], "RT": [22.0, 22.0]})
     f = rooms.features(house)
     assert list(f["pv"]) == [2.0, 0.0] and list(f["heat"]) == [3.0, 1.0] and list(f["dout"]) == [-22.0, -21.0]
@@ -194,7 +195,7 @@ def test_nightly_fits_and_stores(monkeypatch):
     config.set_option("room_control_mode", "shadow")
     _setup(ROOMS)
     d, X = _synthetic()
-    house = pd.DataFrame({"RT": 22.0, "AT": X["dout"] + 22.0, "P": X["heat"] * 1000, "PV": X["pv"] * 1000,
+    house = pd.DataFrame({"RT": 22.0, "AT": X["dout"] + 22.0, "P": X["heat"], "PV": X["pv"] * 1000,
                           "fireplace": X["fire"], "dhw": 0.0, "ok": True}, index=d.index)
     grid = pd.DataFrame({"WZ": 22.0 + d, "Bad": 22.0 - d}, index=d.index)
     monkeypatch.setattr(rooms, "ingest", lambda ha, g, rl, now=None: (grid, {"status": "ok"}))
@@ -232,3 +233,51 @@ def test_cycle_reports_room_targets_and_error():
     assert R["rooms"]["Bad"]["room_target"] == pytest.approx(22.8) and R["rooms"]["Bad"]["error_k"] == pytest.approx(-0.8)
     assert R["weighted_error_k"] == pytest.approx((0.5 * 0.5 + 2.0 * -0.8) / 2.5, abs=0.002)
     assert ha.written["sensor.floortwin_room_weighted"][1]["weighted_error_k"] == R["weighted_error_k"]
+
+
+# ------------------------------------------------------------------ 0.85.1: units and guards
+def test_live_inputs_in_kw_stay_plausible(monkeypatch):
+    """Nightly fit on store units, then the live forecast with heat in kW: tenths of a K, not tens."""
+    config.set_option("room_control_mode", "shadow")
+    _setup(ROOMS)
+    rng = np.random.default_rng(3)
+    d, X = _synthetic()
+    X["heat"] = np.clip(2.0 + rng.normal(0, 1.0, len(X)), 0, 6)
+    house = pd.DataFrame({"RT": 22.0, "AT": X["dout"] + 22.0, "P": X["heat"], "PV": X["pv"] * 1000,
+                          "fireplace": X["fire"], "dhw": 0.0, "ok": True}, index=d.index)
+    grid = pd.DataFrame({"WZ": 22.0 + d, "Bad": 22.0 - d}, index=d.index)
+    monkeypatch.setattr(rooms, "ingest", lambda ha, g, rl, now=None: (grid, {"status": "ok"}))
+    rooms.nightly(None, house, now=d.index[-1].to_pydatetime())
+    model = rooms.load_model()
+    assert model["version"] == rooms.MODEL_VERSION
+    Xl = rooms.horizon_inputs(18, fire=np.zeros(18), pv_kw=np.zeros(18), heat_kw=np.full(18, 4.0),
+                              ta=np.full(18, 2.0), room_ref=22.0)
+    r = rooms.target_shift(ROOMS, model, {"WZ": 0.1, "Bad": -0.1}, Xl, 0.5, {"WZ": 1.0, "Bad": 1.0})
+    for name in ("WZ", "Bad"):
+        assert abs(r["rooms"][name]["d_3h"]) < 0.5
+
+
+def test_old_model_version_is_not_used():
+    rooms.save_model({"status": "ok", "rooms": {"WZ": {"accepted": True, "coef": {"a": -0.02, "heat": 50.0}}}})
+    assert rooms.load_model() == {}
+
+
+def test_inputs_clipped_to_the_learned_range():
+    coef = {"a": -0.02, "fire": 0.0, "pv": 0.0, "heat": 0.01, "dout": 0.0, "k": 0.0,
+            "x_lo": [0, 0, 0, -30], "x_hi": [1, 8, 0.008, 10]}
+    X = np.zeros((18, 4))
+    X[:, 2] = 4.0                                     # kW, while the model knew 0 … 0.008
+    path = rooms.simulate(coef, 0.0, X)
+    assert abs(path[-1]) < 0.01
+    big = dict(coef, heat=10.0, x_lo=None, x_hi=None)
+    assert rooms.simulate(big, 0.0, X)[-1] == rooms.PATH_CLIP_K
+
+
+def test_export_holds_the_room_files():
+    from floortwin import export
+    import io, zipfile
+    rooms.save_weights({"WZ": 1.0})
+    rooms.save_offsets({"WZ": 0.5})
+    rooms.save_model({"status": "ok", "version": rooms.MODEL_VERSION, "rooms": {}})
+    names = set(zipfile.ZipFile(io.BytesIO(export.build_zip(days=1))).namelist())
+    assert {"state/rooms_model.json", "state/rooms_weights.json", "state/rooms_offsets.json"} <= names

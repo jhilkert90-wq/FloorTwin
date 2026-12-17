@@ -1562,6 +1562,8 @@ Everything is in the add-on config folder under `floortwin/`:
   statistics (`stats_hours.json`, `stats_plan_hours.json`);
 - `balance.json`: hydraulic balancing (circuit list, valve states, one record per night,
   recommendation);
+- (0.84.0) `rooms_model.json`, `rooms_weights.json`, `rooms_offsets.json`, `rooms_grid.csv.gz`:
+  room models, weights, offsets and the room history (also in the analysis export under `state/`);
 - `import/`: InfluxDB history import (uploaded files, analysis, saved assignment, the applied
   import and the job status).
 
@@ -1812,7 +1814,10 @@ d(t+1) − d(t) = a·d + b_fire·fire + b_pv·PV [kW] + b_heat·heat [kW] + b_ou
   τ = −1/(6·a) h is limited to 2–48 h. **Validation:** 3-h simulation from every 30-min start of
   the last 7 days against "the deviation stays as now"; a model is **accepted** with at least 50
   starts and no larger error. A room without an accepted model keeps its current deviation in the
-  forecast. Stored in `rooms_model.json`.
+  forecast. Stored in `rooms_model.json` with `version` 2 (0.85.1); a file of another version is
+  ignored until the next fit. Units: the fit store has heat `P` in kW and `PV` in W (→ kW).
+  Each model keeps the 1st/99th percentile of its training inputs (`x_lo`, `x_hi`); live inputs
+  are clipped to that range and a forecast deviation to ±3 K.
 - **Live** (every cycle): the measured deviation is filtered (gain 0.3, innovation clipped to
   ±0.2 K, so a shower hardly moves it) and forecast over the plan horizon with the PV and
   outdoor forecast, the fireplace course and the previous plan's heat.

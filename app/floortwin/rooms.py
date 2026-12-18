@@ -43,6 +43,8 @@ SPIKE_K = 0.15                 # |value − 70-min median| above this: shower / 
 HUBER_K = 0.02                 # K per step: Huber threshold of the residual
 LIVE_GAIN = 0.3                # live state: share of the innovation taken per cycle
 LIVE_CLIP_K = 0.2              # ... and the innovation is clipped (a shower does not move it)
+LIVE_SNAP_K = 0.5              # 0.85.2: |measured − prediction| above this ...
+LIVE_SNAP_CYCLES = 6           # ... this many cycles in a row (≈ 30 min): state set to the measurement
 MODEL_VERSION = 2              # 0.85.1: heat in kW (0.84.0 divided the store's kW by 1000 again)
 PATH_CLIP_K = 3.0              # forecast deviation never beyond this (last guard)
 
@@ -249,6 +251,21 @@ def simulate(coef: Dict[str, float], d0: float, X: np.ndarray) -> np.ndarray:
     return out
 
 
+def _fit_coef(rows: pd.DataFrame) -> Dict[str, Any]:
+    """Huber fit of d(t+1) − d(t) = a·d + b·x + k on ``rows``; τ kept within 2–48 h."""
+    y = (rows["dn"] - rows["d"]).to_numpy()
+    A = np.c_[rows["d"].to_numpy(), rows[list(FEATURES)].to_numpy(), np.ones(len(rows))]
+    coef = _huber_lstsq(A, y)
+    a_lo, a_hi = -1.0 / (STEPS_PER_H * TAU_MIN_H), -1.0 / (STEPS_PER_H * TAU_MAX_H)
+    if not a_lo <= coef[0] <= a_hi:                      # τ outside 2–48 h: fix a, refit the rest
+        a = float(np.clip(coef[0], a_lo, a_hi))
+        rest = _huber_lstsq(A[:, 1:], y - a * A[:, 0])
+        coef = np.r_[a, rest]
+    return {"a": float(coef[0]), **{k: float(v) for k, v in zip(FEATURES, coef[1:5])}, "k": float(coef[5]),
+            "x_lo": [float(v) for v in rows[list(FEATURES)].quantile(0.01)],
+            "x_hi": [float(v) for v in rows[list(FEATURES)].quantile(0.99)]}
+
+
 def fit_room(d: pd.Series, X: pd.DataFrame, usable: pd.Series) -> Dict[str, Any]:
     """Fit one room's deviation model; validate it on the last ``VAL_DAYS`` against a constant."""
     df = pd.concat({"d": d, "dn": d.shift(-1), "use": usable & usable.shift(-1, fill_value=False)}, axis=1)
@@ -260,17 +277,7 @@ def fit_room(d: pd.Series, X: pd.DataFrame, usable: pd.Series) -> Dict[str, Any]
     train = df[df.index <= split]
     if len(train) < MIN_TRAIN_ROWS // 2:
         train = df
-    y = (train["dn"] - train["d"]).to_numpy()
-    A = np.c_[train["d"].to_numpy(), train[list(FEATURES)].to_numpy(), np.ones(len(train))]
-    coef = _huber_lstsq(A, y)
-    a_lo, a_hi = -1.0 / (STEPS_PER_H * TAU_MIN_H), -1.0 / (STEPS_PER_H * TAU_MAX_H)
-    if not a_lo <= coef[0] <= a_hi:                      # τ outside 2–48 h: fix a, refit the rest
-        a = float(np.clip(coef[0], a_lo, a_hi))
-        rest = _huber_lstsq(A[:, 1:], y - a * A[:, 0])
-        coef = np.r_[a, rest]
-    c = {"a": float(coef[0]), **{k: float(v) for k, v in zip(FEATURES, coef[1:5])}, "k": float(coef[5]),
-         "x_lo": [float(v) for v in train[list(FEATURES)].quantile(0.01)],
-         "x_hi": [float(v) for v in train[list(FEATURES)].quantile(0.99)]}
+    c = _fit_coef(train)
     # validation: 3-h simulation from every 30-min start in the last VAL_DAYS against "stays as now"
     full = pd.concat({"d": d, "use": usable}, axis=1).join(X)
     val = full[full.index > split]
@@ -285,7 +292,10 @@ def fit_room(d: pd.Series, X: pd.DataFrame, usable: pd.Series) -> Dict[str, Any]
     mae_m = float(np.mean(em)) if em else None
     mae_c = float(np.mean(ec)) if ec else None
     accepted = mae_m is not None and mae_c is not None and len(em) >= 50 and mae_m <= mae_c
-    return {"status": "ok", "coef": c, "tau_h": round(-1.0 / (STEPS_PER_H * c["a"]), 1),
+    refit = False
+    if accepted and len(df) > len(train):               # 0.85.2: keep the newest days in the model
+        c, refit = _fit_coef(df), True
+    return {"status": "ok", "coef": c, "refit_all": refit, "tau_h": round(-1.0 / (STEPS_PER_H * c["a"]), 1),
             "fire_k_per_h": round(c["fire"] * STEPS_PER_H, 3), "pv_k_per_h_kw": round(c["pv"] * STEPS_PER_H, 4),
             "heat_k_per_h_kw": round(c["heat"] * STEPS_PER_H, 4), "out_k_per_h_k": round(c["dout"] * STEPS_PER_H, 4),
             "mae3h_model": None if mae_m is None else round(mae_m, 3),
@@ -359,18 +369,33 @@ def nightly(ha_client: Any, house: pd.DataFrame, now: Optional[datetime] = None)
 # Live: deviation state, forecast, target shift
 # ---------------------------------------------------------------------------
 def live_update(st: Dict[str, Any], name: str, measured: Optional[float], coef: Optional[Dict[str, float]],
-                x_now: Sequence[float]) -> Optional[float]:
-    """Filtered deviation of one room (``st`` keeps it); a shower or an open window moves it little."""
-    prev = st.get(name)
+                x_now: Sequence[float], epoch: Optional[str] = None) -> Optional[float]:
+    """Filtered deviation of one room (``st`` keeps it); a shower or an open window moves it little.
+
+    ``st[name]`` is ``{"d", "epoch", "miss"}`` (a bare float from 0.84/0.85.1 is read as ``d``).
+    A new model (``epoch`` = its ``fitted_at``) restarts the state at the measurement, and so does a
+    measurement that stays more than ``LIVE_SNAP_K`` away for ``LIVE_SNAP_CYCLES`` cycles in a row.
+    """
+    raw = st.get(name)
+    if isinstance(raw, dict):
+        prev, ep, miss = raw.get("d"), raw.get("epoch"), int(raw.get("miss") or 0)
+    else:
+        prev, ep, miss = raw, None, 0
+    prev = None if prev is None or not math.isfinite(float(prev)) else float(prev)
     if measured is None or not math.isfinite(float(measured)):
         return prev
-    if prev is None:
-        st[name] = float(measured)
-        return st[name]
-    pred = float(simulate(coef, prev, np.array([x_now]))[-1]) if coef else float(prev)
-    innov = float(np.clip(float(measured) - pred, -LIVE_CLIP_K, LIVE_CLIP_K))
-    st[name] = pred + LIVE_GAIN * innov
-    return st[name]
+    meas = float(measured)
+    if prev is None or (epoch is not None and ep != epoch):
+        st[name] = {"d": meas, "epoch": epoch, "miss": 0}
+        return meas
+    pred = float(simulate(coef, prev, np.array([x_now]))[-1]) if coef else prev
+    miss = miss + 1 if abs(meas - pred) > LIVE_SNAP_K else 0
+    if miss >= LIVE_SNAP_CYCLES:
+        d, miss = meas, 0
+    else:
+        d = pred + LIVE_GAIN * float(np.clip(meas - pred, -LIVE_CLIP_K, LIVE_CLIP_K))
+    st[name] = {"d": d, "epoch": epoch if epoch is not None else ep, "miss": miss}
+    return d
 
 
 def horizon_inputs(n: int, *, fire: np.ndarray, pv_kw: np.ndarray, heat_kw: np.ndarray,

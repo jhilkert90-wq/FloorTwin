@@ -1,5 +1,9 @@
 # Progress
 
+## Fixed (0.85.2)
+- Room live state restarts after a new fit or a lasting gap to the measurement; accepted room
+  models use all data.
+
 ## Fixed (0.85.1)
 - Room models learn heat in kW; inputs are kept in the learned range; room files in the export.
 

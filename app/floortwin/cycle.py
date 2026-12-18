@@ -1608,7 +1608,8 @@ class FloorTwin:
             coef = mr.get("coef") if mr.get("accepted") else None
             if v is not None:
                 measured[r.name] = v
-            d = rooms.live_update(live, r.name, None if v is None else v - float(m.room), coef, X[0])
+            d = rooms.live_update(live, r.name, None if v is None else v - float(m.room), coef, X[0],
+                                  epoch=model.get("fitted_at"))
             if d is not None and r.name in measured:
                 dev[r.name] = d
         w = rooms.weights(rl)

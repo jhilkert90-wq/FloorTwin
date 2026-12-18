@@ -8,6 +8,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.85.2] - 2026-12-18
+
+### Fixed
+- Room control (*Diagnose → Räume*): the filtered room deviation now restarts at the measured value
+  after every new room fit and when it stays more than 0.5 K away from the measurement for about
+  30 minutes. Before, a deviation left over from a faulty model could take hours to recover and
+  kept the reference shift at its limit (seen after the 0.85.0 fit, shadow mode only).
+
+### Changed
+- An accepted room model is fitted once more on all data, so the most recent week counts too.
+
 ## [0.85.1] - 2026-12-17
 
 ### Fixed
@@ -1921,7 +1932,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.85.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.85.2...HEAD
+[0.85.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.85.1...v0.85.2
 [0.85.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.85.0...v0.85.1
 [0.85.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.84.0...v0.85.0
 [0.84.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.83.1...v0.84.0

@@ -1,6 +1,19 @@
 # Active context
 
-_Last updated: 2026-12-17 (0.85.1)_
+_Last updated: 2026-12-18 (0.85.2)_
+
+## 0.85.2 (2026-12-18) – Review of the 7-day export, robust room live state
+- Owner's export 18.12. 15:18 (11.–18.12.): control fine (room 21.96–22.95 at target 22.3, below
+  the band only 13.12. and 16.12., plan ok 921 / band_violated 153 mostly DHW or defrost). Room
+  models v2: 9 of 12 accepted (left out: Ankleide/WF, AZ, Flur EG), coefficients physically
+  plausible; 3-h live MAE model vs constant e.g. WZ 0.071/0.142, Bad OG 0.074/0.137.
+- Found: `rooms_live` kept the states of the faulty 0.85.0 model (WZ −2.84, Bad OG +2.83,
+  Ankleide up to +9 against −3.6 measured); shift pinned at +0.5 for hours (shadow only).
+- Done: state reset per room on a new model epoch (`fitted_at`), snap to the measurement after 6
+  cycles more than 0.5 K away, accepted models refitted on all rows. Replay of the export: all
+  poisoned rooms back at the measurement after 6 cycles.
+- Next: 1–2 more shadow days, an export, then `active`. Owner to check the Ankleide/WF sensor
+  (−3.6 K against the reference).
 
 ## 0.85.1 (2026-12-17) – Room model units, room files in the export
 - Owner's export 17:57 after a manual fit: room forecasts −18 / +14 K in 3 h, target_ref stuck at

@@ -744,3 +744,12 @@
 - With store units (export grid + RT CSV, Oct–Nov): all 11 rooms accepted; 3 h with fire and no
   heat: WZ +0.86 K, Küche +0.52 K, Flur EG +0.32 K, K2 −0.25 K, Bad OG −0.17 K; with 3 kW heat
   every room within ±0.2 K.
+- Room live state (0.85.2): with gain 0.3 and the innovation clipped to ±0.2 K a wrong state
+  recovers by at most 0.06 K per cycle; after the faulty 0.85.0 fit WZ stood at −2.84 K against
+  −0.2 measured for about 10 h. Snap after 6 cycles > 0.5 K brings it back in about 40 min
+  (replay of export 18.12.).
+- Room models, export 18.12.: hourly fit instead of 10 min gave no gain; live-adapted k (median
+  one-step residual over 6/24/72 h) gave mean 3-h MAE 0.192/0.167/0.164 against 0.166 static and
+  0.138 constant (the mean is pulled up by Ankleide 0.71, which is not accepted).
+- The baths' negative fire and PV coefficients (−0.04/−0.05 K/h, −0.05 K/h per kW) are relative:
+  the reference room warms while the bath stays; this is what the target shift needs.

@@ -112,6 +112,48 @@ def test_live_update_clips_a_shower():
     assert rooms.live_update(st, "Bad", None, None, [0, 0, 0, 0]) == v
 
 
+
+def test_live_update_reads_old_float_state():
+    st = {"Bad": 0.3}
+    v = rooms.live_update(st, "Bad", 0.3, None, [0, 0, 0, 0])
+    assert v == pytest.approx(0.3) and st["Bad"]["d"] == pytest.approx(0.3)
+
+
+def test_live_update_restarts_on_a_new_model():
+    st = {"WZ": {"d": -2.84, "epoch": "2026-12-17T17:43:00+00:00", "miss": 0}}
+    v = rooms.live_update(st, "WZ", -0.2, None, [0, 0, 0, 0], epoch="2026-12-18T15:01:00+00:00")
+    assert v == pytest.approx(-0.2) and st["WZ"]["epoch"] == "2026-12-18T15:01:00+00:00"
+    # the same model keeps filtering
+    v = rooms.live_update(st, "WZ", 1.0, None, [0, 0, 0, 0], epoch="2026-12-18T15:01:00+00:00")
+    assert v == pytest.approx(-0.2 + rooms.LIVE_GAIN * rooms.LIVE_CLIP_K)
+
+
+def test_live_update_snaps_after_a_lasting_gap():
+    st = {"Ankleide": {"d": 9.0, "epoch": "e", "miss": 0}}
+    for _ in range(rooms.LIVE_SNAP_CYCLES - 1):
+        v = rooms.live_update(st, "Ankleide", -3.6, None, [0, 0, 0, 0], epoch="e")
+    assert v > 8.0
+    v = rooms.live_update(st, "Ankleide", -3.6, None, [0, 0, 0, 0], epoch="e")
+    assert v == pytest.approx(-3.6) and st["Ankleide"]["miss"] == 0
+
+
+def test_live_update_short_shower_does_not_snap():
+    st = {"Bad OG": {"d": 0.0, "epoch": "e", "miss": 0}}
+    for meas in (1.5, 1.5, 0.0, 1.5, 1.5, 0.0, 0.0):
+        v = rooms.live_update(st, "Bad OG", meas, None, [0, 0, 0, 0], epoch="e")
+    assert abs(v) < 0.3
+
+
+def test_accepted_model_refits_on_all_rows(monkeypatch):
+    d, X = _synthetic()
+    seen = []
+    orig = rooms._fit_coef
+    monkeypatch.setattr(rooms, "_fit_coef", lambda rows: seen.append(len(rows)) or orig(rows))
+    res = rooms.fit_room(d, X, pd.Series(True, index=d.index))
+    assert res["accepted"] and res["refit_all"]
+    assert len(seen) == 2 and seen[1] > seen[0] == res["rows"]
+    assert res["mae3h_model"] < res["mae3h_const"]
+
 # ------------------------------------------------------------------ plan
 P = tn.TwoNodeParams()
 H, N = 24, 144

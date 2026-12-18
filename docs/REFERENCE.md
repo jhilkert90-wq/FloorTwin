@@ -1813,14 +1813,19 @@ d(t+1) − d(t) = a·d + b_fire·fire + b_pv·PV [kW] + b_heat·heat [kW] + b_ou
   are dropped (shower, airing); hot-water rows are left out. Robust least squares (Huber);
   τ = −1/(6·a) h is limited to 2–48 h. **Validation:** 3-h simulation from every 30-min start of
   the last 7 days against "the deviation stays as now"; a model is **accepted** with at least 50
-  starts and no larger error. A room without an accepted model keeps its current deviation in the
+  starts and no larger error. An accepted model is then fitted once more on all rows, so the last
+  7 days count too (0.85.2, `refit_all`); the shown validation errors stay those of the hold-out
+  run. A room without an accepted model keeps its current deviation in the
   forecast. Stored in `rooms_model.json` with `version` 2 (0.85.1); a file of another version is
   ignored until the next fit. Units: the fit store has heat `P` in kW and `PV` in W (→ kW).
   Each model keeps the 1st/99th percentile of its training inputs (`x_lo`, `x_hi`); live inputs
   are clipped to that range and a forecast deviation to ±3 K.
 - **Live** (every cycle): the measured deviation is filtered (gain 0.3, innovation clipped to
   ±0.2 K, so a shower hardly moves it) and forecast over the plan horizon with the PV and
-  outdoor forecast, the fireplace course and the previous plan's heat.
+  outdoor forecast, the fireplace course and the previous plan's heat. The state
+  (`rooms_live` in `floortwin_state.json`) restarts at the measurement when a new model is
+  learned, and when the measurement stays more than 0.5 K away for 6 cycles in a row (≈ 30 min;
+  0.85.2).
 - **Weights** (0–5, *Diagnose → Räume*, `rooms_weights.json`): default 1 for a room with role
   regulate or passive, 0 for low_priority and ignore.
 - **Offsets** (0.85.0, ±2 K in 0.05-K steps, *Diagnose → Räume*, `rooms_offsets.json`): each

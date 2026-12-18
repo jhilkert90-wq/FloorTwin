@@ -598,3 +598,12 @@ def test_track_remembers_the_last_event_and_the_time_above_the_limit():
     assert out["last_event"] == "dhw" and "above_min" not in out
     out = freqlimit.track(st, t0 + 3000, {"status": "held", "reason": "defrost", "hz": 27, "freq_now_hz": 0})
     assert out["last_event"] == "defrost"
+
+
+def test_floor_plausible_does_not_rise_towards_warmer():
+    """0.87.3: the smallest frequency falls (or stays) towards warmer temperatures."""
+    fl = {"-5": 31, "-2": 25}
+    assert not freqlimit.floor_plausible(fl, 0.0, 48)
+    assert freqlimit.floor_plausible(fl, 0.0, 30) and freqlimit.floor_plausible({"-2": 25}, -5.0, 31)
+    assert freqlimit.floor_plausible({}, 0.0, 48) and freqlimit.floor_plausible({"-9": 25}, 0.0, 48)
+    assert freqlimit.implausible_floors({"-5": 31, "-2": 25, "0": 48}) == ["0"]

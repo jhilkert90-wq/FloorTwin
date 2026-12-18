@@ -715,7 +715,13 @@ such entries are removed, and following the 25-Hz cap there removes an entry ins
   - **smallest frequency live:** at least 2.5 Hz above a cap of at most 40 Hz → that frequency is
     the floor at this °C at once (whole Hz), once that cap has held for 10 min (0.55.1: right
     after the trim lowered the cap the heat pump still ran the old frequency – false floors of
-    32–36 Hz); following a cap below it lowers it. In smallest-stage
+    32–36 Hz); following a cap below it lowers it. 0.87.3: no floor within 20 min of a defrost
+    (the NIBE passes the cap while ramping up, then runs its post-defrost programme), and no floor
+    more than 6 Hz above the floor of a colder learned step within 5 K (the smallest frequency
+    does not rise towards warmer temperatures); such a stored step is ignored and removed (log
+    `floor_rejected`). General rule: the lowest frequency it ran settled at a low cap is kept per
+    1-°C step for 6 h (`at_cap`); a frequency at least 2.5 Hz above that value at the same °C ±1
+    is a gap in the limit, whatever the cause, and never a floor. In smallest-stage
     mode the cap stays at the lowest value, so the floor is read every minute;
   - **heat trim:** at the cap, the gap between the wanted and the measured heat (4-min mean,
     deadband 0.2 kW) moves a trim [kW, ±2.5]; the cap for wanted + trim is written – at most 4 Hz
@@ -737,7 +743,9 @@ such entries are removed, and following the 25-Hz cap there removes an entry ins
   (export 2026-12-07: 25 Hz cap → 28–29 Hz at −3 °C, 26 Hz cap → 33 Hz at −6 °C). When it runs
   settled at least 2.5 Hz above a cap of at most 40 Hz, that frequency is learned for that 1-°C
   step (whole Hz, then 1 Hz per further observation); running at a cap below the learned value
-  lowers it. The smallest-stage mode and the plan's smallest continuous heat use it.
+  lowers it. The smallest-stage mode and the plan's smallest continuous heat use it. 0.87.3: a
+  step more than 6 Hz above a colder step within 5 K is implausible and skipped (a defrost's
+  ramp-up had taught 48 Hz at 0 °C next to 25 Hz at −2 °C, and the plan paused the night).
 - **Learning gates since 0.46.0:** the open defrost balance no longer blocks the learning (at
   −3…−6 °C it was open in nearly every cycle, so nothing was ever learned); only the defrost and
   20 min after it (the NIBE runs ~15 min at its maximum, ignoring the cap). A cycle counts as

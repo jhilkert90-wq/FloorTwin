@@ -1,6 +1,19 @@
 # Active context
 
-_Last updated: 2026-12-18 (0.87.2)_
+_Last updated: 2026-12-19 (0.87.3)_
+
+## 0.87.3 (2026-12-19) – False smallest frequency after a defrost
+- Owner asked why the heat pump stopped at 00:02 although the plan ran through the night
+  (export 18.12. 23:34Z). Cause: defrost 23:30, the minute loop ended its recovery when the NIBE
+  passed the 25-Hz cap while ramping, then the post-defrost 48 Hz (settled 5 min) became
+  floor[0 °C]. The plan's smallest heat rose 1.6 → 3.1 kW above the 2-kW demand; the MILP paused
+  00:30–03:30.
+- Done: no floor within 20 min of a defrost in `freqctl.tick`; plausibility (≤ 6 Hz above a colder
+  step within 5 K) in both learners; stored implausible steps skipped and removed.
+- Owner asked for a general rule against such gaps in the limit: `at_cap` keeps the lowest
+  frequency run settled at a low cap per 1-°C step for 6 h; ≥ 2.5 Hz above it at ±1 °C is a gap,
+  never a floor (both learners).
+- Next: watch the next nights for `floor_rejected` entries.
 
 ## 0.87.2 (2026-12-18) – Heizkreise page names the balancing source
 - Owner asked how Heizkreise and Räume relate with daily means selected and room control in

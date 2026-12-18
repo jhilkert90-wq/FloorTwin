@@ -242,3 +242,60 @@ def test_following_the_lowest_cap_in_the_20_25_hz_range_removes_the_entry():
         assert st["floor"]["-5"] == 25
     finally:
         config.set_option("hp_freq_limit_low_zone_above_c", 1.0)
+
+
+def test_a_defrost_ramp_teaches_no_floor():
+    """Owner 2026-12-18 23:30: after a defrost the NIBE passed the 25-Hz cap while ramping up (the
+    recovery ended), then ran settled at 48 Hz – that taught floor[0 °C] = 48 next to 25 at −2 °C
+    and the plan paused the night (smallest heat 3.1 kW above the 2-kW demand)."""
+    prof = _profile()
+    st = {"floor": {"-5": 31, "-2": 25}}
+    ctx = _ctx(mode="smallest", hz=25, temp=0.0)
+    _run(st, prof, ctx, 30, 25.0, _heat(25, 0.0))                            # settled at the cap
+    assert freqctl.tick(st, 1800.0, ctx=ctx, freq=60.0, power_kw=-3.0, evap=None, prof=prof)["phase"] == "defrost"
+    res = _run(st, prof, ctx, 3, 25.0, _heat(25, 0.0), t0=1860.0)           # passes the cap: recovered
+    assert res[-1]["phase"] != "after_defrost"
+    res = _run(st, prof, ctx, 12, 48.0, _heat(48, 0.0), t0=2100.0)          # post-defrost programme
+    assert not any(r.get("floor") for r in res) and "0" not in st["floor"]
+    # later, outside the defrost window, 48 Hz is still implausible next to 25 at −2 °C
+    res = _run(st, prof, ctx, 10, 48.0, _heat(48, 0.0), t0=4000.0)
+    assert "0" not in st["floor"]
+    rej = [e for e in st["log"] if e.get("kind") == "floor_rejected"]
+    assert len(rej) == 1 and rej[0]["temp_c"] == 0
+
+
+def test_a_stored_implausible_floor_is_removed():
+    prof = _profile()
+    st = {"floor": {"-5": 31, "-2": 25, "0": 48}}
+    assert freqlimit.floor_learned(st, 0.0) == 25.0                         # skipped at once
+    _run(st, prof, _ctx(mode="smallest", hz=25, temp=0.0), 30, 25.0, _heat(25, 0.0))
+    assert st["floor"] == {"-5": 31, "-2": 25}
+    assert any(e.get("kind") == "floor_rejected" and e["floor_hz"] == 48 for e in st["log"])
+
+
+def test_a_gap_in_the_limit_never_becomes_a_floor():
+    """Owner 2026-12-19: 23:30–00:00 the limit had a gap (the NIBE ran above the cap). Generally:
+    when it followed the low cap at this °C within 6 h, a higher frequency is a gap, whatever the
+    cause, and teaches nothing – no colder step needed."""
+    prof = _profile()
+    st = {}
+    ctx = _ctx(mode="smallest", hz=25, temp=0.0)
+    _run(st, prof, ctx, 30, 25.0, _heat(25, 0.0))                            # follows the cap
+    res = _run(st, prof, ctx, 15, 48.0, _heat(48, 0.0), t0=7200.0)          # gap, no defrost seen
+    assert not any(r.get("floor") for r in res) and not st.get("floor")
+    res = _run(st, prof, _ctx(mode="smallest", hz=25, temp=1.0), 15, 40.0, _heat(40, 1.0), t0=9000.0)
+    assert not st.get("floor")                                               # the neighbouring °C too
+    # after 6 h without running at the cap here, a settled frequency above it is a floor again
+    _run(st, prof, ctx, 25, 31.0, _heat(31, 0.0), t0=1800.0 + 6.5 * 3600.0)
+    assert st["floor"]["0"] == 31
+
+
+def test_the_cycle_learner_skips_a_gap_too():
+    prof = _profile()
+    st = {}
+    t = 0.0
+    for k in range(8):                                                       # 80 min at the cap, 0 °C
+        freqlimit.learn(st, t + 600.0 * k, 25.0, _heat(25, 0.0), 0.0, False, prof=prof, cap=25.0)
+    for k in range(8, 14):                                                   # then 48 Hz above it
+        freqlimit.learn(st, t + 600.0 * k, 48.0, _heat(48, 0.0), 0.0, False, prof=prof, cap=25.0)
+    assert not st.get("floor")

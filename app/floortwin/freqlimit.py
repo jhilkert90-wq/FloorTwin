@@ -75,6 +75,10 @@ FLOOR_MARGIN_HZ = 2.5       # settled this much above the cap = it cannot go low
 FLOOR_CAP_RANGE_HZ = 15.0   # only caps up to min + this teach the floor (a lowered high cap the NIBE is
                             # still ramping down from is no floor; the owner's floor is 28–33 Hz)
 FLOOR_NEAR_K = 3.0
+FLOOR_RISE_HZ = 6.0         # 0.87.3: a floor this far above the floor of a colder bin is implausible
+FLOOR_RISE_K = 5.0          # ... colder bins within this many K are compared
+AT_CAP_MEMORY_H = 6.0       # 0.87.3: ran settled at a low cap at this °C within this time → it can go that low
+AT_CAP_NEAR_K = 1
 LOG_KEEP = 200              # learning history for the dashboard charts (comparisons, floor updates)
 ICE_SAMPLES_KEEP = 400      # (gap − mean gap, relative heat) pairs for the icing chart
 
@@ -391,10 +395,51 @@ def _fkey(temp: float) -> str:
     return f"{int(round(float(temp)))}"
 
 
+def floor_plausible(fl: Dict[str, Any], temp: float, hz: float) -> bool:
+    """0.87.3: the NIBE's smallest frequency does not rise towards warmer temperatures.  ``hz`` at
+    ``temp`` is implausible when it lies more than ``FLOOR_RISE_HZ`` above the floor of a colder
+    learned bin within ``FLOOR_RISE_K`` (a defrost's ramp-up once taught 48 Hz at 0 °C next to
+    25 Hz at −2 °C)."""
+    t = int(round(float(temp)))
+    colder = [float(v) for k, v in (fl or {}).items() if t - FLOOR_RISE_K <= int(k) < t]
+    return not colder or float(hz) <= min(colder) + FLOOR_RISE_HZ
+
+
+def note_at_cap(st: Dict[str, Any], temp: float, now: float, hz: float) -> None:
+    """0.87.3: the heat pump ran settled at (or below) a low cap at ``temp`` with ``hz`` – the lowest
+    such frequency per 1-°C step within ``AT_CAP_MEMORY_H`` is remembered."""
+    ac = st.setdefault("at_cap", {})
+    for k in [k for k, v in ac.items() if not isinstance(v, dict) or now - float(v.get("at", 0)) > AT_CAP_MEMORY_H * 3600.0]:
+        ac.pop(k, None)
+    k = _fkey(temp)
+    old = ac.get(k)
+    ac[k] = {"at": float(now), "hz": int(round(min(float(hz), float(old["hz"])) if old else float(hz)))}
+
+
+def recently_at_cap(st: Dict[str, Any], temp: float, now: float, hz: float) -> bool:
+    """0.87.3: it ran clearly below ``hz`` at this °C (±``AT_CAP_NEAR_K``) within ``AT_CAP_MEMORY_H``,
+    following a cap – so ``hz`` now is a gap in the limit (defrost programme, hot water, a restart,
+    anything else), never its smallest frequency."""
+    t = int(round(float(temp)))
+    return any(isinstance(v, dict) and abs(int(k) - t) <= AT_CAP_NEAR_K
+               and now - float(v.get("at", 0)) <= AT_CAP_MEMORY_H * 3600.0
+               and float(hz) >= float(v.get("hz", hz)) + FLOOR_MARGIN_HZ
+               for k, v in (st.get("at_cap") or {}).items())
+
+
+def implausible_floors(fl: Dict[str, Any]) -> List[str]:
+    """The bins of ``fl`` that :func:`floor_plausible` rejects against the other bins."""
+    return [k for k, v in (fl or {}).items()
+            if not floor_plausible({kk: vv for kk, vv in fl.items() if kk != k}, float(k), float(v))]
+
+
 def floor_learned(st: Optional[Dict[str, Any]], temp: Optional[float]) -> Optional[float]:
     """The NIBE's own smallest frequency near ``temp`` (learned where it ran above a lower cap):
-    the 1-°C bin, else interpolated between the nearest learned bins within ``FLOOR_NEAR_K``."""
-    fl = (st or {}).get("floor") or {}
+    the 1-°C bin, else interpolated between the nearest learned bins within ``FLOOR_NEAR_K``.
+    Implausible bins (:func:`floor_plausible`) are skipped (0.87.3)."""
+    fl = dict((st or {}).get("floor") or {})
+    for k in implausible_floors(fl):
+        fl.pop(k, None)
     if temp is None or not fl:
         return None
     pts = sorted((int(k), float(v)) for k, v in fl.items())
@@ -410,7 +455,8 @@ def floor_learned(st: Optional[Dict[str, Any]], temp: Optional[float]) -> Option
     return float(near[0][1]) if near else None
 
 
-def _learn_floor(st: Dict[str, Any], temp: float, freq: float, cap: float) -> Optional[Dict[str, Any]]:
+def _learn_floor(st: Dict[str, Any], temp: float, freq: float, cap: float,
+                 now: Optional[float] = None) -> Optional[Dict[str, Any]]:
     """The heat pump ran settled above the cap → it cannot go lower here; it ran at a cap below the
     learned value → the learned value was too high."""
     if cap > float(min_hz()) + FLOOR_CAP_RANGE_HZ:
@@ -420,6 +466,8 @@ def _learn_floor(st: Dict[str, Any], temp: float, freq: float, cap: float) -> Op
     old = fl.get(k)
     if freq > cap + FLOOR_MARGIN_HZ:
         obs = int(round(freq))
+        if not floor_plausible(fl, temp, obs) or (now is not None and recently_at_cap(st, temp, now, obs)):
+            return None
     elif old is not None and freq <= cap + 0.5 and cap < int(old):
         obs = int(max(cap, min_hz()))
         if obs <= min_hz() and low_zone_at(temp):       # 0.55.2: in the 20–25 Hz range no 25-Hz floor
@@ -497,7 +545,9 @@ def learn(st: Dict[str, Any], now: float, freq: Optional[float], delivered_kw: O
         st["cap_ref"], st["cap_since"] = float(cap), float(now)   # 0.55.1: the cap must have held too
     cap_held = cap is not None and now - float(st.get("cap_since") or now) >= SETTLE_MIN * 60.0
     if cap_held and now - float(lt["since"]) >= SETTLE_MIN * 60.0:
-        floor = _learn_floor(st, float(temp), float(freq), float(cap))
+        if float(freq) <= float(cap) + 0.5 and float(cap) <= float(min_hz()) + FLOOR_CAP_RANGE_HZ:
+            note_at_cap(st, float(temp), float(now), float(freq))
+        floor = _learn_floor(st, float(temp), float(freq), float(cap), now=float(now))
         if floor:
             st["last_floor"] = dict(floor, at=float(now))
             st["log"] = _keep(list(st.get("log") or []), dict(floor, kind="floor", at=round(float(now))), LOG_KEEP)

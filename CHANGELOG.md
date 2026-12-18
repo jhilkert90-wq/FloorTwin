@@ -8,6 +8,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.87.3] - 2026-12-18
+
+### Fixed
+- Frequency limit: the ramp-up after a defrost could be learned as the smallest frequency (48 Hz
+  at 0 °C instead of 25 Hz). The plan then thought the heat pump could not run below about 3 kW
+  and paused it for hours in the night. No smallest frequency is learned within 20 minutes of a
+  defrost any more, a value that rises towards warmer temperatures is rejected, and a stored
+  false value is ignored and removed after the update. Generally, when the heat pump has followed
+  the frequency limit at the same outdoor temperature within the last 6 hours, a phase where it
+  runs higher (a gap in the limit, whatever the cause) is ignored for learning.
+
 ## [0.87.2] - 2026-12-18
 
 ### Changed
@@ -1974,7 +1985,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.87.2...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.87.3...HEAD
+[0.87.3]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.87.2...v0.87.3
 [0.87.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.87.1...v0.87.2
 [0.87.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.87.0...v0.87.1
 [0.87.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.86.0...v0.87.0

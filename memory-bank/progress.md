@@ -1,5 +1,8 @@
 # Progress
 
+## Fixed (0.87.3)
+- A defrost's ramp-up no longer becomes the smallest frequency (it paused the night run).
+
 ## Works (0.87.2)
 - *Heizkreise* names the room temperature source of the balancing; a switch re-evaluates.
 

@@ -65,6 +65,11 @@
   screed before the fire goes out is needed.
 
 ## Pitfalls found
+- 0.87.3 (owner export 2026-12-18 23:34Z): after a defrost the NIBE passes the cap (25 Hz) while
+  ramping up, then runs ~48 Hz for about 10 min. The minute loop's recovery (2 ticks at the cap)
+  ended at the pass, so 48 Hz was learned as floor[0 °C] next to 25 Hz at −2 °C. A wrong floor
+  raises the plan's smallest continuous heat (1.6 → 3.1 kW); with a 2-kW night demand the MILP
+  then prefers a 3-h pause. Learned floors so far: −5 °C 31 Hz, −2 °C 25 Hz, +1…+3 °C 20–22 Hz.
 - Importing the legacy observer also imported its disturbance (−2.6 kW, compensating the wrong
   s0) with a tiny variance, so it stayed. Controller C then asked for 29.4 °C instead of about
   23 °C (owner's report, 2026-12-01). The disturbance must be reset whenever the parameter set

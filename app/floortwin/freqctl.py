@@ -29,11 +29,14 @@ calls :func:`tick` and writes the cap it returns.
 
 from __future__ import annotations
 
+import logging
 from typing import Any, Dict, List, Optional
 
 import numpy as np
 
 from . import freqlimit
+
+LOGGER = logging.getLogger(__name__)
 
 TICK_S = 60.0               # one tick per minute
 BUFFER_MIN = 20.0           # minutes kept in the ring buffer
@@ -75,6 +78,19 @@ def settled(buf: List[List[float]], now: float, minutes: float = SETTLE_MIN) -> 
     if max(f) - min(f) > 2 * STEADY_HZ:
         return None
     return win
+
+
+REJECT_LOG_MIN = 60.0        # 0.87.3: one log entry per rejected bin and hour
+
+
+def _log_rejected(st: Dict[str, Any], now: float, entry: Dict[str, Any]) -> None:
+    """Log an implausible floor (0.87.3), at most once per bin within ``REJECT_LOG_MIN``."""
+    log = list(st.get("log") or [])
+    if any(e.get("kind") == "floor_rejected" and e.get("temp_c") == entry["temp_c"]
+           and now - float(e.get("at") or 0) < REJECT_LOG_MIN * 60.0 for e in log[-20:] if isinstance(e, dict)):
+        return
+    LOGGER.info("Frequency loop: implausible smallest frequency ignored %s", entry)
+    st["log"] = freqlimit._keep(log, dict(entry, kind="floor_rejected", at=round(now)), freqlimit.LOG_KEEP)
 
 
 def tick(st: Dict[str, Any], now: float, *, ctx: Dict[str, Any], freq: Optional[float],
@@ -132,14 +148,23 @@ def tick(st: Dict[str, Any], now: float, *, ctx: Dict[str, Any], freq: Optional[
     cap_ok = (ctx.get("status") == "limiting" and cap is not None
               and now - float(ctx.get("cap_since") or now) >= CAP_SINCE_MIN * 60.0)
     # -- floor --------------------------------------------------------------------------------
-    if cap_ok and float(cap) <= freqlimit.min_hz() + FLOOR_CAP_RANGE_HZ:
+    for k in freqlimit.implausible_floors(st.get("floor") or {}):   # 0.87.3: repair a stored bin
+        _log_rejected(st, now, {"temp_c": int(k), "floor_hz": int(st["floor"].pop(k))})
+    after_defrost = (c.get("defrost_at") is not None
+                     and now - float(c["defrost_at"]) < freqlimit.DEFROST_RECOVERY_MIN * 60.0)
+    if cap_ok and not after_defrost and float(cap) <= freqlimit.min_hz() + FLOOR_CAP_RANGE_HZ:
         fl = st.setdefault("floor", {})
         k = freqlimit._fkey(temp)
         old = fl.get(k)
         new = None
+        if f_med <= float(cap) + 0.5:
+            freqlimit.note_at_cap(st, temp, now, f_med)                     # 0.87.3: it can go this low here
         if f_med >= float(cap) + FLOOR_ABOVE_HZ:
             if now - float(ctx.get("cap_since") or now) >= FLOOR_CAP_SINCE_MIN * 60.0:
                 new = int(round(f_med))
+                if not freqlimit.floor_plausible(fl, temp, new) or freqlimit.recently_at_cap(st, temp, now, new):  # 0.87.3
+                    _log_rejected(st, now, {"temp_c": int(k), "floor_hz": new, "freq_hz": new, "cap_hz": int(cap)})
+                    new = None
         elif ctx.get("mode") == "low" and f_med <= float(cap) - 0.5:
             # 0.48.0: 20–25 Hz, the NIBE sets the frequency with shallow GM – the lowest it runs
             # is its smallest frequency here (never below its configured minimum)

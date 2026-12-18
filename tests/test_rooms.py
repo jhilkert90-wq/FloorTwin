@@ -148,11 +148,82 @@ def test_accepted_model_refits_on_all_rows(monkeypatch):
     d, X = _synthetic()
     seen = []
     orig = rooms._fit_coef
-    monkeypatch.setattr(rooms, "_fit_coef", lambda rows: seen.append(len(rows)) or orig(rows))
+    monkeypatch.setattr(rooms, "_fit_coef", lambda rows, split=False: seen.append(len(rows)) or orig(rows, split=split))
     res = rooms.fit_room(d, X, pd.Series(True, index=d.index))
     assert res["accepted"] and res["refit_all"]
     assert len(seen) == 2 and seen[1] > seen[0] == res["rows"]
     assert res["mae3h_model"] < res["mae3h_const"]
+
+
+def _with_am(d, X, b_am, b_pm, seed=3):
+    """Synthetic room with a PV effect b_am before local noon and b_pm after it."""
+    rng = np.random.default_rng(seed)
+    X = X.copy()
+    X["am"] = rooms.morning(X.index)
+    a = -1.0 / (6 * 8)
+    v = np.zeros(len(X))
+    for i in range(1, len(X)):
+        b = b_am if X["am"].iloc[i - 1] else b_pm
+        v[i] = v[i - 1] + a * v[i - 1] + b * X["pv"].iloc[i - 1] + 0.012 * X["fire"].iloc[i - 1] + rng.normal(0, 0.003)
+    return pd.Series(v, index=X.index), X
+
+
+def test_path_clip_is_around_the_start_value():
+    c = {"a": -1.0 / (6 * 9), "fire": 0, "pv": 0, "heat": 0, "dout": 0, "k": 3.7 / (6 * 9) * -1}
+    path = rooms.simulate(c, -3.7, np.zeros((18, 4)))
+    assert path[-1] == pytest.approx(-3.7, abs=0.01)                    # 0.85.1 forced it to −3 K
+    c2 = {"a": 0.0, "fire": 1.0, "pv": 0, "heat": 0, "dout": 0, "k": 0}
+    assert rooms.simulate(c2, -3.7, np.c_[np.ones(18), np.zeros((18, 3))])[-1] == pytest.approx(-0.7)
+
+
+def test_morning_only_pv_selects_the_split():
+    d, X = _synthetic()
+    d, X = _with_am(d, X, b_am=0.015, b_pm=0.0)
+    res = rooms.fit_room(d, X, pd.Series(True, index=d.index))
+    assert res["accepted"] and res["pv_split"]
+    assert res["pv_am_k_per_h_kw"] > 0.06 and abs(res["pv_k_per_h_kw"]) < 0.02
+
+
+def test_even_pv_stays_single():
+    d, X = _synthetic()
+    d, X = _with_am(d, X, b_am=-0.004, b_pm=-0.004)
+    res = rooms.fit_room(d, X, pd.Series(True, index=d.index))
+    assert res["accepted"] and not res["pv_split"] and res["pv_am_k_per_h_kw"] is None
+
+
+def test_split_model_uses_the_am_column():
+    c = {"a": 0.0, "fire": 0, "pv": 0.0, "heat": 0, "dout": 0, "k": 0, "pv_am": 0.01}
+    X = np.zeros((6, 5))
+    X[:, 1] = 2.0
+    assert rooms.simulate(c, 0.0, X)[-1] == pytest.approx(0.0)              # afternoon
+    X[:, 4] = 1.0
+    assert rooms.simulate(c, 0.0, X)[-1] == pytest.approx(0.12)             # morning
+    assert rooms.simulate(c, 0.0, X[:, :4])[-1] == pytest.approx(0.0)        # 4 columns: afternoon
+
+
+def test_recent_days_weigh_more():
+    idx = pd.date_range("2026-11-01", periods=40 * 144, freq="10min", tz="UTC")
+    rows = pd.DataFrame({"d": 0.0, "dn": 0.0, "fire": 0.0, "pv": 0.0, "heat": 0.0, "dout": 0.0}, index=idx)
+    rng = np.random.default_rng(5)
+    rows["d"] = rng.normal(0, 0.05, len(idx))
+    rows["dn"] = rows["d"] * (1 - 1.0 / 60) + np.where(idx < idx[-1] - pd.Timedelta(days=7), 0.004, -0.004)
+    c = rooms._fit_coef(rows)
+    # unweighted: (33 − 7) / 40 · 0.004 = 0.0026; with a 14-day half-life the last week pulls it to ≈ 0.0013
+    assert 0.0005 < c["k"] < 0.0018
+
+
+def test_a_tie_with_constant_is_not_accepted(monkeypatch):
+    d, X = _synthetic()
+    monkeypatch.setattr(rooms, "_validate", lambda c, dv, ok, Xv: ([0.1] * 60, [0.1] * 60))
+    assert not rooms.fit_room(d, X, pd.Series(True, index=d.index))["accepted"]
+
+
+def test_horizon_inputs_mark_local_morning(monkeypatch):
+    monkeypatch.setattr(rooms.location, "time_zone", lambda: "Europe/Berlin")
+    t0 = pd.Timestamp("2026-12-18T10:30:00Z")                            # 11:30 in Berlin
+    X = rooms.horizon_inputs(12, fire=[0], pv_kw=[1.0], heat_kw=[2.0], ta=[0.0], room_ref=22.0, start=t0.timestamp())
+    assert X.shape == (12, 5)
+    assert list(X[:3, 4]) == [1.0, 1.0, 1.0] and X[3, 4] == 0.0
 
 # ------------------------------------------------------------------ plan
 P = tn.TwoNodeParams()

@@ -8,6 +8,23 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.86.0] - 2026-12-18
+
+### Added
+- Room models (*Diagnose → Räume*): a room can learn PV separately for the morning and the
+  afternoon, e.g. a room that gets the sun mainly before noon. The split is used only where it
+  predicts clearly better; the model table then shows two PV values.
+
+### Changed
+- Room models weigh recent days more (half-life 14 days), so a room whose level drifts over the
+  weeks is followed sooner. A room model now has to predict at least 2 % better than "stays as now"
+  to be used.
+
+### Fixed
+- A room that sits more than 3 K away from the reference sensor (e.g. a cooler dressing room) got
+  no model: the forecast guard clipped the deviation itself to ±3 K. It now limits only the change
+  over the forecast.
+
 ## [0.85.2] - 2026-12-18
 
 ### Fixed
@@ -1932,7 +1949,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.85.2...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.86.0...HEAD
+[0.86.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.85.2...v0.86.0
 [0.85.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.85.1...v0.85.2
 [0.85.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.85.0...v0.85.1
 [0.85.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.84.0...v0.85.0

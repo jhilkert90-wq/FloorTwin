@@ -300,6 +300,9 @@ above the target. A steady screed below the room only means "gains exceed losses
   the comfort start and `storage.plan(target_shift)` (band and comfort term per step; baseline and
   curve keep the plain target). `shadow` only shows and publishes.
 - Weights in `rooms_weights.json` (default by role), page `raeume` under Diagnose.
+- Room inputs X: columns fire, pv, heat, dout plus an optional 5th `am` (local morning); a
+  model with `pv_am` uses it, callers with 4 columns still work (0.86.0). The forecast guard limits
+  the change from the start value, never the absolute deviation.
 
 ## Web dashboard (0.63.0)
 - The web layer only reads (the cycle log via `web/data.py`). Anything that changes state must go

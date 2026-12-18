@@ -1840,7 +1840,7 @@ function renderRooms(root) {
   const mrows = (R.rooms || []).map((r) => {
     const m = r.model || {};
     const st = !r.model ? tr("noch nicht gelernt") : m.status === "ok" ? (m.accepted ? "✔" : tr("✘ nicht besser als konstant")) : esc(m.status === "too_little_data" ? tr("zu wenig Daten") : m.status === "no_history" ? tr("kein Verlauf") : m.status || "–");
-    return trow([esc(r.name), fmt(m.tau_h, 1), signed(m.fire_k_per_h, 2), signed(m.pv_k_per_h_kw, 3), signed(m.heat_k_per_h_kw, 3), signed(m.out_k_per_h_k, 3), fmt(m.mae3h_model, 2), fmt(m.mae3h_const, 2), m.val_starts != null ? String(m.val_starts) : "–", st]);
+    return trow([esc(r.name), fmt(m.tau_h, 1), signed(m.fire_k_per_h, 2), m.pv_split ? `${signed(m.pv_am_k_per_h_kw, 3)} / ${signed(m.pv_k_per_h_kw, 3)}` : signed(m.pv_k_per_h_kw, 3), signed(m.heat_k_per_h_kw, 3), signed(m.out_k_per_h_k, 3), fmt(m.mae3h_model, 2), fmt(m.mae3h_const, 2), m.val_starts != null ? String(m.val_starts) : "–", st]);
   }).join("");
   const H = R.history || { ts: [] };
   root.innerHTML = `${dirtyNote()}${head}
@@ -1849,7 +1849,7 @@ function renderRooms(root) {
       <p class="sub">${tr("Abweichung = Raum − Referenzfühler, gefiltert (Duschen und Lüften bewegen sie kaum). Ein Raum ohne angenommenes Modell bleibt in der Prognose bei seiner jetzigen Abweichung.")}</p></div>
     <div class="card mt"><h3>${tr("Raummodelle")}</h3><p class="sub">${R.fitted_at ? tr("gelernt {0}", [dayTime(R.fitted_at)]) : tr("noch nicht gelernt – das passiert nachts mit dem Fit")}</p>
       <div class="scroll"><table class="t"><thead><tr><th>${tr("Raum")}</th><th>τ h</th><th>${tr("Kamin K/h")}</th><th>${tr("PV K/h je kW")}</th><th>${tr("Heizung K/h je kW")}</th><th>${tr("Außen K/h je K")}</th><th>${tr("Fehler 3 h Modell")}</th><th>${tr("Fehler 3 h konstant")}</th><th>${tr("Starts")}</th><th>${tr("angenommen")}</th></tr></thead><tbody>${mrows}</tbody></table></div>
-      <p class="sub">${tr("Wirkung auf die Abweichung vom Referenzfühler. Angenommen wird ein Modell, wenn es über 3 h in den letzten 7 Tagen nicht schlechter vorhersagt als „bleibt wie jetzt“.")}</p></div>
+      <p class="sub">${tr("Wirkung auf die Abweichung vom Referenzfühler. Angenommen wird ein Modell, wenn es über 3 h in den letzten 7 Tagen mindestens 2 % besser vorhersagt als „bleibt wie jetzt“. PV mit zwei Werten: vormittags / nachmittags (nur wo ein Raum die Sonne zu den Tageszeiten deutlich verschieden spürt). Neuere Tage zählen mehr (Halbwertszeit 14 Tage).")}</p></div>
     <div class="card mt form"><h3>${tr("Gewichte und Ziel-Offsets")}</h3><p class="sub">${tr("0 = zählt nicht. Ein hohes Gewicht für die Bäder hält sie bei Kamin und Sonne warm – das Wohnzimmer wird dann wärmer. Vorgabe: 1 für geregelte und passive Räume, 0 für die übrigen.")}</p>
       <p class="sub">${tr("Offset: Ein Raum gilt bei globalem Ziel + Offset als im Ziel (z. B. Bad +1,0 K, Schlafzimmer −1,5 K). Startwert ist der Ziel-Offset aus dem Heizkreis-Setup; der Abgleich bleibt davon unberührt. Die Regelung verschiebt den Referenzfühler höchstens um ±{0} K – Offsets mit verschiedenem Vorzeichen verschieben vor allem die Gewichtung zwischen den Räumen, nicht das ganze Haus.", [fmt(R.max_shift_k, 1)])}</p>
       ${editTable("roomw", ROOMW_COLS, R.rooms || [])}

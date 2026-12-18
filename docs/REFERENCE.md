@@ -1808,18 +1808,26 @@ first-order model of its **deviation** from the reference, d = T_room − T_ref,
 
 d(t+1) − d(t) = a·d + b_fire·fire + b_pv·PV [kW] + b_heat·heat [kW] + b_out·(T_out − T_ref) + k
 
+With a **PV split** (0.86.0) the PV term is b_pv_am·PV before local noon (Home Assistant's time
+zone) and b_pv·PV after it.
+
 - **Learning** (nightly with the fit, not in mode `off`): the room sensors' history (60 days,
   `rooms_grid.csv.gz`) against the fit store; values more than 0.15 K away from the 70-min median
-  are dropped (shower, airing); hot-water rows are left out. Robust least squares (Huber);
+  are dropped (shower, airing); hot-water rows are left out. Robust least squares (Huber), rows
+weighted 0.5^(age / 14 days) so recent days count more (0.86.0);
   τ = −1/(6·a) h is limited to 2–48 h. **Validation:** 3-h simulation from every 30-min start of
   the last 7 days against "the deviation stays as now"; a model is **accepted** with at least 50
-  starts and no larger error. An accepted model is then fitted once more on all rows, so the last
+  starts and an error at least 2 % lower (0.86.0; before: no larger). Each room is fitted with one
+  PV coefficient and with the PV split; the split is kept only when its error is at least 2 %
+  lower (`pv_split`, `pv_am_k_per_h_kw`, `mae3h_split` in `rooms_model.json`). An accepted model is then fitted once more on all rows, so the last
   7 days count too (0.85.2, `refit_all`); the shown validation errors stay those of the hold-out
   run. A room without an accepted model keeps its current deviation in the
   forecast. Stored in `rooms_model.json` with `version` 2 (0.85.1); a file of another version is
   ignored until the next fit. Units: the fit store has heat `P` in kW and `PV` in W (→ kW).
   Each model keeps the 1st/99th percentile of its training inputs (`x_lo`, `x_hi`); live inputs
-  are clipped to that range and a forecast deviation to ±3 K.
+  are clipped to that range, and a forecast deviation moves at most ±3 K from its start value
+  (0.86.0; 0.85.1 clipped the absolute deviation, which forced a room 3.7 K below the reference
+  to −3 K and failed its validation).
 - **Live** (every cycle): the measured deviation is filtered (gain 0.3, innovation clipped to
   ±0.2 K, so a shower hardly moves it) and forecast over the plan horizon with the PV and
   outdoor forecast, the fireplace course and the previous plan's heat. The state

@@ -1,6 +1,19 @@
 # Active context
 
-_Last updated: 2026-12-18 (0.85.2)_
+_Last updated: 2026-12-18 (0.86.0)_
+
+## 0.86.0 (2026-12-18) – Room models: PV by time of day, recency, ±3 K guard fix
+- Owner asked whether rooms react differently to PV (yes, own coefficient per room) and then asked
+  for a morning/afternoon split plus an analysis of the poor room models.
+- Analysis (export 18.12., room grid 19.10.–18.12.): data quality fine in all rooms.
+  Ankleide/WF failed only through the 0.85.1 path clip (absolute ±3 K, room sits at −3.7 K).
+  Flur EG and AZ hardly move against the reference; "stays as now" is the right model there.
+- Done: path clip around the start value, recency weight (half-life 14 d), PV split per room
+  where ≥ 2 % better, acceptance only ≥ 2 % below constant, `am` column in the horizon inputs.
+  Offline on the export: Ankleide/WF accepted (0.183 vs 0.204), K2 and K3 split (morning
+  +0.070 / +0.037 K/h per kW), Flur EG and AZ constant.
+- Next: as before – shadow days, export, then `active`; look at the PV split again in spring
+  (December PV ≤ 3 kW).
 
 ## 0.85.2 (2026-12-18) – Review of the 7-day export, robust room live state
 - Owner's export 18.12. 15:18 (11.–18.12.): control fine (room 21.96–22.95 at target 22.3, below

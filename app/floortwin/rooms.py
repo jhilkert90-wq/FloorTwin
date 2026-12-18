@@ -6,6 +6,9 @@ from the reference, d = T_room − T_ref::
 
     d(t+1) − d(t) = a·d + b_fire·fire + b_pv·PV + b_heat·heat + b_out·(T_out − T_ref) + k
 
+0.86.0: a room may learn PV separately before and after local noon (b_pv_am, b_pv), when that
+predicts it clearly better; recent days weigh more (half-life 14 days).
+
 (per 10-min step; τ = −1/(6·a) hours).  The owner's rooms (Oct–Nov): WZ +0.46 K with a fire,
 the north baths −0.3 K on sunny afternoons, τ 4–16 h.
 
@@ -26,7 +29,7 @@ from typing import Any, Dict, List, Optional, Sequence
 import numpy as np
 import pandas as pd
 
-from . import config
+from . import config, location
 
 LOGGER = logging.getLogger(__name__)
 
@@ -46,7 +49,10 @@ LIVE_CLIP_K = 0.2              # ... and the innovation is clipped (a shower doe
 LIVE_SNAP_K = 0.5              # 0.85.2: |measured − prediction| above this ...
 LIVE_SNAP_CYCLES = 6           # ... this many cycles in a row (≈ 30 min): state set to the measurement
 MODEL_VERSION = 2              # 0.85.1: heat in kW (0.84.0 divided the store's kW by 1000 again)
-PATH_CLIP_K = 3.0              # forecast deviation never beyond this (last guard)
+PATH_CLIP_K = 3.0              # forecast deviation never moves more than this from its start (last guard)
+RECENT_HALFLIFE_D = 14.0       # 0.86.0: fit weight halves every 14 days back
+SPLIT_MARGIN = 0.98            # PV split morning/afternoon only if its 3-h error is ≥ 2 % lower
+ACCEPT_MARGIN = 0.98           # a model only counts if its 3-h error is ≥ 2 % below "stays as now"
 
 
 def data_dir() -> str:
@@ -218,17 +224,28 @@ def features(house: pd.DataFrame) -> pd.DataFrame:
         "pv": house["PV"].fillna(0.0).clip(lower=0.0) / 1000.0 if "PV" in house else 0.0,
         "heat": house["P"].fillna(0.0).clip(lower=0.0) if "P" in house else 0.0,
         "dout": house["AT"] - house["RT"],
+        "am": morning(house.index),
     }, index=house.index)
 
 
-def _huber_lstsq(A: np.ndarray, y: np.ndarray, iters: int = 6) -> np.ndarray:
-    w = np.ones(len(y))
+def morning(index: Any) -> np.ndarray:
+    """1.0 for times before local noon (Home Assistant's time zone), else 0.0."""
+    idx = pd.DatetimeIndex(index)
+    if idx.tz is None:
+        idx = idx.tz_localize("UTC")
+    return (idx.tz_convert(location.time_zone()).hour < 12).astype(float)
+
+
+def _huber_lstsq(A: np.ndarray, y: np.ndarray, iters: int = 6,
+                 weights: Optional[np.ndarray] = None) -> np.ndarray:
+    base = np.ones(len(y)) if weights is None else np.asarray(weights, float)
+    w = base
     coef = np.zeros(A.shape[1])
     for _ in range(iters):
         sw = np.sqrt(w)
         coef = np.linalg.lstsq(A * sw[:, None], y * sw, rcond=None)[0]
         r = np.abs(y - A @ coef)
-        w = np.where(r <= HUBER_K, 1.0, HUBER_K / np.maximum(r, 1e-12))
+        w = base * np.where(r <= HUBER_K, 1.0, HUBER_K / np.maximum(r, 1e-12))
     return coef
 
 
@@ -236,34 +253,72 @@ def simulate(coef: Dict[str, float], d0: float, X: np.ndarray) -> np.ndarray:
     """Deviation per step for inputs ``X`` (rows: fire, pv, heat, dout); [d after step 1, ...].
 
     0.85.1: inputs are clipped to the range the model was learned on (``x_lo`` / ``x_hi``) and the
-    path to ±``PATH_CLIP_K`` – an input in other units can no longer run away."""
+    path to ±``PATH_CLIP_K`` around the start value (0.86.0; before, the absolute deviation, which
+    forced a room permanently 3.7 K below the reference to −3 K). ``X`` may carry a 5th column
+    ``am`` (1 before local noon) for a model with a PV split."""
     X = np.asarray(X, float)
+    if X.size == 0:
+        return np.empty(0)
+    X = np.atleast_2d(X)
+    nf = len(FEATURES)
+    am = X[:, nf] if X.shape[1] > nf else np.zeros(len(X))
+    X = X[:, :nf]
     if coef.get("x_lo") is not None and coef.get("x_hi") is not None and len(X):
         X = np.clip(X, np.asarray(coef["x_lo"], float), np.asarray(coef["x_hi"], float))
     a = float(coef.get("a", 0.0))
     b = np.array([float(coef.get(k, 0.0)) for k in FEATURES])
     k = float(coef.get("k", 0.0))
+    # 0.86.0: PV before local noon with its own coefficient (``pv`` is then the afternoon one)
+    pv_extra = (float(coef["pv_am"]) - b[1]) * am * X[:, 1] if coef.get("pv_am") is not None else np.zeros(len(X))
     out = np.empty(len(X))
-    d = float(d0)
+    d0 = float(d0)
+    d = d0
     for i, x in enumerate(X):
-        d = float(np.clip(d + a * d + float(np.dot(b, x)) + k, -PATH_CLIP_K, PATH_CLIP_K))
+        d = d + a * d + float(np.dot(b, x)) + float(pv_extra[i]) + k
+        d = float(np.clip(d, d0 - PATH_CLIP_K, d0 + PATH_CLIP_K))     # 0.86.0: around the start
         out[i] = d
     return out
 
 
-def _fit_coef(rows: pd.DataFrame) -> Dict[str, Any]:
-    """Huber fit of d(t+1) − d(t) = a·d + b·x + k on ``rows``; τ kept within 2–48 h."""
+def _fit_coef(rows: pd.DataFrame, split: bool = False) -> Dict[str, Any]:
+    """Huber fit of d(t+1) − d(t) = a·d + b·x + k on ``rows``; τ kept within 2–48 h.
+
+    Rows are weighted 0.5^(age / ``RECENT_HALFLIFE_D``) from the newest one.  With ``split`` PV is
+    two regressors: ``pv_am`` (before local noon) and ``pv`` (afternoon)."""
     y = (rows["dn"] - rows["d"]).to_numpy()
-    A = np.c_[rows["d"].to_numpy(), rows[list(FEATURES)].to_numpy(), np.ones(len(rows))]
-    coef = _huber_lstsq(A, y)
+    Xf = rows[list(FEATURES)].to_numpy(dtype=float)
+    am = rows["am"].to_numpy(dtype=float) if "am" in rows else np.zeros(len(rows))
+    if split:
+        Xf = np.c_[Xf, Xf[:, 1] * am]
+        Xf[:, 1] = Xf[:, 1] * (1.0 - am)
+    nb = Xf.shape[1]
+    A = np.c_[rows["d"].to_numpy(), Xf, np.ones(len(rows))]
+    age_d = (rows.index.max() - rows.index).total_seconds().to_numpy() / 86400.0
+    wts = 0.5 ** (age_d / RECENT_HALFLIFE_D)
+    coef = _huber_lstsq(A, y, weights=wts)
     a_lo, a_hi = -1.0 / (STEPS_PER_H * TAU_MIN_H), -1.0 / (STEPS_PER_H * TAU_MAX_H)
     if not a_lo <= coef[0] <= a_hi:                      # τ outside 2–48 h: fix a, refit the rest
         a = float(np.clip(coef[0], a_lo, a_hi))
-        rest = _huber_lstsq(A[:, 1:], y - a * A[:, 0])
+        rest = _huber_lstsq(A[:, 1:], y - a * A[:, 0], weights=wts)
         coef = np.r_[a, rest]
-    return {"a": float(coef[0]), **{k: float(v) for k, v in zip(FEATURES, coef[1:5])}, "k": float(coef[5]),
-            "x_lo": [float(v) for v in rows[list(FEATURES)].quantile(0.01)],
-            "x_hi": [float(v) for v in rows[list(FEATURES)].quantile(0.99)]}
+    c = {"a": float(coef[0]), **{k: float(v) for k, v in zip(FEATURES, coef[1:5])}, "k": float(coef[1 + nb]),
+         "x_lo": [float(v) for v in rows[list(FEATURES)].quantile(0.01)],
+         "x_hi": [float(v) for v in rows[list(FEATURES)].quantile(0.99)]}
+    if split:
+        c["pv_am"] = float(coef[5])
+    return c
+
+
+def _validate(c: Dict[str, Any], dv: np.ndarray, ok: np.ndarray, Xv: np.ndarray) -> tuple:
+    """3-h simulation from every 30-min start against "stays as now": (model errors, constant errors)."""
+    em, ec = [], []
+    for i in range(0, len(dv) - HORIZON_STEPS, 3):
+        j = i + HORIZON_STEPS
+        if not (ok[i] and ok[j]) or math.isnan(dv[i]) or math.isnan(dv[j]):
+            continue
+        em.append(abs(simulate(c, dv[i], Xv[i:j])[-1] - dv[j]))
+        ec.append(abs(dv[i] - dv[j]))
+    return em, ec
 
 
 def fit_room(d: pd.Series, X: pd.DataFrame, usable: pd.Series) -> Dict[str, Any]:
@@ -277,25 +332,32 @@ def fit_room(d: pd.Series, X: pd.DataFrame, usable: pd.Series) -> Dict[str, Any]
     train = df[df.index <= split]
     if len(train) < MIN_TRAIN_ROWS // 2:
         train = df
-    c = _fit_coef(train)
     # validation: 3-h simulation from every 30-min start in the last VAL_DAYS against "stays as now"
     full = pd.concat({"d": d, "use": usable}, axis=1).join(X)
     val = full[full.index > split]
-    dv, ok, Xv = val["d"].to_numpy(), val["use"].to_numpy(dtype=bool), val[list(FEATURES)].fillna(0.0).to_numpy()
-    em, ec = [], []
-    for i in range(0, len(val) - HORIZON_STEPS, 3):
-        j = i + HORIZON_STEPS
-        if not (ok[i] and ok[j]) or math.isnan(dv[i]) or math.isnan(dv[j]):
-            continue
-        em.append(abs(simulate(c, dv[i], Xv[i:j])[-1] - dv[j]))
-        ec.append(abs(dv[i] - dv[j]))
+    cols = list(FEATURES) + (["am"] if "am" in val else [])
+    dv, ok, Xv = val["d"].to_numpy(), val["use"].to_numpy(dtype=bool), val[cols].fillna(0.0).to_numpy()
+    c = _fit_coef(train)
+    em, ec = _validate(c, dv, ok, Xv)
     mae_m = float(np.mean(em)) if em else None
+    mae_split = None
+    has_split = "am" in train and (train["pv"] * train["am"]).abs().sum() > 0 \
+        and (train["pv"] * (1.0 - train["am"])).abs().sum() > 0
+    if has_split and mae_m is not None:                  # 0.86.0: PV before / after local noon
+        cs = _fit_coef(train, split=True)
+        es, _ = _validate(cs, dv, ok, Xv)
+        mae_split = float(np.mean(es)) if es else None
+        if mae_split is not None and mae_split <= SPLIT_MARGIN * mae_m:
+            c, em, mae_m = cs, es, mae_split
+    pv_split = c.get("pv_am") is not None
     mae_c = float(np.mean(ec)) if ec else None
-    accepted = mae_m is not None and mae_c is not None and len(em) >= 50 and mae_m <= mae_c
+    accepted = mae_m is not None and mae_c is not None and len(em) >= 50 and mae_m <= ACCEPT_MARGIN * mae_c
     refit = False
     if accepted and len(df) > len(train):               # 0.85.2: keep the newest days in the model
-        c, refit = _fit_coef(df), True
-    return {"status": "ok", "coef": c, "refit_all": refit, "tau_h": round(-1.0 / (STEPS_PER_H * c["a"]), 1),
+        c, refit = _fit_coef(df, split=pv_split), True
+    return {"status": "ok", "coef": c, "refit_all": refit, "pv_split": pv_split,
+            "pv_am_k_per_h_kw": round(c["pv_am"] * STEPS_PER_H, 4) if pv_split else None,
+            "mae3h_split": None if mae_split is None else round(mae_split, 3), "tau_h": round(-1.0 / (STEPS_PER_H * c["a"]), 1),
             "fire_k_per_h": round(c["fire"] * STEPS_PER_H, 3), "pv_k_per_h_kw": round(c["pv"] * STEPS_PER_H, 4),
             "heat_k_per_h_kw": round(c["heat"] * STEPS_PER_H, 4), "out_k_per_h_k": round(c["dout"] * STEPS_PER_H, 4),
             "mae3h_model": None if mae_m is None else round(mae_m, 3),
@@ -399,12 +461,22 @@ def live_update(st: Dict[str, Any], name: str, measured: Optional[float], coef: 
 
 
 def horizon_inputs(n: int, *, fire: np.ndarray, pv_kw: np.ndarray, heat_kw: np.ndarray,
-                   ta: np.ndarray, room_ref: float) -> np.ndarray:
-    """Inputs per step over the horizon (rows: fire, pv, heat, dout)."""
+                   ta: np.ndarray, room_ref: float, start: Any = None) -> np.ndarray:
+    """Inputs per step over the horizon (columns: fire, pv, heat, dout and, with ``start``, am).
+
+    ``start`` (epoch seconds or a timestamp) is the time of the first step; ``am`` is 1 for steps
+    before local noon (models with a PV split)."""
     def fit(a, fill=0.0):
         a = np.asarray(a, float)[:n]
         return np.r_[a, np.full(n - len(a), a[-1] if len(a) else fill)]
-    return np.c_[fit(fire), fit(pv_kw), fit(heat_kw), fit(ta) - float(room_ref)]
+    X = np.c_[fit(fire), fit(pv_kw), fit(heat_kw), fit(ta) - float(room_ref)]
+    if start is None:
+        return X
+    t0 = pd.Timestamp(start, unit="s", tz="UTC") if isinstance(start, (int, float)) else pd.Timestamp(start)
+    if t0.tzinfo is None:
+        t0 = t0.tz_localize("UTC")
+    idx = pd.date_range(t0, periods=n, freq="10min")
+    return np.c_[X, morning(idx)]
 
 
 def target_shift(rooms: Sequence[Any], model: Dict[str, Any], dev_now: Dict[str, float],

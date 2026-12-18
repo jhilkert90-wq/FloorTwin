@@ -753,3 +753,14 @@
   0.138 constant (the mean is pulled up by Ankleide 0.71, which is not accepted).
 - The baths' negative fire and PV coefficients (−0.04/−0.05 K/h, −0.05 K/h per kW) are relative:
   the reference room warms while the bath stays; this is what the target shift needs.
+- Room grid 19.10.–18.12.: all rooms with full coverage and resolution ≤ 0.002 K. Ankleide/WF
+  sits about −3.7 K below the reference; the 0.85.1 absolute ±3 K path clip gave it a 3-h error of
+  0.726 K (rejected), without it 0.183 vs 0.204 constant.
+- Flur EG and AZ hardly move against the reference (3-h change 0.050 / 0.154 K); AZ τ at the
+  48-h limit; Flur EG drifted from +0.31 to +0.01 K, so a 60-day model pulls to the old level.
+  For such rooms "constant" is the right model, not a fit error.
+- PV split at local noon (3-h MAE, hold-out 7 days): K2 0.079→0.074, K3 0.078→0.074, morning
+  coefficients +0.070 / +0.037 K/h per kW; all other rooms within ±0.001. December PV ≤ 3.1 kW,
+  so the split will show more in spring. Centring the inputs or leaving out AT−RT changed nothing.
+- Recency weight half-life 14 d: Flur EG 0.062→0.057, WZ 0.179→0.176, K1 0.062→0.060, Bad OG
+  0.096→0.097 (only loss). A 7-day half-life is a bit stronger still, a 21-day window weaker.

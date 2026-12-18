@@ -59,6 +59,7 @@ def rooms_view(hours: float = 48.0) -> Dict[str, Any]:
             "d_3h": _f(lv.get("d_3h"), 3),
             "model": {k: m.get(k) for k in ("status", "tau_h", "fire_k_per_h", "pv_k_per_h_kw", "heat_k_per_h_kw",
                                              "out_k_per_h_k", "mae3h_model", "mae3h_const", "val_starts",
+                                             "pv_split", "pv_am_k_per_h_kw",
                                              "accepted", "mean_d")} if m else None,
         })
     return {

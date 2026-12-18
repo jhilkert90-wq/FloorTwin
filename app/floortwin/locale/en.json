@@ -1156,7 +1156,7 @@
  "Wird nach dem Sonnenhöchststand zur Sonnenwärme je kW PV addiert: Fenster nach Osten und Westen machen aus derselben PV-Leistung unterschiedlich viel Raumwärme. Wird nur gelernt, wenn vormittags und nachmittags genug Sonne war.": "Added to the solar heat per kW PV after solar noon: windows to the east and west turn the same PV power into different amounts of room heat. Only learned when there was enough sun in the morning and in the afternoon.",
  "Wirksamer Offen-Anteil je Tagesstunde (für die Vorhersage).": "Effective open share per hour of day (for the forecast).",
  "Wirkung Sonnenschutz": "Effect of sun protection",
- "Wirkung auf die Abweichung vom Referenzfühler. Angenommen wird ein Modell, wenn es über 3 h in den letzten 7 Tagen nicht schlechter vorhersagt als „bleibt wie jetzt“.": "Effect on the deviation from the reference sensor. A model is accepted if over 3 h in the last 7 days it predicts no worse than \"stays as now\".",
+ "Wirkung auf die Abweichung vom Referenzfühler. Angenommen wird ein Modell, wenn es über 3 h in den letzten 7 Tagen mindestens 2 % besser vorhersagt als „bleibt wie jetzt“. PV mit zwei Werten: vormittags / nachmittags (nur wo ein Raum die Sonne zu den Tageszeiten deutlich verschieden spürt). Neuere Tage zählen mehr (Halbwertszeit 14 Tage).": "Effect on the deviation from the reference sensor. A model is accepted when, over 3 h in the last 7 days, it predicts at least 2 % better than “stays as now”. PV with two values: morning / afternoon (only where a room feels the sun clearly differently at those times). Recent days count more (half-life 14 days).",
  "Wärme": "Heat",
  "Wärme = {0} + {1}·f": "Heat = {0} + {1}·f",
  "Wärme Heizen": "Heat for heating",

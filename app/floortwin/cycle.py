@@ -1598,7 +1598,7 @@ class FloorTwin:
         now_kw = float(m.power_kw or 0.0)
         heat_h = [now_kw if v is None else float(v) for v in heat_h] if heat_h else [now_kw] * hours
         X = rooms.horizon_inputs(n, fire=fire, pv_kw=pv, heat_kw=tn.hourly_to_steps(heat_h, n), ta=ta,
-                                 room_ref=float(m.room))
+                                 room_ref=float(m.room), start=now)
         live = self.state.setdefault("rooms_live", {})
         mrooms = model.get("rooms") or {}
         dev, measured = {}, {}

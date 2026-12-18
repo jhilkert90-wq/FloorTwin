@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.86.0)
+- Room models with a PV split morning/afternoon where it helps (K2, K3), recency weighting, and a
+  model for rooms far from the reference (Ankleide/WF).
+
 ## Fixed (0.85.2)
 - Room live state restarts after a new fit or a lasting gap to the measurement; accepted room
   models use all data.

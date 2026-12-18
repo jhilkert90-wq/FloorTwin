@@ -1053,6 +1053,7 @@ sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
   validation) → `rooms_model.json`.
 - `cycle._room_control` (before the storage plan, heating only): reads the room sensors, filters
   the deviations (`live_update`, state `rooms_live`, per room `{d, epoch, miss}`; restart on a new model or a lasting gap), builds the horizon inputs
+  (0.86.0: with a 5th column `am`, 1 before local noon, for rooms with a PV split)
   (`horizon_inputs`: fireplace course, PV, previous plan heat, outdoor), `target_shift` → row
   `rooms`, sensor `sensor.floortwin_room_weighted`; in `active` it sets `self.room_shift`, which
   `target_eff` (C), `_comfort_start` and `storage.plan(target_shift=…)` use.

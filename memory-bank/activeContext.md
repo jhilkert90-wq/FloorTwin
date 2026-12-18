@@ -1,6 +1,14 @@
 # Active context
 
-_Last updated: 2026-12-18 (0.87.1)_
+_Last updated: 2026-12-18 (0.87.2)_
+
+## 0.87.2 (2026-12-18) – Heizkreise page names the balancing source
+- Owner asked how Heizkreise and Räume relate with daily means selected and room control in
+  shadow. Answer: independent; the source changes only the flow recommendation, shadow still
+  learns the room models, only mode off stops them.
+- Done: source line on *Heizkreise* (`room_source` option/used/note pending or too_few_days),
+  daily-mean column header plus night column, switch requests a balancing run.
+- Next: owner checks the line after the next evaluation.
 
 ## 0.87.1 (2026-12-18) – Balancing card visible before its data
 - Owner saw no new table on *Räume* after the update: `balance_input` comes only with the next

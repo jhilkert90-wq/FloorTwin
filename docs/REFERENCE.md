@@ -165,7 +165,11 @@ single rooms to the same level by setting the flow meters on the distributors. I
 sensor per room, the circuit lengths and the current flows. The thermal power
 (`thermal_power_entity`), the DHW and fireplace entities and the room target from the options are
 used as well. (0.87.0: with the option `balance_room_source: room_model` the room temperatures can
-come from the room models' corrected daily means instead of the nights – see "Room models".)
+come from the room models' corrected daily means instead of the nights – see "Room models".
+0.87.2: the head of the page says which source is in effect – nights, daily means, daily means
+selected but too few whole days yet, or selected and used from the next evaluation; switching on
+*Räume* asks for that evaluation. With daily means the room table shows them next to the night
+values. The source changes only the flow recommendation, whatever the room control mode.)
 
 **Setup** (expander at the bottom of the page; saved in `balance.json`, not in the add-on options):
 - *Räume*: sensor, role and area. Roles: **regeln** (balanced to the target), **niedrige

@@ -1,5 +1,8 @@
 # Progress
 
+## Works (0.87.2)
+- *Heizkreise* names the room temperature source of the balancing; a switch re-evaluates.
+
 ## Fixed (0.87.1)
 - The balancing card on *Diagnose → Räume* shows before its first data, with the reason.
 

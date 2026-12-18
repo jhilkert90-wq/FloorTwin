@@ -1764,7 +1764,12 @@ function renderCircuits(root) {
   }
   const sm = C.summary || {}, ph = C.phase || {};
   const trow = (cells) => `<tr>${cells.map((c) => `<td>${c}</td>`).join("")}</tr>`;
-  const roomRows = C.rooms.map((r) => trow([esc(r.name), esc(r.role), fmt(r.temp, 2), signed(r.bias), `<b>${signed(r.bias_rel)}</b>`, esc(r.trend || "–"), fmt(r.heat_w, 0), fmt(r.w_m2, 1), fmt(r.floor_w_m2k, 1)])).join("");
+  const RS = C.room_source || {}, dayMeans = RS.used === "room_model";
+  const roomRows = C.rooms.map((r) => trow([esc(r.name), esc(r.role), fmt(r.temp, 2), ...(dayMeans ? [fmt(r.temp_nights, 2)] : []), signed(r.bias), `<b>${signed(r.bias_rel)}</b>`, esc(r.trend || "–"), fmt(r.heat_w, 0), fmt(r.w_m2, 1), fmt(r.floor_w_m2k, 1)])).join("");
+  const srcText = RS.note === "pending" ? tr("Tagesmittel gewählt – gilt ab der nächsten Auswertung.")
+    : RS.note === "too_few_days" ? tr("Tagesmittel gewählt, aber noch zu wenige ganze Tage – bis dahin gelten die Nächte.")
+    : dayMeans ? tr("Raumtemperaturen: Tagesmittel aus den Raummodellen (Kamin und Sonne herausgerechnet)") : tr("Raumtemperaturen: Nächte 02–06 Uhr");
+  const srcLine = `<p class="mt"><span class="pill ${RS.note ? "warn" : "info"}">${srcText}</span> <a href="#/raeume">${tr("Umschalten unter Diagnose → Räume")}</a><br><span class="sub">${tr("Steuert nichts, ändert nur die Empfehlung für die Durchflüsse; unabhängig vom Regelmodus Aus/Shadow/Aktiv.")}</span></p>`;
   const dists = C.distributors.map((d) => `<div class="card mt"><h3>${tr("Verteiler")} ${esc(d.name)}</h3><div class="scroll"><table class="t"><thead><tr><th>${tr("Kreis")}</th><th>${tr("Raum")}</th><th>l/min</th><th>${tr("voll offen")}</th><th>${tr("Rücklauf °C")}</th><th>${tr("Wärme W")}</th><th>${tr("W/m Rohr")}</th></tr></thead><tbody>`
     + d.circuits.map((c) => trow([esc(c.name), esc(c.room), fmt(c.flow_lpm, 2), c.fully_open ? "✔" : "", fmt(c.return, 1), fmt(c.heat_w, 0), fmt(c.w_per_m, 2)])).join("") + "</tbody></table></div></div>").join("");
   const locked = C.nights.filter((n) => n.locked).length;
@@ -1773,12 +1778,13 @@ function renderCircuits(root) {
   root.innerHTML = `${dirtyNote()}
     <div class="card"><h3>${tr("Heizkreise – Abgleich Raum für Raum")}</h3>
       <p><span class="pill info">${esc(ph.text || ph.phase || "–")}</span> <span class="sub">${tr("Stand")} ${C.revision != null ? C.revision : "–"}${C.since ? tr(" seit ") + dayTime(C.since).slice(0, 6) : ""}${C.last_run ? tr(" · letzte Auswertung ") + dayTime(C.last_run) : ""}</span></p>
-      <div class="grid g-4">${kpi(tr("Spreizung nachts"), sm.nights ? `${fmt(sm.spread, 2)} <small>K</small>` : "–")}${kpi(tr("Mittel zum Ziel"), sm.nights ? `${signed(sm.mean_bias)} <small>K</small>` : "–", tr("zu hoch/tief für alle: Sache des Reglers"))}${kpi(tr("Energiebilanz"), sm.energy_pct != null ? `${fmt(sm.energy_pct, 0)} <small>%</small>` : "–", tr("Kreise ÷ Wärmepumpe, ~100 % passt"))}${kpi(tr("Gültige Nächte"), sm.nights != null ? String(sm.nights) : "–")}</div>
+      <div class="grid g-4">${kpi(dayMeans ? tr("Spreizung") : tr("Spreizung nachts"), sm.nights ? `${fmt(sm.spread, 2)} <small>K</small>` : "–")}${kpi(tr("Mittel zum Ziel"), sm.nights ? `${signed(sm.mean_bias)} <small>K</small>` : "–", tr("zu hoch/tief für alle: Sache des Reglers"))}${kpi(tr("Energiebilanz"), sm.energy_pct != null ? `${fmt(sm.energy_pct, 0)} <small>%</small>` : "–", tr("Kreise ÷ Wärmepumpe, ~100 % passt"))}${kpi(tr("Gültige Nächte"), sm.nights != null ? String(sm.nights) : "–")}</div>
+      ${srcLine}
       <div class="mt">${actionBtn("balance_run", tr("Jetzt auswerten"), { confirm: tr("Die letzten Nächte jetzt neu auswerten?") })} <span class="sub act-msg">${C.run_requested ? tr("Auswertung angestoßen – das Ergebnis kommt mit dem nächsten Zyklus.") : ""}</span></div>${actionNote()}
     </div>
     ${recHTML(C.recommendation)}
-    <div class="card mt"><h3>${tr("Räume")}</h3><div class="scroll"><table class="t"><thead><tr><th>${tr("Raum")}</th><th>${tr("Rolle")}</th><th>${tr("Nacht °C")}</th><th>${tr("Abw. Ziel K")}</th><th>${tr("Abw. Mittel K")}</th><th>${tr("Verlauf")}</th><th>${tr("Wärme W")}</th><th>W/m²</th><th>${tr("Boden W/m²K")}</th></tr></thead><tbody>${roomRows}</tbody></table></div>
-      <p class="sub">${tr("Nachtwert = Mittel der letzten Stunde des Nachtfensters. Abgeglichen wird die Abweichung vom Mittel der geregelten Räume.")}</p></div>
+    <div class="card mt"><h3>${tr("Räume")}</h3><div class="scroll"><table class="t"><thead><tr><th>${tr("Raum")}</th><th>${tr("Rolle")}</th><th>${dayMeans ? tr("Tagesmittel °C") : tr("Nacht °C")}</th>${dayMeans ? `<th>${tr("Nacht °C")}</th>` : ""}<th>${tr("Abw. Ziel K")}</th><th>${tr("Abw. Mittel K")}</th><th>${tr("Verlauf")}</th><th>${tr("Wärme W")}</th><th>W/m²</th><th>${tr("Boden W/m²K")}</th></tr></thead><tbody>${roomRows}</tbody></table></div>
+      <p class="sub">${dayMeans ? tr("Tagesmittel = bereinigtes Mittel der ganzen Tage seit dem letzten Stand; die Nachtwerte stehen zum Vergleich daneben. Abgeglichen wird die Abweichung vom Mittel der geregelten Räume.") : tr("Nachtwert = Mittel der letzten Stunde des Nachtfensters. Abgeglichen wird die Abweichung vom Mittel der geregelten Räume.")}</p></div>
     ${C.trend.series.length ? `<div class="mt">${chartCard("bal-trend", tr("Abweichung vom Mittel der Räume je Nacht (K)"), chartH(320), tr("Gepunktete Linien: neue Ventilstände."))}</div>` : ""}
     ${dists}
     <div class="card mt"><details><summary><b>${tr("Nächte")}</b> <span class="sub">(${C.nights.length}${locked ? `${tr(", {0} gesperrt", [locked])}` : ""})</span></summary><div class="scroll mt"><table class="t"><thead><tr><th>${tr("Nacht")}</th><th>${tr("Stand")}</th><th>${tr("Quelle")}</th><th>${tr("gültig")}</th><th>${tr("Grund")}</th><th>${tr("ruhig")}</th><th>${tr("Energiebilanz")}</th><th>${tr("außen °C")}</th><th>${tr("Sperre")}</th></tr></thead><tbody>${nightRows}</tbody></table></div></details>

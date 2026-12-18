@@ -537,6 +537,7 @@ def test_circuits_view(client):
     assert [s["room"] for s in v["trend"]["series"]] == ["A", "B"] and v["trend"]["series"][0]["values"][0] == 0.3
     rec = v["recommendation"]
     assert [c["circuit"] for c in rec["circuits"]] == ["a1"] and rec["order"] == ["a1", "b1"]
+    assert v["room_source"] == {"option": "nights", "used": "nights", "note": None}
 
 
 def test_static_pages_wired_065():

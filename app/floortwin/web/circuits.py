@@ -12,6 +12,7 @@ import logging
 import os
 from typing import Any, Dict, List, Optional, Tuple
 
+from .. import config
 from ..i18n import N_, num, t
 from .data import _f
 
@@ -38,8 +39,21 @@ def rooms(data: Dict[str, Any], setup: Any) -> List[Dict[str, Any]]:
         out.append({"name": r.name, "role": t(ROLE_DE.get(r.role, r.role)), "regulate": r.role == "regulate",
                     "temp": _f(info.get("temp")), "bias": _f(info.get("bias")), "bias_rel": _f(info.get("bias_rel")),
                     "trend": t(info["trend"]) if info.get("trend") else None, "heat_w": _f(heat, 0) if heat else None,
-                    "w_m2": _f(heat / area, 1) if heat and area else None, "floor_w_m2k": _f(floor_k, 1)})
+                    "w_m2": _f(heat / area, 1) if heat and area else None, "floor_w_m2k": _f(floor_k, 1),
+                    "temp_nights": _f(info.get("temp_nights")),
+                    "source": (summ.get("room_source") or {}).get(r.name)})
     return out
+
+
+def room_source(summ: Dict[str, Any]) -> Dict[str, Any]:
+    """0.87.2: which room temperatures the balancing uses – the option, what the stored summary
+    actually used, and why they differ (``too_few_days`` or ``pending`` until the next evaluation)."""
+    option = str(getattr(config, "BALANCE_ROOM_SOURCE", "nights") or "nights")
+    used = "room_model" if summ.get("room_source") else "nights"
+    note = None
+    if option == "room_model" and used == "nights":
+        note = "too_few_days" if summ.get("room_source_note") == "too_few_days" else "pending"
+    return {"option": option, "used": used, "note": note}
 
 
 def circuits(data: Dict[str, Any], setup: Any) -> List[Dict[str, Any]]:
@@ -155,7 +169,7 @@ def circuits_view() -> Dict[str, Any]:
                     "energy_pct": _f((summ.get("energy_ratio") or 0) * 100, 0) if summ.get("energy_ratio") else None},
         "recommendation": recommendation(data, rev), "pressure_text": pressure_text(data),
         "rooms": rooms(data, setup), "distributors": circuits(data, setup), "nights": nights(data),
-        "trend": trend(data, setup),
+        "trend": trend(data, setup), "room_source": room_source(summ),
         "revisions": [{"id": r["id"], "since": r.get("since"), "note": r.get("note", ""),
                        "sum_lpm": _f(sum((r.get("flows") or {}).values()))} for r in reversed(data.get("revisions") or [])],
         "settle_hours": bj.SETTLE_HOURS,

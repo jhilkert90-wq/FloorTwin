@@ -8,6 +8,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.87.2] - 2026-12-18
+
+### Changed
+- *Diagnose → Heizkreise* says which room temperatures the balancing uses (quiet nights or the
+  room models' corrected daily means, or why the nights still count), with a link to the switch on
+  *Räume*. With daily means the room table shows them next to the night values. Switching the
+  source starts a new evaluation with the next cycle.
+
 ## [0.87.1] - 2026-12-18
 
 ### Fixed
@@ -1966,7 +1974,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.87.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.87.2...HEAD
+[0.87.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.87.1...v0.87.2
 [0.87.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.87.0...v0.87.1
 [0.87.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.86.0...v0.87.0
 [0.86.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.85.2...v0.86.0

@@ -157,7 +157,14 @@ def set_balance_source(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     src = str((body or {}).get("source") or "") if isinstance(body, dict) else ""
     if src not in BALANCE_SOURCES:
         return {"ok": False, "message": t("Nichts geändert.")}
-    return settings.expert_save({"values": {"balance_room_source": src}})
+    res = settings.expert_save({"values": {"balance_room_source": src}})
+    if res.get("ok"):
+        from .. import balance_job
+        try:
+            balance_job.request_run()                       # 0.87.2: Heizkreise re-evaluated next cycle
+        except OSError:
+            LOGGER.warning("Could not request a balancing run", exc_info=True)
+    return res
 
 
 def set_mode(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:

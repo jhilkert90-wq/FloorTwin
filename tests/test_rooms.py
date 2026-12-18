@@ -2,6 +2,7 @@
 
 from datetime import datetime, timezone
 
+import os
 import numpy as np
 import pandas as pd
 import pytest
@@ -495,3 +496,24 @@ def test_balancing_card_says_why_it_is_empty():
     model["balance_input"] = rooms.balance_input(house, grid, model, [ROOMS[0]], now=d.index[-1])
     rooms.save_model(model)
     assert roomsview.rooms_view()["balance"]["status"] == "no_days"         # revision newer than the data
+
+
+def test_circuits_page_says_which_room_temperatures(monkeypatch):
+    """0.87.2: the Heizkreise page shows the source in effect; a switch asks for a new evaluation."""
+    from floortwin.web import circuits, roomsview, settings
+    config.set_option("balance_room_source", "room_model")
+    assert circuits.room_source({})["note"] == "pending"                     # summary from before the switch
+    assert circuits.room_source({"room_source_note": "too_few_days"}) == {
+        "option": "room_model", "used": "nights", "note": "too_few_days"}
+    assert circuits.room_source({"room_source": {"A": "corrected"}}) == {"option": "room_model", "used": "room_model", "note": None}
+    config.set_option("balance_room_source", "nights")
+    setup = balance.Setup(rooms=[balance.Room("A", "s.a", "regulate")])
+    data = {"summary": {"rooms": {"A": {"temp": 22.4, "temp_nights": 22.1, "bias": 0.4, "bias_rel": 0.0}},
+                        "room_source": {"A": "corrected"}}}
+    row = circuits.rooms(data, setup)[0]
+    assert row["temp_nights"] == 22.1 and row["source"] == "corrected"
+    monkeypatch.setattr(settings, "expert_save", lambda body: {"ok": True})
+    if os.path.exists(balance_job.flag_path()):
+        os.remove(balance_job.flag_path())
+    assert roomsview.set_balance_source({"source": "room_model"})["ok"]
+    assert os.path.exists(balance_job.flag_path())

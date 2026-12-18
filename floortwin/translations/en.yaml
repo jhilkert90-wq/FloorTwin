@@ -570,6 +570,9 @@ configuration:
   room_control_max_shift_k:
     name: '[Rooms] Largest shift of the reference target K (default 0.5)'
     description: 'The room control moves the reference sensor''s target up or down by at most this much.'
+  balance_room_source:
+    name: '[Rooms] Room temperatures for the hydraulic balancing (default nights)'
+    description: 'nights = as before, the quiet night hours without the fireplace. room_model = each room''s daily mean with the fireplace and sun effect removed by the room models (less noisy, fireplace evenings count). Needs at least 3 whole days since the last flow change; otherwise the nights stay. Comparison under Diagnose → Rooms.'
   storage_cop_per_k:
     name: '[Storage] COP loss per K of supply'
     description: How much the COP drops per kelvin of higher supply (cost of charging).

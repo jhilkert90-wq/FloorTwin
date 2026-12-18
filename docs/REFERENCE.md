@@ -164,7 +164,8 @@ single rooms to the same level by setting the flow meters on the distributors. I
 **Needed:** a return temperature sensor per circuit, a supply sensor per distributor, a temperature
 sensor per room, the circuit lengths and the current flows. The thermal power
 (`thermal_power_entity`), the DHW and fireplace entities and the room target from the options are
-used as well.
+used as well. (0.87.0: with the option `balance_room_source: room_model` the room temperatures can
+come from the room models' corrected daily means instead of the nights – see "Room models".)
 
 **Setup** (expander at the bottom of the page; saved in `balance.json`, not in the add-on options):
 - *Räume*: sensor, role and area. Roles: **regeln** (balanced to the target), **niedrige
@@ -1851,6 +1852,23 @@ weighted 0.5^(age / 14 days) so recent days count more (0.86.0);
   (`storage.plan(target_shift=…)`, result `target_shift_k`; the baseline and the heating curve keep
   the plain target), the comfort start uses target_ref(now). The cycle row has the block `rooms`.
   The page switches the mode with the buttons *Aus*, *Nur anzeigen (shadow)*, *Regelung aktiv*.
+- **Input for the hydraulic balancing** (0.87.0, option `balance_room_source`, `nights` default |
+  `room_model`): nightly the room models also store, per room and local day of the last 21 days,
+  the daily mean of the room temperature (`day`), the same with the fireplace and sun response of
+  the room's own model removed (`corr`: e(t+1) = (1 + a)·e(t) + b_fire·fire + b_pv(am/pm)·PV,
+  subtracted), and the night value as the balancing takes it (`night`, 02–06 h without a fire in
+  the 3 h before); a day counts with ≥ 12 h of usable rows (`balance_input` in
+  `rooms_model.json`). Per room the source with the smaller day-to-day scatter (std of the daily
+  difference / √2) is chosen: `corrected` or `day` – all rooms stay on a whole-day basis, no mix with
+  nights. With `room_model` the balancing replaces each room's temperature in its summary by the
+  mean over the whole days after the current revision's settle time (`balance.with_room_temps`;
+  bias, bias to the mean and spread anew; `room_source` per room, `temp_nights` kept); with fewer
+  than 3 days for a regulated room the nights stay (`room_source_note: too_few_days`). The heat per
+  circuit still comes from the nights. *Diagnose → Räume* shows night, day and corrected means,
+  their scatter and the source, with buttons to switch.
+  Owner's data (34 days to 18.12.): mean scatter nights 0.22 K, chosen day sources 0.17 K; WZ 0.32 →
+  0.18, Bad OG 0.67 → 0.22 (showers at night), Küche 0.22 → 0.14; AZ (0.14 → 0.24) and SZ (0.23 →
+  0.37) are quieter at night.
 - **Owner's data (Oct–Nov 2026, offline):** all 11 rooms accepted; fireplace +0.12 K/h WZ,
   +0.07 K/h Küche, −0.03 / −0.02 K/h Bad EG / Bad OG; PV −0.015 / −0.009 K/h per kW in the
   baths; τ 8–16 h (AZ 37 h); 3-h error Bad EG 0.084 K against 0.115 K constant.

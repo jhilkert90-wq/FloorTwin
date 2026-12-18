@@ -129,6 +129,7 @@ ACTIONS = {"dhw_manual": _action_dhw_manual, "dhw_manual_cancel": _action_dhw_ma
            "fire_relearn": lambda b: status.fire_relearn(),
            "stats_relearn": lambda b: statsview.relearn(),            # 0.75.0
            "rooms_weights": roomsview.save_weights, "rooms_mode": roomsview.set_mode,   # 0.84.0
+           "rooms_balance_source": roomsview.set_balance_source,                          # 0.87.0
            # 0.70.0: Wärmepumpe buttons and the balancing import/export
            "hp_learn": lambda b: hp.learn_hp(), "defrost_learn": lambda b: hp.learn_defrost(),
            "hp_min_heat_apply": lambda b: hp.apply_min_heat(), "hp_freq_reset": lambda b: hp.reset_frequencies(),

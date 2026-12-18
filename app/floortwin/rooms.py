@@ -53,6 +53,8 @@ PATH_CLIP_K = 3.0              # forecast deviation never moves more than this f
 RECENT_HALFLIFE_D = 14.0       # 0.86.0: fit weight halves every 14 days back
 SPLIT_MARGIN = 0.98            # PV split morning/afternoon only if its 3-h error is ≥ 2 % lower
 ACCEPT_MARGIN = 0.98           # a model only counts if its 3-h error is ≥ 2 % below "stays as now"
+BALANCE_DAYS = 21              # 0.87.0: days of corrected daily room temperatures kept for the balancing
+BALANCE_MIN_ROWS = 72          # ... a day counts with at least 12 h of usable rows
 
 
 def data_dir() -> str:
@@ -385,6 +387,101 @@ def fit_all(house: pd.DataFrame, grid: pd.DataFrame, rooms: Sequence[Any],
     return {"status": "ok", "version": MODEL_VERSION, "fitted_at": pd.Timestamp(now).isoformat(), "rooms": out}
 
 
+def disturbance_response(coef: Dict[str, Any], X: pd.DataFrame) -> np.ndarray:
+    """Part of a room's deviation caused by the fireplace and the sun, per row (K).
+
+    The model's own first-order filter driven only by the fire and PV terms (PV split aware):
+    e(t+1) = (1 + a)·e(t) + b_fire·fire + b_pv(am)·PV."""
+    fire = X["fire"].fillna(0.0).to_numpy(float)
+    pv = X["pv"].fillna(0.0).to_numpy(float)
+    am = X["am"].fillna(0.0).to_numpy(float) if "am" in X else np.zeros(len(X))
+    b_pv = float(coef.get("pv", 0.0))
+    b_am = float(coef["pv_am"]) if coef.get("pv_am") is not None else b_pv
+    u = float(coef.get("fire", 0.0)) * fire + (b_am * am + b_pv * (1.0 - am)) * pv
+    keep = 1.0 + float(coef.get("a", 0.0))
+    e = np.zeros(len(u))
+    for i in range(1, len(u)):
+        e[i] = keep * e[i - 1] + u[i - 1]
+    return e
+
+
+def _noise(s: pd.Series) -> Optional[float]:
+    """Day-to-day noise of a daily series: std of the first difference / √2 (robust to a drift)."""
+    s = s.dropna()
+    return round(float(s.diff().std() / math.sqrt(2.0)), 4) if len(s) >= 4 else None
+
+
+def balance_input(house: pd.DataFrame, grid: pd.DataFrame, model: Dict[str, Any], rooms_: Sequence[Any],
+                  now: Optional[datetime] = None) -> Dict[str, Any]:
+    """0.87.0: daily room temperatures for the circuit balancing (last ``BALANCE_DAYS`` days).
+
+    Per room and local day: ``day`` = mean of the usable rows, ``corr`` = the same with the
+    fireplace and sun response of the room model removed (accepted models only), ``night`` =
+    02–06 h without a fire in the 3 h before (what the balancing uses today).  ``source`` is
+    ``corrected`` where the corrected days are less noisy than the raw ones, else ``day``."""
+    now = now or datetime.now(timezone.utc)
+    if not len(house) or not len(grid):
+        return {"rooms": {}}
+    start = pd.Timestamp(now) - pd.Timedelta(days=BALANCE_DAYS + 2)
+    h = house[house.index >= start]
+    if not len(h):
+        return {"rooms": {}}
+    X = features(h)
+    usable = h["ok"].astype(bool) & (h["dhw"].fillna(0.0) < 0.5 if "dhw" in h else True)
+    loc = h.index.tz_convert(location.time_zone())
+    day = pd.Index([str(d) for d in loc.date])
+    night = pd.Series((loc.hour >= 2) & (loc.hour < 6), index=h.index) \
+        & ~(X["fire"].rolling(18, min_periods=1).max() > 0)
+    today = str(pd.Timestamp(now).tz_convert(location.time_zone()).date())
+    mrooms = model.get("rooms") or {}
+    out: Dict[str, Any] = {}
+    for r in rooms_:
+        if r.name not in grid.columns:
+            continue
+        t_room = clean(grid[r.name].reindex(h.index))
+        ok = usable & t_room.notna()
+        if not ok.any():
+            continue
+        m = mrooms.get(r.name) or {}
+        corr = t_room - disturbance_response(m["coef"], X) if m.get("accepted") and m.get("coef") else None
+        cnt = t_room[ok].groupby(day[ok.to_numpy()]).size()
+        full = cnt[cnt >= BALANCE_MIN_ROWS].index
+        full = [d for d in full if d != today]
+        s_day = t_room[ok].groupby(day[ok.to_numpy()]).mean().reindex(full)
+        s_corr = corr[ok].groupby(day[ok.to_numpy()]).mean().reindex(full) if corr is not None else None
+        nm = (ok & night).to_numpy()
+        s_night = t_room[nm].groupby(day[nm]).mean().reindex(full) if nm.any() else pd.Series(dtype=float)
+        n_day, n_corr, n_night = _noise(s_day), (_noise(s_corr) if s_corr is not None else None), _noise(s_night)
+        src = "corrected" if n_corr is not None and n_day is not None and n_corr <= n_day else "day"
+        out[r.name] = {
+            "days": {d: {"day": round(float(s_day[d]), 3),
+                         "corr": None if s_corr is None else round(float(s_corr[d]), 3),
+                         "night": None if d not in s_night.index or pd.isna(s_night[d]) else round(float(s_night[d]), 3)}
+                     for d in full},
+            "noise_day": n_day, "noise_corr": n_corr, "noise_night": n_night, "source": src}
+    return {"rooms": out, "days": BALANCE_DAYS}
+
+
+def balance_temps(since: Optional[Any] = None, stored: Optional[Dict[str, Any]] = None) -> Dict[str, Dict[str, Any]]:
+    """Mean daily temperature per room for the balancing from the stored ``balance_input``: the
+    room's chosen source over the whole days after ``since`` (a revision's settle time)."""
+    model = stored if stored is not None else load_model()
+    bi = ((model or {}).get("balance_input") or {}).get("rooms") or {}
+    first = None
+    if since is not None:
+        ts = pd.Timestamp(since)
+        ts = ts.tz_localize("UTC") if ts.tzinfo is None else ts
+        first = str((ts.tz_convert(location.time_zone()) + pd.Timedelta(days=1)).date())
+    out: Dict[str, Dict[str, Any]] = {}
+    for name, info in bi.items():
+        key = "corr" if info.get("source") == "corrected" else "day"
+        vals = [v[key] for d, v in sorted((info.get("days") or {}).items())
+                if (first is None or d >= first) and v.get(key) is not None]
+        if vals:
+            out[name] = {"temp": float(np.mean(vals)), "days": len(vals), "source": info.get("source")}
+    return out
+
+
 def save_model(model: Dict[str, Any]) -> None:
     os.makedirs(data_dir(), exist_ok=True)
     tmp = _path(MODEL_FILE + ".tmp")
@@ -421,6 +518,10 @@ def nightly(ha_client: Any, house: pd.DataFrame, now: Optional[datetime] = None)
     save_grid(grid, now)
     model = fit_all(house, grid, rooms, now)
     model["ingest"] = info
+    try:                                              # 0.87.0: input for the circuit balancing
+        model["balance_input"] = balance_input(house, grid, model, rooms, now)
+    except Exception as exc:  # noqa: BLE001 – the room models stay usable without it
+        LOGGER.warning("Room balance input failed: %s", exc)
     save_model(model)
     acc = [n for n, m in model.get("rooms", {}).items() if m.get("accepted")]
     LOGGER.info("Room models: %d rooms, %d accepted (%s)", len(model.get("rooms", {})), len(acc), ", ".join(acc))

@@ -434,6 +434,27 @@ def setup_of_revision(data: Dict[str, Any], rev_id: int) -> balance.Setup:
     return setup
 
 
+def room_model_summary(summary: Dict[str, Any], setup: balance.Setup, rev: Dict[str, Any]) -> Dict[str, Any]:
+    """0.87.0, option ``balance_room_source = room_model``: the rooms' temperatures from the room
+    models' daily means (fireplace and sun removed) since the revision settled, instead of the
+    nights.  Needs ``MIN_NIGHTS`` whole days for every regulated room; else the nights stay."""
+    if str(getattr(config, "BALANCE_ROOM_SOURCE", "nights") or "nights") != "room_model" or not summary.get("rooms"):
+        return summary
+    from . import rooms
+    try:
+        temps = rooms.balance_temps(since=rev.get("settle_until") or rev.get("since"))
+    except Exception as exc:  # noqa: BLE001 – the nights stay the input
+        LOGGER.warning("Room model temperatures for the balancing failed: %s", exc)
+        return summary
+    reg = [r.name for r in setup.rooms if r.role == "regulate" and r.name in summary["rooms"]]
+    short = [r for r in reg if (temps.get(r) or {}).get("days", 0) < MIN_NIGHTS]
+    if not temps or short:
+        out = dict(summary)
+        out["room_source_note"] = "too_few_days"
+        return out
+    return balance.with_room_temps(summary, setup, temps)
+
+
 def refresh_recommendation(data: Dict[str, Any], now: Optional[datetime] = None) -> Optional[Dict[str, Any]]:
     """Summary of the current revision and, with enough nights, a recommendation."""
     now = now or datetime.now(timezone.utc)
@@ -445,6 +466,7 @@ def refresh_recommendation(data: Dict[str, Any], now: Optional[datetime] = None)
     valid = [n for n in nights if n.get("valid")]
     target = float(np.median([n["target"] for n in valid])) if valid else 22.0
     summary = balance.summarize(nights, setup, target)
+    summary = room_model_summary(summary, setup, rev)
     data["summary"] = {k: v for k, v in summary.items()}
     data["summary"]["revision"] = rev["id"]
     if len(valid) < MIN_NIGHTS:

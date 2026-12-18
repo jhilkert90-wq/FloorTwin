@@ -394,3 +394,87 @@ def test_export_holds_the_room_files():
     rooms.save_model({"status": "ok", "version": rooms.MODEL_VERSION, "rooms": {}})
     names = set(zipfile.ZipFile(io.BytesIO(export.build_zip(days=1))).namelist())
     assert {"state/rooms_model.json", "state/rooms_weights.json", "state/rooms_offsets.json"} <= names
+
+
+# ------------------------------------------------------------------ 0.87.0: input for the circuit balancing
+def _house_grid():
+    d, X = _synthetic()
+    house = pd.DataFrame({"RT": 22.0, "AT": X["dout"] + 22.0, "P": X["heat"], "PV": X["pv"] * 1000,
+                          "fireplace": X["fire"], "dhw": 0.0, "ok": True}, index=d.index)
+    grid = pd.DataFrame({"WZ": 22.0 + d}, index=d.index)
+    return d, house, grid
+
+
+def test_disturbance_response_removes_the_fire_days():
+    d, house, grid = _house_grid()
+    model = rooms.fit_all(house, grid, [ROOMS[0]], now=d.index[-1])
+    assert model["rooms"]["WZ"]["accepted"]
+    bi = rooms.balance_input(house, grid, model, [ROOMS[0]], now=d.index[-1])
+    wz = bi["rooms"]["WZ"]
+    # a fire every other evening makes the raw daily means jump; the corrected ones stay flat
+    assert wz["noise_corr"] < 0.5 * wz["noise_day"] and wz["source"] == "corrected"
+    days = list(wz["days"].values())
+    assert len(days) >= 10 and all(v["night"] is not None for v in days[1:])
+
+
+def test_balance_temps_only_after_the_revision():
+    stored = {"balance_input": {"rooms": {
+        "WZ": {"source": "corrected", "days": {"2026-12-08": {"day": 23.0, "corr": 22.0, "night": 22.5},
+                                               "2026-12-10": {"day": 23.0, "corr": 22.2, "night": 22.5},
+                                               "2026-12-11": {"day": 23.0, "corr": 22.4, "night": 22.5}}},
+        "SZ": {"source": "day", "days": {"2026-12-11": {"day": 20.0, "corr": 19.0, "night": 21.0}}}}}}
+    t = rooms.balance_temps(since="2026-12-09T11:28:00+00:00", stored=stored)
+    assert t["WZ"] == {"temp": pytest.approx(22.3), "days": 2, "source": "corrected"}
+    assert t["SZ"]["temp"] == pytest.approx(20.0)
+
+
+def test_with_room_temps_recomputes_bias_and_spread():
+    setup = balance.Setup(rooms=[balance.Room("A", "s.a", "regulate"), balance.Room("B", "s.b", "regulate"),
+                                 balance.Room("C", "s.c", "ignore")])
+    summ = {"rooms": {n: {"temp": 22.0, "target": 22.0, "bias": 0.0, "bias_rel": 0.0, "heat_w": 300.0} for n in "ABC"},
+            "mean_bias": 0.0, "spread": 0.0}
+    out = balance.with_room_temps(summ, setup, {"A": {"temp": 22.4, "source": "corrected"}})
+    assert out["rooms"]["A"]["bias"] == pytest.approx(0.4) and out["rooms"]["A"]["temp_nights"] == 22.0
+    assert out["spread"] == pytest.approx(0.4) and out["mean_bias"] == pytest.approx(0.2)
+    assert out["rooms"]["B"]["bias_rel"] == pytest.approx(-0.2)
+    assert out["room_source"] == {"A": "corrected", "B": "nights", "C": "nights"}
+    assert summ["rooms"]["A"]["temp"] == 22.0                                # input untouched
+
+
+def test_balancing_switch(monkeypatch):
+    setup = balance.Setup(rooms=[balance.Room("A", "s.a", "regulate"), balance.Room("B", "s.b", "regulate")])
+    summ = {"rooms": {n: {"temp": 22.0, "target": 22.0, "bias": 0.0, "bias_rel": 0.0} for n in "AB"}}
+    rev = {"id": 2, "settle_until": "2026-12-09T11:28:00+00:00"}
+    temps = {"A": {"temp": 22.5, "days": 5, "source": "corrected"}, "B": {"temp": 22.0, "days": 5, "source": "day"}}
+    monkeypatch.setattr(rooms, "balance_temps", lambda since=None, stored=None: temps)
+    config.set_option("balance_room_source", "nights")
+    assert balance_job.room_model_summary(summ, setup, rev) is summ
+    config.set_option("balance_room_source", "room_model")
+    out = balance_job.room_model_summary(summ, setup, rev)
+    assert out["rooms"]["A"]["bias_rel"] == pytest.approx(0.25) and out["spread"] == pytest.approx(0.5)
+    temps["B"]["days"] = 2                                                   # too few days: the nights stay
+    out = balance_job.room_model_summary(summ, setup, rev)
+    assert out["room_source_note"] == "too_few_days" and out["rooms"]["A"]["temp"] == 22.0
+    config.set_option("balance_room_source", "nights")
+
+
+def test_rooms_page_shows_the_balancing_input(monkeypatch):
+    data = balance_job.load()
+    balance_job.save_setup(data, balance.Setup(rooms=ROOMS, circuits=[balance.Circuit(name="c1", room="WZ")],
+                                               distributors=[balance.Distributor(name="d1")]),
+                           since=datetime(2026, 10, 1, tzinfo=timezone.utc))
+    balance_job.save(data)
+    d, house, grid = _house_grid()
+    model = rooms.fit_all(house, grid, [ROOMS[0]], now=d.index[-1])
+    model["balance_input"] = rooms.balance_input(house, grid, model, [ROOMS[0]], now=d.index[-1])
+    rooms.save_model(model)
+    from floortwin.web import roomsview
+    b = roomsview.rooms_view()["balance"]
+    assert b["source"] == "nights" and b["sources"] == ["nights", "room_model"]
+    wz = next(r for r in b["rooms"] if r["name"] == "WZ")
+    assert wz["days"] >= 10 and wz["corr"] is not None and wz["source"] == "corrected"
+    saved = {}
+    from floortwin.web import settings
+    monkeypatch.setattr(settings, "expert_save", lambda body: saved.update(body["values"]) or {"ok": True})
+    assert roomsview.set_balance_source({"source": "room_model"})["ok"] and saved == {"balance_room_source": "room_model"}
+    assert not roomsview.set_balance_source({"source": "x"})["ok"]

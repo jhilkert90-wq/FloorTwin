@@ -575,6 +575,9 @@ configuration:
   room_control_max_shift_k:
     name: '[Räume] Größte Verschiebung des Referenzziels K (Standard 0,5)'
     description: 'Um höchstens so viel verschiebt die Raumregelung das Ziel des Referenzfühlers nach oben oder unten.'
+  balance_room_source:
+    name: '[Räume] Raumtemperaturen für den hydraulischen Abgleich (Standard nights)'
+    description: 'nights = wie bisher die ruhigen Nachtstunden ohne Kamin. room_model = Tagesmittel jedes Raums, bei dem die Raummodelle die Wirkung von Kamin und Sonne herausrechnen (ruhiger, Kaminabende zählen mit). Braucht mindestens 3 ganze Tage seit der letzten Änderung der Durchflüsse; sonst bleiben die Nächte. Vergleich unter Diagnose → Räume.'
   storage_cop_per_k:
     name: '[Speicher] COP-Verlust je K Vorlauf'
     description: Wie stark der COP pro Kelvin höherem Vorlauf sinkt (Kosten des Ladens).

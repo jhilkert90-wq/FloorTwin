@@ -1842,6 +1842,17 @@ function renderRooms(root) {
     const st = !r.model ? tr("noch nicht gelernt") : m.status === "ok" ? (m.accepted ? "✔" : tr("✘ nicht besser als konstant")) : esc(m.status === "too_little_data" ? tr("zu wenig Daten") : m.status === "no_history" ? tr("kein Verlauf") : m.status || "–");
     return trow([esc(r.name), fmt(m.tau_h, 1), signed(m.fire_k_per_h, 2), m.pv_split ? `${signed(m.pv_am_k_per_h_kw, 3)} / ${signed(m.pv_k_per_h_kw, 3)}` : signed(m.pv_k_per_h_kw, 3), signed(m.heat_k_per_h_kw, 3), signed(m.out_k_per_h_k, 3), fmt(m.mae3h_model, 2), fmt(m.mae3h_const, 2), m.val_starts != null ? String(m.val_starts) : "–", st]);
   }).join("");
+  const B = R.balance || { rooms: [] };
+  const srcLabel = { nights: tr("Nächte (wie bisher)"), room_model: tr("Tagesmittel aus den Raummodellen") };
+  const roomSrc = { corrected: tr("bereinigt"), day: tr("Tagesmittel") };
+  const balBtns = (B.sources || []).map((v) => actionBtn("rooms_balance_source", srcLabel[v] || v, { body: { source: v }, primary: v === B.source, disabled: v === B.source, reload: true })).join(" ");
+  const brows = (B.rooms || []).map((r) => trow([esc(r.name), String(r.days), fmt(r.night, 2), fmt(r.day, 2), fmt(r.corr, 2), fmt(r.noise_night, 3), fmt(r.noise_day, 3), fmt(r.noise_corr, 3), esc(roomSrc[r.source] || r.source || "–"), fmt(r.used, 2)])).join("");
+  const balCard = B.rooms && B.rooms.length ? `<div class="card mt"><h3>${tr("Raumtemperaturen für den hydraulischen Abgleich")}</h3>
+      <p class="sub">${tr("Der Abgleich nimmt bisher die ruhigen Nachtstunden ohne Kamin. Die Raummodelle können stattdessen das Tagesmittel liefern, bei dem die Wirkung von Kamin und Sonne herausgerechnet ist – das schwankt von Tag zu Tag weniger, und Kaminabende zählen mit. Je Raum wird die ruhigere Variante genommen (bereinigt oder Tagesmittel). Mittelwerte über die ganzen Tage seit der letzten Änderung der Durchflüsse.")}</p>
+      <p><span class="pill info">${esc(srcLabel[B.source] || B.source)}</span></p>
+      <div>${balBtns} <span class="act-msg sub"></span></div>
+      <div class="scroll mt"><table class="t"><thead><tr><th>${tr("Raum")}</th><th>${tr("Tage")}</th><th>${tr("Nacht °C")}</th><th>${tr("Tag °C")}</th><th>${tr("bereinigt °C")}</th><th>${tr("Streuung Nacht K")}</th><th>${tr("Streuung Tag K")}</th><th>${tr("Streuung bereinigt K")}</th><th>${tr("Quelle")}</th><th>${tr("für den Abgleich °C")}</th></tr></thead><tbody>${brows}</tbody></table></div>
+      <p class="sub">${tr("Streuung = Schwankung des Tageswerts von Tag zu Tag. Der Abgleich braucht für jeden geregelten Raum mindestens 3 ganze Tage seit der Änderung, sonst bleiben die Nächte.")}</p></div>` : "";
   const H = R.history || { ts: [] };
   root.innerHTML = `${dirtyNote()}${head}
     ${H.ts.length ? `<div class="mt">${chartCard("rooms-hist", tr("Gewichtetes Raummittel und Referenzfühler (°C)"), chartH(300))}</div>` : ""}
@@ -1850,6 +1861,7 @@ function renderRooms(root) {
     <div class="card mt"><h3>${tr("Raummodelle")}</h3><p class="sub">${R.fitted_at ? tr("gelernt {0}", [dayTime(R.fitted_at)]) : tr("noch nicht gelernt – das passiert nachts mit dem Fit")}</p>
       <div class="scroll"><table class="t"><thead><tr><th>${tr("Raum")}</th><th>τ h</th><th>${tr("Kamin K/h")}</th><th>${tr("PV K/h je kW")}</th><th>${tr("Heizung K/h je kW")}</th><th>${tr("Außen K/h je K")}</th><th>${tr("Fehler 3 h Modell")}</th><th>${tr("Fehler 3 h konstant")}</th><th>${tr("Starts")}</th><th>${tr("angenommen")}</th></tr></thead><tbody>${mrows}</tbody></table></div>
       <p class="sub">${tr("Wirkung auf die Abweichung vom Referenzfühler. Angenommen wird ein Modell, wenn es über 3 h in den letzten 7 Tagen mindestens 2 % besser vorhersagt als „bleibt wie jetzt“. PV mit zwei Werten: vormittags / nachmittags (nur wo ein Raum die Sonne zu den Tageszeiten deutlich verschieden spürt). Neuere Tage zählen mehr (Halbwertszeit 14 Tage).")}</p></div>
+    ${balCard}
     <div class="card mt form"><h3>${tr("Gewichte und Ziel-Offsets")}</h3><p class="sub">${tr("0 = zählt nicht. Ein hohes Gewicht für die Bäder hält sie bei Kamin und Sonne warm – das Wohnzimmer wird dann wärmer. Vorgabe: 1 für geregelte und passive Räume, 0 für die übrigen.")}</p>
       <p class="sub">${tr("Offset: Ein Raum gilt bei globalem Ziel + Offset als im Ziel (z. B. Bad +1,0 K, Schlafzimmer −1,5 K). Startwert ist der Ziel-Offset aus dem Heizkreis-Setup; der Abgleich bleibt davon unberührt. Die Regelung verschiebt den Referenzfühler höchstens um ±{0} K – Offsets mit verschiedenem Vorzeichen verschieben vor allem die Gewichtung zwischen den Räumen, nicht das ganze Haus.", [fmt(R.max_shift_k, 1)])}</p>
       ${editTable("roomw", ROOMW_COLS, R.rooms || [])}

@@ -12,13 +12,16 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict, List, Optional
 
-from .. import config, rooms
+import pandas as pd
+
+from .. import config, location, rooms
 from ..i18n import t
 from .data import _f, last_cycle_with, recent_cycles
 
 LOGGER = logging.getLogger(__name__)
 
 MODES = ("off", "shadow", "active")
+BALANCE_SOURCES = ("nights", "room_model")
 MAX_POINTS = 400
 
 
@@ -72,7 +75,43 @@ def rooms_view(hours: float = 48.0) -> Dict[str, Any]:
         "live_ts": (row or {}).get("ts"),
         "fitted_at": model.get("fitted_at"), "ingest": model.get("ingest"),
         "rooms": table, "history": _history(hours),
+        "balance": _balance_block(model, setup),
     }
+
+
+def _balance_block(model: Dict[str, Any], setup: List[Any]) -> Dict[str, Any]:
+    """0.87.0: the balancing's room input – nights against the room models' corrected daily means,
+    over the whole days since the current flow revision settled."""
+    since = None
+    try:
+        from .. import balance_job
+        rev = balance_job.current_revision(balance_job.load())
+        since = (rev or {}).get("settle_until") or (rev or {}).get("since")
+    except Exception:  # noqa: BLE001 – the page works without the balancing
+        LOGGER.debug("no balancing revision", exc_info=True)
+    bi = (model.get("balance_input") or {}).get("rooms") or {}
+    used = rooms.balance_temps(since=since, stored=model)
+    first = None
+    if since:
+        ts = pd.Timestamp(since)
+        first = str((ts if ts.tzinfo else ts.tz_localize("UTC")).tz_convert(location.time_zone()).date())
+
+    def mean(days: Dict[str, Any], key: str) -> Optional[float]:
+        vals = [v[key] for v in days.values() if v.get(key) is not None]
+        return _f(sum(vals) / len(vals), 2) if vals else None
+
+    rows = []
+    for r in setup:
+        info = bi.get(r.name)
+        if not info:
+            continue
+        days = {d: v for d, v in (info.get("days") or {}).items() if first is None or d > first}
+        rows.append({"name": r.name, "role": r.role, "days": len(days), "night": mean(days, "night"),
+                     "day": mean(days, "day"), "corr": mean(days, "corr"), "noise_night": info.get("noise_night"), "noise_day": info.get("noise_day"),
+                     "noise_corr": info.get("noise_corr"), "source": info.get("source"),
+                     "used": _f((used.get(r.name) or {}).get("temp"), 2)})
+    return {"source": str(getattr(config, "BALANCE_ROOM_SOURCE", "nights") or "nights"),
+            "sources": list(BALANCE_SOURCES), "since": since, "rooms": rows}
 
 
 def _merge(raw: Any, names: set, into: Dict[str, float]) -> Optional[str]:
@@ -100,6 +139,15 @@ def save_weights(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     rooms.save_weights(w)
     rooms.save_offsets(o)
     return {"ok": True, "message": t("Gewichte und Offsets gespeichert – sie gelten ab dem nächsten Regelzyklus.")}
+
+
+def set_balance_source(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """``{"source": "nights" | "room_model"}`` – stored as the option ``balance_room_source``."""
+    from . import settings
+    src = str((body or {}).get("source") or "") if isinstance(body, dict) else ""
+    if src not in BALANCE_SOURCES:
+        return {"ok": False, "message": t("Nichts geändert.")}
+    return settings.expert_save({"values": {"balance_room_source": src}})
 
 
 def set_mode(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:

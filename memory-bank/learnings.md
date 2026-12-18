@@ -764,3 +764,27 @@
   so the split will show more in spring. Centring the inputs or leaving out AT−RT changed nothing.
 - Recency weight half-life 14 d: Flur EG 0.062→0.057, WZ 0.179→0.176, K1 0.062→0.060, Bad OG
   0.096→0.097 (only loss). A 7-day half-life is a bit stronger still, a 21-day window weaker.
+- Circuit history (owner CSV HV 01.09.–08.12., 1-min): columns Eltern = SZ circuit, Flur = Flur OG,
+  Essen = WZ; Flur_UG, Hobbyraum, Kellerraum and VL_UG are basement circuits outside the setup.
+  Σ flow_lpm·c_p·(VL − RL) over the 18 circuits = 96 % of the heat meter (corr 0.81), so the set
+  flows are consistent. Heat share per room while heating: Bad OG 17 %, Ankleide/WF 13 %, WZ 13 %,
+  K1 11 %, K2/K3 9 %, Küche 8 %, AZ 6 %, Flur OG 5 %, SZ 5.5 %, Bad EG 4 %.
+- Physical two-node per room (fit 01.10.–30.11., validation 01.–08.12.): R floor→room 9–30 K/kW,
+  Cs 0.3–0.9 kWh/K (the house scaled by area); coupling to the reference Hc 0.05–2 kW/K (≈ 5–150
+  W/m²K) against the own outside loss U 0.0001–0.08 kW/K – the rooms follow the house, U per room
+  is not identifiable. 3-h error worse than the relative model in 8 of 11 rooms (K3 0.116 vs 0.071,
+  Flur OG 0.118 vs 0.056); better in Bad OG (0.068 vs 0.079) and SZ (24 h 0.28 vs 0.71). With the
+  total heat × flow share instead of the circuit heat the heat gains came out negative (WZ, Küche).
+- The relative model with the room's own measured heat (even the true future heat) predicts no
+  better than with the total heat (±0.002 K); the coefficient becomes positive (SZ +0.077, Flur OG
+  +0.059 K/h per kW) but the balanced distribution hardly moves the deviation.
+- Flow change rev 1 → rev 3 (08./09.12., +0 to +33 % per room): the balancing model predicts
+  relative room changes of ±0.04 K (g = 3 W/m²K, smaller with larger g); observed (corrected by
+  the room models) scatter 0.18 K, correlation about 0 – too even a change to learn g.
+- Balancing input scatter (day-to-day, std of the daily difference / √2), 25 days before the
+  change: nights only 0.200 K, whole day 0.161 K, whole day corrected for fire and sun 0.138 K
+  (WZ 0.327 → 0.160, Bad OG 0.745 → 0.227, Küche 0.204 → 0.145); worse in SZ and slightly AZ.
+  Over 34 days with the chosen source per room: 0.22 → 0.17 K; AZ and SZ quieter at night.
+- With a coupling g well above the balancing's 3 W/m²K, a flow change acts more on the house and
+  less on the room: the balancing then overestimates its own-room effect and takes too small steps
+  (safe, slow).

@@ -8,6 +8,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.87.0] - 2026-12-18
+
+### Added
+- *Diagnose → Räume*: a comparison of the room temperatures for the hydraulic balancing – the
+  quiet nights as before against each room's daily mean with the fireplace and sun effect removed
+  by the room models, with how much each varies from day to day.
+- Option `balance_room_source` (`nights` default, `room_model`), also switchable on that page:
+  the balancing can take the corrected daily means (less scatter, fireplace evenings count). It
+  needs at least 3 whole days since the last flow change, otherwise the nights stay.
+
 ## [0.86.0] - 2026-12-18
 
 ### Added
@@ -1949,7 +1959,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.86.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.87.0...HEAD
+[0.87.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.86.0...v0.87.0
 [0.86.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.85.2...v0.86.0
 [0.85.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.85.1...v0.85.2
 [0.85.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.85.0...v0.85.1

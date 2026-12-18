@@ -1,6 +1,19 @@
 # Active context
 
-_Last updated: 2026-12-18 (0.86.0)_
+_Last updated: 2026-12-18 (0.87.0)_
+
+## 0.87.0 (2026-12-18) – Physical room models checked, room models as balancing input
+- Owner asked for absolute physical parameters per room and sent the circuit history
+  (HV CSV 01.09.–08.12.); then asked whether either model helps the circuit balancing.
+- Offline result: physical two-node per room (measured circuit heat, RL as screed) gives plausible
+  R and Cs, but the coupling to the house dominates and U per room is not identifiable; forecast
+  worse than the relative models in 8 of 11 rooms, so no physical per-room model is built.
+- The flow change of 08./09.12. was too even to test or learn the balancing coupling g.
+- The relative room models give a quieter balancing input (corrected daily means). Done: nightly
+  `balance_input` in `rooms_model.json`, option `balance_room_source` (nights default |
+  room_model), comparison table and switch on *Diagnose → Räume*.
+- Next: owner compares the table, then switches to room_model; to learn g a deliberately uneven
+  flow change is needed (one room clearly throttled or opened).
 
 ## 0.86.0 (2026-12-18) – Room models: PV by time of day, recency, ±3 K guard fix
 - Owner asked whether rooms react differently to PV (yes, own coefficient per room) and then asked

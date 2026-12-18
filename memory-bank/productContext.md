@@ -163,3 +163,5 @@ Facts stated by the user unless marked otherwise.
   first and is switched on by hand.
 - (2026-12-17) The owner wants each room to have its own offset to the global target room
   temperature (room control only, ±2 K).
+- (2026-12-18) Flur EG is heated by the supply lines of the other circuits (owner, confirming the
+  passive role). The owner supplied the circuit return and supply history as a CSV (HV, from 01.09.).

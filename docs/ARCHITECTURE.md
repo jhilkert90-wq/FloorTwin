@@ -1057,6 +1057,10 @@ sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
   (`horizon_inputs`: fireplace course, PV, previous plan heat, outdoor), `target_shift` → row
   `rooms`, sensor `sensor.floortwin_room_weighted`; in `active` it sets `self.room_shift`, which
   `target_eff` (C), `_comfort_start` and `storage.plan(target_shift=…)` use.
+- 0.87.0: `rooms.nightly` adds `balance_input` (`balance_input()`: daily `day` / `corr` / `night`
+  means per room, scatter, chosen source) to `rooms_model.json`; `balance_job.refresh_recommendation`
+  calls `room_model_summary`, which (option `balance_room_source = room_model`) swaps the summary's
+  room temperatures for `rooms.balance_temps(since=settle_until)` via `balance.with_room_temps`.
 - Weights live in `rooms_weights.json` and (0.85.0) the rooms' own target offsets in
   `rooms_offsets.json` (`rooms.offsets()`: stored, else the setup's `target_offset_k`), not in
   the circuit setup, so the Heizkreise page and the balancing are untouched. The action

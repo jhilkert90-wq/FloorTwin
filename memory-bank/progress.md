@@ -1,5 +1,9 @@
 # Progress
 
+## Works (0.87.0)
+- The balancing can take the room models' corrected daily room temperatures (option, default
+  nights); comparison on *Diagnose → Räume*.
+
 ## Works (0.86.0)
 - Room models with a PV split morning/afternoon where it helps (K2, K3), recency weighting, and a
   model for rooms far from the reference (Ankleide/WF).

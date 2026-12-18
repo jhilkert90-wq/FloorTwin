@@ -299,6 +299,33 @@ def summarize(nights: List[Dict[str, Any]], setup: Setup, target: float) -> Dict
     return out
 
 
+def with_room_temps(summary: Dict[str, Any], setup: Setup, temps: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
+    """0.87.0: the summary with the rooms' temperatures taken from ``temps`` (daily means from the
+    room models, :func:`floortwin.rooms.balance_temps`); bias, bias to the mean and spread anew.
+
+    Only rooms the nights know (their heat is needed) are replaced; ``room_source`` says which."""
+    out = dict(summary)
+    out["rooms"] = {k: dict(v) for k, v in (summary.get("rooms") or {}).items()}
+    src: Dict[str, str] = {}
+    for name, room in out["rooms"].items():
+        tv = temps.get(name)
+        if tv and tv.get("temp") is not None:
+            room["temp_nights"] = room["temp"]
+            room["temp"] = float(tv["temp"])
+            room["bias"] = room["temp"] - room["target"]
+            src[name] = str(tv.get("source") or "day")
+        else:
+            src[name] = "nights"
+    reg = [out["rooms"][r.name]["bias"] for r in setup.rooms if r.role == "regulate" and r.name in out["rooms"]]
+    mean_bias = float(np.mean(reg)) if reg else 0.0
+    out["mean_bias"] = mean_bias
+    for room in out["rooms"].values():
+        room["bias_rel"] = room["bias"] - mean_bias
+    out["spread"] = float(np.ptp(reg)) if reg else 0.0
+    out["room_source"] = src
+    return out
+
+
 # ---------------------------------------------------------------------------
 # Room model and recommendation
 # ---------------------------------------------------------------------------

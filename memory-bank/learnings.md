@@ -788,3 +788,5 @@
 - With a coupling g well above the balancing's 3 W/m²K, a flow change acts more on the house and
   less on the room: the balancing then overestimates its own-room effect and takes too small steps
   (safe, slow).
+- A page part fed by a nightly job must show a placeholder with the reason until the job has run
+  once after the update (0.87.0 hid the balancing card, the owner saw nothing new).

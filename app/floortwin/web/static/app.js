@@ -1847,12 +1847,15 @@ function renderRooms(root) {
   const roomSrc = { corrected: tr("bereinigt"), day: tr("Tagesmittel") };
   const balBtns = (B.sources || []).map((v) => actionBtn("rooms_balance_source", srcLabel[v] || v, { body: { source: v }, primary: v === B.source, disabled: v === B.source, reload: true })).join(" ");
   const brows = (B.rooms || []).map((r) => trow([esc(r.name), String(r.days), fmt(r.night, 2), fmt(r.day, 2), fmt(r.corr, 2), fmt(r.noise_night, 3), fmt(r.noise_day, 3), fmt(r.noise_corr, 3), esc(roomSrc[r.source] || r.source || "–"), fmt(r.used, 2)])).join("");
-  const balCard = B.rooms && B.rooms.length ? `<div class="card mt"><h3>${tr("Raumtemperaturen für den hydraulischen Abgleich")}</h3>
+  const balWhy = { pending: tr("Wird beim nächsten Fit berechnet – nachts oder sofort mit „Fit jetzt“ unter Diagnose → Modell & Fit."),
+    mode_off: tr("Im Modus aus werden keine Raummodelle gelernt – dann gibt es auch keine Tagesmittel für den Abgleich."),
+    no_days: tr("Noch keine ganzen Tage seit der letzten Änderung der Durchflüsse.") };
+  const balCard = `<div class="card mt"><h3>${tr("Raumtemperaturen für den hydraulischen Abgleich")}</h3>
       <p class="sub">${tr("Der Abgleich nimmt bisher die ruhigen Nachtstunden ohne Kamin. Die Raummodelle können stattdessen das Tagesmittel liefern, bei dem die Wirkung von Kamin und Sonne herausgerechnet ist – das schwankt von Tag zu Tag weniger, und Kaminabende zählen mit. Je Raum wird die ruhigere Variante genommen (bereinigt oder Tagesmittel). Mittelwerte über die ganzen Tage seit der letzten Änderung der Durchflüsse.")}</p>
       <p><span class="pill info">${esc(srcLabel[B.source] || B.source)}</span></p>
       <div>${balBtns} <span class="act-msg sub"></span></div>
-      <div class="scroll mt"><table class="t"><thead><tr><th>${tr("Raum")}</th><th>${tr("Tage")}</th><th>${tr("Nacht °C")}</th><th>${tr("Tag °C")}</th><th>${tr("bereinigt °C")}</th><th>${tr("Streuung Nacht K")}</th><th>${tr("Streuung Tag K")}</th><th>${tr("Streuung bereinigt K")}</th><th>${tr("Quelle")}</th><th>${tr("für den Abgleich °C")}</th></tr></thead><tbody>${brows}</tbody></table></div>
-      <p class="sub">${tr("Streuung = Schwankung des Tageswerts von Tag zu Tag. Der Abgleich braucht für jeden geregelten Raum mindestens 3 ganze Tage seit der Änderung, sonst bleiben die Nächte.")}</p></div>` : "";
+      ${B.status && B.status !== "ok" ? `<p class="sub mt">${balWhy[B.status] || ""}</p>` : `<div class="scroll mt"><table class="t"><thead><tr><th>${tr("Raum")}</th><th>${tr("Tage")}</th><th>${tr("Nacht °C")}</th><th>${tr("Tag °C")}</th><th>${tr("bereinigt °C")}</th><th>${tr("Streuung Nacht K")}</th><th>${tr("Streuung Tag K")}</th><th>${tr("Streuung bereinigt K")}</th><th>${tr("Quelle")}</th><th>${tr("für den Abgleich °C")}</th></tr></thead><tbody>${brows}</tbody></table></div>`}
+      <p class="sub">${tr("Streuung = Schwankung des Tageswerts von Tag zu Tag. Der Abgleich braucht für jeden geregelten Raum mindestens 3 ganze Tage seit der Änderung, sonst bleiben die Nächte.")}</p></div>`;
   const H = R.history || { ts: [] };
   root.innerHTML = `${dirtyNote()}${head}
     ${H.ts.length ? `<div class="mt">${chartCard("rooms-hist", tr("Gewichtetes Raummittel und Referenzfühler (°C)"), chartH(300))}</div>` : ""}

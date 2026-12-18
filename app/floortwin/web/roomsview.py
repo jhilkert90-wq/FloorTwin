@@ -110,8 +110,18 @@ def _balance_block(model: Dict[str, Any], setup: List[Any]) -> Dict[str, Any]:
                      "day": mean(days, "day"), "corr": mean(days, "corr"), "noise_night": info.get("noise_night"), "noise_day": info.get("noise_day"),
                      "noise_corr": info.get("noise_corr"), "source": info.get("source"),
                      "used": _f((used.get(r.name) or {}).get("temp"), 2)})
+    # 0.87.1: say why there is no table yet (the data come with the first room fit after the update)
+    if rooms.mode() == "off":
+        status = "mode_off"
+    elif not model.get("balance_input"):
+        status = "pending"
+    elif not any(r["days"] for r in rows):
+        status = "no_days"
+    else:
+        status = "ok"
     return {"source": str(getattr(config, "BALANCE_ROOM_SOURCE", "nights") or "nights"),
-            "sources": list(BALANCE_SOURCES), "since": since, "rooms": rows}
+            "sources": list(BALANCE_SOURCES), "since": since, "rooms": rows, "status": status,
+            "fitted_at": model.get("fitted_at")}
 
 
 def _merge(raw: Any, names: set, into: Dict[str, float]) -> Optional[str]:

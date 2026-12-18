@@ -470,7 +470,7 @@ def test_rooms_page_shows_the_balancing_input(monkeypatch):
     rooms.save_model(model)
     from floortwin.web import roomsview
     b = roomsview.rooms_view()["balance"]
-    assert b["source"] == "nights" and b["sources"] == ["nights", "room_model"]
+    assert b["source"] == "nights" and b["sources"] == ["nights", "room_model"] and b["status"] == "ok"
     wz = next(r for r in b["rooms"] if r["name"] == "WZ")
     assert wz["days"] >= 10 and wz["corr"] is not None and wz["source"] == "corrected"
     saved = {}
@@ -478,3 +478,20 @@ def test_rooms_page_shows_the_balancing_input(monkeypatch):
     monkeypatch.setattr(settings, "expert_save", lambda body: saved.update(body["values"]) or {"ok": True})
     assert roomsview.set_balance_source({"source": "room_model"})["ok"] and saved == {"balance_room_source": "room_model"}
     assert not roomsview.set_balance_source({"source": "x"})["ok"]
+
+
+def test_balancing_card_says_why_it_is_empty():
+    """0.87.1: before the first room fit after the update the page says what is missing."""
+    _setup(ROOMS)
+    from floortwin.web import roomsview
+    config.set_option("room_control_mode", "shadow")
+    rooms.save_model({"version": rooms.MODEL_VERSION, "fitted_at": "2026-12-18T15:01:00+00:00", "rooms": {}})
+    assert roomsview.rooms_view()["balance"]["status"] == "pending"
+    config.set_option("room_control_mode", "off")
+    assert roomsview.rooms_view()["balance"]["status"] == "mode_off"
+    config.set_option("room_control_mode", "shadow")
+    d, house, grid = _house_grid()
+    model = rooms.fit_all(house, grid, [ROOMS[0]], now=d.index[-1])
+    model["balance_input"] = rooms.balance_input(house, grid, model, [ROOMS[0]], now=d.index[-1])
+    rooms.save_model(model)
+    assert roomsview.rooms_view()["balance"]["status"] == "no_days"         # revision newer than the data

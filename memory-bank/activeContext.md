@@ -1,6 +1,12 @@
 # Active context
 
-_Last updated: 2026-12-18 (0.87.0)_
+_Last updated: 2026-12-18 (0.87.1)_
+
+## 0.87.1 (2026-12-18) – Balancing card visible before its data
+- Owner saw no new table on *Räume* after the update: `balance_input` comes only with the next
+  room fit, and the card was hidden until then. Now the card always shows, with a reason line
+  (`status` pending / mode_off / no_days / ok).
+- Next: owner presses *Fit jetzt* (or waits for the night), then compares the sources.
 
 ## 0.87.0 (2026-12-18) – Physical room models checked, room models as balancing input
 - Owner asked for absolute physical parameters per room and sent the circuit history

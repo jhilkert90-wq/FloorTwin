@@ -1865,7 +1865,9 @@ weighted 0.5^(age / 14 days) so recent days count more (0.86.0);
   bias, bias to the mean and spread anew; `room_source` per room, `temp_nights` kept); with fewer
   than 3 days for a regulated room the nights stay (`room_source_note: too_few_days`). The heat per
   circuit still comes from the nights. *Diagnose → Räume* shows night, day and corrected means,
-  their scatter and the source, with buttons to switch.
+  their scatter and the source, with buttons to switch. The table needs the first room fit after
+  the update (night run or *Fit jetzt*); until then (0.87.1) the card says so, and also when the
+  room mode is `off` or no whole day has passed since the last flow change.
   Owner's data (34 days to 18.12.): mean scatter nights 0.22 K, chosen day sources 0.17 K; WZ 0.32 →
   0.18, Bad OG 0.67 → 0.22 (showers at night), Küche 0.22 → 0.14; AZ (0.14 → 0.24) and SZ (0.23 →
   0.37) are quieter at night.

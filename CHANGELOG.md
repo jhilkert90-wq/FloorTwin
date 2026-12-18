@@ -8,6 +8,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.87.1] - 2026-12-18
+
+### Fixed
+- *Diagnose → Räume*: the card "Raumtemperaturen für den hydraulischen Abgleich" stayed hidden
+  until the first room fit after the update. It now always shows, with the switch, and says why
+  the table is still missing (fit due, room mode off, or no whole day since the last flow change).
+
 ## [0.87.0] - 2026-12-18
 
 ### Added
@@ -1959,7 +1966,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.87.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.87.1...HEAD
+[0.87.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.87.0...v0.87.1
 [0.87.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.86.0...v0.87.0
 [0.86.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.85.2...v0.86.0
 [0.85.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.85.1...v0.85.2

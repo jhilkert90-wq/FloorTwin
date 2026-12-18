@@ -1,5 +1,8 @@
 # Progress
 
+## Fixed (0.87.1)
+- The balancing card on *Diagnose → Räume* shows before its first data, with the reason.
+
 ## Works (0.87.0)
 - The balancing can take the room models' corrected daily room temperatures (option, default
   nights); comparison on *Diagnose → Räume*.

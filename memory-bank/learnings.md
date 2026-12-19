@@ -816,3 +816,10 @@
   (safe, slow).
 - A page part fed by a nightly job must show a placeholder with the reason until the job has run
   once after the update (0.87.0 hid the balancing card, the owner saw nothing new).
+- (0.87.5) Room live filter on the owner's room grid 20.10.–19.12. (10 min, 8639 rows), weighted
+  MAE against a 6-h centred median: current filter 0.039 K with 47 snaps (SZ 21, Bad OG 10, WZ 6,
+  Bad EG 5); rolling P50 3 h 0.072, 6 h 0.124; 1-h median before the filter 0.053; ±2σ(1 h) drop
+  0.044; event gate 0.048; snap only after a steady hour (std < 0.05 K) 0.039 with 8 snaps. Bad OG
+  had 24 rises ≥ 0.4 K in 30 min (median +0.7 K, peak after 40–60 min), often followed by airing
+  down to −4 K. Quantile filters lag too much for a 10-min control; the clip (0.06 K per cycle)
+  already damps a shower, the snap was the weak spot.

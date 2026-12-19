@@ -145,6 +145,25 @@ def test_live_update_short_shower_does_not_snap():
     assert abs(v) < 0.3
 
 
+def test_live_update_shower_and_airing_do_not_snap():
+    """0.87.5, owner 2026-12-19: Bad OG +1 K for 90 min (shower), then −2 K (airing), then back –
+    the measurement swings, so the state never jumps to it; a large held step (a faulty model) snaps
+    once the last hour is steady, a small one is followed at the clipped rate."""
+    st = {}
+    rise = [0.0, 0.35, 0.7, 0.9, 1.0, 1.05, 1.0, 0.95, 0.9]                 # shower, 90 min
+    air = [-0.5, -1.5, -2.0, -1.8, -1.4, -1.0, -0.7, -0.5, -0.3, -0.2]        # window open, back
+    path = [rooms.live_update(st, "Bad OG", m, None, [0, 0, 0, 0], epoch="e") for m in [0.0] * 6 + rise + air]
+    assert max(path) < 0.6 and min(path) > -0.6                            # rate-limited, never snapped
+    st2 = {}
+    for _ in range(6):
+        rooms.live_update(st2, "WZ", 0.0, None, [0, 0, 0, 0], epoch="e")
+    held = [rooms.live_update(st2, "WZ", 1.5, None, [0, 0, 0, 0], epoch="e") for _ in range(6)]
+    assert held[-2] < 0.5 and held[-1] == pytest.approx(1.5)                 # steady 1 h → snapped
+    assert len(st2["WZ"]["hist"]) == rooms.LIVE_STEADY_N
+    small = [rooms.live_update(st2, "WZ", 2.3, None, [0, 0, 0, 0], epoch="e") for _ in range(16)]
+    assert small[-1] == pytest.approx(2.3, abs=0.05)                         # 0.8 K: followed at 0.06 K/cycle
+
+
 def test_accepted_model_refits_on_all_rows(monkeypatch):
     d, X = _synthetic()
     seen = []
@@ -517,3 +536,22 @@ def test_circuits_page_says_which_room_temperatures(monkeypatch):
         os.remove(balance_job.flag_path())
     assert roomsview.set_balance_source({"source": "room_model"})["ok"]
     assert os.path.exists(balance_job.flag_path())
+
+
+# ------------------------------------------------------------------ 0.87.5: smoothed values on the page
+def test_cycle_and_page_report_the_smoothed_values(monkeypatch):
+    rooms.save_offsets({"Bad": 0.5})
+    row, _ = _cycle("shadow", {"sensor.wz": 22.8, "sensor.bad": 22.0})
+    R = row["rooms"]
+    bad = R["rooms"]["Bad"]
+    assert bad["temp_smooth"] == pytest.approx(bad["temp"], abs=0.02)        # steady: smoothed = measured
+    assert bad["error_smooth_k"] == pytest.approx(bad["error_k"], abs=0.02)
+    assert R["weighted_mean_smooth"] == pytest.approx(R["weighted_mean"], abs=0.02)
+    assert R["weighted_error_smooth_k"] == pytest.approx(R["weighted_error_k"], abs=0.02)
+    from floortwin.web import roomsview
+    monkeypatch.setattr(roomsview, "last_cycle_with", lambda pred, max_rows=12: row)
+    v = roomsview.rooms_view()
+    assert v["live"]["weighted_mean_smooth"] == R["weighted_mean_smooth"]
+    assert v["live"]["weighted_error_smooth_k"] == R["weighted_error_smooth_k"]
+    b = next(r for r in v["rooms"] if r["name"] == "Bad")
+    assert b["temp_smooth"] == pytest.approx(bad["temp_smooth"]) and b["error_smooth_k"] == pytest.approx(bad["error_smooth_k"])

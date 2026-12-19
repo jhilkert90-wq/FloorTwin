@@ -8,6 +8,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.87.5] - 2026-12-19
+
+### Changed
+- Room control: a shower or airing that lasts an hour no longer resets a room's filtered value to
+  the measurement. The reset now needs the last hour to be steady (a real level change). Over
+  60 days of data this cuts the resets from 47 to 8 at the same accuracy.
+- *Diagnose → Räume* shows the smoothed values the control uses (weighted mean, error, per room
+  and in the chart) and the measured values beside them.
+
 ## [0.87.4] - 2026-12-19
 
 ### Removed
@@ -1992,7 +2001,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.87.4...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.87.5...HEAD
+[0.87.5]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.87.4...v0.87.5
 [0.87.4]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.87.3...v0.87.4
 [0.87.3]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.87.2...v0.87.3
 [0.87.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.87.1...v0.87.2

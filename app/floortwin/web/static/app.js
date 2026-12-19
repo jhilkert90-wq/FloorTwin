@@ -1817,7 +1817,7 @@ function renderRooms(root) {
     <p><span class="pill info">${esc(modeText[R.mode] || R.mode || "–")}</span> <span class="sub">${tr("größte Verschiebung ±{0} K", [fmt(R.max_shift_k, 1)])}</span></p>
     <div>${modeBtns} <span class="act-msg sub"></span></div>${actionNote()}
     ${R.mode === "off" ? `<p class="sub">${tr("Im Modus aus werden keine Raummodelle gelernt. Mit shadow lernt FloorTwin sie in der nächsten Nacht und zeigt hier das gewichtete Mittel, ohne zu regeln.")}</p>` : ""}
-    ${L.status === "ok" ? `<div class="grid g-4 mt">${kpi(tr("Gewichtetes Raummittel"), `${fmt(L.weighted_mean, 2)} <small>°C</small>`, `${tr("Mittlere Abweichung vom Raumziel")} ${signed(L.weighted_error_k, 2)} K`)}${kpi(tr("Referenzfühler"), `${fmt(L.reference, 2)} <small>°C</small>`)}${kpi(tr("Ziel"), `${fmt(L.target, 2)} <small>°C</small>`)}${kpi(tr("Ziel für den Referenzfühler"), `${fmt(L.target_ref, 2)} <small>°C</small>`, `${signed(L.shift_k, 2)} K · ${tr("in 3 h")} ${signed(L.shift_3h_k, 2)} K${L.limited ? " · " + tr("begrenzt") : ""}${R.mode === "shadow" ? " · " + tr("nur angezeigt") : ""}`)}</div>` : ""}
+    ${L.status === "ok" ? `<p class="sub mt">${tr("Die Regelung nutzt die geglätteten Werte; Duschen und Lüften bewegen sie kaum.")}</p><div class="grid g-4 mt">${kpi(tr("Gewichtetes Raummittel"), `${fmt(L.weighted_mean_smooth ?? L.weighted_mean, 2)} <small>°C</small>`, `${tr("Mittlere Abweichung vom Raumziel")} ${signed(L.weighted_error_smooth_k ?? L.weighted_error_k, 2)} K${L.weighted_mean_smooth != null ? ` · ${tr("gemessen {0} °C ({1} K)", [fmt(L.weighted_mean, 2), signed(L.weighted_error_k, 2)])}` : ""}`)}${kpi(tr("Referenzfühler"), `${fmt(L.reference, 2)} <small>°C</small>`)}${kpi(tr("Ziel"), `${fmt(L.target, 2)} <small>°C</small>`)}${kpi(tr("Ziel für den Referenzfühler"), `${fmt(L.target_ref, 2)} <small>°C</small>`, `${signed(L.shift_k, 2)} K · ${tr("in 3 h")} ${signed(L.shift_3h_k, 2)} K${L.limited ? " · " + tr("begrenzt") : ""}${R.mode === "shadow" ? " · " + tr("nur angezeigt") : ""}`)}</div>` : ""}
   </div>`;
   if (!R.configured) {
     root.innerHTML = `${head}<div class="card mt"><p class="sub">${tr("Keine Räume mit Fühler im Heizkreis-Setup (Diagnose → Heizkreise).")}</p></div>`;
@@ -1825,7 +1825,7 @@ function renderRooms(root) {
     return;
   }
   const trow = (cells) => `<tr>${cells.map((c) => `<td>${c}</td>`).join("")}</tr>`;
-  const live = (R.rooms || []).map((r) => trow([esc(r.name), fmt(r.weight, 1), fmt(r.temp, 2), fmt(r.room_target, 2), signed(r.error_k, 2), signed(r.d, 2), signed(r.d_1h, 2), signed(r.d_3h, 2), r.model && r.model.accepted ? tr("Modell") : tr("konstant")])).join("");
+  const live = (R.rooms || []).map((r) => trow([esc(r.name), fmt(r.weight, 1), fmt(r.temp, 2), fmt(r.temp_smooth, 2), fmt(r.room_target, 2), signed(r.error_smooth_k ?? r.error_k, 2), signed(r.d, 2), signed(r.d_1h, 2), signed(r.d_3h, 2), r.model && r.model.accepted ? tr("Modell") : tr("konstant")])).join("");
   const mrows = (R.rooms || []).map((r) => {
     const m = r.model || {};
     const st = !r.model ? tr("noch nicht gelernt") : m.status === "ok" ? (m.accepted ? "✔" : tr("✘ nicht besser als konstant")) : esc(m.status === "too_little_data" ? tr("zu wenig Daten") : m.status === "no_history" ? tr("kein Verlauf") : m.status || "–");
@@ -1848,7 +1848,7 @@ function renderRooms(root) {
   const H = R.history || { ts: [] };
   root.innerHTML = `${dirtyNote()}${head}
     ${H.ts.length ? `<div class="mt">${chartCard("rooms-hist", tr("Gewichtetes Raummittel und Referenzfühler (°C)"), chartH(300))}</div>` : ""}
-    <div class="card mt"><h3>${tr("Räume jetzt und in 1 / 3 h")}</h3><div class="scroll"><table class="t"><thead><tr><th>${tr("Raum")}</th><th>${tr("Gewicht")}</th><th>°C</th><th>${tr("Ziel °C")}</th><th>${tr("Abw. eigenes Ziel K")}</th><th>${tr("Abw. Referenz K")}</th><th>${tr("in 1 h")}</th><th>${tr("in 3 h")}</th><th>${tr("Prognose")}</th></tr></thead><tbody>${live}</tbody></table></div>
+    <div class="card mt"><h3>${tr("Räume jetzt und in 1 / 3 h")}</h3><div class="scroll"><table class="t"><thead><tr><th>${tr("Raum")}</th><th>${tr("Gewicht")}</th><th>${tr("gemessen °C")}</th><th>${tr("geglättet °C")}</th><th>${tr("Ziel °C")}</th><th>${tr("Abw. eigenes Ziel K")}</th><th>${tr("Abw. Referenz K")}</th><th>${tr("in 1 h")}</th><th>${tr("in 3 h")}</th><th>${tr("Prognose")}</th></tr></thead><tbody>${live}</tbody></table></div>
       <p class="sub">${tr("Abweichung = Raum − Referenzfühler, gefiltert (Duschen und Lüften bewegen sie kaum). Ein Raum ohne angenommenes Modell bleibt in der Prognose bei seiner jetzigen Abweichung.")}</p></div>
     <div class="card mt"><h3>${tr("Raummodelle")}</h3><p class="sub">${R.fitted_at ? tr("gelernt {0}", [dayTime(R.fitted_at)]) : tr("noch nicht gelernt – das passiert nachts mit dem Fit")}</p>
       <div class="scroll"><table class="t"><thead><tr><th>${tr("Raum")}</th><th>τ h</th><th>${tr("Kamin K/h")}</th><th>${tr("PV K/h je kW")}</th><th>${tr("Heizung K/h je kW")}</th><th>${tr("Außen K/h je K")}</th><th>${tr("Fehler 3 h Modell")}</th><th>${tr("Fehler 3 h konstant")}</th><th>${tr("Starts")}</th><th>${tr("angenommen")}</th></tr></thead><tbody>${mrows}</tbody></table></div>
@@ -1869,7 +1869,9 @@ function renderRooms(root) {
       animation: false, legend: legendOpt(), tooltip: tip({ valueFormatter: (v) => fmt(v, 2) }), grid: { left: 48, right: 16, top: 34, bottom: 30 },
       xAxis: { type: "time", axisLabel: { color: css("--mu"), formatter: (v) => timeLabel(v) }, axisLine: { lineStyle: { color: css("--line") } } },
       yAxis: axisY({ scale: true, axisLabel: { color: css("--mu"), formatter: (v) => fmt(v, 2) } }),
-      series: [ln(tr("Gewichtetes Mittel"), pair(H.weighted_mean), css("--room"), { lineStyle: { color: css("--room"), width: 2.2 } }),
+      series: [...((H.weighted_mean_smooth || []).some((v) => v != null) ? [ln(tr("Gewichtetes Mittel geglättet"), pair(H.weighted_mean_smooth), css("--room"), { lineStyle: { color: css("--room"), width: 2.2 } }),
+        ln(tr("Gewichtetes Mittel gemessen"), pair(H.weighted_mean), css("--room"), { lineStyle: { color: css("--room"), width: 1, opacity: 0.45 } })]
+        : [ln(tr("Gewichtetes Mittel"), pair(H.weighted_mean), css("--room"), { lineStyle: { color: css("--room"), width: 2.2 } })]),
         ln(tr("Referenzfühler"), pair(H.reference), css("--tx2")),
         ln(tr("Ziel"), pair(H.target), css("--mu"), { lineStyle: { color: css("--mu"), width: 1.2, type: "dashed" } }),
         ln(tr("Ziel für den Referenzfühler"), pair(H.target_ref), css("--plan"), { lineStyle: { color: css("--plan"), width: 1.6, type: "dotted" } })],

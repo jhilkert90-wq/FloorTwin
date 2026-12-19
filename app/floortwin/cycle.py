@@ -1620,16 +1620,23 @@ class FloorTwin:
             info["temp"] = rnd(measured.get(name), 2)
             info["room_target"] = rnd(target + off.get(name, 0.0), 2)
             info["error_k"] = rnd(measured[name] - target - off.get(name, 0.0), 3) if name in measured else None
+            if name in dev:                           # 0.87.5: the smoothed value the control uses
+                info["temp_smooth"] = rnd(float(m.room) + dev[name], 2)
+                info["error_smooth_k"] = rnd(float(m.room) + dev[name] - target - off.get(name, 0.0), 3)
         wsum = res["weight_sum"]
-        mean = err = None
+        mean = err = mean_s = err_s = None
         if wsum > 0:
             mean = sum(w[nm] * measured[nm] for nm in dev if w.get(nm, 0) > 0) / wsum
             err = sum(w[nm] * (measured[nm] - target - off.get(nm, 0.0)) for nm in dev if w.get(nm, 0) > 0) / wsum
+            mean_s = sum(w[nm] * (float(m.room) + dev[nm]) for nm in dev if w.get(nm, 0) > 0) / wsum
+            err_s = sum(w[nm] * (float(m.room) + dev[nm] - target - off.get(nm, 0.0))
+                        for nm in dev if w.get(nm, 0) > 0) / wsum
         shift = res["shift"]
         target_ref = target + float(shift[0]) if len(shift) else target
         row["rooms"] = {"mode": mode_r, "status": "ok" if wsum > 0 else "no_weights",
                         "target": rnd(target, 2), "reference": rnd(m.room, 2), "weighted_mean": rnd(mean, 2),
                         "weighted_error_k": rnd(err, 3),
+                        "weighted_mean_smooth": rnd(mean_s, 2), "weighted_error_smooth_k": rnd(err_s, 3),
                         "target_ref": rnd(target_ref, 2), "shift_k": rnd(float(shift[0]) if len(shift) else 0.0, 3),
                         "shift_1h_k": rnd(float(shift[min(n, 6) - 1]), 3) if n else None,
                         "shift_3h_k": rnd(float(shift[min(n, 18) - 1]), 3) if n else None,
@@ -1642,6 +1649,7 @@ class FloorTwin:
                 pub.own("sensor.floortwin_room_weighted", round(mean, 2),
                         {"target_ref": rnd(target_ref, 2), "shift_k": row["rooms"]["shift_k"],
                          "weighted_error_k": row["rooms"]["weighted_error_k"],
+                         "weighted_mean_smooth": row["rooms"]["weighted_mean_smooth"],
                          "room_control_mode": mode_r,
                          "rooms": {k: {"temp": v.get("temp"), "weight": v.get("weight"), "offset_k": v.get("offset_k"),
                                        "error_k": v.get("error_k"), "d_3h": v.get("d_3h")}

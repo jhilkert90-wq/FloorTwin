@@ -26,13 +26,14 @@ MAX_POINTS = 400
 
 
 def _history(hours: float) -> Dict[str, List[Any]]:
-    out: Dict[str, List[Any]] = {"ts": [], "reference": [], "weighted_mean": [], "target": [], "target_ref": []}
+    out: Dict[str, List[Any]] = {"ts": [], "reference": [], "weighted_mean": [], "weighted_mean_smooth": [],
+                                 "target": [], "target_ref": []}
     rows = [r for r in recent_cycles(hours) if isinstance(r.get("rooms"), dict) and r["rooms"].get("status") == "ok"]
     step = max(1, len(rows) // MAX_POINTS)
     for r in rows[::step]:
         b = r["rooms"]
         out["ts"].append(r.get("ts"))
-        for k in ("reference", "weighted_mean", "target", "target_ref"):
+        for k in ("reference", "weighted_mean", "weighted_mean_smooth", "target", "target_ref"):
             out[k].append(_f(b.get(k)))
     return out
 
@@ -58,6 +59,7 @@ def rooms_view(hours: float = 48.0) -> Dict[str, Any]:
             "offset_k": float(offs.get(r.name, rooms.default_offset(r))), "offset_default": rooms.default_offset(r),
             "room_target": _f(target + float(offs.get(r.name, rooms.default_offset(r)))) if target is not None else None,
             "error_k": _f(lv.get("error_k"), 3),
+            "temp_smooth": _f(lv.get("temp_smooth")), "error_smooth_k": _f(lv.get("error_smooth_k"), 3),
             "temp": _f(lv.get("temp")), "d": _f(lv.get("d"), 3), "d_1h": _f(lv.get("d_1h"), 3),
             "d_3h": _f(lv.get("d_3h"), 3),
             "model": {k: m.get(k) for k in ("status", "tau_h", "fire_k_per_h", "pv_k_per_h_kw", "heat_k_per_h_kw",
@@ -70,7 +72,7 @@ def rooms_view(hours: float = 48.0) -> Dict[str, Any]:
         "configured": bool(setup),
         "max_offset_k": rooms.MAX_OFFSET_K,
         "live": {k: live.get(k) for k in ("status", "target", "reference", "weighted_mean", "weighted_error_k", "target_ref",
-                                          "shift_k", "shift_1h_k", "shift_3h_k", "limited", "weight_sum")}
+                                          "weighted_mean_smooth", "weighted_error_smooth_k", "shift_k", "shift_1h_k", "shift_3h_k", "limited", "weight_sum")}
         if live else None,
         "live_ts": (row or {}).get("ts"),
         "fitted_at": model.get("fitted_at"), "ingest": model.get("ingest"),

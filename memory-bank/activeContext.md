@@ -1,6 +1,15 @@
 # Active context
 
-_Last updated: 2026-12-19 (0.87.4)_
+_Last updated: 2026-12-19 (0.87.5)_
+
+## 0.87.5 (2026-12-19) – Room live filter: steady snap; smoothed values on the page
+- Owner reported Bad OG at 23.3 °C after a hot shower and asked how to filter fast rises and drops
+  (like airing, reversed). The control already used the filtered deviation (shift 0.07 → 0.06 K);
+  the page showed the raw weighted error (+0.21 K). The weak spot was the snap after 6 cycles.
+- Snap now needs the last 6 measurements steady (std < 0.05 K). Offline 47 → 8 snaps, same MAE.
+- *Diagnose → Räume* shows the smoothed values first, measured beside them (owner's choice).
+- Owner: the reference rose that day from occupancy after a day away; the main control stays.
+- Next: watch Bad OG and SZ after showers and airing; no further filter planned.
 
 ## 0.87.4 (2026-12-19) – Room control active; screed − return card removed
 - Owner switched `room_control_mode` to active on 19.12. 14:40 local. Since then `target_eff`

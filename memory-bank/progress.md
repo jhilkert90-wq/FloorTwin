@@ -1,5 +1,8 @@
 # Progress
 
+## Changed (0.87.5)
+- Room live filter snaps only after a steady hour; the room page shows the smoothed values.
+
 ## Changed (0.87.4)
 - The fit-page card "Estrich minus Rücklauf je Außentemperatur" is removed.
 

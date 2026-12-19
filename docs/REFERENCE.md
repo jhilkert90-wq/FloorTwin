@@ -1845,14 +1845,20 @@ weighted 0.5^(age / 14 days) so recent days count more (0.86.0);
   outdoor forecast, the fireplace course and the previous plan's heat. The state
   (`rooms_live` in `floortwin_state.json`) restarts at the measurement when a new model is
   learned, and when the measurement stays more than 0.5 K away for 6 cycles in a row (≈ 30 min;
-  0.85.2).
+  0.85.2) – since 0.87.5 only when those last 6 measurements are steady (standard deviation
+  < 0.05 K), so a level change snaps but a shower or airing that lasts an hour does not. Each room
+  keeps its last 6 measured deviations in `hist`.
 - **Weights** (0–5, *Diagnose → Räume*, `rooms_weights.json`): default 1 for a room with role
   regulate or passive, 0 for low_priority and ignore.
 - **Offsets** (0.85.0, ±2 K in 0.05-K steps, *Diagnose → Räume*, `rooms_offsets.json`): each
   room's own offset to the global target; the room is on target at target + offset. Default: the
   circuit setup's `target_offset_k` (the balancing keeps using that one). The row block `rooms`
   has per room `room_target` and `error_k` (T_room − target − offset) and `weighted_error_k` =
-  Σ w·(T_i − target − off_i) / Σ w, the value the control holds at 0.
+  Σ w·(T_i − target − off_i) / Σ w from the measurements. Since 0.87.5 the block also has the
+  smoothed values the control uses: per room `temp_smooth` (reference + filtered deviation) and
+  `error_smooth_k`, and `weighted_mean_smooth` / `weighted_error_smooth_k` – the control holds
+  the smoothed weighted error at 0. *Diagnose → Räume* shows the smoothed values first and the
+  measured ones beside them.
 - **Target for the reference:** target_ref(t) = target − Σ w·(d̂(t) − offset) / Σ w, limited to
   ±`room_control_max_shift_k` (default 0.5 K). With the fireplace burning, a high bath weight and a
   low living-room weight raise target_ref: the heat pump keeps heating. One heat pump and one

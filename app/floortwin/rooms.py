@@ -47,7 +47,9 @@ HUBER_K = 0.02                 # K per step: Huber threshold of the residual
 LIVE_GAIN = 0.3                # live state: share of the innovation taken per cycle
 LIVE_CLIP_K = 0.2              # ... and the innovation is clipped (a shower does not move it)
 LIVE_SNAP_K = 0.5              # 0.85.2: |measured − prediction| above this ...
-LIVE_SNAP_CYCLES = 6           # ... this many cycles in a row (≈ 30 min): state set to the measurement
+LIVE_SNAP_CYCLES = 6           # ... this many cycles in a row (≈ 1 h): state set to the measurement
+LIVE_STEADY_N = 6              # 0.87.5: ... but only when the last this many measurements ...
+LIVE_SNAP_STEADY_K = 0.05      # ... vary less than this (std): a level change, not a shower or airing
 MODEL_VERSION = 2              # 0.85.1: heat in kW (0.84.0 divided the store's kW by 1000 again)
 PATH_CLIP_K = 3.0              # forecast deviation never moves more than this from its start (last guard)
 RECENT_HALFLIFE_D = 14.0       # 0.86.0: fit weight halves every 14 days back
@@ -535,29 +537,36 @@ def live_update(st: Dict[str, Any], name: str, measured: Optional[float], coef: 
                 x_now: Sequence[float], epoch: Optional[str] = None) -> Optional[float]:
     """Filtered deviation of one room (``st`` keeps it); a shower or an open window moves it little.
 
-    ``st[name]`` is ``{"d", "epoch", "miss"}`` (a bare float from 0.84/0.85.1 is read as ``d``).
-    A new model (``epoch`` = its ``fitted_at``) restarts the state at the measurement, and so does a
-    measurement that stays more than ``LIVE_SNAP_K`` away for ``LIVE_SNAP_CYCLES`` cycles in a row.
+    ``st[name]`` is ``{"d", "epoch", "miss", "hist"}`` (a bare float from 0.84/0.85.1 is read as
+    ``d``). A new model (``epoch`` = its ``fitted_at``) restarts the state at the measurement, and so
+    does a measurement that stays more than ``LIVE_SNAP_K`` away for ``LIVE_SNAP_CYCLES`` cycles in a
+    row – since 0.87.5 only when the last ``LIVE_STEADY_N`` measurements are steady (std below
+    ``LIVE_SNAP_STEADY_K``): a shower or airing moves and swings, a real level change holds still
+    (owner data: 47 snaps in 60 days before, 8 after, same accuracy).
     """
     raw = st.get(name)
     if isinstance(raw, dict):
         prev, ep, miss = raw.get("d"), raw.get("epoch"), int(raw.get("miss") or 0)
+        hist = [float(v) for v in (raw.get("hist") or []) if v is not None and math.isfinite(float(v))]
     else:
-        prev, ep, miss = raw, None, 0
+        prev, ep, miss, hist = raw, None, 0, []
     prev = None if prev is None or not math.isfinite(float(prev)) else float(prev)
     if measured is None or not math.isfinite(float(measured)):
         return prev
     meas = float(measured)
+    hist = (hist + [meas])[-LIVE_STEADY_N:]
     if prev is None or (epoch is not None and ep != epoch):
-        st[name] = {"d": meas, "epoch": epoch, "miss": 0}
+        st[name] = {"d": meas, "epoch": epoch, "miss": 0, "hist": [round(v, 4) for v in hist]}
         return meas
     pred = float(simulate(coef, prev, np.array([x_now]))[-1]) if coef else prev
     miss = miss + 1 if abs(meas - pred) > LIVE_SNAP_K else 0
-    if miss >= LIVE_SNAP_CYCLES:
+    steady = len(hist) >= LIVE_STEADY_N and float(np.std(hist)) < LIVE_SNAP_STEADY_K
+    if miss >= LIVE_SNAP_CYCLES and steady:
         d, miss = meas, 0
     else:
         d = pred + LIVE_GAIN * float(np.clip(meas - pred, -LIVE_CLIP_K, LIVE_CLIP_K))
-    st[name] = {"d": d, "epoch": epoch if epoch is not None else ep, "miss": miss}
+    st[name] = {"d": d, "epoch": epoch if epoch is not None else ep, "miss": miss,
+                "hist": [round(v, 4) for v in hist]}
     return d
 
 

@@ -763,6 +763,10 @@ The shared sensor contract with the legacy add-on is frozen in
 `tests/` (controller, safety chain, routes with a fake HA, closed
 loop against a simulated house, cooling planner, legacy import, add-on file
 sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
+The CI installs `pytest pyyaml httpx` next to `requirements.txt`; `tests/test_requirements.py`
+(0.88.1) checks statically that every third-party module imported under `app/floortwin` is in
+`requirements.txt`, because a library present only in the CI passes every test and fails only in
+the image (pyyaml was missing 0.81.0–0.88.0).
 
 ## Switched circuits (`valves.py`, 0.42.0, per circuit since 0.53.0)
 - 0.53.0: per entity `valves.matched_effect(store, i)` (heating rows, no DHW / fireplace, the other

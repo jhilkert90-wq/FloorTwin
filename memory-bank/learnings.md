@@ -828,3 +828,7 @@
   holds the same id would get `…_2`; deleting the REST state first (`DELETE /api/states/<id>`)
   keeps the id. HA 2025.10 replaced the discovery key `object_id` by `default_entity_id`. The MQTT
   sensor payload `None` means unknown; `unknown` as text breaks numeric sensors.
+- (0.88.1) The CI installs `pytest pyyaml httpx` next to `requirements.txt`, so a library used by
+  the add-on but missing from the requirements passes every test and fails only in the image
+  (pyyaml, 0.81.0–0.88.0: expert settings broken). `tests/test_requirements.py` now checks all
+  third-party imports statically.

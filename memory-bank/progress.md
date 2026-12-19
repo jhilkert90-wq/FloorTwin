@@ -1,5 +1,8 @@
 # Progress
 
+## Fixed (0.88.1)
+- Expert settings load in the add-on again (pyyaml was missing from the image).
+
 ## Added (0.88.0)
 - Own sensors via MQTT discovery with unique IDs; REST fallback; password masked.
 

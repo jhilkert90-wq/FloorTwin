@@ -8,6 +8,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.88.1] - 2026-12-19
+
+### Fixed
+- *Settings → Expert settings* did not open in the add-on ("No module named 'yaml'"): the YAML
+  library was missing from the image since 0.81.0. It is installed now, so the expert options,
+  including the new MQTT settings, can be edited on the dashboard again.
+
 ## [0.88.0] - 2026-12-19
 
 ### Added
@@ -2013,7 +2020,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.88.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.88.1...HEAD
+[0.88.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.88.0...v0.88.1
 [0.88.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.87.5...v0.88.0
 [0.87.5]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.87.4...v0.87.5
 [0.87.4]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.87.3...v0.87.4

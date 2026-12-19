@@ -342,15 +342,18 @@ def _addon_translations(lang: str) -> Dict[str, Any]:
     """Names and help texts of the options (``floortwin/translations``; in the image next to the package)."""
     if lang in _TR_CACHE:
         return _TR_CACHE[lang]
-    import yaml
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     for folder in (os.path.join(here, "addon_translations"),
                    os.path.join(here, "..", "..", "floortwin", "translations")):
         try:
+            import yaml                               # 0.88.1: a missing library must not break the card
             with open(os.path.join(folder, f"{lang}.yaml"), encoding="utf-8") as fh:
                 _TR_CACHE[lang] = (yaml.safe_load(fh) or {}).get("configuration") or {}
                 return _TR_CACHE[lang]
-        except (OSError, ValueError):
+        except (OSError, ValueError, ImportError) as exc:
+            if isinstance(exc, ImportError):
+                LOGGER.warning("Option names unavailable: %s", exc)
+                break
             continue
     _TR_CACHE[lang] = {}
     return _TR_CACHE[lang]

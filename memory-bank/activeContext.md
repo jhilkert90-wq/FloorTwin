@@ -1,6 +1,12 @@
 # Active context
 
-_Last updated: 2026-12-19 (0.88.0)_
+_Last updated: 2026-12-19 (0.88.1)_
+
+## 0.88.1 (2026-12-19) – Expert settings load again
+- Owner: the expert card showed "No module named 'yaml'" (also the reason the settings failed a few
+  days ago), so the MQTT broker could not be entered. pyyaml added to requirements.txt; a test
+  checks every third-party import against the requirements.
+- Next: owner enters the NibePi broker under expert settings → MQTT.
 
 ## 0.88.0 (2026-12-19) – Own sensors via MQTT discovery
 - Owner: HA said `sensor.floortwin_dhw_go` has no unique ID; every output sensor should run

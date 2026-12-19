@@ -9,6 +9,8 @@ _Last updated: 2026-12-19 (0.87.4)_
 - Owner asked whether screed − return depends on the outdoor temperature with PV and price
   removed (numbers in learnings): weak, about 0.015 K/K, ramp of the return stronger. The owner
   asked to remove the fit-page card; done, s0 stays one value.
+- Return over the outdoor temperature checked: measured −0.13 K/K, the model's steady state
+  −0.12 K/K; no change (numbers in learnings).
 - Next: compare the room control over 2–3 days (weighted error, comfort in WZ/Küche).
 
 ## 0.87.3 (2026-12-19) – False smallest frequency after a defrost

@@ -79,6 +79,11 @@
   screed lags the water); with it R² rises to 17 %.
 - Consistent with 2026-12-14 (s0 per window 0.028 K/K). Decision: s0 stays one value, the card
   was removed.
+- Return over the outdoor temperature (daily means while heating, 78 days): −0.131 ± 0.016 K per K
+  of the 24-h outdoor mean (R² 0.77); the model's steady state gives −r·u = −0.124 K/K, levels
+  within 0.15 K (−4 °C 25.79 vs 25.78, +8 °C 24.05 vs 24.29). Supply −0.18 K/K.
+- With PV the slope stays −0.12 K/K (PV −0.33 ± 0.28 K per kW daily mean, unclear); December
+  price over 19 days gives no clear effect. The relation is in the model; no change needed.
 
 ## Pitfalls found
 - 0.87.3 (owner export 2026-12-18 23:34Z): after a defrost the NIBE passes the cap (25 Hz) while

@@ -207,6 +207,13 @@ DEFAULTS: Dict[str, Any] = {
     "cooling_shutdown_margin_k": 1.0,
     "cooling_min_power_kw": 1.5,
     "cooling_comfort_band_k": 0.3,
+    # --- own sensors via MQTT discovery (0.88.0, mqtt.py) ----------------------
+    "mqtt_discovery": True,                 # off: REST as before (no unique ID in Home Assistant)
+    "mqtt_host": "",                        # empty: the Supervisor's MQTT service (Mosquitto add-on)
+    "mqtt_port": 1883,
+    "mqtt_username": "",
+    "mqtt_password": "",
+    "mqtt_discovery_prefix": "homeassistant",
     # --- storage -----------------------------------------------------------
     "data_dir": "/config/floortwin",
 }
@@ -242,6 +249,9 @@ BASIC = (
     "electricity_price_enabled", "price_entity", "feed_in_tariff_eur_kwh",
     "storage_mode", "dhw_plan_enabled", "cooling_mode",
 )
+
+# 0.88.0: never shown on the dashboard, in the export or in the log
+SECRET_OPTIONS = ("mqtt_password",)
 
 OPTIONS_FILE = os.environ.get("FLOORTWIN_OPTIONS", "/data/options.json")
 

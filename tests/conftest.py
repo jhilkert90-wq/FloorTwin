@@ -37,5 +37,10 @@ def floortwin_config(tmp_path, monkeypatch):
     forecast.FIRE_STATE.clear()
     price._optimizer = None
     price._hp_tracker = None
+    from floortwin import mqtt                     # 0.88.0: no broker unless a test sets one
+    monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
+    mqtt.reset()
+    mqtt.CLIENT_FACTORY = None
     yield opts
+    mqtt.reset()
     config.apply({})

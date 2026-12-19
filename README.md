@@ -108,7 +108,9 @@ number: against FloorTwin's normal control without the screed store.
 1. In Home Assistant open *Settings → Add-ons → Add-on Store → ⋮ → Repositories* and add
    `https://github.com/jhilkert90-wq/FloorTwin`.
 2. Install **FloorTwin** and set the required entities above. It starts in `mode: shadow`: it
-   computes everything and writes only its own `sensor.floortwin_*` entities.
+   computes everything and writes only its own `sensor.floortwin_*` entities – with an MQTT broker
+   as a device *FloorTwin* with unique IDs (Mosquitto add-on automatically, another broker under
+   *Settings → Expert settings → MQTT*).
 3. Open the dashboard. On the first start **Settings → Setup** computes the model's start values
    from a few house data (heat load, areas, screed, floor covering, construction); the nightly fit
    refines them.

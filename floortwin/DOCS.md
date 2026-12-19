@@ -170,6 +170,14 @@ Configuration tab gets short again. Values you changed stay.
 
 The full list with every attribute is in the reference.
 
+**Unique IDs via MQTT (0.88.0).** Written over the REST API, Home Assistant says of these sensors
+"this entity has no unique ID" and their settings cannot be changed. With an MQTT broker FloorTwin
+creates its own `sensor.floortwin_*` sensors as entities of a device *FloorTwin* in the MQTT
+integration – same entity ids, now with settings (name, area, icon, unit). With the Mosquitto
+add-on nothing needs to be set. With another broker enter it under *Settings → Expert settings →
+MQTT*: address, port, user, password. The shared `sensor.ml_heating_*` stay on the REST API. The
+expert settings show which way the sensors take.
+
 ## FAQ
 **FloorTwin does not heat.**
 Check the header of the dashboard: *Schatten* means shadow mode, nothing is sent. *Sperre* means

@@ -97,10 +97,32 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
 
 All own sensors (`sensor.floortwin_*`, and the configurable `hp_freq_limit_entity` /
 `dhw_go_entity`) carry `friendly_name`, `icon`, `unique_id`, and where Home Assistant has one a
-unit, `device_class` and a matching `state_class` (0.56.0). Like the legacy add-on, FloorTwin
-writes them through the REST API (`POST /api/states`): they appear in Home Assistant, history and
-the energy-free statistics, but cannot be renamed in the UI (the `unique_id` is only an
-attribute). A missing value is written as `unknown`, never as `nan`.
+unit, `device_class` and a matching `state_class` (0.56.0). A missing value is written as
+`unknown`, never as `nan`.
+
+**MQTT discovery (0.88.0, `mqtt.py`).** A state written through the REST API (`POST /api/states`)
+never enters Home Assistant's entity registry: HA says it has no unique ID, and it cannot be
+renamed or edited in the UI. With a broker FloorTwin therefore creates its own `sensor.*` outputs
+over MQTT discovery as entities of one device *FloorTwin*:
+- broker: `mqtt_host` / `mqtt_port` / `mqtt_username` / `mqtt_password` when `mqtt_host` is set
+  (an external broker), else the Supervisor's MQTT service (Mosquitto add-on,
+  `services: mqtt:want`); `mqtt_discovery: false` or no broker → REST as before;
+- topics: discovery `<mqtt_discovery_prefix>/sensor/floortwin/<object id>/config` (retained;
+  `unique_id` as before, `default_entity_id` = the entity id, `object_id` for HA before 2025.10),
+  state `floortwin/<object id>/state` (`None` = unknown), attributes
+  `floortwin/<object id>/attributes` (JSON, without name/icon/unit), availability
+  `floortwin/status` (`online`, last will `offline`: the sensors become unavailable when the
+  add-on stops);
+- migration: before the first discovery of an entity, a state written over REST under the same id
+  (it has the `unique_id` attribute) is deleted (`DELETE /api/states/<id>`), so the entity keeps
+  its id and does not become `…_2`;
+- the shared `sensor.ml_heating_*` and the outlet setpoint stay on REST (legacy contract), as do
+  configured ids outside the `sensor` domain; when the broker is not connected a write falls back
+  to REST, and a failed connection is retried after 10 minutes;
+- switching `mqtt_discovery` off publishes empty configs for every entity sent before
+  (`mqtt_entities.json` in the data folder): Home Assistant removes them;
+- `mqtt_password` is never shown on the dashboard, written to the log or exported (`***`).
+  *Settings → Expert settings* shows whether the sensors go over MQTT or REST.
 
 ## Fresh install (0.56.0)
 FloorTwin runs without the owner's NIBE set-up. All entity options start empty; set at least:

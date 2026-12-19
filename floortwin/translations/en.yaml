@@ -419,6 +419,24 @@ configuration:
   cooling_comfort_band_k:
     name: '[Cooling] Comfort band (K)'
     description: Allowed peak above the cooling target.
+  mqtt_discovery:
+    name: '[MQTT] Sensors via MQTT discovery'
+    description: FloorTwin creates its own sensors over MQTT as a device "FloorTwin" – with a unique ID, editable in Home Assistant. Off, or without a broker, FloorTwin writes them over the REST API (no unique ID).
+  mqtt_host:
+    name: '[MQTT] Broker address'
+    description: Address of your own broker (e.g. 192.168.1.20). Empty = the Supervisor's MQTT service (Mosquitto add-on).
+  mqtt_port:
+    name: '[MQTT] Broker port'
+    description: Port of the broker, usually 1883.
+  mqtt_username:
+    name: '[MQTT] User'
+    description: User name at the broker (empty = no login). Only with your own broker address.
+  mqtt_password:
+    name: '[MQTT] Password'
+    description: Password at the broker. Never shown or logged.
+  mqtt_discovery_prefix:
+    name: '[MQTT] Discovery prefix'
+    description: Prefix of Home Assistant's MQTT integration, usually homeassistant.
   data_dir:
     name: '[Storage] Data folder'
     description: Folder for state, log and fit data (inside the add-on config folder).

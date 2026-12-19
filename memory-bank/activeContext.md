@@ -1,6 +1,15 @@
 # Active context
 
-_Last updated: 2026-12-19 (0.87.5)_
+_Last updated: 2026-12-19 (0.88.0)_
+
+## 0.88.0 (2026-12-19) – Own sensors via MQTT discovery
+- Owner: HA said `sensor.floortwin_dhw_go` has no unique ID; every output sensor should run
+  properly in HA. REST states (`POST /api/states`) never enter the entity registry.
+- Own `sensor.*` outputs now go over MQTT discovery (device FloorTwin, same ids, retained, last
+  will). Shared `sensor.ml_heating_*` stay on REST (owner's choice).
+- Owner's broker is external (see productContext): enter host, user and password under expert
+  settings → MQTT after the update; the Supervisor service is only the fallback.
+- Next: confirm on the owner's HA that the ids stay without `_2` and the settings dialog opens.
 
 ## 0.87.5 (2026-12-19) – Room live filter: steady snap; smoothed values on the page
 - Owner reported Bad OG at 23.3 °C after a hot shower and asked how to filter fast rises and drops

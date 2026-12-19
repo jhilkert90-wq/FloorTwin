@@ -30,6 +30,15 @@ def _json_safe(value: Any) -> Any:
     return value
 
 
+def format_state(value: Any, round_digits: Optional[int] = 1) -> str:
+    """State text of a sensor: rounded floats, ``unknown`` for None / nan / inf (0.56.0)."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return "unknown"
+    if isinstance(value, float) and round_digits is not None:
+        return f"{round(value, round_digits):.{round_digits}f}"
+    return "unknown" if value is None else str(_json_safe(value))
+
+
 class HAClient:
     def __init__(self, url: str, token: str, timeout: float = 10.0):
         self.url = url.rstrip("/")
@@ -83,12 +92,7 @@ class HAClient:
 
     def set_state(self, entity_id: str, value: Any, attributes: Optional[Dict[str, Any]] = None,
                   round_digits: Optional[int] = 1) -> bool:
-        if isinstance(value, float) and not math.isfinite(value):
-            state = "unknown"                       # 0.56.0: not "nan" / "inf"
-        elif isinstance(value, float) and round_digits is not None:
-            state = f"{round(value, round_digits):.{round_digits}f}"
-        else:
-            state = "unknown" if value is None else str(_json_safe(value))
+        state = format_state(value, round_digits)
         payload = {"state": state, "attributes": _json_safe(attributes or {})}
         try:
             resp = requests.post(f"{self.url}/api/states/{entity_id}", headers=self.headers,
@@ -97,6 +101,16 @@ class HAClient:
             return True
         except requests.RequestException as exc:
             LOGGER.warning("Setting %s failed: %s", entity_id, exc)
+            return False
+
+    def delete_state(self, entity_id: str) -> bool:
+        """``DELETE /api/states/<id>`` (0.88.0): drops a state written over REST, so an MQTT entity
+        with a unique ID can take over the same entity id."""
+        try:
+            resp = requests.delete(f"{self.url}/api/states/{entity_id}", headers=self.headers, timeout=self.timeout)
+            return resp.status_code in (200, 404)
+        except requests.RequestException as exc:
+            LOGGER.warning("Removing %s failed: %s", entity_id, exc)
             return False
 
     # -- services -----------------------------------------------------------

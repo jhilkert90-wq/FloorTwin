@@ -1,5 +1,8 @@
 # Progress
 
+## Added (0.88.0)
+- Own sensors via MQTT discovery with unique IDs; REST fallback; password masked.
+
 ## Changed (0.87.5)
 - Room live filter snaps only after a steady hour; the room page shows the smoothed values.
 

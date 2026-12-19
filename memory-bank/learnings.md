@@ -823,3 +823,8 @@
   had 24 rises ≥ 0.4 K in 30 min (median +0.7 K, peak after 40–60 min), often followed by airing
   down to −4 K. Quantile filters lag too much for a 10-min control; the clip (0.06 K per cycle)
   already damps a shower, the snap was the weak spot.
+- (0.88.0) A state written with `POST /api/states` lives only in the state machine: no registry
+  entry, so the `unique_id` attribute has no effect. An MQTT entity created while such a state
+  holds the same id would get `…_2`; deleting the REST state first (`DELETE /api/states/<id>`)
+  keeps the id. HA 2025.10 replaced the discovery key `object_id` by `default_entity_id`. The MQTT
+  sensor payload `None` means unknown; `unknown` as text breaks numeric sensors.

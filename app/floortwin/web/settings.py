@@ -332,6 +332,7 @@ EXPERT_GROUPS: List[Tuple[str, Tuple[str, ...]]] = [
     (N_("Wärmepumpe"), ("hp_", "cop_", "profile_", "standby_", "heat_forecast")),
     (N_("Modell und Fit"), ("two_node_", "heat_carrier", "floor_min_spread", "fireplace_duration")),
     (N_("Kühlung"), ("cooling_",)),
+    ("MQTT", ("mqtt_",)),
 ]
 OTHER_GROUP = N_("Sonstiges")
 _TR_CACHE: Dict[str, Dict[str, Any]] = {}
@@ -362,7 +363,9 @@ def _group_of(key: str) -> str:
     return OTHER_GROUP
 
 
-def _kind(default: Any) -> str:
+def _kind(default: Any, key: str = "") -> str:
+    if key in config.SECRET_OPTIONS:
+        return "password"
     return "bool" if isinstance(default, bool) else "int" if isinstance(default, int) else \
         "float" if isinstance(default, float) else "text"
 
@@ -378,14 +381,19 @@ def expert_view() -> Dict[str, Any]:
             continue
         info = tr.get(key) or {}
         value = getattr(config, key.upper(), default)
+        changed = value != default
+        if key in config.SECRET_OPTIONS:                 # 0.88.0: only whether it is set
+            value = ""
         groups.setdefault(_group_of(key), []).append({
             "key": key, "name": str(info.get("name") or key), "help": str(info.get("description") or ""),
-            "kind": _kind(default), "value": value, "default": default,
-            "changed": value != default, "saved": key in saved})
+            "kind": _kind(default, key), "value": value, "default": default,
+            "changed": changed, "saved": key in saved})
     order = [n for n, _ in EXPERT_GROUPS] + [OTHER_GROUP]
     out = [{"name": t(n), "options": groups[n]} for n in order if n in groups]
     n_saved_default = sum(1 for g in out for o in g["options"] if o["saved"] and not o["changed"])
-    return {"groups": out, "count": sum(len(g["options"]) for g in out), "saved_defaults": n_saved_default}
+    from .. import mqtt
+    return {"groups": out, "count": sum(len(g["options"]) for g in out), "saved_defaults": n_saved_default,
+            "mqtt": mqtt.status()}
 
 
 def expert_save(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
@@ -399,6 +407,8 @@ def expert_save(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         if key not in config.DEFAULTS or key in config.BASIC:
             continue
         default = config.DEFAULTS[key]
+        if key in config.SECRET_OPTIONS and not str(raw or "").strip():
+            continue                                     # empty password field: keep the stored one
         if isinstance(default, (int, float)) and not isinstance(default, bool) and isinstance(raw, str):
             try:
                 raw = float(raw.strip().replace(",", "."))

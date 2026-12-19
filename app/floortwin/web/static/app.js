@@ -2064,11 +2064,13 @@ function importHTML(I, ing) {
 }
 /* 0.81.0: expert options – Home Assistant's configuration tab shows only the basic ones */
 function expertValue(o) {
+  if (o.kind === "password") return o.changed ? "••••" : "–";
   return o.kind === "bool" ? (o.value ? tr("an") : tr("aus")) : String(o.value === "" ? "–" : o.value);
 }
 function expertInput(o) {
   const id = `exp-${o.key}`;
   if (o.kind === "bool") return `<input type="checkbox" id="${id}" data-exp="${o.key}" data-kind="bool"${o.value ? " checked" : ""}>`;
+  if (o.kind === "password") return `<input type="password" id="${id}" data-exp="${o.key}" data-kind="password" value="" size="16" autocomplete="new-password" placeholder="${o.changed ? tr("gesetzt – leer lassen = unverändert") : ""}">`;
   return `<input type="text" id="${id}" data-exp="${o.key}" data-kind="${o.kind}" value="${esc(String(o.value))}" size="${o.kind === "text" ? 28 : 8}">`;
 }
 function expertHTML(E, ing) {
@@ -2078,8 +2080,13 @@ function expertHTML(E, ing) {
       <td class="wrap"><span title="${esc(o.key)}">${esc(o.name)}</span>${o.help ? `<br><span class="sub">${esc(o.help)}</span>` : ""}</td>
       <td class="txt">${ing ? expertInput(o) : esc(expertValue(o))}</td>
       <td class="txt">${esc(o.kind === "bool" ? (o.default ? tr("an") : tr("aus")) : String(o.default === "" ? "–" : o.default))}</td></tr>`).join("")}</tbody></table></div></details>`).join("");
+  const M = E.mqtt || {};
+  const mqttLine = M.via === "mqtt"
+    ? `<span class="pill ok">MQTT</span> ${tr("Eigene Sensoren über MQTT-Discovery an {0}:{1} – Gerät „FloorTwin“, {2} Entitäten mit eindeutiger ID.", [esc(M.host), M.port, M.entities])}`
+    : `<span class="pill warn">REST</span> ${M.enabled === false ? tr("MQTT-Discovery ist aus: die eigenen Sensoren laufen über die REST-API und haben in Home Assistant keine eindeutige ID.") : tr("Kein MQTT-Broker erreichbar: die eigenen Sensoren laufen über die REST-API ohne eindeutige ID. Broker unter MQTT eintragen (Adresse, Benutzer, Passwort) oder das Mosquitto-Add-on nutzen.")}`;
   return `<div class="card mt"><h3>${tr("Experteneinstellungen")}</h3>
     <p class="sub">${tr("Die Konfiguration in Home Assistant zeigt nur die Grundeinstellungen. Die übrigen {0} Optionen haben gute Standardwerte; hier kannst du sie ansehen und ändern.", [E.count])}</p>
+    <p class="sub">${mqttLine}</p>
     ${groups}
     ${ing ? `<div class="mt">${actionBtn("expert_save", tr("Speichern"), { primary: true, reload: true })} ${E.saved_defaults ? actionBtn("expert_cleanup", tr("Auf Standard aufräumen ({0})", [E.saved_defaults]), { reload: true, confirm: tr("Gespeicherte Expertenoptionen, die ihrem Standardwert entsprechen, entfernen? Geänderte Werte bleiben.") }) : ""} <span class="act-msg sub"></span></div>` : ingOnly()}</div>`;
 }
@@ -2093,6 +2100,7 @@ COLLECT.expert_save = () => {
     const o = cur[el.dataset.exp];
     if (!o) return;
     const v = el.dataset.kind === "bool" ? el.checked : el.value.trim();
+    if (el.dataset.kind === "password") { if (v) values[o.key] = v; return; }
     if (el.dataset.kind === "bool" ? v !== o.value : v !== String(o.value)) values[o.key] = v;
   });
   if (!Object.keys(values).length) { window.alert(tr("Nichts geändert.")); return null; }

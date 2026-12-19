@@ -188,6 +188,11 @@ class Publisher:
         meta = own_meta(entity)
         meta.update(attrs or {})
         meta.update(mode=config.MODE, last_updated=_now_iso())
+        if entity.startswith("sensor."):            # 0.88.0: MQTT discovery – a real entity with a unique ID
+            from . import mqtt
+            link = mqtt.get()
+            if link is not None and link.publish_sensor(self.ha, entity, value, meta, digits):
+                return
         self.ha.set_state(entity, value, meta, round_digits=digits)
 
     def status(self, code: int, attrs: Optional[Dict[str, Any]] = None) -> None:

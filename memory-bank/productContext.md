@@ -165,3 +165,6 @@ Facts stated by the user unless marked otherwise.
   temperature (room control only, ±2 K).
 - (2026-12-18) Flur EG is heated by the supply lines of the other circuits (owner, confirming the
   passive role). The owner supplied the circuit return and supply history as a CSV (HV, from 01.09.).
+- (2026-12-19) MQTT: the owner's HA MQTT integration uses an external broker entry "MQTT Server
+  NibePi" (EOS Connect and NIBE VVM500 publish there); the owner wants every FloorTwin output
+  sensor to have a unique ID in HA.

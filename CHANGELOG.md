@@ -8,6 +8,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.88.0] - 2026-12-19
+
+### Added
+- Own sensors via MQTT discovery: with an MQTT broker, `sensor.floortwin_*` (and the configured
+  frequency-limit and hot-water go sensors) are created as entities of a device *FloorTwin* with a
+  unique ID. Home Assistant no longer says "this entity has no unique ID", and name, area, icon and
+  unit can be changed in the UI. The entity ids stay the same. The Mosquitto add-on is found
+  automatically; another broker is entered under *Settings → Expert settings → MQTT* (new options
+  `mqtt_discovery`, `mqtt_host`, `mqtt_port`, `mqtt_username`, `mqtt_password`,
+  `mqtt_discovery_prefix`). The sensors show "unavailable" while the add-on is stopped. Without a
+  broker nothing changes; the shared `sensor.ml_heating_*` stay as they are.
+
 ## [0.87.5] - 2026-12-19
 
 ### Changed
@@ -2001,7 +2013,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.87.5...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.88.0...HEAD
+[0.88.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.87.5...v0.88.0
 [0.87.5]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.87.4...v0.87.5
 [0.87.4]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.87.3...v0.87.4
 [0.87.3]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.87.2...v0.87.3

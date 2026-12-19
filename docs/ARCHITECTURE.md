@@ -738,6 +738,12 @@ ids `hp_freq_limit_entity` / `dhw_go_entity` (`unique_id` from the object id). T
 loop writes through `Publisher.own` too. `set_state` writes NaN / inf / None as `unknown`.
 `tests/test_outputs_meta.py` checks every `OWN` entry (name, icon, unique id, unit, device class /
 state class pairs as Home Assistant allows them).
+0.88.0: `Publisher.own` sends `sensor.*` ids through `mqtt.get()` → `Link.publish_sensor`
+(paho client, `loop_start` thread, last will on `floortwin/status`; discovery config once per
+entity and connection, then attributes and state, all retained). The link is rebuilt when the
+broker options change; a failed connection or a refused publish falls back to `set_state`.
+`HAClient.delete_state` removes the old REST state before the first discovery.
+`tests/test_mqtt.py` uses a fake paho client.
 
 ## Fresh install (0.56.0)
 Entity defaults are empty (except `target_outlet_temp_entity`). `config._coerce` maps a YAML

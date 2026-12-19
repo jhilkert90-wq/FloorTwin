@@ -1,6 +1,6 @@
 # Tech context
 
-- **Language and libraries:** Python 3.11, numpy, pandas, scipy (fit), requests, fastapi and
+- **Language and libraries:** Python 3.11, numpy, pandas, scipy (fit), requests, paho-mqtt (0.88.0, MQTT discovery), fastapi and
   uvicorn (web dashboard, 0.63.0); httpx only for the tests (`TestClient`, installed in CI). The
   Streamlit dashboard and its streamlit, plotly and websockets dependencies were removed in 0.71.0.
   ECharts 5.5.1 is vendored in `app/floortwin/web/static/vendor/` (from the npm registry; no CDN at

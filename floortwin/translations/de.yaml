@@ -424,6 +424,24 @@ configuration:
   cooling_comfort_band_k:
     name: '[Kühlen] Komfortband (K)'
     description: Erlaubte Spitze über dem Kühl-Ziel.
+  mqtt_discovery:
+    name: '[MQTT] Sensoren über MQTT-Discovery'
+    description: FloorTwin legt seine eigenen Sensoren über MQTT als Gerät „FloorTwin“ an – mit eindeutiger ID, in Home Assistant änderbar. Aus oder ohne Broker schreibt FloorTwin sie über die REST-API (ohne eindeutige ID).
+  mqtt_host:
+    name: '[MQTT] Broker-Adresse'
+    description: Adresse eines eigenen Brokers (z. B. 192.168.1.20). Leer = der MQTT-Dienst des Supervisors (Mosquitto-Add-on).
+  mqtt_port:
+    name: '[MQTT] Broker-Port'
+    description: Port des Brokers, meist 1883.
+  mqtt_username:
+    name: '[MQTT] Benutzer'
+    description: Benutzername am Broker (leer = ohne Anmeldung). Nur mit eigener Broker-Adresse.
+  mqtt_password:
+    name: '[MQTT] Passwort'
+    description: Passwort am Broker. Wird nie angezeigt oder geloggt.
+  mqtt_discovery_prefix:
+    name: '[MQTT] Discovery-Präfix'
+    description: Präfix der MQTT-Integration in Home Assistant, meist homeassistant.
   data_dir:
     name: '[Speicher] Datenordner'
     description: Ordner für Zustand, Log und Fit-Daten (im Add-on-Konfigurationsordner).

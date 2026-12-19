@@ -181,6 +181,8 @@ def build_zip(days: Optional[float] = 7) -> bytes:
                 zf.write(path, f"state/{name}")
                 readme.append(f"  {name}: {what}. Used by: {used}.")
         opts = {k: getattr(config, k.upper(), v) for k, v in config.DEFAULTS.items()}
+        for k in config.SECRET_OPTIONS:                  # 0.88.0: never in the export
+            opts[k] = "***" if opts.get(k) else ""
         zf.writestr("options.json", json.dumps(opts, indent=2, default=str))
         readme += ["", "options.json      current add-on options (effective values)"]
         cycles = read_cycles(days)

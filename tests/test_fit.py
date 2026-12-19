@@ -153,41 +153,6 @@ def test_s0_that_worsens_the_validation_days_is_not_taken(store_cfg, monkeypatch
     assert "bisherige Wert bleibt" in " ".join(rep.fit_reasons(r))
 
 
-def _window_s0(g, p, iters=7):
-    """Stand-in for estimate_s0: the 'true' s0 of a window is a line over its mean outdoor
-    temperature (the first 24 h of ``g`` are warm-up)."""
-    w = g[g.index >= g.index[0] + pd.Timedelta(hours=24)]
-    return -0.4 + 0.12 * float(w["AT"].mean())
-
-
-def test_s0_by_weather_finds_a_temperature_line(monkeypatch):
-    g = synthetic_grid(TRUE, days=16)
-    g["AT"] = g["AT"] + np.repeat(np.arange(16) * 0.8, 144)[:len(g)]      # a warming spell
-    monkeypatch.setattr(fit, "estimate_s0", _window_s0)
-    w = fit.s0_by_weather(g, TRUE)
-    assert w["n"] >= 4 and w["days"] == 3
-    assert w["at"]["slope"] == pytest.approx(0.12, abs=0.01) and w["at"]["r"] > 0.99
-    assert w["clear"] is True and "p" in w
-    from floortwin.web import model
-    v = model.s0_weather_view(w)
-    assert v["clear"] and len(v["points"]) == w["n"] and "hängt von der Außentemperatur ab" in v["text"]
-
-
-def test_s0_by_weather_on_a_constant_offset_says_single_value():
-    g = synthetic_grid(TRUE, days=14)
-    w = fit.s0_by_weather(g, replace(TRUE, s0=1.0))
-    assert w["n"] >= 4 and all(q["s0"] == pytest.approx(TRUE.s0, abs=0.15) for q in w["points"])
-    assert w["clear"] is False and abs(w["at"]["slope"]) < S0_SLOPE_NOISE
-    from floortwin.web import model
-    assert "ein einzelner Wert passt" in model.s0_weather_view(w)["text"]
-    few = model.s0_weather_view({"days": 3, "n": 1, "points": w["points"][:1]})
-    assert "zu wenige" in few["text"]
-    assert model.s0_weather_view(None) is None
-
-
-S0_SLOPE_NOISE = 0.05
-
-
 def test_disturbance_check_text():
     txt = rep.reason_text({"code": "disturbance", "value": -0.8, "limit": 0.5})
     assert "-0,80" in txt and "0,50" in txt

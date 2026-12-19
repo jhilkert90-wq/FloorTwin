@@ -8,6 +8,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.87.4] - 2026-12-19
+
+### Removed
+- *Diagnose → Modell & Fit*: the card "Estrich minus Rücklauf je Außentemperatur". An analysis of
+  Sep–Dec 2026 showed only about 0.015 K per K of outdoor temperature, no PV effect, and that the
+  rise of the return matters more; the model keeps one value as before.
+
 ## [0.87.3] - 2026-12-18
 
 ### Fixed
@@ -1985,7 +1992,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.87.3...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.87.4...HEAD
+[0.87.4]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.87.3...v0.87.4
 [0.87.3]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.87.2...v0.87.3
 [0.87.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.87.1...v0.87.2
 [0.87.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.87.0...v0.87.1

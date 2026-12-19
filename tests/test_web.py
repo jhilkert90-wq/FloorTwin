@@ -595,9 +595,7 @@ def test_fit_view_with_status_history_and_compare(client):
     cmp = d["compare"]
     assert cmp["available"] and cmp["better_label"] == "ganzer Zeitraum"
     assert [r["key"] for r in cmp["rows"]] == ["short", "long", "current"]
-    w = d["s0_weather"]                  # 0.78.1: s0 by outdoor temperature
-    assert w["points"][0] == [-3.3, -0.29] and w["clear"] is False
-    assert "Keine klare Abhängigkeit" in w["text"] and "0,028" in w["text"]
+    assert "s0_weather" not in d         # 0.87.4: the card is gone; an old stored key is ignored
 
 
 def test_valve_note_names_the_real_reason():

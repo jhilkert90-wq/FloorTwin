@@ -1,6 +1,15 @@
 # Active context
 
-_Last updated: 2026-12-19 (0.87.3)_
+_Last updated: 2026-12-19 (0.87.4)_
+
+## 0.87.4 (2026-12-19) – Room control active; screed − return card removed
+- Owner switched `room_control_mode` to active on 19.12. 14:40 local. Since then `target_eff`
+  22.36–22.39 (shift +0.06…+0.09 K, not limited); WZ −0.16 K and Küche −0.12 K (weight 2) pull.
+  Visible on Status (target 22.4), Räume (target for the reference sensor) and Verlauf.
+- Owner asked whether screed − return depends on the outdoor temperature with PV and price
+  removed (numbers in learnings): weak, about 0.015 K/K, ramp of the return stronger. The owner
+  asked to remove the fit-page card; done, s0 stays one value.
+- Next: compare the room control over 2–3 days (weighted error, comfort in WZ/Küche).
 
 ## 0.87.3 (2026-12-19) – False smallest frequency after a defrost
 - Owner asked why the heat pump stopped at 00:02 although the plan ran through the night
@@ -198,7 +207,7 @@ _Last updated: 2026-12-19 (0.87.3)_
   cause, then whether a regression line over outdoor temperature would be better (last two weeks
   covered −5…+5 °C).
 - Answer: mainly the rebuilt store (lower PV from HA); the weather effect is weak and noisy
-  (numbers in learnings). Done: guard `s0_worse`, diagnostic `s0_by_weather` on the fit page.
+  (numbers in learnings). Done: guard `s0_worse`, diagnostic `s0_by_weather` on the fit page (removed in 0.87.4).
 - Next: watch the fit page card over the coming weeks; a model slope `s0_at` only if |r| ≥ 0.6
   holds and a replay improves the validation days.
 - Open: the owner's repo description and topics must be set by hand (proxy blocks the API).

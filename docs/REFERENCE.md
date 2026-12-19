@@ -80,10 +80,9 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
     heat no longer starts at 0 but at the value the fit replayed for the new set on the newest
     24 h (clipped to ±1 kW). Before, a reset to 0 could make the plan too optimistic and let the
     heat pump pause for hours.
-  - **s0 by outdoor temperature (0.78.1):** the fit page shows s0 per 3-day window over the mean
-    outdoor temperature, with a regression line and one sentence: a clear dependence
-    (|r| ≥ 0.6 and at least 0.05 K per K), or "a single value fits". This is for checking only;
-    the model keeps one s0.
+  - The model keeps one s0. (The 0.78.1 card "Estrich minus Rücklauf je Außentemperatur" was
+    removed in 0.87.4: over Sep–Dec 2026 the dependence was about 0.015 K per K and the rise of the
+    return mattered more.)
   - As a check, the mean unexplained heat on the held-out days must stay within ±0.5 kW.
   - **Changing a sensor (0.39.0):** the data store remembers which entities it was built from.
     When one of them changes (e.g. a new room temperature sensor in `indoor_temp_entity`), the

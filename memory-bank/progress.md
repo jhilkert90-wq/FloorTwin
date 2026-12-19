@@ -1,5 +1,8 @@
 # Progress
 
+## Changed (0.87.4)
+- The fit-page card "Estrich minus Rücklauf je Außentemperatur" is removed.
+
 ## Fixed (0.87.3)
 - A defrost's ramp-up no longer becomes the smallest frequency (it paused the night run).
 

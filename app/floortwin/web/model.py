@@ -115,26 +115,6 @@ def pv_shift_view() -> Optional[Dict[str, Any]]:
     return {"text": t("PV-Prognose: noch zu wenig Daten für die Zeitverschiebung.")}
 
 
-def s0_weather_view(w: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
-    """0.78.1: s0 per window over the outdoor temperature (fit page), with one sentence."""
-    if not w or not w.get("points"):
-        return None
-    out = {"days": w.get("days"), "n": w.get("n"), "clear": bool(w.get("clear")),
-           "points": [[q["at"], q["s0"]] for q in w["points"]], "line": w.get("at")}
-    line = w.get("at")
-    if not line:
-        out["text"] = t("Noch zu wenige Zeitfenster für eine Aussage ({n} von mindestens {min}).",
-                        n=w.get("n", 0), min=tf.S0_WEATHER_MIN_N)
-    elif w.get("clear"):
-        out["text"] = t("s0 hängt von der Außentemperatur ab: {slope} K je K (r = {r}). Ein einzelner Wert "
-                        "passt dann nur im Mittel.", slope=rep._f(line["slope"], 3), r=rep._f(line["r"], 2))
-    else:
-        out["text"] = t("Keine klare Abhängigkeit von der Außentemperatur ({slope} K je K, r = {r}; Streuung "
-                        "der Fenster ±{std} K): ein einzelner Wert passt.", slope=rep._f(line["slope"], 3),
-                        r=rep._f(line["r"], 2), std=rep._f(w.get("s0_std"), 2))
-    return out
-
-
 def fit_view() -> Dict[str, Any]:
     status = tf.status()
     level, text = rep.fit_headline(status)
@@ -162,7 +142,6 @@ def fit_view() -> Dict[str, Any]:
         "changes": rep.describe_changes(fitres.get("params_current"), fitres.get("params_new")),
         "history": _records(history),
         "compare": compare_view(),
-        "s0_weather": s0_weather_view(fitres.get("s0_weather")),
         "pv_shift": pv_shift_view(),
     })
 

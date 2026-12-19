@@ -64,6 +64,22 @@
   (0.8.3); "the heat may add nothing above the band" was too strict, because pre-charging the
   screed before the fire goes out is needed.
 
+## Screed − return over the outdoor temperature (owner export 2026-12-19 16:11)
+- Observer replay with the exported parameters (s0 −0.22 K), heating rows without DHW or fire,
+  25.09.–19.12.2026, n = 5101 (10-min).
+- Mean screed − return: −0.40 K at +10 °C, −0.50 K at 0…+8 °C, −0.6…−0.7 K at −4…−8 °C. Monthly
+  mean: Oct −0.42, Nov −0.53, Dec −0.61. So the observer sits ~0.3 K further below the return
+  than s0 says.
+- Slope +0.014…+0.019 K per K outdoor, robust to PV, P, run time and hour; R² only 6 %.
+- PV: no effect (+0.01 ± 0.02 K per kW).
+- Price (December only, 18 days): −0.7 ± 0.2 K per €/kWh after hour, ramp and disturbance
+  (~0.15 K over 0.37–0.60 €/kWh); it correlates with the disturbance (r 0.51), so weakly
+  supported. With price in the December model the outdoor slope vanishes.
+- Strongest driver: the return rising ≥ 0.3 K/h gives −0.61 K, falling gives −0.38 K (one-node
+  screed lags the water); with it R² rises to 17 %.
+- Consistent with 2026-12-14 (s0 per window 0.028 K/K). Decision: s0 stays one value, the card
+  was removed.
+
 ## Pitfalls found
 - 0.87.3 (owner export 2026-12-18 23:34Z): after a defrost the NIBE passes the cap (25 Hz) while
   ramping up, then runs ~48 Hz for about 10 min. The minute loop's recovery (2 ticks at the cap)

@@ -69,11 +69,6 @@ S0_MIN_CHANGE = 0.05      # smaller s0 changes are not written
 DIST_START_HOURS = 24.0   # 0.78.2: the observer of a new set starts with its mean disturbance of the
 DIST_START_MAX = 1.0      # newest hours of the replay (clipped to ± this) instead of 0 [kW]
 S0_DIST_TOL = 0.02        # 0.78.1: an s0 may raise |validation disturbance| by at most this [kW]
-S0_WEATHER_DAYS = 3       # 0.78.1: window length of the s0 temperature check [days]
-S0_WEATHER_MAX = 20       # at most this many windows (newest first)
-S0_WEATHER_MIN_N = 4      # a line needs this many windows
-S0_WEATHER_MIN_R = 0.6    # |r| from which a temperature dependence counts as clear
-S0_WEATHER_MIN_SLOPE = 0.05   # K per K outdoor temperature from which it matters
 RUN_TIMEOUT_S = 1800
 
 
@@ -428,55 +423,6 @@ def observer_disturbance_series(g: pd.DataFrame, p: tn.TwoNodeParams,
             dist.append(o.x[2])
             times.append(ts)
     return pd.Series(dist, index=pd.DatetimeIndex(times), dtype=float) if dist else None
-
-
-def _line(x: np.ndarray, y: np.ndarray) -> Dict[str, float]:
-    """Least-squares line y = a + b x with r and the spread left around it."""
-    b, a = np.polyfit(x, y, 1)
-    r = float(np.corrcoef(x, y)[0, 1]) if np.std(x) > 0 and np.std(y) > 0 else 0.0
-    rest = y - (a + b * x)
-    return {"slope": round(float(b), 4), "intercept": round(float(a), 4), "r": round(r, 3),
-            "rest_std": round(float(np.std(rest)), 4)}
-
-
-def s0_by_weather(g: pd.DataFrame, p: tn.TwoNodeParams, days: int = S0_WEATHER_DAYS,
-                  max_windows: int = S0_WEATHER_MAX, iters: int = 7) -> Optional[Dict[str, Any]]:
-    """0.78.1: does s0 depend on the weather? ``estimate_s0`` per ``days`` window (24 h warm-up,
-    newest first), then least-squares lines of s0 over the mean outdoor temperature and over the
-    mean heat into the floor. A diagnostic only: the model keeps one s0."""
-    if g is None or g.empty or "AT" not in g:
-        return None
-    step = pd.Timedelta(days=days)
-    warm = pd.Timedelta(hours=24)
-    end = g.index[-1]
-    first = g.index[0] + warm
-    points: List[Dict[str, Any]] = []
-    while end - step >= first and len(points) < max_windows:
-        start = end - step
-        w = g[(g.index >= start) & (g.index < end)]
-        end = start
-        if w["RT"].notna().mean() < 0.5 or not np.isfinite(w["AT"].mean()):
-            continue
-        s0 = estimate_s0(g[(g.index >= start - warm) & (g.index < start + step)], p, iters=iters)
-        if s0 is None or s0 <= S0_RANGE[0] + 0.05 or s0 >= S0_RANGE[1] - 0.05:
-            continue
-        pw = w["P"].mean() if "P" in w else np.nan
-        points.append({"from": start.isoformat(), "at": round(float(w["AT"].mean()), 2),
-                       "p": round(float(pw), 3) if np.isfinite(pw) else None, "s0": round(float(s0), 3)})
-    points.reverse()
-    out: Dict[str, Any] = {"days": days, "n": len(points), "points": points, "clear": False}
-    if len(points) < S0_WEATHER_MIN_N:
-        return out
-    y = np.array([q["s0"] for q in points])
-    out["s0_mean"] = round(float(y.mean()), 3)
-    out["s0_std"] = round(float(y.std()), 4)
-    out["at"] = _line(np.array([q["at"] for q in points]), y)
-    pp = [q for q in points if q["p"] is not None]
-    if len(pp) >= S0_WEATHER_MIN_N:
-        out["p"] = _line(np.array([q["p"] for q in pp]), np.array([q["s0"] for q in pp]))
-    out["clear"] = bool(abs(out["at"]["r"]) >= S0_WEATHER_MIN_R
-                        and abs(out["at"]["slope"]) >= S0_WEATHER_MIN_SLOPE)
-    return out
 
 
 def estimate_s0(g: pd.DataFrame, p: tn.TwoNodeParams, iters: int = 8) -> Optional[float]:
@@ -849,10 +795,6 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = 
         curve_new={str(k): round(v, 2) for k, v in curve_new.items()},
         time_constants_h=[round(t, 1) for t in taus],
     )
-    try:
-        result["s0_weather"] = s0_by_weather(g, chosen)
-    except Exception as exc:          # a diagnostic must never stop the fit
-        LOGGER.warning("s0 temperature check failed: %s", exc)
     if dynamic_ok and dist_ok:
         result["status"] = "accepted"
     elif kv_only and (dist_ok or dist_val_old is None or abs(dist_val) < abs(dist_val_old)):

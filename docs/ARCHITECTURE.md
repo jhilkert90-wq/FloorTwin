@@ -12,7 +12,10 @@ knowledge: `memory-bank/`.
    turns inactive before any path that publishes (off, cooling, blocking, missing sensors). Climate
    mode from `heating_control_entity` (heat/auto → heating, cool → cooling; empty → always heating,
    0.56.0). A missing outdoor temperature takes `forecast.outdoor_now` (the weather forecast's
-   value now, None without a forecast); still missing → status 4. Controller "A" of the comparison
+   value now, None without a forecast); then (0.92.3) `state["last_outdoor"]` for up to
+   `OUTDOOR_HOLD_S` (6 h); still missing → status 4. A missing room is status 4 for
+   `fallback_room_missing_min`, then `_room_missing` lets the cycle send `controller.emergency_curve`
+   (`not ready`, source `room_missing`, status 1). Controller "A" of the comparison
    (`row["A"]`, 0.57.0) is `cycle._actual_outlet`: FloorTwin's setpoint while sending; in shadow
    `hp_supply_setpoint_entity`, else the legacy outlet only while `legacy_active`, else the measured
    supply while the floor loop heats (no return sensor: heat > 0.3 kW and no DHW), else none.
@@ -816,10 +819,15 @@ the image (pyyaml was missing 0.81.0–0.88.0).
   power is reduced by `kv · valve` of the interval start. The `observer_disturbance` replay feeds
   the grid's valve column.
 - Forecasts: `valves.learn_profile` (nightly in `fit.run`) stores the open share per local hour of
-  the last 14 days (`two_node_data/valve_profile.json`); `forecast.horizon_inputs` subtracts
-  `kv · valves.expected_steps` from the room gains (state now for the first hour). The loss acts on
-  the screed in the fit and observer but on the room in forecasts: a simplification that keeps
-  the planner's linear structure; over a day the difference is the screed lag of a few hours.
+  the last 14 days (`two_node_data/valve_profile.json`). Since 0.92.3 (review B1) the forecasts
+  take the loss from the screed as well: `forecast.valve_steps` returns `valves.expected_steps`
+  (state now for the first hour; None without kv), `horizon_inputs` leaves the room gains alone,
+  and every simulation passes it as `valve=` – `loadforecast.simulate_heat` (C replay; the cascade
+  gets `sink_ff` = `forecast.sink_mean_kw` over the feed-forward window and adds it to the power),
+  the cycle's leads, `_comfort_start`, `_load_forecast` and `storage.plan(valve=)`, where it is a
+  fixed screed load in the free response `tr_free/ts_free` (the MILP stays linear). Before, it was
+  taken from the room in forecasts: with the owner's kv 0.23 kW an open valve cooled the
+  predicted room within the hour instead of over the screed's hours.
 - Import: target `return_valve_entities` (binary), resolved to the first listed entity by
   `influx_import.option_entity` (also used by the overlay).
 - 0.43.0: kv is fixed until the valves were open `MIN_VALVE_HOURS` (20 h) in the training rows

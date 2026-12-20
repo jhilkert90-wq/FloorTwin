@@ -272,6 +272,17 @@ Or enter the notify service (e.g. `notify.mobile_app_my_phone`) in the expert op
 outages of the last 7 days from the Home Assistant history, so sensors that drop out now and then
 stand out.
 
+**What FloorTwin sends while a sensor is away (0.92.3).**
+- **Room sensor:** for the first 30 minutes nothing is sent (status *Fühler fehlen*), as before;
+  the heat pump keeps its last setpoint. After that FloorTwin sends the model heating curve from
+  the target and the outdoor temperature (status *Heizkurve*, "Warum?" says *Raumfühler fehlt*)
+  until the room is back. The expert option `fallback_room_missing_min` sets the wait (0 = never
+  send without the room).
+- **Outdoor temperature:** without the sensor FloorTwin takes the weather forecast's value for
+  now; without that too, the last measured value for up to 6 hours ("Warum?" says
+  *Außentemperatur fehlt*). After that it counts as missing.
+- **Target temperature:** nothing is sent.
+
 **Fast re-publish.** Sensors written over the REST API disappear when Home Assistant restarts.
 FloorTwin checks once a minute whether its outlet setpoint (or its status) is still there and, if
 not, runs a cycle at once. After a cycle that could not reach Home Assistant it tries again after

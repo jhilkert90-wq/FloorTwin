@@ -67,7 +67,8 @@
   closed loop against a simulated house (`tests/fake_ha.py`) and the web API tests
   (`tests/test_web.py`, FastAPI `TestClient`).
 - **CI** (`.github/workflows/build.yaml`):
-  - tests run for every push and PR;
+  - tests run for every push and PR, after `ruff check app scripts` (0.92.3; rules in
+    `pyproject.toml`: F, B, E9, PLE without B905/B007; ruff pinned in the workflow);
   - a docs/memory/changelog check runs on PRs;
   - on `main`, an image is built only if the version is not published yet;
   - then tag `vX.Y.Z` and a GitHub release are created.

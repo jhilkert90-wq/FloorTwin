@@ -64,6 +64,7 @@ DEFAULTS: Dict[str, Any] = {
     "deadband_k": 0.2,
     "outlet_round_digits": 1,
     "off_margin_k": 2.0,                    # "no heat needed" without a measured supply: screed - margin
+    "fallback_room_missing_min": 30,        # 0.92.3: room sensor missing this long → model heating curve (0 = never)
     # --- heat pump drive via degree minutes (0.16.0) ------------------------------
     "hp_start_estimate_entity": "",         # e.g. sensor.wp_minuten_bis_start_heizen (gm_now, gm_start ...)
     "hp_off_below_supply_k": 0.5,           # "no heat": outlet this far below the measured supply

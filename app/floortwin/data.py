@@ -431,7 +431,7 @@ def fit(
                         diff_step=1e-3, max_nfev=300)
     p = replace(base, **dict(zip(names, map(float, sol.x))), gfp=0.0)
     if fire is not None and len(fire) and "gfp" not in fixed:
-        g0 = min(FIT_UB["gfp"] - 1e-6, max(1e-6, getattr(start, "gfp")))
+        g0 = min(FIT_UB["gfp"] - 1e-6, max(1e-6, start.gfp))
 
         def res_f(th):
             q = replace(p, gfp=float(th[0]))

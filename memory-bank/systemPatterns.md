@@ -8,7 +8,8 @@ Cr·dTr/dt = (Ts − Tr)/R − U·(Tr − Ta) + (gpv + dpv·pm)·PV_kW·(1 − b
 forecasts:  q_dist(k) = slow + (dist − slow − curve(now))·decay(k) + curve(k)   (daily gain curve, 0.43.0)
 P (planning) = η·ṁcp·max(0, outlet − Ts)   capped at p_max;  ṁcp = 13.2·4.186/60 kW/K
 P (observer) = measured thermal power, DHW → 0, defrost negative (exact time-weighted mean)
-steady state: power = U(target − Ta) − gains; screed = target + power·R; outlet = screed + power/(η·ṁcp)
+steady state: power = U(target − Ta) − gains + sink; screed = target + (power − sink)·R; outlet = screed + power/(η·ṁcp)
+              sink = kv·expected valve share (0.92.3: every forecast takes it from the screed)
 ```
 Time constants are about 2.5 h (screed) and 45 h (house). A supply step of +2 K raises the room by
 0.2 K only after about 8 h.
@@ -56,8 +57,8 @@ airing windows left out); the store is not changed.
 4. Target = target entity. The price/PV offsets are only the storage planner's comfort band
    (0.13.0); they never shift the target, in any `storage_mode`. Since 0.45.1 a price band ≤ 0.05 K
    on both sides means "prices do not move the room": hours without PV follow controller C's heat.
-5. Controller C, or the model heating curve when the observer is not ready or outside
-   `active_hours`.
+5. Controller C, or the model heating curve when the observer is not ready, outside
+   `active_hours`, or (0.92.3) the room has been missing for `fallback_room_missing_min`.
 6. Safety chain: clamp → step limit → dead band → round → clamp again.
 7. Publish, log, save.
 

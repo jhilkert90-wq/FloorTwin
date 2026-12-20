@@ -1,6 +1,20 @@
 # Active context
 
-_Last updated: 2026-12-20 (0.92.2)_
+_Last updated: 2026-12-20 (0.92.3)_
+
+## 0.92.3 (2026-12-20) – Review package A: fixes
+- Owner asked for a full review (control, imports, dashboard usability, first setup, bugs,
+  physics) and a Standard/Expert toggle. Plan in German, approved: packages A–F, one release each.
+- Owner's answers: toggle per browser; room sensor away → heating curve after 30 min; output stays
+  a sensor (automation example in the docs); `target_outlet_temp_entity` keeps its default.
+- A (this release): valve heat at the screed in every forecast (B1), heating curve without room
+  (B2), last outdoor value for 6 h (B3), max 0 kW caps the demand (B4), ruff clean-up plus CI step
+  (B5), the row without storage shows no hour counts (B6).
+- Next: 0.93.0 package B (Standard/Expert toggle, at most 2–3 charts per standard page, an
+  "in band" figure on the overview), then 0.94.0 C+D (setup checklist, sensor picker, one import
+  area), then 0.95.0 E+F (sun-protection profile, household/battery in PV surplus, wind on the
+  simulated room, review of the remaining modules).
+- Open: compare the 4-h prediction on "Modell & Fit" before and after the update (valve days).
 
 ## 0.92.2 (2026-12-20) – Comfort judged against the variant's own band
 - Owner: count not the hours 0.1 K below the target, but the hours below the lowering a variant

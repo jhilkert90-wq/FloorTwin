@@ -234,6 +234,15 @@ def explain(row: Optional[Dict[str, Any]], lock_minutes: Optional[float] = None,
         out.append(_item("Legacy-Add-on aktiv", t("es schreibt noch sensor.ml_heating_state. FloorTwin sendet erst, "
                                                   "wenn es {wait} nichts mehr geschrieben hat – Legacy-Add-on stoppen.",
                                                   wait=wait)))
+    if row.get("room_fallback"):                     # 0.92.3
+        out.append(_item("Raumfühler fehlt", t("seit {n} min kein Raumwert – FloorTwin sendet die Heizkurve des "
+                                               "Modells aus Ziel und Außentemperatur.",
+                                               n=_de((row["room_fallback"] or {}).get("missing_min"), 0))))
+    if row.get("outdoor_held"):                      # 0.92.3
+        out.append(_item("Außentemperatur fehlt", t("weder Fühler noch Wetterprognose – FloorTwin rechnet mit dem "
+                                                    "letzten Wert ({v} °C, vor {n} min).",
+                                                    v=_de((row["outdoor_held"] or {}).get("value"), 1),
+                                                    n=_de((row["outdoor_held"] or {}).get("age_min"), 0))))
     if row.get("storage_fallback"):
         raw = str(row["storage_fallback"])
         why = t(FALLBACK_DE[raw]) if raw in FALLBACK_DE else raw

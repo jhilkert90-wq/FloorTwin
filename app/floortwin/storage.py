@@ -232,7 +232,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
          run_hours_left: float = 0.0, dhw: Optional[Dict[str, Any]] = None,
          prices_q: Optional[Sequence[float]] = None, heat_now_kw: Optional[float] = None,
          start_hold: bool = False, target_shift: Optional[Sequence[float]] = None,
-         ta_sigma_k: Optional[float] = None) -> Dict[str, Any]:
+         ta_sigma_k: Optional[float] = None, valve: Optional[Sequence[float]] = None) -> Dict[str, Any]:
     """Solve the storage plan.  ``ta``/``gain``/``baseline_heat`` are per 10-min step.
 
     ``band`` overrides the options for a what-if simulation (dashboard): keys
@@ -280,6 +280,10 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     the reserve of each hour grows by that × σ × the dear hours passed in its stretch
     (:func:`dear_hours_in`), so the plan enters a long dear stretch with a fuller screed (owner's 4.12.2026: forecast 1–3 K
     too warm, 12 h below the target, catching up at 0.83–1.03 €/kWh).
+
+    ``valve`` (0.92.3, :func:`floortwin.forecast.valve_steps`): expected open share of the return
+    valves per step.  ``kv · share`` leaves the screed in the free and the baseline run; the
+    planned heat is what the heat pump delivers into the loop, as before.
     """
     band = band or {}
 
@@ -334,7 +338,11 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     clamp_max = float(config.CLAMP_MAX_ABS)
     dt = tn.STEP_H
 
-    tr_free, ts_free = tn.simulate(p, room, screed, ta, gain, power=np.zeros(n))
+    valve_a = None
+    if valve is not None and float(getattr(p, "kv", 0.0) or 0.0) > 0.0:
+        v = list(valve)[:n]
+        valve_a = np.asarray(v + [0.0] * (n - len(v)), dtype=float)
+    tr_free, ts_free = tn.simulate(p, room, screed, ta, gain, power=np.zeros(n), valve=valve_a)
     R, S = _responses(p, H)
     base_raw = hourly_means(np.asarray(baseline_heat[:n], float), H)
     lim = heat_limits or {}
@@ -348,7 +356,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     base_h = np.minimum(base_raw, pmax_h)
     baseline_capped_kwh = float(np.sum(base_raw - base_h))
     # baseline as hourly blocks (the planner's resolution) so it is exactly feasible for the LP
-    trb, tsb = tn.simulate(p, room, screed, ta, gain, power=np.repeat(base_h, STEPS_PER_H))
+    trb, tsb = tn.simulate(p, room, screed, ta, gain, power=np.repeat(base_h, STEPS_PER_H), valve=valve_a)
     e_base_end = p.cr * trb[-1] + p.cs * tsb[-1]
     if band.get("min_heat_kw") is not None or not lim_min:
         pmin_h = np.full(H, opt("min_heat_kw", config.HP_MIN_HEAT_KW))
@@ -923,7 +931,7 @@ def simulate(inputs: Dict[str, Any], band: Dict[str, float]) -> Dict[str, Any]:
                 run_hours_left=float(inputs.get("run_hours_left") or 0.0), dhw=inputs.get("dhw"),
                 prices_q=inputs.get("prices_q"), heat_now_kw=inputs.get("heat_now_kw"),
                 start_hold=bool(inputs.get("start_hold")), target_shift=inputs.get("target_shift"),
-                ta_sigma_k=inputs.get("ta_sigma_k"))
+                ta_sigma_k=inputs.get("ta_sigma_k"), valve=inputs.get("valve"))
     return res
 
 

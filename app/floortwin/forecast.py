@@ -8,7 +8,7 @@ import math
 import os
 import time
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence
 
 import numpy as np
 
@@ -323,7 +323,29 @@ def horizon_inputs(p: tn.TwoNodeParams, m: Measurement, ha: Any, states: Dict[st
         w = wind_steps(n, getattr(m, "wind", None), now)
         if w is not None:
             gain = gain + tn.wind_gain(p, w, m.room, ta)
-    if p.kv > 0:                                   # 0.42.0: expected heat taken by return valves
-        from . import valves
-        gain = gain - p.kv * valves.expected_steps(n, tn.STEP_H, float(getattr(m, "valve", 0.0) or 0.0), now)
+    # 0.92.3: the heat the return valves take (kv · valve) leaves the screed, not the room – it is
+    # no longer subtracted here; callers pass valve_steps() to the simulation (``valve=``), the
+    # controller and the storage plan.
     return ta, gain
+
+
+def valve_steps(p: tn.TwoNodeParams, m: Measurement, horizon_h: int,
+                now: Optional[datetime] = None) -> Optional[np.ndarray]:
+    """Expected open share of the return valves per 10-min step (0.42.0), or None without kv.
+
+    The model takes ``kv · share`` from the screed (:func:`floortwin.model.simulate`, ``valve=``),
+    as the observer and the fit do."""
+    if float(getattr(p, "kv", 0.0) or 0.0) <= 0.0:
+        return None
+    from . import valves
+    n = int(round(horizon_h / tn.STEP_H))
+    v = valves.expected_steps(n, tn.STEP_H, float(getattr(m, "valve", 0.0) or 0.0), now)
+    return v if np.any(v > 0) else None
+
+
+def sink_mean_kw(p: tn.TwoNodeParams, valve: Optional[Sequence[float]], k0: int, k1: int) -> float:
+    """Mean valve heat [kW] over steps ``k0..k1`` (controller feed-forward window)."""
+    if valve is None or float(getattr(p, "kv", 0.0) or 0.0) <= 0.0:
+        return 0.0
+    v = np.asarray(valve, dtype=float)[k0:max(k0 + 1, k1)]
+    return float(p.kv) * float(np.mean(v)) if v.size else 0.0

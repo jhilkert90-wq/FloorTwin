@@ -51,6 +51,7 @@ def _first(v: Any) -> Optional[float]:
 LOG_FILE = "floortwin_log.jsonl"
 LOG_MAX_BYTES = 20 * 1024 * 1024
 RERUN_AFTER_S = 60.0                     # 0.89.0: retry / probe interval after an outage
+OUTDOOR_HOLD_S = 6 * 3600.0              # 0.92.3: the last outdoor value stands in for this long
 
 
 def _json_default(obj: Any) -> Any:
@@ -435,6 +436,22 @@ class FloorTwin:
         return None, None
 
     # -- main ------------------------------------------------------------------
+    def _room_missing(self, now: float, m: Any, target: Optional[float], row: Dict[str, Any]) -> bool:
+        """0.92.3: True when the room sensor has been missing for ``fallback_room_missing_min`` and
+        the model heating curve should be sent (target and outdoor known).  Before, nothing was sent
+        and the heat pump kept the last supply setpoint for as long as the sensor was away."""
+        if m.room is not None:
+            self.state.pop("room_missing_since", None)
+            return False
+        since = float(self.state.setdefault("room_missing_since", float(now)))
+        missing_min = (now - since) / 60.0
+        limit = float(config.FALLBACK_ROOM_MISSING_MIN or 0)
+        if limit <= 0 or missing_min < limit or target is None or m.outdoor is None:
+            return False
+        row["room_fallback"] = {"missing_min": round(missing_min), "since": iso(since)}
+        LOGGER.warning("Room temperature missing for %.0f min – sending the model heating curve", missing_min)
+        return True
+
     def run_cycle(self, now: Optional[float] = None) -> Dict[str, Any]:
         now = float(now if now is not None else time.time())
         row: Dict[str, Any] = {}
@@ -527,6 +544,12 @@ class FloorTwin:
         if m.outdoor is None:                    # 0.56.0: outdoor sensor missing – the forecast's "now"
             m.outdoor = forecast.outdoor_now(self.ha, datetime.fromtimestamp(now, tz=timezone.utc))
             row["outdoor_from_forecast"] = m.outdoor is not None
+        last_out = self.state.get("last_outdoor") or {}
+        if m.outdoor is None and last_out.get("t") is not None and now - float(last_out["t"]) <= OUTDOOR_HOLD_S:
+            m.outdoor = float(last_out["value"])  # 0.92.3: neither sensor nor forecast – the last value
+            row["outdoor_held"] = {"value": m.outdoor, "age_min": round((now - float(last_out["t"])) / 60.0)}
+        elif m.outdoor is not None and not row.get("outdoor_from_forecast"):
+            self.state["last_outdoor"] = {"value": float(m.outdoor), "t": float(now)}
         p, p_source = active_params(m.flow_lpm)
         self._hold_fire_temp(m, now, row)              # 0.74.1: sensor unavailable → last value
         fire_info = None
@@ -699,7 +722,8 @@ class FloorTwin:
             return self._finish(row, pub, outputs.STATE_BLOCKING, extra)
 
         target = num(self.ha.get_state(config.TARGET_INDOOR_TEMP_ENTITY, states))
-        if target is None or m.room is None or m.outdoor is None:
+        room_fallback = self._room_missing(now, m, target, row)          # 0.92.3
+        if (target is None or m.room is None or m.outdoor is None) and not room_fallback:
             missing = [e or n for e, n, v in ((config.TARGET_INDOOR_TEMP_ENTITY, "target_indoor_temp_entity", target),
                                               (config.INDOOR_TEMP_ENTITY, "indoor_temp_entity", m.room),
                                               (config.OUTDOOR_TEMP_ENTITY, "outdoor_temp_entity", m.outdoor))
@@ -747,18 +771,20 @@ class FloorTwin:
         else:
             base = num(self.state.get("last_calc"))
         horizon_h = max(2, int(config.TWO_NODE_HORIZON_HOURS))
-        ready = x is not None and (self.observer.age_s(now) or 0) <= MAX_GAP_S
+        ready = x is not None and (self.observer.age_s(now) or 0) <= MAX_GAP_S and not room_fallback
         ta = gain = None
         if ready:
             ta, gain = forecast.horizon_inputs(p, m, self.ha, states, horizon_h, disturbance_kw=x[2],
                                                disturbance_slow_kw=self.observer.slow_dist,
                                                now=datetime.fromtimestamp(now, tz=timezone.utc))
+            valve = forecast.valve_steps(p, m, horizon_h, datetime.fromtimestamp(now, tz=timezone.utc))
             n_ff = max(1, min(len(ta), int(round(2 * float(config.CASCADE_SLAB_HOURS) / tn.STEP_H))))
             boost = 0.0 if use_plan else self._dhw_precharge(p)
             c = controller.cascade(p, self.ctrl, now, m.room, target_eff, x[1],
                                    float(np.mean(ta[:n_ff])), float(np.mean(gain[:n_ff])),
                                    freeze=bool(grace or m.fireplace or outside_hours or use_plan or boost > 0),
-                                   bounds=bounds, slab_boost=boost)
+                                   bounds=bounds, slab_boost=boost,
+                                   sink_ff=forecast.sink_mean_kw(p, valve, 0, n_ff))     # 0.92.3
             if boost > 0:
                 c["dhw_precharge_k"] = rnd(boost, 2)
                 LOGGER.info("Controller C: screed target +%.2f K before the planned hot water charge", boost)
@@ -772,7 +798,7 @@ class FloorTwin:
             c["outlet_model"] = rnd(raw, 2)
             max_now = self._max_heat_now(m.outdoor, states)
             want = 0.0 if c.get("off") else float(c.get("power_kw") or 0.0)
-            fl = self._freqlimit(pub, row, now, states, demand_kw=min(want, max_now) if max_now else want,
+            fl = self._freqlimit(pub, row, now, states, demand_kw=min(want, max_now) if max_now is not None else want,
                                  temp=self._source_temp(m.outdoor, states), dhw_on=bool(m.dhw),
                                  blocked=bool(m.dhw), why="dhw")    # 0.46.0: not the whole defrost balance
             lag = freqlimit.lagging(fl)     # 0.61.2: compressor below the cap – pull the GM faster
@@ -835,7 +861,7 @@ class FloorTwin:
             raw = controller.emergency_curve(p, target_eff, m.outdoor, gain_now)
             c = dict(c) if ready else {}
             c.update(outlet_c=c.get("outlet_raw"), outlet_raw=rnd(raw, 2))
-            source = "curve_outside_hours" if outside_hours else "fallback"
+            source = ("curve_outside_hours" if outside_hours else "room_missing" if room_fallback else "fallback")
             code = outputs.STATE_FALLBACK
         if True:
             # 0.19.1: the grace period after DHW/defrost no longer holds the old setpoint – the heat
@@ -875,14 +901,16 @@ class FloorTwin:
                     wait = hpdrive.minutes_to_start(est_now, m.outlet, value)
                     if wait is not None:
                         heating[:min(n, int(math.ceil(wait / (tn.STEP_H * 60.0))) if math.isfinite(wait) else n)] = 0.0
-                tr, ts_ = tn.simulate(p, m.room, x[1], ta, gain, outlet=np.full(n, value), heating=heating)
+                tr, ts_ = tn.simulate(p, m.room, x[1], ta, gain, outlet=np.full(n, value), heating=heating,
+                                      valve=valve)
                 path = heat_path if value == outlet else None
                 k1 = int(round(1.0 / tn.STEP_H))
                 if path is not None and n > k1:
                     # 0.59.0: after the first hour the room follows the planned heat, not a
                     # constant outlet (owner's logs: 8-h MAE 0.21 → 0.12 K, bias +0.07 → 0.00 K)
                     tr2, _ = tn.simulate(p, tr[k1 - 1], ts_[k1 - 1], ta[k1:], gain[k1:],
-                                         power=path[k1:n] * heating[k1:])
+                                         power=path[k1:n] * heating[k1:],
+                                         valve=None if valve is None else valve[k1:n])
                     tr = np.concatenate([tr[:k1], tr2])
                 return {f"{lead:g}": float(tr[int(round(lead / tn.STEP_H)) - 1])
                         for lead in LEADS_H if int(round(lead / tn.STEP_H)) <= n}
@@ -1006,8 +1034,9 @@ class FloorTwin:
         # 0.30.0: the plan starts from the observer's filtered room – the raw sensor's 0.01-K steps and
         # jumps of up to 0.06 K moved the next hours by kilowatts from one cycle to the next
         room = float(x[0]) if x is not None and x[0] is not None else m.room
+        valve = forecast.valve_steps(p, m, hours, now_dt)                     # 0.92.3: at the screed
         base = loadforecast.simulate_heat(p, room, x[1], ta, gain, target, float(self.ctrl.get("i") or 0.0),
-                                          (float(config.CLAMP_MIN_ABS), float(config.CLAMP_MAX_ABS)))
+                                          (float(config.CLAMP_MIN_ABS), float(config.CLAMP_MAX_ABS)), valve=valve)
         curve = loadforecast.cop_curve(self.load, now_dt)
         cop = [loadforecast.cop_at(curve, t) for t in storage.hourly_means(ta, hours)]
         filled = None
@@ -1045,7 +1074,8 @@ class FloorTwin:
                               and self._delivered > 0 else None,                       # 0.82.0: soft start
                               start_hold=bool(hold),                                   # 0.83.0
                               target_shift=shift,                                      # 0.84.0
-                              ta_sigma_k=forecast.sigma_k())                           # 0.91.0
+                              ta_sigma_k=forecast.sigma_k(),                           # 0.91.0
+                              valve=valve)                                             # 0.92.3
         self.plan_p = p
         result = storage.plan(p, dhw=self.dhw_prep, **self.plan_args)
         # inputs of this plan for the dashboard's what-if simulation (0.18.0)
@@ -1058,6 +1088,7 @@ class FloorTwin:
                                  prices_q=self.plan_args["prices_q"], heat_now_kw=self.plan_args["heat_now_kw"],
                                  start_hold=bool(hold), target_shift=shift,
                                  ta_sigma_k=self.plan_args["ta_sigma_k"],
+                                 valve=None if valve is None else [round(float(v), 3) for v in valve],
                                  price_source=filled["source"] if filled else None,
                                  dhw={k: (self.dhw_prep or {}).get(k) for k in ("fixed_occ", "fixed_el_kwh", "fixed_rate_kw",
                                                                                 "fixed_heat_occ", "candidates")}
@@ -1330,11 +1361,12 @@ class FloorTwin:
     def _load_forecast(self, pub, now, states, mode, p, m, x, row, plan_controls: bool = False) -> None:
         horizon = int(config.HEAT_FORECAST_HORIZON_HOURS)
         target = num(self.ha.get_state(config.TARGET_INDOOR_TEMP_ENTITY, states))
-        ta = gain = None
+        ta = gain = valve = None
         if x is not None and mode == "heating":
             ta, gain = forecast.horizon_inputs(p, m, self.ha, states, horizon, disturbance_kw=x[2],
                                                disturbance_slow_kw=self.observer.slow_dist,
                                                now=datetime.fromtimestamp(now, tz=timezone.utc))
+            valve = forecast.valve_steps(p, m, horizon, datetime.fromtimestamp(now, tz=timezone.utc))
         outdoor = forecast.outdoor_hourly(self.ha, horizon, m.outdoor, datetime.fromtimestamp(now, tz=timezone.utc))
         value, attrs = loadforecast.build(
             self.load, datetime.fromtimestamp(now, tz=timezone.utc), p=p,
@@ -1344,7 +1376,7 @@ class FloorTwin:
             heat_plan_kw=self.plan_now["heat_kw"] if plan_controls and self.plan_now else None,
             el_plan_kwh=[g + v for g, v in zip(self.plan_now["el_grid_kwh"], self.plan_now["el_pv_kwh"])]
             if plan_controls and self.plan_now else None,
-            dhw_el_kwh=self.dhw_el)
+            dhw_el_kwh=self.dhw_el, valve=valve)
         row["load_forecast"] = {"slot0": value, "next24h": round(sum(attrs["forecast_total_el_kwh"][:24]), 3),
                                 "cop_calibrated": attrs["cop_calibrated"]}
         cop = attrs["cop_curve"]
@@ -1579,7 +1611,10 @@ class FloorTwin:
         est = hpdrive.read_start_estimate(states)
         wait = comfortguard.start_delay_min(hpdrive.minutes_to_start(est, m.outlet, float(config.CLAMP_MAX_ABS)))
         n = min(len(ta), int(math.ceil(comfortguard.WAIT_MAX_MIN / (tn.STEP_H * 60.0))))
-        free, _ = tn.simulate(p, room, x[1], ta[:n], gain[:n], power=np.zeros(n))
+        valve = forecast.valve_steps(p, m, max(1, int(math.ceil(n * tn.STEP_H))),
+                                     datetime.fromtimestamp(now, tz=timezone.utc))
+        free, _ = tn.simulate(p, room, x[1], ta[:n], gain[:n], power=np.zeros(n),
+                              valve=None if valve is None else valve[:n])
         acts = self.storage_active()
         cs = comfortguard.update(st, now, enabled=bool(config.COMFORT_START_ENABLED) and acts, running=running,
                                  blocked=bool(m.dhw or self._defrost_on), room=room, edge_c=edge_c,

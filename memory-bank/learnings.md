@@ -876,3 +876,19 @@
 - CSS: `table.t td{white-space:nowrap}` outranks `td.wrap{...}`. `.wrap` is also the page wrapper
   class (max-width, margin, padding), so a wrapping cell needs `table.t td.wrap` and must undo
   those.
+
+## Review of 1.–20.12.2026 (0.92.3)
+- 2812 heating cycles without fire: 73 % within target ± 0.2 K, 5.8 % more than 0.2 K below
+  (4.12. forecast too warm, night 15./16.12.), 21 % more than 0.2 K above – mostly the intended
+  band (cheap +0.2 K, PV +0.5 K). "90 % within ± 0.2 K" measures the wrong thing with storage
+  active; an "in band" figure fits.
+- The storage plan ran in 2671 cycles without one fallback to C.
+- Outlet steps above 1 K in 23.6 % of the sent cycles: start push and stop through the degree
+  minutes bypass the step limit by design.
+- Owner's kv 0.23 kW. Taken from the room (old forecasts) it moved the predicted room by about
+  kv/U per hour; through the screed it acts over the screed time constant (about 5 h).
+- ruff (F, B, E9, PLE) found no crash, only unused imports, a duplicate dict key and loop
+  variables named `t` that shadowed `i18n.t` (a trap for the next translated text).
+- (B1 check on the export of 20.12., windows from 20.11., owner's params) Windows with the valve
+  open ≥ 20 % of the next 4 h (693 of 3397): MAE 1/4/8 h 0.042/0.097/0.128 K with the valve heat
+  at the room, 0.040/0.089/0.117 K at the screed; 4-h bias −0.064 → −0.044 K. Shut windows equal.

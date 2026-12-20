@@ -146,6 +146,9 @@ configuration:
   deadband_k:
     name: '[Outlet] Dead band (K)'
     description: Smaller changes are not sent.
+  fallback_room_missing_min:
+    name: '[Outlet] Heating curve after the room sensor is missing for min (default 30)'
+    description: 'When the room sensor gives no value for this long, FloorTwin sends the model''s heating curve from the target and the outdoor temperature instead of leaving the last supply setpoint. 0 = never.'
   outlet_round_digits:
     name: '[Outlet] Decimals'
     description: Rounding of the outlet setpoint.

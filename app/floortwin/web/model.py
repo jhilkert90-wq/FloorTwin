@@ -21,7 +21,7 @@ from .. import config, i18n
 from .. import fit as tf
 from .. import report as rep
 from .data import _f, log_path
-from ..i18n import N_, num, t
+from ..i18n import num, t
 
 EVAL_TTL_S = 300.0            # the evaluation reads the whole log: cache it per range
 EVAL_DAYS = (1, 3, 7, 14, 0)  # 0 = the whole log

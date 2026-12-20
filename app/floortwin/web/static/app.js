@@ -84,7 +84,7 @@ async function load(keys) {
 /* ------------------------------------------------------------------ header + nav */
 const BLOCK_DE = { defrost: tr("Abtauung"), dhw: tr("Warmwasser") };
 const MODE = { active: [tr("aktiv"), "ok"], shadow: [tr("Schatten"), "warn"], off: [tr("aus"), "bad"] };
-const SOURCE = { storage: tr("Speicherplan"), C: tr("Regelung (C)"), fallback: tr("Heizkurve"), floortwin: tr("Regelung (C)") };
+const SOURCE = { storage: tr("Speicherplan"), C: tr("Regelung (C)"), fallback: tr("Heizkurve"), room_missing: tr("Heizkurve (Raumfühler fehlt)"), curve_outside_hours: tr("Heizkurve"), floortwin: tr("Regelung (C)") };
 function renderHeader() {
   const n = S.now || {};
   const m = MODE[n.mode] || [n.mode || "–", ""];
@@ -1431,7 +1431,8 @@ function replayHTML() {
     out = (cv.days != null ? `<p class="sub">${tr("Abgedeckt: {0} Tage, außen {1} … {2} °C (Ø {3}), PV-Überschuss {4} kWh, Preisspanne Ø {5} ct pro Tag.", [fmt(cv.days, 1), fmt(cv.outdoor_min, 0), fmt(cv.outdoor_max, 0), fmt(cv.outdoor_mean, 1), fmt(cv.pv_surplus_kwh, 0), cv.price_spread_ct == null ? "–" : fmt(cv.price_spread_ct, 0)])}</p>` : "")
       + (r.short ? `<p class="msgbox warning">${tr("Der Zeitraum ist kürzer als 7 Tage – zu kurz für eine sichere Empfehlung.")}</p>` : "")
       + recTable({ columns: [tr("Variante"), tr("Vorheizen"), tr("Absenken"), tr("Kosten €/Tag"), tr("Ersparnis €/Tag"), tr("Raum Ø ggü. Ziel K"), tr("tiefster Wert K"), tr("Stunden unter Ziel − Absenkung"), tr("Stunden über Ziel + Vorheizen")],
-        rows: r.bands.map(row).concat([[tr("ohne Speicher"), "–", "–", fmt(b.cost_eur_per_day, 2), "–", b.room_mean_dev_k == null ? "–" : fmt(b.room_mean_dev_k, 2), b.room_min_dev_k == null ? "–" : fmt(b.room_min_dev_k, 2), b.hours_below == null ? "–" : fmt(b.hours_below, 0), b.hours_above == null ? "–" : fmt(b.hours_above, 0)]]) })
+        rows: r.bands.map(row).concat([[tr("ohne Speicher"), "–", "–", fmt(b.cost_eur_per_day, 2), "–", b.room_mean_dev_k == null ? "–" : fmt(b.room_mean_dev_k, 2), b.room_min_dev_k == null ? "–" : fmt(b.room_min_dev_k, 2), "–", "–"]]) })
+      + `<p class="sub">${tr("Ohne Speicher hat kein Band: Regler C hält das Ziel und pendelt knapp darum, deshalb dort keine Stundenzahlen.")}</p>`
       + (rec.id ? `<p><b>${tr("Empfehlung: {0}", [BAND_NAMES[rec.id] || rec.id])}</b> – ${esc(rec.why || "")}</p>
         <div>${actionBtn("storage_band_apply", tr("Übernehmen"), { reload: true, confirm: tr("Vorheizen und Absenken der Empfehlung in die Konfiguration schreiben?") })} <span class="act-msg sub"></span></div>` : "")
       + `<p class="sub">${tr("Modellrechnung mit den echten Eingangsdaten (die Zukunft ist dabei bekannt): die echte Ersparnis ist kleiner, vor allem bei starkem Absenken, das auf eine gute Vorhersage angewiesen ist. Vorheizen ohne Absenken ist zugleich eine Reserve gegen Vorhersagefehler. PV-Vorheizen ist bei allen Varianten an.")}</p>`;

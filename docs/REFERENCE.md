@@ -923,7 +923,12 @@ re-computed every 10 minutes from the observer state, which corrects deviations.
 When there is no valid plan in a cycle:
 - the solver finds no solution or the planner fails → controller C on the plain target;
 - the target temperature is missing → no control at all ("Fühler fehlen");
-- the observer is not ready (first start, data gap > 2 h) → the model heating curve.
+- the observer is not ready (first start, data gap > 2 h) → the model heating curve;
+- the room temperature is missing (0.92.3): for `fallback_room_missing_min` minutes (default 30)
+  nothing is sent ("Fühler fehlen"), then the model heating curve from target and outdoor
+  temperature (`controller: room_missing`, row `room_fallback`), until the room is back; 0 = never;
+- the outdoor temperature is missing: the weather forecast's value now, else (0.92.3) the last
+  measured value for up to 6 hours (row `outdoor_held`), else "Fühler fehlen".
 A plan whose room is outside the band (`band_violated`), missing prices (flat 0.30 €) or missing
 prices for tomorrow do **not** make it invalid.
 
@@ -931,7 +936,7 @@ How to see whether the plan runs (`storage_mode: active`):
 - `sensor.floortwin_status`: "OK – Speicherplan aktiv" (shadow: "Shadow – Speicherplan rechnet
   mit"); without a plan the text ends with "– Speicherplan ungültig, Regler C ohne Offsets". The
   attribute `storage_plan` is `executed` or `not executed: <reason>`, and `controller` is
-  `storage`, `C`, `fallback` or `curve_outside_hours`;
+  `storage`, `C`, `fallback`, `room_missing` (0.92.3) or `curve_outside_hours`;
 - dashboard ("Warum?" on Übersicht): a warning "Speicherplan nicht ausgeführt (reason)";
 - log: `Storage plan executed: …` every cycle, or the warning `Storage active but no valid plan
   this cycle (reason)`.
@@ -1442,7 +1447,10 @@ commas, e.g. `binary_sensor.keller_ug_hkv`. Then FloorTwin:
 - lets the observer ignore the return while a valve is open and for 30 minutes after it closed,
   and books kv as heat leaving the screed;
 - plans with it: for the next hour the valve state now, after that the open share per hour of day
-  of the last 14 days.
+  of the last 14 days. Since 0.92.3 the plan, controller C (feed-forward), the load forecast,
+  the predictions and the comfort start take this heat from the **screed**, like the observer and
+  the fit. Before, the forecasts took it from the room, so an open valve made the room seem to
+  cool within the hour instead of over the screed's hours.
 
 The page **Status** shows the valves, their state, the learned kv and the open share per hour.
 

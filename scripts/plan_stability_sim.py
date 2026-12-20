@@ -44,7 +44,6 @@ def run(inp, change, filtered, seed, protect=True, hours_sim=24, cyc_min=5, star
     min_run = float(config.STORAGE_MIN_RUN_HOURS)
     changes, withdrawn, starts, young_stops, cost, below, above = [], 0, 0, 0, 0.0, 0.0, 0.0
     gain_bias = 0.0
-    steps_per_cyc = cyc_min // 10 if cyc_min >= 10 else None
     t_min = 0
     sub = cyc_min / 60.0
     while t_min < hours_sim * 60:

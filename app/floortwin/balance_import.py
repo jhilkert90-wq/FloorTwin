@@ -28,7 +28,7 @@ import numpy as np
 
 from . import config
 from . import influx_import as ii
-from .i18n import N_, t
+from .i18n import t
 
 LOGGER = logging.getLogger(__name__)
 

@@ -41,7 +41,7 @@ CSV_ALIASES = {"kreis": "Kreis", "heizkreis": "Kreis", "name": "Kreis", "circuit
                "flow_lpm": "Durchfluss l/min", "voll offen": "voll offen", "fully_open": "voll offen",
                "min l/min": "min l/min", "min_flow_lpm": "min l/min", "max l/min": "max l/min",
                "max_flow_lpm": "max l/min", "return sensor": "Rücklauffühler", "length m": "Länge m",
-               "flow l/min": "Durchfluss l/min", "distributor": "Verteiler", "fully open": "voll offen"}
+               "flow l/min": "Durchfluss l/min", "fully open": "voll offen"}
 ROOM_ALIASES = {"raum": "Raum", "room": "Raum", "name": "Raum", "fühler": "Fühler", "fuehler": "Fühler",
                 "sensor": "Fühler", "entity": "Fühler", "raumfühler": "Fühler", "rolle": "Rolle", "role": "Rolle",
                 "fläche": "Fläche m²", "fläche m²": "Fläche m²", "fläche m2": "Fläche m²", "area_m2": "Fläche m²",

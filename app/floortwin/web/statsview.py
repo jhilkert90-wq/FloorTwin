@@ -5,7 +5,7 @@ from __future__ import annotations
 import threading
 import time
 from typing import Any, Dict, Tuple
-from ..i18n import N_, t
+from ..i18n import t
 
 _CACHE: Dict[str, Tuple[float, Dict[str, Any]]] = {}
 _LOCK = threading.Lock()

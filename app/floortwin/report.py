@@ -79,7 +79,6 @@ def _f(v: Any, digits: int = 2) -> str:
         return "–"
     if abs(x) < 0.5 * 10 ** -digits:          # no "-0,00"
         x = 0.0
-    from .i18n import dec
     return dec(f"{x:.{digits}f}")
 
 

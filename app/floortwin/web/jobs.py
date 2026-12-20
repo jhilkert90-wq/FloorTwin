@@ -13,7 +13,7 @@ import contextvars
 import threading
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, Optional
-from ..i18n import N_, t
+from ..i18n import t
 
 _JOBS: Dict[str, Dict[str, Any]] = {}
 _PAYLOAD: Dict[str, Any] = {}

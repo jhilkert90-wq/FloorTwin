@@ -148,6 +148,9 @@ configuration:
   deadband_k:
     name: '[Vorlauf] Totband (K)'
     description: Kleinere Änderungen werden nicht gesendet.
+  fallback_room_missing_min:
+    name: '[Vorlauf] Heizkurve bei fehlendem Raumfühler nach min (Standard 30)'
+    description: 'Liefert der Raumfühler so lange keinen Wert, sendet FloorTwin die Heizkurve des Modells aus Ziel und Außentemperatur, statt den letzten Vorlauf stehen zu lassen. 0 = nie.'
   outlet_round_digits:
     name: '[Vorlauf] Nachkommastellen'
     description: Rundung des gesendeten Vorlaufs.

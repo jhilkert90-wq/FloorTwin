@@ -44,7 +44,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 
 from . import config
-from .i18n import N_, t
+from .i18n import t
 
 LOGGER = logging.getLogger(__name__)
 
@@ -570,25 +570,25 @@ def integrate(points: Sequence[tuple], start: float, end: float, part: Optional[
 
     ``part`` (0.77.0): "pos" integrates only the positive values, "neg" only the negative ones."""
     if part == "pos":
-        points = [(t, max(0.0, v)) for t, v in points]
+        points = [(ts, max(0.0, v)) for ts, v in points]
     elif part == "neg":
-        points = [(t, min(0.0, v)) for t, v in points]
+        points = [(ts, min(0.0, v)) for ts, v in points]
     pts = sorted(points)
     if not pts or end <= start:
         return None
     total, cur = 0.0, None
-    for t, v in pts:
-        if t <= start:
+    for ts, v in pts:
+        if ts <= start:
             cur = v
     t_prev = start
-    for t, v in pts:
-        if t <= start:
+    for ts, v in pts:
+        if ts <= start:
             continue
-        if t >= end:
+        if ts >= end:
             break
         if cur is not None:
-            total += cur * (t - t_prev)
-        cur, t_prev = v, t
+            total += cur * (ts - t_prev)
+        cur, t_prev = v, ts
     if cur is not None:
         total += cur * (end - t_prev)
     return total / 3.6e6

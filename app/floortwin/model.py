@@ -221,11 +221,15 @@ def simulate(
 # Steady state
 # ---------------------------------------------------------------------------
 def steady_state(
-    p: TwoNodeParams, target: float, ta: float, gain: float
+    p: TwoNodeParams, target: float, ta: float, gain: float, sink: float = 0.0
 ) -> Dict[str, float]:
-    """Screed temperature, loop power and supply that hold ``target``."""
-    power = p.u * (target - ta) - gain
-    ts = target + power * p.r
+    """Screed temperature, loop power and supply that hold ``target``.
+
+    ``sink`` [kW] (0.92.3): heat the return valves take from the floor loop (``kv · valve``).  The
+    loop must deliver it on top, but it never reaches the room, so the screed stays where the
+    room's heat flow puts it."""
+    power = p.u * (target - ta) - gain + float(sink)
+    ts = target + (power - float(sink)) * p.r
     outlet = ts + max(0.0, power) / p.kw if p.kw > 0 else float("nan")
     return {"power_kw": power, "slab": ts, "outlet": outlet}
 

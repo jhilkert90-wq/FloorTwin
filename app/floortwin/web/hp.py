@@ -12,12 +12,12 @@ from __future__ import annotations
 
 import logging
 from datetime import timedelta
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 from .. import config
 from ..freqlimit_texts import freqlimit_block
 from .data import _f, _parse_ts, last_cycle, recent_cycles
-from ..i18n import N_, t
+from ..i18n import t
 
 LOGGER = logging.getLogger(__name__)
 

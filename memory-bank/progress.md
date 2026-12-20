@@ -1,5 +1,12 @@
 # Progress
 
+## Fixed (0.92.3)
+- Valve heat taken from the screed in plan, controller C, load forecast, leads, comfort start.
+- Room sensor away: heating curve after `fallback_room_missing_min` (30 min).
+- Outdoor away without forecast: last value for 6 h.
+- Learned maximum of 0 kW caps the demand; band comparison row without storage without hours.
+- ruff error classes clean in `app/` and `scripts/`, checked in CI.
+
 ## Changed (0.92.2)
 - Band variant comparison counts hours outside each variant's own band.
 

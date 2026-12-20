@@ -14,7 +14,7 @@ from .. import config
 from .. import status_texts as tx
 from .data import _f, last_cycle
 from .model import _clean, auto_params
-from ..i18n import N_, dec, num, t
+from ..i18n import dec, num, t
 
 
 def valves_view(row: Dict[str, Any]) -> Dict[str, Any]:

@@ -30,16 +30,19 @@ from .observer import rnd
 
 def cascade(p: tn.TwoNodeParams, state: Dict[str, Any], now: float, room: float, target: float,
             screed: float, ta_ff: float, gain_ff: float, *, freeze: bool = False,
-            bounds: tuple = (18.0, 35.0), slab_boost: float = 0.0) -> Dict[str, Any]:
+            bounds: tuple = (18.0, 35.0), slab_boost: float = 0.0, sink_ff: float = 0.0) -> Dict[str, Any]:
     """One step of controller C.  ``state`` holds ``i`` [K·h] and ``t``.
 
-    ``slab_boost`` [K] raises the screed target (0.33.0: before a planned hot water charge)."""
+    ``slab_boost`` [K] raises the screed target (0.33.0: before a planned hot water charge).
+    ``sink_ff`` [kW] (0.92.3): mean heat the return valves take from the floor loop over the
+    feed-forward window; the loop has to deliver it on top of what the screed needs."""
     lo, hi = float(bounds[0]), float(bounds[1])
     slab_h = max(0.5, float(config.CASCADE_SLAB_HOURS))
     kp = max(0.0, float(config.CASCADE_KP))
     ti = max(0.0, float(config.CASCADE_TI_HOURS))
     err = float(target) - float(room)
-    ss = tn.steady_state(p, float(target), float(ta_ff), float(gain_ff))
+    sink = max(0.0, float(sink_ff or 0.0))
+    ss = tn.steady_state(p, float(target), float(ta_ff), float(gain_ff), sink)
 
     last_t = state.get("t")
     dt_h = min(0.5, max(0.0, (now - float(last_t)) / 3600.0)) if last_t else 0.0
@@ -49,7 +52,7 @@ def cascade(p: tn.TwoNodeParams, state: Dict[str, Any], now: float, room: float,
     def evaluate(integ: float) -> Dict[str, Any]:
         i_part = integ / ti if ti > 0 else 0.0
         slab_target = ss["slab"] + kp * (err + i_part) + float(slab_boost)
-        power = p.cs * (slab_target - screed) / slab_h + (screed - room) / p.r
+        power = p.cs * (slab_target - screed) / slab_h + (screed - room) / p.r + sink
         power_c = float(np.clip(power, 0.0, p.p_max))
         off = power_c <= 0.0
         if off:
@@ -83,7 +86,7 @@ def cascade(p: tn.TwoNodeParams, state: Dict[str, Any], now: float, room: float,
         "outlet_steady": rnd(ss["outlet"], 2), "error": rnd(err), "integral_kh": rnd(integ, 4),
         "i_part": rnd(res["i_part"]), "frozen": frozen, "i_outside_zone": outside_zone,
         "limited": ("p_max" if res["p_max_hit"] and res["raw"] <= hi else "max") if saturated_up else ("min" if saturated_down and not res["off"] else None),
-        "ta_ff": rnd(ta_ff, 2), "gain_ff": rnd(gain_ff),
+        "ta_ff": rnd(ta_ff, 2), "gain_ff": rnd(gain_ff), **({"valve_sink_kw": rnd(sink, 3)} if sink else {}),
     }
 
 

@@ -1,6 +1,6 @@
 [project]
 name = "floortwin"
-version = "0.92.2"
+version = "0.92.3"
 description = "Home Assistant add-on: underfloor heating control with a two-node room + screed model"
 requires-python = ">=3.11"
 
@@ -8,3 +8,11 @@ requires-python = ">=3.11"
 pythonpath = ["app", "."]
 testpaths = ["tests"]
 addopts = "-p no:cacheprovider"
+
+[tool.ruff]
+target-version = "py311"
+
+[tool.ruff.lint]
+# Error classes only (0.92.3): unused or shadowed names, likely bugs, syntax errors.
+select = ["F", "B", "E9", "PLE"]
+ignore = ["B905", "B007"]

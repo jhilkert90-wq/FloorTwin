@@ -325,7 +325,7 @@ def upload_target(kind: str, name: str) -> Optional[Tuple[str, str]]:
 # Home Assistant's configuration tab shows only ``config.BASIC``; every other option is optional
 # there and edited here.  Groups by key prefix, first match wins.
 EXPERT_GROUPS: List[Tuple[str, Tuple[str, ...]]] = [
-    (N_("Regelung"), ("cascade_", "clamp_", "max_step_", "deadband_", "outlet_round", "off_margin", "grace_",
+    (N_("Regelung"), ("cascade_", "clamp_", "max_step_", "deadband_", "outlet_round", "off_margin", "grace_", "fallback_",
                       "active_hours", "cycle_interval", "legacy_", "target_", "heating_min", "defrost_recovery")),
     (N_("Speicher und Preise"), ("storage_", "price_", "pv_offset", "household_", "electricity_", "feed_in")),
     (N_("Warmwasser"), ("dhw_",)),

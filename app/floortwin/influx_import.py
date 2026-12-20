@@ -40,7 +40,7 @@ import numpy as np
 import pandas as pd
 
 from . import config
-from .i18n import N_, t
+from .i18n import N_
 
 LOGGER = logging.getLogger(__name__)
 
@@ -431,9 +431,9 @@ def read_files(paths: Iterable[str]) -> Tuple[Dict[str, Dict[str, Any]], Dict[st
                 layout = detect_layout(first)
                 layouts[name] = layout
                 if layout == "wide":
-                    _read_wide(stream, next(csv.reader([first])), lambda *a: add(*a, name))
+                    _read_wide(stream, next(csv.reader([first])), lambda *a, name=name: add(*a, name))
                 elif layout == "ha_history":
-                    _read_ha_history(stream, next(csv.reader([first])), lambda *a: add(*a, name))
+                    _read_ha_history(stream, next(csv.reader([first])), lambda *a, name=name: add(*a, name))
                 else:
                     col = _Collector()
                     layouts[name] = _parse_stream(itertools.chain([first], stream), col)

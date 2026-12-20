@@ -153,7 +153,9 @@ def test_observer_books_the_diverted_heat_on_the_screed():
     assert res[1] < res[0] - 0.05
 
 
-def test_forecast_adds_the_expected_valve_loss(valve_cfg):
+def test_forecast_takes_the_expected_valve_heat_from_the_screed(valve_cfg):
+    # 0.92.3: the room gains stay as they are; the valve share is a separate series that the
+    # simulation takes from the screed (as model, observer and fit do)
     from floortwin import forecast
 
     class HA:
@@ -169,8 +171,43 @@ def test_forecast_adds_the_expected_valve_loss(valve_cfg):
     p = replace(tn.TwoNodeParams(), kv=1.0)
     _, gain_kv = forecast.horizon_inputs(p, m, HA(), {}, 6, now=now)
     _, gain0 = forecast.horizon_inputs(tn.TwoNodeParams(), m, HA(), {}, 6, now=now)
-    d = gain0 - gain_kv
-    assert d[0] == pytest.approx(1.0) and d[-1] == pytest.approx(0.5)
+    assert np.allclose(gain_kv, gain0)
+    v = forecast.valve_steps(p, m, 6, now)
+    assert len(v) == len(gain0) and v[0] == pytest.approx(1.0) and v[-1] == pytest.approx(0.5)
+    assert forecast.valve_steps(tn.TwoNodeParams(), m, 6, now) is None          # kv = 0
+    assert forecast.sink_mean_kw(p, v, 0, 1) == pytest.approx(1.0)
+    assert forecast.sink_mean_kw(tn.TwoNodeParams(), v, 0, 1) == 0.0
+
+
+def test_valve_heat_at_the_screed_cools_the_room_slowly():
+    # 0.92.3 (review B1): the same kW taken from the screed instead of the room – the room falls
+    # through the screed's time constant, and over a day nearly the same heat is missing
+    p = replace(tn.TwoNodeParams(), kv=1.0)
+    n = int(round(24 / tn.STEP_H))
+    ta, gain = np.zeros(n), np.zeros(n)
+    tr0, ts0 = tn.simulate(p, 22.0, 24.0, ta, gain, power=np.full(n, 3.0))
+    tr_s, ts_s = tn.simulate(p, 22.0, 24.0, ta, gain, power=np.full(n, 3.0), valve=np.ones(n))
+    tr_r, _ = tn.simulate(p, 22.0, 24.0, ta, gain - 1.0, power=np.full(n, 3.0))
+    k1 = int(round(1.0 / tn.STEP_H)) - 1
+    drop_s, drop_r = tr0[k1] - tr_s[k1], tr0[k1] - tr_r[k1]
+    assert 0.0 < drop_s < 0.5 * drop_r                # first hour: much slower through the screed
+    assert ts_s[k1] < ts0[k1] - 0.05                  # the screed carries it
+    assert tr0[-1] - tr_s[-1] == pytest.approx(tr0[-1] - tr_r[-1], rel=0.25)   # a day later: similar
+
+
+def test_controller_and_plan_see_the_valve_heat_as_screed_load():
+    from floortwin import controller, loadforecast, storage
+    p = replace(tn.TwoNodeParams(), kv=1.0)
+    ctrl = {}
+    c0 = controller.cascade(p, dict(ctrl), 0.0, 22.0, 22.0, 24.0, 0.0, 0.0, bounds=(18.0, 40.0))
+    c1 = controller.cascade(p, dict(ctrl), 0.0, 22.0, 22.0, 24.0, 0.0, 0.0, bounds=(18.0, 40.0), sink_ff=1.0)
+    assert c1["power_kw"] == pytest.approx(c0["power_kw"] + 1.0, abs=0.05)
+    assert c1["valve_sink_kw"] == pytest.approx(1.0) and "valve_sink_kw" not in c0
+    n = int(round(24 / tn.STEP_H))
+    ta, gain = np.zeros(n), np.zeros(n)
+    h0 = loadforecast.simulate_heat(p, 22.0, 24.0, ta, gain, 22.0, 0.0, (18.0, 40.0))
+    h1 = loadforecast.simulate_heat(p, 22.0, 24.0, ta, gain, 22.0, 0.0, (18.0, 40.0), valve=np.ones(n))
+    assert float(np.mean(h1)) == pytest.approx(float(np.mean(h0)) + 1.0, abs=0.15)
 
 
 def test_profile_by_hour(valve_cfg):

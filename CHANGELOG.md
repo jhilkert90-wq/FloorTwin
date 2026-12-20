@@ -8,6 +8,29 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.92.3] - 2026-12-20
+
+### Fixed
+- Switched circuits (`return_valve_entities`): the plan, controller C, the load forecast, the
+  predictions and the comfort start now take the heat of an open valve from the screed, as the
+  observer and the fit always did. Before, they took it from the room, so an open valve made the
+  room seem to cool within the hour instead of over the screed's hours, and the plan pre-heated
+  for a drop that did not come that fast.
+- Room sensor away: after 30 minutes FloorTwin sends the model heating curve from target and
+  outdoor temperature (status *Heizkurve*, "Warum?" says *Raumfühler fehlt*) instead of nothing,
+  so the heat pump no longer keeps the last setpoint for hours. New expert option
+  `fallback_room_missing_min` (0 = never).
+- Outdoor temperature away with no weather forecast either: the last measured value counts for up
+  to 6 hours ("Warum?" says *Außentemperatur fehlt*).
+- A learned compressor maximum of 0 kW now caps the requested heat instead of counting as "no
+  maximum".
+- *Vorheizen/Absenken vergleichen*: the row without storage shows no hour counts any more. It has
+  no band, so hours just below the target were counted against it.
+
+### Changed
+- Code clean-up after a review: unused and shadowed names removed; CI runs ruff with the error
+  classes (pyproject.toml) before the tests.
+
 ## [0.92.2] - 2026-12-20
 
 ### Changed
@@ -2112,7 +2135,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.92.2...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.92.3...HEAD
+[0.92.3]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.92.2...v0.92.3
 [0.92.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.92.1...v0.92.2
 [0.92.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.92.0...v0.92.1
 [0.92.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.91.0...v0.92.0

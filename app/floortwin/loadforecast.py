@@ -441,7 +441,7 @@ def dhw_standby_profiles(state: Mapping[str, Any], starts: Sequence[datetime]) -
 # ---------------------------------------------------------------------------
 def simulate_heat(p: tn.TwoNodeParams, room: float, screed: float, ta: np.ndarray, gain: np.ndarray,
                   target: float, integral_kh: float = 0.0, bounds: tuple = (18.0, 35.0),
-                  ff_offset: Optional[np.ndarray] = None) -> np.ndarray:
+                  ff_offset: Optional[np.ndarray] = None, valve: Optional[Sequence[float]] = None) -> np.ndarray:
     """Heat into the floor [kW] per 10-min step when controller C controls the house.
 
     Same control law as at runtime (feed-forward over 2 x screed time, PI with
@@ -450,8 +450,13 @@ def simulate_heat(p: tn.TwoNodeParams, room: float, screed: float, ta: np.ndarra
     ``ff_offset`` (0.91.0, K per step): added to the outdoor mean the feed-forward sees – the
     error of the forecast C would have had (forecast − real), so a replay does not know the
     weather better than the live controller did.
+    ``valve`` (0.92.3): expected open share of the return valves per step; ``kv · share`` leaves
+    the screed, and controller C delivers it on top (as at runtime).
     """
     n = len(ta)
+    sink = (np.zeros(n) if valve is None or float(getattr(p, "kv", 0.0) or 0.0) <= 0.0
+            else float(p.kv) * np.asarray(list(valve)[:n] + [0.0] * max(0, n - len(valve)), dtype=float))
+    cum_s = np.concatenate([[0.0], np.cumsum(sink)])
     n_ff = max(1, int(round(2 * float(config.CASCADE_SLAB_HOURS) / tn.STEP_H)))
     cum_ta = np.concatenate([[0.0], np.cumsum(ta)])
     cum_g = np.concatenate([[0.0], np.cumsum(gain)])
@@ -465,11 +470,12 @@ def simulate_heat(p: tn.TwoNodeParams, room: float, screed: float, ta: np.ndarra
             ta_ff += float(ff_offset[k])
         g_ff = (cum_g[j] - cum_g[k]) / (j - k)
         st = {"i": integral_kh, "t": None}
-        c = controller.cascade(p, st, 0.0, tr, target, ts, ta_ff, g_ff, freeze=True, bounds=bounds)
+        s_ff = (cum_s[j] - cum_s[k]) / (j - k)
+        c = controller.cascade(p, st, 0.0, tr, target, ts, ta_ff, g_ff, freeze=True, bounds=bounds, sink_ff=s_ff)
         outlet = float(np.clip(float(c["outlet_raw"]), lo, hi))
         power = float(tn.planned_power(p, outlet, ts))
         heat[k] = power
-        tr, ts = tn.step(p, tr, ts, ta[k], gain[k], power)
+        tr, ts = tn.step(p, tr, ts, ta[k], gain[k], power - sink[k])
     return heat
 
 
@@ -484,7 +490,8 @@ def build(state: dict, now: datetime, *, p: Optional[tn.TwoNodeParams], room: Op
           outdoor_hourly: Sequence[float],
           heat_plan_kw: Optional[Sequence[float]] = None,
           el_plan_kwh: Optional[Sequence[float]] = None,
-          dhw_el_kwh: Optional[Sequence[float]] = None) -> Tuple[float, Dict[str, Any]]:
+          dhw_el_kwh: Optional[Sequence[float]] = None,
+          valve: Optional[Sequence[float]] = None) -> Tuple[float, Dict[str, Any]]:
     """(state value, attributes) of the load-forecast sensor.
 
     ``heat_plan_kw`` (hourly blocks from now, storage_mode active) replaces the
@@ -504,7 +511,7 @@ def build(state: dict, now: datetime, *, p: Optional[tn.TwoNodeParams], room: Op
     heat_source = "none"
     if climate_mode == "heating" and all(v is not None for v in (p, room, screed, ta, gain, target)):
         heat = simulate_heat(p, room, screed, ta, gain, target, integral_kh,
-                             (float(config.CLAMP_MIN_ABS), float(config.CLAMP_MAX_ABS)))
+                             (float(config.CLAMP_MIN_ABS), float(config.CLAMP_MAX_ABS)), valve=valve)
         heat_source = "two_node_controller_c"
         if heat_plan_kw:
             heat = np.array(heat, dtype=float)

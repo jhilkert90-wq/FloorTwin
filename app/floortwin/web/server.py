@@ -29,7 +29,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .. import __version__, config, i18n, location
 from . import circuits, data, hotwater, hp, jobs, model, roomsview, settings, status, statsview, storage, why
-from ..i18n import N_, t
+from ..i18n import t
 
 LOGGER = logging.getLogger(__name__)
 

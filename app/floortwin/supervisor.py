@@ -18,7 +18,7 @@ from typing import Any, Dict, Tuple
 import requests
 
 from . import config
-from .i18n import N_, t
+from .i18n import t
 
 LOGGER = logging.getLogger(__name__)
 SUPERVISOR_URL = os.environ.get("FLOORTWIN_SUPERVISOR_URL", "http://supervisor")

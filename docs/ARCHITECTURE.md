@@ -1141,6 +1141,18 @@ the image (pyyaml was missing 0.81.0–0.88.0).
   `combo()` renders Plan + Speicher and Wärmepumpe + Warmwasser into one page; `ROUTES` maps the
   old hashes. `/api/meta` returns `features` (fireplace, dhw, nibe_gm, freqlimit, defrost, wind,
   valves, price_sensor); `hasFeature()` hides the Kamin page and the hot-water parts.
+- **Standard / Experte (0.93.0):** `S.level` from `localStorage["ft-level"]` (`readLevel`, every
+  access in try/catch; default `standard`), switched by `#st-level` in the header (`setLevel`
+  re-renders). `isExpert()` gates the Diagnose menu in `renderNav` (shown anyway while a Diagnose
+  page is open), `PAGES[].expertNeeds` (the plan page loads `stoCop`, `stoPe`, `stoReplay` only
+  for experts), the plan table, `renderStorage` (standard: `stoKpis(D, true)` + `savingsHTML`),
+  `renderHeatPump` (standard: `hpNowHTML`), the DHW "Gelernt" card and the expert settings;
+  `expertHint()` links to the expert view.
+- **Comfort figure (0.93.0):** `planeval.band_comfort(rows, lower_k, upper_k)` weights each log row
+  by the time to the next (at most 20 min), leaves out cooling and fireplace rows and counts the
+  hours below / above the band with `COMFORT_TOL_K`. `web/storage.comfort_band()` takes the
+  options' band with `storage_mode: active` (at least 0.1 K a side), else ± 0.2 K;
+  `comfort_view(7)` (cached 5 min) goes out in `/api/status_extras` as `comfort`.
 - **Savings:** the headline is `savings_eur` / `savings_day` / `savings_vs_c_eur` (plan or actual
   against controller C without storage); the heating-curve comparison sits in `curveDetails()`.
 - **Prices:** `price.PriceOptimizer.refresh_prices_if_needed` reads `config.PRICE_ENTITY` with

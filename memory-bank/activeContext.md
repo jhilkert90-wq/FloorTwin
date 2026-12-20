@@ -1,6 +1,16 @@
 # Active context
 
-_Last updated: 2026-12-20 (0.92.3)_
+_Last updated: 2026-12-20 (0.93.0)_
+
+## 0.93.0 (2026-12-20) – Review package B: Standard / Experte
+- 0.92.3 published (CI green, ruff step passed in CI).
+- Toggle in the header, stored in `localStorage["ft-level"]`, Standard by default; standard pages
+  have at most two charts (plan 2, statistics 2, heat pump and hot water 1).
+- Overview figure "Im Komfortband · 7 Tage" from the log. Owner's export, last 7 days: 96 % in the
+  band −0.2 … +0.5 K, 3.4 h below, 2.4 h above; the old ± 0.2 K view gave 56 % for the same days.
+- Next: 0.94.0 packages C+D (setup checklist, sensor picker, automation example, one import area).
+  Idea for C: the setup preview (parameter table, two charts) could fold away in Standard.
+- Open: owner checks the pages on the phone in Standard after the update.
 
 ## 0.92.3 (2026-12-20) – Review package A: fixes
 - Owner asked for a full review (control, imports, dashboard usability, first setup, bugs,

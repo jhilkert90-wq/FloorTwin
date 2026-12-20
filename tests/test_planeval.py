@@ -125,3 +125,20 @@ def test_replay_reports_comfort_and_the_band_variants_behave():
     assert low["hours_below"] == 0 and low["room_min_dev_k"] > -0.32         # within its own lowering
     assert pre["hours_below"] > 0                                          # no lowering allowed: below target counts
     assert low["room_mean_dev_k"] < pre["room_mean_dev_k"]
+
+
+def test_band_comfort_counts_time_outside_the_band():
+    # 0.93.0: the overview's figure – time weighted, fireplace and cooling left out
+    t0 = 1_796_000_000.0
+    devs = [0.0] * 6 + [-0.3] * 3 + [0.6] * 2 + [0.1]
+    rows = [{"_t": t0 + 600 * i, "target": 22.0, "climate": "heating", "meas": {"room": 22.0 + d}}
+            for i, d in enumerate(devs)]
+    rows.append({"_t": t0 + 600 * 12, "target": 22.0, "climate": "heating", "meas": {"room": 23.5, "fireplace": True}})
+    rows.append({"_t": t0 + 600 * 13, "target": 22.0, "climate": "cooling", "meas": {"room": 26.0}})
+    r = planeval.band_comfort(rows, 0.2, 0.5)
+    assert r["hours"] == pytest.approx(2.0) and r["hours_below"] == pytest.approx(0.5)
+    assert r["hours_above"] == pytest.approx(round(2 / 6, 1)) and r["share"] == pytest.approx(7 / 12, abs=1e-3)
+    assert r["min_dev_k"] == -0.3 and r["band_lower_k"] == 0.2 and r["band_upper_k"] == 0.5
+    gap = rows[:2] + [dict(rows[2], _t=t0 + 10 * 3600)]        # a log gap counts at most 20 min
+    assert planeval.band_comfort(gap, 0.2, 0.5)["hours"] == pytest.approx(0.8)    # 10 + 20 + 20 min
+    assert planeval.band_comfort([], 0.2, 0.5)["share"] is None

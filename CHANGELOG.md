@@ -8,6 +8,25 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.93.0] - 2026-12-20
+
+### Added
+- **Standard | Experte** switch at the top of the dashboard, remembered per browser (Standard by
+  default). Standard shows at most two charts per page: *Plan & Speicher* the time axis and the
+  saving per plan, *Wärmepumpe & Warmwasser* the heat pump now, its limit, today's defrosts and the
+  hot-water tank. Experte adds the hourly plan table, simulation, screed, COP, plan against
+  reality, replays, the learning charts, the expert settings and the Diagnose menu.
+- Overview card *Im Komfortband · 7 Tage*: the share of the last 7 days the room was inside the
+  comfort band, with the hours below and above. Intended pre-heating and lowering count as comfort;
+  fireplace times do not count.
+
+### Changed
+- The room card on the overview says *im Band*, *zu warm* or *zu kalt* by the comfort band instead
+  of target ± 0.2 K.
+
+### Fixed
+- Hot-water chart caption: "Go stays on for at least … min" was half German in English.
+
 ## [0.92.3] - 2026-12-20
 
 ### Fixed
@@ -2135,7 +2154,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.92.3...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.93.0...HEAD
+[0.93.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.92.3...v0.93.0
 [0.92.3]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.92.2...v0.92.3
 [0.92.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.92.1...v0.92.2
 [0.92.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.92.0...v0.92.1

@@ -105,6 +105,11 @@ evaluation and export) and **Rooms** (a model per room and, if you switch it on,
 weighted mean of the rooms – e.g. the north bathrooms stay warm while the fireplace burns). Pages for parts you have not set up are hidden. Savings are shown as one
 number: against FloorTwin's normal control without the screed store.
 
+A switch at the top, **Standard | Expert**, keeps the everyday view short (at most two charts per
+page, the overview's *in the comfort band* figure for the last 7 days); **Expert** adds the
+detail charts, the simulation and replays, the expert settings and the Diagnostics menu. Each
+browser remembers the choice.
+
 ## Getting started
 
 1. In Home Assistant open *Settings → Add-ons → Add-on Store → ⋮ → Repositories* and add
@@ -120,7 +125,7 @@ number: against FloorTwin's normal control without the screed store.
    `mode: active` and let your automation pass the setpoint on.
 
 The add-on's **Configuration** tab shows only the 26 basic options; the expert options keep
-their defaults and are edited on the dashboard (**Settings → Expert settings**). The
+their defaults and are edited on the dashboard (**Expert** view, **Settings → Expert settings**). The
 **Documentation** tab ([floortwin/DOCS.md](floortwin/DOCS.md)) is a short guide; every option and
 formula is in [docs/REFERENCE.md](docs/REFERENCE.md).
 

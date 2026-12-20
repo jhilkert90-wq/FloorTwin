@@ -361,6 +361,33 @@ def planeval_view(days: Any = 3) -> Dict[str, Any]:
     return _cached(("planeval", d), build)
 
 
+COMFORT_MIN_BAND_K = 0.1      # 0.93.0: the band of the overview figure is at least this wide per side
+COMFORT_C_BAND_K = 0.2        # without an executed storage plan controller C holds the target ± this
+
+
+def comfort_band() -> Dict[str, Any]:
+    """The band the overview judges the room by (0.93.0): with ``storage_mode: active`` the
+    lowering and the larger pre-heating of the options, at least ``COMFORT_MIN_BAND_K`` per side;
+    otherwise ± ``COMFORT_C_BAND_K``."""
+    if str(config.STORAGE_MODE) == "active":
+        lo = max(float(config.PRICE_EXPENSIVE_OFFSET_K), COMFORT_MIN_BAND_K)
+        hi = max(float(config.PRICE_CHEAP_OFFSET_K), float(config.PV_OFFSET_K), COMFORT_MIN_BAND_K)
+        return {"lower_k": lo, "upper_k": hi, "source": "storage"}
+    return {"lower_k": COMFORT_C_BAND_K, "upper_k": COMFORT_C_BAND_K, "source": "C"}
+
+
+def comfort_view(days: int = 7) -> Dict[str, Any]:
+    """Time in the comfort band over the last ``days`` (0.93.0): share, hours below and above."""
+    from .. import planeval
+    band = comfort_band()
+
+    def build():
+        out = planeval.band_comfort(_rows(days), band["lower_k"], band["upper_k"])
+        out.update(days=days, source=band["source"])
+        return out
+    return _cached(("comfort", days, band["lower_k"], band["upper_k"]), build)
+
+
 # ------------------------------------------------------------------ replay (background thread)
 _REPLAY: Dict[str, Any] = {"running": False, "progress": 0.0, "days": None, "result": None, "error": None,
                            "started": None, "finished": None, "eta_s": None}

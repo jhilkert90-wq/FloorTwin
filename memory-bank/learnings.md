@@ -892,3 +892,8 @@
 - (B1 check on the export of 20.12., windows from 20.11., owner's params) Windows with the valve
   open ≥ 20 % of the next 4 h (693 of 3397): MAE 1/4/8 h 0.042/0.097/0.128 K with the valve heat
   at the room, 0.040/0.089/0.117 K at the screed; 4-h bias −0.064 → −0.044 K. Shut windows equal.
+- (0.93.0, owner's log, last 7 days to 20.12.) Measured time in the band −0.2 … +0.5 K: 96.1 %
+  (3.4 h below, 2.4 h above) with 0.02 K tolerance, 98.5 % with 0.1 K; target ± 0.2 K: 56 %
+  (61.7 h above). Over 19 days: 94.8 %, 17.2 h below – mostly the night of 15./16.12. and 4.12.
+- The dashboard's `/api/i18n.js` is built from `en.json` when the web process starts: a test server
+  started before new texts were added shows them in German until it restarts.

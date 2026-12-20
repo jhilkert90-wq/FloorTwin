@@ -7,6 +7,7 @@ learned about the fireplace, and the glossary.  The texts come from ``status_tex
 
 from __future__ import annotations
 
+import logging
 import os
 from typing import Any, Dict, Optional
 
@@ -15,6 +16,8 @@ from .. import status_texts as tx
 from .data import _f, last_cycle
 from .model import _clean, auto_params
 from ..i18n import dec, num, t
+
+LOGGER = logging.getLogger(__name__)
 
 
 def valves_view(row: Dict[str, Any]) -> Dict[str, Any]:
@@ -73,8 +76,14 @@ def fire_status(row: Dict[str, Any]) -> Dict[str, Any]:
 
 def status_extras(row: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     row = row if row is not None else (last_cycle() or {})
+    from .storage import comfort_view
+    try:
+        comfort = comfort_view(7)                     # 0.93.0: the overview's "im Band"
+    except Exception:  # pragma: no cover - the overview works without it
+        LOGGER.warning("Comfort figure failed", exc_info=True)
+        comfort = None
     return _clean({"valves": valves_view(row), "gains": gains_view(row), "fire": fire_status(row),
-                   "glossary": [t(g) for g in tx.GLOSSARY]})
+                   "glossary": [t(g) for g in tx.GLOSSARY], "comfort": comfort})
 
 
 def fire_relearn() -> Dict[str, Any]:

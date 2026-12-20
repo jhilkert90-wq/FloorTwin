@@ -18,9 +18,35 @@ function combo(...fns) {
   };
 }
 function hasFeature(f) { return !f || !S.meta || !S.meta.features || S.meta.features[f] !== false; }
+/* 0.93.0: Standard / Experte – remembered per browser, Standard when nothing (or no storage) is there */
+const LEVEL_KEY = "ft-level";
+function readLevel() { try { return localStorage.getItem(LEVEL_KEY) === "expert" ? "expert" : "standard"; } catch (e) { return "standard"; } }
+function isExpert() { return S.level === "expert"; }
+function setLevel(v) {
+  S.level = v === "expert" ? "expert" : "standard";
+  try { localStorage.setItem(LEVEL_KEY, S.level); } catch (e) { /* no storage: this page view only */ }
+  renderLevel();
+  show();
+}
+function renderLevel() {
+  const el = $("#st-level");
+  if (!el) return;
+  el.setAttribute("aria-label", tr("Ansicht"));
+  // "Standard" is the same word in both languages (tr("Standard") is the options table's "Default")
+  el.innerHTML = [["standard", "Standard"], ["expert", tr("Experte")]].map(([v, l]) =>
+    `<button type="button" data-level="${v}" class="${S.level === v ? "on" : ""}" aria-pressed="${S.level === v}">${l}</button>`).join("");
+  el.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { if (b.dataset.level !== S.level) setLevel(b.dataset.level); }));
+}
+/* a line under a page whose details only the expert view shows */
+function expertHint(what) {
+  return isExpert() ? "" : `<p class="sub mt">${esc(what)} <button type="button" class="linkbtn" data-to-expert>${tr("Experte einschalten")}</button></p>`;
+}
+function wireExpertHint(root) {
+  root.querySelectorAll("[data-to-expert]").forEach((b) => b.addEventListener("click", () => setLevel("expert")));
+}
 const PAGES = [
   { id: "uebersicht", label: tr("Übersicht"), render: renderOverview, needs: ["now", "why", "timeline", "extras"] },
-  { id: "plan", label: tr("Plan & Speicher"), render: combo(renderPlan, renderStorage), needs: ["now", "timeline", "storage", "stoSav", "stoCop", "stoPe", "stoReplay"] },
+  { id: "plan", label: tr("Plan & Speicher"), render: combo(renderPlan, renderStorage), needs: ["now", "timeline", "storage", "stoSav"], expertNeeds: ["stoCop", "stoPe", "stoReplay"] },
   { id: "statistik", label: tr("Statistik"), render: renderStats, needs: ["stats", "jobs"] },
   { id: "waermepumpe", label: tr("Wärmepumpe & Warmwasser"), render: (root) => combo(renderHeatPump, hasFeature("dhw") ? renderDhw : null)(root), needs: ["hp", "freqlimit", "defrost", "jobs", "dhw"] },
   { id: "einstellungen", label: tr("Einstellungen"), render: renderSettings, needs: ["settings"] },
@@ -34,7 +60,7 @@ const PAGES = [
 /* routes of the pages before 0.81.0 */
 const ROUTES = { speicher: "plan", warmwasser: "waermepumpe" };
 const REFRESH_MS = 60000;
-const S = { jobs: null, extras: null, meta: null, now: null, why: null, timeline: null, loop: null, history: null, hp: null, freqlimit: null, defrost: null, dhw: null, circuits: null, rooms: null, sensors: null, fit: null, settings: null, wz: null, wzPrev: null, dirty: false, flash: null, evalRes: null, evalDays: 7, expDays: 7, storage: null, stoSav: null, stoCop: null, stoPe: null, stoReplay: null, stoSim: null, stoBand: null, stoRuns: [], stoAdv: false, stoSavDays: 3, stoPeDays: 3, stoTuneDays: 14, charts: [], sel: "gm", hours: 24 };
+const S = { jobs: null, extras: null, meta: null, now: null, why: null, timeline: null, loop: null, history: null, hp: null, freqlimit: null, defrost: null, dhw: null, circuits: null, rooms: null, sensors: null, fit: null, settings: null, wz: null, wzPrev: null, dirty: false, flash: null, evalRes: null, evalDays: 7, expDays: 7, storage: null, stoSav: null, stoCop: null, stoPe: null, stoReplay: null, stoSim: null, stoBand: null, stoRuns: [], stoAdv: false, stoSavDays: 3, stoPeDays: 3, stoTuneDays: 14, charts: [], sel: "gm", hours: 24, level: "standard" };
 
 /* ------------------------------------------------------------------ helpers */
 const $ = (sel) => document.querySelector(sel);
@@ -106,8 +132,9 @@ function renderNav(active) {
   const link = (p) => `<a href="#/${p.id}" class="${p.id === active.id ? "on" : ""}">${esc(p.label)}</a>`;
   const shown = PAGES.filter((p) => hasFeature(p.feature));
   const diag = shown.filter((p) => p.diag);
-  $("#nav").innerHTML = shown.filter((p) => !p.diag).map(link).join("") +
-    `<details class="diag${active.diag ? " on" : ""}"${active.diag ? " open" : ""}><summary>${tr("Diagnose")}</summary><div>${diag.map(link).join("")}</div></details>`;
+  // 0.93.0: the Diagnose menu belongs to the expert view (a link from a standard page still opens it)
+  $("#nav").innerHTML = shown.filter((p) => !p.diag).map(link).join("") + (isExpert() || active.diag ?
+    `<details class="diag${active.diag ? " on" : ""}"${active.diag ? " open" : ""}><summary>${tr("Diagnose")}</summary><div>${diag.map(link).join("")}</div></details>` : "");
 }
 
 /* ------------------------------------------------------------------ shared SVG bits */
@@ -239,7 +266,9 @@ function renderOverview(root) {
   }
   const hist = (S.timeline && S.timeline.history) || [];
   const diff = n.room != null && n.target != null ? n.room - n.target : null;
-  const roomState = diff == null ? "" : Math.abs(diff) <= 0.2 ? tr("im Band") : diff > 0 ? tr("zu warm") : tr("zu kalt");
+  const CF = (S.extras || {}).comfort || null;          // 0.93.0: judged by the comfort band, not ± 0.2 K
+  const bLo = CF && CF.band_lower_k != null ? CF.band_lower_k : 0.2, bHi = CF && CF.band_upper_k != null ? CF.band_upper_k : 0.2;
+  const roomState = diff == null ? "" : diff < -bLo - 0.02 ? tr("zu kalt") : diff > bHi + 0.02 ? tr("zu warm") : tr("im Band");
   const when = dhwWhen();
   const dhwSub = [when && n.dhw_status === "planned" ? null : DHW_STATUS[n.dhw_status] || n.dhw_status, DHW_REASON[n.dhw_reason] || n.dhw_reason]
     .filter(Boolean).join(" · ") + when;
@@ -252,6 +281,8 @@ function renderOverview(root) {
       : c(tr("Wärmepumpe"), `${n.hz != null ? n.hz : "–"} <small>Hz${n.cap_hz != null ? " / " + n.cap_hz : ""}</small>`,
       `${fmt(n.heat_kw)} kW · ${n.defrost_today != null ? n.defrost_today : "–"} ${tr("Abtauungen heute")}`, sparkSVG(hist.map((r) => r.hz), css("--heat"))),
     ...(hasFeature("dhw") ? [c(tr("Warmwasser"), `${fmt(n.dhw_temp)} <small>°C</small>`, esc(dhwSub || "–") + (n.dhw_charges != null ? ` ${tr("· heute {0}×", [n.dhw_charges])}` : ""))] : []),
+    ...(CF && CF.hours > 0 ? [c(tr("Im Komfortband · {0} Tage", [CF.days || 7]), CF.share == null ? "–" : `${fmt(100 * CF.share, 0)} <small>%</small>`,
+      `${tr("{0} h darunter · {1} h darüber", [fmt(CF.hours_below, 1), fmt(CF.hours_above, 1)])} · ${tr("Band {0} … +{1} K", [fmt(-bLo, 1), fmt(bHi, 1)])}${CF.source === "C" ? ` ${tr("(ohne Speicherplan)")}` : ""}`)] : []),
     ...(X.gains && X.gains.airing ? [c(tr("Gerade gelüftet"), tr("Lüften"), tr("Der Raum ist in einer Stunde deutlich gefallen – das zählt nicht als Wärmeverlust, die Vorhersage erwartet, dass er zurückkommt."))] : []),
     n.savings_eur != null
       ? c(`${SAVE_TITLE} · ${tr("{0} h", [n.plan_hours || 24])}`, `${fmt(n.savings_eur, 2)} <small>${FT_CUR}</small>`, `${tr("Plan")} ${fmt(n.plan_cost_eur, 2)} ${tr("€ statt {0} €", [fmt(n.baseline_cost_eur, 2)])}${fireSave(n)}${negNote(n.savings_eur)}`)
@@ -345,12 +376,12 @@ function renderPlan(root) {
     <div class="card"><h3>${tr("24 h zurück · {0} h Plan", [(tl.plan || []).length || 24])}</h3><div id="tl" class="chart" style="height:560px"></div>
       <div class="legend"><span><i style="background:${css("--room")}"></i>${tr("Raum (gestrichelt = Plan)")}</span><span><i style="background:${css("--mu")}"></i>${tr("ohne Speicher")}</span>
       <span><i style="background:${css("--heat")}"></i>${tr("Wärme")}</span><span><i style="background:${css("--dhw")}"></i>${tr("Warmwasser")}</span>${(tl.plan || []).some((p) => (p.pv || 0) > 0.01) ? `<span><i style="background:${css("--warn")}"></i>${tr("PV-Überschuss (kW el)")}</span>` : ""}${(tl.history || []).some((r) => (r.pv || 0) > 0.01) || (tl.plan || []).some((p) => (p.pv_fc || 0) > 0.01) ? `<span><i style="background:${css("--cheap")}"></i>${tr("PV (kW el, gestrichelt: Prognose)")}</span>` : ""}${(tl.plan || []).some((p) => p.hz != null) ? `<span><i style="background:${css("--plan")}"></i>${tr("Verdichter Hz (Plan, laut Profil)")}</span>` : ""}${fireLegend()}<span><i style="background:${css("--cheap")}"></i>${tr("günstig")}</span><span><i style="background:${css("--price")}"></i>${tr("mittel")}</span><span><i style="background:${css("--exp")}"></i>${tr("teuer")}</span></div></div>
-    <div class="card mt"><h3>${tr("Plan je Stunde")}</h3><div id="ptab" class="scroll"></div></div>`;
+    ${isExpert() ? `<div class="card mt"><h3>${tr("Plan je Stunde")}</h3><div id="ptab" class="scroll"></div></div>` : ""}`;
   const el = $("#tl");
   if (window.innerWidth < 760) el.style.height = "520px";
   const c = chart(el);
   c.setOption(timelineOption(hist, plan, tl));
-  $("#ptab").innerHTML = planTable(plan, tl.costs || {});
+  if ($("#ptab")) $("#ptab").innerHTML = planTable(plan, tl.costs || {});
 }
 
 function timelineOption(hist, plan, tl) {
@@ -1085,8 +1116,25 @@ function drawDefrost(D) {
   });
 }
 
+function hpNowHTML(F, D) {
+  /* 0.93.0: the standard view – the heat pump now, its limit and today's defrosts, no learning charts */
+  const n = S.now || {}, live = (D && D.live) || {}, th = (D && D.thresholds) || {};
+  const state = { defrost: tr("Abtauung"), dhw: tr("Warmwasser"), running: tr("heizt") }[n.hp_state] || tr("steht");
+  const next = live.countdown_running ? tr("Nächste Abtauung in {0} min", [fmt(live.minutes_to_defrost, 0)]) : tr("Abtau-Countdown läuft nicht");
+  const k = (label, val, sub = "") => `<div class="card"><div class="k">${label}</div><div class="v">${val}</div><div class="sub">${sub}</div></div>`;
+  return `<div class="grid g-cards">
+    ${k(tr("Wärmepumpe"), esc(state), `${n.hz != null ? n.hz : "–"} Hz${n.cap_hz != null ? ` · ${tr("Grenze {0} Hz", [n.cap_hz])}` : ""} · ${fmt(n.heat_kw)} kW`)}
+    ${F && F.enabled ? k(tr("Verdichtergrenze"), esc(FL_STATUS[F.status] || F.status || "–"), (F.now || []).slice(0, 1).map(md).join("")) : ""}
+    ${D && D.configured && !D.ground ? k(tr("Abtauungen heute"), n.defrost_today != null ? String(n.defrost_today) : "–", `${next}${th.defrost_minutes != null ? ` · ${tr("Dauer einer Abtauung")} ${fmt(th.defrost_minutes, 0)} min` : ""}`) : ""}
+  </div>`;
+}
 function renderHeatPump(root) {
   const P = S.hp || {}, F = S.freqlimit, D = S.defrost;
+  if (!isExpert()) {
+    root.innerHTML = hpNowHTML(F, D) + expertHint(tr("Leistungsprofil, Verdichtergrenze, Abtau-Netto und Lernen zeigt die Ansicht Experte."));
+    wireExpertHint(root);
+    return;
+  }
   root.innerHTML = hpProfileHTML(P) + freqlimitHTML(F) + defrostHTML(D) + hpLearnHTML(P);
   wireChips(root);
   wireActions(root);
@@ -1276,12 +1324,13 @@ function stoBand() {
   const D = S.storage || {};
   return Object.assign({}, D.band || {}, S.stoBand || {});
 }
-function stoKpis(D) {
+function stoKpis(D, brief = false) {
   const sim = S.stoSim, k = (sim || {}).kpis || D.kpis || {}, p = D.kpis || {};
   const lbl = sim ? tr("Simulation") : tr("Plan");
   const delta = sim ? `${sigEur(k.savings_day - (p.savings_day || 0))} ${tr("gegenüber aktuellem Plan")}` : tr("gegenüber Heizen ohne Speicher");
   let out = `<div class="kpis">${kpi(sim ? `${SAVE_TITLE} (${lbl})` : SAVE_TITLE, `${fmt(k.savings_day, 2)} <small>${tr("€/Tag")}</small>`, delta + negNote(k.savings_day))}
     ${kpi(`${tr("Kosten")} ${lbl}`, `${fmt(k.plan_cost, 2)} <small>${FT_CUR}</small>`, k.fire_saving_eur > 0.0005 ? `${tr("Kamin spart schon {0} € ({1} kWh Wärme)", [fmt(k.fire_saving_eur, 2), fmt(k.fire_heat_kwh, 1)])}` : "")}${kpi(tr("Kosten ohne Speicher"), `${fmt(k.baseline_cost, 2)} <small>${FT_CUR}</small>`)}`;
+  if (brief) return out + "</div>" + curveDetails(k);       // 0.93.0: the standard view – saving and costs
   if (k.starts != null) {
     out += `${kpi(tr("Verdichterstarts"), k.starts, tr("eine schon laufende WP zählt nicht"))}${kpi(tr("Längster Lauf"), `${k.longest_run_h} <small>h</small>`)}
       ${kpi(tr("Planer"), esc(k.solver_label || "–"), `${tr("Mindestleistung {0} kW · {1} € je Start · Mindestlauf {2} h", [fmt(k.min_heat_kw, 2), fmt(k.start_cost_eur, 2), k.min_run_hours])}`)}`;
@@ -1520,6 +1569,20 @@ function renderStorage(root) {
   if (D.mode === "off") { root.innerHTML = `<div class="card"><h3>${tr("Estrich als Speicher")}</h3><p>${md(D.mode_text)}</p></div>`; return; }
   if (!D.available) { root.innerHTML = `<div class="card"><h3>${tr("Estrich als Speicher")}</h3><p class="msgbox info">${esc(D.no_plan || tr("Noch kein Plan."))}</p><p class="sub">${md(D.mode_text || "")}</p></div>`; return; }
   const sim = !!S.stoSim;
+  if (!isExpert()) {                     // 0.93.0: the standard view – the plan's figures and the savings
+    root.innerHTML = `<div class="card"><h3>${tr("Plan jetzt")} <span class="sub">${tr("von")} ${esc(dayTime(D.ts))}</span></h3>${stoKpis(D, true)}</div>
+      ${savingsHTML()}
+      ${expertHint(tr("Simulation, Estrich und Vorlauf, COP, Plan gegen Wirklichkeit und Nachspielen zeigt die Ansicht Experte."))}`;
+    drawStorageExtras();
+    wireExpertHint(root);
+    root.querySelectorAll(".chips.sel button").forEach((b) => b.addEventListener("click", async () => {
+      S.stoSavDays = Number(b.dataset.v);
+      b.parentElement.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+      try { await load(["stoSav"]); } catch (e) { return; }
+      show();
+    }));
+    return;
+  }
   root.innerHTML = `<div class="card"><h3>${tr("Plan jetzt")} <span class="sub">${tr("von")} ${esc(dayTime(D.ts))}${sim ? tr(" · Simulation") : ""}</span></h3>${stoKpis(D)}</div>
     ${stoFormHTML(D)}
     <div class="grid g-why mt">
@@ -1724,14 +1787,14 @@ function renderDhw(root) {
         <div>${manualBtn} <span class="sub act-msg">${esc(manualSub)}</span></div>${actionNote()}
         ${(V.notes || []).length ? `<ul class="why mt">${V.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
       </div>
-      <div class="card"><h3>${tr("Gelernt")}</h3>
+      ${isExpert() ? `<div class="card"><h3>${tr("Gelernt")}</h3>
         <div class="grid g-4">${kpi(d.from_data ? tr("Leistung (gelernt)") : tr("Leistung (Start)"), `${fmt(d.rate_kw, 1)} <small>kW</small>`)}${kpi("COP", fmt(d.cop, 2))}${kpi(tr("Volumen"), `${fmt(d.volume_l, 0)} <small>l</small>`)}${kpi(tr("Ladungen"), String(d.charges_learned != null ? d.charges_learned : "–"))}</div>
         <div id="dhw-cool" class="chart" style="height:${chartH(150)}px"></div>
         <p class="sub">${tr("Abkühlung je Tagesstunde (K/h).")}</p>
         <div>${actionBtn("dhw_calibrate", tr("Warmwasser kalibrieren"), { confirm: tr("Ladungen und Abkühlung aus den letzten Tagen neu lernen?") })} <span class="sub act-msg">${esc(calSub)}</span></div>
-      </div>
+      </div>` : ""}
     </div>
-    <div class="mt">${chartCard("dhw-tank", tr("Speicher – letzte 48 h"), chartH(300), `${tr("Blau hinterlegt: Ladungen; mit Rahmen: die geplante Ladung. Ausgang")} ${esc(V.go_entity || "–")}${tr(": Go bleibt mindestens")} ${V.go_minutes != null ? V.go_minutes : "–"} min an.`)}</div>`;
+    <div class="mt">${chartCard("dhw-tank", tr("Speicher – letzte 48 h"), chartH(300), `${tr("Blau hinterlegt: Ladungen; mit Rahmen: die geplante Ladung. Ausgang")} ${esc(V.go_entity || "–")}${tr(": Go bleibt mindestens {0} min an.", [V.go_minutes != null ? V.go_minutes : "–"])}`)}</div>`;
   wireActions(root);
   const hist = V.history || [];
   const areas = [];
@@ -1754,7 +1817,7 @@ function renderDhw(root) {
   });
   S.hours = storedHours();
   const cool = d.cooling_k_per_h || {};
-  if ((cool.top || []).length || (cool.load || []).length) {
+  if ($("#dhw-cool") && ((cool.top || []).length || (cool.load || []).length)) {
     const hrs = Array.from({ length: 24 }, (_, i) => i);
     chart($("#dhw-cool")).setOption({
       animation: false, legend: legendOpt(), tooltip: tip({ valueFormatter: (v) => fmt(v, 2) }), grid: { left: 40, right: 10, top: 28, bottom: 22 },
@@ -2189,11 +2252,12 @@ function renderSettings(root) {
       <p class="sub mt">${W.has_fitted ? tr("Es gibt bereits gefittete Werte. „Übernehmen“ schreibt die Startwerte in die Konfiguration und stellt <code>two_node_params_source</code> auf <code>auto</code>: FloorTwin rechnet weiter mit dem Fit, die Startwerte wirken erst, wenn du auf <code>config</code> umstellst oder der Fit zurückgesetzt wird.") : tr("„Übernehmen“ schreibt die Startwerte und stellt <code>two_node_params_source</code> auf <code>auto</code>: sobald der nächtliche Fit gelaufen ist, rechnet FloorTwin mit den gelernten Werten.")}</p>
       ${ing ? `<div>${actionBtn("wizard_apply", tr("Übernehmen"), { primary: true, reload: true, confirm: tr("Die Startwerte in die Add-on-Optionen schreiben?") })} <span class="act-msg sub"></span></div>` : ingOnly()}</div>`}
     ${I.error ? secErr(I) : importHTML(I, ing)}
-    ${D.expert && D.expert.error ? secErr(D.expert) : expertHTML(D.expert, ing)}
+    ${!isExpert() ? expertHint(tr("Die Experteneinstellungen (alle weiteren Optionen) zeigt die Ansicht Experte.")) : D.expert && D.expert.error ? secErr(D.expert) : expertHTML(D.expert, ing)}
     <div class="card mt"><h3>${tr("Heizkreise")}</h3><p class="sub">${tr("Räume, Heizkreise, Verteiler, neue Ablesungen und gesperrte Nächte bearbeitest du auf der Seite")} <a href="#/heizkreise">${tr("Heizkreise")}</a>.</p></div>`;
   wireActions(root);
   wireForms(root);
   wireDiscard();
+  wireExpertHint(root);
   const form = $("#wzform");
   if (form) {
   form.addEventListener("input", () => { S.wz = wzValues(); clearTimeout(wzT); wzT = setTimeout(wzRefresh, 400); });
@@ -2310,7 +2374,7 @@ async function show() {
   renderNav(page);
   const root = $("#page");
   try {
-    await load(Array.from(new Set(["now"].concat(page.needs || []))));
+    await load(Array.from(new Set(["now"].concat(page.needs || [], isExpert() ? page.expertNeeds || [] : []))));
   } catch (e) {
     root.innerHTML = `<div class="card"><h3>${tr("Keine Verbindung")}</h3><p class="sub">${esc(e.message)}</p></div>`;
     return;
@@ -2333,5 +2397,7 @@ let resizeT = null;
 window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (!busy()) show(); }, 250); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && !busy()) show(); });
 S.hours = storedHours();
+S.level = readLevel();
+renderLevel();
 show();
 schedule();

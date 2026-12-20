@@ -295,6 +295,43 @@ def comfort(devs: Sequence[float], lower_k: float = 0.0, upper_k: float = 0.0) -
             "band_lower_k": round(float(lower_k), 2), "band_upper_k": round(float(upper_k), 2)}
 
 
+BAND_STEP_MAX_H = 1.0 / 3.0   # 0.93.0: a log gap counts at most 20 min (one or two cycles)
+
+
+def band_comfort(rows: Sequence[Dict[str, Any]], lower_k: float, upper_k: float,
+                 tol_k: float = COMFORT_TOL_K) -> Dict[str, Any]:
+    """Measured time in the comfort band from log rows (0.93.0, the overview's figure).
+
+    The band is target − ``lower_k`` … target + ``upper_k`` with ``tol_k`` on both edges.  Each
+    row counts for the time until the next row (at most ``BAND_STEP_MAX_H``).  Rows outside
+    heating, without room or target, or with the fireplace burning (its heat is no control error)
+    are left out."""
+    pts = []
+    for r in rows:
+        if r.get("climate") not in (None, "heating"):
+            continue
+        m = r.get("meas") or {}
+        rm, tg = m.get("room"), r.get("target")
+        if rm is None or tg is None or r.get("_t") is None or m.get("fireplace"):
+            continue
+        pts.append((float(r["_t"]), float(rm) - float(tg)))
+    out: Dict[str, Any] = {"hours": 0.0, "share": None, "hours_below": 0.0, "hours_above": 0.0,
+                           "band_lower_k": round(float(lower_k), 2), "band_upper_k": round(float(upper_k), 2)}
+    if not pts:
+        return out
+    t = np.array([x[0] for x in pts])
+    d = np.array([x[1] for x in pts])
+    dt = np.diff(t, append=t[-1] + (np.median(np.diff(t)) if len(t) > 1 else 600.0)) / 3600.0
+    w = np.clip(dt, 0.0, BAND_STEP_MAX_H)
+    lo, hi = -(float(lower_k) + float(tol_k)), float(upper_k) + float(tol_k)
+    total = float(w.sum())
+    below, above = float(w[d < lo].sum()), float(w[d > hi].sum())
+    out.update(hours=round(total, 1), hours_below=round(below, 1), hours_above=round(above, 1),
+               share=round((total - below - above) / total, 3) if total > 0 else None,
+               min_dev_k=round(float(d.min()), 2), mean_dev_k=round(float(d.mean()), 3))
+    return out
+
+
 def replay(rows: List[Dict[str, Any]], p: tn.TwoNodeParams, horizon_h: int = 24,
            cop: float = 4.6, progress=None, band: Optional[Dict[str, Any]] = None,
            runs: Sequence[str] = ("storage", "without_storage")) -> Optional[Dict[str, Any]]:

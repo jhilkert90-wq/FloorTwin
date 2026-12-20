@@ -1,5 +1,9 @@
 # Progress
 
+## Added (0.93.0)
+- Standard / Experte toggle per browser; Diagnose menu, detail charts and expert settings only in Experte.
+- Overview figure: time in the comfort band over 7 days with hours below and above.
+
 ## Fixed (0.92.3)
 - Valve heat taken from the screed in plan, controller C, load forecast, leads, comfort start.
 - Room sensor away: heating curve after `fallback_room_missing_min` (30 min).

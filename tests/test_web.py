@@ -1581,3 +1581,37 @@ def test_band_variants_compare_recommend_and_apply(monkeypatch):
     assert [v["id"] for v in web_storage.band_variants()] == ["now", "lower", "mix"]
     assert web_storage.start_bandtune({"days": 3})["ok"] and web_storage.replay_state()["days"] == 14
     web_storage._REPLAY.update(running=False)
+
+
+def test_status_extras_comfort_in_the_band(client):
+    # 0.93.0: the overview judges the room by the comfort band of the options, not ± 0.2 K
+    from floortwin.web import storage as web_storage
+    t0 = datetime(2026, 12, 10, 13, 0, tzinfo=timezone.utc)
+    rows = [_row(t0 - timedelta(minutes=10 * i), room=22.3 + (0.4 if i < 12 else -0.3 if i < 18 else 0.0),
+                 target=22.3, climate="heating") for i in range(36, -1, -1)]
+    _write_log(rows)
+    config.set_option("storage_mode", "active")
+    web_storage.clear_cache()
+    c = client.get("/api/status_extras").json()["comfort"]
+    assert c["source"] == "storage" and c["band_lower_k"] == 0.2 and c["band_upper_k"] == 0.5
+    assert c["hours_below"] == pytest.approx(1.0) and c["hours_above"] == 0.0 and c["days"] == 7
+    config.set_option("storage_mode", "off")
+    web_storage.clear_cache()
+    c = client.get("/api/status_extras").json()["comfort"]
+    assert c["source"] == "C" and c["hours_above"] == pytest.approx(2.0) and c["hours_below"] == pytest.approx(1.0)
+    config.set_option("storage_mode", config.DEFAULTS["storage_mode"])
+
+
+def test_standard_expert_toggle_is_wired():
+    with open(os.path.join(ROOT, "app/floortwin/web/static/index.html"), encoding="utf-8") as fh:
+        html = fh.read()
+    with open(os.path.join(ROOT, "app/floortwin/web/static/app.js"), encoding="utf-8") as fh:
+        js = fh.read()
+    assert 'id="st-level"' in html
+    assert 'try { return localStorage.getItem(LEVEL_KEY) === "expert" ? "expert" : "standard"; } catch (e) { return "standard"; }' in js
+    assert "try { localStorage.setItem(LEVEL_KEY, S.level); } catch (e)" in js
+    assert "isExpert() || active.diag" in js                 # the Diagnose menu only for experts
+    assert 'expertNeeds: ["stoCop", "stoPe", "stoReplay"]' in js
+    for fn in ("renderStorage", "renderHeatPump", "renderSettings"):
+        body = js[js.index(f"function {fn}("):]
+        assert "isExpert()" in body[:body.index("\nfunction ")], fn

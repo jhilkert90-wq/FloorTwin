@@ -57,13 +57,20 @@ both write the same shared sensors.
 Five main pages, plus a **Diagnose** menu for the details. Pages and cards for parts you have
 not set up (fireplace, hot water, NIBE degree minutes, frequency limit, defrost) are hidden.
 
+**Standard | Experte** (top right, 0.93.0). *Standard* shows what you need day to day, with at
+most two charts per page. *Experte* adds the details: the hourly plan table, the simulation,
+screed and supply, COP, plan against reality and replays on *Plan & Speicher*; the power profile,
+frequency limit, net defrost heat and learning on *Wärmepumpe & Warmwasser*; the expert settings;
+and the **Diagnose** menu. Each browser remembers its choice; a new browser starts in Standard.
+A link to a Diagnose page (e.g. *Heizkreise* from the settings) opens it in both views.
+
 | Page | What you see |
 |---|---|
-| **Übersicht** | energy flow now, today's plan as a strip, "Why is the controller doing this?", room, heat pump and the savings |
-| **Plan & Speicher** | the last 24 h and the plan on one time axis, then the storage plan: heat, price and limits per hour, room band, screed, COP; a what-if simulation; planned against delivered; replays of past days |
+| **Übersicht** | energy flow now, today's plan as a strip, "Why is the controller doing this?", room, heat pump, *Im Komfortband* (below) and the savings |
+| **Plan & Speicher** | the last 24 h and the plan on one time axis, the plan's saving and costs and the saving per plan; in *Experte* also the hourly table, heat, price and limits per hour, room band, screed, COP, a what-if simulation, planned against delivered and replays of past days |
 | **Statistik** | heat, electricity, performance factor (COP over the period) and cost per day, week, month and year; heating and hot water separately; savings against two references (below) |
-| **Wärmepumpe & Warmwasser** | the compressor's learned power profile, frequency limit and defrost (if set up), then the hot-water plan (if set up) |
-| **Einstellungen** | installation assistant, data import, start values, and the expert settings (see below) |
+| **Wärmepumpe & Warmwasser** | the heat pump now, its frequency limit and today's defrosts, then the hot-water tank and plan (if set up); in *Experte* the learned power profile, the limit's and defrost's charts and the learning buttons |
+| **Einstellungen** | installation assistant, data import, start values; in *Experte* also the expert settings (see below) |
 | **Diagnose → Verlauf** | all measured values over 6 h to 7 days |
 | **Diagnose → Heizkreise** | hydraulic balancing per circuit |
 | **Diagnose → Kamin** | fireplace heat, learned fire course (only with a fireplace sensor) |
@@ -72,6 +79,14 @@ not set up (fireplace, hot water, NIBE degree minutes, frequency limit, defrost)
 | **Diagnose → Räume** | room models, the weighted room mean, weights and target offsets per room, and the switch for the room control (0.84.0) |
 
 Old links such as `#/speicher` or `#/warmwasser` still open the right page.
+
+### Im Komfortband
+The overview card *Im Komfortband · 7 Tage* shows how much of the last 7 days the measured room
+spent inside the comfort band, and the hours below and above it. With `storage_mode: active` the
+band is target − `price_expensive_offset_k` … target + the larger of `price_cheap_offset_k` and
+`pv_offset_k` (at least 0.1 K per side), so intended pre-heating and lowering count as comfort;
+without the storage plan it is target ± 0.2 K. 0.02 K tolerance on both edges. Fireplace and
+cooling times do not count. The room card says *im Band*, *zu warm* or *zu kalt* by the same band.
 
 ### Savings
 There is one headline number everywhere: **Ersparnis gegenüber normaler Regelung**: what the

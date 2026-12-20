@@ -97,3 +97,9 @@ label.cb{display:block;margin:6px 0;font-size:13px;color:var(--tx2)}label.cb.inl
 .act-msg.err,#impmsg.err,#seedmsg.err,#balcsvmsg.err{color:var(--exp)}
 h4{margin:8px 0 6px;font-size:13px;color:var(--tx2)}
 .wzgrid select{max-width:18em}
+/* 0.93.0: Standard / Experte in the header */
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--card2)}
+.seg button{font:inherit;font-size:12px;padding:3px 10px;border:0;background:transparent;color:var(--mu);cursor:pointer;min-height:26px}
+.seg button.on{background:var(--plan);color:var(--bg);font-weight:600}
+.seg button:focus-visible,.linkbtn:focus-visible{outline:2px solid var(--plan);outline-offset:1px}
+.linkbtn{font:inherit;background:none;border:0;padding:0;color:var(--plan);text-decoration:underline;cursor:pointer}

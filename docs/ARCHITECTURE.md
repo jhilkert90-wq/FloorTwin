@@ -177,7 +177,7 @@ pump: FloorTwin's own when active, the legacy outlet in shadow.
   heat, so the drive asks for the gross heat of that frequency.
 - 0.37.0 planning reserve: `storage.plan` raises the lower band of the room constraint by
   `storage_comfort_reserve_k` (≤ `price_expensive_offset_k`); `band` reports `low`, `low_planned`,
-  `reserve_k`.
+  `reserve_k` (0.91.0: per hour, see the uncertainty reserve under statistics).
 
 ## Fireplace from its temperature (`fireplace.py`, 0.35.0)
 - `read_measurement`: `fireplace` = share = clip((T − t0)/(60 − t0), 0, 2) from
@@ -1067,6 +1067,22 @@ the image (pyyaml was missing 0.81.0–0.88.0).
   `summary` adds `curve_actual_eur`, `c_actual_eur`, `c_days`, `hours_possible`,
   `fixed_price_hours`, cooling fields; `storage.flat_price()` = `fixed_price_eur_kwh` or 0.30; the
   plan's curve cost prices its PV share at the feed-in tariff.
+- 0.91.0: `record_row` also keeps `fo` (mean of the plan's `outdoor` over `ff_hours()` = 2 × screed
+  time), `sv` (`savings_eur_per_day`) and `mx` (`max_heat_kw_h[0]`); `replay_pending` re-reads the
+  log rows for them before replaying. `replay_day(…, forecast)` → `forecast_offsets` (per hour with
+  `fo`: forecast − real outdoor mean over the window, held over the hour, ±5 K) →
+  `loadforecast.simulate_heat(…, ff_offset)` adds it to the feed-forward's outdoor mean;
+  `ff_share` / `ff_err_k` per day; `REPLAY_VERSION` 3. `summary` per replayed day:
+  `split_day` (timing = real el × (C's mean price − real mean price), quantity = (C el − real el) ×
+  C's mean price; they add up to the saving), `shift_bound` (greedy: C's heat from the dearest
+  hours into the cheapest hours' headroom `mx − cr`, ÷ the day's AZ), mean `sv` →
+  `save_timing_eur`, `save_qty_eur`, `save_bound_eur`, `save_planned_eur`.
+- 0.91.0 uncertainty reserve: `forecast.update_bias` keeps `var_k2` (EWMA over 48 h of
+  (now_k − long_k)²), `forecast.sigma_k()` = its root. `storage.plan(…, ta_sigma_k)` with
+  `storage_reserve_k_per_k` > 0: reserve per hour = `storage_comfort_reserve_k` + k·σ·
+  `dear_hours_in(price)` (hours passed in the run above the mean price; PV hours count at the
+  feed-in tariff), clipped to `price_expensive_offset_k`; `band` adds `reserve_max_k`,
+  `forecast_sigma_k`. The cycle passes `forecast.sigma_k()` and saves it with the what-if inputs.
 - `stats.summary(period)` (day 31 / month 13 / year 5, local time): energy, AZ = heat ÷ el, actual
   cost, curve cost (current `active_params`, `loadforecast.cop_curve` at the hour's outdoor),
   controller C cost from `cr` and savings, standby; curve and C use the COP line × the day factor

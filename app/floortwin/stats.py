@@ -45,9 +45,10 @@ LOGGER = logging.getLogger(__name__)
 STORE_FILE = "stats_hours.json"
 PLAN_FILE = "stats_plan_hours.json"
 VERSION = 5                         # 0.90.0: cooling apart (hc / ec)
-REPLAY_VERSION = 2                  # 0.90.0: C replay with the measured hourly heat
+REPLAY_VERSION = 3                  # 0.91.0: C replay sees the outdoor forecast it would have had
 REPLAY_MAX_STORED_SHARE = 0.5       # |stored heat| above this share of the day's heat: implausible
 REPLAY_OLD_MAX_DEV = 0.2            # an old replay whose real heat differs more from the measured
+REPLAY_MAX_FF_ERR_K = 5.0           # forecast error the replayed feed-forward takes at most
 COOL_MIN_TA = 15.0                  # without a cooling signal: negative heat at this outdoor mean or above
 REPLAY_MIN_COVER = 0.8              # a day is replayed with at least this share of logged time
 REPLAY_MAX_GAP_H = 1.0              # … and no gap in the log longer than this
@@ -340,9 +341,16 @@ def record_prices(plan: Dict[str, Any], entries: Iterable[Tuple[Any, Any]]) -> i
     return n
 
 
+def ff_hours() -> int:
+    """Hours of outdoor forecast controller C's feed-forward averages (2 × screed time)."""
+    return max(1, int(round(2 * float(config.CASCADE_SLAB_HOURS))))
+
+
 def record_row(plan: Dict[str, Any], row: Dict[str, Any]) -> bool:
     """Controller C heat, the plan's COP, the price and the target of the row's clock hour (the
-    first plan row of the hour counts; a price already known from the cache is kept)."""
+    first plan row of the hour counts; a price already known from the cache is kept).
+    0.91.0: also ``fo`` – the mean outdoor forecast over the feed-forward window –, ``sv`` – the
+    plan's own expected saving per day – and ``mx`` – the most heat the heat pump could give."""
     sto = row.get("storage") or {}
     ts = row.get("ts")
     if not ts or not sto.get("heat_kw"):
@@ -355,9 +363,22 @@ def record_row(plan: Dict[str, Any], row: Dict[str, Any]) -> bool:
         if v is not None and key not in h:
             h[key] = round(v, 4)
             changed = True
+    fc = [v for v in (_num(x) for x in (sto.get("outdoor") or [])[:ff_hours()]) if v is not None]
+    if fc and "fo" not in h:
+        h["fo"] = round(sum(fc) / len(fc), 2)
+        changed = True
+    sv = _num(sto.get("savings_eur_per_day"))
+    if sv is not None and "sv" not in h:
+        h["sv"] = round(sv, 3)
+        changed = True
     tg = _num(row.get("target"))
     if tg is not None and "tg" not in h:
         h["tg"] = round(tg, 2)
+        changed = True
+    mx = sto.get("max_heat_kw_h") or []
+    v = _num(mx[0]) if mx else None
+    if v is not None and "mx" not in h:
+        h["mx"] = round(v, 3)
         changed = True
     if "p" not in h and h.get("pr") is not None:
         h["p"] = h["pr"]
@@ -451,7 +472,8 @@ def _row_point(r: Dict[str, Any]) -> Optional[Tuple[float, float, float, float, 
 
 def replay_day(points: List[Tuple[float, float, float, float, float, Optional[float]]], p: Any,
                start: datetime, end: datetime,
-               measured: Optional[Dict[str, float]] = None) -> Optional[Dict[str, Any]]:
+               measured: Optional[Dict[str, float]] = None,
+               forecast: Optional[Dict[str, float]] = None) -> Optional[Dict[str, Any]]:
     """Heat controller C would have given on one day without storage, per UTC hour.
 
     ``points``: log rows as :func:`_row_point` gives them, sorted, covering ``start``…``end`` (the
@@ -461,7 +483,10 @@ def replay_day(points: List[Tuple[float, float, float, float, float, Optional[fl
     model's room equation hold (fire, sun, people, airing, model error – all real); C runs from the
     first state with that gain (:func:`loadforecast.simulate_heat`).  The real heat runs through the
     same model; the difference of the heat stored at the end (``cs·Δscreed + cr·Δroom``) is added
-    to C, spread over its hours.  None when the log covers less than ``REPLAY_MIN_COVER``."""
+    to C, spread over its hours.  None when the log covers less than ``REPLAY_MIN_COVER``.
+    ``forecast`` (0.91.0, hour key → mean outdoor forecast over the feed-forward window, ``fo``):
+    C's feed-forward sees that forecast's error instead of the real future, like the live
+    controller did; hours without one keep the real future (``ff_share`` says how many had one)."""
     from . import loadforecast
     from . import model as tn
     t0, t1 = start.timestamp(), end.timestamp()
@@ -495,8 +520,11 @@ def replay_day(points: List[Tuple[float, float, float, float, float, Optional[fl
     gain = p.cr * np.diff(room) / tn.STEP_H - flow + p.u * (room[:-1] - ta[:-1])
     tgs = [x[5] for x in inside if x[5] is not None]
     target = float(np.median(tgs)) if tgs else DEFAULT_TARGET
+    keys = [hour_key(pd.Timestamp(grid[k], unit="s", tz="UTC")) for k in range(n)]
+    offset, ff_n = forecast_offsets(keys, ta[:n], forecast or {})
     heat_c = loadforecast.simulate_heat(p, float(room[0]), float(screed[0]), ta[:n], gain, target, 0.0,
-                                        (float(config.CLAMP_MIN_ABS), float(config.CLAMP_MAX_ABS)))
+                                        (float(config.CLAMP_MIN_ABS), float(config.CLAMP_MAX_ABS)),
+                                        ff_offset=offset if ff_n else None)
     a_r, a_s = float(room[0]), float(screed[0])
     for k in range(n):
         a_r, a_s = tn.step(p, a_r, a_s, ta[k], gain[k], q[k])
@@ -514,18 +542,45 @@ def replay_day(points: List[Tuple[float, float, float, float, float, Optional[fl
         kwh = kwh * (fair / total) if total > 1e-6 else np.full(n, fair / n)
         hours: Dict[str, float] = {}
         for k in range(n):
-            key = hour_key(pd.Timestamp(grid[k], unit="s", tz="UTC"))
-            hours[key] = hours.get(key, 0.0) + float(kwh[k])
+            hours[keys[k]] = hours.get(keys[k], 0.0) + float(kwh[k])
         return {k: round(v, 4) for k, v in hours.items()}, fair, total, float(stored)
 
     hours, fair, total, stored = fair_hours(heat_c)
     actual = float(np.sum(q) * tn.STEP_H)
     out = {"hours": hours, "c_kwh": round(fair, 2), "c_raw_kwh": round(total, 2), "stored_kwh": round(stored, 2),
            "actual_kwh": round(actual, 2), "target": round(target, 2), "covered_h": round(covered, 2),
-           "version": REPLAY_VERSION}
+           "version": REPLAY_VERSION, "ff_share": round(ff_n / n, 3) if n else 0.0,
+           "ff_err_k": round(float(np.mean(offset)), 2) if ff_n else 0.0}
     if actual > 5.0 and abs(stored) > REPLAY_MAX_STORED_SHARE * actual:
         out["implausible"] = True                # the stored-heat correction would dominate the day
     return out
+
+
+def forecast_offsets(keys: List[str], ta: np.ndarray, forecast: Dict[str, float]) -> Tuple[np.ndarray, int]:
+    """Per 10-min step: forecast − real outdoor mean over the feed-forward window, taken at the
+    start of each hour with a forecast (``fo``) and held over the hour; the real mean uses the
+    steps of the day that are there (at least half the window, else the hour before's error
+    holds).  Clipped to ±``REPLAY_MAX_FF_ERR_K``.  Returns (offsets, steps with a forecast)."""
+    from . import model as tn
+    n = len(keys)
+    w = max(1, int(round(ff_hours() / tn.STEP_H)))
+    out = np.zeros(n)
+    have = 0
+    err = None
+    k = 0
+    while k < n:
+        j = k
+        while j < n and keys[j] == keys[k]:
+            j += 1
+        fo = forecast.get(keys[k])
+        if fo is not None:
+            end = min(n, k + w)
+            if end - k >= w / 2 or err is None:
+                err = float(np.clip(float(fo) - float(np.mean(ta[k:end])), -REPLAY_MAX_FF_ERR_K, REPLAY_MAX_FF_ERR_K))
+            out[k:j] = err
+            have += j - k
+        k = j
+    return out, have
 
 
 def _measured_by_day(hours_st: Dict[str, Any]) -> Dict[str, float]:
@@ -555,6 +610,10 @@ def replay_pending(log_path: str, now: Optional[float] = None, force: bool = Fal
     p, _ = active_params()
     hours_st = load().get("hours") or {}
     measured = {k: float(r["hh"]) for k, r in hours_st.items() if r.get("hh") is not None}
+    for path in (log_path + ".1", log_path):    # 0.91.0: forecast and planned saving of older hours
+        for row in _log_rows(path):
+            record_row(plan, row)
+    forecast = {k: float(h["fo"]) for k, h in plan["hours"].items() if h.get("fo") is not None}
     pts = []
     for path in (log_path + ".1", log_path):
         for r in _state_rows(path):
@@ -576,7 +635,7 @@ def replay_pending(log_path: str, now: Optional[float] = None, force: bool = Fal
         start, end = _day_bounds(day)
         if day in done or end.timestamp() > now - 600.0:
             continue
-        res = replay_day(pts, p, start, end, measured)
+        res = replay_day(pts, p, start, end, measured, forecast)
         if res is None:
             if day in redo:
                 continue                         # judged below like a day outside the log
@@ -731,6 +790,41 @@ def _possible_hours(key: str, period: str, now: datetime) -> int:
     return max(0, int(round((end - start).total_seconds() / 3600.0)))
 
 
+def split_day(c_el: float, c_cost: float, a_el: float, a_cost: float) -> Tuple[float, float]:
+    """0.91.0: a day's saving against controller C (``c_cost − a_cost``) as (timing, quantity):
+    timing = the real electricity × (C's mean price − the real mean price) – heat moved into cheaper
+    hours; quantity = (C's electricity − the real electricity) × C's mean price – negative when
+    charging the screed costs more electricity (COP, defrosts, losses).  The two add up exactly."""
+    if c_el <= 1e-9 or a_el <= 1e-9:
+        return 0.0, c_cost - a_cost
+    pc, pa = c_cost / c_el, a_cost / a_el
+    return a_el * (pc - pa), (c_el - a_el) * pc
+
+
+def shift_bound(hours: List[Tuple[float, float, Optional[float]]], az: float) -> float:
+    """0.91.0: upper bound of a day's storage saving without any loss: controller C's heat is moved
+    from the dearest hours into the cheapest ones, as far as the heat pump's headroom there (most heat
+    − C's heat) allows – greedy, which is optimal without losses and without the order in time –,
+    priced at the price difference with the day's real heating COP ``az``.  ``hours``: (price C would
+    pay per kWh, C's heat kWh, most heat kWh or None)."""
+    if len(hours) < 2 or az <= 0:
+        return 0.0
+    src = sorted(([h[0], h[1]] for h in hours if h[1] > 0), key=lambda x: -x[0])
+    snk = sorted(([h[0], max(0.0, h[2] - h[1])] for h in hours if h[2] is not None and h[2] > h[1]),
+                 key=lambda x: x[0])
+    gain, i, j = 0.0, 0, 0
+    while i < len(src) and j < len(snk) and src[i][0] > snk[j][0]:
+        m = min(src[i][1], snk[j][1])
+        gain += m * (src[i][0] - snk[j][0])
+        src[i][1] -= m
+        snk[j][1] -= m
+        if src[i][1] <= 1e-9:
+            i += 1
+        if snk[j][1] <= 1e-9:
+            j += 1
+    return gain / az
+
+
 def fixed_price() -> Optional[float]:
     v = _num(getattr(config, "FIXED_PRICE_EUR_KWH", 0.0))
     return v if v is not None and v > 0 else None
@@ -748,7 +842,10 @@ def summary(period: str = "day", now: Optional[datetime] = None) -> Dict[str, An
       at the room target minus the base gain; no sun, fire or PV), every hour.
 
     C and the curve get their electricity from :class:`ElModel` × the day factor
-    (:func:`day_factors`).  Each saving compares with the actual cost over the same hours."""
+    (:func:`day_factors`).  Each saving compares with the actual cost over the same hours.
+    0.91.0: the saving against C split into timing and quantity (:func:`split_day`), its loss-free
+    upper bound (:func:`shift_bound`) and the saving the plans expected on those days (mean of their
+    ``savings_eur_per_day``)."""
     from . import loadforecast, storage
     from . import state as state_store
     from .observer import active_params
@@ -766,6 +863,7 @@ def summary(period: str = "day", now: Optional[datetime] = None) -> Dict[str, An
     feed = max(0.0, float(config.FEED_IN_TARIFF_EUR_KWH))
     fixed = fixed_price()
     agg: Dict[str, Dict[str, Any]] = {}
+    per_day: Dict[str, Dict[str, Any]] = {}          # 0.91.0: the saving against C, split per day
     fields = ("hours", "priced", "fixed", "hh", "hw", "eh", "ew", "es", "hc", "ec", "eh_p", "ew_p", "cost_h",
               "cost_w", "cost_s", "curve_heat", "curve_el", "curve_cost", "curve_actual", "curve_hours",
               "c_hours", "c_heat", "c_el", "c_cost", "c_actual", "ta_sum", "ta_n", "pv_el")
@@ -818,6 +916,29 @@ def summary(period: str = "day", now: Optional[datetime] = None) -> Dict[str, An
             a["c_cost"] += e_c * hour_price(price, feed, sur, e_c + ew + es)
             a["c_actual"] += eh * pr
             a["c_days"].add(day)
+            d = per_day.setdefault(day, {"c_el": 0.0, "c_cost": 0.0, "a_el": 0.0, "a_cost": 0.0, "hh": 0.0,
+                                         "eh": 0.0, "hours": [], "sv": [], "period": _period_key(key, period)})
+            d["c_el"] += e_c
+            d["c_cost"] += e_c * hour_price(price, feed, sur, e_c + ew + es)
+            d["a_el"] += eh
+            d["a_cost"] += eh * pr
+            d["hh"] += float(r.get("hh") or 0.0)
+            d["eh"] += eh
+            mx = _num(pl.get("mx"))
+            d["hours"].append((hour_price(price, feed, sur, e_c + ew + es), cr, mx))
+            sv = _num(pl.get("sv"))
+            if sv is not None:
+                d["sv"].append(sv)
+    for d in per_day.values():
+        a = agg[d["period"]]
+        t, q = split_day(d["c_el"], d["c_cost"], d["a_el"], d["a_cost"])
+        a["save_t"] = a.get("save_t", 0.0) + t
+        a["save_q"] = a.get("save_q", 0.0) + q
+        az = d["hh"] / d["eh"] if d["eh"] > 0.5 else 0.0
+        a["save_b"] = a.get("save_b", 0.0) + shift_bound(d["hours"], az)
+        if d["sv"]:
+            a["sv"] = a.get("sv", 0.0) + float(np.mean(d["sv"]))
+            a["sv_days"] = a.get("sv_days", 0) + 1
     rows = []
     for k in sorted(agg, reverse=True)[:PERIODS[period]]:
         a = agg[k]
@@ -849,6 +970,9 @@ def summary(period: str = "day", now: Optional[datetime] = None) -> Dict[str, An
             "c_days": len(a["c_days"]),
             "c_cost_eur": eur(a["c_cost"], c_ok), "c_actual_eur": eur(a["c_actual"], c_ok),
             "savings_vs_c_eur": eur(a["c_cost"] - a["c_actual"], c_ok),
+            "save_timing_eur": eur(a.get("save_t", 0.0), c_ok), "save_qty_eur": eur(a.get("save_q", 0.0), c_ok),
+            "save_bound_eur": eur(a.get("save_b", 0.0), c_ok),
+            "save_planned_eur": eur(a.get("sv", 0.0), c_ok and a.get("sv_days", 0) > 0),
         })
     days = plan_store.get("replay_days") or {}
     return {"period": period, "rows": rows, "configured": configured(), "running": running(),

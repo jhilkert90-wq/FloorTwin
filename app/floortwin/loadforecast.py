@@ -440,12 +440,16 @@ def dhw_standby_profiles(state: Mapping[str, Any], starts: Sequence[datetime]) -
 # Heat demand: two-node model + controller C in closed loop
 # ---------------------------------------------------------------------------
 def simulate_heat(p: tn.TwoNodeParams, room: float, screed: float, ta: np.ndarray, gain: np.ndarray,
-                  target: float, integral_kh: float = 0.0, bounds: tuple = (18.0, 35.0)) -> np.ndarray:
+                  target: float, integral_kh: float = 0.0, bounds: tuple = (18.0, 35.0),
+                  ff_offset: Optional[np.ndarray] = None) -> np.ndarray:
     """Heat into the floor [kW] per 10-min step when controller C controls the house.
 
     Same control law as at runtime (feed-forward over 2 x screed time, PI with
     the integral frozen at its current value, outlet bounds); the heat follows
     the planning model ``eta * m_cp * (outlet - screed)``.
+    ``ff_offset`` (0.91.0, K per step): added to the outdoor mean the feed-forward sees – the
+    error of the forecast C would have had (forecast − real), so a replay does not know the
+    weather better than the live controller did.
     """
     n = len(ta)
     n_ff = max(1, int(round(2 * float(config.CASCADE_SLAB_HOURS) / tn.STEP_H)))
@@ -457,6 +461,8 @@ def simulate_heat(p: tn.TwoNodeParams, room: float, screed: float, ta: np.ndarra
     for k in range(n):
         j = min(n, k + n_ff)
         ta_ff = (cum_ta[j] - cum_ta[k]) / (j - k)
+        if ff_offset is not None:
+            ta_ff += float(ff_offset[k])
         g_ff = (cum_g[j] - cum_g[k]) / (j - k)
         st = {"i": integral_kh, "t": None}
         c = controller.cascade(p, st, 0.0, tr, target, ts, ta_ff, g_ff, freeze=True, bounds=bounds)

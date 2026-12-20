@@ -8,6 +8,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.91.0] - 2026-12-20
+
+### Added
+- Statistics: the saving against controller C is split into **timing gain** (cheaper hours) and
+  **charging loss** (more electricity for the same heat), with the most a storage could have saved
+  without losses and what the plans expected – card "Speicher: Zeitgewinn" and four table columns.
+- Expert option `storage_reserve_k_per_k` (default 0 = off): inside a long stretch of dear hours the
+  plan keeps the room higher by the measured spread of the outdoor forecast error, so it charges
+  before the stretch instead of catching up at dear prices.
+
+### Changed
+- The recomputed controller C sees the outdoor forecast the live controller had, not the real
+  weather ahead; finished days are recomputed once.
+
 ## [0.90.0] - 2026-12-20
 
 ### Added
@@ -2065,7 +2079,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.90.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.91.0...HEAD
+[0.91.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.90.0...v0.91.0
 [0.90.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.89.0...v0.90.0
 [0.89.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.88.1...v0.89.0
 [0.88.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.88.0...v0.88.1

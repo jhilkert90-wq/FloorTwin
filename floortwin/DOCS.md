@@ -198,6 +198,19 @@ electricity at the feed-in tariff):
 For C and the curve the electricity comes from the same model as the plan: in frost the measured
 net COP per power with the defrosts, matched each day to what the house really used.
 
+Since 0.91.0 the recomputed C sees the outdoor forecast it would have had, not the real weather
+ahead. The card **Speicher: Zeitgewinn** splits the saving against C:
+- **Zeitgewinn**: heat moved into cheaper hours;
+- **Ladeverlust**: the extra electricity charging costs (higher supply in frost, more defrosts,
+  a warmer screed loses more);
+- **möglich ohne Verluste**: the most a storage could have saved on those days with the prices and
+  the heat pump's headroom;
+- **die Pläne erwarteten**: what the plans had promised.
+
+Small savings against C come from small price differences within a day, little headroom in frost
+and catching up in dear hours after a forecast that was too warm. The expert option
+`storage_reserve_k_per_k` (default off) makes the plan keep more reserve before a long dear stretch.
+
 ## Sensor outages and notifications (0.89.0)
 Every cycle FloorTwin checks each input it reads: all entity options, the switched return valves
 and the room, return and supply sensors of the circuit setup. An input that is missing,

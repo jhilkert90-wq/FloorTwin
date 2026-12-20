@@ -573,6 +573,9 @@ configuration:
   storage_comfort_reserve_k:
     name: '[Storage] Planning reserve above the lower band K (default 0.05)'
     description: 'The plan keeps the room this much above the lower edge of the comfort band, so a disturbance it cannot foresee (airing, a longer hot water charge) does not take the room below the band at once. Only for planning; at most the expensive offset. 0 = plan right to the edge.'
+  storage_reserve_k_per_k:
+    name: '[Storage] Extra reserve per K of forecast error and dear hour (default 0 = off)'
+    description: 'Before a long stretch of dear hours the plan keeps the room higher: reserve = planning reserve + this value × the measured spread of the outdoor forecast error (K) × the hours since the dear stretch began. The plan then charges a little more in cheap hours instead of catching up in dear hours after a forecast that was too warm. At most the expensive offset. A starting value is 0.02.'
   storage_plan_change_eur_per_kwh:
     name: '[Storage] Cost per kWh of plan change EUR (default 0.03, max. 0.2)'
     description: 'Every kWh the new plan deviates from the previous one in the next hours costs this much in the plan (full in the next 3 h, fading to 0 at 12 h). A new schedule must be clearly cheaper to replace the old one, so the plan no longer jumps for cents. 0 = off.'

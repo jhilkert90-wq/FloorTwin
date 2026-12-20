@@ -1044,7 +1044,8 @@ class FloorTwin:
                               heat_now_kw=self._delivered if running and self._delivered is not None
                               and self._delivered > 0 else None,                       # 0.82.0: soft start
                               start_hold=bool(hold),                                   # 0.83.0
-                              target_shift=shift)                                      # 0.84.0
+                              target_shift=shift,                                      # 0.84.0
+                              ta_sigma_k=forecast.sigma_k())                           # 0.91.0
         self.plan_p = p
         result = storage.plan(p, dhw=self.dhw_prep, **self.plan_args)
         # inputs of this plan for the dashboard's what-if simulation (0.18.0)
@@ -1056,6 +1057,7 @@ class FloorTwin:
                                  prev_heat=prev_heat, run_hours_left=run_left,
                                  prices_q=self.plan_args["prices_q"], heat_now_kw=self.plan_args["heat_now_kw"],
                                  start_hold=bool(hold), target_shift=shift,
+                                 ta_sigma_k=self.plan_args["ta_sigma_k"],
                                  price_source=filled["source"] if filled else None,
                                  dhw={k: (self.dhw_prep or {}).get(k) for k in ("fixed_occ", "fixed_el_kwh", "fixed_rate_kw",
                                                                                 "fixed_heat_occ", "candidates")}

@@ -344,3 +344,6 @@ Actual, controller C without storage and the strict heating curve share one pric
 (`hour_price`, PV at feed-in) and one electricity model (`stats.ElModel` × `day_factors`). The
 curve heat is `storage.curve_heat` in the plan and in the statistics. Each saving compares with the
 actual cost of the same hours.
+The saving against C is split per day into timing and quantity (`stats.split_day`); they add up
+exactly. Since 0.91.0 the replayed C sees the outdoor forecast error of its hour, so it knows the
+weather no better than the live controller.

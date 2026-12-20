@@ -77,6 +77,9 @@ def update_bias(measured: Optional[float], now: Optional[datetime] = None) -> Op
     else:
         st["now_k"] += (err - st["now_k"]) * (1.0 - math.exp(-dt / BIAS_NOW_TAU_H))
         st["long_k"] += (st["now_k"] - st["long_k"]) * (1.0 - math.exp(-dt / BIAS_LONG_TAU_H))
+        # 0.91.0: spread of the error around its lasting part (for the plan's reserve)
+        st["var_k2"] = float(st.get("var_k2", 0.0)) + ((st["now_k"] - st["long_k"]) ** 2 - float(st.get("var_k2", 0.0))) \
+            * (1.0 - math.exp(-dt / BIAS_LONG_TAU_H))
     st.update(t=ts, err_k=round(err, 3), forecast_now=round(fc, 2), measured=float(measured))
     try:
         os.makedirs(os.path.dirname(_bias_path()), exist_ok=True)
@@ -86,6 +89,13 @@ def update_bias(measured: Optional[float], now: Optional[datetime] = None) -> Op
     except OSError:
         LOGGER.debug("Outdoor bias not saved", exc_info=True)
     return {"error_k": round(err, 2), "now_k": round(st["now_k"], 2), "lasting_k": round(st["long_k"], 2)}
+
+
+def sigma_k() -> float:
+    """0.91.0: spread (K, root of the smoothed squared error around the lasting part) of the outdoor
+    forecast error; 0 while nothing is known."""
+    st = bias_state()
+    return max(0.0, min(BIAS_MAX_K, math.sqrt(max(0.0, float(st.get("var_k2", 0.0))))))
 
 
 def bias_k(h: float) -> float:

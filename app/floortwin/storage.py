@@ -103,6 +103,21 @@ def _responses(p: tn.TwoNodeParams, hours: int) -> tuple:
     return tr, ts                                    # shape (hours, steps)
 
 
+def dear_hours_in(price: Sequence[float]) -> np.ndarray:
+    """0.91.0: per hour, how many hours of its run of hours above the mean price have passed with
+    it (1 in the first dear hour, 0 in an hour at or below the mean) – the room error of a wrong
+    forecast grows over a dear stretch the plan cannot heat through cheaply."""
+    pr = np.asarray(price, float)
+    out = np.zeros(len(pr))
+    if not len(pr):
+        return out
+    mean = float(np.mean(pr))
+    for h in range(len(pr)):
+        if pr[h] > mean + 1e-9:
+            out[h] = 1.0 + (out[h - 1] if h else 0.0)
+    return out
+
+
 def hourly_means(values: np.ndarray, hours: int) -> np.ndarray:
     return np.asarray(values[:hours * STEPS_PER_H], dtype=float).reshape(hours, STEPS_PER_H).mean(axis=1)
 
@@ -216,7 +231,8 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
          prev_heat: Optional[Sequence[Optional[float]]] = None,
          run_hours_left: float = 0.0, dhw: Optional[Dict[str, Any]] = None,
          prices_q: Optional[Sequence[float]] = None, heat_now_kw: Optional[float] = None,
-         start_hold: bool = False, target_shift: Optional[Sequence[float]] = None) -> Dict[str, Any]:
+         start_hold: bool = False, target_shift: Optional[Sequence[float]] = None,
+         ta_sigma_k: Optional[float] = None) -> Dict[str, Any]:
     """Solve the storage plan.  ``ta``/``gain``/``baseline_heat`` are per 10-min step.
 
     ``band`` overrides the options for a what-if simulation (dashboard): keys
@@ -259,6 +275,11 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
 
     ``start_hold`` (0.83.0): the heat pump is on in the first hour (comfort start, or a start already
     under way that may not be withdrawn – see :mod:`floortwin.comfortguard`).
+
+    ``ta_sigma_k`` (0.91.0, :func:`floortwin.forecast.sigma_k`): with ``storage_reserve_k_per_k`` > 0
+    the reserve of each hour grows by that × σ × the dear hours passed in its stretch
+    (:func:`dear_hours_in`), so the plan enters a long dear stretch with a fuller screed (owner's 4.12.2026: forecast 1–3 K
+    too warm, 12 h below the target, catching up at 0.83–1.03 €/kWh).
     """
     band = band or {}
 
@@ -278,7 +299,6 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     low = target - exp_k
     # 0.37.0: planning reserve above the lower edge (never more than the expensive offset)
     reserve = float(np.clip(opt("reserve_k", config.STORAGE_COMFORT_RESERVE_K), 0.0, exp_k))
-    low_plan = low + reserve
     up_grid = target + cheap_k
     up_pv = target + max(pv_k, cheap_k, 0.0)
     # 0.84.0: weighted room mean – the band and the comfort term move per step with the shift of
@@ -295,6 +315,14 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     price = np.array([float(v) if v is not None else fill for v in plist] + [fill] * max(0, H - len(plist)))
     surplus = np.clip(np.asarray(list(pv_surplus_kw)[:H] + [0.0] * max(0, H - len(pv_surplus_kw)), dtype=float),
                       0.0, None)
+    # 0.91.0: more reserve before a long dear stretch, by the spread of the outdoor forecast error
+    k_res = max(0.0, opt("reserve_k_per_k", config.STORAGE_RESERVE_K_PER_K))
+    sigma = max(0.0, float(ta_sigma_k or 0.0))
+    res_h = np.full(H, reserve)
+    if k_res > 0 and sigma > 0:
+        eff = np.where(surplus > 0.5, np.minimum(price, feed_in), price)
+        res_h = np.clip(reserve + k_res * sigma * dear_hours_in(eff), reserve, max(exp_k, reserve))
+    low_plan = low + np.repeat(res_h, STEPS_PER_H)
     cop0 = np.clip(np.asarray(cop, float), float(config.COP_MIN_VALUE), float(config.COP_MAX_VALUE))
     kw = p.kw if p.kw > 0 else 1.0
     k_fixed = max(0.0, float(config.STORAGE_COP_PER_K))
@@ -792,7 +820,8 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         "deviation_from_c_kwh": rnd(float(np.sum(np.abs(q - base_h)))),
         "heat_changes_kw": rnd(float(np.sum(np.abs(np.diff(q))))),
         "baseline_heat_changes_kw": rnd(float(np.sum(np.abs(np.diff(base_h))))),
-        "band": {"low": rnd(low, 2), "low_planned": rnd(low_plan, 2), "reserve_k": rnd(reserve, 3), "grid_high": rnd(up_grid, 2), "pv_high": rnd(up_pv, 2)},
+        "band": {"low": rnd(low, 2), "low_planned": rnd(low + reserve, 2), "reserve_k": rnd(reserve, 3),
+                 "reserve_max_k": rnd(float(np.max(res_h)), 3), "forecast_sigma_k": rnd(sigma, 2), "grid_high": rnd(up_grid, 2), "pv_high": rnd(up_pv, 2)},
         "target_shift_k": [rnd(v, 2) for v in hourly_means(sh, H)] if np.any(sh) else None,     # 0.84.0
         "cop_loss_per_k": [rnd(v, 4) for v in k_cop], "cop_loss_source": cop_loss_source,
         "solver": solver, "min_heat_kw": rnd(p_min, 2),
@@ -893,7 +922,8 @@ def simulate(inputs: Dict[str, Any], band: Dict[str, float]) -> Dict[str, Any]:
                 heat_limits=inputs.get("heat_limits"), prev_heat=inputs.get("prev_heat"),
                 run_hours_left=float(inputs.get("run_hours_left") or 0.0), dhw=inputs.get("dhw"),
                 prices_q=inputs.get("prices_q"), heat_now_kw=inputs.get("heat_now_kw"),
-                start_hold=bool(inputs.get("start_hold")), target_shift=inputs.get("target_shift"))
+                start_hold=bool(inputs.get("start_hold")), target_shift=inputs.get("target_shift"),
+                ta_sigma_k=inputs.get("ta_sigma_k"))
     return res
 
 

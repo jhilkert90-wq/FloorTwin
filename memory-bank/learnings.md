@@ -850,3 +850,13 @@
   curve comparison measured price timing only; the strict curve is 25–140 % above the measured
   heat (December +48 %, October ×2.4 from the sun).
 - The plan forecast of savings against C (0.3–2 € a day) is far above the realised 0.17 € a day.
+- (2026-12-20, storage saving against C) December 2.–19.12.2026: saving 3.27 € = timing 6.95 € −
+  charging loss 3.67 €. A greedy loss-free bound gives 29.37 €, the plans expected 16.99 €. Big
+  spreads only on 3.12. (49 ct) and 4.12. (39 ct); after 8.12. the spread within a day was 3–8 ct.
+  In frost the plan's most heat was about 4.2 kW against 2.5–3.5 kW for C, so only 1–1.5 kW was left
+  to charge. On 4.12. the 04:04 plan expected −0.6…+1.0 °C at midday, real −2.5…−0.1 °C: the room
+  stayed below target for 12 h, with 36.5 kWh at 0.83–1.03 €/kWh.
+- Replaying C with the forecast error instead of the real future changed the December saving only
+  from 3.07 € to 3.27 € (mean error over the feed-forward window: −0.3…+0.65 K per day).
+- A reserve that shrinks towards the end of a dear stretch never binds: the coasting room falls
+  along the same taper. It must grow with the hours passed in the stretch.

@@ -364,6 +364,15 @@ this much above the lower edge, so a disturbance the plan cannot foresee (airing
 water charge) does not take the room below the band at once. It applies to the planning only and
 is never larger than `price_expensive_offset_k`; 0 plans right to the edge as before.
 
+**Uncertainty reserve (0.91.0):** `storage_reserve_k_per_k` (expert, default 0 = off) raises the
+reserve inside a stretch of hours above the mean price: reserve = `storage_comfort_reserve_k` +
+this value × σ × the hours passed in the stretch, at most `price_expensive_offset_k`. σ is the
+spread of the outdoor forecast error FloorTwin measures (`outdoor_bias.json`, `var_k2`). The plan
+then enters a long dear stretch with a fuller screed instead of catching up in dear hours after a
+forecast that was too warm (4.12.2026: 1–3 K too warm, 12 h below the target, catching up at
+0.83–1.03 €/kWh). It costs heat in cheap hours, so it is off by default; 0.02 is a starting value.
+`band.reserve_max_k` and `band.forecast_sigma_k` show what it did.
+
 **Comfort start (0.83.0, `comfort_start_enabled`, default on, storage active only):** the plan may
 plan the room right at the lower edge, but the NIBE needs its degree minutes to reach the start
 value first (owner's night 15./16.12.: GM +54 → −200 took about an hour) and a model error of
@@ -1241,6 +1250,23 @@ shown apart and never added up (0.75.1): no total heat, electricity, performance
   C only on the replayed days (`c_actual_eur`, `c_days`; card and chart "Ist an diesen Tagen"),
   the curve over every priced hour (`curve_actual_eur`). Until 0.89.0 C's cost covered only the
   replayed days but was set against the actual cost of every priced hour.
+- **Fair replay of C** (0.91.0): the replayed C's feed-forward sees the outdoor forecast the live
+  controller had (each hour's first plan row, `fo`) instead of the real future; the gains stay real.
+  `replay_days` show `ff_share` and `ff_err_k`. On the owner's December 2026 data this changed the
+  saving against C only from 3.07 € to 3.27 € – the hindsight was not the reason it is small.
+- **Storage saving split** (0.91.0), per replayed day and summed:
+  - `save_timing_eur` – the real electricity × (C's mean price − the real mean price): heat moved
+    into cheaper hours;
+  - `save_qty_eur` – (C's electricity − the real electricity) × C's mean price: negative when
+    charging costs more electricity for the same heat (COP at a higher supply, defrosts, losses);
+  - the two add up to `savings_vs_c_eur`;
+  - `save_bound_eur` – the most a storage could save without any loss: C's heat moved from the
+    dearest hours into the cheapest hours as far as the heat pump's headroom there allows (most heat
+    of the plan − C's heat), divided by the day's real COP, ignoring the order in time and the
+    screed's limits;
+  - `save_planned_eur` – what the plans expected on those days (mean of `savings_eur_per_day`).
+  December 2026 (owner, 18 days): saving 3.27 € = timing 6.95 € − quantity 3.67 €; possible without
+  losses 29.37 €; the plans expected 16.99 €. Card "Speicher: Zeitgewinn" and four table columns.
 - **Cooling** (0.90.0): minutes in which `heating_control_entity` reports cooling go to `hc` / `ec`,
   not to heating; without that signal an hour with a net negative floor heat at an outdoor mean of
   15 °C or above counts as cooling (also for hours stored before). Shown as "Kühlen" where any.

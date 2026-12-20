@@ -194,6 +194,7 @@ DEFAULTS: Dict[str, Any] = {
     "storage_start_cost_eur": 0.15,         # € per compressor start in the plan (fewer starts)
     "storage_min_run_hours": 3,             # a run started by the plan lasts at least this long
     "storage_comfort_reserve_k": 0.05,      # planning reserve above the lower band edge (0.37.0)
+    "storage_reserve_k_per_k": 0.0,         # 0.91.0: extra reserve per K of outdoor forecast error and hour into a dear stretch (0 = off)
     "storage_plan_change_eur_per_kwh": 0.03,  # € per kWh the new plan deviates from the previous one (0.30.0)
     "storage_objective": "goals",           # 0.82.0: goals (cost → starts → run hours) | weights (before 0.82.0)
     "storage_cost_tolerance_pct": 3.0,      # 0.82.0: extra cost allowed for fewer starts and longer runs

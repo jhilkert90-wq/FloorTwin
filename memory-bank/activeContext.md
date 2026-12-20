@@ -1,6 +1,19 @@
 # Active context
 
-_Last updated: 2026-12-20 (0.90.0)_
+_Last updated: 2026-12-20 (0.91.0)_
+
+## 0.91.0 (2026-12-20) – Why the storage saves little against C
+- Owner asked why the storage saving against C is so small (3.07 € in 18 days of December).
+- Analysis on the export: timing +6.95 €, charging loss −3.67 €; a loss-free bound of 29.37 €; the
+  plans expected 16.99 €. Causes: small price spreads after 8.12. (3–8 ct), little headroom in
+  frost (≈ 4.2 kW against 2.5–3.5 kW for C), catching up in dear hours after a forecast 1–3 K too
+  warm (4.12.). Hindsight of the replay was a minor part (3.07 → 3.27 €).
+- Landed: fair C replay with the forecast, saving split + bound + planned saving on the statistics
+  page, expert option `storage_reserve_k_per_k` (off).
+- Next: owner looks at the new card for a few weeks; if catch-up days stay costly, try
+  `storage_reserve_k_per_k` 0.02 and compare timing gain and charging loss before and after.
+- Open question: is the charging loss mostly COP and defrost, or screed losses? A per-hour split
+  would need the plan's own electricity per hour in the statistics.
 
 ## 0.90.0 (2026-12-20) – Statistics: three variants, one electricity model
 - Owner: the December savings (0.70 € against C) looked wrong; expected about 2 € a day against

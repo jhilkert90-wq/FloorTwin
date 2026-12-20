@@ -578,6 +578,9 @@ configuration:
   storage_comfort_reserve_k:
     name: '[Speicher] Planungsreserve über der unteren Grenze K (Standard 0,05)'
     description: 'Der Plan hält den Raum um diesen Wert über der unteren Grenze des Komfortbands, damit eine nicht vorhersehbare Störung (Lüften, längere Warmwasserladung) den Raum nicht sofort unter das Band bringt. Nur für die Planung; höchstens die Absenkung bei teurem Strom. 0 = Planung bis an die Grenze.'
+  storage_reserve_k_per_k:
+    name: '[Speicher] Zusatzreserve je K Vorhersagefehler und Stunde teuer (Standard 0 = aus)'
+    description: 'Vor einer langen Reihe teurer Stunden hält der Plan den Raum zusätzlich höher: Reserve = Planungsreserve + dieser Wert × gemessene Streuung des Außentemperatur-Fehlers (K) × Stunden seit Beginn der teuren Reihe. So wird in billigen Stunden etwas mehr vorgeladen, statt nach einer zu warmen Vorhersage in teuren Stunden nachzuheizen. Höchstens die Absenkung bei teurem Strom. Ein Startwert ist 0,02.'
   storage_plan_change_eur_per_kwh:
     name: '[Speicher] Kosten je kWh Planänderung € (Standard 0,03, max. 0,2)'
     description: 'Jede kWh, die der neue Plan in den nächsten Stunden vom vorherigen abweicht, kostet im Plan diesen Betrag (voll in den nächsten 3 h, bis 12 h auf 0). Ein neuer Plan muss dadurch spürbar günstiger sein, um den alten zu ersetzen – der Plan springt nicht mehr wegen Cent-Beträgen. 0 = aus.'

@@ -1,5 +1,10 @@
 # Progress
 
+## Added (0.91.0)
+- Statistics: saving against C split into timing gain and charging loss, loss-free bound, planned
+  saving; C replay sees the forecast it would have had (`REPLAY_VERSION` 3).
+- Storage: optional uncertainty reserve `storage_reserve_k_per_k` with the measured forecast spread.
+
 ## Fixed (0.90.0)
 - Statistics: C replay with the measured heat, comparisons over the same hours, curve strictly by
   the outdoor temperature, one electricity model with defrosts, cooling apart, coverage shown.

@@ -61,7 +61,7 @@ not set up (fireplace, hot water, NIBE degree minutes, frequency limit, defrost)
 |---|---|
 | **Übersicht** | energy flow now, today's plan as a strip, "Why is the controller doing this?", room, heat pump and the savings |
 | **Plan & Speicher** | the last 24 h and the plan on one time axis, then the storage plan: heat, price and limits per hour, room band, screed, COP; a what-if simulation; planned against delivered; replays of past days |
-| **Statistik** | heat, electricity, performance factor (COP over the period) and cost per day, week, month and year; heating and hot water separately |
+| **Statistik** | heat, electricity, performance factor (COP over the period) and cost per day, week, month and year; heating and hot water separately; savings against two references (below) |
 | **Wärmepumpe & Warmwasser** | the compressor's learned power profile, frequency limit and defrost (if set up), then the hot-water plan (if set up) |
 | **Einstellungen** | installation assistant, data import, start values, and the expert settings (see below) |
 | **Diagnose → Verlauf** | all measured values over 6 h to 7 days |
@@ -157,6 +157,9 @@ Configuration tab gets short again. Values you changed stay.
   averaged to hours for the plan.
 - Hours without a known price are filled from the day-ahead forecast, learned patterns or the
   mean; the storage page says how many hours came from where.
+- **Fixed price** (0.90.0): `fixed_price_eur_kwh` (expert settings, 0 = off). Without Tibber or a
+  price sensor it is the price for the plan and the statistics; with them it fills hours without a
+  known price, e.g. the months before FloorTwin kept prices.
 
 ## Sensors FloorTwin writes
 | Sensor | Content |
@@ -179,6 +182,21 @@ integration – same entity ids, now with settings (name, area, icon, unit). Wit
 add-on nothing needs to be set. With another broker enter it under *Settings → Expert settings →
 MQTT*: address, port, user, password. The shared `sensor.ml_heating_*` stay on the REST API. The
 expert settings show which way the sensors take.
+
+## Statistics: what the savings compare (0.90.0)
+Three ways to heat the same house with the same weather, each priced with the hour's price (PV
+electricity at the feed-in tariff):
+- **Aktuell (mit Speicher):** what really happened – FloorTwin uses cheap hours and PV to heat
+  ahead.
+- **Ohne Speicher (Regler C):** FloorTwin's own control on the room target, recomputed after each
+  day with the real weather, fireplace and sun, without heating ahead. Shown against the actual
+  cost of the same days ("Ist an diesen Tagen").
+- **Nur Heizkurve:** the heat pump sets the supply strictly by the outdoor temperature, ideally set
+  for the room target; it knows nothing of the fireplace, the sun or the room temperature, so it
+  keeps heating on a sunny frost day.
+
+For C and the curve the electricity comes from the same model as the plan: in frost the measured
+net COP per power with the defrosts, matched each day to what the house really used.
 
 ## Sensor outages and notifications (0.89.0)
 Every cycle FloorTwin checks each input it reads: all entity options, the switched return valves

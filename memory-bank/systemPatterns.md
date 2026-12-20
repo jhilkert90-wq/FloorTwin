@@ -338,3 +338,9 @@ in the network branch. Inputs come from the options and the circuit setup, own o
 excluded. Events reach the notification sensor (MQTT or REST like every own sensor) and the
 optional notify service. `FloorTwin.needs_rerun` lets the main loop re-run a cycle when a written
 entity is gone or 60 s after a network failure.
+
+## Statistics variants (0.90.0)
+Actual, controller C without storage and the strict heating curve share one price rule
+(`hour_price`, PV at feed-in) and one electricity model (`stats.ElModel` × `day_factors`). The
+curve heat is `storage.curve_heat` in the plan and in the statistics. Each saving compares with the
+actual cost of the same hours.

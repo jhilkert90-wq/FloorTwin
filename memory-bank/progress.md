@@ -1,5 +1,10 @@
 # Progress
 
+## Fixed (0.90.0)
+- Statistics: C replay with the measured heat, comparisons over the same hours, curve strictly by
+  the outdoor temperature, one electricity model with defrosts, cooling apart, coverage shown.
+- Added: `fixed_price_eur_kwh`.
+
 ## Added (0.89.0)
 - Sensor health with `sensor.floortwin_notification`, `notify_service`, Diagnose → Sensoren.
 - Fast re-publish after an HA restart; retry 60 s after a network failure.

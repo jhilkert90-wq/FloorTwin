@@ -60,6 +60,15 @@ TRACK_EUR_PER_KWH = 0.05         # ... then hours without PV surplus follow cont
 # linear plan otherwise goes to its corners (full power in cheap hours, off in expensive ones).
 DEV_TIERS = ((0.0, 1.0), (0.5, 3.0), (1.5, 7.5))
 FLAT_PRICE_EUR_KWH = 0.30        # used for the grid when no prices are known
+
+
+def flat_price() -> float:
+    """0.90.0: the grid price when no hourly price is known – the fixed price option, else 0.30."""
+    try:
+        v = float(getattr(config, "FIXED_PRICE_EUR_KWH", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        v = 0.0
+    return v if v > 0 else FLAT_PRICE_EUR_KWH
 VIOLATION_REPORT_KH = 0.01
 HEAT_ON_KW = 0.05                # below this planned heat the heat pump is off (no supply to show)
 MILP_TIME_LIMIT_S = 8.0          # the on/off plan must be found within this time, else the LP is used
@@ -281,7 +290,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     tgt_step = target + sh
     feed_in = float(config.FEED_IN_TARIFF_EUR_KWH)
     known = [float(v) for v in prices if v is not None]
-    fill = float(np.mean(known)) if known else FLAT_PRICE_EUR_KWH
+    fill = float(np.mean(known)) if known else flat_price()
     plist = list(prices)[:H]
     price = np.array([float(v) if v is not None else fill for v in plist] + [fill] * max(0, H - len(plist)))
     surplus = np.clip(np.asarray(list(pv_surplus_kw)[:H] + [0.0] * max(0, H - len(pv_surplus_kw)), dtype=float),
@@ -714,13 +723,16 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     el_b = np.array([_electricity(base_h[h], segs[h]) for h in range(H)])    # same cost curve as the plan
     pv_b = np.minimum(surplus, el_b)
     base_cost = float(np.sum(price * (el_b - pv_b) + feed_in * pv_b))
-    # 0.75.0: heating along the heating curve – no controller, no storage, no PV – on the same
-    # electricity curve (COP by outdoor and supply temperature)
+    # 0.75.0: heating along the heating curve – strictly by the outdoor temperature, no controller,
+    # no storage, blind to sun, fire and PV gains – on the same electricity curve (COP by outdoor and
+    # supply temperature); 0.90.0: its electricity is priced like the plan's (PV surplus share at the
+    # feed-in tariff), as in the statistics
     curve_q = np.array([curve_heat(p.u, p.q0, target, t) or 0.0 for t in hourly_means(ta, H)])
     el_c = np.array([_electricity(curve_q[h], segs[h])
                      + max(0.0, curve_q[h] - sum(w for w, _ in segs[h])) * (segs[h][-1][1] if segs[h] else 1.0 / 3.0)
                      for h in range(H)])           # heat beyond the plan's maximum at the last slope
-    curve_cost_v = float(np.sum(price * el_c))
+    pv_c = np.minimum(surplus, el_c)
+    curve_cost_v = float(np.sum(price * (el_c - pv_c) + feed_in * pv_c))
     viol = float(np.sum(x[iLo:iLo + 4 * n]) * dt)
     ts_start = np.concatenate([[screed], ts_plan[STEPS_PER_H - 1::STEPS_PER_H][:H - 1]])
     end_idx = np.arange(STEPS_PER_H - 1, n, STEPS_PER_H)
@@ -910,7 +922,7 @@ def quarter_prices(now: datetime, hours: int, block_prices: Sequence[Optional[fl
     except Exception:
         q = []
     known = [float(v) for v in block_prices if v is not None]
-    fill = float(np.mean(known)) if known else FLAT_PRICE_EUR_KWH
+    fill = float(np.mean(known)) if known else flat_price()
     out = []
     for k in range(4 * hours):
         v = q[k] if k < len(q) else None

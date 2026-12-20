@@ -364,6 +364,9 @@ configuration:
   electricity_price_enabled:
     name: '[Preis] Tibber-Preise für den Speicherplan'
     description: Der Speicherplan nutzt die Tibber-Preise (nur mit storage_mode shadow oder active; bei off werden keine Preise abgefragt). Aus = der Plan nutzt nur PV.
+  fixed_price_eur_kwh:
+    name: '[Preise] Festpreis (EUR/kWh)'
+    description: Fester Strompreis. Ohne Tibber oder Preis-Sensor gilt er für den Plan und die Statistik; mit dynamischen Preisen füllt er Stunden ohne bekannten Preis. 0 = aus.
   price_entity:
     name: '[Preise] Strompreis-Sensor'
     description: 'Leer = Tibber (Dienst tibber.get_prices). Sonst ein Home-Assistant-Sensor mit Stundenpreisen in den Attributen: Nordpool (raw_today/raw_tomorrow), EPEX Spot (data), Octopus Energy (rates) oder eine Liste prices/forecast mit Start und Preis. ct/kWh und €/MWh werden umgerechnet.'

@@ -171,3 +171,9 @@ Facts stated by the user unless marked otherwise.
 - (2026-12-20) After the power-cut test `binary_sensor.keller_ug_hkv` was really open (owner). The
   owner wants a phone notification for every input sensor outage, circuit sensors included, and a
   view of sensors that fail often.
+- (2026-12-20) Owner's definitions for the statistics: *Nur Heizkurve* = supply strictly by the
+  outdoor temperature, ideally set for the room target, blind to fireplace, sun, PV and room
+  temperature (keeps running at −5 °C in full sun); *controller C only* = control to the room target
+  using fireplace and sun heat, usually less heat by day; *Aktuell mit Speicher* = prices and PV
+  (feed-in 7.9 ct) allow heating ahead and over-heating. All three with the real hourly prices,
+  Tibber or a fixed price. The owner wants plans in German.

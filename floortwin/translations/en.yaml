@@ -359,6 +359,9 @@ configuration:
   electricity_price_enabled:
     name: '[Price] Tibber prices for the storage plan'
     description: The storage plan uses the Tibber prices (only with storage_mode shadow or active; with off no prices are fetched). Off = the plan only uses PV.
+  fixed_price_eur_kwh:
+    name: '[Prices] Fixed price (EUR/kWh)'
+    description: Fixed grid price. Without Tibber or a price sensor it is used for the plan and the statistics; with dynamic prices it fills hours without a known price. 0 = off.
   price_entity:
     name: '[Prices] Electricity price sensor'
     description: 'Empty = Tibber (service tibber.get_prices). Otherwise a Home Assistant sensor with hourly prices in its attributes: Nordpool (raw_today/raw_tomorrow), EPEX Spot (data), Octopus Energy (rates) or a list prices/forecast with start and price. ct/kWh and €/MWh are converted.'

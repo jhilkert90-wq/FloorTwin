@@ -1,6 +1,17 @@
 # Active context
 
-_Last updated: 2026-12-20 (0.89.0)_
+_Last updated: 2026-12-20 (0.90.0)_
+
+## 0.90.0 (2026-12-20) – Statistics: three variants, one electricity model
+- Owner: the December savings (0.70 € against C) looked wrong; expected about 2 € a day against
+  the heating curve. Found: 2.12. replay without log energy (−5.28 €), C and actual over different
+  hours, a curve that met the real gains, C and curve electricity from FloorTwin's day COP.
+- Owner's definitions (productContext) now drive the statistics and the plan's curve cost.
+- Export check after the fix: December 3.07 € against C over 18 days, 49.88 € against the curve
+  (about 2.6 € a day); 2.12. C 45.9 kWh.
+- Next: owner checks the page; consider `fixed_price_eur_kwh` for the months before 1.12.2026.
+- Open question: savings against C stay small (≈ 0.17 € a day); the plan forecast said 0.3–2 € a
+  day. Worth a look at forecast against realised storage gains.
 
 ## 0.89.0 (2026-12-20) – Outages: sensor health, notification, fast re-publish
 - Owner simulated a power cut (WLAN and heating control off for a short time) and asked whether

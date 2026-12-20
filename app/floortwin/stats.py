@@ -44,7 +44,11 @@ LOGGER = logging.getLogger(__name__)
 
 STORE_FILE = "stats_hours.json"
 PLAN_FILE = "stats_plan_hours.json"
-VERSION = 4                         # 0.79.0: PV surplus per hour (sur)
+VERSION = 5                         # 0.90.0: cooling apart (hc / ec)
+REPLAY_VERSION = 2                  # 0.90.0: C replay with the measured hourly heat
+REPLAY_MAX_STORED_SHARE = 0.5       # |stored heat| above this share of the day's heat: implausible
+REPLAY_OLD_MAX_DEV = 0.2            # an old replay whose real heat differs more from the measured
+COOL_MIN_TA = 15.0                  # without a cooling signal: negative heat at this outdoor mean or above
 REPLAY_MIN_COVER = 0.8              # a day is replayed with at least this share of logged time
 REPLAY_MAX_GAP_H = 1.0              # … and no gap in the log longer than this
 COP_SCALE_RANGE = (0.4, 1.6)        # day factor on the COP line (measured ÷ line)
@@ -136,10 +140,20 @@ def configured() -> bool:
     return all(k in e for k in ("power_w", "el_w", "outdoor"))
 
 
+def cooling_fallback(rec: Dict[str, Any]) -> Dict[str, Any]:
+    """0.90.0: an hour with a net negative floor heat at an outdoor mean of ``COOL_MIN_TA`` or above
+    is cooling (a defrost does not happen there): its heat and electricity move to ``hc`` / ``ec``."""
+    hh, ta = float(rec.get("hh") or 0.0), _num(rec.get("ta"))
+    if hh < 0 and ta is not None and ta >= COOL_MIN_TA:
+        rec = dict(rec, hc=round(float(rec.get("hc") or 0.0) + hh, 4),
+                   ec=round(float(rec.get("ec") or 0.0) + float(rec.get("eh") or 0.0), 4), hh=0.0, eh=0.0)
+    return rec
+
+
 def hour_records(df: pd.DataFrame) -> Dict[str, Dict[str, float]]:
-    """Minute frame (``power_w``, ``el_w``, ``outdoor``, optional ``dhw``) → per hour kWh of heat and
-    electricity for heating / hot water and the outdoor mean.  Minutes without heat or electricity
-    are left out; an hour needs ``MIN_HOUR_MINUTES`` valid minutes."""
+    """Minute frame (``power_w``, ``el_w``, ``outdoor``, optional ``dhw``, ``cool``) → per hour kWh of
+    heat and electricity for heating / hot water / cooling and the outdoor mean.  Minutes without
+    heat or electricity are left out; an hour needs ``MIN_HOUR_MINUTES`` valid minutes."""
     if df.empty:
         return {}
     ok = df["power_w"].notna() & df["el_w"].notna()
@@ -150,26 +164,47 @@ def hour_records(df: pd.DataFrame) -> Dict[str, Dict[str, float]]:
     on = d["el_w"] >= float(config.HP_POWER_MIN_ON_W)    # compressor runs: as interval_energies
     heat = d["power_w"] / 60000.0
     el = d["el_w"].clip(lower=0.0) / 60000.0
-    floor = ~dhw | (heat < 0)                            # 0.77.0: a defrost during DHW takes floor heat
-    frame = pd.DataFrame({"hh": heat.where(floor, 0.0), "hw": heat.where(~floor, 0.0),
-                          "eh": el.where(~dhw & on, 0.0), "ew": el.where(dhw, 0.0),
-                          "es": el.where(~dhw & ~on, 0.0), "ta": d["outdoor"], "n": 1.0})
+    # 0.90.0: minutes the heating control reports cooling are neither heating nor hot water
+    cool = (d["cool"].fillna(0.0) > 0.5) if "cool" in d else pd.Series(False, index=d.index)
+    dhw = dhw & ~cool
+    floor = (~dhw | (heat < 0)) & ~cool                  # 0.77.0: a defrost during DHW takes floor heat
+    frame = pd.DataFrame({"hh": heat.where(floor, 0.0), "hw": heat.where(~floor & ~cool, 0.0),
+                          "eh": el.where(~dhw & on & ~cool, 0.0), "ew": el.where(dhw, 0.0),
+                          "es": el.where(~dhw & ~on & ~cool, 0.0), "hc": heat.where(cool, 0.0),
+                          "ec": el.where(cool, 0.0), "ta": d["outdoor"], "n": 1.0})
     # 0.79.0: PV surplus (PV − household, as the plan) in kWh; the heat pump's electricity is
     # covered by it first and priced at the feed-in tariff
     pv = d["pv_w"].fillna(0.0) / 1000.0 if "pv_w" in d else pd.Series(0.0, index=d.index)
     frame["sur"] = (pv - max(0.0, float(config.HOUSEHOLD_POWER_OFFSET_KW))).clip(lower=0.0) / 60.0
     g = frame.groupby(frame.index.floor("h"))
-    sums = g[["hh", "hw", "eh", "ew", "es", "sur", "n"]].sum()
+    sums = g[["hh", "hw", "eh", "ew", "es", "hc", "ec", "sur", "n"]].sum()
     ta = g["ta"].mean()
     out: Dict[str, Dict[str, float]] = {}
     for t, r in sums.iterrows():
         if r["n"] < MIN_HOUR_MINUTES:
             continue
         scale = 60.0 / float(r["n"])                    # a few missing minutes: the hour's mean
-        rec = {k: round(float(r[k]) * scale, 4) for k in ("hh", "hw", "eh", "ew", "es", "sur")}
+        rec = {k: round(float(r[k]) * scale, 4) for k in ("hh", "hw", "eh", "ew", "es", "hc", "ec", "sur")}
         v = ta.get(t)
         rec["ta"] = None if v is None or not np.isfinite(v) else round(float(v), 2)
-        out[hour_key(t)] = rec
+        out[hour_key(t)] = cooling_fallback(rec)
+    return out
+
+
+def _mode_events(raw: Any, entity_id: str) -> List[Tuple[pd.Timestamp, Optional[float]]]:
+    """0.90.0: the heating control entity's history as 1 (cooling) / 0 (else) / None (unavailable)."""
+    out: List[Tuple[pd.Timestamp, Optional[float]]] = []
+    for history in raw or []:
+        if next((r.get("entity_id") for r in history if r.get("entity_id")), None) != entity_id:
+            continue
+        for rec in history:
+            ts, s = rec.get("last_changed") or rec.get("last_updated"), rec.get("state")
+            if ts is None:
+                continue
+            t = pd.Timestamp(ts)
+            t = t.tz_convert("UTC") if t.tzinfo else t.tz_localize("UTC")
+            bad = s is None or str(s).strip().lower() in ("unavailable", "unknown", "")
+            out.append((t, None if bad else (1.0 if config.climate_mode(s) == "cooling" else 0.0)))
     return out
 
 
@@ -192,6 +227,8 @@ def update(ha_client: Any, now: Optional[datetime] = None, since: Optional[datet
         return {"status": "skipped", "reason": "thermal power, electricity and outdoor temperature needed"}
     from .fit import parse_history
     ents = entities()
+    mode_ent = str(config.HEATING_CONTROL_ENTITY or "")
+    ids = list(ents.values()) + ([mode_ent] if mode_ent and mode_ent not in ents.values() else [])
     now = now or datetime.now(timezone.utc)
     st = empty() if reset else load()
     end = pd.Timestamp(now).tz_convert("UTC") if pd.Timestamp(now).tzinfo else pd.Timestamp(now, tz="UTC")
@@ -208,12 +245,14 @@ def update(ha_client: Any, now: Optional[datetime] = None, since: Optional[datet
     t, chunks, added = start, 0, 0
     while t < end:
         t_end = min(end, t + pd.Timedelta(days=1))
-        raw = ha_client.get_history_bulk(list(ents.values()), (t - pd.Timedelta(hours=1)).to_pydatetime(),
+        raw = ha_client.get_history_bulk(ids, (t - pd.Timedelta(hours=1)).to_pydatetime(),
                                          t_end.to_pydatetime(), timeout=300)
         if raw is None:
             break
         ev = parse_history(raw, ents)
         cols = {k: tdd.events_to_minutes(ev.get(k) or [], t, t_end) for k in ents}
+        if mode_ent:
+            cols["cool"] = tdd.events_to_minutes(_mode_events(raw, mode_ent), t, t_end)
         recs = hour_records(pd.DataFrame(cols))
         st["hours"].update(recs)
         added += len(recs)
@@ -410,31 +449,15 @@ def _row_point(r: Dict[str, Any]) -> Optional[Tuple[float, float, float, float, 
     return t, room, screed, ta, q, _num(r.get("target_eff", r.get("target")))
 
 
-def simulate_curve(p: Any, room: float, screed: float, ta: np.ndarray, gain: np.ndarray, target: float,
-                   bounds: Tuple[float, float]) -> np.ndarray:
-    """0.79.0: heat per 10-min step of a heating curve – the supply temperature depends on the
-    outdoor temperature alone (tuned so that the model house holds ``target`` with its base gain
-    ``q0``) and meets the real day's gains: on a sunny or fire day the room and screed get warmer
-    and the floor takes less heat, as a real curve-controlled floor does."""
-    from . import model as tn
-    tr, ts = float(room), float(screed)
-    heat = np.zeros(len(ta))
-    for k in range(len(ta)):
-        q_ss = max(0.0, float(p.u) * (float(target) - float(ta[k])) - float(p.q0))
-        outlet = float(target) + float(p.r) * q_ss + (q_ss / float(p.kw) if p.kw > 0 else 0.0)
-        outlet = float(np.clip(outlet, bounds[0], bounds[1])) if q_ss > 0 else bounds[0]
-        heat[k] = float(tn.planned_power(p, outlet, ts)) if q_ss > 0 else 0.0
-        tr, ts = tn.step(p, tr, ts, ta[k], gain[k], heat[k])
-    return heat
-
-
 def replay_day(points: List[Tuple[float, float, float, float, float, Optional[float]]], p: Any,
-               start: datetime, end: datetime) -> Optional[Dict[str, Any]]:
+               start: datetime, end: datetime,
+               measured: Optional[Dict[str, float]] = None) -> Optional[Dict[str, Any]]:
     """Heat controller C would have given on one day without storage, per UTC hour.
 
     ``points``: log rows as :func:`_row_point` gives them, sorted, covering ``start``…``end`` (the
     first row after ``end`` closes the last interval).  On a 10-min grid: the logged room, screed and
-    outdoor temperature, the measured heat (from the logged energies); the gain that makes the
+    outdoor temperature, the measured heat (0.90.0: the hour's measured floor heat from
+    ``measured`` – ``stats_hours.json`` ``hh`` by hour key – else the logged energies); the gain that makes the
     model's room equation hold (fire, sun, people, airing, model error – all real); C runs from the
     first state with that gain (:func:`loadforecast.simulate_heat`).  The real heat runs through the
     same model; the difference of the heat stored at the end (``cs·Δscreed + cr·Δroom``) is added
@@ -463,14 +486,17 @@ def replay_day(points: List[Tuple[float, float, float, float, float, Optional[fl
     cum = np.interp(grid, ts_, np.cumsum([0.0] + [x[4] for x in pts[1:]]))     # heat logged since the 1st row
     n = len(grid) - 1
     q = np.diff(cum) / tn.STEP_H                                                # real heat per step [kW]
+    if measured:                     # 0.90.0: the log's energy field can be missing (2.12.2026: until 21:00)
+        for k in range(n):
+            v = measured.get(hour_key(pd.Timestamp(grid[k], unit="s", tz="UTC")))
+            if v is not None:
+                q[k] = float(v)                                                 # kWh in the hour = mean kW
     flow = (screed[:-1] - room[:-1]) / p.r
     gain = p.cr * np.diff(room) / tn.STEP_H - flow + p.u * (room[:-1] - ta[:-1])
     tgs = [x[5] for x in inside if x[5] is not None]
     target = float(np.median(tgs)) if tgs else DEFAULT_TARGET
     heat_c = loadforecast.simulate_heat(p, float(room[0]), float(screed[0]), ta[:n], gain, target, 0.0,
                                         (float(config.CLAMP_MIN_ABS), float(config.CLAMP_MAX_ABS)))
-    bounds = (float(config.CLAMP_MIN_ABS), float(config.CLAMP_MAX_ABS))
-    heat_v = simulate_curve(p, float(room[0]), float(screed[0]), ta[:n], gain, target, bounds)
     a_r, a_s = float(room[0]), float(screed[0])
     for k in range(n):
         a_r, a_s = tn.step(p, a_r, a_s, ta[k], gain[k], q[k])
@@ -493,26 +519,42 @@ def replay_day(points: List[Tuple[float, float, float, float, float, Optional[fl
         return {k: round(v, 4) for k, v in hours.items()}, fair, total, float(stored)
 
     hours, fair, total, stored = fair_hours(heat_c)
-    curve_hours, curve_fair, _, _ = fair_hours(heat_v)
-    return {"hours": hours, "curve_hours": curve_hours, "c_kwh": round(fair, 2),
-            "curve_kwh": round(curve_fair, 2),
-            "c_raw_kwh": round(total, 2), "stored_kwh": round(stored, 2),
-            "actual_kwh": round(float(np.sum(q) * tn.STEP_H), 2), "target": round(target, 2),
-            "covered_h": round(covered, 2)}
+    actual = float(np.sum(q) * tn.STEP_H)
+    out = {"hours": hours, "c_kwh": round(fair, 2), "c_raw_kwh": round(total, 2), "stored_kwh": round(stored, 2),
+           "actual_kwh": round(actual, 2), "target": round(target, 2), "covered_h": round(covered, 2),
+           "version": REPLAY_VERSION}
+    if actual > 5.0 and abs(stored) > REPLAY_MAX_STORED_SHARE * actual:
+        out["implausible"] = True                # the stored-heat correction would dominate the day
+    return out
+
+
+def _measured_by_day(hours_st: Dict[str, Any]) -> Dict[str, float]:
+    out: Dict[str, float] = {}
+    for key, r in hours_st.items():
+        d = _period_key(key, "day")
+        out[d] = out.get(d, 0.0) + float(r.get("hh") or 0.0)
+    return out
 
 
 def replay_pending(log_path: str, now: Optional[float] = None, force: bool = False) -> int:
-    """Replay every finished local day of the log that has no replay yet (cheap when nothing to do)."""
+    """Replay every finished local day of the log that has no replay of the current
+    ``REPLAY_VERSION`` yet (cheap when nothing to do).  0.90.0: days replayed before are replayed
+    again with the measured heat; an old day the log no longer covers keeps its replay only while
+    its real heat matches the measured heat."""
     now = time.time() if now is None else now
     plan = load_plan()
     done = plan.setdefault("replay_days", {})
-    redo = {d: done.pop(d) for d in [d for d, v in done.items()     # 0.79.0: again with the heating curve
-                                     if (v or {}).get("status") == "ok" and "curve_kwh" not in v]}
+    redo = {d: done.pop(d) for d in [d for d, v in done.items()
+                                     if (v or {}).get("status") == "ok" and (v or {}).get("version") != REPLAY_VERSION]}
     yesterday = _local_day(pd.Timestamp(now - 86400.0, unit="s", tz="UTC"))
     if not force and yesterday in done and not redo:
         return 0
+    for h in plan["hours"].values():            # 0.90.0: the heating curve is no replay any more
+        h.pop("cv", None)
     from .observer import active_params
     p, _ = active_params()
+    hours_st = load().get("hours") or {}
+    measured = {k: float(r["hh"]) for k, r in hours_st.items() if r.get("hh") is not None}
     pts = []
     for path in (log_path + ".1", log_path):
         for r in _state_rows(path):
@@ -521,23 +563,45 @@ def replay_pending(log_path: str, now: Optional[float] = None, force: bool = Fal
                 pts.append(x)
     pts.sort(key=lambda x: x[0])
     days = sorted({_local_day(pd.Timestamp(x[0], unit="s", tz="UTC")) for x in pts})
+
+    def drop_hours(day: str) -> None:
+        start, end = _day_bounds(day)
+        for key in list(plan["hours"]):
+            t = datetime.strptime(key, "%Y-%m-%dT%H:00Z").replace(tzinfo=timezone.utc)
+            if start <= t < end:
+                plan["hours"][key].pop("cr", None)
+
     n = 0
     for day in days:
         start, end = _day_bounds(day)
         if day in done or end.timestamp() > now - 600.0:
             continue
-        res = replay_day(pts, p, start, end)
+        res = replay_day(pts, p, start, end, measured)
         if res is None:
-            done[day] = dict(redo[day], curve_kwh=None) if day in redo else {"status": "too_little_log"}
+            if day in redo:
+                continue                         # judged below like a day outside the log
+            done[day] = {"status": "too_little_log"}
+            continue
+        drop_hours(day)
+        if res.pop("implausible", False):
+            res.pop("hours")
+            done[day] = dict(res, status="implausible")
+            continue
+        for key, v in res.pop("hours").items():
+            plan["hours"].setdefault(key, {})["cr"] = v
+        done[day] = dict(res, status="ok")
+        n += 1
+    by_day = _measured_by_day(hours_st)
+    for day, v in redo.items():                  # outside the log: kept while it matches the measurement
+        if day in done:
+            continue
+        m = by_day.get(day)
+        a = _num((v or {}).get("actual_kwh"))
+        if m is not None and m > 5.0 and (a is None or abs(a - m) > REPLAY_OLD_MAX_DEV * m):
+            drop_hours(day)
+            done[day] = dict(v, status="implausible", measured_kwh=round(m, 2))
         else:
-            for key, v in res.pop("hours").items():
-                plan["hours"].setdefault(key, {})["cr"] = v
-            for key, v in res.pop("curve_hours").items():
-                plan["hours"].setdefault(key, {})["cv"] = v          # 0.79.0: heating-curve replay
-            done[day] = dict(res, status="ok")
-            n += 1
-    for day, v in redo.items():
-        done.setdefault(day, dict(v, curve_kwh=None))    # outside the log: kept, not tried again
+            done[day] = dict(v, version=REPLAY_VERSION)
     if yesterday not in done and _day_bounds(yesterday)[1].timestamp() <= now - 600.0:
         done[yesterday] = {"status": "no_log"}
     _write(PLAN_FILE, plan)
@@ -558,24 +622,88 @@ def _ratio(a: float, b: float) -> Optional[float]:
     return round(a / b, 2) if b > 0.05 else None
 
 
-def _day_cop_scale(st_hours: Dict[str, Any], curve: Any) -> Dict[str, float]:
-    """Per local day: measured heating COP ÷ the COP line (heat-weighted), clipped – the line is a
-    long-term mean; a humid frost day with many defrosts runs well below it (12.12.2026: 3.07
-    measured against 4.5 on the line)."""
-    from . import loadforecast
+class ElModel:
+    """0.90.0: electricity of an hour's heat for any of the three variants (real house, controller
+    C, heating curve) – one model for all, so they differ only by their own heat.
+
+    In frost (``dfprofile.FROST_MAX_C`` and below) the measured net COP per frequency of the defrost
+    profile (:func:`dfprofile.el_curve`: whole defrost cycles, so static defrost losses are in it,
+    and more power costs more); it fades into the COP line over the last ``storage.FROST_BLEND_K``
+    as in the plan.  Above that, or without a calibrated profile, the learned COP line."""
+
+    def __init__(self, curve: Any):
+        from . import dfprofile, hpprofile
+        self.curve = curve
+        self._cache: Dict[float, Any] = {}
+        self._df = self._res = None
+        try:
+            if config.STORAGE_COP_FROM_DEFROST_PROFILE:
+                st, res = dfprofile.load(), hpprofile.fit(hpprofile.load())
+                if res.get("calibrated") and dfprofile.calibrated(st):
+                    self._df, self._res = st, res
+        except Exception:                                # noqa: BLE001 - the COP line then
+            LOGGER.debug("Statistics: defrost profile not usable", exc_info=True)
+
+    @property
+    def source(self) -> str:
+        return "defrost_profile" if self._df is not None else "cop_line"
+
+    def _el_curve(self, ta: float) -> Any:
+        from . import dfprofile, hpprofile
+        key = round(float(ta) * 2.0) / 2.0
+        if key not in self._cache:
+            c = None
+            if self._df is not None and key <= dfprofile.FROST_MAX_C:
+                try:
+                    lim = hpprofile.heat_limits([key])
+                    if lim:
+                        f_low = float(lim["f_min_hz"][0])
+                        c = dfprofile.el_curve(key, None, f_low, max(float(lim["f_high_hz"]), f_low),
+                                               self._df, self._res)
+                except Exception:                        # noqa: BLE001
+                    c = None
+            self._cache[key] = c
+        return self._cache[key]
+
+    def el(self, q: Optional[float], ta: Optional[float]) -> Optional[float]:
+        """kWh of electricity for ``q`` kWh of floor heat in an hour at outdoor ``ta`` (None: unknown)."""
+        from . import dfprofile, loadforecast
+        from .storage import FROST_BLEND_K
+        if q is None or ta is None:
+            return None
+        if q <= 0:
+            return 0.0
+        cop = loadforecast.cop_at(self.curve, ta) if self.curve else None
+        line = q / cop if cop else None
+        c = self._el_curve(ta)
+        if not c:
+            return line
+        e = dfprofile.el_of(q, c)
+        lo = dfprofile.FROST_MAX_C - FROST_BLEND_K
+        if line is not None and ta > lo:
+            w = min(1.0, (float(ta) - lo) / FROST_BLEND_K)
+            e = (1.0 - w) * e + w * line
+        return e
+
+
+def day_factors(st_hours: Dict[str, Any], model: ElModel) -> Dict[str, float]:
+    """Per local day: measured heating electricity ÷ the model's electricity for the measured heat,
+    clipped – the model is a long-term mean; the factor brings it onto the day (a humid frost day
+    with many defrosts: 3.07 measured against 4.5 on the line on 12.12.2026).  C and the curve get
+    the same factor."""
     acc: Dict[str, List[float]] = {}
     for key, r in st_hours.items():
-        hh, eh, ta = float(r.get("hh") or 0.0), float(r.get("eh") or 0.0), _num(r.get("ta"))
-        if hh <= 0.1 or eh <= 0.02 or ta is None:
+        hh, eh = float(r.get("hh") or 0.0), float(r.get("eh") or 0.0)
+        if hh <= 0.1 or eh <= 0.02:
             continue
-        cop = loadforecast.cop_at(curve, ta)
-        if not cop:
+        e = model.el(hh, _num(r.get("ta")))
+        if not e:
             continue
         a = acc.setdefault(_period_key(key, "day"), [0.0, 0.0])
-        a[0] += hh / cop                                    # electricity the line expects
+        a[0] += e                                           # electricity the model expects
         a[1] += eh                                          # electricity measured
     lo, hi = COP_SCALE_RANGE
-    return {d: float(np.clip(a[0] / a[1], lo, hi)) for d, a in acc.items() if a[1] >= 0.5}
+    return {d: float(np.clip(a[1] / a[0], lo, hi)) for d, a in acc.items() if a[1] >= 0.5 and a[0] > 0}
 
 
 def hour_price(price: float, feed_in: float, surplus_kwh: float, el_kwh: float) -> float:
@@ -587,91 +715,146 @@ def hour_price(price: float, feed_in: float, surplus_kwh: float, el_kwh: float) 
     return float(price) * (1.0 - share) + float(feed_in) * share
 
 
+def _possible_hours(key: str, period: str, now: datetime) -> int:
+    """Hours of a local day / month / year, up to ``now`` for the running one."""
+    if period == "day":
+        start = datetime.strptime(key, "%Y-%m-%d")
+        end = start + timedelta(days=1)
+    elif period == "month":
+        start = datetime.strptime(key, "%Y-%m")
+        end = (start + timedelta(days=32)).replace(day=1)
+    else:
+        start = datetime.strptime(key, "%Y")
+        end = start.replace(year=start.year + 1)
+    start, end = start.astimezone(), end.astimezone()
+    end = min(end, now.astimezone())
+    return max(0, int(round((end - start).total_seconds() / 3600.0)))
+
+
+def fixed_price() -> Optional[float]:
+    v = _num(getattr(config, "FIXED_PRICE_EUR_KWH", 0.0))
+    return v if v is not None and v > 0 else None
+
+
 def summary(period: str = "day", now: Optional[datetime] = None) -> Dict[str, Any]:
-    """Aggregates per day / month / year (local time), newest first."""
+    """Aggregates per day / month / year (local time), newest first.
+
+    0.90.0 – the three variants, each priced with the hour's price (Tibber, price sensor or the
+    fixed price) and the PV surplus share at the feed-in tariff:
+
+    * actual: measured electricity;
+    * controller C without storage: the day's replay (real weather and gains), finished days only;
+    * heating curve: heat strictly by the outdoor temperature (:func:`storage.curve_heat`, the loss
+      at the room target minus the base gain; no sun, fire or PV), every hour.
+
+    C and the curve get their electricity from :class:`ElModel` × the day factor
+    (:func:`day_factors`).  Each saving compares with the actual cost over the same hours."""
     from . import loadforecast, storage
     from . import state as state_store
     from .observer import active_params
     period = period if period in PERIODS else "day"
+    now = now or datetime.now(timezone.utc)
     st, plan_store = load(), load_plan()
     plan = plan_store.get("hours") or {}
     p, _ = active_params()
     curve = loadforecast.cop_curve((state_store.load() or {}).get("load_forecast") or {}, now)
+    model = ElModel(curve)
     tgs = [h["tg"] for h in plan.values() if h.get("tg") is not None]
     tg_default = float(np.median(tgs)) if tgs else DEFAULT_TARGET
-    hours_st = st.get("hours") or {}
-    scale = _day_cop_scale(hours_st, curve)
+    hours_st = {k: (cooling_fallback(r) if "hc" not in r else r) for k, r in (st.get("hours") or {}).items()}
+    factor = day_factors(hours_st, model)
     feed = max(0.0, float(config.FEED_IN_TARIFF_EUR_KWH))
-    agg: Dict[str, Dict[str, float]] = {}
+    fixed = fixed_price()
+    agg: Dict[str, Dict[str, Any]] = {}
+    fields = ("hours", "priced", "fixed", "hh", "hw", "eh", "ew", "es", "hc", "ec", "eh_p", "ew_p", "cost_h",
+              "cost_w", "cost_s", "curve_heat", "curve_el", "curve_cost", "curve_actual", "curve_hours",
+              "c_hours", "c_heat", "c_el", "c_cost", "c_actual", "ta_sum", "ta_n", "pv_el")
     for key, r in hours_st.items():
-        a = agg.setdefault(_period_key(key, period), {k: 0.0 for k in (
-            "hours", "priced", "hh", "hw", "eh", "ew", "es", "cost_h", "cost_w", "cost_s", "curve_heat",
-            "curve_el", "curve_cost", "c_hours", "c_heat", "c_el", "c_cost", "c_actual", "ta_sum", "ta_n", "pv_el")})
+        day = _period_key(key, "day")
+        a = agg.setdefault(_period_key(key, period), dict({k: 0.0 for k in fields}, c_days=set()))
         pl = plan.get(key) or {}
-        price = _num(pl.get("p"))
+        price = _num(pl.get("p"))                       # recorded from Tibber / the price sensor
+        if price is None and fixed is not None:
+            price = fixed
+            a["fixed"] += 1
         a["hours"] += 1
-        for k in ("hh", "hw", "eh", "ew", "es"):
+        for k in ("hh", "hw", "eh", "ew", "es", "hc", "ec"):
             a[k] += float(r.get(k) or 0.0)
         ta = _num(r.get("ta"))
         if ta is not None:
             a["ta_sum"] += ta
             a["ta_n"] += 1
-        cop = loadforecast.cop_at(curve, ta) if ta is not None else None
-        cop = cop * scale.get(_period_key(key, "day"), 1.0) if cop else None
-        cv = _num(pl.get("cv"))                          # 0.79.0: heating-curve replay of the day
-        q = cv if cv is not None else storage.curve_heat(p.u, p.q0, _num(pl.get("tg")) or tg_default, ta)
-        e_curve = q / cop if q is not None and cop else 0.0
-        a["curve_heat"] += q or 0.0
-        a["curve_el"] += e_curve
+        k_day = factor.get(day, 1.0)
+        q_curve = storage.curve_heat(p.u, p.q0, _num(pl.get("tg")) or tg_default, ta)
+        e_curve = model.el(q_curve, ta)
+        e_curve = e_curve * k_day if e_curve is not None else None
+        if e_curve is not None:
+            a["curve_heat"] += q_curve or 0.0
+            a["curve_el"] += e_curve
         cr = _num(pl.get("cr"))
-        e_c = cr / cop if cr is not None and cop else None
-        if cr is not None:
+        e_c = model.el(cr, ta) if cr is not None else None
+        e_c = e_c * k_day if e_c is not None else None
+        if e_c is not None:
             a["c_heat"] += cr
-            a["c_el"] += e_c or 0.0
+            a["c_el"] += e_c
         if price is None:
             continue
         eh, ew, es = (float(r.get(k) or 0.0) for k in ("eh", "ew", "es"))
         sur = float(r.get("sur") or 0.0)
         a["priced"] += 1
+        a["eh_p"] += eh
+        a["ew_p"] += ew
         a["pv_el"] += min(sur, eh + ew + es)
         pr = hour_price(price, feed, sur, eh + ew + es)
         a["cost_h"] += eh * pr
         a["cost_w"] += ew * pr
         a["cost_s"] += es * pr
-        a["curve_cost"] += e_curve * hour_price(price, feed, sur, e_curve + ew + es)
+        if e_curve is not None:
+            a["curve_hours"] += 1
+            a["curve_cost"] += e_curve * hour_price(price, feed, sur, e_curve + ew + es)
+            a["curve_actual"] += eh * pr
         if e_c is not None:
             a["c_hours"] += 1
             a["c_cost"] += e_c * hour_price(price, feed, sur, e_c + ew + es)
             a["c_actual"] += eh * pr
+            a["c_days"].add(day)
     rows = []
     for k in sorted(agg, reverse=True)[:PERIODS[period]]:
         a = agg[k]
         cover = a["priced"] / a["hours"] if a["hours"] else 0.0
         costs = cover >= PRICE_COVER
-        c_ok = costs and a["c_hours"] >= PRICE_COVER * a["hours"]
+        c_ok = a["c_hours"] > 0 and (period != "day" or a["c_hours"] >= PRICE_COVER * a["hours"])
+        v_ok = a["curve_hours"] >= PRICE_COVER * a["hours"] if a["hours"] else False
 
         def eur(v: float, ok: bool = costs) -> Optional[float]:
             return round(v, 2) if ok else None
         rows.append({
-            "key": k, "hours": int(a["hours"]), "price_share": round(cover, 3),
+            "key": k, "hours": int(a["hours"]), "hours_possible": _possible_hours(k, period, now),
+            "price_share": round(cover, 3), "fixed_price_hours": int(a["fixed"]),
             "outdoor": round(a["ta_sum"] / a["ta_n"], 1) if a["ta_n"] else None,
             "heat_heating_kwh": round(a["hh"], 1), "heat_dhw_kwh": round(a["hw"], 1),
             "el_heating_kwh": round(a["eh"], 1), "el_dhw_kwh": round(a["ew"], 1),
+            "heat_cooling_kwh": round(-a["hc"], 1) if a["hc"] < -0.05 else None,
+            "el_cooling_kwh": round(a["ec"], 1) if a["hc"] < -0.05 else None,
             "standby_kwh": round(a["es"], 2), "pv_el_kwh": round(a["pv_el"], 1), "cost_standby_eur": eur(a["cost_s"]),
             "az_heating": _ratio(a["hh"], a["eh"]), "az_dhw": _ratio(a["hw"], a["ew"]),
             "cost_heating_eur": eur(a["cost_h"]), "cost_dhw_eur": eur(a["cost_w"]),
-            "price_heating_ct": round(100.0 * a["cost_h"] / a["eh"], 1) if costs and a["eh"] > 0.05 else None,
-            "price_dhw_ct": round(100.0 * a["cost_w"] / a["ew"], 1) if costs and a["ew"] > 0.05 else None,
+            "price_heating_ct": round(100.0 * a["cost_h"] / a["eh_p"], 1) if costs and a["eh_p"] > 0.05 else None,
+            "price_dhw_ct": round(100.0 * a["cost_w"] / a["ew_p"], 1) if costs and a["ew_p"] > 0.05 else None,
             "curve_heat_kwh": round(a["curve_heat"], 1), "curve_el_kwh": round(a["curve_el"], 1),
-            "curve_cost_eur": eur(a["curve_cost"]),
-            "savings_vs_curve_eur": eur(a["curve_cost"] - a["cost_h"]),
+            "curve_cost_eur": eur(a["curve_cost"], v_ok), "curve_actual_eur": eur(a["curve_actual"], v_ok),
+            "savings_vs_curve_eur": eur(a["curve_cost"] - a["curve_actual"], v_ok),
             "c_heat_kwh": round(a["c_heat"], 1) if a["c_hours"] or a["c_heat"] else None,
             "c_el_kwh": round(a["c_el"], 1) if a["c_heat"] else None,
-            "c_cost_eur": eur(a["c_cost"], c_ok), "savings_vs_c_eur": eur(a["c_cost"] - a["c_actual"], c_ok),
+            "c_days": len(a["c_days"]),
+            "c_cost_eur": eur(a["c_cost"], c_ok), "c_actual_eur": eur(a["c_actual"], c_ok),
+            "savings_vs_c_eur": eur(a["c_cost"] - a["c_actual"], c_ok),
         })
     days = plan_store.get("replay_days") or {}
     return {"period": period, "rows": rows, "configured": configured(), "running": running(),
             "last_run": st.get("last_run"), "hours": len(hours_st),
             "priced_hours": sum(1 for h in plan.values() if h.get("p") is not None),
             "replayed_days": sum(1 for v in days.values() if (v or {}).get("status") == "ok"),
+            "implausible_days": sorted(d for d, v in days.items() if (v or {}).get("status") == "implausible"),
+            "el_model": model.source, "fixed_price_eur_kwh": fixed,
             "price_cover_min": PRICE_COVER}

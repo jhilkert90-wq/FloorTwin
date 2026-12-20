@@ -8,6 +8,31 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.90.0] - 2026-12-20
+
+### Added
+- Option `fixed_price_eur_kwh` (expert settings, *Prices*): a fixed electricity price. Without
+  Tibber or a price sensor it is used for the plan and the statistics; with dynamic prices it fills
+  hours without a known price, so older months get costs too.
+- Statistics: the hours measured per period ("Messstunden"), cooling shown on its own, and a second
+  savings figure against the heating curve alone.
+
+### Fixed
+- Statistics: the savings against "ohne Speicher" were far too low. The recomputation of a day took
+  the real heat from the log, and on 2.12. the log lacked it until 21:00, so controller C got only
+  9 instead of 46 kWh (−5.28 € that day). It now uses the measured heat; earlier days are
+  recomputed once, and a day that still does not add up is left out.
+- Statistics: "ohne Speicher" and "Ist" covered different hours (the gray bar was lower although the
+  card showed a saving). Each saving now compares with the actual cost of the same days.
+- "Nur Heizkurve" now follows the curve strictly by the outdoor temperature: it does not know the
+  fireplace, the sun or the room temperature – in the statistics and on the storage page alike –
+  and its PV electricity is priced at the feed-in tariff like the other two.
+- Controller C and the curve get their electricity from the plan's model (measured net COP per
+  power with defrosts in frost), matched each day to the house's measured electricity, instead of
+  FloorTwin's own daily COP.
+- Cooling no longer counts as negative heating; the average price only counts electricity with a
+  price; the cost chart starts at the first month with prices.
+
 ## [0.89.0] - 2026-12-20
 
 ### Added
@@ -2040,7 +2065,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.89.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.90.0...HEAD
+[0.90.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.89.0...v0.90.0
 [0.89.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.88.1...v0.89.0
 [0.88.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.88.0...v0.88.1
 [0.88.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.87.5...v0.88.0

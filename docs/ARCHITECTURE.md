@@ -1055,6 +1055,18 @@ the image (pyyaml was missing 0.81.0–0.88.0).
   while the log covers them. Store version 4 adds `sur` (PV surplus kWh per hour, PV −
   household offset); `hour_price(price, feed_in, sur, el)` prices the covered share at the feed-in
   tariff for actual, curve and C alike.
+- 0.90.0: `simulate_curve` and `cv` are gone – the curve is `storage.curve_heat` every hour
+  (blind to sun and fire). `replay_day(points, p, start, end, measured)` takes the real heat per
+  step from `stats_hours.json` `hh` (by hour key) and marks a day `implausible` when
+  |stored| > 50 % of the real heat; `replay_pending` redoes days with an older `REPLAY_VERSION` and
+  drops old days outside the log whose `actual_kwh` misses the measured heat by > 20 %.
+  `ElModel(curve).el(q, ta)` = `dfprofile.el_of(q, el_curve)` in frost (limits from
+  `hpprofile.heat_limits`, cached per 0.5 K, fading into the COP line as in the plan) else
+  q ÷ `cop_at`; `day_factors` = measured eh ÷ model el of hh per day. Store version 5: `hc` / `ec`
+  (cooling minutes from `heating_control_entity` via `_mode_events`, plus `cooling_fallback`).
+  `summary` adds `curve_actual_eur`, `c_actual_eur`, `c_days`, `hours_possible`,
+  `fixed_price_hours`, cooling fields; `storage.flat_price()` = `fixed_price_eur_kwh` or 0.30; the
+  plan's curve cost prices its PV share at the feed-in tariff.
 - `stats.summary(period)` (day 31 / month 13 / year 5, local time): energy, AZ = heat ÷ el, actual
   cost, curve cost (current `active_params`, `loadforecast.cop_curve` at the hour's outdoor),
   controller C cost from `cr` and savings, standby; curve and C use the COP line × the day factor

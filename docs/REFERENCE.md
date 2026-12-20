@@ -1212,25 +1212,46 @@ shown apart and never added up (0.75.1): no total heat, electricity, performance
     covers (PV minus `household_power_offset_kw`, as in the plan; needs `pv_power_entity`) costs the
     feed-in tariff (`feed_in_tariff_eur_kwh`), the rest the grid price; the comparisons below use
     the same rule. Column "PV-Strom": the heat pump's electricity the surplus covered;
-  - **nur Heizkurve** = the heat a heating curve would have given that day ÷ COP × the price.
-    Since 0.79.0 a replay of the real day: the supply temperature depends on the outdoor
-    temperature alone (tuned so the model house holds the target with its base gain) and meets the
-    day's real gains, so on sunny or fire days the floor takes less heat, as a real curve does.
-    Hours without a replay use the simple estimate U·(target − outdoor) − q0;
+  - **nur Heizkurve** (0.90.0, the owner's definition) = the heat pump sets the supply strictly by
+    the outdoor temperature, ideally tuned for the room target, and knows nothing of the fireplace,
+    the sun or the room temperature: heat = U·(target − outdoor) − q0 every hour, in the
+    statistics and in the plan alike. (0.79.0–0.89.0 replayed a curve that met the day's real
+    gains; it needed hardly more heat than the real house and hid the gain of using sun and fire.)
   - **ohne Speicher** (0.75.2) = controller C, recomputed after the day has ended: from the
     house's state at midnight, with the day's real outdoor temperature and the real gains (fire,
     sun, people, airing – taken from how the room really moved), the heat C would have given; plus
     the difference of the heat stored in screed and room at the day's end (so a storage that ends
     the day fuller or emptier is not counted as a saving or a loss). Needs the cycle log of that
-    day (at least 80 %); otherwise "–". Until 0.75.1 the first hour of each new plan was used –
+    day (at least 80 %); otherwise "–". Since 0.90.0 the real heat of the replay is the measured
+    hourly floor heat (`stats_hours.json`), the logged energy only where an hour has none: on
+    2.12.2026 the log rows had no energy field until 21:00, the replay saw 8 of 46 kWh, took −44 kWh
+    as stored and gave C 9 kWh (−5.28 € that day). A day whose stored-heat correction exceeds half
+    the day's heat is `implausible` and left out; days replayed before are replayed again once
+    (`REPLAY_VERSION`), and an old day the log no longer covers is dropped when its real heat
+    differs by more than 20 % from the measured heat. Until 0.75.1 the first hour of each new plan was used –
     each plan starts C from the house the storage had already charged, so those hours added up to
     a C that never existed (on the owner's data 57 / 28 / 39 kWh against a fair 51 / 31 / 36 kWh).
-  - COP for both: the learned COP line at the hour's outdoor temperature, scaled per day to the
-    heating COP measured that day (a humid frost day with many defrosts runs well below the line).
-  The savings compare these with the actual heating cost (without standby).
+  - Electricity for both (0.90.0, `stats.ElModel`): the plan's model – in frost the measured net
+    COP per power of the defrost profile (whole defrost cycles, so static defrost losses are in it,
+    and more power costs more), fading into the COP line over the last 1 K below 7 °C; above that,
+    or without a calibrated profile, the COP line. Per day the model is matched to the house:
+    measured heating electricity ÷ the model's electricity of the measured heat; C and the curve get
+    the same factor, so each pays the defrosts of its own power.
+  Each saving compares with the actual heating cost of exactly the same hours (without standby):
+  C only on the replayed days (`c_actual_eur`, `c_days`; card and chart "Ist an diesen Tagen"),
+  the curve over every priced hour (`curve_actual_eur`). Until 0.89.0 C's cost covered only the
+  replayed days but was set against the actual cost of every priced hour.
+- **Cooling** (0.90.0): minutes in which `heating_control_entity` reports cooling go to `hc` / `ec`,
+  not to heating; without that signal an hour with a net negative floor heat at an outdoor mean of
+  15 °C or above counts as cooling (also for hours stored before). Shown as "Kühlen" where any.
+- **Coverage** (0.90.0): each row has `hours` and `hours_possible` ("Messstunden"); months with
+  gaps in the history show it. The average price counts only electricity with a price.
 - **Prices:** Tibber gives only today and tomorrow, so FloorTwin keeps every hourly price from
   0.75.0 on and takes older ones once from the log's plan rows. A period shows costs only when at
   least 90 % of its hours have a price; otherwise "–" (energy and TAZ/MAZ/JAZ are always shown).
+  `fixed_price_eur_kwh` (0.90.0, 0 = off) fills every hour without a recorded price, so older
+  months get costs too (`fixed_price_hours`); without Tibber or a price sensor it is the price of
+  the plan as well (`storage.flat_price`). The cost chart starts at the first period with costs.
 - Files: `two_node_data/stats_hours.json` (measured hours), `two_node_data/stats_plan_hours.json`
   (price, controller-C replay heat, COP and target per hour; replayed days); hours older than four
   years are dropped. Both are in the analysis export, with the day table `tables/stats_days.csv`.

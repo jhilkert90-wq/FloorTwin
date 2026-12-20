@@ -841,3 +841,12 @@
 - REST states (`POST /api/states`) vanish on an HA restart; without a re-publish the outlet
   setpoint was missing until the next cycle (10–20 min). An outage shorter than a cycle is only
   seen in the HA history, so health also counts outages from the history.
+- (2026-12-20, statistics) On 2.12.2026 the cycle rows had no `energy` field until 21:00 UTC (it came
+  with an update), so a replay using the logged heat saw 8 of 46 kWh and booked −44 kWh as stored.
+  Hourly measured heat is the safer source. With it, December gives 3.07 € against C over 18 days
+  and 49.88 € against the strict curve (curve heat 1240 against 837 kWh measured); the old numbers
+  were 0.70 € and 0.15 €.
+- The gain-aware curve replay (0.79.0) needed only 1–3 % more heat than the real house, so the
+  curve comparison measured price timing only; the strict curve is 25–140 % above the measured
+  heat (December +48 %, October ×2.4 from the sun).
+- The plan forecast of savings against C (0.3–2 € a day) is far above the realised 0.17 € a day.

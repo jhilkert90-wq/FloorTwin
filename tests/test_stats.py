@@ -59,7 +59,8 @@ def test_measured_hours_split_heating_hot_water_and_defrost():
     assert info["status"] == "ok"
     h = stats.load()["hours"]
     k = lambda i: stats.hour_key(T0 + pd.Timedelta(hours=i))      # noqa: E731
-    assert h[k(0)] == {"hh": 2.0, "hw": 0.0, "eh": 0.5, "ew": 0.0, "es": 0.0, "sur": 0.0, "ta": 0.0}
+    assert h[k(0)] == {"hh": 2.0, "hw": 0.0, "eh": 0.5, "ew": 0.0, "es": 0.0, "hc": 0.0,
+                       "ec": 0.0, "sur": 0.0, "ta": 0.0}
     assert h[k(5)]["eh"] == pytest.approx(0.25) and h[k(5)]["es"] == pytest.approx(0.02)   # standby apart
     assert h[k(2)]["hw"] == pytest.approx(3.0) and h[k(2)]["ew"] == pytest.approx(1.0)
     assert h[k(2)]["hh"] == pytest.approx(1.0) and h[k(2)]["eh"] == pytest.approx(0.25)
@@ -125,6 +126,8 @@ def test_summary_costs_curve_and_performance_factor(monkeypatch):
     dhw_row = next(x for x in s["rows"] if x["el_dhw_kwh"] > 0)
     assert dhw_row["az_dhw"] == pytest.approx(dhw_row["heat_dhw_kwh"] / dhw_row["el_dhw_kwh"], abs=0.05)
     assert r["savings_vs_curve_eur"] == pytest.approx(r["curve_cost_eur"] - r["cost_heating_eur"], abs=0.01)
+    assert r["curve_actual_eur"] == pytest.approx(r["cost_heating_eur"], abs=0.01)     # same hours
+    assert r["c_actual_eur"] == pytest.approx(r["cost_heating_eur"], abs=0.01) and r["c_days"] == 1
     stats._write(stats.PLAN_FILE, {"hours": {}})                                 # no prices: energy only
     r = stats.summary("month")["rows"][0]
     assert r["cost_heating_eur"] is None and r["cost_dhw_eur"] is None and r["curve_cost_eur"] is None
@@ -156,16 +159,36 @@ def test_maybe_update_and_relearn_flag(monkeypatch):
     assert calls == [False, True] and not os.path.exists(os.path.join(stats._dir(), stats.RELEARN_FLAG))
 
 
-def test_day_cop_scale_follows_the_measured_cop(monkeypatch):
-    from floortwin import loadforecast
-    curve = {"intercept": 4.5, "slope": 0.0}
+def test_day_factor_brings_the_model_onto_the_measured_day():
+    """0.90.0: measured electricity ÷ the model's electricity of the measured heat, per day."""
+    model = stats.ElModel({"intercept": 4.5, "slope": 0.0})
+    assert model.source == "cop_line"                                # no defrost profile in the tests
     key = stats.hour_key(T0 + pd.Timedelta(hours=12))
-    hours = {key: {"hh": 0.9, "eh": 0.3, "ta": 1.0}}
-    assert stats._day_cop_scale(hours, curve) == {}                  # under 0.5 kWh: no scale
+    assert stats.day_factors({key: {"hh": 0.9, "eh": 0.3, "ta": 1.0}}, model) == {}   # under 0.5 kWh
     hours = {stats.hour_key(T0 + pd.Timedelta(hours=10 + i)): {"hh": 3.0, "eh": 1.0, "ta": 1.0} for i in range(3)}
-    (k,) = stats._day_cop_scale(hours, curve).values()
-    assert k == pytest.approx(3.0 / 4.5)                             # COP 3 measured, 4.5 on the line → el × 1.5
-    assert loadforecast.cop_at(curve, 1.0) * k == pytest.approx(3.0)
+    (k,) = stats.day_factors(hours, model).values()
+    assert k == pytest.approx(4.5 / 3.0)                             # COP 3 measured, 4.5 on the line → el × 1.5
+    assert model.el(3.0, 1.0) * k == pytest.approx(1.0)
+    assert model.el(None, 1.0) is None and model.el(0.0, 1.0) == 0.0
+
+
+def test_el_model_uses_the_defrost_profile_in_frost(monkeypatch):
+    """Frost: the net COP per power from the defrost profile (static defrosts in it, more power costs
+    more), fading into the COP line below FROST_MAX_C; above it the line."""
+    from floortwin import dfprofile, hpprofile
+    monkeypatch.setattr(hpprofile, "fit", lambda st=None: {"calibrated": True})
+    monkeypatch.setattr(hpprofile, "load", lambda: {})
+    monkeypatch.setattr(dfprofile, "load", lambda: {})
+    monkeypatch.setattr(dfprofile, "calibrated", lambda st=None: True)
+    monkeypatch.setattr(hpprofile, "heat_limits", lambda temps, st=None: {"f_min_hz": [25.0], "f_high_hz": 80.0})
+    monkeypatch.setattr(dfprofile, "el_curve", lambda t, rh, lo, hi, st=None, res=None: [[2.0, 0.4], [6.0, 0.6]])
+    model = stats.ElModel({"intercept": 4.0, "slope": 0.0})
+    assert model.source == "defrost_profile"
+    assert model.el(2.0, -5.0) == pytest.approx(0.8)                 # 2 kWh at COP 2.5
+    assert model.el(4.0, -5.0) == pytest.approx(0.8 + 1.2)           # the upper kW cost more
+    assert model.el(4.0, 10.0) == pytest.approx(1.0)                 # above frost: the line
+    mid = model.el(4.0, dfprofile.FROST_MAX_C - 0.5)
+    assert 1.0 < mid < 2.0                                           # fading
 
 
 def _replay_log(p, ta=2.0, target=22.3, room=22.3, screed=None, storage_shift=False, fire_h=None, gap_h=None):
@@ -226,33 +249,113 @@ def test_replay_pending_stores_the_hours(tmp_path):
     assert stats.replay_pending(str(log), now) == 0                  # done once
 
 
-def test_heating_curve_replay_takes_less_heat_on_a_fire_day():
-    """0.79.0: the curve meets the day's real gains; a fire warms the house and the floor takes less."""
+def test_replay_takes_the_measured_heat_when_the_log_misses_it():
+    """0.90.0 (2.12.2026): the log rows had no energy field until 21:00 – the replay saw 8 of 46 kWh,
+    took −44 kWh as stored and gave C 9 kWh.  The measured hourly heat closes that gap."""
     from floortwin import observer
     p, _ = observer.active_params()
     start, end = stats._day_bounds("2026-12-11")
-    pts = lambda rows: sorted(x for x in map(stats._row_point, rows) if x)          # noqa: E731
-    plain = stats.replay_day(pts(_replay_log(p)[0]), p, start, end)
-    fire = stats.replay_day(pts(_replay_log(p, fire_h=10)[0]), p, start, end)
-    assert plain["curve_kwh"] > 0 and fire["curve_kwh"] < plain["curve_kwh"]
-    assert sum(plain["curve_hours"].values()) == pytest.approx(plain["curve_kwh"], abs=0.05)
+    rows, actual, _ = _replay_log(p)
+    measured = {}
+    for r in rows:                                                   # the true heat per hour …
+        key = stats.hour_key(pd.Timestamp(r["ts"]) - pd.Timedelta(minutes=10))
+        measured[key] = measured.get(key, 0.0) + r["energy"]["heat_kwh"]
+    for r in rows[: len(rows) * 3 // 4]:                             # … but the log lost most of it
+        r.pop("energy")
+    pts = sorted(x for x in map(stats._row_point, rows) if x)
+    broken = stats.replay_day(pts, p, start, end)
+    assert broken["implausible"]                                     # the stored heat would dominate
+    res = stats.replay_day(pts, p, start, end, measured)
+    assert not res.get("implausible") and res["version"] == stats.REPLAY_VERSION
+    assert res["c_kwh"] == pytest.approx(actual, rel=0.05) and res["actual_kwh"] == pytest.approx(actual, rel=0.05)
 
 
-def test_replay_pending_stores_the_curve_and_redoes_old_days(tmp_path):
+def test_heating_curve_is_blind_to_sun_and_fire(monkeypatch):
+    """0.90.0 (owner): the curve sets the supply by the outdoor temperature only – a fire or the sun
+    does not lower its heat; C takes them into account."""
+    from floortwin import loadforecast, observer
+    monkeypatch.setattr(loadforecast, "cop_curve", lambda st, now=None: {"intercept": 4.0, "slope": 0.0})
+    p, _ = observer.active_params()
+    key = stats.hour_key(T0)
+    st = stats.empty()
+    st["hours"][key] = {"hh": 1.0, "hw": 0.0, "eh": 0.25, "ew": 0.0, "es": 0.0, "sur": 0.0, "ta": 0.0}
+    stats._write(stats.STORE_FILE, st)
+    stats._write(stats.PLAN_FILE, {"hours": {key: {"p": 0.30, "tg": 22.0, "cr": 1.0}}})
+    r = stats.summary("day", now=(T0 + pd.Timedelta(hours=2)).to_pydatetime())["rows"][0]
+    q = storage.curve_heat(p.u, p.q0, 22.0, 0.0)
+    assert r["curve_heat_kwh"] == pytest.approx(q, abs=0.05) and q > 1.0
+    assert r["curve_cost_eur"] == pytest.approx(q / 4.0 * 0.30, abs=0.01)
+    assert r["savings_vs_curve_eur"] == pytest.approx((q - 1.0) / 4.0 * 0.30, abs=0.01)
+
+
+def test_replay_pending_redoes_old_days_and_drops_wrong_ones(tmp_path):
     from floortwin import observer
     p, _ = observer.active_params()
     rows, _, _ = _replay_log(p)
     log = tmp_path / "log.jsonl"
     log.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
     now = stats._day_bounds("2026-12-12")[0].timestamp() + 7200
-    stats._write(stats.PLAN_FILE, {"hours": {}, "replay_days": {"2026-12-11": {"status": "ok", "c_kwh": 1.0},
-                                                                 "2026-11-01": {"status": "ok", "c_kwh": 2.0}}})
-    assert stats.replay_pending(str(log), now) == 1                  # a replay from before 0.79.0: again
+    st = stats.empty()
+    for d in ("2026-11-01", "2026-11-02"):                           # 48 kWh measured each
+        for i in range(24):
+            st["hours"][stats.hour_key(stats._day_bounds(d)[0] + pd.Timedelta(hours=i))] = {
+                "hh": 2.0, "hw": 0.0, "eh": 0.5, "ew": 0.0, "es": 0.0, "ta": 0.0}
+    stats._write(stats.STORE_FILE, st)
+    k1 = stats.hour_key(stats._day_bounds("2026-11-01")[0] + pd.Timedelta(hours=3))
+    stats._write(stats.PLAN_FILE, {"hours": {k1: {"cr": 0.4, "cv": 0.5}},
+                                   "replay_days": {"2026-12-11": {"status": "ok", "c_kwh": 1.0},
+                                                   "2026-11-01": {"status": "ok", "c_kwh": 9.0, "actual_kwh": 8.0},
+                                                   "2026-11-02": {"status": "ok", "c_kwh": 47.0, "actual_kwh": 47.5}}})
+    assert stats.replay_pending(str(log), now) == 1                  # an old-version replay: again
     plan = stats.load_plan()
-    assert "curve_kwh" in plan["replay_days"]["2026-12-11"]
-    assert plan["replay_days"]["2026-11-01"]["c_kwh"] == 2.0        # outside the log: kept
-    assert sum(h.get("cv", 0.0) for h in plan["hours"].values()) > 0
+    days = plan["replay_days"]
+    assert days["2026-12-11"]["version"] == stats.REPLAY_VERSION
+    assert days["2026-11-01"]["status"] == "implausible"            # outside the log, 8 of 48 kWh: dropped
+    assert "cr" not in plan["hours"][k1] and "cv" not in plan["hours"][k1]
+    assert days["2026-11-02"]["status"] == "ok" and days["2026-11-02"]["version"] == stats.REPLAY_VERSION
     assert stats.replay_pending(str(log), now) == 0
+
+
+def test_fixed_price_fills_hours_and_average_price_counts_priced_hours(monkeypatch):
+    from floortwin import loadforecast
+    monkeypatch.setattr(loadforecast, "cop_curve", lambda st, now=None: {"intercept": 4.0, "slope": 0.0})
+    st = stats.empty()
+    k0, k1 = stats.hour_key(T0), stats.hour_key(T0 + pd.Timedelta(hours=1))
+    for k in (k0, k1):
+        st["hours"][k] = {"hh": 4.0, "hw": 0.0, "eh": 1.0, "ew": 0.0, "es": 0.0, "sur": 0.0, "ta": 0.0}
+    stats._write(stats.STORE_FILE, st)
+    stats._write(stats.PLAN_FILE, {"hours": {k0: {"p": 0.40, "tg": 22.0}}})
+    now = (T0 + pd.Timedelta(hours=3)).to_pydatetime()
+    r = stats.summary("day", now=now)["rows"][0]
+    assert r["cost_heating_eur"] is None and r["price_share"] == 0.5          # half the hours priced
+    monkeypatch.setattr(stats.config, "FIXED_PRICE_EUR_KWH", 0.25)
+    r = stats.summary("day", now=now)["rows"][0]
+    assert r["fixed_price_hours"] == 1 and r["cost_heating_eur"] == pytest.approx(0.65)
+    assert r["price_heating_ct"] == pytest.approx(32.5)
+    assert storage.flat_price() == 0.25
+    monkeypatch.setattr(stats.config, "FIXED_PRICE_EUR_KWH", 0.0)
+    assert storage.flat_price() == storage.FLAT_PRICE_EUR_KWH
+
+
+def test_cooling_is_kept_apart():
+    """Minutes the heating control reports cooling, or a warm hour with negative heat, are cooling."""
+    idx = pd.date_range(T0, periods=60, freq="min")
+    df = pd.DataFrame({"power_w": -3000.0, "el_w": 800.0, "outdoor": 25.0, "cool": 1.0}, index=idx)
+    rec = stats.hour_records(df)[stats.hour_key(T0)]
+    assert rec["hh"] == 0.0 and rec["eh"] == 0.0
+    assert rec["hc"] == pytest.approx(-3.0) and rec["ec"] == pytest.approx(0.8)
+    df["cool"] = 0.0                                                 # no signal: by outdoor temperature
+    rec = stats.hour_records(df)[stats.hour_key(T0)]
+    assert rec["hh"] == 0.0 and rec["hc"] == pytest.approx(-3.0)
+    df["outdoor"] = -2.0                                             # frost: a defrost, heating
+    rec = stats.hour_records(df)[stats.hour_key(T0)]
+    assert rec["hh"] == pytest.approx(-3.0) and rec["hc"] == 0.0
+    old = {"hh": -2.0, "hw": 0.0, "eh": 0.3, "ew": 0.0, "es": 0.0, "ta": 21.0}  # stored before 0.90.0
+    assert stats.cooling_fallback(old)["hc"] == -2.0
+    ev = [[{"entity_id": "sensor.mode", "state": "cool", "last_changed": T0.isoformat()},
+           {"entity_id": "sensor.mode", "state": "unavailable",
+            "last_changed": (T0 + pd.Timedelta(hours=1)).isoformat()}]]
+    assert [v for _, v in stats._mode_events(ev, "sensor.mode")] == [1.0, None]
 
 
 def test_pv_surplus_is_priced_at_the_feed_in_tariff(monkeypatch):

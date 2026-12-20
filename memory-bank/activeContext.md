@@ -1,6 +1,19 @@
 # Active context
 
-_Last updated: 2026-12-20 (0.95.0)_
+_Last updated: 2026-12-20 (0.95.1)_
+
+## 0.95.1 (2026-12-20) – Review package F: module review
+- 0.95.0 pushed.
+- Reviewed DHW, hpdrive, freqlimit, dfprofile, stats, fit, balance, rooms, influx_import against
+  empty data, NaN, the daylight-saving change, restarts and missing sensors.
+- Fixed: `nan`/`inf` states, a defrost cycle without outdoor temperature (stuck learning), the DHW
+  window on the change day, a DHW charge ending during a gap, PV during the DHW preheat, import
+  times without a zone (now local), the valve course across the change.
+- Clean: hpdrive, freqlimit inputs, stats day bounds, balance units, empty-data paths of rooms,
+  fit, stats.
+- Review packages A–F are done. Next: owner feedback on 0.93–0.95 (Standard view on the phone,
+  setup check, household sensor); open ideas: the statistics and the expected-power sensor could
+  use the learned household; the afternoon gain curve stays in UTC.
 
 ## 0.95.0 (2026-12-20) – Review package E: model inputs
 - 0.94.0 published (CI green).

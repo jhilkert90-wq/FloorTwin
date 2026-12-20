@@ -777,6 +777,26 @@ options and `balance_job.setup_of`. Events go to `health.json`, the notification
 uses `HAClient.entity_exists` (True / False / None) to re-publish after an HA restart.
 `tests/test_health.py`.
 
+## Review package F (0.95.1)
+Module review of DHW, freqlimit/hpdrive, dfprofile, stats, fit, balance, rooms and influx_import
+(`tests/test_review_f_095.py`):
+- `HAClient.get_state` returns None for a non-finite number (`nan`, `inf`); `health.BAD_STATES`
+  counts them as failed. The cycle's readers already used `observer.num`, the side paths
+  (`balance_job` target fallback, wind) did not.
+- `dfprofile.add_cycles` skips a cycle whose mean frequency or outdoor temperature is not finite
+  (outdoor sensor away for a whole cycle); `_tbin(nan)` raised and the chunk failed on every retry.
+- `dhw.window` builds its times with the process zone's offset *on that date* (`_at`), not the
+  fixed offset of now; `dhw.track` does not learn a charge that ended after a gap of more than
+  `GAP_MAX_H` (0.5 h) between cycles (`last_temps.t` is the previous cycle); `candidate_cost` gives
+  PV only to the charging minutes (`share`, `heat_occ`), not to the compressor preheat.
+- `influx_import._to_epoch`: strings without a zone (`_OFFSET_RE`) are localised to
+  `location.tz()` (repeated autumn hour → NaT), the rest as before (UTC / epoch numbers).
+- `valves.learn_profile` / `expected_steps` use `location.tz()` per step like `sunprofile`.
+- Checked without finding: hpdrive (GM arithmetic, restart `dt_h` cap), freqlimit (inputs reach it
+  through `observer.num`), stats (local day bounds via naive `astimezone()`, 23/25-h days),
+  balance (`cp_w` units), rooms / fit / stats with empty data. `gains.step_hours` stays in UTC by
+  design (the afternoon PV term follows the sun).
+
 ## Fresh install (0.56.0)
 Entity defaults are empty (except `target_outlet_temp_entity`). `config._coerce` maps a YAML
 boolean of a string option back (`False` → `"off"`), and `apply` replaces an empty `data_dir` by

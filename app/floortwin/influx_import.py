@@ -39,7 +39,7 @@ from typing import Any, Dict, Iterable, Iterator, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
-from . import config
+from . import config, location
 from .i18n import N_
 
 LOGGER = logging.getLogger(__name__)
@@ -334,6 +334,9 @@ def _parse_stream(stream: Iterable[str], col: _Collector) -> str:
     return layout
 
 
+_OFFSET_RE = re.compile(r"(?:Z|[+-]\d{2}:?\d{2})$", re.IGNORECASE)   # an ISO time with its zone
+
+
 def _to_epoch(times: List[str]) -> np.ndarray:
     """Epoch seconds of influx time stamps (ns / µs / ms / s integers or ISO strings)."""
     s = pd.Series(times, dtype="object")
@@ -343,9 +346,21 @@ def _to_epoch(times: List[str]) -> np.ndarray:
         mx = float(np.nanmax(np.abs(v))) if len(v) else 0.0
         div = 1e9 if mx > 1e17 else 1e6 if mx > 1e14 else 1e3 if mx > 1e11 else 1.0
         return v / div
-    ts = pd.to_datetime(s, utc=True, errors="coerce", format="ISO8601")
-    if ts.isna().all():
-        ts = pd.to_datetime(s, utc=True, errors="coerce", dayfirst=True)
+    txt = s.dropna().astype(str).str.strip()
+    if len(txt) and not txt.str.contains(_OFFSET_RE).any():
+        # 0.95.1: times without an offset (e.g. Grafana's formatted export) are local clock times of
+        # Home Assistant's zone; before they were read as UTC, one or two hours off.  The repeated
+        # hour of the autumn change cannot be told apart and is dropped.
+        ts = pd.to_datetime(s, errors="coerce", format="ISO8601")
+        if ts.isna().all():
+            ts = pd.to_datetime(s, errors="coerce", dayfirst=True)
+        if getattr(ts.dt, "tz", None) is None:
+            ts = ts.dt.tz_localize(location.tz(), ambiguous="NaT", nonexistent="NaT")
+        ts = ts.dt.tz_convert("UTC")
+    else:
+        ts = pd.to_datetime(s, utc=True, errors="coerce", format="ISO8601")
+        if ts.isna().all():
+            ts = pd.to_datetime(s, utc=True, errors="coerce", dayfirst=True)
     out = (ts - pd.Timestamp("1970-01-01", tz="UTC")).dt.total_seconds().to_numpy(dtype="float64")
     return out
 

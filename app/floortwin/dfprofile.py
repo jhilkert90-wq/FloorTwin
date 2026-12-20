@@ -314,6 +314,9 @@ SUMS = ("w", "minutes", "run_min", "dfr_min", "heat_kwh", "el_kwh", "el_minutes"
 
 
 def add_cycles(st: Dict[str, Any], cyc: Sequence[Dict[str, Any]]) -> int:
+    # 0.95.1: a cycle without outdoor temperature (sensor unavailable the whole cycle) has no bin;
+    # before, math.floor(nan) stopped the update and the same chunk failed on every retry
+    cyc = [c for c in cyc if _f(c.get("f")) is not None and _f(c.get("at")) is not None]
     for c in cyc:
         key = f"{_fbin(c['f'])}|{_tbin(c['at'])}|{rh_class(c.get('rh'))}"
         b = st["bins"].setdefault(key, {k: 0.0 for k in SUMS})

@@ -1,5 +1,11 @@
 # Progress
 
+## Fixed (0.95.1)
+- `nan` / `inf` sensor states are no value and an outage.
+- Defrost profile learning no longer stops at a cycle without outdoor temperature.
+- DHW window on the daylight-saving day, charge ending during a gap, PV during the preheat.
+- Import times without a zone read as local time; valve course follows the daylight-saving change.
+
 ## Added (0.95.0)
 - Learned sun-protection course per hour of day in every forecast (state of now for the first hour).
 - Household profile per hour of day and home battery in the PV surplus of the storage plan.

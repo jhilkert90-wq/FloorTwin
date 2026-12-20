@@ -88,6 +88,8 @@ class HAClient:
             value = float(state)
         except (TypeError, ValueError):
             return state
+        if not math.isfinite(value):                    # 0.95.1: "nan" / "inf" from a template = no value
+            return None
         return units.convert(entity_id, value, units.unit_of(data))     # 0.79.0: kW, °F, l/h …
 
     def set_state(self, entity_id: str, value: Any, attributes: Optional[Dict[str, Any]] = None,

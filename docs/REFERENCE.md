@@ -1134,7 +1134,11 @@ when to start it. It needs `dhw_status_entity` (on while the heat pump makes hot
 - duration = heat ÷ the mean heat rate learned from earlier charges (defrosts and tapping during
   the charge included, per outdoor temperature) – a charge in the frost may take two hours;
 - electricity = heat ÷ the DHW COP learned per outdoor temperature;
-- the volume is learned from heat ÷ rise of the load sensor (from three charges on).
+- the volume is learned from heat ÷ rise of the load sensor (from three charges on);
+- a charge that ended while FloorTwin or Home Assistant was away for more than 30 min (0.95.1)
+  counts for the day but teaches nothing: its end is unknown, and the history up to now may hold
+  floor heating after it;
+- the window keeps its clock time on the day of a daylight-saving change (0.95.1).
 
 **Defrosts during a charge and the DHW COP (0.77.0):** when the heat pump defrosts during a hot
 water charge it takes the heat from the floor, not from the tank. A charge therefore counts only
@@ -1377,7 +1381,10 @@ listed in the same card and the analysis skips such files.
 1. **Export**, one or more files, for example one for sensors, one for the rooms, one for PV.
    Read are:
    - wide tables: one time column and one column per sensor, like the legacy add-on's
-     `sensordaten` / `RT` exports or Grafana (read in chunks, so years of data fit);
+     `sensordaten` / `RT` exports or Grafana (read in chunks, so years of data fit). Times with a
+     zone (`…Z`, `+01:00`) or as epoch numbers are taken as they are; times without a zone
+     (Grafana's formatted export, `2026-12-01 10:00:00`) are Home Assistant's local time since
+     0.95.1 (before: UTC, one or two hours off); the repeated hour of the autumn change is dropped;
    - InfluxDB 1.x CSV, e.g.
      ```
      influx -database homeassistant -format csv -execute 'SELECT * FROM "°C","W" WHERE time > now() - 400d GROUP BY entity_id' > rt.csv
@@ -1729,7 +1736,8 @@ next to the fixed value. The statistics and the expected-power sensor keep the f
   `hp_freq_limit_control_entity`), `return_valve_entities`, and the room, return and supply
   sensors of the circuit setup.
 - **Check** each cycle from the states already read: missing, `unavailable`, `unknown` or empty
-  counts as failed. Pending until the next check at least 5 min later → `failed`; back before →
+  counts as failed, since 0.95.1 also `nan` / `inf` (e.g. from a template), which the control
+  reads as no value. Pending until the next check at least 5 min later → `failed`; back before →
   `short`; back after → `recovered` with minutes. A failed cycle (HA unreachable) gives one
   `ha_unreachable` event with its duration. Store `health.json`, last 200 events.
 - **History:** hourly in the background, 7 days of HA history per input: outages and minutes

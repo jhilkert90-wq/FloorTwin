@@ -8,6 +8,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.95.1] - 2026-12-20
+
+### Fixed
+- A sensor state `nan` or `inf` (e.g. from a template) counts as no value and as an outage.
+- Defrost profile: a defrost cycle without outdoor temperature (sensor away for the whole cycle)
+  stopped the learning, and it failed again at the same place on every retry; such a cycle is now
+  skipped.
+- Hot water: on the day of a daylight-saving change the window started an hour off until the
+  change; a charge that ended while FloorTwin or Home Assistant was away no longer teaches a wrong
+  duration; PV during the compressor preheat no longer counts as covering the charge.
+- Import: times without a time zone (e.g. Grafana's formatted CSV export) are read as Home
+  Assistant's local time instead of UTC.
+- The learned course of the switched circuits follows the daylight-saving change.
+
 ## [0.95.0] - 2026-12-20
 
 ### Added
@@ -2192,7 +2206,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.1...HEAD
+[0.95.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.0...v0.95.1
 [0.95.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.94.0...v0.95.0
 [0.94.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.93.0...v0.94.0
 [0.93.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.92.3...v0.93.0

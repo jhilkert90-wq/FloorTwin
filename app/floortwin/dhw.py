@@ -69,6 +69,7 @@ DUR_RANGE_H = (0.1, 4.0)
 PRECHARGE_LEAD_H = 3.0         # controller C pre-charges the screed in the hours before a charge
 PRECHARGE_MAX_K = 1.0
 KEEP_DAYS = 10
+GAP_MAX_H = 0.5                # 0.95.1: a charge that ended after a longer gap between cycles is not learned
 SETTLE_H = 1.0                 # the tank sensors settle this long after a charge (not used for cooling)
 DROP_DAYS = 5.0                # online cooling: EWMA over about 5 days of the same hour
 DROP_RANGE = (-1.0, 6.0)       # K/h
@@ -341,13 +342,22 @@ def _hm(spec: str, default: str):
         return h, m
 
 
+def _at(day: date, h: int, m: int, tz) -> datetime:
+    """``day`` at h:m local.  A fixed offset (``astimezone()`` of now) or None means the process's
+    zone: 0.95.1 takes its offset on that date, so the window keeps its clock time on the day of a
+    daylight-saving change (before, the offset of now moved it by an hour until the change)."""
+    if tz is None or isinstance(tz, timezone):
+        return datetime(day.year, day.month, day.day, h, m).astimezone()
+    return datetime(day.year, day.month, day.day, h, m, tzinfo=tz)
+
+
 def window(day: date, tz) -> tuple:
     hs, ms = _hm(config.DHW_WINDOW_START, "06:00")
     he, me = _hm(config.DHW_WINDOW_END, "18:00")
-    ws = datetime(day.year, day.month, day.day, hs, ms, tzinfo=tz)
-    we = datetime(day.year, day.month, day.day, he, me, tzinfo=tz)
+    ws = _at(day, hs, ms, tz)
+    we = _at(day, he, me, tz)
     if we <= ws:                                   # window over midnight
-        we += timedelta(days=1)
+        we = _at(day + timedelta(days=1), he, me, tz)
     return ws, we
 
 
@@ -473,6 +483,7 @@ def track(st: Dict[str, Any], now: float, dhw_on: bool, load_temp: Optional[floa
     is "cold" (from standstill); the first cycle with a frequency above 0 ends its preheat."""
     run = st.get("run")
     cpr_on = freq is not None and freq > 0.5
+    last_seen = (st.get("last_temps") or {}).get("t")      # the previous cycle (learn_drop runs after)
     if dhw_on and not run:
         heat = heat_needed(st, load_temp)
         st["busy_until"] = None
@@ -511,6 +522,11 @@ def track(st: Dict[str, Any], now: float, dhw_on: bool, load_temp: Optional[floa
         elif ds["mandatory_done"]:
             ds["extra_done"] = ds["charges"] >= int(config.DHW_MAX_CHARGES_PER_DAY) or ds["extra_done"]
         ds["mandatory_done"] = True
+        if last_seen is not None and now - float(last_seen) > GAP_MAX_H * 3600.0:
+            # 0.95.1: the charge ended while FloorTwin or Home Assistant was away – its end is unknown,
+            # and the history up to now may hold floor heating after it: counted, not learned
+            LOGGER.info("DHW ended during a gap of %.0f min – counted, not learned", (now - float(last_seen)) / 60.0)
+            return "end"
         charge = {"start": float(run["start"]), "end": now, "hours": round(minutes / 60.0, 3),
                   "ta": run.get("ta"), "load_start": run.get("load_start"), "load_end": load_temp,
                   "planned": run.get("planned"), "cold": run.get("cold"), "off_h": run.get("off_h")}
@@ -754,7 +770,7 @@ def candidate_cost(cand: Dict[str, Any], prices: Sequence[float], surplus: Seque
                 if share <= 0:
                     continue
                 e = per_h * share
-                pv = min(e, sur * _overlap(start, b, lo, lo + 0.25))
+                pv = min(e, sur * share)            # 0.95.1: PV of the charging minutes only, not the preheat
                 idx = 4 * k + qi
                 pr = float(prices_q[idx]) if idx < len(prices_q) else float(prices[k] if k < len(prices) else 0.0)
                 cost += pr * (e - pv) + feed_in * pv
@@ -763,7 +779,8 @@ def candidate_cost(cand: Dict[str, Any], prices: Sequence[float], surplus: Seque
     for k, el in enumerate(cand["el_kwh"]):
         if el <= 0 or k >= len(prices):
             continue
-        pv = min(el, max(0.0, float(surplus[k] if k < len(surplus) else 0.0)) * cand["occ"][k])
+        occ = (cand.get("heat_occ") or cand["occ"])[k]          # 0.95.1: the charging part of the hour
+        pv = min(el, max(0.0, float(surplus[k] if k < len(surplus) else 0.0)) * occ)
         cost += float(prices[k]) * (el - pv) + feed_in * pv
     return cost
 

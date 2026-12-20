@@ -922,3 +922,15 @@
   that offset across a daylight-saving change. Hours of day must come from
   `(t + Δ).astimezone(location.tz())`, as in `loadforecast`.
 - The owner's log has no household power, so P2 is checked by tests only.
+
+## Module review (0.95.1)
+- The cycle already maps `nan` to None through `observer.num`; only `HAClient.get_state` let it
+  through to side paths. HA can show `nan` for template sensors.
+- `events_to_minutes` holds an unavailable state as NaN until the next value, so a sensor away for
+  a whole defrost cycle gives a NaN mean; `math.floor(nan)` raises ValueError.
+- In the tests the process zone is UTC while `location.tz()` defaults to Europe/Berlin: code that
+  mixes `astimezone()` and `location.tz()` behaves differently in tests and production. DHW keeps
+  the process zone (`_at` with a naive time `.astimezone()`), the learned courses use
+  `location.tz()` for learning and use alike.
+- A probe that runs `cycle.FloorTwin` outside pytest writes to the default `/config/floortwin`;
+  run probes as pytest tests (conftest sets `data_dir` to a tmp path).

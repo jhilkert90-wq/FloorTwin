@@ -32,7 +32,7 @@ LOGGER = logging.getLogger(__name__)
 
 STORE = "health.json"
 NOTIFY_ENTITY = "sensor.floortwin_notification"
-BAD_STATES = ("unavailable", "unknown", "")
+BAD_STATES = ("unavailable", "unknown", "", "nan", "inf", "-inf")   # 0.95.1: nan / inf = no value
 CONFIRM_MIN = 5.0
 MAX_EVENTS = 200
 HISTORY_DAYS = 7

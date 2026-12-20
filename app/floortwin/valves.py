@@ -24,13 +24,13 @@ from __future__ import annotations
 import json
 import logging
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 import numpy as np
 import pandas as pd
 
-from . import config
+from . import config, location
 
 LOGGER = logging.getLogger(__name__)
 
@@ -218,7 +218,7 @@ def learn_profile(store: pd.DataFrame, now: Optional[datetime] = None) -> Dict[s
     g = effective(recent, prof).dropna()
     if not len(g):
         return {"status": "skipped", "reason": "no valve data", "entities": ents}
-    local = g.index.tz_convert(datetime.now().astimezone().tzinfo)
+    local = g.index.tz_convert(location.tz())           # 0.95.1: DST-aware (was the offset of now)
     by_hour = g.groupby(local.hour).mean()
     share = [round(float(by_hour.get(h, 0.0)), 4) for h in range(24)]
     out = {"status": "ok", "hourly_share": share, "mean_share": round(float(g.mean()), 4),
@@ -262,8 +262,10 @@ def expected_steps(n: int, step_h: float, open_now: float, now: Optional[datetim
     if not configured() or n <= 0:
         return out
     prof = (load_profile() or {}).get("hourly_share") or [0.0] * 24
-    local = (now or datetime.now(timezone.utc)).astimezone()
+    start = now or datetime.now(timezone.utc)
+    start = start if start.tzinfo else start.replace(tzinfo=timezone.utc)
+    zone = location.tz()
     for k in range(n):
         t_h = (k + 0.5) * step_h
-        out[k] = open_now if t_h < 1.0 else float(prof[int(local.hour + local.minute / 60.0 + t_h) % 24])
+        out[k] = open_now if t_h < 1.0 else float(prof[(start + timedelta(hours=t_h)).astimezone(zone).hour])
     return out

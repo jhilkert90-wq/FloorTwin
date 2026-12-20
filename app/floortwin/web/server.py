@@ -125,6 +125,7 @@ ACTIONS = {"dhw_manual": _action_dhw_manual, "dhw_manual_cancel": _action_dhw_ma
            "storage_apply": storage.apply_band, "cop_relearn": lambda b: storage.cop_relearn(),
            "storage_replay": storage.start_replay,
            "storage_autotune": storage.start_autotune, "storage_tolerance_apply": storage.apply_tolerance,   # 0.82.0
+           "storage_bandtune": storage.start_bandtune, "storage_band_apply": storage.apply_band_variant,   # 0.92.0
            # 0.69.0: status extras
            "fire_relearn": lambda b: status.fire_relearn(),
            "stats_relearn": lambda b: statsview.relearn(),            # 0.75.0

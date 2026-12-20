@@ -860,3 +860,11 @@
   from 3.07 € to 3.27 € (mean error over the feed-forward window: −0.3…+0.65 K per day).
 - A reserve that shrinks towards the end of a dear stretch never binds: the coasting room falls
   along the same taper. It must grow with the hours passed in the stretch.
+- (2026-12-20, bands) Model replay 2.–19.12.2026 against C (134.25 €, perfect forecast): no band
+  11.53 € (timing in the screed and PV alone), pre-heat only 0.2 K 12.55 €, 0.4 K 13.95 €, 0.2/0.1
+  14.15 €, 0.3/0.1 14.62 €, lower only 0.2 K 15.93 €, 0.4/0.2 16.89 €, both 0.2/0.2 17.24 €, lower only
+  0.4 K 19.92 € (room mean −0.11 K, 223 h below target − 0.1 K). With lowering the plan spends the
+  pre-heated heat and coasts to the lower edge (95 h below target − 0.1 K even with a perfect
+  forecast); without lowering the pre-heat is a real reserve (5 h).
+- The same replay says 17.24 € for today's bands while the statistics measured 3.27 € over the same
+  days: forecast and execution lose most of the model's saving.

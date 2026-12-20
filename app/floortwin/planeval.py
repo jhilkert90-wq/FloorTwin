@@ -276,6 +276,21 @@ def _limits(temps: List[float]) -> Optional[Dict[str, Any]]:
         return None
 
 
+COMFORT_DEV_K = 0.1          # 0.92.0: an hour this far below / above the target counts
+
+
+def comfort(devs: Sequence[float]) -> Dict[str, Any]:
+    """0.92.0: comfort of a replay from the hourly room − target: mean, lowest, highest, hours more
+    than ``COMFORT_DEV_K`` below / above and the share below."""
+    if not devs:
+        return {}
+    d = np.asarray(devs, float)
+    below = int(np.sum(d < -COMFORT_DEV_K))
+    return {"room_mean_dev_k": round(float(d.mean()), 3), "room_min_dev_k": round(float(d.min()), 2),
+            "room_max_dev_k": round(float(d.max()), 2), "hours_below": below,
+            "hours_above": int(np.sum(d > COMFORT_DEV_K)), "below_share": round(below / len(d), 3)}
+
+
 def replay(rows: List[Dict[str, Any]], p: tn.TwoNodeParams, horizon_h: int = 24,
            cop: float = 4.6, progress=None, band: Optional[Dict[str, Any]] = None,
            runs: Sequence[str] = ("storage", "without_storage")) -> Optional[Dict[str, Any]]:
@@ -299,6 +314,7 @@ def replay(rows: List[Dict[str, Any]], p: tn.TwoNodeParams, horizon_h: int = 24,
     for name in runs:
         room, ts, running, heat_now = data["room"], data["screed"], False, 0.0
         cost, heat_hist, rooms, inside = 0.0, [], [], 0
+        devs: List[float] = []                            # 0.92.0: room − target per hour
         for h in range(n):
             ta = np.repeat(window("ta", h), S6)
             gain = np.repeat(window("gain", h), S6)
@@ -325,6 +341,7 @@ def replay(rows: List[Dict[str, Any]], p: tn.TwoNodeParams, horizon_h: int = 24,
             running = q >= storage.HEAT_ON_KW
             heat_now = q
             rooms.append(room)
+            devs.append(room - float(target))
             inside += (target - float(config.PRICE_EXPENSIVE_OFFSET_K) - 0.02) <= room <= (
                 target + max(float(config.PRICE_CHEAP_OFFSET_K), float(config.PV_OFFSET_K)) + 0.02)
             if progress:
@@ -346,7 +363,8 @@ def replay(rows: List[Dict[str, Any]], p: tn.TwoNodeParams, horizon_h: int = 24,
                          "mean_run_h": round(float(np.mean(lens)), 1) if lens else 0.0,
                          "first_hour_max_kw": round(max(first), 2) if first else None,
                          "room_min": round(min(rooms), 2), "room_max": round(max(rooms), 2),
-                         "in_band_share": round(inside / n, 3), "heat_kwh": round(sum(heat_hist), 1)}
+                         "in_band_share": round(inside / n, 3), "heat_kwh": round(sum(heat_hist), 1),
+                         **comfort(devs)}
     out = {"hours": n, "start": data["start"], "coverage": coverage(data),
            "note": "model replay with the recorded prices, PV and outdoor temperatures (perfect foresight)"}
     out.update(results)

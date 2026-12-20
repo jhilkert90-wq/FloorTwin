@@ -269,7 +269,10 @@ An hourly LP (scipy HiGHS, about 40 ms):
   hour's heat limits and `el_curve` as in the control loop (`planeval._limits`); both runs are
   priced with `storage.hour_electricity` (measured curve, else the flat COP); `band` and `runs`
   let the auto-tune replay several tolerances against one C run; per run `starts_per_day` and
-  `first_hour_max_kw`.
+  `first_hour_max_kw`. 0.92.0: `comfort(devs)` per run (room − target per hour);
+  `web/storage.band_variants` / `_bands` / `recommend_band` / `apply_band_variant` (actions
+  `storage_bandtune`, `storage_band_apply`) replay `band` = `cheap_k` / `expensive_k` variants;
+  the result has `kind: "bands"`.
 - **COP vs supply (0.22.0):** `loadforecast.learn(..., supply_c)` books running intervals into
   `cop_map` (2 K outdoor × 1 K supply; supply = mean of the interval start and end readings);
   `cop_supply_fit` = energy-weighted least squares a + b·T + c·S (half-life as the COP line);

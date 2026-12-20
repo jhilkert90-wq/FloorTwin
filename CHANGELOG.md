@@ -8,6 +8,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.92.0] - 2026-12-20
+
+### Added
+- Storage page: **Vorheizen/Absenken vergleichen** replays the chosen days with today's offsets,
+  pre-heating only, lowering only and a compromise. It shows cost, saving and comfort (mean room,
+  lowest value, hours below and above the target) and can write the recommended offsets.
+- Replays report comfort: the mean room against the target, the lowest value and the hours more
+  than 0.1 K below or above it.
+
+### Changed
+- Statistics cost chart: the bars stand as two pairs. *Nur Heizkurve* is set against *Ist (alle
+  Stunden)*, *Ohne Speicher* against *Ist (nachgerechnete Tage)*, and the tooltip gives both
+  savings. Before, it was unclear which of the two actual bars counted.
+
 ## [0.91.0] - 2026-12-20
 
 ### Added
@@ -2079,7 +2093,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.91.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.92.0...HEAD
+[0.92.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.91.0...v0.92.0
 [0.91.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.90.0...v0.91.0
 [0.90.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.89.0...v0.90.0
 [0.89.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.88.1...v0.89.0

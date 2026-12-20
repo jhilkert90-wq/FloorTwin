@@ -1537,3 +1537,47 @@ def test_settings_section_error_keeps_the_page(client, monkeypatch):
     assert d["wizard"]["fields"] and d["expert"]["groups"]
     monkeypatch.setattr(web_settings, "expert_view", lambda: {"x": float("nan")})
     assert "error" in client.get("/api/settings").json()["expert"]       # NaN would break the JSON
+
+
+def test_band_variants_compare_recommend_and_apply(monkeypatch):
+    """0.92.0: today's offsets, pre-heat only, lower only and the compromise against C; the cheapest
+    variant that keeps the room below target − 0.1 K in at most 2 % of the hours is recommended."""
+    from floortwin import planeval, supervisor
+    config.set_option("price_cheap_offset_k", 0.2)
+    config.set_option("price_expensive_offset_k", 0.2)
+    vs = web_storage.band_variants()
+    assert [(v["id"], v["cheap_k"], v["expensive_k"]) for v in vs] == [
+        ("now", 0.2, 0.2), ("preheat", 0.2, 0.0), ("lower", 0.0, 0.2), ("mix", 0.3, 0.1)]
+    calls = []
+    cost = {(0.2, 0.2): 6.0, (0.2, 0.0): 6.6, (0.0, 0.2): 6.2, (0.3, 0.1): 6.4}
+    below = {(0.2, 0.2): 0.2, (0.2, 0.0): 0.0, (0.0, 0.2): 0.25, (0.3, 0.1): 0.01}
+
+    def fake(rows, p, progress=None, band=None, runs=("storage", "without_storage")):
+        calls.append(dict(band or {}))
+        progress(1.0)
+        key = (band or {}).get("cheap_k"), (band or {}).get("expensive_k")
+        run = {"cost_eur_per_day": cost.get(key, 7.0), "below_share": below.get(key, 0.0), "hours_below": 5,
+               "room_mean_dev_k": 0.0, "room_min_dev_k": -0.1, "hours_above": 3}
+        return {"hours": 240, "start": 0.0, "note": "x", "coverage": {"days": 10.0}, **{name: run for name in runs}}
+    monkeypatch.setattr(planeval, "replay", fake)
+    web_storage._REPLAY.update(running=False)
+    web_storage._replay_run(10, bands=True)
+    st = web_storage.replay_state()
+    res = st["result"]
+    assert st["error"] is None and res["kind"] == "bands" and len(res["bands"]) == 4 and len(calls) == 5
+    assert res["bands"][0]["saving_eur_per_day"] == 1.0
+    rec = res["recommended"]
+    assert rec["id"] == "mix" and rec["cheap_k"] == 0.3                              # cheapest calm one
+    assert web_storage.apply_tolerance({})["ok"] is False                           # not a tolerance result
+    saved = {}
+    monkeypatch.setattr(supervisor, "save_options", lambda ch: (saved.update(ch) or True, ""))
+    assert web_storage.apply_band_variant({})["ok"]
+    assert saved == {"price_cheap_offset_k": 0.3, "price_expensive_offset_k": 0.1}
+    assert web_storage.apply_band_variant({"cheap_k": 5, "expensive_k": -1})["ok"]
+    assert saved == {"price_cheap_offset_k": 2.0, "price_expensive_offset_k": 0.0}
+    web_storage._REPLAY.update(result=None)
+    assert not web_storage.apply_band_variant({})["ok"]
+    config.set_option("price_expensive_offset_k", 0.0)               # duplicates are left out
+    assert [v["id"] for v in web_storage.band_variants()] == ["now", "lower", "mix"]
+    assert web_storage.start_bandtune({"days": 3})["ok"] and web_storage.replay_state()["days"] == 14
+    web_storage._REPLAY.update(running=False)

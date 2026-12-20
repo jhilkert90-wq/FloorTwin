@@ -1323,6 +1323,8 @@ function readBand() {
 COLLECT.storage_apply = () => ({ band: readBand() });
 COLLECT.storage_replay = () => ({ days: S.stoPeDays });
 COLLECT.storage_autotune = () => ({ days: S.stoTuneDays });
+COLLECT.storage_bandtune = () => ({ days: S.stoTuneDays });     // 0.92.0
+const BAND_NAMES = { now: tr("heute"), preheat: tr("nur vorheizen"), lower: tr("nur absenken"), mix: tr("Kompromiss") };
 function drawStorage(D) {
   const plan = D.series, sim = S.stoSim ? S.stoSim.series : null, show = sim || plan;
   const lbl = sim ? tr("Simulation") : tr("Plan");
@@ -1420,7 +1422,20 @@ function replayHTML() {
   let out = "";
   if (R.running) out = `<p class="sub">${tr("Läuft … {0} %", [fmt(100 * (R.progress || 0), 0)])}${R.eta_s != null ? ` · ${tr("noch etwa {0} min", [fmt(Math.max(1, R.eta_s / 60), 0)])}` : ""}</p><progress max="1" value="${R.progress || 0}" style="width:100%"></progress>`;
   else if (R.error) out = `<p class="msgbox warning">${esc(R.error)}</p>`;
-  else if (R.result && R.result.rows) {         // 0.82.0: "Automatisch abstimmen"
+  else if (R.result && R.result.kind === "bands") {   // 0.92.0: "Vorheizen/Absenken vergleichen"
+    const r = R.result, rec = r.recommended || {}, b = r.without_storage || {}, cv = r.coverage || {};
+    const k = (v) => `${fmt(v, 2)} K`;
+    const row = (x) => [`${BAND_NAMES[x.id] || x.id}${rec.id === x.id ? " ★" : ""}`, k(x.cheap_k), k(x.expensive_k), fmt(x.cost_eur_per_day, 2),
+      x.saving_eur_per_day == null ? "–" : fmt(x.saving_eur_per_day, 2), `${x.room_mean_dev_k >= 0 ? "+" : ""}${fmt(x.room_mean_dev_k, 2)}`, fmt(x.room_min_dev_k, 2),
+      `${fmt(x.hours_below, 0)} (${fmt(100 * (x.below_share || 0), 0)} %)`, fmt(x.hours_above, 0)];
+    out = (cv.days != null ? `<p class="sub">${tr("Abgedeckt: {0} Tage, außen {1} … {2} °C (Ø {3}), PV-Überschuss {4} kWh, Preisspanne Ø {5} ct pro Tag.", [fmt(cv.days, 1), fmt(cv.outdoor_min, 0), fmt(cv.outdoor_max, 0), fmt(cv.outdoor_mean, 1), fmt(cv.pv_surplus_kwh, 0), cv.price_spread_ct == null ? "–" : fmt(cv.price_spread_ct, 0)])}</p>` : "")
+      + (r.short ? `<p class="msgbox warning">${tr("Der Zeitraum ist kürzer als 7 Tage – zu kurz für eine sichere Empfehlung.")}</p>` : "")
+      + recTable({ columns: [tr("Variante"), tr("Vorheizen"), tr("Absenken"), tr("Kosten €/Tag"), tr("Ersparnis €/Tag"), tr("Raum Ø ggü. Ziel K"), tr("tiefster Wert K"), tr("Stunden < Ziel − 0,1 K"), tr("Stunden > Ziel + 0,1 K")],
+        rows: r.bands.map(row).concat([[tr("ohne Speicher"), "–", "–", fmt(b.cost_eur_per_day, 2), "–", b.room_mean_dev_k == null ? "–" : fmt(b.room_mean_dev_k, 2), b.room_min_dev_k == null ? "–" : fmt(b.room_min_dev_k, 2), b.hours_below == null ? "–" : fmt(b.hours_below, 0), b.hours_above == null ? "–" : fmt(b.hours_above, 0)]]) })
+      + (rec.id ? `<p><b>${tr("Empfehlung: {0}", [BAND_NAMES[rec.id] || rec.id])}</b> – ${esc(rec.why || "")}</p>
+        <div>${actionBtn("storage_band_apply", tr("Übernehmen"), { reload: true, confirm: tr("Vorheizen und Absenken der Empfehlung in die Konfiguration schreiben?") })} <span class="act-msg sub"></span></div>` : "")
+      + `<p class="sub">${tr("Modellrechnung mit den echten Eingangsdaten (die Zukunft ist dabei bekannt): die echte Ersparnis ist kleiner, vor allem bei starkem Absenken, das auf eine gute Vorhersage angewiesen ist. Vorheizen ohne Absenken ist zugleich eine Reserve gegen Vorhersagefehler. PV-Vorheizen ist bei allen Varianten an.")}</p>`;
+  } else if (R.result && R.result.rows) {         // 0.82.0: "Automatisch abstimmen"
     const r = R.result, rec = r.recommended || {}, b = r.without_storage || {};
     const cv = r.coverage || {};
     const age = R.finished ? (Date.now() - Date.parse(R.finished)) / 86400000 : 0;
@@ -1456,8 +1471,8 @@ function planevalHTML() {
   return `<div class="card mt"><h3>${tr("Plan gegen Wirklichkeit")} ${selChips("pe", STO_RANGES, S.stoPeDays)}</h3>${body}
     <h4>${tr("Auswertung mehrerer Tage (Nachspielen)")}</h4>
     <p class="sub">${tr("Der Zeitraum wird auf dem Modell mit den aufgezeichneten Preisen, PV und Außentemperaturen nachgespielt: Speicherplan mit den aktuellen Einstellungen gegen Regelung (C) ohne Speicher. Dauert je Tag etwa eine halbe Minute.")}</p>
-    <div>${actionBtn("storage_replay", tr("Nachspielen"), { disabled: R.running })} ${actionBtn("storage_autotune", tr("Automatisch abstimmen"), { disabled: R.running })} ${selChips("tune", TUNE_RANGES, S.stoTuneDays)} <span class="act-msg sub"></span></div>
-    <p class="sub">${tr("Automatisch abstimmen spielt die gewählten Tage (eigene Auswahl, Standard 14; „alles“ = das ganze Log, etwa 2–4 Wochen) mit 0, 2, 5 und 10 % Mehrkosten für Ruhe nach und empfiehlt die Stufe, nach der weitere Ruhe kaum noch Starts spart. Je Tag und Stufe etwa eine halbe Minute; es läuft im Hintergrund weiter.")}</p>${actionNote()}<div id="replayout">${replayHTML()}</div></div>`;
+    <div>${actionBtn("storage_replay", tr("Nachspielen"), { disabled: R.running })} ${actionBtn("storage_autotune", tr("Automatisch abstimmen"), { disabled: R.running })} ${actionBtn("storage_bandtune", tr("Vorheizen/Absenken vergleichen"), { disabled: R.running })} ${selChips("tune", TUNE_RANGES, S.stoTuneDays)} <span class="act-msg sub"></span></div>
+    <p class="sub">${tr("Automatisch abstimmen spielt die gewählten Tage (eigene Auswahl, Standard 14; „alles“ = das ganze Log, etwa 2–4 Wochen) mit 0, 2, 5 und 10 % Mehrkosten für Ruhe nach und empfiehlt die Stufe, nach der weitere Ruhe kaum noch Starts spart. Je Tag und Stufe etwa eine halbe Minute; es läuft im Hintergrund weiter.")} ${tr("Vorheizen/Absenken vergleichen spielt dieselben Tage mit den heutigen Offsets, nur Vorheizen, nur Absenken und einem Kompromiss (0,1 K mehr Vorheizen, 0,1 K Absenken) nach und empfiehlt die billigste Variante, die den Raum in höchstens 2 % der Stunden mehr als 0,1 K unter dem Ziel lässt.")}</p>${actionNote()}<div id="replayout">${replayHTML()}</div></div>`;
 }
 function drawStorageExtras() {
   const V = S.stoSav || {};
@@ -1496,7 +1511,7 @@ function pollReplay(tries = 0) {
     const out = $("#replayout");
     if (out) out.innerHTML = replayHTML();
     if (S.stoReplay.running || tries > 0) pollReplay(S.stoReplay.running ? 0 : tries - 1);
-    else document.querySelectorAll('button[data-action="storage_replay"], button[data-action="storage_autotune"]').forEach((b) => { b.disabled = false; });
+    else document.querySelectorAll('button[data-action="storage_replay"], button[data-action="storage_autotune"], button[data-action="storage_bandtune"]').forEach((b) => { b.disabled = false; });
   }, 1500);
 }
 function renderStorage(root) {
@@ -1561,7 +1576,7 @@ function renderStorage(root) {
   });
   const rs = $("#simreset");
   if (rs) rs.addEventListener("click", () => { S.stoSim = null; S.stoBand = null; S.stoRuns = []; show(); });
-  root.querySelectorAll('button[data-action="storage_replay"], button[data-action="storage_autotune"]').forEach((b) => b.addEventListener("click", () => setTimeout(() => pollReplay(4), 300)));
+  root.querySelectorAll('button[data-action="storage_replay"], button[data-action="storage_autotune"], button[data-action="storage_bandtune"]').forEach((b) => b.addEventListener("click", () => setTimeout(() => pollReplay(4), 300)));
   if ((S.stoReplay || {}).running) pollReplay();
 }
 
@@ -1619,7 +1634,7 @@ function renderStats(root) {
     ${kpi(tr("Kosten Warmwasser"), eur(r0.cost_dhw_eur), ct(r0, "price_dhw_ct"))}
   </div>` : tr("<p class=\"sub\">Noch keine Stunden gerechnet – die Statistik füllt sich im Hintergrund aus dem Verlauf.</p>");
   const cols = [tr("Zeitraum"), tr("Außen °C"), tr("Heizen Wärme kWh"), tr("Heizen Strom kWh"), tr("{0} Heizen", [az]), tr("Heizen Kosten €"), tr("Heizen ct/kWh"),
-    tr("nur Heizkurve kWh"), tr("nur Heizkurve €"), tr("gespart €"), tr("Regelung (C) kWh"), tr("ohne Speicher €"), tr("Ist an diesen Tagen €"), tr("gespart €"),
+    tr("nur Heizkurve kWh"), tr("nur Heizkurve €"), tr("gespart €"), tr("Regelung (C) kWh"), tr("ohne Speicher €"), tr("Ist (nachgerechnete Tage) €"), tr("gespart €"),
     tr("Zeitgewinn €"), tr("Ladeverlust €"), tr("möglich ohne Verluste €"), tr("Pläne erwarteten €"),
     tr("WW Wärme kWh"), tr("WW Strom kWh"), tr("{0} WW", [az]), tr("WW Kosten €"), tr("WW ct/kWh"), tr("Standby kWh"), tr("Kühlen kWh"), tr("Messstunden"), tr("Preise")];
   const tbl = recTable({ columns: cols, rows: rows.map((r) => [statLabel(r.key, per), r.outdoor, r.heat_heating_kwh, r.el_heating_kwh, r.az_heating,
@@ -1629,7 +1644,7 @@ function renderStats(root) {
   const lr = V.last_run || {};
   root.innerHTML = `<div class="card"><h3>${tr("Statistik")} ${chips}</h3>${kp}</div>
     ${chartCard("statenergy", tr("Wärme und Strom"), chartH(280), `${tr("Balken: Wärme und Strom, Heizen und Warmwasser getrennt (nicht addiert); Linien: {0} Heizen und {1} Warmwasser (Wärme ÷ Strom). Abtauungen zählen mit: die Wärme, die sie dem Estrich entziehen, wird abgezogen.", [az, az])}`)}
-    ${chartCard("statcost", tr("Kosten"), chartH(260), tr("Ist: gemessener Strom × Strompreis der Stunde, nur während der Verdichter läuft; Standby extra. Nur Heizkurve: Vorlauf streng nach Außentemperatur, ideal auf das Raumziel eingestellt; Kamin, Sonne und Raumtemperatur kennt sie nicht (Wärme = Hausverlust beim Raumziel minus Grundlast). Ohne Speicher: Regelung (C) auf das Raumziel, nach Tagesende nachgerechnet ab Mitternacht mit dem echten Wetter, Kamin, Sonne und allen Störungen des Tages; die Vorsteuerung sieht dabei die Außentemperatur-Vorhersage, die die Regelung damals hatte; der Speicherstand am Tagesende ist ausgeglichen; „Ist an diesen Tagen“ ist der echte Betrag derselben Stunden. Strom für beide: das Strommodell des Plans (im Frost die gemessene Netto-Arbeitszahl je Leistung mit Abtauungen, sonst die COP-Linie), pro Tag auf den gemessenen Strom des Hauses abgeglichen. Alle drei mit dem Strompreis der Stunde; PV-Strom zur Einspeisevergütung."))}
+    ${chartCard("statcost", tr("Kosten"), chartH(260), tr("Zwei Paare: „Nur Heizkurve“ gegen „Ist (alle Stunden)“ und „Ohne Speicher“ gegen „Ist (nachgerechnete Tage)“ – Regler C gibt es nur für fertig nachgerechnete Tage, darum hat er sein eigenes Ist. Ist: gemessener Strom × Strompreis der Stunde, nur während der Verdichter läuft; Standby extra. Nur Heizkurve: Vorlauf streng nach Außentemperatur, ideal auf das Raumziel eingestellt; Kamin, Sonne und Raumtemperatur kennt sie nicht (Wärme = Hausverlust beim Raumziel minus Grundlast). Ohne Speicher: Regelung (C) auf das Raumziel, nach Tagesende nachgerechnet ab Mitternacht mit dem echten Wetter, Kamin, Sonne und allen Störungen des Tages; die Vorsteuerung sieht dabei die Außentemperatur-Vorhersage, die die Regelung damals hatte; der Speicherstand am Tagesende ist ausgeglichen. Strom für beide: das Strommodell des Plans (im Frost die gemessene Netto-Arbeitszahl je Leistung mit Abtauungen, sonst die COP-Linie), pro Tag auf den gemessenen Strom des Hauses abgeglichen. Alle drei mit dem Strompreis der Stunde; PV-Strom zur Einspeisevergütung."))}
     <div class="card mt"><h3>${tr("Je {0}", [STAT_PERIODS.find((o) => o[0] === per)[1]])}</h3>${tbl || tr("<p class=\"sub\">Keine Daten.</p>")}
       <p class="sub">${tr("Kosten erscheinen erst, wenn für mindestens")} ${fmt(100 * (V.price_cover_min || 0.9), 0)} ${tr("% der Stunden ein Strompreis bekannt ist: FloorTwin speichert die Tibber-Preise seit 0.75.0 und hat ältere aus dem Log übernommen (")}${fmt(V.priced_hours, 0)} ${tr("Stunden mit Preis). Wärme, Strom und")} ${az} ${tr("gibt es für den ganzen Verlauf (")}${fmt(V.hours, 0)} ${tr("Stunden")}${lr.to ? `${tr(", gerechnet bis")} ${hhmm(lr.to)}` : ""}).${V.running ? tr(" Wird gerade gerechnet …") : ""}</p>
       <div>${actionBtn("stats_relearn", tr("Statistik neu berechnen"), { confirm: tr("Die Statistik aus dem ganzen Verlauf neu rechnen?") })} <span class="act-msg sub"></span></div>${actionNote()}</div>`;
@@ -1652,11 +1667,21 @@ function renderStats(root) {
   const first = rr.findIndex((r) => r.cost_heating_eur != null), rc = first < 0 ? [] : rr.slice(first);
   const catC = Object.assign({}, catX, { data: rc.map((r) => statLabel(r.key, per)) });
   const barC = (name, key, col, stack) => ({ name, type: "bar", stack, data: rc.map((r) => r[key]), itemStyle: { color: col, opacity: 0.85 } });
-  if ($("#statcost")) chart($("#statcost")).setOption({ animation: false, legend: legendOpt(), tooltip: tip({ valueFormatter: (v) => (v == null ? "–" : `${fmt(v, 2)} ${FT_CUR}`) }), grid: { left: 48, right: 16, top: 40, bottom: 26 }, xAxis: catC,
+  // 0.92.0: two pairs – the curve against the actual cost of every priced hour, C against the actual cost of
+  // the replayed days – and the saving of each pair in the tooltip
+  const eurS = (v) => (v == null ? "–" : `${fmt(v, 2)} ${FT_CUR}`);
+  const costTip = (ps) => {
+    const r = rc[ps[0].dataIndex] || {};
+    const lines = ps.map((p) => `${p.marker} ${esc(p.seriesName)}: <b>${eurS(p.value)}</b>`);
+    if (r.savings_vs_curve_eur != null) lines.push(tr("Ersparnis gegenüber nur Heizkurve: {0}", [eurS(r.savings_vs_curve_eur)]));
+    if (r.savings_vs_c_eur != null) lines.push(tr("Ersparnis gegenüber ohne Speicher ({0} Tage): {1}", [fmt(r.c_days, 0), eurS(r.savings_vs_c_eur)]));
+    return `${esc(ps[0].axisValueLabel || "")}<br>${lines.join("<br>")}`;
+  };
+  if ($("#statcost")) chart($("#statcost")).setOption({ animation: false, legend: legendOpt(), tooltip: tip({ formatter: costTip }), grid: { left: 48, right: 16, top: 40, bottom: 26 }, xAxis: catC,
     yAxis: axisY({ name: FT_CUR, min: 0, nameTextStyle: { color: css("--mu") } }),
-    series: [barC(tr("Ist Heizen"), "cost_heating_eur", css("--heat"), "c"), barC(tr("Ist Warmwasser"), "cost_dhw_eur", css("--dhw"), "w"),
-      barC(tr("Nur Heizkurve"), "curve_cost_eur", css("--exp"), "k"), barC(tr("Ohne Speicher"), "c_cost_eur", css("--mu"), "s"),
-      barC(tr("Ist an diesen Tagen"), "c_actual_eur", css("--cheap"), "a")] });
+    series: [barC(tr("Nur Heizkurve"), "curve_cost_eur", css("--exp"), "k"), barC(tr("Ist (alle Stunden)"), "curve_actual_eur", css("--heat"), "c"),
+      barC(tr("Ohne Speicher"), "c_cost_eur", css("--mu"), "s"), barC(tr("Ist (nachgerechnete Tage)"), "c_actual_eur", css("--cheap"), "a"),
+      barC(tr("Ist Warmwasser"), "cost_dhw_eur", css("--dhw"), "w")] });
 }
 
 function renderDhw(root) {

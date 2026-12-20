@@ -99,3 +99,24 @@ def test_replay_prices_both_runs_on_the_measured_curve(monkeypatch):
     assert cov["outdoor_min"] <= cov["outdoor_mean"] <= cov["outdoor_max"]
     b = res["without_storage"]
     assert b["cost_eur"] > 0 and {"starts_per_day", "first_hour_max_kw"} <= set(b)
+
+
+def test_replay_reports_comfort_and_the_band_variants_behave():
+    """0.92.0: room − target per hour; without lowering the plan keeps the room at the target,
+    without pre-heating it stays at or below it."""
+    for k, v in (("price_cheap_offset_k", 0.3), ("price_expensive_offset_k", 0.3), ("pv_offset_k", 0.5)):
+        config.set_option(k, v)
+    assert planeval.comfort([]) == {}
+    c = planeval.comfort([0.0, -0.2, 0.15, -0.05])
+    assert c["hours_below"] == 1 and c["hours_above"] == 1 and c["below_share"] == 0.25
+    assert c["room_min_dev_k"] == -0.2 and c["room_mean_dev_k"] == pytest.approx(-0.025)
+    rows = []
+    for k in range(6 * 18):                                          # cheap, dear, cheap
+        price = 0.50 if 36 <= k < 84 else 0.20
+        rows.append(_row(k, 22.3, 2.5, plan={"price": [price], "pv_surplus_kw": [0.0]}))
+    p = tn.TwoNodeParams()
+    pre = planeval.replay(rows, p, horizon_h=12, runs=("storage",), band={"expensive_k": 0.0})["storage"]
+    low = planeval.replay(rows, p, horizon_h=12, runs=("storage",), band={"cheap_k": 0.0})["storage"]
+    assert pre["room_min_dev_k"] > -0.12 and pre["hours_below"] == 0
+    assert low["room_max_dev_k"] < 0.12 and low["hours_above"] == 0
+    assert low["room_mean_dev_k"] < pre["room_mean_dev_k"]

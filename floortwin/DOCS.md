@@ -103,6 +103,32 @@ more calm hardly saves starts; *Übernehmen* stores it. It shows which outdoor t
 and price spreads the period covered. It takes about half a minute per day and step and keeps
 running in the background. Repeat it about monthly in winter.
 
+**Vorheizen/Absenken vergleichen** (0.92.0, same range) replays the days with four bands, with PV
+pre-heating always on:
+- today's offsets;
+- pre-heating only (`price_expensive_offset_k` 0);
+- lowering only (`price_cheap_offset_k` 0);
+- a compromise (0.1 K more pre-heating, 0.1 K lowering).
+
+For each it shows the cost and the saving per day, the mean room against the target, the lowest
+value and the hours more than 0.1 K below and above the target. It recommends the cheapest variant
+that leaves the room more than 0.1 K below the target in at most 2 % of the hours; *Übernehmen*
+writes both offsets.
+
+What the owner's December 2026 (18 days, perfect forecast) showed:
+
+| Pre-heat / lower K | Saving against C | Hours < target − 0.1 K |
+|---|---|---|
+| 0.2 / 0 | 12.55 € | 5 |
+| 0.3 / 0.1 | 14.62 € | 5 |
+| 0 / 0.2 | 15.93 € | 119 |
+| 0.2 / 0.2 (default) | 17.24 € | 95 |
+
+- Lowering saves the most, partly just because the room is cooler.
+- With lowering, the plan uses up the pre-heated heat and lets the room fall to the lower edge, so
+  a forecast that is too warm leads to catching up at dear prices.
+- Without lowering, the pre-heated heat is a real reserve.
+
 ## Options
 The **Configuration** tab shows only the basic options. All other options (about 140 expert
 options) keep FloorTwin's defaults and are hidden by Home Assistant under *Show unused optional
@@ -190,7 +216,9 @@ electricity at the feed-in tariff):
   ahead.
 - **Ohne Speicher (Regler C):** FloorTwin's own control on the room target, recomputed after each
   day with the real weather, fireplace and sun, without heating ahead. Shown against the actual
-  cost of the same days ("Ist an diesen Tagen").
+  cost of the same days ("Ist (nachgerechnete Tage)"); the heating curve is shown against the
+  actual cost of all priced hours ("Ist (alle Stunden)"). The cost chart shows the two pairs side
+  by side, and its tooltip gives each saving.
 - **Nur Heizkurve:** the heat pump sets the supply strictly by the outdoor temperature, ideally set
   for the room target; it knows nothing of the fireplace, the sun or the room temperature, so it
   keeps heating on a sunny frost day.

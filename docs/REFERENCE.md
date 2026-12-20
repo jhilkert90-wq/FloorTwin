@@ -423,7 +423,14 @@ outdoor temperatures: the storage plan with the current settings against control
 storage (cost per day, starts, mean run, time in band). The replay knows the future of the recorded
 data and assumes the planned heat arrives. Since 0.82.0 both runs are priced on the measured
 net-COP curve of each hour, as the plan is (before, every kWh at a flat COP of 4.6, so full-power
-hours looked too cheap). *Automatisch abstimmen* replays the period once without the store and
+hours looked too cheap). Since 0.92.0 each run also reports comfort (`planeval.comfort`):
+`room_mean_dev_k`, `room_min_dev_k`, `room_max_dev_k`, `hours_below` / `hours_above` (more than
+0.1 K below / above the target) and `below_share`. *Vorheizen/Absenken vergleichen* (0.92.0)
+replays the tune range with today's `price_cheap_offset_k` / `price_expensive_offset_k`,
+pre-heating only (lowering 0), lowering only (pre-heating 0) and a compromise (pre-heating + 0.1 K,
+lowering 0.1 K); `pv_offset_k` stays. It recommends the cheapest variant with `below_share` ≤ 2 %
+(else the one with the fewest such hours); *Übernehmen* writes both offsets.
+*Automatisch abstimmen* replays the period once without the store and
 with `storage_cost_tolerance_pct` 0, 2, 5 and 10 %, shows cost per day, starts per day, mean run,
 the largest first hour of a run, the room minimum and the saving against controller C, and
 recommends the largest step that still saves at least one start per 0.50 € a day; *Übernehmen*
@@ -1247,7 +1254,9 @@ shown apart and never added up (0.75.1): no total heat, electricity, performance
     measured heating electricity ÷ the model's electricity of the measured heat; C and the curve get
     the same factor, so each pays the defrosts of its own power.
   Each saving compares with the actual heating cost of exactly the same hours (without standby):
-  C only on the replayed days (`c_actual_eur`, `c_days`; card and chart "Ist an diesen Tagen"),
+  C only on the replayed days (`c_actual_eur`, `c_days`; card and chart "Ist (nachgerechnete
+  Tage)", 0.92.0; before "Ist an diesen Tagen"; the curve's pair is "Ist (alle Stunden)" =
+  `curve_actual_eur`, and the tooltip shows both savings),
   the curve over every priced hour (`curve_actual_eur`). Until 0.89.0 C's cost covered only the
   replayed days but was set against the actual cost of every priced hour.
 - **Fair replay of C** (0.91.0): the replayed C's feed-forward sees the outdoor forecast the live

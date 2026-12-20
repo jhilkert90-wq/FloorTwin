@@ -444,7 +444,71 @@ def _tune(rows: List[Dict[str, Any]], p: Any, progress) -> Optional[Dict[str, An
             "recommended": recommend(out, b), "note": base["note"]}
 
 
-def _replay_run(days: int, tune: bool = False) -> None:
+BAND_MAX_BELOW_SHARE = 0.02          # 0.92.0: a band variant may leave the room this share of hours below target − 0.1 K
+BAND_VARIANT_NAMES = {"now": N_("heute"), "preheat": N_("nur vorheizen"), "lower": N_("nur absenken"),
+                      "mix": N_("Kompromiss")}
+
+
+def band_variants() -> List[Dict[str, Any]]:
+    """0.92.0: the band variants compared – today's offsets, pre-heat only (no lowering), lowering
+    only (no pre-heating) and the compromise (pre-heat + 0.1 K, lower 0.1 K); the PV offset stays.
+    Variants with the same offsets as an earlier one are left out."""
+    cheap = float(config.PRICE_CHEAP_OFFSET_K)
+    exp = float(config.PRICE_EXPENSIVE_OFFSET_K)
+    out: List[Dict[str, Any]] = []
+    for vid, c, e in (("now", cheap, exp), ("preheat", cheap, 0.0), ("lower", 0.0, exp),
+                      ("mix", tx.limit("cheap_k", round(cheap + 0.1, 2)), min(exp, 0.1) if exp > 0 else 0.1)):
+        c, e = round(c, 2), round(e, 2)
+        if any(v["cheap_k"] == c and v["expensive_k"] == e for v in out):
+            continue
+        out.append({"id": vid, "cheap_k": c, "expensive_k": e})
+    return out
+
+
+def recommend_band(rows: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """The cheapest variant that keeps the room more than 0.1 K below the target in at most
+    ``BAND_MAX_BELOW_SHARE`` of the hours; when none does, the one with the fewest such hours."""
+    ok = [r for r in rows if r.get("cost_eur_per_day") is not None and r.get("below_share") is not None]
+    if not ok:
+        return None
+    calm = [r for r in ok if float(r["below_share"]) <= BAND_MAX_BELOW_SHARE]
+    best = min(calm, key=lambda r: r["cost_eur_per_day"]) if calm else min(ok, key=lambda r: r["below_share"])
+    cheapest = min(ok, key=lambda r: r["cost_eur_per_day"])
+    why = t("Vorheizen {c} K, Absenken {e} K: {h} von {n} Stunden mehr als 0,1 K unter dem Ziel, {k} € pro Tag.",
+            c=_d(best["cheap_k"]), e=_d(best["expensive_k"]), h=best.get("hours_below", 0), n=best.get("hours", 0),
+            k=_d(best["cost_eur_per_day"], ".2f"))
+    if cheapest is not best:
+        why += " " + t("Am billigsten wäre „{v}“ mit {k} € pro Tag, aber {h} Stunden mehr als 0,1 K unter dem Ziel.",
+                       v=t(BAND_VARIANT_NAMES[cheapest["id"]]), k=_d(cheapest["cost_eur_per_day"], ".2f"),
+                       h=cheapest.get("hours_below", 0))
+    return {"id": best["id"], "cheap_k": best["cheap_k"], "expensive_k": best["expensive_k"], "why": why}
+
+
+def _bands(rows: List[Dict[str, Any]], p: Any, progress) -> Optional[Dict[str, Any]]:
+    """0.92.0: the replay with each band variant against controller C without storage."""
+    from .. import planeval
+    variants = band_variants()
+    n_steps = len(variants) + 1
+    base = planeval.replay(rows, p, runs=("without_storage",), progress=lambda f: progress(f / n_steps))
+    if base is None:
+        return None
+    b = base["without_storage"]
+    out = []
+    for i, v in enumerate(variants):
+        r = planeval.replay(rows, p, runs=("storage",), band={"cheap_k": v["cheap_k"], "expensive_k": v["expensive_k"]},
+                            progress=lambda f, i=i: progress((i + 1 + f) / n_steps))
+        s = (r or {}).get("storage") or {}
+        row = dict(s, **v, hours=base["hours"])
+        if s.get("cost_eur_per_day") is not None and b.get("cost_eur_per_day") is not None:
+            row["saving_eur_per_day"] = round(float(b["cost_eur_per_day"]) - float(s["cost_eur_per_day"]), 3)
+        out.append(row)
+    cov = base.get("coverage") or {}
+    return {"kind": "bands", "hours": base["hours"], "start": base["start"], "without_storage": b, "bands": out,
+            "coverage": cov, "short": float(cov.get("days") or 0.0) < TUNE_MIN_DAYS,
+            "recommended": recommend_band(out), "note": base["note"]}
+
+
+def _replay_run(days: int, tune: bool = False, bands: bool = False) -> None:
     from .. import observer as obs_mod
     from .. import planeval
 
@@ -460,7 +524,8 @@ def _replay_run(days: int, tune: bool = False) -> None:
     try:
         p, _src = obs_mod.active_params()
         rows = _rows(days)
-        result = _tune(rows, p, progress) if tune else planeval.replay(rows, p, progress=progress)
+        result = (_bands(rows, p, progress) if bands else _tune(rows, p, progress) if tune
+                  else planeval.replay(rows, p, progress=progress))
         if result is None:
             error = t("Für das Nachspielen fehlen Daten (Preise, Raum oder Estrich im Log).")
     except Exception as exc:                            # noqa: BLE001 – shown on the page
@@ -470,9 +535,9 @@ def _replay_run(days: int, tune: bool = False) -> None:
                        finished=datetime.now(timezone.utc).isoformat())
 
 
-def start_replay(body: Any, tune: bool = False) -> Dict[str, Any]:
+def start_replay(body: Any, tune: bool = False, bands: bool = False) -> Dict[str, Any]:
     days = (body or {}).get("days") if isinstance(body, dict) else None
-    if tune:                                          # 0.82.1: its own range, 14 days by default
+    if tune or bands:                                          # 0.82.1: its own range, 14 days by default
         try:
             d = int(float(days))
         except (TypeError, ValueError):
@@ -483,10 +548,14 @@ def start_replay(body: Any, tune: bool = False) -> Dict[str, Any]:
     with _REPLAY_LOCK:
         if _REPLAY["running"]:
             return {"ok": False, "message": t("Das Nachspielen läuft schon.")}
-        _REPLAY.update(running=True, progress=0.0, days=d, result=None, error=None, tune=bool(tune), eta_s=None,
+        _REPLAY.update(running=True, progress=0.0, days=d, result=None, error=None, tune=bool(tune), bands=bool(bands), eta_s=None,
                        started=datetime.now(timezone.utc).isoformat(), finished=None)
     ctx = contextvars.copy_context()                  # 0.78.0: messages in the request's language
-    threading.Thread(target=ctx.run, args=(_replay_run, d, bool(tune)), name="floortwin-replay", daemon=True).start()
+    threading.Thread(target=ctx.run, args=(_replay_run, d, bool(tune), bool(bands)), name="floortwin-replay",
+                     daemon=True).start()
+    if bands:
+        return {"ok": True, "message": t("Vergleich gestartet ({d} Tage, {n} Varianten) – das dauert eine Weile, die "
+                                         "Seite zeigt die Restzeit.", d=d, n=len(band_variants()))}
     if tune:
         return {"ok": True, "message": t("Abstimmen gestartet ({d} Tage, {n} Stufen) – das dauert eine Weile, die Seite "
                                          "zeigt die Restzeit.", d=d, n=len(TUNE_TOLERANCES))}
@@ -496,6 +565,30 @@ def start_replay(body: Any, tune: bool = False) -> Dict[str, Any]:
 
 def start_autotune(body: Any) -> Dict[str, Any]:
     return start_replay(body, tune=True)
+
+
+def start_bandtune(body: Any) -> Dict[str, Any]:
+    return start_replay(body, bands=True)
+
+
+def apply_band_variant(body: Any) -> Dict[str, Any]:
+    """0.92.0: write the offsets of the recommended band variant (or the ones in the body)."""
+    from .. import supervisor
+    b = body if isinstance(body, dict) else {}
+    c, e = b.get("cheap_k"), b.get("expensive_k")
+    if c is None or e is None:
+        with _REPLAY_LOCK:
+            rec = ((_REPLAY.get("result") or {}).get("recommended") or {}) \
+                if (_REPLAY.get("result") or {}).get("kind") == "bands" else {}
+        c, e = rec.get("cheap_k"), rec.get("expensive_k")
+    if c is None or e is None:
+        return {"ok": False, "message": t("Noch keine Empfehlung – erst vergleichen.")}
+    c, e = tx.limit("cheap_k", c), tx.limit("expensive_k", e)
+    ok, msg = supervisor.save_options({"price_cheap_offset_k": c, "price_expensive_offset_k": e})
+    if ok:
+        config.load()
+    return {"ok": bool(ok), "message": msg or t("Vorheizen auf {c} K und Absenken auf {e} K gesetzt.",
+                                               c=i18n.dec(f"{c:g}"), e=i18n.dec(f"{e:g}"))}
 
 
 def apply_tolerance(body: Any) -> Dict[str, Any]:

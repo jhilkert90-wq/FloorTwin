@@ -1,6 +1,19 @@
 # Active context
 
-_Last updated: 2026-12-20 (0.91.0)_
+_Last updated: 2026-12-20 (0.92.0)_
+
+## 0.92.0 (2026-12-20) – Pre-heating, lowering or both
+- Owner asked whether pre-heating already acts as a reserve and whether pre-heating only or lowering
+  only is cheaper than both (PV pre-heating always on). Also asked which of the two actual bars in
+  the cost chart counts.
+- Model replay of December (perfect forecast): both 17.24 €, lowering only 15.93 €, pre-heating only
+  12.55 €, compromise 0.3/0.1 14.62 € with 5 instead of 95 hours more than 0.1 K below target.
+- Recommended to the owner: `price_cheap_offset_k` 0.3, `price_expensive_offset_k` 0.1 (defaults
+  stay); the storage page can now replay these variants itself.
+- Next: owner tries the compromise for 2–3 weeks; compare timing gain, charging loss and hours
+  below target on the statistics page.
+- Open question: the model says 17 € for December, the measurement 3.27 € – how much of the gap is
+  forecast error and how much execution (heat delivered against heat planned)?
 
 ## 0.91.0 (2026-12-20) – Why the storage saves little against C
 - Owner asked why the storage saving against C is so small (3.07 € in 18 days of December).

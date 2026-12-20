@@ -177,3 +177,4 @@ Facts stated by the user unless marked otherwise.
   using fireplace and sun heat, usually less heat by day; *Aktuell mit Speicher* = prices and PV
   (feed-in 7.9 ct) allow heating ahead and over-heating. All three with the real hourly prices,
   Tibber or a fixed price. The owner wants plans in German.
+- PV pre-heating always stays on, whatever band is chosen for grid prices (owner, 2026-12-20).

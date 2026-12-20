@@ -1,5 +1,9 @@
 # Progress
 
+## Added (0.92.0)
+- Storage page: band variant comparison with comfort figures and apply; comfort in every replay.
+- Statistics cost chart as two pairs with savings in the tooltip.
+
 ## Added (0.91.0)
 - Statistics: saving against C split into timing gain and charging loss, loss-free bound, planned
   saving; C replay sees the forecast it would have had (`REPLAY_VERSION` 3).

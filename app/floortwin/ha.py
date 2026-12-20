@@ -103,6 +103,16 @@ class HAClient:
             LOGGER.warning("Setting %s failed: %s", entity_id, exc)
             return False
 
+    def entity_exists(self, entity_id: str) -> Optional[bool]:
+        """0.89.0: True / False (HA answers 404), None when Home Assistant is not reachable."""
+        try:
+            resp = requests.get(f"{self.url}/api/states/{entity_id}", headers=self.headers, timeout=self.timeout)
+        except requests.RequestException:
+            return None
+        if resp.status_code == 404:
+            return False
+        return True if resp.ok else None
+
     def delete_state(self, entity_id: str) -> bool:
         """``DELETE /api/states/<id>`` (0.88.0): drops a state written over REST, so an MQTT entity
         with a unique ID can take over the same entity id."""

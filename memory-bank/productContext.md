@@ -168,3 +168,6 @@ Facts stated by the user unless marked otherwise.
 - (2026-12-19) MQTT: the owner's HA MQTT integration uses an external broker entry "MQTT Server
   NibePi" (EOS Connect and NIBE VVM500 publish there); the owner wants every FloorTwin output
   sensor to have a unique ID in HA.
+- (2026-12-20) After the power-cut test `binary_sensor.keller_ug_hkv` was really open (owner). The
+  owner wants a phone notification for every input sensor outage, circuit sensors included, and a
+  view of sensors that fail often.

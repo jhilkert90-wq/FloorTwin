@@ -21,7 +21,7 @@ import numpy as np
 
 from . import balance_job, import_job, blocking, comfortguard, copmap_job, building, config, dfprofile, freqctl, freqlimit, hpdrive, hpprofile, controller, cooling, fit, fireplace, forecast, legacy_import, loadforecast, outputs, dhw, dhw_calib, pricefill, pricing, rooms, storage
 from . import model as tn
-from . import stats
+from . import health, stats
 from . import state as state_store
 from .observer import LEADS_H, MAX_GAP_S, Observer, active_params, iso, num, read_measurement, rnd
 from .price import get_hp_power_tracker
@@ -50,6 +50,7 @@ def _first(v: Any) -> Optional[float]:
 
 LOG_FILE = "floortwin_log.jsonl"
 LOG_MAX_BYTES = 20 * 1024 * 1024
+RERUN_AFTER_S = 60.0                     # 0.89.0: retry / probe interval after an outage
 
 
 def _json_default(obj: Any) -> Any:
@@ -112,6 +113,10 @@ class FloorTwin:
         self._fl_ctx: Optional[Dict[str, Any]] = None        # 0.47.0: last cycle's cap decision for freq_tick
         self._fl_tick_t = 0.0
         self._fl_tick: Optional[Dict[str, Any]] = None
+        self._last_status: Optional[int] = None              # 0.89.0: fast re-publish after outages
+        self._last_t = 0.0
+        self._last_sent = False
+        self._probe_t = 0.0
         # expected heat pump power survives restarts (PV offset does not jump to the fallback)
         saved = self.state.get("hp_power_samples")
         restored = get_hp_power_tracker().load(saved) if saved else 0
@@ -432,6 +437,17 @@ class FloorTwin:
     # -- main ------------------------------------------------------------------
     def run_cycle(self, now: Optional[float] = None) -> Dict[str, Any]:
         now = float(now if now is not None else time.time())
+        row: Dict[str, Any] = {}
+        try:
+            row = self._run_cycle(now)
+        finally:
+            self._last_status = row.get("status") if isinstance(row, dict) else None
+            self._last_sent = bool(isinstance(row, dict) and row.get("sent"))
+            self._last_t = now
+            self._probe_t = now
+        return row
+
+    def _run_cycle(self, now: float) -> Dict[str, Any]:
         self._now = now
         if config.reload_if_changed():          # options changed (e.g. "Übernehmen" in the dashboard)
             LOGGER.info("Options file changed – options reloaded without restart")
@@ -450,10 +466,16 @@ class FloorTwin:
         except Exception as exc:
             LOGGER.warning("Home Assistant not reachable: %s", exc)
             row.update(status=outputs.STATE_NETWORK, error=str(exc))
+            health.ha_unreachable(now)               # 0.89.0: an event once it is back
             self._log(row)
             return row
         # 0.56.0: the legacy lock comes first – the off / cooling / blocking / missing paths
         # below also publish (status, blocking setpoint) and must not write while it runs.
+        try:                                     # 0.89.0: sensor health, outage notifications
+            row["health"] = health.update(self.ha, states, now, pub)
+            health.maybe_start_history(self.ha, now)
+        except Exception:
+            LOGGER.warning("Sensor health check failed", exc_info=True)
         if pub.active and outputs.legacy_active(states):
             LOGGER.warning("Legacy add-on still active – FloorTwin does not send (stop the legacy add-on)")
             pub.active = False
@@ -661,6 +683,10 @@ class FloorTwin:
                 LOGGER.warning("Load forecast failed", exc_info=True)
 
         if mode == "off":
+            if config.HEATING_CONTROL_ENTITY and raw_mode is None:
+                # 0.89.0: unavailable / unknown is a missing sensor, not "heating off" (nothing is sent)
+                return self._finish(row, pub, outputs.STATE_MISSING_SENSORS,
+                                    {"missing": [str(config.HEATING_CONTROL_ENTITY)]})
             return self._finish(row, pub, outputs.STATE_OFF)
         if mode == "cooling":
             return self._cooling(row, pub, p, m, states)
@@ -1751,6 +1777,34 @@ class FloorTwin:
         return self._finish(row, pub, outputs.STATE_COOLING_INACTIVE)
 
     # -- between cycles ----------------------------------------------------------
+    def needs_rerun(self, now: float) -> bool:
+        """0.89.0: run a cycle before the interval ends – 60 s after a cycle that could not reach Home
+        Assistant, and when an entity FloorTwin writes over REST is gone (Home Assistant restarted:
+        REST states do not survive it).  Probes at most once a minute."""
+        if self._last_status == outputs.STATE_NETWORK:
+            return now - self._last_t >= RERUN_AFTER_S
+        if now - self._probe_t < RERUN_AFTER_S:
+            return False
+        self._probe_t = now
+        entity = None
+        if self._last_sent and config.TARGET_OUTLET_TEMP_ENTITY:
+            entity = str(config.TARGET_OUTLET_TEMP_ENTITY)
+        else:
+            from . import mqtt
+            if mqtt.status().get("via") != "mqtt":      # over MQTT the status entity is retained
+                entity = outputs.STATUS_ENTITY
+        probe = getattr(self.ha, "entity_exists", None)
+        if not entity or not callable(probe):
+            return False
+        try:
+            exists = probe(entity)
+        except Exception:
+            return False
+        if exists is False:
+            LOGGER.info("%s is gone (Home Assistant restarted?) – running a cycle to write everything again", entity)
+            return True
+        return False
+
     def blocking_changed(self) -> bool:
         """True when blocking started or ended since the last cycle, or hot water started / ended
         (0.33.0: a charge outside the plan is re-planned and published at once).  Reads only the

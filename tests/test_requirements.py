@@ -26,7 +26,7 @@ def _imports():
 
 
 def test_every_third_party_import_is_a_requirement():
-    reqs = {re.split(r"[<>=\[ ;]", line.strip(), 1)[0].lower()
+    reqs = {re.split(r"[<>=\[ ;]", line.strip(), maxsplit=1)[0].lower()
             for line in (ROOT / "requirements.txt").read_text().splitlines()
             if line.strip() and not line.startswith("#")}
     for mod in sorted(_imports()):

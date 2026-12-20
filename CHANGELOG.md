@@ -8,6 +8,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.89.0] - 2026-12-20
+
+### Added
+- Sensor health: every input FloorTwin reads, including the room, return and supply sensors of the
+  heating circuits, is checked each cycle. Outages, recoveries (with their duration), short
+  outages and times when Home Assistant was unreachable are reported in the new sensor
+  `sensor.floortwin_notification` (number of failed inputs, ready message, `event_id` for an
+  automation). The documentation has an automation that pushes the message to your phone.
+- Option `notify_service` (expert settings, *Alerts*): enter e.g. `notify.mobile_app_my_phone` and
+  FloorTwin sends each outage report there itself.
+- New page *Diagnose → Sensoren*: all inputs with their value, the outages and minutes unavailable
+  of the last 7 days and the reported events, to find sensors that drop out now and then.
+- Fast re-publish: after a Home Assistant restart FloorTwin writes the outlet setpoint and its
+  sensors again within about a minute; after a cycle without connection it retries after one minute
+  instead of ten.
+
+### Fixed
+- An unavailable heating control (e.g. during a power cut) was shown as "Heizung aus"; it is now
+  shown as missing sensors with the entity named. Nothing is sent in either case.
+
 ## [0.88.1] - 2026-12-19
 
 ### Fixed
@@ -2020,7 +2040,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.88.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.89.0...HEAD
+[0.89.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.88.1...v0.89.0
 [0.88.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.88.0...v0.88.1
 [0.88.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.87.5...v0.88.0
 [0.87.5]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.87.4...v0.87.5

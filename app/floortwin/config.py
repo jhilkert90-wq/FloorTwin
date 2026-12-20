@@ -207,6 +207,8 @@ DEFAULTS: Dict[str, Any] = {
     "cooling_shutdown_margin_k": 1.0,
     "cooling_min_power_kw": 1.5,
     "cooling_comfort_band_k": 0.3,
+    # --- sensor health (0.89.0, health.py) -------------------------------------
+    "notify_service": "",                   # e.g. notify.mobile_app_phone: push on sensor outages (empty = off)
     # --- own sensors via MQTT discovery (0.88.0, mqtt.py) ----------------------
     "mqtt_discovery": True,                 # off: REST as before (no unique ID in Home Assistant)
     "mqtt_host": "",                        # empty: the Supervisor's MQTT service (Mosquitto add-on)

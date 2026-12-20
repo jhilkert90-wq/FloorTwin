@@ -832,3 +832,12 @@
   the add-on but missing from the requirements passes every test and fails only in the image
   (pyyaml, 0.81.0–0.88.0: expert settings broken). `tests/test_requirements.py` now checks all
   third-party imports statically.
+- (2026-12-20, power-cut test 19.12.) HA answered 502 at 23:30 and 00:42 (local); at 00:10 every
+  room sensor and the reference fell 0.2 K at once, which the airing rule caught (room filter
+  unaffected because room minus reference cancels); at 00:20 room, supply, return, power and the
+  operating mode were unavailable for one cycle. Nothing was sent. The plan's first run stayed at
+  01:00; only its heat in that hour rose (1.1 → 1.8 kW) because the true room after the outage was
+  0.05 K lower and the screed estimate cooled without flow.
+- REST states (`POST /api/states`) vanish on an HA restart; without a re-publish the outlet
+  setpoint was missing until the next cycle (10–20 min). An outage shorter than a cycle is only
+  seen in the HA history, so health also counts outages from the history.

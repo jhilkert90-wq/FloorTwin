@@ -54,6 +54,14 @@ def run_forever(ft: Any, interval_s: float, *, max_cycles: Optional[int] = None,
             if ft.blocking_changed():
                 LOG.info("Blocking state changed – running a cycle now")
                 break
+            rerun = getattr(ft, "needs_rerun", None)
+            if rerun is not None:
+                try:
+                    if rerun(clock()):                 # 0.89.0: after an outage or an HA restart
+                        LOG.info("Outage over or outputs gone – running a cycle now")
+                        break
+                except Exception:
+                    LOG.debug("Re-run check failed", exc_info=True)
     return done
 
 

@@ -1,6 +1,18 @@
 # Active context
 
-_Last updated: 2026-12-19 (0.88.1)_
+_Last updated: 2026-12-20 (0.89.0)_
+
+## 0.89.0 (2026-12-20) – Outages: sensor health, notification, fast re-publish
+- Owner simulated a power cut (WLAN and heating control off for a short time) and asked whether
+  FloorTwin handled it. Nothing wrong was sent; see learnings for the timeline.
+- New `health.py`: every input (options, return valves, circuit sensors) is checked each cycle;
+  events failed / recovered / short / ha_unreachable go to `sensor.floortwin_notification`, to
+  `notify_service` when set, and to Diagnose → Sensoren (with 7-day history counts).
+- Fast re-publish after an HA restart (`needs_rerun`), retry 60 s after a network failure.
+- An unavailable heating control now gives status 4 (missing sensors) instead of 6.
+- Next: owner sets up the phone push (automation or `notify_service`) and enters the MQTT broker;
+  watch whether the events are useful or too noisy (CONFIRM_MIN = 5 min).
+- Open question: should short outages (below one cycle) be pushed at all, or only counted?
 
 ## 0.88.1 (2026-12-19) – Expert settings load again
 - Owner: the expert card showed "No module named 'yaml'" (also the reason the settings failed a few

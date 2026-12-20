@@ -30,6 +30,8 @@ treats the floor as a **thermal battery** and plans ahead.
   shows the savings against your old heating curve.
 - **Safe to try.** Shadow mode computes everything and sends nothing. Supply limits are applied
   last, always.
+- **Watches its sensors.** Every input, including the circuit sensors, is checked each cycle; an
+  outage shows up in `sensor.floortwin_notification` and can be pushed to your phone.
 
 **A real winter day** on the reference installation (air-to-water heat pump, two-storey house,
 hourly Tibber prices), as shown on the dashboard's Storage page: the plan cost **10.01 €**,
@@ -128,6 +130,8 @@ formula is in [docs/REFERENCE.md](docs/REFERENCE.md).
 - **Supply limits** are applied last, after every other step.
 - **Fallbacks:** missing sensors, a failed plan or stale data fall back to controller C or the
   heating curve, and the status says why.
+- **Outages:** after Home Assistant was unreachable or restarted, FloorTwin writes its sensors
+  again within about a minute; an unavailable heating control counts as missing sensors.
 - FloorTwin can run **next to or instead of** the earlier add-on
   [ML Heating Underfloor](https://github.com/jhilkert90-wq/ml_heating_underfloor): the shared
   sensors keep their entity ids, and FloorTwin never sends while that add-on is active.

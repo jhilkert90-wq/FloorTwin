@@ -331,3 +331,10 @@ above the target. A steady screed below the room only means "gains exceed losses
   job name, `(ok, message[, payload])`, polled via `/api/jobs`); a button with `data-job` starts
   polling and shows the state in `[data-jobout]`.
 - 0.71.0: the web dashboard is the only dashboard; there is no `/legacy` proxy and no Streamlit.
+
+## Sensor health (0.89.0)
+`health.update` runs in every successful cycle on the states already read; `health.ha_unreachable`
+in the network branch. Inputs come from the options and the circuit setup, own outputs are
+excluded. Events reach the notification sensor (MQTT or REST like every own sensor) and the
+optional notify service. `FloorTwin.needs_rerun` lets the main loop re-run a cycle when a written
+entity is gone or 60 s after a network failure.

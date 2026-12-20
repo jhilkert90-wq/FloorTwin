@@ -23,6 +23,7 @@ PRODUCER = "floortwin"
 LOAD_FORECAST_ENTITY = "sensor.floortwin_wp_load_forecast"   # EOS Connect, every mode
 STORAGE_PLAN_ENTITY = "sensor.floortwin_storage_plan"
 STATE_ENTITY = "sensor.ml_heating_state"
+STATUS_ENTITY = "sensor.floortwin_status"
 
 # FloorTwin status codes (sensor.floortwin_status).  The shared
 # sensor.ml_heating_state only gets the legacy codes (LEGACY_CODE).
@@ -142,6 +143,8 @@ OWN: Dict[str, Dict[str, Any]] = {
                                 "friendly_name": N_("FloorTwin Warmwasser-Freigabe")},
     "sensor.floortwin_room_weighted": {"unique_id": "floortwin_room_weighted", "icon": "mdi:home-group",
                                        "friendly_name": N_("FloorTwin Gewichtetes Raummittel"), **_TEMP},   # 0.84.0
+    "sensor.floortwin_notification": {"unique_id": "floortwin_notification", "icon": "mdi:bell-alert",   # 0.89.0
+                                      "friendly_name": N_("FloorTwin Sensor-Ausfälle")},
 }
 FREQ_LIMIT_DEFAULT = "sensor.floortwin_compressor_max_hz"
 DHW_GO_DEFAULT = "sensor.floortwin_dhw_go"
@@ -207,7 +210,7 @@ class Publisher:
         extra = dict(attrs or {})
         extra.setdefault("state_description", text)
         self.shared(STATE_ENTITY, LEGACY_CODE.get(code, 7), {**extra, "floortwin_code": code}, digits=None)
-        self.own("sensor.floortwin_status", text, {"code": code, **extra}, digits=None)
+        self.own(STATUS_ENTITY, text, {"code": code, **extra}, digits=None)
 
 
 def legacy_active(states: Dict[str, Any], now: Optional[datetime] = None) -> bool:

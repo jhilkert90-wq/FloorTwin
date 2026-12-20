@@ -1564,6 +1564,26 @@ early (error 544 → 507 W). `pv_forecast_shift_min`: `auto` (learned, default),
 | `sensor.floortwin_dhw_go` | hot-water release (`dhw_go_entity`, `dhw_go_format`) |
 | `sensor.floortwin_room_weighted` | weighted room mean [°C] (0.84.0, room_control_mode shadow / active); attributes `target_ref`, `shift_k`, `weighted_error_k`, `room_control_mode`, `rooms` (temperature, weight, offset, deviation from its target, deviation in 3 h per room) |
 | `sensor.floortwin_compressor_max_hz` | compressor frequency limit in Hz (`hp_freq_limit_entity`, 0.44.0); `hp_freq_limit_max_hz` when not limiting; with `hp_freq_limit_control_entity` the same value is set on that number entity (0.45.0) |
+| `sensor.floortwin_notification` | sensor health (0.89.0): state = number of input sensors unavailable now; attributes `failed` (role, entity, since), `last_event` (kind `failed` / `recovered` / `short` / `ha_unreachable`, entity, role, at, minutes), `message`, `event_id`, `events` (last 10), `watched` |
+
+### Outages (0.89.0)
+- **Inputs** (`health.inputs`): every `*_entity` option except the outputs
+  (`target_outlet_temp_entity`, `hp_freq_limit_entity`, `dhw_go_entity`,
+  `hp_freq_limit_control_entity`), `return_valve_entities`, and the room, return and supply
+  sensors of the circuit setup.
+- **Check** each cycle from the states already read: missing, `unavailable`, `unknown` or empty
+  counts as failed. Pending until the next check at least 5 min later → `failed`; back before →
+  `short`; back after → `recovered` with minutes. A failed cycle (HA unreachable) gives one
+  `ha_unreachable` event with its duration. Store `health.json`, last 200 events.
+- **History:** hourly in the background, 7 days of HA history per input: outages and minutes
+  (`/api/sensors`, Diagnose → Sensoren).
+- **Push:** `notify_service` (e.g. `notify.mobile_app_x`), called with title FloorTwin and the
+  message for each event; empty = off.
+- **Re-publish:** `needs_rerun` in the 15-s loop: 60 s after a network failure; otherwise at most
+  once a minute it asks whether `target_outlet_temp_entity` (last cycle sent) or
+  `sensor.floortwin_status` (REST) still exists, and runs a cycle when it is gone.
+- **Heating control unavailable:** a configured `heating_control_entity` without a readable state
+  gives status 4 (missing sensors) with the entity in `missing`, not 6 (off). Nothing is sent.
 
 ## Cooling
 FloorTwin does not control cooling yet. In cooling mode it sends nothing and reports status 9,

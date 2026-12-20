@@ -419,6 +419,9 @@ configuration:
   cooling_comfort_band_k:
     name: '[Cooling] Comfort band (K)'
     description: Allowed peak above the cooling target.
+  notify_service:
+    name: '[Alerts] Notify service'
+    description: 'Optional, e.g. notify.mobile_app_my_phone: FloorTwin pushes outages of its input sensors (circuit sensors included) and when Home Assistant was unreachable. Empty = only the sensor sensor.floortwin_notification.'
   mqtt_discovery:
     name: '[MQTT] Sensors via MQTT discovery'
     description: FloorTwin creates its own sensors over MQTT as a device "FloorTwin" – with a unique ID, editable in Home Assistant. Off, or without a broker, FloorTwin writes them over the REST API (no unique ID).

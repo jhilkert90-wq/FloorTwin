@@ -68,6 +68,7 @@ not set up (fireplace, hot water, NIBE degree minutes, frequency limit, defrost)
 | **Diagnose → Heizkreise** | hydraulic balancing per circuit |
 | **Diagnose → Kamin** | fireplace heat, learned fire course (only with a fireplace sensor) |
 | **Diagnose → Modell & Fit** | control-loop diagram, nightly fit, parameters with their uncertainty, log evaluation, PV forecast timing |
+| **Diagnose → Sensoren** | every input FloorTwin reads (also the circuit sensors) with its value now, outages and minutes unavailable over 7 days, and the list of reported outages (0.89.0) |
 | **Diagnose → Räume** | room models, the weighted room mean, weights and target offsets per room, and the switch for the room control (0.84.0) |
 
 Old links such as `#/speicher` or `#/warmwasser` still open the right page.
@@ -166,6 +167,7 @@ Configuration tab gets short again. Values you changed stay.
 | `sensor.floortwin_storage_plan` | heat this hour, plan per hour, expected savings |
 | `sensor.floortwin_wp_load_forecast` | heat-pump load forecast (e.g. for EOS Connect) |
 | `sensor.floortwin_room_weighted` | weighted mean of the rooms and the target for the reference sensor (room control) |
+| `sensor.floortwin_notification` | number of input sensors unavailable now; attributes `failed`, `last_event`, `message`, `event_id`, `events` |
 | `sensor.ml_heating_state`, `sensor.ml_heating_two_node_*` | shared with the legacy add-on, same meaning |
 
 The full list with every attribute is in the reference.
@@ -177,6 +179,41 @@ integration – same entity ids, now with settings (name, area, icon, unit). Wit
 add-on nothing needs to be set. With another broker enter it under *Settings → Expert settings →
 MQTT*: address, port, user, password. The shared `sensor.ml_heating_*` stay on the REST API. The
 expert settings show which way the sensors take.
+
+## Sensor outages and notifications (0.89.0)
+Every cycle FloorTwin checks each input it reads: all entity options, the switched return valves
+and the room, return and supply sensors of the circuit setup. An input that is missing,
+`unavailable` or `unknown` counts as failed. It is reported as *failed* when it is still gone at
+the next check (about 5 minutes or more), as *recovered* with its duration when it is back, and as
+a *short outage* when it was back by the next check. A cycle that could not reach Home Assistant
+is reported as *Home Assistant unreachable* with its duration.
+
+`sensor.floortwin_notification` holds the number of failed inputs; its attribute `message` is a
+ready text and `event_id` counts up with every new report. A push to the phone:
+
+```yaml
+automation:
+  - alias: FloorTwin sensor outage
+    trigger:
+      - platform: state
+        entity_id: sensor.floortwin_notification
+        attribute: event_id
+    action:
+      - service: notify.mobile_app_my_phone
+        data:
+          title: FloorTwin
+          message: "{{ state_attr('sensor.floortwin_notification', 'message') }}"
+```
+
+Or enter the notify service (e.g. `notify.mobile_app_my_phone`) in the expert option
+`notify_service`; FloorTwin then sends each report itself. **Diagnose → Sensoren** also counts the
+outages of the last 7 days from the Home Assistant history, so sensors that drop out now and then
+stand out.
+
+**Fast re-publish.** Sensors written over the REST API disappear when Home Assistant restarts.
+FloorTwin checks once a minute whether its outlet setpoint (or its status) is still there and, if
+not, runs a cycle at once. After a cycle that could not reach Home Assistant it tries again after
+one minute instead of ten.
 
 ## FAQ
 **FloorTwin does not heat.**

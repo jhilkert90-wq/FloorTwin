@@ -282,6 +282,11 @@ def create_app() -> FastAPI:
     def rooms_page() -> JSONResponse:                     # 0.84.0: Diagnose → Räume
         return JSONResponse(roomsview.rooms_view(), headers=no_cache)
 
+    @app.get("/api/sensors")
+    def sensors_page() -> JSONResponse:                   # 0.89.0: Diagnose → Sensoren
+        from .. import health
+        return JSONResponse(health.view(), headers=no_cache)
+
     @app.get("/api/fit")
     def fit() -> JSONResponse:
         return JSONResponse(model.fit_view(), headers=no_cache)

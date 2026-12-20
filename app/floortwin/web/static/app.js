@@ -29,11 +29,12 @@ const PAGES = [
   { id: "kamin", label: tr("Kamin"), render: renderFire, needs: ["now", "timeline", "extras"], diag: true, feature: "fireplace" },
   { id: "modell", label: tr("Modell & Fit"), render: renderLoop, needs: ["loop", "why", "timeline", "fit", "extras"], diag: true },
   { id: "raeume", label: tr("Räume"), render: renderRooms, needs: ["rooms"], diag: true },
+  { id: "sensoren", label: tr("Sensoren"), render: renderSensors, needs: ["sensors"], diag: true },
 ];
 /* routes of the pages before 0.81.0 */
 const ROUTES = { speicher: "plan", warmwasser: "waermepumpe" };
 const REFRESH_MS = 60000;
-const S = { jobs: null, extras: null, meta: null, now: null, why: null, timeline: null, loop: null, history: null, hp: null, freqlimit: null, defrost: null, dhw: null, circuits: null, rooms: null, fit: null, settings: null, wz: null, wzPrev: null, dirty: false, flash: null, evalRes: null, evalDays: 7, expDays: 7, storage: null, stoSav: null, stoCop: null, stoPe: null, stoReplay: null, stoSim: null, stoBand: null, stoRuns: [], stoAdv: false, stoSavDays: 3, stoPeDays: 3, stoTuneDays: 14, charts: [], sel: "gm", hours: 24 };
+const S = { jobs: null, extras: null, meta: null, now: null, why: null, timeline: null, loop: null, history: null, hp: null, freqlimit: null, defrost: null, dhw: null, circuits: null, rooms: null, sensors: null, fit: null, settings: null, wz: null, wzPrev: null, dirty: false, flash: null, evalRes: null, evalDays: 7, expDays: 7, storage: null, stoSav: null, stoCop: null, stoPe: null, stoReplay: null, stoSim: null, stoBand: null, stoRuns: [], stoAdv: false, stoSavDays: 3, stoPeDays: 3, stoTuneDays: 14, charts: [], sel: "gm", hours: 24 };
 
 /* ------------------------------------------------------------------ helpers */
 const $ = (sel) => document.querySelector(sel);
@@ -71,7 +72,7 @@ function width(el, fallback = 600) { return Math.max(260, Math.floor((el && el.c
 async function load(keys) {
   const map = { now: "./api/now", why: "./api/why", timeline: "./api/timeline?hours=24", loop: "./api/loop",
     history: `./api/history?hours=${S.hours}`, freqlimit: `./api/freqlimit?hours=${S.hours}`, hp: "./api/hp", defrost: "./api/defrost",
-    dhw: "./api/dhw?hours=48", circuits: "./api/circuits", rooms: "./api/rooms", fit: "./api/fit", settings: "./api/settings",
+    dhw: "./api/dhw?hours=48", circuits: "./api/circuits", rooms: "./api/rooms", sensors: "./api/sensors", fit: "./api/fit", settings: "./api/settings",
     storage: "./api/storage", stoSav: `./api/storage/savings?days=${S.stoSavDays}`, stoCop: "./api/storage/copmap",
     stoPe: `./api/storage/planeval?days=${S.stoPeDays}`, stoReplay: "./api/storage/replay", extras: "./api/status_extras", jobs: "./api/jobs",
     stats: `./api/stats?period=${S.statPeriod || "day"}` };
@@ -1805,6 +1806,26 @@ COLLECT.rooms_weights = () => {
   });
   return { weights: w, offsets: o };
 };
+/* 0.89.0: sensor health – outages of every input, the notification sensor */
+function renderSensors(root) {
+  const H = S.sensors || { rows: [], events: [] };
+  const kind = { failed: tr("ausgefallen"), recovered: tr("wieder da"), short: tr("kurz ausgefallen"), ha_unreachable: tr("Home Assistant nicht erreichbar") };
+  const failed = H.rows.filter((r) => r.failed_since);
+  const rows = H.rows.map((r) => `<tr${r.failed_since ? ' class="on"' : ""}><td class="wrap">${esc(r.role)}<br><span class="sub"><code>${esc(r.entity)}</code></span></td>
+    <td class="txt">${r.failed_since ? `<span class="pill warn">${tr("ausgefallen seit {0}", [dayTime(r.failed_since)])}</span>` : r.pending_since ? `<span class="pill info">${tr("gestört seit {0}", [dayTime(r.pending_since)])}</span>` : esc(r.state == null ? "–" : `${r.state}${r.unit ? " " + r.unit : ""}`)}</td>
+    <td>${r.outages_7d == null ? "–" : String(r.outages_7d)}</td><td>${r.minutes_7d == null ? "–" : fmt(r.minutes_7d, 0)}</td>
+    <td class="txt">${r.last_outage ? dayTime(r.last_outage) : "–"}</td></tr>`).join("");
+  const evs = (H.events || []).map((e) => `<tr><td class="txt">${dayTime(e.at)}</td><td class="txt">${esc(kind[e.kind] || e.kind)}</td>
+    <td class="wrap">${esc(e.role || "")}${e.entity ? `<br><span class="sub"><code>${esc(e.entity)}</code></span>` : ""}</td><td>${e.minutes != null ? fmt(e.minutes, 0) : "–"}</td></tr>`).join("");
+  root.innerHTML = `<div class="card"><h3>${tr("Eingangssensoren")}</h3>
+    <p class="sub">${tr("Jeder Fühler, den FloorTwin liest – auch die der Heizkreise. Ausgefallen = in Home Assistant nicht verfügbar, unbekannt oder nicht vorhanden. Besteht ein Ausfall beim nächsten Zyklus (nach mindestens {0} min) noch, wird er als ausgefallen gemeldet und später mit Dauer als wieder da; ist er bis dahin vorbei, kommt eine Meldung „kurz ausgefallen“. Ausfälle in {1} Tagen aus dem Verlauf von Home Assistant (zählt auch kurze).", [fmt(H.confirm_min, 0), H.history_days])}</p>
+    <p>${failed.length ? `<span class="pill warn">${tr("{0} ausgefallen", [failed.length])}</span>` : `<span class="pill ok">${tr("alle verfügbar")}</span>`} <span class="sub">${H.checked_at ? tr("geprüft {0}", [dayTime(H.checked_at)]) : tr("noch nicht geprüft")}${H.history_at ? " · " + tr("Verlauf ausgewertet {0}", [dayTime(H.history_at)]) : ""}</span></p>
+    <div class="scroll"><table class="t"><thead><tr><th>${tr("Fühler")}</th><th>${tr("jetzt")}</th><th>${tr("Ausfälle {0} T", [H.history_days])}</th><th>${tr("Minuten")}</th><th>${tr("letzter Ausfall")}</th></tr></thead><tbody>${rows}</tbody></table></div></div>
+    <div class="card mt"><h3>${tr("Meldungen")}</h3>
+    <p class="sub">${tr("Jede Meldung steht im Sensor {0} (Zustand = Anzahl ausgefallener Fühler, Attribut message = fertiger Text, event_id zählt hoch). Eine Automation mit Auslöser auf event_id schickt message aufs Handy.", [`<code>${esc(H.entity)}</code>`])} ${H.notify_service ? tr("Direkt-Push an {0} ist eingeschaltet.", [`<code>${esc(H.notify_service)}</code>`]) : tr("Direkt-Push: Option notify_service (z. B. notify.mobile_app_handy) in den Experteneinstellungen.")}</p>
+    ${evs ? `<div class="scroll"><table class="t"><thead><tr><th>${tr("Zeit")}</th><th>${tr("Ereignis")}</th><th>${tr("Fühler")}</th><th>${tr("Minuten")}</th></tr></thead><tbody>${evs}</tbody></table></div>` : `<p class="sub">${tr("Noch keine Meldungen.")}</p>`}</div>`;
+}
+
 function renderRooms(root) {
   const R = S.rooms || {};
   const L = R.live || {};

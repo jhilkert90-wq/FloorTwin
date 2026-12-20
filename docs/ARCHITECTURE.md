@@ -745,6 +745,16 @@ broker options change; a failed connection or a refused publish falls back to `s
 `HAClient.delete_state` removes the old REST state before the first discovery.
 `tests/test_mqtt.py` uses a fake paho client.
 
+## Sensor health (`health.py`, 0.89.0)
+`cycle._run_cycle` calls `health.update(ha, states, now, pub)` after the states are read and
+`health.ha_unreachable(now)` in the network branch. `health.inputs()` builds the watch list from the
+options and `balance_job.setup_of`. Events go to `health.json`, the notification sensor
+(`Publisher.own`) and, with `notify_service`, to `HAClient._service`.
+`health.maybe_start_history` runs `history_stats` in a thread at most once an hour; `view()` feeds
+`/api/sensors`. `FloorTwin.needs_rerun(now)` (asked by the main loop next to `blocking_changed`)
+uses `HAClient.entity_exists` (True / False / None) to re-publish after an HA restart.
+`tests/test_health.py`.
+
 ## Fresh install (0.56.0)
 Entity defaults are empty (except `target_outlet_temp_entity`). `config._coerce` maps a YAML
 boolean of a string option back (`False` → `"off"`), and `apply` replaces an empty `data_dir` by

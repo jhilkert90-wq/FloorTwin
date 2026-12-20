@@ -1,5 +1,10 @@
 # Progress
 
+## Added (0.89.0)
+- Sensor health with `sensor.floortwin_notification`, `notify_service`, Diagnose → Sensoren.
+- Fast re-publish after an HA restart; retry 60 s after a network failure.
+- Fixed: unavailable heating control shown as missing sensors.
+
 ## Fixed (0.88.1)
 - Expert settings load in the add-on again (pyyaml was missing from the image).
 

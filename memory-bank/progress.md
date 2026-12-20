@@ -1,5 +1,8 @@
 # Progress
 
+## Changed (0.92.2)
+- Band variant comparison counts hours outside each variant's own band.
+
 ## Fixed (0.92.1)
 - Expert settings show the MQTT link as the control loop reports it (`mqtt_status.json`).
 - Wrapping table columns wrap again on narrow screens.

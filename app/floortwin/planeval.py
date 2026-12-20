@@ -276,19 +276,23 @@ def _limits(temps: List[float]) -> Optional[Dict[str, Any]]:
         return None
 
 
-COMFORT_DEV_K = 0.1          # 0.92.0: an hour this far below / above the target counts
+COMFORT_TOL_K = 0.02         # 0.92.2: numerical tolerance around the band edges (as in_band_share)
 
 
-def comfort(devs: Sequence[float]) -> Dict[str, Any]:
-    """0.92.0: comfort of a replay from the hourly room − target: mean, lowest, highest, hours more
-    than ``COMFORT_DEV_K`` below / above and the share below."""
+def comfort(devs: Sequence[float], lower_k: float = 0.0, upper_k: float = 0.0) -> Dict[str, Any]:
+    """Comfort of a replay from the hourly room − target: mean, lowest, highest, and the hours
+    below the band (target − ``lower_k``, the lowering used) and above it (target + ``upper_k``,
+    the pre-heating used), each with ``COMFORT_TOL_K``.  0.92.0 counted a fixed 0.1 K; 0.92.2
+    (owner): the lowering a variant uses is allowed, only what falls below it counts."""
     if not devs:
         return {}
     d = np.asarray(devs, float)
-    below = int(np.sum(d < -COMFORT_DEV_K))
+    lo, hi = -(float(lower_k) + COMFORT_TOL_K), float(upper_k) + COMFORT_TOL_K
+    below = int(np.sum(d < lo))
     return {"room_mean_dev_k": round(float(d.mean()), 3), "room_min_dev_k": round(float(d.min()), 2),
             "room_max_dev_k": round(float(d.max()), 2), "hours_below": below,
-            "hours_above": int(np.sum(d > COMFORT_DEV_K)), "below_share": round(below / len(d), 3)}
+            "hours_above": int(np.sum(d > hi)), "below_share": round(below / len(d), 3),
+            "band_lower_k": round(float(lower_k), 2), "band_upper_k": round(float(upper_k), 2)}
 
 
 def replay(rows: List[Dict[str, Any]], p: tn.TwoNodeParams, horizon_h: int = 24,
@@ -310,6 +314,13 @@ def replay(rows: List[Dict[str, Any]], p: tn.TwoNodeParams, horizon_h: int = 24,
         v = data[key][h:h + horizon_h]
         return v + [v[-1]] * (horizon_h - len(v))
 
+    bd = band or {}
+
+    def bk(key: str, default: Any) -> float:
+        v = bd.get(key)
+        return max(0.0, float(default if v is None else v))
+    band_lo = bk("expensive_k", config.PRICE_EXPENSIVE_OFFSET_K)            # as storage.plan reads the band
+    band_hi = max(bk("cheap_k", config.PRICE_CHEAP_OFFSET_K), bk("pv_k", config.PV_OFFSET_K))
     results = {}
     for name in runs:
         room, ts, running, heat_now = data["room"], data["screed"], False, 0.0
@@ -342,8 +353,7 @@ def replay(rows: List[Dict[str, Any]], p: tn.TwoNodeParams, horizon_h: int = 24,
             heat_now = q
             rooms.append(room)
             devs.append(room - float(target))
-            inside += (target - float(config.PRICE_EXPENSIVE_OFFSET_K) - 0.02) <= room <= (
-                target + max(float(config.PRICE_CHEAP_OFFSET_K), float(config.PV_OFFSET_K)) + 0.02)
+            inside += (target - band_lo - COMFORT_TOL_K) <= room <= (target + band_hi + COMFORT_TOL_K)
             if progress:
                 progress((h + 1 + n * list(runs).index(name)) / (len(runs) * n))
         stats = storage.run_stats(heat_hist, True, "x")
@@ -364,7 +374,7 @@ def replay(rows: List[Dict[str, Any]], p: tn.TwoNodeParams, horizon_h: int = 24,
                          "first_hour_max_kw": round(max(first), 2) if first else None,
                          "room_min": round(min(rooms), 2), "room_max": round(max(rooms), 2),
                          "in_band_share": round(inside / n, 3), "heat_kwh": round(sum(heat_hist), 1),
-                         **comfort(devs)}
+                         **(comfort(devs, band_lo, band_hi) if name == "storage" else comfort(devs))}
     out = {"hours": n, "start": data["start"], "coverage": coverage(data),
            "note": "model replay with the recorded prices, PV and outdoor temperatures (perfect foresight)"}
     out.update(results)

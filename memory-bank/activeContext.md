@@ -1,6 +1,14 @@
 # Active context
 
-_Last updated: 2026-12-20 (0.92.1)_
+_Last updated: 2026-12-20 (0.92.2)_
+
+## 0.92.2 (2026-12-20) – Comfort judged against the variant's own band
+- Owner: count not the hours 0.1 K below the target, but the hours below the lowering a variant
+  uses. Owner also asked where the 0.1 came from: it was a fixed threshold chosen in 0.92.0
+  (`COMFORT_DEV_K`), not an option or a measured value.
+- `planeval.comfort(devs, lower_k, upper_k)` with 0.02 K tolerance; the run without storage keeps
+  the target itself.
+- Next: owner reruns the comparison on the storage page after the update.
 
 ## 0.92.1 (2026-12-20) – MQTT display and wrapping tables
 - Owner's screenshots: the expert settings said REST although FloorTwin appears as an MQTT device

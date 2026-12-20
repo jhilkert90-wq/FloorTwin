@@ -8,6 +8,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.92.2] - 2026-12-20
+
+### Changed
+- *Vorheizen/Absenken vergleichen* judges each variant by its own band. An hour counts as too cold
+  only below target − the lowering the variant uses, and as too warm only above target + its
+  pre-heating, with 0.02 K tolerance. Before, a fixed 0.1 K below or above the target counted, so
+  a variant was marked down for the lowering it was asked to use. The recommendation follows (at
+  most 2 % of the hours below the variant's own band).
+
 ## [0.92.1] - 2026-12-20
 
 ### Fixed
@@ -2103,7 +2112,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.92.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.92.2...HEAD
+[0.92.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.92.1...v0.92.2
 [0.92.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.92.0...v0.92.1
 [0.92.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.91.0...v0.92.0
 [0.91.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.90.0...v0.91.0

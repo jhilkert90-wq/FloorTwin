@@ -111,11 +111,13 @@ pre-heating always on:
 - a compromise (0.1 K more pre-heating, 0.1 K lowering).
 
 For each it shows the cost and the saving per day, the mean room against the target, the lowest
-value and the hours more than 0.1 K below and above the target. It recommends the cheapest variant
-that leaves the room more than 0.1 K below the target in at most 2 % of the hours; *Übernehmen*
-writes both offsets.
+value, the hours below target − its lowering and the hours above target + its pre-heating (0.92.2:
+the lowering a variant uses is allowed; 0.02 K numerical tolerance; without storage the target
+itself). It recommends the cheapest variant whose room falls lower than target − its lowering in
+at most 2 % of the hours; *Übernehmen* writes both offsets.
 
-What the owner's December 2026 (18 days, perfect forecast) showed:
+What the owner's December 2026 (18 days, perfect forecast) showed, still counted against a fixed
+target − 0.1 K (0.92.0):
 
 | Pre-heat / lower K | Saving against C | Hours < target − 0.1 K |
 |---|---|---|

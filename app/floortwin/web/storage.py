@@ -444,7 +444,8 @@ def _tune(rows: List[Dict[str, Any]], p: Any, progress) -> Optional[Dict[str, An
             "recommended": recommend(out, b), "note": base["note"]}
 
 
-BAND_MAX_BELOW_SHARE = 0.02          # 0.92.0: a band variant may leave the room this share of hours below target − 0.1 K
+BAND_MAX_BELOW_SHARE = 0.02          # a band variant may leave the room this share of hours below its own band
+                                     # (target − its lowering; 0.92.2, before a fixed target − 0.1 K)
 BAND_VARIANT_NAMES = {"now": N_("heute"), "preheat": N_("nur vorheizen"), "lower": N_("nur absenken"),
                       "mix": N_("Kompromiss")}
 
@@ -466,7 +467,7 @@ def band_variants() -> List[Dict[str, Any]]:
 
 
 def recommend_band(rows: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
-    """The cheapest variant that keeps the room more than 0.1 K below the target in at most
+    """The cheapest variant that leaves the room below target − its own lowering in at most
     ``BAND_MAX_BELOW_SHARE`` of the hours; when none does, the one with the fewest such hours."""
     ok = [r for r in rows if r.get("cost_eur_per_day") is not None and r.get("below_share") is not None]
     if not ok:
@@ -474,13 +475,13 @@ def recommend_band(rows: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     calm = [r for r in ok if float(r["below_share"]) <= BAND_MAX_BELOW_SHARE]
     best = min(calm, key=lambda r: r["cost_eur_per_day"]) if calm else min(ok, key=lambda r: r["below_share"])
     cheapest = min(ok, key=lambda r: r["cost_eur_per_day"])
-    why = t("Vorheizen {c} K, Absenken {e} K: {h} von {n} Stunden mehr als 0,1 K unter dem Ziel, {k} € pro Tag.",
+    why = t("Vorheizen {c} K, Absenken {e} K: {h} von {n} Stunden tiefer als Ziel − {e} K, {k} € pro Tag.",
             c=_d(best["cheap_k"]), e=_d(best["expensive_k"]), h=best.get("hours_below", 0), n=best.get("hours", 0),
             k=_d(best["cost_eur_per_day"], ".2f"))
     if cheapest is not best:
-        why += " " + t("Am billigsten wäre „{v}“ mit {k} € pro Tag, aber {h} Stunden mehr als 0,1 K unter dem Ziel.",
+        why += " " + t("Am billigsten wäre „{v}“ mit {k} € pro Tag, aber {h} Stunden tiefer als Ziel − {e} K.",
                        v=t(BAND_VARIANT_NAMES[cheapest["id"]]), k=_d(cheapest["cost_eur_per_day"], ".2f"),
-                       h=cheapest.get("hours_below", 0))
+                       h=cheapest.get("hours_below", 0), e=_d(cheapest["expensive_k"]))
     return {"id": best["id"], "cheap_k": best["cheap_k"], "expensive_k": best["expensive_k"], "why": why}
 
 

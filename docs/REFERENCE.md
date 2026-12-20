@@ -424,8 +424,10 @@ storage (cost per day, starts, mean run, time in band). The replay knows the fut
 data and assumes the planned heat arrives. Since 0.82.0 both runs are priced on the measured
 net-COP curve of each hour, as the plan is (before, every kWh at a flat COP of 4.6, so full-power
 hours looked too cheap). Since 0.92.0 each run also reports comfort (`planeval.comfort`):
-`room_mean_dev_k`, `room_min_dev_k`, `room_max_dev_k`, `hours_below` / `hours_above` (more than
-0.1 K below / above the target) and `below_share`. *Vorheizen/Absenken vergleichen* (0.92.0)
+`room_mean_dev_k`, `room_min_dev_k`, `room_max_dev_k`, `hours_below` / `hours_above` and
+`below_share`. 0.92.2: the storage run counts below target − its `expensive_k` and above target +
+max(`cheap_k`, `pv_k`), with `COMFORT_TOL_K` 0.02 K (`band_lower_k` / `band_upper_k`); the run
+without storage counts against the target itself (0.92.0: a fixed 0.1 K for both). *Vorheizen/Absenken vergleichen* (0.92.0)
 replays the tune range with today's `price_cheap_offset_k` / `price_expensive_offset_k`,
 pre-heating only (lowering 0), lowering only (pre-heating 0) and a compromise (pre-heating + 0.1 K,
 lowering 0.1 K); `pv_offset_k` stays. It recommends the cheapest variant with `below_share` ≤ 2 %

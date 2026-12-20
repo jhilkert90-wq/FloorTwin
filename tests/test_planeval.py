@@ -107,9 +107,12 @@ def test_replay_reports_comfort_and_the_band_variants_behave():
     for k, v in (("price_cheap_offset_k", 0.3), ("price_expensive_offset_k", 0.3), ("pv_offset_k", 0.5)):
         config.set_option(k, v)
     assert planeval.comfort([]) == {}
-    c = planeval.comfort([0.0, -0.2, 0.15, -0.05])
-    assert c["hours_below"] == 1 and c["hours_above"] == 1 and c["below_share"] == 0.25
+    c = planeval.comfort([0.0, -0.2, 0.15, -0.05])                   # no band: the target itself
+    assert c["hours_below"] == 2 and c["hours_above"] == 1 and c["below_share"] == 0.5
     assert c["room_min_dev_k"] == -0.2 and c["room_mean_dev_k"] == pytest.approx(-0.025)
+    c = planeval.comfort([0.0, -0.2, -0.33, 0.15, 0.31], lower_k=0.3, upper_k=0.3)
+    assert c["hours_below"] == 1 and c["hours_above"] == 0                # 0.92.2: the lowering used is allowed
+    assert c["band_lower_k"] == 0.3
     rows = []
     for k in range(6 * 18):                                          # cheap, dear, cheap
         price = 0.50 if 36 <= k < 84 else 0.20
@@ -117,6 +120,8 @@ def test_replay_reports_comfort_and_the_band_variants_behave():
     p = tn.TwoNodeParams()
     pre = planeval.replay(rows, p, horizon_h=12, runs=("storage",), band={"expensive_k": 0.0})["storage"]
     low = planeval.replay(rows, p, horizon_h=12, runs=("storage",), band={"cheap_k": 0.0})["storage"]
-    assert pre["room_min_dev_k"] > -0.12 and pre["hours_below"] == 0
-    assert low["room_max_dev_k"] < 0.12 and low["hours_above"] == 0
+    assert pre["room_min_dev_k"] > -0.12 and pre["band_lower_k"] == 0.0 and pre["band_upper_k"] == 0.5
+    assert low["room_max_dev_k"] < 0.12 and low["band_lower_k"] == 0.3 and low["band_upper_k"] == 0.5
+    assert low["hours_below"] == 0 and low["room_min_dev_k"] > -0.32         # within its own lowering
+    assert pre["hours_below"] > 0                                          # no lowering allowed: below target counts
     assert low["room_mean_dev_k"] < pre["room_mean_dev_k"]

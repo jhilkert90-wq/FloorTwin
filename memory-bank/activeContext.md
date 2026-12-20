@@ -1,6 +1,11 @@
 # Active context
 
-_Last updated: 2026-12-20 (0.95.1)_
+_Last updated: 2026-12-20 (after 0.95.1)_
+
+## After 0.95.1 (2026-12-20) – phone notification example
+- The owner asked for a phone push automation; `floortwin/DOCS.md` now shows it in the current
+  syntax (`triggers`/`actions`), with a restart guard and without short outages. Docs only, goes
+  out with the next release.
 
 ## 0.95.1 (2026-12-20) – Review package F: module review
 - 0.95.0 pushed.

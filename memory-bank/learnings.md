@@ -934,3 +934,11 @@
   `location.tz()` for learning and use alike.
 - A probe that runs `cycle.FloorTwin` outside pytest writes to the default `/config/floortwin`;
   run probes as pytest tests (conftest sets `data_dir` to a tmp path).
+
+## Phone notification automation (after 0.95.1)
+- Without MQTT the REST sensor `sensor.floortwin_notification` is gone after a Home Assistant
+  restart until FloorTwin publishes it again; a state trigger on its `event_id` attribute then
+  fires from `None` (or from a state without attributes) to the old value. Guard: push only when
+  `from_state` holds an `event_id` and the new one is greater.
+- One cycle's events share the same `at`; the kinds of the last batch are
+  `events | selectattr('at', 'eq', last_event.at)`. A batch of only `short` events needs no push.

@@ -321,21 +321,54 @@ a *short outage* when it was back by the next check. A cycle that could not reac
 is reported as *Home Assistant unreachable* with its duration.
 
 `sensor.floortwin_notification` holds the number of failed inputs; its attribute `message` is a
-ready text and `event_id` counts up with every new report. A push to the phone:
+ready text, `event_id` counts up with every new report, and `last_event` / `events` give each
+report's kind (`failed`, `recovered`, `short`, `ha_unreachable`) and time (`at`). A push to the
+phone: create a new automation, choose ⋮ → *Edit in YAML*, replace everything with the text below
+and put in your phone's notify service (Developer tools → Actions, `notify.mobile_app_…`):
 
 ```yaml
-automation:
-  - alias: FloorTwin sensor outage
-    trigger:
-      - platform: state
-        entity_id: sensor.floortwin_notification
-        attribute: event_id
-    action:
-      - service: notify.mobile_app_my_phone
-        data:
-          title: FloorTwin
-          message: "{{ state_attr('sensor.floortwin_notification', 'message') }}"
+alias: FloorTwin – sensor reports to the phone
+description: Outage (≥ 5 min), back again, Home Assistant unreachable; short outages stay on the dashboard.
+mode: queued
+max: 10
+triggers:
+  - trigger: state
+    entity_id: sensor.floortwin_notification
+    attribute: event_id
+conditions:
+  # only a new report: after a Home Assistant restart the sensor is created again
+  - condition: template
+    value_template: >-
+      {% set f = trigger.from_state %}
+      {% set n = trigger.to_state %}
+      {{ f is not none and n is not none
+         and f.attributes.event_id is defined and f.attributes.event_id is not none
+         and (n.attributes.event_id | int(0)) > (f.attributes.event_id | int(0)) }}
+actions:
+  # the kinds of all reports of this cycle (same time as the last one)
+  - variables:
+      kinds: >-
+        {% set a = trigger.to_state.attributes %}
+        {% set at = (a.last_event or {}).get('at') %}
+        {{ (a.events or []) | selectattr('at', 'eq', at) | map(attribute='kind') | list }}
+  # short outages only: no push
+  - condition: template
+    value_template: "{{ kinds | reject('eq', 'short') | list | count > 0 }}"
+  - action: notify.mobile_app_my_phone
+    data:
+      title: >-
+        {%- if 'failed' in kinds -%}⚠️ FloorTwin: sensor failed
+        {%- elif 'ha_unreachable' in kinds -%}⚠️ FloorTwin: Home Assistant was unreachable
+        {%- else -%}✅ FloorTwin: sensor back{%- endif -%}
+      message: "{{ trigger.to_state.attributes.message }}"
+      data:
+        push:                       # iPhone: an outage breaks through focus modes
+          thread-id: floortwin
+          interruption-level: "{{ 'time-sensitive' if 'failed' in kinds else 'active' }}"
 ```
+
+On Android replace the inner `data:` by `priority: high` and `channel: FloorTwin` (or `ttl: 0`).
+A report that holds a short outage next to a failure is sent with the failure's title.
 
 Or enter the notify service (e.g. `notify.mobile_app_my_phone`) in the expert option
 `notify_service`; FloorTwin then sends each report itself. **Diagnose → Sensoren** also counts the

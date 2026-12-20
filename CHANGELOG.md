@@ -8,6 +8,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+### Changed
+- Documentation: the phone notification example uses the current automation syntax, skips short
+  outages and no longer fires after a Home Assistant restart.
+
 ## [0.95.1] - 2026-12-20
 
 ### Fixed

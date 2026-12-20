@@ -868,3 +868,11 @@
   forecast); without lowering the pre-heat is a real reserve (5 h).
 - The same replay says 17.24 € for today's bands while the statistics measured 3.27 € over the same
   days: forecast and execution lose most of the model's saving.
+
+## Two processes, no shared module state (0.92.1)
+- `run.sh` starts the dashboard and the control loop as separate processes. Module state of the
+  control loop (such as `mqtt._LINK`) is never visible in the dashboard: share it through a file
+  in the data folder.
+- CSS: `table.t td{white-space:nowrap}` outranks `td.wrap{...}`. `.wrap` is also the page wrapper
+  class (max-width, margin, padding), so a wrapping cell needs `table.t td.wrap` and must undo
+  those.

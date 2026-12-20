@@ -8,6 +8,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.92.1] - 2026-12-20
+
+### Fixed
+- Expert settings said "REST – no MQTT broker reachable" although the sensors ran over MQTT. The
+  dashboard is a separate process and never held the MQTT link. The control loop now reports the
+  link in `mqtt_status.json`, and the dashboard shows it with its age, or "unknown" while the
+  control loop has not reported yet.
+- Tables with a wrapping column (expert settings, sensor diagnosis, import steps) did not wrap on
+  narrow screens: option names were pushed off screen and help texts ran on one line.
+
 ## [0.92.0] - 2026-12-20
 
 ### Added
@@ -2093,7 +2103,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.92.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.92.1...HEAD
+[0.92.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.92.0...v0.92.1
 [0.92.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.91.0...v0.92.0
 [0.91.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.90.0...v0.91.0
 [0.90.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.89.0...v0.90.0

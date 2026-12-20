@@ -1793,7 +1793,7 @@ class FloorTwin:
             entity = str(config.TARGET_OUTLET_TEMP_ENTITY)
         else:
             from . import mqtt
-            if mqtt.status().get("via") != "mqtt":      # over MQTT the status entity is retained
+            if mqtt.live().get("via") != "mqtt":        # over MQTT the status entity is retained
                 entity = outputs.STATUS_ENTITY
         probe = getattr(self.ha, "entity_exists", None)
         if not entity or not callable(probe):

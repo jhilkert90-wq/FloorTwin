@@ -120,7 +120,7 @@ over MQTT discovery as entities of one device *FloorTwin*:
   configured ids outside the `sensor` domain; when the broker is not connected a write falls back
   to REST, and a failed connection is retried after 10 minutes;
 - switching `mqtt_discovery` off publishes empty configs for every entity sent before
-  (`mqtt_entities.json` in the data folder): Home Assistant removes them;
+  (`mqtt_entities.json` in the data folder; the link status for the dashboard is in `mqtt_status.json`): Home Assistant removes them;
 - `mqtt_password` is never shown on the dashboard, written to the log or exported (`***`).
   *Settings → Expert settings* shows whether the sensors go over MQTT or REST.
 

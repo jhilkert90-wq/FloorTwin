@@ -1,5 +1,9 @@
 # Progress
 
+## Fixed (0.92.1)
+- Expert settings show the MQTT link as the control loop reports it (`mqtt_status.json`).
+- Wrapping table columns wrap again on narrow screens.
+
 ## Added (0.92.0)
 - Storage page: band variant comparison with comfort figures and apply; comfort in every replay.
 - Statistics cost chart as two pairs with savings in the tooltip.

@@ -2148,9 +2148,12 @@ function expertHTML(E, ing) {
       <td class="txt">${ing ? expertInput(o) : esc(expertValue(o))}</td>
       <td class="txt">${esc(o.kind === "bool" ? (o.default ? tr("an") : tr("aus")) : String(o.default === "" ? "–" : o.default))}</td></tr>`).join("")}</tbody></table></div></details>`).join("");
   const M = E.mqtt || {};
+  const age = M.age_s != null ? ` ${tr("Stand: vor {0} min", [Math.round(M.age_s / 60)])}` : "";
   const mqttLine = M.via === "mqtt"
-    ? `<span class="pill ok">MQTT</span> ${tr("Eigene Sensoren über MQTT-Discovery an {0}:{1} – Gerät „FloorTwin“, {2} Entitäten mit eindeutiger ID.", [esc(M.host), M.port, M.entities])}`
-    : `<span class="pill warn">REST</span> ${M.enabled === false ? tr("MQTT-Discovery ist aus: die eigenen Sensoren laufen über die REST-API und haben in Home Assistant keine eindeutige ID.") : tr("Kein MQTT-Broker erreichbar: die eigenen Sensoren laufen über die REST-API ohne eindeutige ID. Broker unter MQTT eintragen (Adresse, Benutzer, Passwort) oder das Mosquitto-Add-on nutzen.")}`;
+    ? `<span class="pill ok">MQTT</span> ${tr("Eigene Sensoren über MQTT-Discovery an {0}:{1} – Gerät „FloorTwin“, {2} Entitäten mit eindeutiger ID.", [esc(M.host), M.port, M.entities])}${age}`
+    : M.via === "rest"
+      ? `<span class="pill warn">REST</span> ${M.enabled === false ? tr("MQTT-Discovery ist aus: die eigenen Sensoren laufen über die REST-API und haben in Home Assistant keine eindeutige ID.") : tr("Kein MQTT-Broker erreichbar: die eigenen Sensoren laufen über die REST-API ohne eindeutige ID. Broker unter MQTT eintragen (Adresse, Benutzer, Passwort) oder das Mosquitto-Add-on nutzen.")}${age}`
+      : `<span class="pill">MQTT ?</span> ${tr("Die Regelschleife hat noch keinen Status gemeldet (sie startet gerade oder läuft nicht).")}`;
   return `<div class="card mt"><h3>${tr("Experteneinstellungen")}</h3>
     <p class="sub">${tr("Die Konfiguration in Home Assistant zeigt nur die Grundeinstellungen. Die übrigen {0} Optionen haben gute Standardwerte; hier kannst du sie ansehen und ändern.", [E.count])}</p>
     <p class="sub">${mqttLine}</p>

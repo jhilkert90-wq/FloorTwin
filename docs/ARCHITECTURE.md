@@ -407,6 +407,9 @@ Checked on the owner's house: Cr +1 %, Cs +1 %, R +7 %, U −2 % vs the fit.
   - `python3 -m floortwin.web` runs uvicorn with one FastAPI app on 3001 (ingress) and 8099
     (direct), in one process (`FLOORTWIN_WEB_PORTS`);
   - the control loop `python3 -m floortwin` runs beside it; both restart on exit.
+  - The two processes share no module state, only files in the data folder. 0.92.1: the MQTT
+    link lives in the control loop, which writes `mqtt_status.json`; the dashboard's
+    `mqtt.status()` reads it.
   - 0.71.0: the Streamlit dashboard (`dashboard/`, served at `/legacy` through a proxy) was
     removed; streamlit, plotly and websockets left the image (httpx stays a test dependency for
     FastAPI's `TestClient`).
@@ -747,6 +750,11 @@ entity and connection, then attributes and state, all retained). The link is reb
 broker options change; a failed connection or a refused publish falls back to `set_state`.
 `HAClient.delete_state` removes the old REST state before the first discovery.
 `tests/test_mqtt.py` uses a fake paho client.
+0.92.1: `mqtt.get()` also writes `mqtt_status.json` (`via`, host, port, source, entity count, time;
+never the password) on a change, else at most every 5 min, and at once on a disconnect.
+`mqtt.live()` is the state in the calling process (the control loop uses it); `mqtt.status()`
+returns it in the process that called `get()` and otherwise reads the file, `via: "unknown"` when
+it is missing or older than max(15 min, 2.5 cycles).
 
 ## Sensor health (`health.py`, 0.89.0)
 `cycle._run_cycle` calls `health.update(ha, states, now, pub)` after the states are read and

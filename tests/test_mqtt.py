@@ -199,3 +199,65 @@ def test_password_never_shown_or_exported(broker):
     from floortwin import export
     zf = zipfile.ZipFile(io.BytesIO(export.build_zip(days=1)))
     assert json.loads(zf.read("options.json"))["mqtt_password"] == "***"
+
+
+# --------------------------------------------------------------- 0.92.1: status for the dashboard process
+def _as_dashboard():
+    """The dashboard runs in its own process: no link and get() never called there."""
+    mqtt._LINK = None
+    mqtt._OWNER = False
+
+
+def test_status_file_reports_mqtt_to_the_dashboard(broker):
+    pub = outputs.Publisher(HA(), False)
+    pub.own("sensor.floortwin_status", "OK", {})
+    pub.own("sensor.floortwin_status", "OK", {})                         # entity count changed → rewritten
+    data = json.load(open(os.path.join(config.DATA_DIR, mqtt.STATUS_FILE)))
+    assert data["via"] == "mqtt" and data["host"] == "192.168.1.20" and data["port"] == 1883
+    assert "pw" not in json.dumps(data) and "password" not in data
+    _as_dashboard()
+    st = mqtt.status()
+    assert st["via"] == "mqtt" and st["entities"] == 1 and st["age_s"] >= 0 and "at" not in st
+
+
+def test_status_without_report_or_old_report_is_unknown(broker, monkeypatch):
+    assert mqtt.status()["via"] == "unknown"                             # dashboard, nothing written
+    outputs.Publisher(HA(), False).own("sensor.floortwin_status", "OK", {})
+    _as_dashboard()
+    later = mqtt.time.time() + mqtt._stale_s() + 60
+    monkeypatch.setattr(mqtt.time, "time", lambda: later)
+    assert mqtt.status()["via"] == "unknown"
+
+
+def test_status_file_reports_rest_and_disconnect(broker):
+    outputs.Publisher(HA(), False).own("sensor.floortwin_status", "OK", {})
+    link = mqtt._LINK
+    link._on_disconnect(link.client, None)                               # broker went away
+    data = json.load(open(os.path.join(config.DATA_DIR, mqtt.STATUS_FILE)))
+    assert data["via"] == "rest"
+    mqtt.reset()
+    config.set_option("mqtt_host", "")
+    outputs.Publisher(HA(), False).own("sensor.floortwin_status", "OK", {})  # no broker at all
+    _as_dashboard()
+    assert mqtt.status()["via"] == "rest"
+
+
+def test_status_file_written_only_on_change_or_after_interval(broker, monkeypatch):
+    pub = outputs.Publisher(HA(), False)
+    pub.own("sensor.floortwin_status", "OK", {})
+    pub.own("sensor.floortwin_status", "OK", {})
+    at = mqtt._REPORTED["at"]
+    pub.own("sensor.floortwin_status", "OK", {})
+    assert mqtt._REPORTED["at"] == at
+    later = at + mqtt.STATUS_EVERY_S + 1
+    monkeypatch.setattr(mqtt.time, "time", lambda: later)
+    pub.own("sensor.floortwin_status", "OK", {})
+    assert mqtt._REPORTED["at"] == later
+
+
+def test_wrap_cells_beat_the_nowrap_table_rule():
+    """0.92.1: ``td.wrap`` alone lost to ``table.t td{white-space:nowrap}`` (option names off screen)."""
+    css = open(os.path.join(os.path.dirname(__file__), "..", "app", "floortwin", "web", "static", "app.css"),
+               encoding="utf-8").read()
+    rule = css.split("table.t td.wrap{", 1)[1].split("}", 1)[0]
+    assert "white-space:normal" in rule and "max-width:none" in rule and "margin:0" in rule

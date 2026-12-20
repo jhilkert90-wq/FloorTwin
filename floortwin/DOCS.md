@@ -207,7 +207,8 @@ creates its own `sensor.floortwin_*` sensors as entities of a device *FloorTwin*
 integration – same entity ids, now with settings (name, area, icon, unit). With the Mosquitto
 add-on nothing needs to be set. With another broker enter it under *Settings → Expert settings →
 MQTT*: address, port, user, password. The shared `sensor.ml_heating_*` stay on the REST API. The
-expert settings show which way the sensors take.
+expert settings show which way the sensors take, as last reported by the control loop (0.92.1:
+"MQTT" with the broker and the age of the report, "REST", or "unknown" right after a start).
 
 ## Statistics: what the savings compare (0.90.0)
 Three ways to heat the same house with the same weather, each priced with the hour's price (PV

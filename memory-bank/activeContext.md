@@ -1,6 +1,14 @@
 # Active context
 
-_Last updated: 2026-12-20 (0.92.0)_
+_Last updated: 2026-12-20 (0.92.1)_
+
+## 0.92.1 (2026-12-20) – MQTT display and wrapping tables
+- Owner's screenshots: the expert settings said REST although FloorTwin appears as an MQTT device
+  in Home Assistant, and the MQTT table hid the option names on the phone.
+- Cause 1: the dashboard process never holds the MQTT link. The control loop now writes
+  `mqtt_status.json`, and the dashboard reads it.
+- Cause 2: CSS specificity, `table.t td` set nowrap over `td.wrap`.
+- Next: owner checks the green MQTT pill after the update.
 
 ## 0.92.0 (2026-12-20) – Pre-heating, lowering or both
 - Owner asked whether pre-heating already acts as a reserve and whether pre-heating only or lowering

@@ -33,6 +33,9 @@ BASE = "floortwin"
 AVAIL_TOPIC = f"{BASE}/status"
 STATIC_META = ("unique_id", "friendly_name", "icon", "unit_of_measurement", "device_class", "state_class")
 ENTITIES_FILE = "mqtt_entities.json"
+STATUS_FILE = "mqtt_status.json"    # 0.92.1: the control loop reports the link for the dashboard process
+STATUS_EVERY_S = 300.0              # rewritten on a change, else at most this often
+STATUS_STALE_S = 900.0              # older reports read as "unknown" (at least 2.5 cycles)
 CONNECT_WAIT_S = 5.0
 RETRY_S = 600.0                     # a failed broker lookup or connection is retried after this long
 DEFAULT_ENTITY_ID_FROM = (2025, 10)  # HA: ``default_entity_id`` replaces ``object_id``
@@ -41,6 +44,8 @@ _LOCK = threading.Lock()
 _LINK: Optional["Link"] = None
 _LAST_FAIL: Dict[str, float] = {}
 _SVC_CACHE: Dict[str, Any] = {}
+_OWNER = False                      # True in the process that called get() (the control loop)
+_REPORTED: Dict[str, Any] = {}      # last status written to STATUS_FILE, with its time
 CLIENT_FACTORY: Any = None          # tests: a callable returning a fake paho client
 
 
@@ -230,6 +235,8 @@ class Link:
 
     def _on_disconnect(self, client: Any, userdata: Any, *args: Any) -> None:
         self.connected.clear()
+        if _LINK is self:
+            _report(live(), force=True)
 
     # publishing
     def _ok(self, info: Any) -> bool:
@@ -294,7 +301,18 @@ class Link:
 
 # ---------------------------------------------------------------------------- module API
 def get() -> Optional[Link]:
-    """The connected link, (re)built when the options changed; None → write over REST."""
+    """The connected link, (re)built when the options changed; None → write over REST.
+
+    Also reports the result to ``STATUS_FILE``: the dashboard runs in another process (run.sh)
+    and never holds the link itself."""
+    global _OWNER
+    _OWNER = True
+    link = _get()
+    _report(live())
+    return link
+
+
+def _get() -> Optional[Link]:
     global _LINK
     with _LOCK:
         settings = broker()
@@ -339,8 +357,8 @@ def _clear_leftovers() -> None:
     link.stop()
 
 
-def status() -> Dict[str, Any]:
-    """For the dashboard: how the own sensors reach Home Assistant."""
+def live() -> Dict[str, Any]:
+    """The link as this process sees it."""
     link = _LINK
     if link is not None and link.connected.is_set():
         return {"via": "mqtt", "host": link.settings["host"], "port": link.settings["port"],
@@ -349,9 +367,57 @@ def status() -> Dict[str, Any]:
             "host": str(getattr(config, "MQTT_HOST", "") or "")}
 
 
+def _status_path() -> str:
+    return os.path.join(str(config.DATA_DIR), STATUS_FILE)
+
+
+def _report(st: Dict[str, Any], force: bool = False) -> None:
+    """Write the status for the dashboard on a change, else at most every STATUS_EVERY_S."""
+    now = time.time()
+    if not force and _REPORTED.get("st") == st and now - _REPORTED.get("at", 0.0) < STATUS_EVERY_S:
+        return
+    try:
+        os.makedirs(str(config.DATA_DIR), exist_ok=True)
+        tmp = _status_path() + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(dict(st, at=now), fh)
+        os.replace(tmp, _status_path())
+        _REPORTED.update(st=dict(st), at=now)
+    except OSError as exc:
+        LOGGER.warning("MQTT: could not store the status: %s", exc)
+
+
+def _stale_s() -> float:
+    cycle = float(getattr(config, "CYCLE_INTERVAL_MINUTES", 10) or 10) * 60.0
+    return max(STATUS_STALE_S, 2.5 * cycle)
+
+
+def status() -> Dict[str, Any]:
+    """How the own sensors reach Home Assistant.
+
+    In the control loop (which owns the link) the live state; in the dashboard process the
+    report the control loop wrote, or ``via: "unknown"`` when there is none or it is old."""
+    if _OWNER or _LINK is not None:
+        return live()
+    try:
+        with open(_status_path(), encoding="utf-8") as fh:
+            data = json.load(fh)
+        at = float(data.get("at", 0.0))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {"via": "unknown"}
+    age = max(0.0, time.time() - at)
+    if age > _stale_s() or data.get("via") not in ("mqtt", "rest"):
+        return {"via": "unknown", "age_s": round(age)}
+    out = {k: v for k, v in data.items() if k != "at"}
+    out["age_s"] = round(age)
+    return out
+
+
 def reset() -> None:
     """Tests: drop the link and the retry timers."""
-    global _LINK
+    global _LINK, _OWNER
+    _OWNER = False
+    _REPORTED.clear()
     with _LOCK:
         if _LINK is not None:
             _LINK.stop()

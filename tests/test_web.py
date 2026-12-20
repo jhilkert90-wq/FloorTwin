@@ -1615,3 +1615,17 @@ def test_standard_expert_toggle_is_wired():
     for fn in ("renderStorage", "renderHeatPump", "renderSettings"):
         body = js[js.index(f"function {fn}("):]
         assert "isExpert()" in body[:body.index("\nfunction ")], fn
+
+
+def test_room_tile_shows_set_target_next_to_shifted_target(client):
+    """0.95.2, owner screenshot 2026-12-20 17:36: "Ziel 22,5" while input_number.soll_rt is 22.3 (room shift +0.2 K)."""
+    t0 = datetime(2026, 12, 20, 16, 30, tzinfo=timezone.utc)
+    _write_log([_row(t0, room=22.77, target=22.3, target_eff=22.5)])
+    n = client.get("/api/now").json()
+    assert n["target"] == 22.5 and n["target_set"] == 22.3
+    _write_log([_row(t0, target=22.3)])
+    n = client.get("/api/now").json()
+    assert n["target"] == n["target_set"] == 22.3                # no shift: the tile stays "Ziel 22,3"
+    js = open(os.path.join(ROOT, "app/floortwin/web/static/app.js"), encoding="utf-8").read()
+    assert "targetText(n, narrow)" in js and "targetText(n, false)" in js and 'tr("Ziel {0} (Soll {1} {2} K Räume)"' in js
+    assert 'tr("{0} K zum Ziel für den Referenzfühler"' in js and "Übersetzt das Raumziel auf den Referenzfühler" in js

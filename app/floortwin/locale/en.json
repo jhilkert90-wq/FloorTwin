@@ -1353,7 +1353,6 @@
  "Ziel + Preis · PV · Wetter": "Target + price · PV · weather",
  "Ziel des Abgleichs": "Goal of the balancing",
  "Ziel für den Referenzfühler": "Target for the reference sensor",
- "Ziel {0} ·": "Target {0} ·",
  "Ziel °C": "Target °C",
  "Ziel „{goal}“ – Empfehlung neu gerechnet.": "Goal \"{goal}\" – recommendation recalculated.",
  "Ziel-Offset K": "Target offset K",
@@ -1796,5 +1795,11 @@
  "✅ übernommen": "✅ adopted",
  "✘ nicht besser als konstant": "✘ not better than constant",
  "❌ Fehler": "❌ error",
- "🔥 Kamin an": "🔥 Fire on"
+ "🔥 Kamin an": "🔥 Fire on",
+ "Ziel {0} (Soll {1})": "Target {0} (set {1})",
+ "Ziel {0} (Soll {1} {2} K Räume)": "Target {0} (set {1} {2} K rooms)",
+ "Raumausgleich: der Referenzfühler ist wärmer als das gewichtete Raummittel, sein Ziel liegt deshalb über dem Soll.": "Room balance: the reference sensor is warmer than the weighted room mean, so its target is above the set target.",
+ "Raumausgleich: der Referenzfühler ist kälter als das gewichtete Raummittel, sein Ziel liegt deshalb unter dem Soll.": "Room balance: the reference sensor is colder than the weighted room mean, so its target is below the set target.",
+ "{0} K zum Ziel für den Referenzfühler": "{0} K to the target for the reference sensor",
+ "Übersetzt das Raumziel auf den Referenzfühler; geheizt wird nach dem Abstand des Referenzfühlers zu diesem Ziel.": "Translates the room target to the reference sensor; heating follows the distance of the reference sensor to this target."
 }

@@ -123,6 +123,11 @@ A link to a Diagnose page (e.g. *Heizkreise* from the settings) opens it in both
 
 Old links such as `#/speicher` or `#/warmwasser` still open the right page.
 
+With the room control in mode `active`, the room tile of the overview shows the reference sensor
+and its shifted target, with the set target next to it, e.g. *Ziel 22,5 (Soll 22,3 +0,2 K Räume)*:
+the reference sensor reads warmer than the weighted room mean, so it has to reach 22.5 °C for the
+rooms to hold 22.3 °C on average.
+
 ### Im Komfortband
 The overview card *Im Komfortband · 7 Tage* shows how much of the last 7 days the measured room
 spent inside the comfort band, and the hours below and above it. With `storage_mode: active` the

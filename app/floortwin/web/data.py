@@ -191,7 +191,7 @@ def now_view(row: Optional[Dict[str, Any]], prev: Optional[Dict[str, Any]] = Non
             if out.get(k) is None and pv.get(k) is not None:
                 out[k] = pv[k]
                 stale.append(k)
-        for k in ("cop", "savings_eur", "plan_cost_eur", "baseline_cost_eur", "plan_status",
+        for k in ("target_set", "cop", "savings_eur", "plan_cost_eur", "baseline_cost_eur", "plan_status",
                   "fire_heat_kwh", "fire_el_kwh", "fire_saving_eur",
                   "curve_heat_kwh", "curve_el_kwh", "curve_cost_eur", "savings_vs_curve_eur"):  # the plan
             if out.get(k) is None and pv.get(k) is not None:
@@ -221,6 +221,7 @@ def _now_view(row: Dict[str, Any]) -> Dict[str, Any]:
         "source": c.get("source"),
         "room": _f(m.get("room")),
         "target": _f(row.get("target_eff")),
+        "target_set": _f(row.get("target")),       # 0.95.2: the set target before the room shift
         "screed": _f(c.get("screed"), 1),
         "slab_target": _f(c.get("slab_target"), 1),
         "outlet": _f(m.get("outlet"), 1),

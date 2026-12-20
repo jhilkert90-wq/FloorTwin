@@ -1,5 +1,8 @@
 # Progress
 
+## Changed (0.95.2)
+- Room tile: set target next to the shifted reference target; phone notification example in DOCS.
+
 ## Fixed (0.95.1)
 - `nan` / `inf` sensor states are no value and an outage.
 - Defrost profile learning no longer stops at a cycle without outdoor temperature.

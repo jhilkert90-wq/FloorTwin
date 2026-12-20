@@ -8,7 +8,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.95.2] - 2026-12-20
+
 ### Changed
+- Overview: with an active room shift the room tile shows the set target next to the shifted
+  target of the reference sensor (e.g. "Ziel 22,5 (Soll 22,3 +0,2 K Räume)"), with an explanation
+  on hover.
 - Documentation: the phone notification example uses the current automation syntax, skips short
   outages and no longer fires after a Home Assistant restart.
 
@@ -2210,7 +2215,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.2...HEAD
+[0.95.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.1...v0.95.2
 [0.95.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.0...v0.95.1
 [0.95.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.94.0...v0.95.0
 [0.94.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.93.0...v0.94.0

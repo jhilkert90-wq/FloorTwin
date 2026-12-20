@@ -180,7 +180,7 @@ function flowSVG(W) {
   s += box(W - bw - 10, 14, bw, 72, "PV", `${fmt(n.pv_kw, 2)} kW`, pvSub, c.warn);
   s += box(10, 120, bw, 76, tr("Wärmepumpe"), hpVal, hpSub, defrost ? css("--dhw") : c.heat);
   s += box(W - bw - 10, 120, bw, 76, tr("Estrich"), `${fmt(n.screed)} °C`, `${tr("Soll")} ${fmt(n.slab_target)}${stale("slab_target")}`, c.heat);
-  s += box(W / 2 - bw / 2, 214, bw, 76, tr("Raum"), `${fmt(n.room, 2)} °C`, `${tr("Ziel")} ${fmt(n.target)}${stale("target")}`, c.room);
+  s += `<g>${targetHint(n) ? `<title>${esc(targetHint(n))}</title>` : ""}${box(W / 2 - bw / 2, 214, bw, 76, tr("Raum"), `${fmt(n.room, 2)} °C`, `${targetText(n, narrow)}${stale("target")}`, c.room)}</g>`;
   // 0.73.0: during a defrost the heat flows back from the screed into the heat pump
   s += defrost ? `<path d="M${W - bw - 18},158 L${10 + bw + 6},158" stroke="${arrowCol}" stroke-width="3" marker-end="url(#ar)"/>`
     : `<path d="M${10 + bw + 6},158 L${W - bw - 18},158" stroke="${arrowCol}" stroke-width="3" marker-end="url(#ar)"/>`;
@@ -276,7 +276,7 @@ function renderOverview(root) {
   const c = (k, v, sub, extra = "") => `<div class="card"><div class="k">${k}</div><div class="v">${v}</div><div class="sub">${sub}</div>${extra}</div>`;
   const cards = [
     ...(X.setup && X.setup.bad ? [c(tr("Einrichtung"), `${X.setup.bad} <small>${tr("offen")}</small>`, `${esc((X.setup.titles || []).join(" · "))} · <a href="#/einstellungen">${tr("Einrichtung prüfen")}</a>`)] : []),
-    c(tr("Raum"), `${fmt(n.room, 2)} <small>°C</small>`, `${tr("Ziel {0} ·", [fmt(n.target)])} ${roomState}`, sparkSVG(hist.map((r) => r.room), css("--room"))),
+    c(tr("Raum"), `${fmt(n.room, 2)} <small>°C</small>`, `<span title="${esc(targetHint(n))}">${targetText(n, false)}</span> · ${roomState}`, sparkSVG(hist.map((r) => r.room), css("--room"))),
     n.hp_state === "defrost"
       ? c(tr("Wärmepumpe"), tr("Abtauung"), `${tr("holt")} ${fmt(Math.abs(n.heat_kw || 0))} ${tr("kW aus dem Estrich ·")} ${n.defrost_today != null ? n.defrost_today : "–"} ${tr("Abtauungen heute")}`, sparkSVG(hist.map((r) => r.hz), css("--heat")))
       : c(tr("Wärmepumpe"), `${n.hz != null ? n.hz : "–"} <small>Hz${n.cap_hz != null ? " / " + n.cap_hz : ""}</small>`,
@@ -1838,6 +1838,21 @@ function renderDhw(root) {
 }
 
 /* ------------------------------------------------------------------ Heizkreise */
+// 0.95.2: the room tile shows the reference sensor's target; with an active room shift also the set target
+function roomShift(n) {
+  return n && n.target != null && n.target_set != null && Math.abs(n.target - n.target_set) >= 0.05 ? n.target - n.target_set : null;
+}
+function targetText(n, short) {
+  const sh = roomShift(n);
+  if (sh == null) return `${tr("Ziel")} ${fmt(n.target)}`;
+  return short ? tr("Ziel {0} (Soll {1})", [fmt(n.target), fmt(n.target_set)])
+    : tr("Ziel {0} (Soll {1} {2} K Räume)", [fmt(n.target), fmt(n.target_set), signed(sh, 1)]);
+}
+function targetHint(n) {
+  const sh = roomShift(n);
+  return sh == null ? "" : sh > 0 ? tr("Raumausgleich: der Referenzfühler ist wärmer als das gewichtete Raummittel, sein Ziel liegt deshalb über dem Soll.")
+    : tr("Raumausgleich: der Referenzfühler ist kälter als das gewichtete Raummittel, sein Ziel liegt deshalb unter dem Soll.");
+}
 function signed(v, d = 2) { return v == null ? "–" : (v > 0 ? "+" : "") + fmt(v, d); }
 
 function recHTML(R) {
@@ -1956,7 +1971,7 @@ function renderRooms(root) {
     <p><span class="pill info">${esc(modeText[R.mode] || R.mode || "–")}</span> <span class="sub">${tr("größte Verschiebung ±{0} K", [fmt(R.max_shift_k, 1)])}</span></p>
     <div>${modeBtns} <span class="act-msg sub"></span></div>${actionNote()}
     ${R.mode === "off" ? `<p class="sub">${tr("Im Modus aus werden keine Raummodelle gelernt. Mit shadow lernt FloorTwin sie in der nächsten Nacht und zeigt hier das gewichtete Mittel, ohne zu regeln.")}</p>` : ""}
-    ${L.status === "ok" ? `<p class="sub mt">${tr("Die Regelung nutzt die geglätteten Werte; Duschen und Lüften bewegen sie kaum.")}</p><div class="grid g-4 mt">${kpi(tr("Gewichtetes Raummittel"), `${fmt(L.weighted_mean_smooth ?? L.weighted_mean, 2)} <small>°C</small>`, `${tr("Mittlere Abweichung vom Raumziel")} ${signed(L.weighted_error_smooth_k ?? L.weighted_error_k, 2)} K${L.weighted_mean_smooth != null ? ` · ${tr("gemessen {0} °C ({1} K)", [fmt(L.weighted_mean, 2), signed(L.weighted_error_k, 2)])}` : ""}`)}${kpi(tr("Referenzfühler"), `${fmt(L.reference, 2)} <small>°C</small>`)}${kpi(tr("Ziel"), `${fmt(L.target, 2)} <small>°C</small>`)}${kpi(tr("Ziel für den Referenzfühler"), `${fmt(L.target_ref, 2)} <small>°C</small>`, `${signed(L.shift_k, 2)} K · ${tr("in 3 h")} ${signed(L.shift_3h_k, 2)} K${L.limited ? " · " + tr("begrenzt") : ""}${R.mode === "shadow" ? " · " + tr("nur angezeigt") : ""}`)}</div>` : ""}
+    ${L.status === "ok" ? `<p class="sub mt">${tr("Die Regelung nutzt die geglätteten Werte; Duschen und Lüften bewegen sie kaum.")}</p><div class="grid g-4 mt">${kpi(tr("Gewichtetes Raummittel"), `${fmt(L.weighted_mean_smooth ?? L.weighted_mean, 2)} <small>°C</small>`, `${tr("Mittlere Abweichung vom Raumziel")} ${signed(L.weighted_error_smooth_k ?? L.weighted_error_k, 2)} K${L.weighted_mean_smooth != null ? ` · ${tr("gemessen {0} °C ({1} K)", [fmt(L.weighted_mean, 2), signed(L.weighted_error_k, 2)])}` : ""}`)}${kpi(tr("Referenzfühler"), `${fmt(L.reference, 2)} <small>°C</small>`, L.reference != null && L.target_ref != null ? tr("{0} K zum Ziel für den Referenzfühler", [signed(L.reference - L.target_ref, 2)]) : "")}${kpi(tr("Ziel"), `${fmt(L.target, 2)} <small>°C</small>`)}${kpi(tr("Ziel für den Referenzfühler"), `${fmt(L.target_ref, 2)} <small>°C</small>`, `${signed(L.shift_k, 2)} K · ${tr("in 3 h")} ${signed(L.shift_3h_k, 2)} K${L.limited ? " · " + tr("begrenzt") : ""}${R.mode === "shadow" ? " · " + tr("nur angezeigt") : ""}<br>${tr("Übersetzt das Raumziel auf den Referenzfühler; geheizt wird nach dem Abstand des Referenzfühlers zu diesem Ziel.")}`)}</div>` : ""}
   </div>`;
   if (!R.configured) {
     root.innerHTML = `${head}<div class="card mt"><p class="sub">${tr("Keine Räume mit Fühler im Heizkreis-Setup (Diagnose → Heizkreise).")}</p></div>`;

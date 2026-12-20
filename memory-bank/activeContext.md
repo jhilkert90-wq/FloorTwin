@@ -1,6 +1,11 @@
 # Active context
 
-_Last updated: 2026-12-20 (after 0.95.1)_
+_Last updated: 2026-12-20 (0.95.2)_
+
+## 0.95.2 (2026-12-20) – room tile shows the set target (released)
+- Owner asked why the room tile showed "Ziel 22,5" with `input_number.soll_rt` 22.3. Cause: room
+  control active, reference sensor 22.77 vs weighted room mean 22.43 (own offsets), shift +0.2 K.
+  Correct behaviour; the tile now shows the set target next to the shifted one (`now.target_set`).
 
 ## After 0.95.1 (2026-12-20) – phone notification example
 - The owner asked for a phone push automation; `floortwin/DOCS.md` now shows it in the current

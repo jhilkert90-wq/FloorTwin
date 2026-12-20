@@ -942,3 +942,10 @@
   `from_state` holds an `event_id` and the new one is greater.
 - One cycle's events share the same `at`; the kinds of the last batch are
   `events | selectattr('at', 'eq', last_event.at)`. A batch of only `short` events needs no push.
+
+## Room shift is no heat demand (0.95.2)
+- The room shift translates the room target to the reference sensor's scale; the controller acts on
+  reference − target_ref. Owner case 2026-12-20: reference 22.77, weighted room mean 22.43 against a
+  weighted room target of 22.2 (K1–K3 at 22.0, 3 of 9 weights): rooms +0.23 K, reference +0.27 K to
+  its target 22.5; both say too warm. Without the shift C would see +0.47 K and cool the rooms
+  below their target.

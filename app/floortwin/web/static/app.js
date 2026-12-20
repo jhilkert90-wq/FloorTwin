@@ -1864,6 +1864,7 @@ function recHTML(R) {
   return `<div class="card mt"><h3>${tr("Empfehlung")}</h3>
     <div class="grid g-4">${kpi(tr("Spreizung jetzt → danach"), `${fmt(R.spread_now, 2)} → ${fmt(R.spread_after, 2)} <small>K</small>`)}${kpi(tr("Vorlauf"), `${signed(R.supply_change)} <small>K</small>`)}${kpi(tr("Summe jetzt → danach"), `${fmt(R.total_now, 1)} → ${fmt(R.total_after, 1)} <small>l/min</small>`)}${kpi(tr("Ziel"), esc(R.goal || "–"))}</div>
     <p class="sub">${R.throttled} ${tr("Kreise weniger, {0} mehr; voller Schritt: Spreizung {1} K, Vorlauf {2} K.", [R.opened, fmt(R.spread_full, 2), signed(R.supply_change_full)])}</p>
+    ${R.goal_key === "equal" && R.bottleneck && R.throttled * 2 > R.circuits.length ? `<p class="sub">${tr("{0} ist am kältesten und schon voll offen: genau angleichen geht nur, indem die übrigen Kreise gedrosselt werden; der Vorlauf steigt dafür um {1} K. „Ausgewogen“ oder „möglichst offen“ drosseln kaum und lassen etwas Spreizung.", [esc(R.bottleneck), signed(R.supply_change_full)])}</p>` : ""}
     <div class="scroll"><table class="t"><thead><tr><th>${tr("Kreis")}</th><th>${tr("Raum")}</th><th>${tr("jetzt l/min")}</th><th>${tr("einstellen")}</th><th>Δ</th>${R.pressure ? tr("<th>am Ende erwartet</th>") : ""}<th style="text-align:left">${tr("Hinweis")}</th></tr></thead><tbody>${rows}</tbody></table></div>
     ${R.order.length ? `<p class="sub">${tr("Reihenfolge: erst drosseln, dann öffnen, zum Schluss alle Durchflüsse ablesen –")} ${R.order.map(esc).join(" → ")}</p>` : ""}
     ${pump}

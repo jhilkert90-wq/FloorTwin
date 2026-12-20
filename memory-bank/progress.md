@@ -1,5 +1,8 @@
 # Progress
 
+## Changed (0.95.3)
+- Balancing recommendation names the bottleneck room (`bottleneck`) and explains the throttling.
+
 ## Changed (0.95.2)
 - Room tile: set target next to the shifted reference target; phone notification example in DOCS.
 

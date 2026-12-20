@@ -133,7 +133,8 @@ def recommendation(data: Dict[str, Any], rev: Optional[Dict[str, Any]]) -> Optio
              if c.get("delta") or c.get("note") or (press and abs(c.get("expected", c["new"]) - c["new"]) >= 0.03)]
     pump = rec.get("pump") or {}
     return {
-        "balanced": False, "goal": t(GOAL_DE.get(rec.get("goal"), rec.get("goal"))),
+        "balanced": False, "goal": t(GOAL_DE.get(rec.get("goal"), rec.get("goal"))), "goal_key": rec.get("goal"),
+        "bottleneck": rec.get("bottleneck"),
         "spread_now": _f(rec.get("spread_now")), "spread_after": _f(rec.get("spread_after")),
         "spread_full": _f(rec.get("spread_full")), "supply_change": _f(rec.get("supply_change")),
         "supply_change_full": _f(rec.get("supply_change_full")), "total_now": _f(rec.get("total_now")),

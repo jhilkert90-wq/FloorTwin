@@ -949,3 +949,8 @@
   weighted room target of 22.2 (K1–K3 at 22.0, 3 of 9 weights): rooms +0.23 K, reference +0.27 K to
   its target 22.5; both say too warm. Without the shift C would see +0.47 K and cool the rooms
   below their target.
+
+## Balancing goal on the owner's data (0.95.3)
+- 2026-12-20: spread 0.33 K, K2 coldest and fully open. Full step per goal: `equal` 15 circuits
+  less, spread 0.05 K, supply +0.45 K; `balanced` 5 circuits, 0.23 K, +0.11 K; `open` 1 circuit,
+  0.26 K, +0.04 K. With a fully open coldest room `equal` always throttles the rest.

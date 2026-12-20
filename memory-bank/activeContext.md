@@ -1,6 +1,11 @@
 # Active context
 
-_Last updated: 2026-12-20 (0.95.2)_
+_Last updated: 2026-12-20 (0.95.3)_
+
+## 0.95.3 (2026-12-20) – balancing bottleneck explained
+- Owner asked why the balancing recommendation throttled 15 circuits. Goal `equal`, K2 coldest
+  (−0.21 K rel) and fully open: only throttling the others helps. Not a bug; the page now names
+  the bottleneck. Owner may switch to `open` or `balanced`.
 
 ## 0.95.2 (2026-12-20) – room tile shows the set target (released)
 - Owner asked why the room tile showed "Ziel 22,5" with `input_number.soll_rt` 22.3. Cause: room

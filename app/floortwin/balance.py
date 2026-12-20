@@ -591,12 +591,19 @@ def recommend(setup: Setup, summary: Dict[str, Any], *, coupling: float = 3.0,
                          "expected": round(float(end[c.name]), 2),
                          "delta": round(float(d), 2), "optimum": round(float(full["flows"][c.name]), 3),
                          "fully_open": c.fully_open, "note": note})
+    # 0.95.3: the coldest regulated room whose circuits are all fully open limits the balance – with
+    # ``equal`` the others can only be throttled (owner 2026-12-20: K2, 15 circuits less)
+    capped = [r for r in reg if all(x["note"] for x in circuits if x["room"] == r)
+              and any(x["room"] == r for x in circuits)]
+    bottleneck = min(capped, key=lambda r: model.t0[r] - target[r], default=None)
+    if bottleneck is not None and model.t0[bottleneck] - target[bottleneck] >= mean_now:
+        bottleneck = None                                             # not colder than the mean: no limit
     order = ([x["circuit"] for x in sorted(circuits, key=lambda x: x["delta"]) if x["delta"] < 0]
              + [x["circuit"] for x in sorted(circuits, key=lambda x: -x["delta"]) if x["delta"] > 0])
     rooms = {r: {"now": float(model.t0[r]), "predicted": float(pred["temps"][r]), "target": float(target[r])}
              for r in model.rooms}
     out = {"circuits": circuits, "rooms": rooms, "order": order, "damping": damping, "coupling": coupling,
-           "goal": goal, "throttled": sum(1 for x in circuits if x["delta"] < 0),
+           "goal": goal, "bottleneck": bottleneck, "throttled": sum(1 for x in circuits if x["delta"] < 0),
            "opened": sum(1 for x in circuits if x["delta"] > 0),
            "supply_now": pred_now["supply"], "supply_after": pred["supply"],
            "supply_change": pred["supply"] - pred_now["supply"],

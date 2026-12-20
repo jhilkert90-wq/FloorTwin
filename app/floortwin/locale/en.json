@@ -1801,5 +1801,6 @@
  "Raumausgleich: der Referenzfühler ist wärmer als das gewichtete Raummittel, sein Ziel liegt deshalb über dem Soll.": "Room balance: the reference sensor is warmer than the weighted room mean, so its target is above the set target.",
  "Raumausgleich: der Referenzfühler ist kälter als das gewichtete Raummittel, sein Ziel liegt deshalb unter dem Soll.": "Room balance: the reference sensor is colder than the weighted room mean, so its target is below the set target.",
  "{0} K zum Ziel für den Referenzfühler": "{0} K to the target for the reference sensor",
- "Übersetzt das Raumziel auf den Referenzfühler; geheizt wird nach dem Abstand des Referenzfühlers zu diesem Ziel.": "Translates the room target to the reference sensor; heating follows the distance of the reference sensor to this target."
+ "Übersetzt das Raumziel auf den Referenzfühler; geheizt wird nach dem Abstand des Referenzfühlers zu diesem Ziel.": "Translates the room target to the reference sensor; heating follows the distance of the reference sensor to this target.",
+ "{0} ist am kältesten und schon voll offen: genau angleichen geht nur, indem die übrigen Kreise gedrosselt werden; der Vorlauf steigt dafür um {1} K. „Ausgewogen“ oder „möglichst offen“ drosseln kaum und lassen etwas Spreizung.": "{0} is the coldest and already fully open: an exact balance is only possible by throttling the other circuits; the supply rises by {1} K for it. “Balanced” or “as open as possible” hardly throttle and leave some spread."
 }

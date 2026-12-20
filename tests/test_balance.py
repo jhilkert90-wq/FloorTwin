@@ -239,3 +239,15 @@ def test_equal_keeps_the_circuits_open_at_the_same_spread(owner):
     assert rms(two) <= rms(one) + 2 * b.EQUAL_RMS_TOL_K
     by = {c["circuit"]: c for c in b.recommend(free, summary, goal="equal")["circuits"]}
     assert by["k1"]["delta"] > 0 and by["k2"]["delta"] > 0           # the coldest rooms are opened
+
+
+def test_bottleneck_names_the_cold_fully_open_room(owner, rec):
+    """0.95.3, owner 2026-12-20: "why throttle every circuit?" – K2 is the coldest and fully open."""
+    setup, _, summary = owner
+    assert rec["bottleneck"] == "K2"
+    free = b.Setup.from_dict(setup.to_dict())
+    for c in free.circuits:
+        c.fully_open = False                          # the cold rooms could be opened: no bottleneck
+    assert b.recommend(free, summary, goal="equal")["bottleneck"] is None
+    js = open(os.path.join(os.path.dirname(__file__), "..", "app/floortwin/web/static/app.js"), encoding="utf-8").read()
+    assert 'R.goal_key === "equal" && R.bottleneck' in js

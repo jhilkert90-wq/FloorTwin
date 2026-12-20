@@ -311,6 +311,12 @@ Priorität* is never opened beyond today's flow; except for *genau angleichen* t
 room keep their shares (no circuit of a room throttled for another). The caption under the
 recommendation says how many circuits get less and more and what the full step would give.
 
+Since 0.95.3 the recommendation names the bottleneck (`bottleneck`): the coldest regulated room
+whose circuits are all fully open. With *genau angleichen* and more than half of the circuits
+throttled the Heizkreise page says so in one sentence (owner's data 2026-12-20: K2 fully open, 15
+circuits less, 15.0 → 13.6 l/min, supply +0.45 K at the full step; *ausgewogen* 5 circuits, +0.11 K;
+*möglichst offen* 1 circuit, +0.04 K).
+
 **Coupling of the circuits (0.50.0):** opening a circuit raises the total flow, the pressure at the
 distributors falls a little and the other circuits – mostly those on the other distributor – get
 less water (and throttling gives them more). Until learned, the model assumes independent circuits

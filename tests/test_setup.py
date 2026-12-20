@@ -1,0 +1,280 @@
+"""0.94.0 (review package C+D): the setup checklist, the sensor picker and the one upload area."""
+
+import gzip
+import json
+import os
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from fastapi.testclient import TestClient
+
+from floortwin import config, cycle, health, influx_import, outputs
+from floortwin.web import server, settings, setup
+from floortwin.web import data as webdata
+
+from .fake_ha import BASE, FakeHA
+
+T0 = datetime(2026, 12, 10, 13, 0, tzinfo=timezone.utc)
+
+
+def _st(state, unit=None, name=""):
+    attrs = {"unit_of_measurement": unit} if unit else {}
+    if name:
+        attrs["friendly_name"] = name
+    return {"state": str(state), "attributes": attrs}
+
+
+GOOD = {
+    "sensor.room": _st(22.1, "°C"), "input_number.target": _st(22.3, "°C"), "sensor.outdoor": _st(4.0, "°C"),
+    "sensor.supply": _st(30.0, "°C"), "sensor.return": _st(25.0, "°C"), "sensor.pth": _st(3000, "W"),
+    "sensor.pv": _st(0, "W"),
+}
+
+
+@pytest.fixture(autouse=True)
+def _reset():
+    setup.reset_for_tests()
+    yield
+    setup.reset_for_tests()
+
+
+def _items(states, monkeypatch, **kw):
+    monkeypatch.setattr(setup, "live_states", lambda now=None: states)
+    c = setup.checklist(**kw)
+    return {i["key"]: i for i in c["items"]}, c
+
+
+def _rows(n, **meas):
+    out = []
+    for i in range(n, 0, -1):
+        m = {"room": 22.0, "outdoor": 4.0, "outlet": 30.0, "inlet": 25.0, "power_kw": 3.0, "dhw": False}
+        m.update(meas)
+        out.append({"type": "cycle", "ts": (T0 - timedelta(minutes=10 * i)).isoformat(), "mode": "active",
+                    "sent": True, "status": 0, "published_outlet": 30.0, "meas": m})
+    return out
+
+
+def _write_log(rows):
+    os.makedirs(str(config.DATA_DIR), exist_ok=True)
+    with open(webdata.log_path(), "w", encoding="utf-8") as fh:
+        for r in rows:
+            fh.write(json.dumps(r) + "\n")
+
+
+# ------------------------------------------------------------------ sensors
+def test_good_sensors_are_ok_and_converted(monkeypatch):
+    items, c = _items(GOOD, monkeypatch)
+    assert c["live"] is True
+    for key in ("indoor_temp_entity", "target_indoor_temp_entity", "outdoor_temp_entity", "outlet_temp_entity",
+                "inlet_temp_entity", "thermal_power_entity", "pv_power_entity"):
+        assert items[key]["level"] == "ok", items[key]
+    assert "3,0 kW" in items["thermal_power_entity"]["text"]          # 3000 W read as 3.0 kW
+    assert items["indoor_temp_entity"]["pickable"] and items["indoor_temp_entity"]["entity"] == "sensor.room"
+
+
+def test_missing_unavailable_and_not_configured_sensors_are_bad(monkeypatch):
+    states = dict(GOOD)
+    states["sensor.outdoor"] = _st("unavailable")
+    del states["sensor.supply"]
+    config.set_option("indoor_temp_entity", "")
+    items, c = _items(states, monkeypatch)
+    assert items["outdoor_temp_entity"]["level"] == "bad" and "nicht verfügbar" in items["outdoor_temp_entity"]["text"]
+    assert items["outlet_temp_entity"]["level"] == "bad" and "gibt es in Home Assistant nicht" in items["outlet_temp_entity"]["text"]
+    assert items["indoor_temp_entity"]["level"] == "bad" and "Nicht eingetragen" in items["indoor_temp_entity"]["text"]
+    assert c["counts"]["bad"] >= 3
+
+
+def test_heat_needs_thermal_power_or_return(monkeypatch):
+    config.set_option("thermal_power_entity", "")
+    items, _ = _items(GOOD, monkeypatch)
+    assert "thermal_power_entity" not in items and items["inlet_temp_entity"]["level"] == "ok"
+    config.set_option("inlet_temp_entity", "")
+    items, _ = _items(GOOD, monkeypatch)
+    assert items["heat_group"]["level"] == "bad" and items["heat_group"]["pickable"]
+
+
+def test_units_and_plausibility(monkeypatch):
+    states = dict(GOOD)
+    states["sensor.room"] = _st(45.0, "°C")                    # not a room
+    states["sensor.outdoor"] = _st(41.0, "°F")                 # 5 °C: fine
+    states["sensor.supply"] = _st(2.1, "bar")                  # wrong sensor kind
+    states["sensor.pv"] = _st(100)                             # no unit
+    items, _ = _items(states, monkeypatch)
+    assert items["indoor_temp_entity"]["level"] == "warn" and "außerhalb" in items["indoor_temp_entity"]["text"]
+    assert items["outdoor_temp_entity"]["level"] == "ok" and "5,0 °C" in items["outdoor_temp_entity"]["text"]
+    assert items["outlet_temp_entity"]["level"] == "warn" and "bar" in items["outlet_temp_entity"]["text"]
+    assert items["pv_power_entity"]["level"] == "warn" and "keine Einheit" in items["pv_power_entity"]["text"]
+
+
+def test_weather_entity_is_recommended(monkeypatch):
+    items, _ = _items(GOOD, monkeypatch)
+    assert items["weather"]["level"] == "warn"                 # the test config has none
+    config.set_option("openweathermap_temp_entity", "weather.home")
+    items, _ = _items(dict(GOOD, **{"weather.home": _st("cloudy")}), monkeypatch)
+    assert items["weather"]["level"] == "ok"
+
+
+def test_without_home_assistant_the_control_loop_values_are_used(monkeypatch):
+    monkeypatch.setattr(setup, "live_states", lambda now=None: None)
+    health.save({"values": {"sensor.room": ["22.0", "°C"], "sensor.outdoor": ["unavailable", None]},
+                 "failed": {"sensor.supply": "2026-12-10T12:00:00+00:00"}})
+    c = setup.checklist()
+    items = {i["key"]: i for i in c["items"]}
+    assert c["live"] is False
+    assert items["indoor_temp_entity"]["level"] == "ok"
+    assert items["outdoor_temp_entity"]["level"] == "bad"
+    assert items["outlet_temp_entity"]["level"] == "bad"        # confirmed outage
+    assert items["target_indoor_temp_entity"]["level"] == "info"   # not checked yet
+
+
+# ------------------------------------------------------------------ system checks
+def test_swapped_supply_and_return():
+    assert setup.swap_item(_rows(5)) is None                   # too few heating cycles
+    assert setup.swap_item(_rows(20))["level"] == "ok"
+    assert setup.swap_item(_rows(20, outlet=24.0, inlet=29.0))["level"] == "bad"
+    assert setup.swap_item(_rows(20, outlet=24.0, inlet=29.0, power_kw=-2.0)) is None   # defrost only
+
+
+def test_output_path_follow_check():
+    rows = _rows(12)
+    assert setup.output_item(rows[-1], rows)["level"] == "info"            # no hp setpoint configured
+    config.set_option("hp_supply_setpoint_entity", "sensor.hp_setpoint")
+    try:
+        for r in rows:
+            r["hp_setpoint"] = 30.4
+        assert setup.output_item(rows[-1], rows)["level"] == "ok"
+        for r in rows:
+            r["hp_setpoint"] = 25.0
+        it = setup.output_item(rows[-1], rows)
+        assert it["level"] == "warn" and "0 %" in it["text"] and it["docs"]
+        assert setup.follow_share(rows[:3])[0] == 3
+        config.set_option("mode", "shadow")
+        assert setup.output_item(rows[-1], rows)["level"] == "info"
+    finally:
+        config.set_option("hp_supply_setpoint_entity", "")
+        config.set_option("mode", "active")
+
+
+def test_cycle_age_mode_and_model():
+    now = T0.timestamp()
+    assert setup.cycle_item(None, now)["level"] == "bad"
+    assert setup.cycle_item({"ts": (T0 - timedelta(minutes=5)).isoformat()}, now)["level"] == "ok"
+    assert setup.cycle_item({"ts": (T0 - timedelta(hours=2)).isoformat()}, now)["level"] == "bad"
+    assert setup.mode_item()["level"] == "ok"
+    config.set_option("mode", "shadow")
+    assert setup.mode_item()["level"] == "info"
+    config.set_option("mode", "active")
+    assert setup.model_item()["level"] == "info"                   # params from the configuration
+    config.set_option("two_node_params_source", "auto")
+    assert "Startwerte" in setup.model_item()["text"]               # nothing learned yet
+
+
+def test_legacy_lock_and_legacy_data(tmp_path):
+    assert setup.legacy_item({"legacy_lock": True})["level"] == "bad"
+    assert setup.legacy_item({}) is None                             # no legacy add-on: no item
+    legacy = tmp_path / "addon_configs" / "abc_ml_heating_underfloor" / "ml_heating"
+    legacy.mkdir(parents=True)
+    assert setup.legacy_item({})["level"] == "info"
+    os.makedirs(str(config.DATA_DIR), exist_ok=True)
+    with open(os.path.join(str(config.DATA_DIR), "legacy_import.json"), "w") as fh:
+        json.dump({"at": "2026-12-01T10:00:00+00:00"}, fh)
+    it = setup.legacy_item({})
+    assert it["level"] == "ok" and "01.12.2026" in it["text"]
+
+
+def test_summary_and_overview(monkeypatch):
+    _write_log(_rows(3))
+    s = setup.summary()
+    assert set(s) == {"bad", "warn", "titles"}
+    client = TestClient(server.create_app())
+    extras = client.get("/api/status_extras").json()
+    assert "setup" in extras and extras["setup"]["bad"] == s["bad"]
+
+
+# ------------------------------------------------------------------ sensor picker
+def test_candidates_by_unit_likely_first(monkeypatch):
+    states = dict(GOOD)
+    states["sensor.aussen_temperatur"] = _st(3.0, "°C", "Außentemperatur Garten")
+    states["switch.pump"] = _st("on")
+    states["sensor.kitchen"] = _st(21.0, "°C", "Küche")
+    c = setup.candidates("outdoor_temp_entity", states)
+    ents = [e["entity"] for e in c["entities"]]
+    assert c["ok"] and ents[0] == "sensor.outdoor"                  # the current one first
+    assert ents[1] == "sensor.aussen_temperatur"                    # then the likely ones
+    assert "switch.pump" not in ents and "sensor.pth" not in ents   # wrong kind
+    p = setup.candidates("thermal_power_entity", states)
+    assert {e["entity"] for e in p["entities"]} == {"sensor.pth", "sensor.pv"}
+    assert not setup.candidates("mqtt_password", states)["ok"]
+    monkeypatch.setattr(setup, "live_states", lambda now=None: None)
+    assert not setup.candidates("indoor_temp_entity")["ok"]
+
+
+@pytest.fixture
+def opts(monkeypatch, tmp_path):
+    path = tmp_path / "options.json"
+    monkeypatch.setattr(config, "OPTIONS_FILE", str(path))
+    monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
+    base = {"data_dir": str(config.DATA_DIR), "indoor_temp_entity": "sensor.room"}
+    path.write_text(json.dumps(base))
+    yield path
+    config.load(str(tmp_path / "missing.json"))
+
+
+def test_save_sensor_writes_the_option(opts):
+    res = setup.save_sensor({"key": "indoor_temp_entity", "entity": "sensor.living_room"})
+    assert res["ok"], res
+    assert json.loads(opts.read_text())["indoor_temp_entity"] == "sensor.living_room"
+    assert config.INDOOR_TEMP_ENTITY == "sensor.living_room"
+    assert not setup.save_sensor({"key": "cascade_kp", "entity": "sensor.x"})["ok"]          # not a sensor option
+    assert not setup.save_sensor({"key": "pv_power_entity", "entity": "sensor.x; rm"})["ok"]  # not an entity id
+    assert not setup.save_sensor({"key": "outdoor_temp_entity", "entity": ""})["ok"]          # required
+    assert setup.save_sensor({"key": "pv_power_entity", "entity": ""})["ok"]                  # optional: cleared
+
+
+def test_picker_endpoints_are_ingress_only():
+    client = TestClient(server.create_app())
+    assert client.get("/api/setup/entities", params={"key": "indoor_temp_entity"}).status_code == 403
+    r = client.post("/api/action/setup_save", json={"key": "indoor_temp_entity", "entity": "sensor.x"})
+    assert r.status_code == 403
+    assert "setup" in client.get("/api/settings").json()
+
+
+# ------------------------------------------------------------------ one upload area
+def test_fit_grid_upload_goes_to_the_start_data(tmp_path):
+    assert influx_import.detect_layout("ts,RT,AT,VLT,RLT,P,PV,sun,fireplace,dhw,heating,ok,valve,wind") == "fit_grid"
+    assert influx_import.detect_layout("time,sensor.room,sensor.outdoor") == "wide"
+    folder = influx_import.files_dir()
+    os.makedirs(folder, exist_ok=True)
+    with gzip.open(os.path.join(folder, "two_node_seed.gz"), "wt") as fh:
+        fh.write("ts,RT,AT,ok\n2026-12-01T00:00:00+00:00,22.0,3.0,True\n")
+    msg = settings.place_upload("import", folder, "two_node_seed.gz")
+    assert "Fit-Raster" in msg
+    assert not os.path.exists(os.path.join(folder, "two_node_seed.gz"))
+    assert [f["name"] for f in settings._seed_files()] == ["two_node_seed.csv.gz"]
+    with open(os.path.join(folder, "history.csv"), "w") as fh:
+        fh.write("time,sensor.room\n2026-12-01T00:00:00Z,22.0\n")
+    assert "Analysieren" in settings.place_upload("import", folder, "history.csv")
+    assert os.path.exists(os.path.join(folder, "history.csv"))
+    series, layouts = influx_import.read_files([os.path.join(folder, "history.csv")])
+    assert layouts == {"history.csv": "wide"} and series
+
+
+def test_import_reader_skips_a_fit_grid(tmp_path):
+    p = tmp_path / "grid.csv"
+    p.write_text("ts,RT,ok\n2026-12-01T00:00:00+00:00,22.0,True\n")
+    series, layouts = influx_import.read_files([str(p)])
+    assert layouts == {"grid.csv": "fit_grid"} and series == {}
+
+
+# ------------------------------------------------------------------ cycle row
+def test_cycle_row_has_the_heat_pump_setpoint_when_configured():
+    ha = FakeHA(dict(BASE, **{"sensor.hp_setpoint": 29.0}))
+    ft = cycle.FloorTwin(ha)
+    row = ft.run_cycle(1_796_000_000.0)
+    assert row["status"] == outputs.STATE_OK and "hp_setpoint" not in row
+    config.set_option("hp_supply_setpoint_entity", "sensor.hp_setpoint")
+    try:
+        row = ft.run_cycle(1_796_000_600.0)
+        assert row["hp_setpoint"] == 29.0
+    finally:
+        config.set_option("hp_supply_setpoint_entity", "")

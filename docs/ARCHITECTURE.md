@@ -482,9 +482,16 @@ Checked on the owner's house: Cr +1 %, Cs +1 %, R +7 %, U −2 % vs the fit.
 - `web/settings.py` (0.67.0): the wizard form and `wizard_preview` (pure, both ports), the import
   view (files, analysis, mapping, job status, manifest, days per month), the mapping validation
   against `analysis.json`, and `upload_target` (allowed kinds and extensions, base name only).
+- `web/setup.py` (0.94.0): the setup check (`checklist()`: sensors, weather, supply/return swap,
+  model, cycle age, mode, output follow check, legacy add-on), `summary()` for the overview,
+  `candidates()` / `save_sensor()` for the sensor picker. States come from Home Assistant when the
+  web process has the Supervisor token (cached 30 s), else from `health.json`. `place_upload()`
+  in `web/settings.py` moves an uploaded fit grid (`influx_import.detect_layout` → `fit_grid`)
+  to `two_node_data/seed/`, so one upload area serves the history import and the start data.
 - `web/circuits.py` (0.67.0): `edit_view` and the edit actions; the setup tables and CSV live in
   `balance_csv.py`, the import texts in `import_texts.py`.
-- Uploads (0.67.0): `POST /api/upload/<import|seed>?name=` takes the raw file as
+- Uploads (0.67.0): `POST /api/upload/<import|seed|balance>?name=` (the dashboard uses `import`
+  for history and fit grids since 0.94.0) takes the raw file as
   `application/octet-stream` (no `python-multipart`), streams it to `<name>.part` with a 1-GB
   limit (413) and renames it when complete; ingress only.
 - Front end (0.67.0): `editTable` / `readTable` for editable tables, `COLLECT[name]` builds an

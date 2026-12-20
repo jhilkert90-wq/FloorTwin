@@ -132,7 +132,8 @@ configuration:
     description: Der Vorlauf-Sollwert, mit dem die Wärmepumpe gerade arbeitet (z. B. berechnete
       Vorlauftemperatur). Im Shadow-Modus vergleicht FloorTwin seinen Vorlauf und prüft seine Vorhersagen
       damit. Leer = der Vorlauf des Legacy-Add-ons, solange es läuft, sonst der gemessene Vorlauf, während
-      der Fußbodenkreis heizt.
+      der Fußbodenkreis heizt. Im aktiven Betrieb prüft „Einrichtung prüfen“ damit, ob die Wärmepumpe
+      dem Wert von FloorTwin folgt.
   clamp_min_abs:
     name: '[Vorlauf] Minimum (°C)'
     description: Kleinster gesendeter Vorlauf.

@@ -261,7 +261,7 @@ function fireLegend() { return hasFire() ? `<span><i style="background:${css("--
 function renderOverview(root) {
   const n = S.now;
   if (!n || !n.available) {
-    root.innerHTML = `<div class="card"><h3>${tr("Noch keine Daten")}</h3><p class="sub">${tr("Der erste Regelzyklus läuft in wenigen Minuten. Bei einer Neuinstallation berechnet")} <a href="#/einstellungen">${tr("Einstellungen → Einrichtung")}</a> ${tr("die Startwerte aus den Hausdaten.")}</p></div>`;
+    root.innerHTML = `<div class="card"><h3>${tr("Noch keine Daten")}</h3><p class="sub">${tr("Der erste Regelzyklus läuft in wenigen Minuten. Bei einer Neuinstallation zeigt")} <a href="#/einstellungen">${tr("Einstellungen → Einrichtung prüfen")}</a>${tr(", was noch fehlt, und berechnet die Startwerte aus den Hausdaten.")}</p></div>`;
     return;
   }
   const hist = (S.timeline && S.timeline.history) || [];
@@ -275,6 +275,7 @@ function renderOverview(root) {
   const X = S.extras || {};
   const c = (k, v, sub, extra = "") => `<div class="card"><div class="k">${k}</div><div class="v">${v}</div><div class="sub">${sub}</div>${extra}</div>`;
   const cards = [
+    ...(X.setup && X.setup.bad ? [c(tr("Einrichtung"), `${X.setup.bad} <small>${tr("offen")}</small>`, `${esc((X.setup.titles || []).join(" · "))} · <a href="#/einstellungen">${tr("Einrichtung prüfen")}</a>`)] : []),
     c(tr("Raum"), `${fmt(n.room, 2)} <small>°C</small>`, `${tr("Ziel {0} ·", [fmt(n.target)])} ${roomState}`, sparkSVG(hist.map((r) => r.room), css("--room"))),
     n.hp_state === "defrost"
       ? c(tr("Wärmepumpe"), tr("Abtauung"), `${tr("holt")} ${fmt(Math.abs(n.heat_kw || 0))} ${tr("kW aus dem Estrich ·")} ${n.defrost_today != null ? n.defrost_today : "–"} ${tr("Abtauungen heute")}`, sparkSVG(hist.map((r) => r.hz), css("--heat")))
@@ -1229,7 +1230,8 @@ function wireActions(root) {
 function busy() {
   const a = document.activeElement;
   // 0.68.0: a simulation on the Speicher page freezes the page as well
-  return S.dirty || !!S.stoSim || !!(a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName));
+  // 0.94.0: an open sensor picker of the setup check, too
+  return S.dirty || !!S.stoSim || !!(a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) || !!document.querySelector("[data-pickbox]:not(:empty)");
 }
 function numIn(v) {
   if (v == null || String(v).trim() === "") return null;
@@ -2184,14 +2186,12 @@ function importHTML(I, ing) {
     }
     result = `<div class="card mt"><h3>${tr("3 · Übernommen")}</h3>${st}${man}</div>`;
   }
-  const seeds = I.seed_files.length ? `<ul class="lines">${I.seed_files.map((f) => `<li><code>${esc(f.name)}</code> – ${fmt(f.bytes / 1e6, 1)} MB ${actionBtn("seed_delete_file", tr("Löschen"), { body: { name: f.name }, confirm: `${f.name} ${tr("löschen?")}`, reload: true })}<span class="act-msg sub"></span></li>`).join("")}</ul>` : tr("<p class=\"sub\">Keine Startdaten abgelegt.</p>");
-  return `<div class="card mt"><h3>${tr("Datenimport (InfluxDB)")}</h3>${forget}
-      <h4>${tr("1 · Dateien")}</h4><p class="sub">${tr("InfluxDB-1.x-CSV (auch .csv.gz / .zip, InfluxDB-2-CSV und breite Tabellen). Große CSV-Dateien am besten vorher zippen (≈ 10× kleiner); bis 1 GB je Datei, sonst per Samba nach")} <code>addon_configs/&lt;slug&gt;/floortwin/import/files</code> ${tr("kopieren.")}</p>
+  const seeds = I.seed_files.length ? `<h4 class="mt">${tr("Startdaten für den nächtlichen Fit")}</h4><p class="sub">${tr("Fit-Raster – werden beim nächsten Fit übernommen.")}</p><ul class="lines">${I.seed_files.map((f) => `<li><code>${esc(f.name)}</code> – ${fmt(f.bytes / 1e6, 1)} MB ${actionBtn("seed_delete_file", tr("Löschen"), { body: { name: f.name }, confirm: `${f.name} ${tr("löschen?")}`, reload: true })}<span class="act-msg sub"></span></li>`).join("")}</ul>` : "";
+  return `<div class="card mt"><h3>${tr("Alte Messwerte importieren")}</h3>${forget}
+      <h4>${tr("1 · Dateien")}</h4><p class="sub">${tr("Verlauf aus InfluxDB (1.x- und 2.x-CSV), aus dem Home-Assistant-Verlauf oder als breite Tabelle, auch als .csv.gz / .zip. Ein Fit-Raster von FloorTwin (two_node_seed.csv.gz) wird erkannt und direkt als Startdaten abgelegt. Große CSV-Dateien am besten vorher zippen (≈ 10× kleiner); bis 1 GB je Datei, sonst per Samba nach")} <code>addon_configs/&lt;slug&gt;/floortwin/import/files</code> ${tr("kopieren.")}</p>
       ${files}${up}
-      ${ing && I.files.length ? `<div class="mt">${actionBtn("import_analyse", tr("Analysieren"), { primary: true, reload: true })} <span class="act-msg sub"></span></div>` : ""}${ing ? "" : ingOnly()}</div>
-    ${mapping}${result}
-    <div class="card mt"><h3>${tr("Startdaten für den nächtlichen Fit")}</h3><p class="sub"><code>two_node_seed.csv.gz</code> ${tr("– wird beim nächsten Fit übernommen.")}</p>${seeds}
-      ${ing ? `<div><input type="file" id="seedfile" accept=".gz,.csv"> <button class="btn act" id="seedup">${tr("Hochladen")}</button> <span class="sub" id="seedmsg"></span></div>` : ingOnly()}</div>`;
+      ${ing && I.files.length ? `<div class="mt">${actionBtn("import_analyse", tr("Analysieren"), { primary: true, reload: true })} <span class="act-msg sub"></span></div>` : ""}${ing ? "" : ingOnly()}${seeds}</div>
+    ${mapping}${result}`;
 }
 /* 0.81.0: expert options – Home Assistant's configuration tab shows only the basic ones */
 function expertValue(o) {
@@ -2240,12 +2240,46 @@ COLLECT.expert_save = () => {
   if (!Object.keys(values).length) { window.alert(tr("Nichts geändert.")); return null; }
   return { values };
 };
+/* 0.94.0: "Einrichtung prüfen" – the setup checklist with a picker for the sensors */
+const SETUP_MARK = { ok: "✓", info: "i", warn: "!", bad: "✗" };
+function setupHTML(C, ing) {
+  if (!C || !C.items) return "";
+  const n = C.counts || {};
+  const head = n.bad ? tr("{0} offen", [n.bad]) : n.warn ? tr("{0} Hinweise", [n.warn]) : tr("alles in Ordnung");
+  const rows = C.items.map((it) => `<li class="chk"><span class="pill ${it.level}">${SETUP_MARK[it.level] || ""}</span><div><b>${esc(it.title)}</b> <span class="sub">${esc(it.text)}</span>${ing && it.pickable
+    ? ` <button class="linkbtn" data-pick="${esc(it.option)}">${it.entity ? tr("ändern") : tr("auswählen")}</button><div class="pick" data-pickbox="${esc(it.option)}"></div>` : ""}</div></li>`).join("");
+  return `<div class="card" id="setup"><h3>${tr("Einrichtung prüfen")} <span class="pill ${n.bad ? "bad" : n.warn ? "warn" : "ok"}">${head}</span></h3>
+    <p class="sub">${C.live ? tr("Werte direkt aus Home Assistant.") : tr("Werte aus dem letzten Regelzyklus.")} ${tr("Die Sensoren lassen sich hier auswählen; sie landen in derselben Konfiguration wie im Konfigurationstab des Add-ons.")}</p>
+    <ul class="checklist">${rows}</ul>${ing ? "" : actionNote()}</div>`;
+}
+function wireSetup(root) {
+  root.querySelectorAll("[data-pick]").forEach((b) => b.addEventListener("click", async () => {
+    const key = b.dataset.pick, box = root.querySelector(`[data-pickbox="${key}"]`);
+    if (!box) return;
+    if (box.innerHTML) { box.innerHTML = ""; return; }
+    box.innerHTML = `<span class="sub">${tr("Lade Entitäten …")}</span>`;
+    let j = {};
+    try { j = await (await fetch(`./api/setup/entities?key=${encodeURIComponent(key)}`)).json(); } catch (e) { j = { ok: false, message: e.message }; }
+    if (!j.ok) { box.innerHTML = `<p class="msgbox warning">${esc(j.message || j.detail || tr("Fehler"))}</p>`; return; }
+    if (!j.entities.length) { box.innerHTML = `<p class="sub">${tr("Keine passende Entität (nach Einheit) gefunden.")}</p>`; return; }
+    const opts = j.entities.map((e) => `<option value="${esc(e.entity)}"${e.entity === j.current ? " selected" : ""}>${esc(e.name || e.entity)} · ${esc(e.entity)} · ${esc(e.state)} ${esc(e.unit)}</option>`).join("");
+    box.innerHTML = `<div class="mt"><select id="pick-${esc(key)}" class="pickSel">${j.current ? "" : `<option value="">${tr("— bitte wählen —")}</option>`}${opts}</select>${j.more ? ` <span class="sub">${tr("(+{0} weitere)", [j.more])}</span>` : ""}
+      <div class="mt">${actionBtn("setup_save", tr("Speichern"), { primary: true, reload: true, body: { key } })} <span class="act-msg sub"></span></div></div>`;
+    wireActions(box);
+  }));
+}
+COLLECT.setup_save = (b) => {
+  const key = JSON.parse(b.dataset.body || "{}").key, sel = document.getElementById(`pick-${key}`);
+  if (!sel || !sel.value) { window.alert(tr("Bitte eine Entität wählen.")); return null; }
+  return { key, entity: sel.value };
+};
 const secErr = (x) => `<div class="card mt"><p class="msgbox warning">${tr("Dieser Bereich konnte nicht geladen werden: {0}", [esc(x.error)])}</p></div>`;
 function renderSettings(root) {
   const D = S.settings || {}, W = D.wizard || {}, I = D.import || {};
   const ing = S.meta && S.meta.ingress;
   root.innerHTML = `${dirtyNote()}
-    ${W.error ? secErr(W) : `<div class="card"><h3>${tr("Einrichtung – Startwerte aus den Hausdaten")}</h3>
+    ${D.setup && D.setup.error ? secErr(D.setup) : setupHTML(D.setup, ing)}
+    ${W.error ? secErr(W) : `<div class="card mt"><h3>${tr("Einrichtung – Startwerte aus den Hausdaten")}</h3>
       <p class="sub">${tr("Aus wenigen Hausdaten errechnet FloorTwin die ersten Modellparameter. Der nächtliche Fit verbessert sie danach aus den Messwerten – die Startwerte müssen nur ungefähr stimmen.")}</p>
       ${wzFormHTML(W)}
       <div id="wzprev" class="mt">${wzPreviewHTML(S.wzPrev)}</div>
@@ -2266,8 +2300,7 @@ function renderSettings(root) {
   }
   const up = $("#impup");
   if (up) up.addEventListener("click", () => { const f = $("#impfile").files; if (f.length) uploadFiles("import", Array.from(f), $("#impmsg")); });
-  const sup = $("#seedup");
-  if (sup) sup.addEventListener("click", () => { const f = $("#seedfile").files; if (f.length) uploadFiles("seed", Array.from(f), $("#seedmsg")); });
+  wireSetup(root);
   const mel = $("#imp-months");
   if (mel) {
     const M = I.manifest.months, cols = { "Heiztage": css("--heat"), "Kühltage": css("--room"), "neutral": css("--mu") };

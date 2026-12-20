@@ -8,6 +8,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.94.0] - 2026-12-20
+
+### Added
+- **Einrichtung prüfen** on the settings page: every required sensor (set, found in Home
+  Assistant, available, unit known, value plausible), the weather entity, supply and return
+  swapped, the model, the age of the last control cycle, the mode, the output to the heat pump and
+  the legacy add-on – each green, blue, yellow or red with one sentence of what to do. A red point
+  also shows as a card on the overview.
+- Sensor picker in the check: *auswählen* / *ändern* lists the Home Assistant entities that fit by
+  unit, the likely ones first, and saves the choice into the add-on configuration.
+- Output check: with `hp_supply_setpoint_entity` set, the check shows whether the heat pump's
+  supply setpoint follows FloorTwin's value (±1 K).
+- Documentation "First setup": the setup check and a complete automation that passes
+  `sensor.ml_vorlauftemperatur` on to the heat pump.
+
+### Changed
+- One upload for old measurements (*Alte Messwerte importieren*): a FloorTwin fit grid
+  (`two_node_seed.csv.gz`) is recognised and stored as start data for the nightly fit; the
+  separate start-data card is gone, the start data are listed in the import card.
+
 ## [0.93.0] - 2026-12-20
 
 ### Added
@@ -2154,7 +2174,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.93.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.94.0...HEAD
+[0.94.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.93.0...v0.94.0
 [0.93.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.92.3...v0.93.0
 [0.92.3]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.92.2...v0.92.3
 [0.92.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.92.1...v0.92.2

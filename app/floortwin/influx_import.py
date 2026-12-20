@@ -201,6 +201,21 @@ def _text_streams(path: str) -> Iterator[Tuple[str, io.TextIOBase]]:
     yield os.path.basename(path), open(path, encoding="utf-8", errors="replace", newline="")
 
 
+def file_layout(path: str) -> str:
+    """0.94.0: the layout of an uploaded file's first CSV (``fit_grid`` for FloorTwin's own grid)."""
+    try:
+        for _name, stream in _text_streams(path):
+            try:
+                for line in stream:
+                    if line.strip():
+                        return detect_layout(line)
+            finally:
+                stream.close()
+    except (OSError, ValueError, zipfile.BadZipFile, EOFError):
+        return "unknown"
+    return "empty"
+
+
 def _num(s: str) -> Optional[float]:
     if s is None:
         return None
@@ -340,11 +355,16 @@ _WORDS = {"on": 1.0, "true": 1.0, "home": 1.0, "open": 1.0, "heat": 1.0, "heatin
           "off": 0.0, "false": 0.0, "not_home": 0.0, "closed": 0.0, "idle": 0.0}
 
 
+FIT_GRID_COLUMNS = {"ts", "ok", "rt"}      # 0.94.0: FloorTwin's own fit grid (``two_node_seed.csv.gz``)
+
+
 def detect_layout(first_line: str) -> str:
     """Layout of a CSV from its first non-empty line."""
     if first_line.lstrip().startswith("#"):
         return "influx2"
     low = [c.strip().lower() for c in next(csv.reader([first_line]), [])]
+    if low and low[0] == "ts" and FIT_GRID_COLUMNS <= set(low):
+        return "fit_grid"
     if "_time" in low and "_value" in low:
         return "influx2"
     if low and low[0] == "name" and "time" in low:
@@ -430,6 +450,8 @@ def read_files(paths: Iterable[str]) -> Tuple[Dict[str, Dict[str, Any]], Dict[st
                     continue
                 layout = detect_layout(first)
                 layouts[name] = layout
+                if layout == "fit_grid":
+                    continue                           # handled by the nightly fit (``seed/``), not here
                 if layout == "wide":
                     _read_wide(stream, next(csv.reader([first])), lambda *a, name=name: add(*a, name))
                 elif layout == "ha_history":

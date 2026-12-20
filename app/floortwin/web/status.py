@@ -82,8 +82,15 @@ def status_extras(row: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     except Exception:  # pragma: no cover - the overview works without it
         LOGGER.warning("Comfort figure failed", exc_info=True)
         comfort = None
+    try:                                              # 0.94.0: open setup items on the overview
+        from .setup import summary
+        from .storage import _cached
+        setup = _cached(("setup",), summary)
+    except Exception:  # pragma: no cover - the overview works without it
+        LOGGER.warning("Setup check failed", exc_info=True)
+        setup = None
     return _clean({"valves": valves_view(row), "gains": gains_view(row), "fire": fire_status(row),
-                   "glossary": [t(g) for g in tx.GLOSSARY], "comfort": comfort})
+                   "glossary": [t(g) for g in tx.GLOSSARY], "comfort": comfort, "setup": setup})
 
 
 def fire_relearn() -> Dict[str, Any]:

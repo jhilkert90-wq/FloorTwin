@@ -23,8 +23,10 @@ This page is the short guide. Every detail (formulas, all options, every sensor)
   defrost data) are optional and stay off while their sensors are empty.
 
 ## First setup
-1. **Install** the add-on and open the **Configuration** tab. It shows only the basic options
-   (see below). Set at least:
+1. **Install** the add-on and set the sensors, either in the **Configuration** tab (it shows only
+   the basic options, see below) or on the dashboard: **Einstellungen → Einrichtung prüfen** lists
+   the entities of Home Assistant that fit by unit (the likely ones first) and saves your choice
+   into the same configuration. Set at least:
 
    | Option | What |
    |---|---|
@@ -36,17 +38,58 @@ This page is the short guide. Every detail (formulas, all options, every sensor)
 
    Units are read from each sensor (W or kW, °C or °F, l/min or m³/h); time zone and currency
    come from Home Assistant's general settings.
-2. **Start in shadow** (`mode: shadow`, the default). FloorTwin only computes and writes its own
-   `sensor.floortwin_*` sensors; nothing goes to the heat pump. Open the dashboard (FloorTwin in
-   the side bar) → **Einstellungen → Einrichtung** and enter a few house data (heat load, floor
-   area, screed thickness, floor covering). This gives the first model values; the nightly fit
-   refines them.
-3. **Watch for a few days.** Compare `sensor.floortwin_outlet` with your heating curve. The page
+2. **Check the setup.** **Einstellungen → Einrichtung prüfen** (0.94.0) marks each point green,
+   blue (a note), yellow or red, with one sentence of what to do:
+   - each required sensor: set, found in Home Assistant, available, unit known, value plausible
+     (room and target 10 … 30 °C, outdoor −40 … 45 °C, supply and return 5 … 70 °C, thermal power
+     −20 … 50 kW); the optional ones (flow, electricity, PV) only when set;
+   - the weather entity (without it the plan has no outdoor forecast);
+   - supply and return swapped (supply colder than the return in most heating cycles of 24 h);
+   - the model (learned or start values), the age of the last control cycle, the mode;
+   - the output to the heat pump (step 5) and, when found, the legacy add-on.
+
+   A red point also shows on the **Übersicht** as a card *Einrichtung · n offen*.
+3. **Start in shadow** (`mode: shadow`, the default). FloorTwin only computes and writes its own
+   `sensor.floortwin_*` sensors; nothing goes to the heat pump. On **Einstellungen → Einrichtung**
+   enter a few house data (heat load, floor area, screed thickness, floor covering). This gives
+   the first model values; the nightly fit refines them. Old measurements (InfluxDB, the Home
+   Assistant history, wide tables or a FloorTwin fit grid) go into **Alte Messwerte importieren**
+   on the same page.
+4. **Watch for a few days.** Compare `sensor.floortwin_outlet` with your heating curve. The page
    **Diagnose → Modell & Fit** shows how well the model predicts the room.
-4. **Go active.** Set `mode: active`. FloorTwin then writes `target_outlet_temp_entity`
-   (default `sensor.ml_vorlauftemperatur`); an automation passes it to the heat pump's supply
-   setpoint. `clamp_min_abs` and `clamp_max_abs` are hard limits that are always applied last.
-5. **Optional: storage.** Set `storage_mode: shadow` to see the plan without using it, then
+5. **Go active.** Set `mode: active`. FloorTwin then writes the supply setpoint to the sensor
+   `target_outlet_temp_entity` (default `sensor.ml_vorlauftemperatur`). It does not write to the
+   heat pump itself: an automation passes the value on. `clamp_min_abs` and `clamp_max_abs` are
+   hard limits that are always applied last. An example (replace
+   `number.heat_pump_supply_setpoint` with your heat pump's supply setpoint entity; for an
+   `input_number` use `input_number.set_value`):
+
+   ```yaml
+   alias: FloorTwin supply setpoint to the heat pump
+   mode: queued
+   triggers:
+     - trigger: state
+       entity_id: sensor.ml_vorlauftemperatur
+     - trigger: homeassistant
+       event: start
+     - trigger: time_pattern
+       minutes: "/10"
+   conditions:
+     - condition: template
+       value_template: "{{ has_value('sensor.ml_vorlauftemperatur') }}"
+   actions:
+     - action: number.set_value
+       target:
+         entity_id: number.heat_pump_supply_setpoint
+       data:
+         value: "{{ states('sensor.ml_vorlauftemperatur') | float | round(1) }}"
+   ```
+
+   The time trigger writes the value again every 10 minutes, in case the heat pump lost it.
+   Then set the expert option `hp_supply_setpoint_entity` to the heat pump's setpoint as a
+   sensor. The setup check compares it with FloorTwin's value: green when it is within ±1 K in at
+   least 80 % of the last two hours of sending cycles, yellow otherwise.
+6. **Optional: storage.** Set `storage_mode: shadow` to see the plan without using it, then
    `active` to let it move the heat to cheap hours.
 
 Safety: FloorTwin never sends while the legacy add-on **ML Heating Underfloor** is still active
@@ -70,7 +113,7 @@ A link to a Diagnose page (e.g. *Heizkreise* from the settings) opens it in both
 | **Plan & Speicher** | the last 24 h and the plan on one time axis, the plan's saving and costs and the saving per plan; in *Experte* also the hourly table, heat, price and limits per hour, room band, screed, COP, a what-if simulation, planned against delivered and replays of past days |
 | **Statistik** | heat, electricity, performance factor (COP over the period) and cost per day, week, month and year; heating and hot water separately; savings against two references (below) |
 | **Wärmepumpe & Warmwasser** | the heat pump now, its frequency limit and today's defrosts, then the hot-water tank and plan (if set up); in *Experte* the learned power profile, the limit's and defrost's charts and the learning buttons |
-| **Einstellungen** | installation assistant, data import, start values; in *Experte* also the expert settings (see below) |
+| **Einstellungen** | the setup check with the sensor picker, installation assistant (start values), import of old measurements; in *Experte* also the expert settings (see below) |
 | **Diagnose → Verlauf** | all measured values over 6 h to 7 days |
 | **Diagnose → Heizkreise** | hydraulic balancing per circuit |
 | **Diagnose → Kamin** | fireplace heat, learned fire course (only with a fireplace sensor) |

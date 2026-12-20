@@ -1,6 +1,22 @@
 # Active context
 
-_Last updated: 2026-12-20 (0.93.0)_
+_Last updated: 2026-12-20 (0.94.0)_
+
+## 0.94.0 (2026-12-20) – Review packages C+D: first setup, one import area
+- 0.93.0 published (CI green).
+- Setup check `web/setup.py` on Einstellungen (first card) and as an overview card when a point
+  is red. States live from Home Assistant when the dashboard has the Supervisor token, else from
+  `health.json`. The sensor picker writes the basic sensor options through the Supervisor.
+- Output follow check needs `hp_supply_setpoint_entity`; the cycle row now has `hp_setpoint`
+  whenever that option is set (before: read only in shadow).
+- One upload: fit grids are recognised by their header (`ts` first, `ok`, `RT`) and moved to
+  `seed/`; the seed card is gone. The legacy takeover shows only as a check point when found.
+- Owner's export: all sensors green with the cycle values; the cycle point is red only because
+  the export is hours old.
+- Next: 0.95.0 packages E+F (sun-protection profile, household/battery in PV surplus, wind on the
+  simulated room, review of the remaining modules).
+- Open: owner sets `hp_supply_setpoint_entity` to see the follow check; looks at the check after
+  the update.
 
 ## 0.93.0 (2026-12-20) – Review package B: Standard / Experte
 - 0.92.3 published (CI green, ruff step passed in CI).

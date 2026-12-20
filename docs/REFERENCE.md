@@ -172,10 +172,48 @@ values into the configuration and sets `two_node_params_source: auto` (0.56.0); 
 them from the next cycle. Once the nightly fit has run (or when a fit exists already), the fit is
 in charge.
 
-The page has three sections: *Einrichtung*, *Datenimport* and the expert options. Since 0.83.1,
+The page has four sections: *Einrichtung prüfen* (0.94.0, below), *Einrichtung*, *Alte Messwerte
+importieren* and the expert options. Since 0.83.1,
 a section that fails to load shows "Dieser Bereich konnte nicht geladen werden: …" with the error,
 and the other sections still work. The full traceback is in the add-on log ("Einstellungen:
 section … failed").
+
+## Setup check (dashboard page "Einstellungen", section "Einrichtung prüfen", 0.94.0)
+`web/setup.py` checks the installation and gives each point a level (`ok`, `info`, `warn`, `bad`)
+and one sentence of what to do. The states come straight from Home Assistant when the dashboard
+can reach it (the Supervisor token, cached 30 s); otherwise from `health.json`, which the control
+loop writes every cycle (then a sensor that was never seen reads "noch nicht geprüft").
+
+| Point | ok | warn / bad |
+|---|---|---|
+| room, target, outdoor, supply (required) | set, found, available, unit known, value in range | bad: not set, not in Home Assistant, unavailable, no number; warn: no unit, unknown unit, out of range |
+| thermal power or return (one is required) | as above | bad when neither is set |
+| flow, electricity, PV (optional) | only listed when set | warn instead of bad |
+| weather entity | set and available | warn: none, not found, unavailable |
+| supply and return | supply above the return | bad: supply colder by more than 0.5 K in over half of the heating cycles (power above 0.5 kW, no hot water) of 24 h, at least 12 of them |
+| model | learned parameters (fit date) | info: start values, or fixed parameters (`two_node_params_source: config`) |
+| control cycle | last cycle at most 3 × `cycle_interval_minutes` old | bad: older, or no cycle |
+| mode | `active` | info: `shadow` |
+| output to the heat pump | the heat pump's setpoint within ±1 K of `target_outlet_temp_entity` in at least 80 % of the last 12 sending cycles (at least 6) | warn: below 80 %, or the last cycle sent nothing; info: shadow, or `hp_supply_setpoint_entity` not set |
+| legacy add-on (only when found) | its data taken over | bad: it still runs (`legacy_lock`); info: found, not taken over yet |
+
+Ranges (in °C, kW, l/min after the unit conversion): room and target 10 … 30, outdoor −40 … 45,
+supply and return 5 … 70, thermal power −20 … 50, electricity 0 … 30, PV 0 … 100, flow 0 … 200.
+
+The cycle row carries `hp_setpoint` (the state of `hp_supply_setpoint_entity`) when that option is
+set, for the follow check.
+
+**Sensor picker.** Every sensor point has *auswählen* / *ändern* (only through Home Assistant):
+`GET /api/setup/entities?key=<option>` lists the `sensor`, `input_number` and `number` entities
+whose unit fits the kind (temperature, power, flow): the current one first, then those whose id or
+name contains a hint (e.g. *aussen*, *outdoor*, *bt1* for the outdoor temperature), then by name,
+at most 300. *Speichern* (action `setup_save`) writes the option through the Supervisor like the
+Configuration tab; required sensors cannot be cleared, and the value must look like an entity id.
+The control loop picks the change up in its next cycle.
+
+**Overview.** `/api/status_extras` carries `setup` (`bad`, `warn`, the titles of the red points),
+from the control loop's last check (no Home Assistant call, cached like the other figures); with a
+red point the Übersicht shows a card *Einrichtung · n offen* with a link to the check.
 
 ## Hydraulic balancing (dashboard page "Heizkreise")
 FloorTwin controls the **mean** of your room sensors. The page *Heizkreise* helps to bring the
@@ -314,7 +352,7 @@ Assistant history export or an InfluxDB export of the room, return and supply se
    following cycles) and count like any other night.
 
 The import is used only inside the time it covers. Outdoor temperature, fireplace, DHW and thermal
-power still come from Home Assistant or from the data import (page *Datenimport*).
+power still come from Home Assistant or from the data import (Einstellungen → *Alte Messwerte importieren*).
 
 **Ausgangsstand gilt seit:** a night needs a known valve state. Set the day from which the valves
 were as in the first state (*Ausgangsstand*). Imported nights before that day are listed as
@@ -1324,9 +1362,14 @@ The attributes also contain:
 - the learned profiles;
 - the forecast accuracy of finished hours (`accuracy`).
 
-## History import from InfluxDB (dashboard page "Einstellungen", section "Datenimport", 0.40.0 / 0.41.0)
+## History import from InfluxDB (dashboard page "Einstellungen", section "Alte Messwerte importieren", 0.40.0 / 0.41.0)
 Home Assistant's recorder usually keeps only about 10 days. If you also write to InfluxDB,
-**Einstellungen → Datenimport** takes your whole history over, for every calculation.
+**Einstellungen → Alte Messwerte importieren** takes your whole history over, for every
+calculation. Since 0.94.0 it is the one upload for old data: a FloorTwin fit grid (a CSV whose
+first column is `ts` and which has the columns `ok` and `RT`, e.g. `two_node_seed.csv.gz`) is
+recognised after the upload and moved to the nightly fit's start data (`two_node_data/seed/`,
+a `.gz` name gets `.csv.gz`); a fit grid inside a ZIP is refused with a hint. The start data are
+listed in the same card and the analysis skips such files.
 
 1. **Export**, one or more files, for example one for sensors, one for the rooms, one for PV.
    Read are:
@@ -1797,7 +1840,8 @@ German column names; the import also reads the English ones (`room`, `sensor`, `
     states and the comparison in words, all numbers to expand;
   - export (0.66.0): pick the log range and download the analysis ZIP. It holds the options, so
     it is offered only through Home Assistant.
-  - The start data (`two_node_seed.csv.gz`) are uploaded on the Einstellungen page (0.67.0).
+  - The start data (`two_node_seed.csv.gz`) are uploaded on the Einstellungen page (0.67.0; since
+    0.94.0 through the one upload of *Alte Messwerte importieren*).
   - Gelernte Einflüsse (0.69.0): the switched circuits (state, open share, learned branch and
     return effect, the hourly open share) and the daily profile of the unexplained heat (with
     whether it is used, and the hourly values);
@@ -1877,15 +1921,17 @@ German column names; the import also reads the English ones (`room`, `sensor`, `
   and "Kamin neu lernen" (starts the nightly fit now). Without `fireplace_temp_entity` a short
   explanation.
 - **Einstellungen** (0.67.0)
+  - Einrichtung prüfen (0.94.0): the setup check with the sensor picker (see "Setup check");
   - Einrichtung: the house data form with a live preview (parameters new / current / fitted,
     plausibility checks, heating curve and heat load, step response); "Übernehmen" writes the
     start values to the options and sets `two_node_params_source` to `auto`;
-  - Datenimport (InfluxDB): upload files (up to 1 GB each), delete them, "Analysieren", assign a
+  - Alte Messwerte importieren: upload files (up to 1 GB each), delete them, "Analysieren", assign a
     sensor, factor and weight per column, the substitute sensors and filters, "Speichern" /
     "Übernehmen" (after ticking "Ja, alle Berechnungen neu lernen") / "Import entfernen", then
     the job's steps, the applied sensors and the days per month;
   - "Vergessen abschalten" while the COP map still forgets old data;
-  - start data for the nightly fit (`two_node_seed.csv.gz`): upload and delete.
+  - start data for the nightly fit (`two_node_seed.csv.gz`): uploaded through the same upload
+    (recognised, 0.94.0), listed and deleted in that card.
   - While a form has unsaved changes the page does not refresh by itself; "Verwerfen" drops
     them.
 

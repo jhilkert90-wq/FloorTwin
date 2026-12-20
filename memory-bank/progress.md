@@ -1,5 +1,10 @@
 # Progress
 
+## Added (0.94.0)
+- Setup check with sensor picker on Einstellungen; overview card for red points.
+- Output follow check (heat pump setpoint against FloorTwin's value, ±1 K); `hp_setpoint` in the row.
+- One upload for history and fit grids; documentation "First setup" with an automation example.
+
 ## Added (0.93.0)
 - Standard / Experte toggle per browser; Diagnose menu, detail charts and expert settings only in Experte.
 - Overview figure: time in the comfort band over 7 days with hours below and above.

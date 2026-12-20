@@ -131,6 +131,7 @@ configuration:
     description: The supply setpoint the heat pump currently uses (e.g. its calculated supply temperature).
       In shadow mode FloorTwin compares its outlet and checks its predictions against it. Empty = the
       legacy add-on's outlet while it runs, otherwise the measured supply while the floor loop heats.
+      In active mode the setup check uses it to see whether the heat pump follows FloorTwin's value.
   clamp_min_abs:
     name: '[Outlet] Minimum (°C)'
     description: Lowest outlet setpoint sent.

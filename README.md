@@ -98,7 +98,8 @@ your Home Assistant profile language (German for `de`, English for every other l
 | **Plan & storage** (lower part) – the plan, its savings, a what-if simulation, the COP map and plan against reality | **Heat pump & hot water** – the learned power profile, frequency limit, defrost profile and hot-water plan |
 
 Five main pages – **Overview**, **Plan & storage**, **Statistics**, **Heat pump & hot water**
-and **Settings** (start values from house data, history import, expert options) – and a
+and **Settings** (the setup check with a sensor picker, start values from house data, import of
+old measurements, expert options) – and a
 **Diagnostics** menu with **History**, **Heating circuits** (room-by-room balancing of the floor
 circuits), **Fireplace**, **Model & fit** (the control loop live, the nightly fit, log
 evaluation and export) and **Rooms** (a model per room and, if you switch it on, control on a
@@ -118,11 +119,15 @@ browser remembers the choice.
    computes everything and writes only its own `sensor.floortwin_*` entities – with an MQTT broker
    as a device *FloorTwin* with unique IDs (Mosquitto add-on automatically, another broker under
    *Settings → Expert settings → MQTT*).
-3. Open the dashboard. On the first start **Settings → Setup** computes the model's start values
-   from a few house data (heat load, areas, screed, floor covering, construction); the nightly fit
-   refines them.
+3. Open the dashboard. **Settings → Check the setup** shows what is missing or implausible
+   (sensors, units, values, weather, supply and return swapped, model, control loop, output) and
+   lets you pick the sensors from Home Assistant. **Settings → Setup** computes the model's start
+   values from a few house data (heat load, areas, screed, floor covering, construction); the
+   nightly fit refines them.
 4. Compare its supply temperature with your heating curve for a few days, then switch to
-   `mode: active` and let your automation pass the setpoint on.
+   `mode: active` and let an automation pass the setpoint on to the heat pump (an example is in
+   the **Documentation** tab, "First setup"). With `hp_supply_setpoint_entity` set, the setup
+   check shows whether the heat pump follows.
 
 The add-on's **Configuration** tab shows only the 26 basic options; the expert options keep
 their defaults and are edited on the dashboard (**Expert** view, **Settings → Expert settings**). The

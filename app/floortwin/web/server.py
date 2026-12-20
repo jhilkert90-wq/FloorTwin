@@ -7,7 +7,9 @@
 - (0.67.0) ``/api/settings``, ``POST /api/wizard/preview`` (calculation only), ``POST
   /api/upload/<import|seed>?name=`` (the raw file as the body, ingress only) and the Heizkreise
   CSV (``/api/balance/parse-csv`` ingress only, ``/api/balance/setup.csv``);
-- ``POST /api/action/<name>`` (0.65.0) the dashboard's buttons, ingress only and JSON only.
+- ``POST /api/action/<name>`` (0.65.0) the dashboard's buttons, ingress only and JSON only;
+- (0.94.0) the setup check is part of ``/api/settings``; ``/api/setup/entities?key=`` (ingress
+  only: every fitting entity of the house) feeds its sensor picker (action ``setup_save``).
 
 The app is served on the ingress port and on the direct port (8099).  The direct port has no
 Home Assistant login, so everything that changes something (the action endpoints, the
@@ -28,7 +30,7 @@ from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 
 from .. import __version__, config, i18n, location
-from . import circuits, data, hotwater, hp, jobs, model, roomsview, settings, status, statsview, storage, why
+from . import circuits, data, hotwater, hp, jobs, model, roomsview, settings, setup, status, statsview, storage, why
 from ..i18n import t
 
 LOGGER = logging.getLogger(__name__)
@@ -119,6 +121,8 @@ ACTIONS = {"dhw_manual": _action_dhw_manual, "dhw_manual_cancel": _action_dhw_ma
            "forget_off": lambda b: settings.forget_off(),
            # 0.81.0: expert options
            "expert_save": settings.expert_save, "expert_cleanup": lambda b: settings.expert_cleanup(),
+           # 0.94.0: the setup check's sensor picker
+           "setup_save": setup.save_sensor,
            "balance_setup": circuits.save_setup, "balance_goal": circuits.set_goal,
            "balance_lock": circuits.set_locks, "balance_reading": circuits.new_reading,
            # 0.68.0: Speicher
@@ -325,8 +329,8 @@ def create_app() -> FastAPI:
     def settings_view() -> JSONResponse:
         # 0.83.1: one failing section no longer takes the whole page down (owner: "./api/settings: 500")
         out: Dict[str, Any] = {}
-        for key, fn in (("wizard", settings.wizard_form), ("import", settings.import_view),
-                        ("expert", settings.expert_view)):
+        for key, fn in (("setup", setup.checklist), ("wizard", settings.wizard_form),
+                        ("import", settings.import_view), ("expert", settings.expert_view)):
             try:
                 out[key] = fn()
                 json.dumps(out[key], allow_nan=False)
@@ -334,6 +338,11 @@ def create_app() -> FastAPI:
                 LOGGER.exception("Einstellungen: section %s failed", key)
                 out[key] = {"error": f"{type(exc).__name__}: {exc}"[:300]}
         return JSONResponse(out, headers=no_cache)
+
+    @app.get("/api/setup/entities", dependencies=[Depends(require_ingress)])
+    def setup_entities(key: str) -> JSONResponse:
+        # 0.94.0: every fitting entity of the house (names included), so ingress only
+        return JSONResponse(setup.candidates(key), headers=no_cache)
 
     @app.post("/api/wizard/preview")
     async def wizard_preview(request: Request) -> JSONResponse:
@@ -360,8 +369,7 @@ def create_app() -> FastAPI:
         if declared > settings.UPLOAD_MAX_BYTES:
             raise HTTPException(status_code=413, detail=t("Datei zu groß (höchstens 1 GB)."))
         size = await _stream_to(request, target[0], target[1], settings.UPLOAD_MAX_BYTES)
-        what = {"seed": t("Übernahme beim nächsten Fit."), "balance": t("Jetzt „Dateien einlesen“.")}.get(
-            kind, t("Jetzt „Analysieren“."))
+        what = await run_in_threadpool(settings.place_upload, kind, target[0], target[1])
         return JSONResponse({"ok": True, "message": t("{name} gespeichert ({mb} MB). {what}", name=target[1],
                                                       mb=i18n.num(size / 1e6, 1), what=what)},
                             headers=no_cache)

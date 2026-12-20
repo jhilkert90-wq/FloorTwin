@@ -103,3 +103,10 @@ h4{margin:8px 0 6px;font-size:13px;color:var(--tx2)}
 .seg button.on{background:var(--plan);color:var(--bg);font-weight:600}
 .seg button:focus-visible,.linkbtn:focus-visible{outline:2px solid var(--plan);outline-offset:1px}
 .linkbtn{font:inherit;background:none;border:0;padding:0;color:var(--plan);text-decoration:underline;cursor:pointer}
+/* 0.94.0: setup checklist */
+ul.checklist{list-style:none;margin:8px 0 0;padding:0}
+ul.checklist li.chk{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-top:1px solid var(--line)}
+ul.checklist li.chk:first-child{border-top:0}
+ul.checklist li.chk>.pill{min-width:26px;text-align:center;flex:none}
+ul.checklist li.chk>div{min-width:0;overflow-wrap:anywhere}
+.pickSel{max-width:100%}

@@ -643,6 +643,8 @@ class FloorTwin:
             LOGGER.warning("Building load sensor failed", exc_info=True)
         a_out, a_src = self._actual_outlet(states, m, pub.active, row.get("published_outlet"))
         row["A"] = {"outlet": a_out, "source": a_src}
+        if config.HP_SUPPLY_SETPOINT_ENTITY:     # 0.94.0: does the heat pump follow? (setup check)
+            row["hp_setpoint"] = rnd(num(self.ha.get_state(config.HP_SUPPLY_SETPOINT_ENTITY, states)), 1)
         if row_rebased:
             row["observer_rebased"] = row_rebased
         if x is not None:

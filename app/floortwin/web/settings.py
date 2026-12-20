@@ -3,7 +3,8 @@
 - Einrichtung: start values from house data (``wizard``) with a live preview that writes nothing,
   and "Übernehmen" (options through the Supervisor, ``two_node_params_source = auto``);
 - Datenimport: the files, the analysis, the column mapping, the job status and the manifest
-  (``influx_import`` / ``import_job``), plus the start-data upload of the nightly fit;
+  (``influx_import`` / ``import_job``); 0.94.0: one upload for everything – FloorTwin's own fit grid
+  is recognised and goes to the nightly fit's start data (``seed/``);
 - the "Vergessen abschalten" hint of the COP map.
 
 Uploads arrive as the raw request body (``application/octet-stream``) and are streamed to disk by
@@ -319,6 +320,31 @@ def upload_target(kind: str, name: str) -> Optional[Tuple[str, str]]:
         from .. import balance_import as bi
         return bi.files_dir(), base
     return None
+
+
+def place_upload(kind: str, folder: str, name: str) -> str:
+    """0.94.0: after an upload – FloorTwin's own fit grid (``two_node_seed.csv.gz``) uploaded as an
+    import goes to the nightly fit's ``seed/`` folder.  Returns what happens next (a sentence)."""
+    from .. import influx_import as ii
+    if kind == "seed":
+        return t("Übernahme beim nächsten Fit.")
+    if kind == "balance":
+        return t("Jetzt „Dateien einlesen“.")
+    path = os.path.join(folder, name)
+    if ii.file_layout(path) != "fit_grid":
+        return t("Jetzt „Analysieren“.")
+    low = name.lower()
+    if low.endswith(".zip"):
+        return t("Das ist ein Fit-Raster in einem ZIP – bitte als .csv oder .csv.gz hochladen.")
+    if low.endswith((".csv", ".csv.gz")):
+        target = name
+    elif low.endswith(".gz"):
+        target = name[:-3] + ".csv.gz"            # the fit reads ``seed/*.csv*``
+    else:
+        target = name + ".csv"
+    os.makedirs(_seed_dir(), exist_ok=True)
+    os.replace(path, os.path.join(_seed_dir(), target))
+    return t("Erkannt als Fit-Raster: liegt bei den Startdaten und wird beim nächsten Fit übernommen.")
 
 
 # ---------------------------------------------------------------------------- expert options (0.81.0)

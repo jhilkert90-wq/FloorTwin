@@ -897,3 +897,18 @@
   (61.7 h above). Over 19 days: 94.8 %, 17.2 h below – mostly the night of 15./16.12. and 4.12.
 - The dashboard's `/api/i18n.js` is built from `en.json` when the web process starts: a test server
   started before new texts were added shows them in German until it restarts.
+
+## Setup check (0.94.0)
+- `tests/test_i18n.py` collects the first string argument of every call named `t`, `N_` or
+  `_item` as a text to translate; a helper called `_item(key, …)` makes its keys look like
+  missing texts (the check uses `_check`).
+- The dashboard re-renders every refresh unless `busy()`; an open picker (a button click, no
+  focused input) was wiped by the next refresh, so `busy()` also checks for a non-empty
+  `[data-pickbox]`.
+- `health.json` `values` hold only entities Home Assistant returned; a configured entity that
+  does not exist appears only in `failed` (after 5 min). Without live states the check reads such
+  an entity as unavailable, and a sensor set after the last cycle as "not checked yet".
+- `units.converter("power", …)` converts to W (FloorTwin's internal unit); the check shows kW.
+- On the owner's export every sensor passes with the last cycle's values (room 22.3 °C,
+  thermal power 3.0 kW, supply 27.5 above return 24.4 °C); the follow check is not possible
+  there yet (`hp_supply_setpoint_entity` empty).

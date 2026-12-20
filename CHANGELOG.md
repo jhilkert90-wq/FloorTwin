@@ -8,6 +8,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.95.0] - 2026-12-20
+
+### Added
+- Household profile for the PV surplus: with the new expert option `household_power_entity` (the
+  house's electricity use including the heat pump) FloorTwin learns the household per hour of day
+  and the storage plan heats only with the PV the house does not use at that hour. Without it the
+  fixed `household_power_offset_kw` stays.
+- Home battery: with `battery_soc_entity` and `battery_capacity_kwh` the battery is filled first
+  from the PV surplus (at most `battery_charge_max_kw` per hour); only the rest is planned for heat.
+- *Modell & Fit → Gelernte Einflüsse* shows the sun protection over the day and the household
+  over the day.
+
+### Changed
+- Sun protection in the forecasts: after the first hour every forecast (controller C, storage
+  plan, comfort start, plan evaluation) takes the learned share of each hour of day the blinds were
+  closed while the sun shone (last 28 days), instead of the state of now for the whole day. On the
+  owner's spring data the 24-h room forecast error fell from 0.43 to 0.37 K.
+
 ## [0.94.0] - 2026-12-20
 
 ### Added
@@ -2174,7 +2192,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.94.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.0...HEAD
+[0.95.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.94.0...v0.95.0
 [0.94.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.93.0...v0.94.0
 [0.93.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.92.3...v0.93.0
 [0.92.3]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.92.2...v0.92.3

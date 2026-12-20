@@ -18,7 +18,7 @@ KNOWN = {"power": {"w", "kw", "mw"}, "temperature": {"°c", "c", "celsius", "°f
          "flow": {"l/min", "lpm", "l/h", "m³/h", "m3/h", "l/s"}}
 _WARNED: Set[str] = set()
 
-POWER_KEYS = ("thermal_power_entity", "power_consumption_entity", "pv_power_entity")
+POWER_KEYS = ("thermal_power_entity", "power_consumption_entity", "pv_power_entity", "household_power_entity")
 TEMP_KEYS = ("indoor_temp_entity", "outdoor_temp_entity", "outlet_temp_entity", "inlet_temp_entity",
              "target_indoor_temp_entity", "target_indoor_temp_cooling_entity", "fireplace_temp_entity",
              "hp_source_temperature_entity", "hp_evaporator_temperature_entity", "hp_supply_setpoint_entity",

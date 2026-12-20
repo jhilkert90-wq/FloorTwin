@@ -53,6 +53,27 @@ def gains_view(row: Dict[str, Any]) -> Dict[str, Any]:
             "lines": lines, "hourly_kw": [_f(v, 3) for v in hourly] if len(hourly) == 24 else []}
 
 
+def profiles_view() -> Dict[str, Any]:
+    """0.95.0: the sun protection's learned daily course and the learned household per hour."""
+    from .. import household, sunprofile
+    out: Dict[str, Any] = {"sun_pct": [], "house_kw": []}
+    if sunprofile.configured():
+        share = (sunprofile.load_profile() or {}).get("hourly_share") or []
+        if len(share) == 24 and any(v is not None for v in share):
+            out["sun_pct"] = [None if v is None else _f(100 * float(v), 0) for v in share]
+    if household.configured():
+        try:
+            from .. import state as state_store
+            prof = (state_store.load() or {}).get(household.STATE_KEY) or {}
+        except Exception:                             # noqa: BLE001 - the page works without it
+            prof = {}
+        kw, n = prof.get("kw") or [], prof.get("n") or []
+        if len(kw) == 24 and len(n) == 24:
+            out["house_kw"] = [_f(v, 2) if int(c) >= household.MIN_SAMPLES else None for v, c in zip(kw, n)]
+            out["house_fixed_kw"] = _f(config.HOUSEHOLD_POWER_OFFSET_KW, 2)
+    return out
+
+
 def fire_status(row: Dict[str, Any]) -> Dict[str, Any]:
     from .. import fireplace
     from .. import fit as tf
@@ -90,6 +111,7 @@ def status_extras(row: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         LOGGER.warning("Setup check failed", exc_info=True)
         setup = None
     return _clean({"valves": valves_view(row), "gains": gains_view(row), "fire": fire_status(row),
+                   "profiles": profiles_view(),
                    "glossary": [t(g) for g in tx.GLOSSARY], "comfort": comfort, "setup": setup})
 
 

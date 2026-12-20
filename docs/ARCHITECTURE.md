@@ -221,7 +221,7 @@ An hourly LP (scipy HiGHS, about 40 ms):
   - screed ≤ max(`storage_max_screed_c`, baseline screed);
   - a room that is warm anyway (fireplace, sun) is therefore no violation;
   - supply ≤ `clamp_max_abs`;
-  - PV heat ≤ COP · (PV − household);
+  - PV heat ≤ COP · (PV − household − battery charging), see `household.py` (0.95.0);
   - stored heat at the end ≥ the baseline's.
 - **Cost:** grid electricity at the hourly price, PV electricity at the feed-in tariff, plus
   `storage_comfort_weight` per K·h below the target, a large penalty for band violations and
@@ -744,7 +744,8 @@ s0 from observer consistency). `tests/test_addon_config.py` keeps the three in s
 ## Files (`/config/floortwin/` = add-on config folder)
 `floortwin_state.json`, `floortwin_log.jsonl` (+ `.1`, read by `web/data._tail_lines`, `planeval.read_rows`,
 `export.read_cycles`, `report.load_log` and `stats` since 0.77.1), `two_node_data/`
-(store, auto parameters, fit history/status, `fit_flag`, `hp_profile.json`), `legacy_import.json`.
+(store, auto parameters, fit history/status, `fit_flag`, `hp_profile.json`, `sun_profile.json`),
+`legacy_import.json`.
 
 ## Outputs (`outputs.py`, `ha.py`)
 All outputs go through `outputs.Publisher` and `HAClient.set_state` (REST `POST /api/states`,
@@ -1024,6 +1025,30 @@ the image (pyyaml was missing 0.81.0–0.88.0).
 - `forecast._pv_series` adds `pvshift.shift_min()` (option `pv_forecast_shift_min`, else learned)
   to every timestamp, so `pv_hourly_w` and `storage` use it alike. `web/model.pv_shift_view` →
   one line on the fit page.
+
+## Sun protection course and household profile (`sunprofile.py`, `household.py`, 0.95.0)
+- `sunprofile.hourly_share(store, now)`: per local hour of day Σ(PV·sun)/Σ PV over the fit store's
+  last 28 days (`PROFILE_DAYS`); None where the hour of day had < 1 kWh PV (`MIN_PV_KWH`).
+  `learn_profile(store)` runs in `fit.run` after the valve profile (`summary["sun_profile"]`) and
+  writes `sun_profile.json` in the fit data folder; `load_profile()` caches by mtime.
+- `sunprofile.expected_steps(n, step_h, sun_now, now)`: the state of now for `HOLD_H` (1 h), then
+  the learned share of each step's hour of day (None → the state of now).
+  `forecast.horizon_inputs` puts this series into `gains_kw` instead of the constant `m.sun`, so
+  controller C's lead, the storage plan (`loadforecast.simulate_heat`), the comfort start and the
+  plan evaluation all see it.
+- `household.update(state, now, house_kw)` (from `cycle`, when `household_power_entity` is set):
+  `house_kw` = max(0, house W − heat pump W)/1000, also logged as `meas.house_kw`; per local hour of
+  day the plain mean until 1/(n+1) < 1/(14·6), then the exponential mean (memory ≈ 14 days).
+  Kept in `floortwin_state.json` under `household_profile` (`kw`, `n` per hour).
+- `household.hourly_kw(state, now, hours)`: the learned hour with ≥ 18 samples, else
+  `household_power_offset_kw`. `battery_room_kwh(states)` = capacity · (1 − SoC/100);
+  `after_battery(surplus, room)` fills the battery first, hour by hour, capped by
+  `battery_charge_max_kw` (0 = none). `storage.hourly_pv_surplus_kw(…, state)` chains them.
+- `web/status.profiles_view()` → `status_extras()["profiles"]` (`sun_pct`, `house_kw`,
+  `house_fixed_kw`) for the two bar charts under "Gelernte Einflüsse".
+- Not done (review P3): wind loss along the simulated room instead of the room of now. With
+  uw ≈ 0.0044 kW/(m/s·K), 8 m/s and a 0.5 K deviation the difference is ≤ 0.02 kW; the owner's
+  fit has uw = 0.
 
 ## Airing after a fire, heat carrier, spread (0.80.0)
 - Observer: `fire_t` in the state (fireplace share > `FIRE_ON_SHARE`); no airing start within

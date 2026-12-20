@@ -145,6 +145,10 @@ DEFAULTS: Dict[str, Any] = {
     "pv_offset_k": 0.5,
     "price_window_hours": 24,
     "household_power_offset_kw": 0.7,
+    "household_power_entity": "",          # 0.95.0: house electricity (heat pump included) → hourly profile
+    "battery_soc_entity": "",              # 0.95.0: home battery state of charge (%)
+    "battery_capacity_kwh": 0.0,           # 0.95.0: usable capacity; 0 = no battery in the PV surplus
+    "battery_charge_max_kw": 0.0,          # 0.95.0: highest charge power; 0 = no limit
     "price_cache_refresh_minutes": 60,
     "price_forecast_entity": "",           # Energy Price Forecast EU sensor: hours beyond Tibber (0.31.0)
     "feed_in_tariff_eur_kwh": 0.079,

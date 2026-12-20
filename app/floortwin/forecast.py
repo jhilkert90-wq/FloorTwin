@@ -317,7 +317,9 @@ def horizon_inputs(p: tn.TwoNodeParams, m: Measurement, ha: Any, states: Dict[st
     pm = tn.afternoon(t0 + (np.arange(n) + 0.5) * tn.STEP_H * 3600.0)
     from . import gains                                # 0.43.0: daily pattern of the unexplained heat
     prof = gains.expected_steps(n, tn.STEP_H, now)
-    gain = (tn.gains_kw(p, pv, m.sun, fire, afternoon_share=pm)
+    from . import sunprofile                           # 0.95.0: the sun protection's daily course
+    sun = sunprofile.expected_steps(n, tn.STEP_H, float(m.sun or 0.0), now)
+    gain = (tn.gains_kw(p, pv, sun, fire, afternoon_share=pm)
             + disturbance_series(disturbance_kw, disturbance_slow_kw, n, profile_now=gains.value_now(now)) + prof)
     if getattr(p, "uw", 0.0) > 0 and m.room is not None:      # 0.76.0: wind heat loss (room ≈ now)
         w = wind_steps(n, getattr(m, "wind", None), now)

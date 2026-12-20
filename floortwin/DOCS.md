@@ -189,6 +189,18 @@ target − 0.1 K (0.92.0):
   a forecast that is too warm leads to catching up at dear prices.
 - Without lowering, the pre-heated heat is a real reserve.
 
+### PV, household and sun protection in the plan (0.95.0)
+- **PV surplus:** the plan heats with PV only what the house does not use. Without further
+  sensors that is the PV forecast minus `household_power_offset_kw` in every hour. With
+  `household_power_entity` (the house's use including the heat pump) FloorTwin learns the
+  household per hour of day; with `battery_soc_entity` and `battery_capacity_kwh` the home
+  battery is filled first (at most `battery_charge_max_kw` per hour). All are expert options in
+  the group "Speicher und Preise".
+- **Sun protection:** with `sun_protection_entity` the forecasts no longer keep the blinds' state
+  of now for the whole day: after the first hour they take the learned share of each hour the
+  blinds were closed while the sun shone (last 28 days).
+- **Modell & Fit → Gelernte Einflüsse** shows both courses.
+
 ## Options
 The **Configuration** tab shows only the basic options. All other options (about 140 expert
 options) keep FloorTwin's defaults and are hidden by Home Assistant under *Show unused optional

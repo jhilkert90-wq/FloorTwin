@@ -353,7 +353,7 @@ def place_upload(kind: str, folder: str, name: str) -> str:
 EXPERT_GROUPS: List[Tuple[str, Tuple[str, ...]]] = [
     (N_("Regelung"), ("cascade_", "clamp_", "max_step_", "deadband_", "outlet_round", "off_margin", "grace_", "fallback_",
                       "active_hours", "cycle_interval", "legacy_", "target_", "heating_min", "defrost_recovery")),
-    (N_("Speicher und Preise"), ("storage_", "price_", "pv_offset", "household_", "electricity_", "feed_in")),
+    (N_("Speicher und Preise"), ("storage_", "price_", "pv_offset", "household_", "battery_", "electricity_", "feed_in")),
     (N_("Warmwasser"), ("dhw_",)),
     (N_("Wärmepumpe"), ("hp_", "cop_", "profile_", "standby_", "heat_forecast")),
     (N_("Modell und Fit"), ("two_node_", "heat_carrier", "floor_min_spread", "fireplace_duration")),

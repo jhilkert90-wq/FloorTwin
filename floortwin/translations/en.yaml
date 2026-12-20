@@ -545,6 +545,18 @@ configuration:
   household_power_offset_kw:
     name: '[PV] Household consumption (kW)'
     description: Added to the expected heat pump power to compute the PV coverage.
+  household_power_entity:
+    name: '[PV] House electricity sensor (optional)'
+    description: The house's electricity use, the heat pump included. FloorTwin subtracts the heat pump (power_consumption_entity) and learns the household per hour of day; the storage plan then takes it from the PV forecast instead of the fixed household consumption. Empty = the fixed value.
+  battery_soc_entity:
+    name: '[PV] Home battery state of charge (optional)'
+    description: State of charge of the home battery in %. With a capacity set, the storage plan lets the battery fill from the PV surplus first; only what is left counts for the heat pump.
+  battery_capacity_kwh:
+    name: '[PV] Home battery capacity (kWh)'
+    description: Usable capacity of the home battery. 0 = no battery in the PV surplus.
+  battery_charge_max_kw:
+    name: '[PV] Home battery highest charge power (kW)'
+    description: The most the battery takes per hour from the PV surplus. 0 = no limit.
   storage_mode:
     name: '[Storage] Screed as storage'
     description: off = disabled, the price/PV offsets shift the target directly; shadow = compute and show

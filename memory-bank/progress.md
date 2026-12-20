@@ -1,5 +1,10 @@
 # Progress
 
+## Added (0.95.0)
+- Learned sun-protection course per hour of day in every forecast (state of now for the first hour).
+- Household profile per hour of day and home battery in the PV surplus of the storage plan.
+- Both courses on Modell & Fit → Gelernte Einflüsse.
+
 ## Added (0.94.0)
 - Setup check with sensor picker on Einstellungen; overview card for red points.
 - Output follow check (heat pump setpoint against FloorTwin's value, ±1 K); `hp_setpoint` in the row.

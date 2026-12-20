@@ -646,12 +646,16 @@ function renderLoop(root) {
 
 /* 0.69.0: switched circuits and the daily profile of the unexplained heat; the glossary */
 function learnedHTML(X) {
-  const V = (X || {}).valves || {}, G = (X || {}).gains || {};
-  if (!V.configured && !G.lines?.length && !(G.hourly_kw || []).length) return "";
+  const V = (X || {}).valves || {}, G = (X || {}).gains || {}, P = (X || {}).profiles || {};
+  const hasP = (P.sun_pct || []).length || (P.house_kw || []).length;
+  if (!V.configured && !G.lines?.length && !(G.hourly_kw || []).length && !hasP) return "";
   const li = (lines) => `<ul class="lines">${lines.map((l) => `<li>${md(l)}</li>`).join("")}</ul>`;
   const v = V.configured ? `<div><h4>${tr("Geschaltete Kreise (Rücklauf-Ventile / Raumthermostate)")}</h4>${li(V.lines)}${(V.hourly_pct || []).length ? `<div id="valvebar" class="chart" style="height:${chartH(170)}px"></div><p class="sub">${tr("Wirksamer Offen-Anteil je Tagesstunde (für die Vorhersage).")}</p>` : ""}</div>` : "";
   const g = (G.lines || []).length || (G.hourly_kw || []).length ? `<div><h4>${tr("Tagesprofil &amp; Lüften")}</h4>${li(G.lines || [])}${(G.hourly_kw || []).length ? `<div id="gainbar" class="chart" style="height:${chartH(170)}px"></div><p class="sub">${tr("Unerklärte Wärme je Stunde (UTC), kW.")}</p>` : ""}</div>` : "";
-  return `<div class="card mt"><h3>${tr("Gelernte Einflüsse")}</h3><div class="grid g-why">${v}${g}</div></div>`;
+  // 0.95.0: sun protection's daily course and the household per hour (both local time)
+  const sp = (P.sun_pct || []).length ? `<div><h4>${tr("Sonnenschutz über den Tag")}</h4><div id="sunbar" class="chart" style="height:${chartH(170)}px"></div><p class="sub">${tr("Anteil geschlossen, während die Sonne scheint (letzte 4 Wochen, Ortszeit). Die Vorhersage nimmt die erste Stunde den Zustand von jetzt, danach diesen Verlauf.")}</p></div>` : "";
+  const hp = (P.house_kw || []).length ? `<div><h4>${tr("Haushalt über den Tag")}</h4><div id="housebar" class="chart" style="height:${chartH(170)}px"></div><p class="sub">${tr("Stromverbrauch ohne Wärmepumpe je Stunde (Ortszeit), kW; der Speicherplan zieht ihn von der PV-Prognose ab. Lücken: noch zu wenige Tage, dort gilt der feste Wert {0} kW.", [fmt(P.house_fixed_kw, 2)])}</p></div>` : "";
+  return `<div class="card mt"><h3>${tr("Gelernte Einflüsse")}</h3><div class="grid g-why">${v}${g}${sp}${hp}</div></div>`;
 }
 function hourBars(el, vals, col, unit) {
   chart(el).setOption({ animation: false, tooltip: tip({ valueFormatter: (v) => `${fmt(v, unit === "%" ? 0 : 2)} ${unit}` }), grid: { left: 40, right: 10, top: 10, bottom: 22 },
@@ -663,6 +667,8 @@ function drawLearned(X) {
   if (!X) return;
   if ($("#valvebar")) hourBars($("#valvebar"), X.valves.hourly_pct, css("--dhw"), "%");
   if ($("#gainbar")) hourBars($("#gainbar"), X.gains.hourly_kw, css("--fire"), "kW");
+  if ($("#sunbar")) hourBars($("#sunbar"), X.profiles.sun_pct, css("--warn"), "%");
+  if ($("#housebar")) hourBars($("#housebar"), X.profiles.house_kw, css("--plan"), "kW");
 }
 function glossaryHTML(X) {
   const G = (X || {}).glossary || [];

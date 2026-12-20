@@ -971,10 +971,14 @@ def quarter_prices(now: datetime, hours: int, block_prices: Sequence[Optional[fl
     return out
 
 
-def hourly_pv_surplus_kw(states: Dict[str, Any], now: datetime, hours: int, pv_now_kw: float) -> List[float]:
-    """PV forecast minus household consumption per planning hour [kW]."""
-    household = max(0.0, float(config.HOUSEHOLD_POWER_OFFSET_KW))
-    return [max(0.0, v - household) for v in hourly_pv_kw(states, now, hours, pv_now_kw)]
+def hourly_pv_surplus_kw(states: Dict[str, Any], now: datetime, hours: int, pv_now_kw: float,
+                         state: Optional[Dict[str, Any]] = None) -> List[float]:
+    """PV forecast minus household consumption per planning hour [kW]; 0.95.0: the learned
+    household per hour of day (``state``) and a home battery that fills first (``household``)."""
+    from . import household
+    house = household.hourly_kw(state, now, hours)
+    surplus = [max(0.0, v - h) for v, h in zip(hourly_pv_kw(states, now, hours, pv_now_kw), house)]
+    return household.after_battery(surplus, household.battery_room_kwh(states))
 
 
 def hourly_pv_kw(states: Dict[str, Any], now: datetime, hours: int, pv_now_kw: float) -> List[float]:

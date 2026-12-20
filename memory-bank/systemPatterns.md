@@ -280,6 +280,14 @@ above the target. A steady screed below the room only means "gains exceed losses
 - Learned once a day from the cycle log; applied in `forecast._pv_series`; the log records the
   applied shift and learning takes it out again (no feedback loop).
 
+## Learned courses per hour of day (0.95.0, `sunprofile.py`, `household.py`)
+- Forecast inputs that follow a daily routine are learned per local hour of day
+  (`location.tz()`), with the value of now holding for the first hour where it is measured.
+- Sun protection: nightly from the fit store (`sun_profile.json`); household: every cycle into the
+  state file (`household_profile`). An hour without enough data keeps the old input (state of now,
+  fixed household offset).
+- The PV surplus of the plan is PV − household(hour), then the home battery fills first.
+
 ## Fit acceptance (0.79.0)
 - Training windows end one horizon before the held-out days; a new set needs the paired 4-h gain
   ≥ `GAIN_Z` × its block standard error; standard errors are cluster-robust over 8-h blocks.

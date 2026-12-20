@@ -21,7 +21,7 @@ import numpy as np
 
 from . import balance_job, import_job, blocking, comfortguard, copmap_job, building, config, dfprofile, freqctl, freqlimit, hpdrive, hpprofile, controller, cooling, fit, fireplace, forecast, legacy_import, loadforecast, outputs, dhw, dhw_calib, pricefill, pricing, rooms, storage
 from . import model as tn
-from . import health, stats
+from . import health, household, stats
 from . import state as state_store
 from .observer import LEADS_H, MAX_GAP_S, Observer, active_params, iso, num, read_measurement, rnd
 from .price import get_hp_power_tracker
@@ -645,6 +645,14 @@ class FloorTwin:
         row["A"] = {"outlet": a_out, "source": a_src}
         if config.HP_SUPPLY_SETPOINT_ENTITY:     # 0.94.0: does the heat pump follow? (setup check)
             row["hp_setpoint"] = rnd(num(self.ha.get_state(config.HP_SUPPLY_SETPOINT_ENTITY, states)), 1)
+        if household.configured():              # 0.95.0: household per hour of day for the PV surplus
+            house_w = num(self.ha.get_state(config.HOUSEHOLD_POWER_ENTITY, states))
+            if house_w is not None:
+                hp_w = num(self.ha.get_state(config.POWER_CONSUMPTION_ENTITY, states)) \
+                    if config.POWER_CONSUMPTION_ENTITY else None
+                house_kw = max(0.0, (house_w - (hp_w or 0.0)) / 1000.0)
+                row["meas"]["house_kw"] = rnd(house_kw, 3)
+                household.update(self.state, datetime.fromtimestamp(now, tz=timezone.utc), house_kw)
         if row_rebased:
             row["observer_rebased"] = row_rebased
         if x is not None:
@@ -1050,7 +1058,7 @@ class FloorTwin:
             except Exception:
                 LOGGER.warning("Price fill failed; missing hours use the mean", exc_info=True)
         prices = filled["prices"] if filled else storage.hourly_prices(now_dt, hours)
-        surplus = storage.hourly_pv_surplus_kw(states, now_dt, hours, m.pv_kw)
+        surplus = storage.hourly_pv_surplus_kw(states, now_dt, hours, m.pv_kw, self.state)
         running = hpdrive.is_running(hpdrive.read_start_estimate(states), self._delivered,
                                      defrost=self._defrost_on)
         run_left = self._run_hours_left(now, running)
@@ -1232,7 +1240,7 @@ class FloorTwin:
                         prices = pricefill.plan_prices(now_dt, H, states, self.state)["prices"]
                     except Exception:
                         LOGGER.debug("DHW prices failed", exc_info=True)
-                surplus = storage.hourly_pv_surplus_kw(states, now_dt, H, m.pv_kw)
+                surplus = storage.hourly_pv_surplus_kw(states, now_dt, H, m.pv_kw, self.state)
             idx, source = dhw.cheapest(prep, prices, surplus,
                                        storage.quarter_prices(now_dt, H, prices)), "cheapest"
         choice = cands[idx] if idx is not None else None

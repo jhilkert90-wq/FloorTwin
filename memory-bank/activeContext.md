@@ -1,6 +1,21 @@
 # Active context
 
-_Last updated: 2026-12-20 (0.94.0)_
+_Last updated: 2026-12-20 (0.95.0)_
+
+## 0.95.0 (2026-12-20) – Review package E: model inputs
+- 0.94.0 published (CI green).
+- P1 shipped: the forecasts take the learned sun-protection course per hour of day (28 days,
+  PV-weighted, learned by the nightly fit into `sun_profile.json`); the state of now holds 1 h.
+- P2 shipped: household profile per hour of day from `household_power_entity` (EWMA in the state
+  file, ≈ 14 days), home battery filled first (`battery_soc_entity`, `battery_capacity_kwh`,
+  `battery_charge_max_kw`). No owner data for it yet (no household sensor in the log).
+- P3 dropped (≤ 0.02 kW, owner's uw = 0).
+- Both profiles use Home Assistant's time zone (`location.tz()`), so the hour of day follows the
+  daylight-saving change.
+- Next: package F, review of DHW, freqlimit/hpdrive, dfprofile, stats, fit, balance, rooms,
+  influx_import with edge-case tests; findings as patch releases.
+- Open: owner sets `household_power_entity` (and the battery options if the EOS battery should
+  count); the statistics and the expected-power sensor keep the fixed household value.
 
 ## 0.94.0 (2026-12-20) – Review packages C+D: first setup, one import area
 - 0.93.0 published (CI green).

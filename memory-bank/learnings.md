@@ -912,3 +912,13 @@
 - On the owner's export every sensor passes with the last cycle's values (room 22.3 °C,
   thermal power 3.0 kW, supply 27.5 above return 24.4 °C); the follow check is not possible
   there yet (`hp_supply_setpoint_entity` empty).
+
+## Model inputs (0.95.0)
+- Sun-protection course, owner's data, 24-h room forecast MAE (K): Feb 15 – May 15 state of now
+  0.433, learned course 0.368, measured state 0.368; windows where the protection changed 0.415 →
+  0.33. Nov 1 – Dec 19: 0.180 / 0.184 / 0.190. Within 8 h December got slightly worse on the change
+  windows (0.163 → 0.181): in winter the sun term is weakly identified (bl ≈ 0.23).
+- `datetime.astimezone()` without an argument gives a fixed UTC offset; adding hours to it keeps
+  that offset across a daylight-saving change. Hours of day must come from
+  `(t + Δ).astimezone(location.tz())`, as in `loadforecast`.
+- The owner's log has no household power, so P2 is checked by tests only.

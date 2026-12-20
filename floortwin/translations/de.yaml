@@ -550,6 +550,18 @@ configuration:
   household_power_offset_kw:
     name: '[PV] Haushaltsverbrauch (kW)'
     description: Wird zur erwarteten Wärmepumpenleistung addiert, um die PV-Deckung zu berechnen.
+  household_power_entity:
+    name: '[PV] Sensor Hausverbrauch (optional)'
+    description: Der Stromverbrauch des Hauses, die Wärmepumpe eingeschlossen. FloorTwin zieht die Wärmepumpe (power_consumption_entity) ab und lernt den Haushalt je Tagesstunde; der Speicherplan zieht ihn dann statt des festen Haushaltsverbrauchs von der PV-Prognose ab. Leer = der feste Wert.
+  battery_soc_entity:
+    name: '[PV] Ladestand des Hausakkus (optional)'
+    description: Ladestand des Hausakkus in %. Mit eingetragener Kapazität lässt der Speicherplan den Akku zuerst aus dem PV-Überschuss laden; nur der Rest zählt für die Wärmepumpe.
+  battery_capacity_kwh:
+    name: '[PV] Kapazität des Hausakkus (kWh)'
+    description: Nutzbare Kapazität des Hausakkus. 0 = kein Akku im PV-Überschuss.
+  battery_charge_max_kw:
+    name: '[PV] Höchste Ladeleistung des Hausakkus (kW)'
+    description: Höchstens so viel nimmt der Akku je Stunde aus dem PV-Überschuss. 0 = ohne Grenze.
   storage_mode:
     name: '[Speicher] Estrich als Speicher'
     description: off = aus, die Preis-/PV-Offsets verschieben das Ziel pauschal; shadow = Plan berechnen und

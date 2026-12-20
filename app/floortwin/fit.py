@@ -1017,6 +1017,13 @@ def run(do_ingest: bool = True, do_fit: bool = True, ha_client: Any = None) -> D
         except Exception as exc:  # pragma: no cover - logged, never fatal
             LOGGER.exception("Valve profile failed")
             summary["valve_profile"] = {"status": "error", "reason": str(exc)}
+        try:                                    # 0.95.0: daily course of the sun protection
+            from . import sunprofile
+            if sunprofile.configured():
+                summary["sun_profile"] = sunprofile.learn_profile(store)
+        except Exception as exc:  # pragma: no cover - logged, never fatal
+            LOGGER.exception("Sun protection profile failed")
+            summary["sun_profile"] = {"status": "error", "reason": str(exc)}
         if meta.get("compare_requested") and len(store):
             try:                                # 0.41.0: 60 days against all heating days
                 summary["window_compare"] = {k: v for k, v in compare_windows(store).items() if k != "variants"}

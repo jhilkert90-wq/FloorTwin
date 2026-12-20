@@ -999,7 +999,9 @@ Inputs:
   gets the mean of the quarters it really covers (e.g. 10:20–11:20), not the clock hour at its
   middle; the price sensors and the hourly price list stay hourly. A block that runs past the
   published prices takes the mean of its known part while its middle is known;
-- the PV forecast minus `household_power_offset_kw` (the home battery is ignored);
+- the PV forecast minus the household (0.95.0: its learned course over the day with
+  `household_power_entity`, else `household_power_offset_kw`) and minus what the home battery still
+  takes (`battery_soc_entity`, `battery_capacity_kwh`), see "Household and home battery (0.95.0)";
 - the outdoor forecast, which gives the learned COP;
 - `storage_cop_per_k`, the COP loss for the higher supply needed when charging;
 - `storage_smoothing_eur_per_kw` (default 0.03 € since 0.54.0, before 0.002), a cost per kW change
@@ -1270,7 +1272,8 @@ shown apart and never added up (0.75.1): no total heat, electricity, performance
   history too but keeps the hours it can no longer read (0.77.1).
 - **Costs:**
   - actual = measured electricity × the price of that hour. Since 0.79.0 the part the PV surplus
-    covers (PV minus `household_power_offset_kw`, as in the plan; needs `pv_power_entity`) costs the
+    covers (PV minus `household_power_offset_kw`; needs `pv_power_entity`; the learned household
+    profile of 0.95.0 is used by the plan only) costs the
     feed-in tariff (`feed_in_tariff_eur_kwh`), the rest the grid price; the comparisons below use
     the same rule. Column "PV-Strom": the heat pump's electricity the surplus covered;
   - **nur Heizkurve** (0.90.0, the owner's definition) = the heat pump sets the supply strictly by
@@ -1601,7 +1604,8 @@ every day. Three additions:
   itself and adds nothing (owner's data, Nov 13–Dec 13).
 
 The sun protection already has its own parameter (`two_node_bl`, the share of the sun's heat it
-keeps out).
+keeps out). Since 0.95.0 the forecasts use its learned course over the day, see "Sun protection
+over the day (0.95.0)".
 
 Room temperature as a template over several sensors: when one sensor drops out for a moment the
 mean jumps by 0.15–0.2 K and comes back. Such jumps (≥ 0.15 K, back within 30 minutes) are
@@ -1623,7 +1627,8 @@ add-on writes `sensor.ml_heating_wp_load_forecast`. When you switch add-ons, swi
 sensor too.
 
 ## PV in the charts
-The plan only uses the PV **surplus** (forecast minus `household_power_offset_kw`); in winter it is
+The plan only uses the PV **surplus** (forecast minus the household and the home battery, see
+"Household and home battery (0.95.0)"); in winter it is
 often 0 all day. The charts therefore also show the PV production: Plan (measured, dashed: forecast),
 the plan table (PV kW, the surplus in brackets), Speicher ("PV-Prognose"), the Übersicht strip and
 Verlauf (with the wind speed, right axis of the lower panel).
@@ -1635,6 +1640,49 @@ shift lowers the error by at least 3 % (with at least 300 pairs on 5 days with s
 times are moved by it, for controller C and the storage plan alike. The owner's forecast was 45 min
 early (error 544 → 507 W). `pv_forecast_shift_min`: `auto` (learned, default), a number of minutes
 (fixed), `0` (off). The page "Modell & Fit" shows the current shift.
+
+## Sun protection over the day (0.95.0)
+The PV heat into the room is `gpv · PV · (1 − bl · sun)`, with `sun` the state of
+`sun_protection_entity` (1 = closed). Up to 0.94.0 every forecast (controller C's lead, the storage
+plan, the comfort start, the plan evaluation) took the state of *now* for the whole 24–48 h: blinds
+open in the evening meant full PV room heat tomorrow at noon although they close then, so the plan
+pre-heated too little.
+
+Now the state of now holds for the first hour; after that each hour of day takes the share the
+protection was closed while the sun shone over the last 28 days, weighted by the PV power (a
+blind closed at night does not count). The nightly fit learns it from the fit store
+(`sun_profile.json` in the fit folder); an hour of day with less than 1 kWh of PV in the window
+keeps the state of now. **Modell & Fit → Gelernte Einflüsse** shows the course
+("Sonnenschutz über den Tag"). Without `sun_protection_entity` nothing changes.
+
+Owner's data, forecast of the room 24 h ahead (mean absolute error, K):
+
+| Period | state of now | learned course | measured state |
+|---|---|---|---|
+| Feb 15 – May 15, 2026 | 0.433 | 0.368 | 0.368 |
+| same, windows where the protection changed | 0.415 | 0.33 | – |
+| Nov 1 – Dec 19, 2026 | 0.180 | 0.184 | 0.190 |
+
+In spring the course is as good as knowing the real state; in December the sun term is weak
+(`bl` ≈ 0.23) and the difference stays within the noise.
+
+## Household and home battery (0.95.0)
+The storage plan may heat with the PV **surplus**: the PV forecast minus what the house uses.
+Up to 0.94.0 that was a fixed value (`household_power_offset_kw`) in every hour, and a home battery
+charging from the same PV was ignored. Three expert options (group "Speicher und Preise") refine
+it:
+- `household_power_entity`: the house's electricity use **including** the heat pump (W or kW,
+  without battery charging). Each cycle learns the household without the heat pump
+  (this sensor − `power_consumption_entity`) per hour of day, as a mean with a memory of about
+  14 days. An hour of day with fewer than 18 samples (three days) uses `household_power_offset_kw`.
+  The profile is kept in the state file and survives restarts;
+- `battery_soc_entity` (charge in %) and `battery_capacity_kwh`: the battery takes the surplus
+  first, hour by hour, until it is full; only the rest is left for the heat pump.
+  `battery_charge_max_kw` limits what it takes per hour (0 = no limit). This is the cautious
+  reading: PV the heat pump uses while the battery is not full is missing in the battery later.
+
+**Modell & Fit → Gelernte Einflüsse** shows the household over the day ("Haushalt über den Tag")
+next to the fixed value. The statistics and the expected-power sensor keep the fixed value.
 
 ## Heat carrier and spread (0.80.0)
 - `heat_carrier`: `water`, `glycol_25` or `glycol_35` – the heat per litre is 4 % / 7 % lower with
@@ -1844,7 +1892,8 @@ German column names; the import also reads the English ones (`room`, `sensor`, `
     0.94.0 through the one upload of *Alte Messwerte importieren*).
   - Gelernte Einflüsse (0.69.0): the switched circuits (state, open share, learned branch and
     return effect, the hourly open share) and the daily profile of the unexplained heat (with
-    whether it is used, and the hourly values);
+    whether it is used, and the hourly values); since 0.95.0 also the sun protection over the day
+    and the household over the day, when their sensors are set;
   - "Was bedeuten die Begriffe?" (0.69.0): the glossary.
 - **Statistik** (0.75.0): chips Tag · Monat · Jahr; KPIs of today / this month / this year in two
   rows, *Heizen* (heat, electricity, TAZ/MAZ/JAZ Heizen, costs with the mean price, nur Heizkurve,

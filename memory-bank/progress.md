@@ -1,5 +1,8 @@
 # Progress
 
+## Fixed (0.95.4)
+- Chart legends show solid, dashed and dotted lines apart.
+
 ## Changed (0.95.3)
 - Balancing recommendation names the bottleneck room (`bottleneck`) and explains the throttling.
 

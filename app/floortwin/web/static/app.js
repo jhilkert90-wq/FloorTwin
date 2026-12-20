@@ -91,7 +91,32 @@ async function getJSON(path) {
   return r.json();
 }
 function disposeCharts() { S.charts.forEach((c) => c.dispose()); S.charts = []; }
-function chart(el) { const c = echarts.init(el, null, { renderer: "svg" }); S.charts.push(c); return c; }
+function chart(el) {
+  const c = echarts.init(el, null, { renderer: "svg" });
+  const set = c.setOption.bind(c);
+  c.setOption = (opt, ...rest) => set(legendIcons(opt), ...rest);      // 0.95.4: line pattern in the legend
+  S.charts.push(c);
+  return c;
+}
+// 0.95.4: the legend shows each series' line pattern (owner: solid and dashed looked alike). ECharts
+// stretches a path icon onto itemWidth × itemHeight, so the paths are drawn on a 22 × 3 grid.
+const LEGEND_DASH = "path://M0,0h6v3h-6zM8,0h6v3h-6zM16,0h6v3h-6z";
+const LEGEND_DOT = "path://M0,0h3v3h-3zM6.3,0h3v3h-3zM12.6,0h3v3h-3zM19,0h3v3h-3z";
+function lineIcon(s) {
+  const ty = s && s.type !== "bar" && s.lineStyle ? s.lineStyle.type : null;
+  if (Array.isArray(ty) && ty.length) return ty[0] <= 3 ? LEGEND_DOT : LEGEND_DASH;
+  return ty === "dashed" ? LEGEND_DASH : ty === "dotted" ? LEGEND_DOT : "rect";
+}
+function legendIcons(opt) {
+  if (!opt || !opt.legend || Array.isArray(opt.legend) || opt.legend.data || !Array.isArray(opt.series)) return opt;
+  const seen = new Set(), data = [];
+  for (const s of opt.series) {
+    if (!s || s.name == null || s.name === "" || seen.has(s.name)) continue;
+    seen.add(s.name);
+    data.push({ name: s.name, icon: lineIcon(s) });
+  }
+  return { ...opt, legend: { ...opt.legend, data } };
+}
 function width(el, fallback = 600) { return Math.max(260, Math.floor((el && el.clientWidth) || fallback)); }
 
 /* ------------------------------------------------------------------ data */
@@ -375,7 +400,7 @@ function renderPlan(root) {
   }
   root.innerHTML = `
     <div class="card"><h3>${tr("24 h zurück · {0} h Plan", [(tl.plan || []).length || 24])}</h3><div id="tl" class="chart" style="height:560px"></div>
-      <div class="legend"><span><i style="background:${css("--room")}"></i>${tr("Raum (gestrichelt = Plan)")}</span><span><i style="background:${css("--mu")}"></i>${tr("ohne Speicher")}</span>
+      <div class="legend"><span><i style="background:${css("--room")}"></i>${tr("Raum")}</span><span><i class="dash" style="color:${css("--room")}"></i>${tr("Raum Plan")}</span><span><i class="dot" style="color:${css("--mu")}"></i>${tr("ohne Speicher")}</span>
       <span><i style="background:${css("--heat")}"></i>${tr("Wärme")}</span><span><i style="background:${css("--dhw")}"></i>${tr("Warmwasser")}</span>${(tl.plan || []).some((p) => (p.pv || 0) > 0.01) ? `<span><i style="background:${css("--warn")}"></i>${tr("PV-Überschuss (kW el)")}</span>` : ""}${(tl.history || []).some((r) => (r.pv || 0) > 0.01) || (tl.plan || []).some((p) => (p.pv_fc || 0) > 0.01) ? `<span><i style="background:${css("--cheap")}"></i>${tr("PV (kW el, gestrichelt: Prognose)")}</span>` : ""}${(tl.plan || []).some((p) => p.hz != null) ? `<span><i style="background:${css("--plan")}"></i>${tr("Verdichter Hz (Plan, laut Profil)")}</span>` : ""}${fireLegend()}<span><i style="background:${css("--cheap")}"></i>${tr("günstig")}</span><span><i style="background:${css("--price")}"></i>${tr("mittel")}</span><span><i style="background:${css("--exp")}"></i>${tr("teuer")}</span></div></div>
     ${isExpert() ? `<div class="card mt"><h3>${tr("Plan je Stunde")}</h3><div id="ptab" class="scroll"></div></div>` : ""}`;
   const el = $("#tl");
@@ -810,7 +835,7 @@ function axisX(extra = {}) {
   return Object.assign({ type: "time", axisLabel: { color: css("--mu"), formatter: timeLabel, hideOverlap: true }, axisLine: { lineStyle: { color: css("--line") } },
     splitLine: { show: false }, axisTick: { show: false } }, extra);
 }
-function legendOpt() { return { type: "scroll", top: 0, pageIconColor: css("--tx2"), pageTextStyle: { color: css("--mu") }, textStyle: { color: css("--mu"), fontSize: 11 }, itemWidth: 14, itemHeight: 3, icon: "rect" }; }
+function legendOpt() { return { type: "scroll", top: 0, pageIconColor: css("--tx2"), pageTextStyle: { color: css("--mu") }, textStyle: { color: css("--mu"), fontSize: 11 }, itemWidth: 22, itemHeight: 3, icon: "rect" }; }
 function chartCard(id, title, h, note = "") {
   return `<div class="card"><h3>${esc(title)}</h3><div id="${id}" class="chart" style="height:${h}px"></div>${note ? `<p class="sub">${note}</p>` : ""}</div>`;
 }

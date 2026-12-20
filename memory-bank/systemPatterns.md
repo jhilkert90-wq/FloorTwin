@@ -360,3 +360,7 @@ actual cost of the same hours.
 The saving against C is split per day into timing and quantity (`stats.split_day`); they add up
 exactly. Since 0.91.0 the replayed C sees the outdoor forecast error of its hour, so it knows the
 weather no better than the live controller.
+
+## Chart legends (0.95.4)
+- Every chart is created with `chart(el)`; its `setOption` passes through `legendIcons`, which
+  fills `legend.data` with an icon per series pattern unless the chart sets `legend.data` itself.

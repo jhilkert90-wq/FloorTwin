@@ -8,6 +8,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.95.4] - 2026-12-20
+
+### Fixed
+- Dashboard: chart legends show each line's pattern (solid, dashed, dotted), so dashed plan or
+  target lines can be told apart from the measured ones.
+
 ## [0.95.3] - 2026-12-20
 
 ### Changed
@@ -2221,7 +2227,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.3...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.4...HEAD
+[0.95.4]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.3...v0.95.4
 [0.95.3]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.2...v0.95.3
 [0.95.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.1...v0.95.2
 [0.95.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.0...v0.95.1

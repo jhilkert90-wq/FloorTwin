@@ -954,3 +954,8 @@
 - 2026-12-20: spread 0.33 K, K2 coldest and fully open. Full step per goal: `equal` 15 circuits
   less, spread 0.05 K, supply +0.45 K; `balanced` 5 circuits, 0.23 K, +0.11 K; `open` 1 circuit,
   0.26 K, +0.04 K. With a fully open coldest room `equal` always throttles the rest.
+
+## ECharts legend icons (0.95.4)
+- A fixed `legend.icon: "rect"` hides every line pattern. Per-entry icons need `legend.data`
+  (`{name, icon}`); a `path://` icon is stretched onto itemWidth × itemHeight (22 × 3 here), so the
+  dash and dot paths are drawn on that grid. Dash arrays: first value ≤ 3 reads as dotted.

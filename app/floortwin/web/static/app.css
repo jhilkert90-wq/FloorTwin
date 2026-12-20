@@ -48,7 +48,9 @@ nav details.diag[open]{display:inline-flex;align-items:center}
 h3{margin:0 0 10px;font-size:14px;font-weight:600}
 .why{padding-left:18px;margin:0;color:var(--tx2)}.why li{margin:0 0 7px}.why b{color:var(--tx)}
 .legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--mu);margin-top:6px}
-.legend i{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+.legend i{display:inline-block;width:18px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+.legend i.dash,.legend i.dot{background:none;height:0;border-radius:0;border-top:3px dashed currentColor}
+.legend i.dot{border-top-style:dotted}
 .chart{width:100%}
 .btn{display:inline-block;margin-top:10px;padding:7px 12px;border-radius:9px;background:var(--card2);
 border:1px solid var(--line);color:var(--tx);text-decoration:none;font-size:13px}

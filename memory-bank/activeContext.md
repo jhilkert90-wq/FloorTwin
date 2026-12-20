@@ -1,6 +1,11 @@
 # Active context
 
-_Last updated: 2026-12-20 (0.95.3)_
+_Last updated: 2026-12-20 (0.95.4)_
+
+## 0.95.4 (2026-12-20) – line patterns in the legends
+- Owner: solid and dashed lines looked alike in every legend. `chart()` now wraps `setOption` and
+  `legendIcons` gives each legend entry a dash, dot or bar icon from the series' `lineStyle.type`;
+  the HTML legend of the plan chart uses CSS dashed/dotted marks.
 
 ## 0.95.3 (2026-12-20) – balancing bottleneck explained
 - Owner asked why the balancing recommendation throttled 15 circuits. Goal `equal`, K2 coldest

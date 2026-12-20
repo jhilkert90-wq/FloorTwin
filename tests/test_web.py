@@ -1629,3 +1629,29 @@ def test_room_tile_shows_set_target_next_to_shifted_target(client):
     js = open(os.path.join(ROOT, "app/floortwin/web/static/app.js"), encoding="utf-8").read()
     assert "targetText(n, narrow)" in js and "targetText(n, false)" in js and 'tr("Ziel {0} (Soll {1} {2} K Räume)"' in js
     assert 'tr("{0} K zum Ziel für den Referenzfühler"' in js and "Übersetzt das Raumziel auf den Referenzfühler" in js
+
+
+def test_legend_shows_the_line_pattern():
+    """0.95.4, owner 2026-12-20: solid and dashed lines looked alike in every legend."""
+    import shutil
+    import subprocess
+    path = os.path.join(ROOT, "app/floortwin/web/static/app.js")
+    js = open(path, encoding="utf-8").read()
+    assert "itemWidth: 22" in js and "set(legendIcons(opt), ...rest)" in js
+    assert 'tr("Raum (gestrichelt = Plan)")' not in js and '<i class="dash"' in js
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node not installed")
+    start = js.index("const LEGEND_DASH")
+    end = js.index("\n}\n", js.index("function legendIcons")) + 3
+    probe = js[start:end] + """
+const o = legendIcons({ legend: {}, series: [
+  { name: "a", type: "line", lineStyle: { width: 2 } }, { name: "b", type: "line", lineStyle: { type: "dashed" } },
+  { name: "c", type: "line", lineStyle: { type: [6, 4] } }, { name: "d", type: "line", lineStyle: { type: [3, 3] } },
+  { name: "e", type: "bar" }, { name: "b", type: "line" }, { type: "line" }] });
+console.log(JSON.stringify(o.legend.data.map((x) => [x.name, x.icon === "rect" ? "rect" : x.icon === LEGEND_DASH ? "dash" : "dot"])));
+console.log(JSON.stringify(legendIcons({ legend: { data: ["x"] }, series: [] }).legend.data));
+"""
+    out = subprocess.run([node, "-e", probe], capture_output=True, text=True, timeout=30).stdout.splitlines()
+    assert json.loads(out[0]) == [["a", "rect"], ["b", "dash"], ["c", "dash"], ["d", "dot"], ["e", "rect"]]
+    assert json.loads(out[1]) == ["x"]                               # an explicit legend stays as it is

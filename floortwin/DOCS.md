@@ -123,6 +123,9 @@ A link to a Diagnose page (e.g. *Heizkreise* from the settings) opens it in both
 
 Old links such as `#/speicher` or `#/warmwasser` still open the right page.
 
+In the chart legends the mark shows the line pattern: a bar for a solid line, dashes for a dashed
+line (usually the plan or a target), dots for a dotted one (0.95.4).
+
 With the room control in mode `active`, the room tile of the overview shows the reference sensor
 and its shifted target, with the set target next to it, e.g. *Ziel 22,5 (Soll 22,3 +0,2 K Räume)*:
 the reference sensor reads warmer than the weighted room mean, so it has to reach 22.5 °C for the

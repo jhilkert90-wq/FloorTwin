@@ -1,5 +1,8 @@
 # Progress
 
+## Fixed (0.95.5)
+- Baseline and savings use the room-control shift; plan chart band follows the target per hour.
+
 ## Fixed (0.95.4)
 - Chart legends show solid, dashed and dotted lines apart.
 

@@ -441,7 +441,8 @@ def dhw_standby_profiles(state: Mapping[str, Any], starts: Sequence[datetime]) -
 # ---------------------------------------------------------------------------
 def simulate_heat(p: tn.TwoNodeParams, room: float, screed: float, ta: np.ndarray, gain: np.ndarray,
                   target: float, integral_kh: float = 0.0, bounds: tuple = (18.0, 35.0),
-                  ff_offset: Optional[np.ndarray] = None, valve: Optional[Sequence[float]] = None) -> np.ndarray:
+                  ff_offset: Optional[np.ndarray] = None, valve: Optional[Sequence[float]] = None,
+                  target_shift: Optional[Sequence[float]] = None) -> np.ndarray:
     """Heat into the floor [kW] per 10-min step when controller C controls the house.
 
     Same control law as at runtime (feed-forward over 2 x screed time, PI with
@@ -452,6 +453,8 @@ def simulate_heat(p: tn.TwoNodeParams, room: float, screed: float, ta: np.ndarra
     weather better than the live controller did.
     ``valve`` (0.92.3): expected open share of the return valves per step; ``kv · share`` leaves
     the screed, and controller C delivers it on top (as at runtime).
+    ``target_shift`` (0.95.5, K per step): the room-control shift of the reference target, so the
+    baseline holds the same target as the storage plan (the last value holds beyond its end).
     """
     n = len(ta)
     sink = (np.zeros(n) if valve is None or float(getattr(p, "kv", 0.0) or 0.0) <= 0.0
@@ -461,6 +464,10 @@ def simulate_heat(p: tn.TwoNodeParams, room: float, screed: float, ta: np.ndarra
     cum_ta = np.concatenate([[0.0], np.cumsum(ta)])
     cum_g = np.concatenate([[0.0], np.cumsum(gain)])
     lo, hi = float(bounds[0]), float(bounds[1])
+    tgt = np.full(n, float(target))
+    if target_shift is not None and len(target_shift):
+        sh = [float(v) for v in list(target_shift)[:n]]
+        tgt = tgt + np.asarray(sh + [sh[-1]] * (n - len(sh)))
     tr, ts = float(room), float(screed)
     heat = np.zeros(n)
     for k in range(n):
@@ -471,7 +478,7 @@ def simulate_heat(p: tn.TwoNodeParams, room: float, screed: float, ta: np.ndarra
         g_ff = (cum_g[j] - cum_g[k]) / (j - k)
         st = {"i": integral_kh, "t": None}
         s_ff = (cum_s[j] - cum_s[k]) / (j - k)
-        c = controller.cascade(p, st, 0.0, tr, target, ts, ta_ff, g_ff, freeze=True, bounds=bounds, sink_ff=s_ff)
+        c = controller.cascade(p, st, 0.0, tr, float(tgt[k]), ts, ta_ff, g_ff, freeze=True, bounds=bounds, sink_ff=s_ff)
         outlet = float(np.clip(float(c["outlet_raw"]), lo, hi))
         power = float(tn.planned_power(p, outlet, ts))
         heat[k] = power

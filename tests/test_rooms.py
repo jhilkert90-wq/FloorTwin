@@ -272,6 +272,20 @@ def test_plan_shift_raises_the_room():
     assert min(b["room_end_of_hour"][6:]) > min(a["room_end_of_hour"][6:])
 
 
+def test_baseline_holds_the_same_shifted_target():
+    """0.95.5, owner 2026-12-21: the band moves with the shift, "ohne Speicher" kept the plain target
+    and the savings came out too small with a positive shift."""
+    ss = tn.steady_state(P, 22.3, 0.0, P.q0)
+    ta, gain = np.zeros(N), np.full(N, P.q0)
+    plain = lf.simulate_heat(P, 22.3, ss["slab"], ta, gain, 22.3)
+    assert np.allclose(lf.simulate_heat(P, 22.3, ss["slab"], ta, gain, 22.3, target_shift=[0.0] * N), plain)
+    shifted = lf.simulate_heat(P, 22.3, ss["slab"], ta, gain, 22.3, target_shift=[0.3] * 6)   # last value holds
+    assert np.allclose(shifted, lf.simulate_heat(P, 22.3, ss["slab"], ta, gain, 22.6))
+    b = storage.plan(P, room=22.3, screed=ss["slab"], ta=ta, gain=gain, target=22.3, prices=[0.30, 0.45] * 12,
+                     pv_surplus_kw=[0.0] * H, cop=[4.6] * H, baseline_heat=shifted, target_shift=[0.3] * N)
+    assert min(b["baseline_room_end_of_hour"][12:]) > 22.45           # baseline at the shifted target too
+
+
 # ------------------------------------------------------------------ cycle
 def _cycle(mode, values):
     config.set_option("room_control_mode", mode)

@@ -1045,8 +1045,13 @@ class FloorTwin:
         # jumps of up to 0.06 K moved the next hours by kilowatts from one cycle to the next
         room = float(x[0]) if x is not None and x[0] is not None else m.room
         valve = forecast.valve_steps(p, m, hours, now_dt)                     # 0.92.3: at the screed
+        shift = None
+        if self.room_shift is not None and len(self.room_shift):        # 0.84.0: weighted room mean
+            shift = [round(float(v), 3) for v in self.room_shift[:len(ta)]]
+        # 0.95.5: the baseline ("ohne Speicher", savings) holds the same shifted target as the plan
         base = loadforecast.simulate_heat(p, room, x[1], ta, gain, target, float(self.ctrl.get("i") or 0.0),
-                                          (float(config.CLAMP_MIN_ABS), float(config.CLAMP_MAX_ABS)), valve=valve)
+                                          (float(config.CLAMP_MIN_ABS), float(config.CLAMP_MAX_ABS)), valve=valve,
+                                          target_shift=shift)
         curve = loadforecast.cop_curve(self.load, now_dt)
         cop = [loadforecast.cop_at(curve, t) for t in storage.hourly_means(ta, hours)]
         filled = None
@@ -1063,9 +1068,6 @@ class FloorTwin:
                                      defrost=self._defrost_on)
         run_left = self._run_hours_left(now, running)
         prev = self.state.get("plan_prev") or {}
-        shift = None
-        if self.room_shift is not None and len(self.room_shift):        # 0.84.0: weighted room mean
-            shift = [round(float(v), 3) for v in self.room_shift[:len(ta)]]
         hold = self._comfort_start(now, p, m, x, ta, gain, target + (shift[0] if shift else 0.0), running,
                                    states, prev, row)
         elapsed = (now - float(prev.get("t") or 0.0)) / 3600.0

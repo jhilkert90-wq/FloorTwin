@@ -959,3 +959,8 @@
 - A fixed `legend.icon: "rect"` hides every line pattern. Per-entry icons need `legend.data`
   (`{name, icon}`); a `path://` icon is stretched onto itemWidth × itemHeight (22 × 3 here), so the
   dash and dot paths are drawn on that grid. Dash arrays: first value ≤ 3 reads as dotted.
+
+## Comfort band with the room shift (0.95.5)
+- With the room control active the band is in reference-sensor units and moves with the shift
+  over the day; for the rooms it stays fixed. The owner's band −0.1/+0.3 K gives about +0.1 K mean
+  over the target when the plan uses it fully; that is the stored heat, not an error.

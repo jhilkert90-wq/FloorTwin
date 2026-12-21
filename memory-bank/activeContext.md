@@ -1,6 +1,11 @@
 # Active context
 
-_Last updated: 2026-12-20 (0.95.4)_
+_Last updated: 2026-12-21 (0.95.5)_
+
+## 0.95.5 (2026-12-21) – shifted target in the baseline and the band
+- Owner asked whether the wandering band (room shift over the day) is a problem. Control: no. Found:
+  the baseline (savings, "ohne Speicher") kept the plain target, the chart band used today's
+  target only. Both follow the shift now. Owner kept the band −0.1/+0.3 K (no "mean on target").
 
 ## 0.95.4 (2026-12-20) – line patterns in the legends
 - Owner: solid and dashed lines looked alike in every legend. `chart()` now wraps `setOption` and

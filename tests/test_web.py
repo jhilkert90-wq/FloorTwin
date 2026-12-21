@@ -1655,3 +1655,15 @@ console.log(JSON.stringify(legendIcons({ legend: { data: ["x"] }, series: [] }).
     out = subprocess.run([node, "-e", probe], capture_output=True, text=True, timeout=30).stdout.splitlines()
     assert json.loads(out[0]) == [["a", "rect"], ["b", "dash"], ["c", "dash"], ["d", "dot"], ["e", "rect"]]
     assert json.loads(out[1]) == ["x"]                               # an explicit legend stays as it is
+
+
+def test_timeline_plan_carries_the_target_per_hour(client):
+    """0.95.5: the comfort band of the plan chart follows the shifted target hour by hour."""
+    t0 = datetime(2026, 12, 21, 9, 50, tzinfo=timezone.utc)
+    row = _row(t0, target=22.3, target_eff=22.5)
+    row["storage"]["target_shift_k"] = [0.2, 0.1, 0.0, -0.1, 0.05]
+    _write_log([row])
+    plan = client.get("/api/timeline").json()["plan"]
+    assert [p["target"] for p in plan] == [22.5, 22.4, 22.3, 22.2, 22.35]
+    js = open(os.path.join(ROOT, "app/floortwin/web/static/app.js"), encoding="utf-8").read()
+    assert "data: bandAreas(hist, plan, target," in js

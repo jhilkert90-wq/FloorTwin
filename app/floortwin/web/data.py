@@ -325,8 +325,12 @@ def timeline(hours: float = 24.0) -> Dict[str, Any]:
             v = sto.get(key) or []
             return _f(v[h], digits) if h < len(v) else None
 
+        tg0 = _f(row.get("target"))
+        tsh = sto.get("target_shift_k") or []
         for h in range(n):
             plan.append({
+                # 0.95.5: the target of this hour (with the room-control shift) – the band follows it
+                "target": None if tg0 is None else _f(tg0 + float((tsh[h] if h < len(tsh) else (tsh[-1] if tsh else 0.0)) or 0.0)),
                 "t": (start + timedelta(hours=h)).isoformat() if start else None,
                 "heat": col("heat_kw", h), "base": col("baseline_heat_kw", h),
                 "price": None if col("price", h, 4) is None else round(col("price", h, 4) * 100, 2),

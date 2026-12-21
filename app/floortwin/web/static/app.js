@@ -441,7 +441,7 @@ function timelineOption(hist, plan, tl) {
       lineStyle: { color: css("--room"), width: 2 }, itemStyle: { color: css("--room") },
       markLine: nowLine,
       markArea: target != null ? { silent: true, itemStyle: { color: css("--room"), opacity: 0.08 },
-        data: [[{ yAxis: target - (band.below_k || 0) }, { yAxis: target + (band.above_k || 0) }]] } : undefined },
+        data: bandAreas(hist, plan, target, band.below_k || 0, band.above_k || 0, now, xMin, xMax) } : undefined },
     { name: tr("Raum Plan"), type: "line", xAxisIndex: 0, yAxisIndex: 0, showSymbol: false, data: roomPlan,
       lineStyle: { color: css("--room"), width: 2, type: [6, 4] }, itemStyle: { color: css("--room") } },
     { name: tr("ohne Speicher"), type: "line", xAxisIndex: 0, yAxisIndex: 0, showSymbol: false, data: basePlan,
@@ -1877,6 +1877,24 @@ function targetHint(n) {
   const sh = roomShift(n);
   return sh == null ? "" : sh > 0 ? tr("Raumausgleich: der Referenzfühler ist wärmer als das gewichtete Raummittel, sein Ziel liegt deshalb über dem Soll.")
     : tr("Raumausgleich: der Referenzfühler ist kälter als das gewichtete Raummittel, sein Ziel liegt deshalb unter dem Soll.");
+}
+// 0.95.5: the comfort band follows the target of each moment (the room-control shift moves it over
+// the day); one rectangle per stretch of the same target (to 0.01 K)
+function bandAreas(hist, plan, target, below, above, now, xMin, xMax) {
+  const pts = hist.filter((r) => r.target != null).map((r) => [new Date(r.t).getTime(), r.target])
+    .concat(plan.filter((p) => p.target != null).map((p) => [new Date(p.t).getTime(), p.target]))
+    .filter((p) => p[0] >= (xMin || -Infinity) && p[0] <= (xMax || Infinity)).sort((a, b) => a[0] - b[0]);
+  if (!pts.length) return [[{ yAxis: target - below }, { yAxis: target + above }]];
+  const out = [];
+  let a = pts[0][0], tg = pts[0][1];
+  for (let i = 1; i <= pts.length; i++) {
+    const p = pts[i];
+    if (p && Math.abs(p[1] - tg) < 0.01) continue;
+    const b = p ? p[0] : (xMax || pts[pts.length - 1][0] + 3600e3);
+    out.push([{ xAxis: a, yAxis: tg - below }, { xAxis: b, yAxis: tg + above }]);
+    if (p) { a = p[0]; tg = p[1]; }
+  }
+  return out;
 }
 function signed(v, d = 2) { return v == null ? "–" : (v > 0 ? "+" : "") + fmt(v, d); }
 

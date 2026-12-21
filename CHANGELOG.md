@@ -8,6 +8,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.95.5] - 2026-12-21
+
+### Fixed
+- Room control active: the comparison "ohne Speicher" and the savings now hold the same shifted
+  target as the storage plan (before, a positive shift made the savings look too small).
+- Plan chart: the comfort band follows the target of each hour instead of today's target only.
+
 ## [0.95.4] - 2026-12-20
 
 ### Fixed
@@ -2227,7 +2234,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.4...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.5...HEAD
+[0.95.5]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.4...v0.95.5
 [0.95.4]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.3...v0.95.4
 [0.95.3]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.2...v0.95.3
 [0.95.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.1...v0.95.2

@@ -306,7 +306,8 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     up_grid = target + cheap_k
     up_pv = target + max(pv_k, cheap_k, 0.0)
     # 0.84.0: weighted room mean – the band and the comfort term move per step with the shift of
-    # the reference target (rooms.target_shift); the baseline and the curve keep the plain target
+    # the reference target (rooms.target_shift); since 0.95.5 the caller simulates the baseline heat
+    # with the same shift, the heating curve keeps the plain target
     sh = np.zeros(n)
     if target_shift is not None and len(target_shift):
         ts_in = np.asarray(list(target_shift)[:n], float)

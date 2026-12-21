@@ -224,7 +224,6 @@
  "Abgleiche": "Matches",
  "Abkühlung je Tagesstunde (K/h).": "Cooling per hour of day (K/h).",
  "Absenken": "Lowering",
- "Absenken bis": "Lower to",
  "Absenken bis Ziel − K (teurer Strom)": "Lower to target − K (expensive electricity)",
  "Abstand über dem Mittel K": "Distance above the mean K",
  "Abstimmen gestartet ({d} Tage, {n} Stufen) – das dauert eine Weile, die Seite zeigt die Restzeit.": "Tuning started ({d} days, {n} steps) – this takes a while, the page shows the remaining time.",
@@ -789,7 +788,6 @@
  "Letzter Regelzyklus vor {m} min – die Regelschleife hängt oder ist gestoppt.": "Last control cycle {m} min ago – the control loop is stuck or stopped.",
  "Letzter Zyklus ohne Zeitstempel.": "Last cycle without a time stamp.",
  "Letzter Zyklus vor {m} min.": "Last cycle {m} min ago.",
- "Linien: Band um das Ziel (Absenken bei teurem Strom, Vorheizen mit Netz- oder PV-Strom).": "Lines: band around the target (lowering at expensive electricity, preheating with grid or PV electricity).",
  "Log-Auswertung": "Log evaluation",
  "Länge m": "Length m",
  "Längster Lauf": "Longest run",
@@ -1226,9 +1224,6 @@
  "Volumen": "Volume",
  "Von": "From",
  "Vorheizen": "Pre-heating",
- "Vorheizen (Netz)": "Preheat (grid)",
- "Vorheizen (Netz, PV)": "Preheat (grid, PV)",
- "Vorheizen (PV)": "Preheat (PV)",
  "Vorheizen auf {c} K und Absenken auf {e} K gesetzt.": "Pre-heating set to {c} K and lowering to {e} K.",
  "Vorheizen bis Ziel + K (PV-Überschuss)": "Preheat to target + K (PV surplus)",
  "Vorheizen bis Ziel + K (günstiger Strom)": "Preheat to target + K (cheap electricity)",
@@ -1801,5 +1796,7 @@
  "Raumausgleich: der Referenzfühler ist kälter als das gewichtete Raummittel, sein Ziel liegt deshalb unter dem Soll.": "Room balance: the reference sensor is colder than the weighted room mean, so its target is below the set target.",
  "{0} K zum Ziel für den Referenzfühler": "{0} K to the target for the reference sensor",
  "Übersetzt das Raumziel auf den Referenzfühler; geheizt wird nach dem Abstand des Referenzfühlers zu diesem Ziel.": "Translates the room target to the reference sensor; heating follows the distance of the reference sensor to this target.",
- "{0} ist am kältesten und schon voll offen: genau angleichen geht nur, indem die übrigen Kreise gedrosselt werden; der Vorlauf steigt dafür um {1} K. „Ausgewogen“ oder „möglichst offen“ drosseln kaum und lassen etwas Spreizung.": "{0} is the coldest and already fully open: an exact balance is only possible by throttling the other circuits; the supply rises by {1} K for it. “Balanced” or “as open as possible” hardly throttle and leave some spread."
+ "{0} ist am kältesten und schon voll offen: genau angleichen geht nur, indem die übrigen Kreise gedrosselt werden; der Vorlauf steigt dafür um {1} K. „Ausgewogen“ oder „möglichst offen“ drosseln kaum und lassen etwas Spreizung.": "{0} is the coldest and already fully open: an exact balance is only possible by throttling the other circuits; the supply rises by {1} K for it. “Balanced” or “as open as possible” hardly throttle and leave some spread.",
+ "Vorheizen mit PV bis": "Preheat with PV up to",
+ "Flächen: Band um das Ziel je Stunde – grün von „Absenken bis“ bis „Vorheizen mit Netzstrom“, gelb darüber bis „Vorheizen mit PV“ in den Stunden mit PV-Überschuss; gestrichelt: das Ziel.": "Areas: band around the target per hour – green from “lower to” up to “preheat with grid power”, yellow above it up to “preheat with PV” in the hours with PV surplus; dashed: the target."
 }

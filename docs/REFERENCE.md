@@ -2087,7 +2087,8 @@ weighted 0.5^(age / 14 days) so recent days count more (0.86.0);
   Speicher" and with it the savings use the same shift – `loadforecast.simulate_heat(target_shift=…)`
   – only the heating curve keeps the plain target), the comfort start uses target_ref(now). The band
   in the plan chart follows the target of each hour (history: `target_eff`, plan: target +
-  `target_shift_k`). The cycle row has the block `rooms`.
+  `target_shift_k`); since 0.95.6 the PV band (target + cheap … target + PV offset) is drawn on top
+  in yellow in the hours with PV surplus, in the plan chart and in the room chart of the storage page. The cycle row has the block `rooms`.
   The page switches the mode with the buttons *Aus*, *Nur anzeigen (shadow)*, *Regelung aktiv*.
 - **Input for the hydraulic balancing** (0.87.0, option `balance_room_source`, `nights` default |
   `room_model`): nightly the room models also store, per room and local day of the last 21 days,

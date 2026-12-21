@@ -964,3 +964,5 @@
 - With the room control active the band is in reference-sensor units and moves with the shift
   over the day; for the rooms it stays fixed. The owner's band −0.1/+0.3 K gives about +0.1 K mean
   over the target when the plan uses it fully; that is the stored heat, not an error.
+- ECharts `scale: true` sizes the axis by the series only: a markArea outside the data is clipped,
+  so the plan chart's room axis takes min/max functions that include the band (0.95.6).

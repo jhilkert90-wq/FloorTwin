@@ -400,7 +400,7 @@ function renderPlan(root) {
   }
   root.innerHTML = `
     <div class="card"><h3>${tr("24 h zurück · {0} h Plan", [(tl.plan || []).length || 24])}</h3><div id="tl" class="chart" style="height:560px"></div>
-      <div class="legend"><span><i style="background:${css("--room")}"></i>${tr("Raum")}</span><span><i class="dash" style="color:${css("--room")}"></i>${tr("Raum Plan")}</span><span><i class="dot" style="color:${css("--mu")}"></i>${tr("ohne Speicher")}</span>
+      <div class="legend"><span><i style="background:${css("--room")}"></i>${tr("Raum")}</span><span><i class="dash" style="color:${css("--room")}"></i>${tr("Raum Plan")}</span><span><i class="dot" style="color:${css("--mu")}"></i>${tr("ohne Speicher")}</span>${(tl.band || {}).pv_k > ((tl.band || {}).above_k || 0) + 0.001 ? `<span><i style="background:${css("--warn")};opacity:.4;height:8px"></i>${tr("Vorheizen mit PV bis")}</span>` : ""}
       <span><i style="background:${css("--heat")}"></i>${tr("Wärme")}</span><span><i style="background:${css("--dhw")}"></i>${tr("Warmwasser")}</span>${(tl.plan || []).some((p) => (p.pv || 0) > 0.01) ? `<span><i style="background:${css("--warn")}"></i>${tr("PV-Überschuss (kW el)")}</span>` : ""}${(tl.history || []).some((r) => (r.pv || 0) > 0.01) || (tl.plan || []).some((p) => (p.pv_fc || 0) > 0.01) ? `<span><i style="background:${css("--cheap")}"></i>${tr("PV (kW el, gestrichelt: Prognose)")}</span>` : ""}${(tl.plan || []).some((p) => p.hz != null) ? `<span><i style="background:${css("--plan")}"></i>${tr("Verdichter Hz (Plan, laut Profil)")}</span>` : ""}${fireLegend()}<span><i style="background:${css("--cheap")}"></i>${tr("günstig")}</span><span><i style="background:${css("--price")}"></i>${tr("mittel")}</span><span><i style="background:${css("--exp")}"></i>${tr("teuer")}</span></div></div>
     ${isExpert() ? `<div class="card mt"><h3>${tr("Plan je Stunde")}</h3><div id="ptab" class="scroll"></div></div>` : ""}`;
   const el = $("#tl");
@@ -426,8 +426,15 @@ function timelineOption(hist, plan, tl) {
     type: "time", gridIndex: i, min: xMin, max: xMax, axisLine: { lineStyle: { color: line } },
     axisLabel: { show: i === 2, color: mu, formatter: (v) => `${hh(v)}h` }, splitLine: { show: false }, axisTick: { show: false },
   }));
+  const tgs = hist.map((r) => r.target).concat(plan.map((p) => p.target)).filter((v) => v != null);
+  const pvOn = (band.pv_k || 0) > (band.above_k || 0) + 0.001 && (hist.some((r) => (r.pv_sur || 0) > 0.05) || plan.some((p) => (p.pv || 0) > 0.05));
+  const bandLo = target == null || !tgs.length ? null : Math.min(...tgs) - (band.below_k || 0);
+  const bandHi = target == null || !tgs.length ? null : Math.max(...tgs) + (pvOn ? band.pv_k || 0 : band.above_k || 0);
   const yAxis = [
-    { gridIndex: 0, scale: true, axisLabel: { color: mu, formatter: (v) => fmt(v, 1) }, splitLine: { lineStyle: { color: line, type: "dashed" } } },
+    // 0.95.6: the axis also covers the band (price band, and the PV band where there is surplus)
+    { gridIndex: 0, scale: true, min: (v) => (bandLo == null ? v.min : Math.floor((Math.min(v.min, bandLo) - 0.02) * 20) / 20),
+      max: (v) => (bandHi == null ? v.max : Math.ceil((Math.max(v.max, bandHi) + 0.02) * 20) / 20),
+      axisLabel: { color: mu, formatter: (v) => fmt(v, 2) }, splitLine: { lineStyle: { color: line, type: "dashed" } } },
     { gridIndex: 1, min: 0, axisLabel: { color: mu }, splitLine: { lineStyle: { color: line, type: "dashed" } } },
     { gridIndex: 2, scale: true, axisLabel: { color: mu }, splitLine: { show: false } },
     { gridIndex: 1, min: 0, position: "right", axisLabel: { color: mu, formatter: (v) => `${v}` }, splitLine: { show: false } },
@@ -443,7 +450,9 @@ function timelineOption(hist, plan, tl) {
       markArea: target != null ? { silent: true, itemStyle: { color: css("--room"), opacity: 0.08 },
         data: bandAreas(hist, plan, target, band.below_k || 0, band.above_k || 0, now, xMin, xMax) } : undefined },
     { name: tr("Raum Plan"), type: "line", xAxisIndex: 0, yAxisIndex: 0, showSymbol: false, data: roomPlan,
-      lineStyle: { color: css("--room"), width: 2, type: [6, 4] }, itemStyle: { color: css("--room") } },
+      lineStyle: { color: css("--room"), width: 2, type: [6, 4] }, itemStyle: { color: css("--room") },
+      markArea: target != null && (band.pv_k || 0) > (band.above_k || 0) + 0.001 ? { silent: true, itemStyle: { color: css("--warn"), opacity: 0.14 },
+        data: pvBandAreas(hist, plan, band.above_k || 0, band.pv_k || 0, xMin, xMax) } : undefined },
     { name: tr("ohne Speicher"), type: "line", xAxisIndex: 0, yAxisIndex: 0, showSymbol: false, data: basePlan,
       lineStyle: { color: mu, width: 1.2, type: [3, 3] }, itemStyle: { color: mu } },
     { name: tr("Wärme"), type: "line", xAxisIndex: 1, yAxisIndex: 1, showSymbol: false, stack: "hist", data: hist.map((r) => [r.t, r.heat]),
@@ -1454,13 +1463,24 @@ function drawStorage(D) {
   const room = [ln(`${tr("Raum")} ${lbl}`, stoEnd(show, "room", D.room_now), css("--room"), { lineStyle: { color: css("--room"), width: 2.2 } })];
   if (sim) room.push(ln(tr("Raum aktueller Plan"), stoEnd(plan, "room", D.room_now), css("--room"), dash(css("--room"))));
   if (show.base_room) room.push(ln(tr("Raum ohne Speicher"), stoEnd(show, "base_room", D.room_now), css("--mu"), dot(css("--mu"))));
+  // 0.95.6: the band follows the target of each hour (room-control shift); price band green, the PV
+  // band above it yellow in the hours with PV surplus; the target as a dotted step line
+  const tgh = show.t.map((_, i) => (tg == null ? null : tg + ((show.shift || plan.shift || [])[i] || 0)));
   if (tg != null && band) {
-    room[0].markLine = { silent: true, symbol: "none", lineStyle: { color: css("--tx2"), type: [2, 4], width: 1 }, label: { color: css("--mu"), fontSize: 10, position: "insideEndTop" },
-      data: [{ yAxis: tg - band.expensive_k, name: tr("Absenken bis") }, { yAxis: tg, name: tr("Ziel") }].concat(Math.abs(band.cheap_k - band.pv_k) < 0.001
-        ? [{ yAxis: tg + band.cheap_k, name: tr("Vorheizen (Netz, PV)") }] : [{ yAxis: tg + band.cheap_k, name: tr("Vorheizen (Netz)") }, { yAxis: tg + band.pv_k, name: tr("Vorheizen (PV)") }]).map((d) => Object.assign(d, { label: { formatter: d.name } })) };
+    const x = (i) => new Date(show.t[i]).getTime();
+    room[0].markArea = { silent: true, itemStyle: { color: css("--room"), opacity: 0.08 },
+      data: tgh.map((t, i) => [{ xAxis: x(i), yAxis: t - band.expensive_k }, { xAxis: x(i) + H_MS, yAxis: t + band.cheap_k }]) };
+    if (band.pv_k > band.cheap_k + 0.001) {
+      const pvh = tgh.map((t, i) => [t, (show.pv || [])[i] || 0, i]).filter(([, v]) => v > 0.05);
+      if (pvh.length) room.push({ name: tr("Vorheizen mit PV bis"), type: "line", data: [], silent: true, itemStyle: { color: css("--warn") }, lineStyle: { width: 0 },
+        markArea: { silent: true, itemStyle: { color: css("--warn"), opacity: 0.16 },
+          data: pvh.map(([t, , i]) => [{ xAxis: x(i), yAxis: t + band.cheap_k }, { xAxis: x(i) + H_MS, yAxis: t + band.pv_k }]) } });
+    }
+    room.push(ln(tr("Ziel"), tgh.map((t, i) => [x(i), t]).concat(show.t.length ? [[x(show.t.length - 1) + H_MS, tgh[tgh.length - 1]]] : []),
+      css("--tx2"), { step: "end", lineStyle: { color: css("--tx2"), width: 1.2, type: [8, 4] } }));
   }
   const ys = [].concat(...room.map((s) => s.data.map((p) => p[1]))).filter((v) => v != null);
-  if (tg != null && band) ys.push(tg - band.expensive_k, tg + Math.max(band.cheap_k, band.pv_k));
+  if (tg != null && band) tgh.forEach((t) => ys.push(t - band.expensive_k, t + Math.max(band.cheap_k, band.pv_k)));
   chart($("#sto2")).setOption({ animation: false, legend: legendOpt(), tooltip: tip(), grid, xAxis: stoAxisX(),
     yAxis: axisY({ min: Math.min(...ys) - 0.05, max: Math.max(...ys) + 0.05, axisLabel: { color: css("--mu"), formatter: (v) => fmt(v, 1) } }), series: room });
   // 3. screed and expected supply
@@ -1620,7 +1640,7 @@ function renderStorage(root) {
     ${stoFormHTML(D)}
     <div class="grid g-why mt">
       ${chartCard("sto1", tr("Wärme, Preis und Grenzen"), chartH(300), [D.price_text, D.limits_text].filter(Boolean).map(md).join(" "))}
-      ${chartCard("sto2", tr("Raum"), chartH(300), tr("Linien: Band um das Ziel (Absenken bei teurem Strom, Vorheizen mit Netz- oder PV-Strom)."))}
+      ${chartCard("sto2", tr("Raum"), chartH(300), tr("Flächen: Band um das Ziel je Stunde – grün von „Absenken bis“ bis „Vorheizen mit Netzstrom“, gelb darüber bis „Vorheizen mit PV“ in den Stunden mit PV-Überschuss; gestrichelt: das Ziel."))}
       ${chartCard("sto3", tr("Estrich und erwarteter Vorlauf"), chartH(320), tr("Vorlauf: Stundenmittel des erwarteten Vorlaufs (Estrich + Wärme ÷ Wärmeübergang); Lücken = keine Wärme geplant. Gesendet wird zusätzlich die Anpassung an die Wärmepumpe – die Raute zeigt den Wert jetzt."))}
       ${(D.series.outdoor && D.series.cop) ? chartCard("sto4", tr("Außentemperatur und COP") + (D.cop_source || ""), chartH(300), tr("Der Plan rechnet jede Stunde mit dem COP bei der vorhergesagten Außentemperatur – wärmere Stunden sind billiger, dazu kommt der COP-Verlust durch höheren Vorlauf.")) : ""}
     </div>
@@ -1895,6 +1915,26 @@ function bandAreas(hist, plan, target, below, above, now, xMin, xMax) {
     if (p) { a = p[0]; tg = p[1]; }
   }
   return out;
+}
+// 0.95.6: the PV band (target + cheap … target + PV) in the hours with PV surplus; it follows the
+// target of each moment like the price band
+function pvBandAreas(hist, plan, above, pvk, xMin, xMax) {
+  const H1 = 3600e3, out = [];
+  const add = (a, b, tg) => {
+    const last = out[out.length - 1];
+    if (last && Math.abs(last[0].xAxis2 - a) < 1 && Math.abs(last[0].tg - tg) < 0.01) { last[1].xAxis = b; last[0].xAxis2 = b; return; }
+    out.push([{ xAxis: a, yAxis: tg + above, xAxis2: b, tg }, { xAxis: b, yAxis: tg + pvk }]);
+  };
+  const h = hist.filter((r) => r.target != null);
+  h.forEach((r, i) => {
+    const a = new Date(r.t).getTime(), b = i + 1 < h.length ? new Date(h[i + 1].t).getTime() : a + 600e3;
+    if ((r.pv_sur || 0) > 0.05 && a >= (xMin || -Infinity)) add(a, b, r.target);
+  });
+  plan.forEach((p) => {
+    const a = new Date(p.t).getTime();
+    if (p.target != null && (p.pv || 0) > 0.05 && a <= (xMax || Infinity)) add(a, a + H1, p.target);
+  });
+  return out.map(([s, e]) => [{ xAxis: s.xAxis, yAxis: s.yAxis }, e]);
 }
 function signed(v, d = 2) { return v == null ? "–" : (v > 0 ? "+" : "") + fmt(v, d); }
 

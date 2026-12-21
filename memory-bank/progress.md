@@ -1,5 +1,8 @@
 # Progress
 
+## Added (0.95.6)
+- PV band in the plan chart and the storage room chart, following the target per hour.
+
 ## Fixed (0.95.5)
 - Baseline and savings use the room-control shift; plan chart band follows the target per hour.
 

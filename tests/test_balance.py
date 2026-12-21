@@ -249,5 +249,6 @@ def test_bottleneck_names_the_cold_fully_open_room(owner, rec):
     for c in free.circuits:
         c.fully_open = False                          # the cold rooms could be opened: no bottleneck
     assert b.recommend(free, summary, goal="equal")["bottleneck"] is None
-    js = open(os.path.join(os.path.dirname(__file__), "..", "app/floortwin/web/static/app.js"), encoding="utf-8").read()
+    with open(os.path.join(os.path.dirname(__file__), "..", "app/floortwin/web/static/app.js"), encoding="utf-8") as fh:
+        js = fh.read()
     assert 'R.goal_key === "equal" && R.bottleneck' in js

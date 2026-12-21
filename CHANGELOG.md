@@ -8,6 +8,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.95.6] - 2026-12-21
+
+### Added
+- Plan charts: the PV band (pre-heating with PV surplus up to target + PV offset) is shown in
+  yellow in the hours with surplus and follows the target like the price band; the room chart of
+  the storage page draws its band per hour instead of fixed lines.
+
 ## [0.95.5] - 2026-12-21
 
 ### Fixed
@@ -2234,7 +2241,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.5...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.6...HEAD
+[0.95.6]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.5...v0.95.6
 [0.95.5]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.4...v0.95.5
 [0.95.4]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.3...v0.95.4
 [0.95.3]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.2...v0.95.3

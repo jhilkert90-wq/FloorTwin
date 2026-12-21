@@ -313,6 +313,8 @@ def timeline(hours: float = 24.0) -> Dict[str, Any]:
             "dhw": bool(m.get("dhw")), "pv": _f(m.get("pv_kw")),
             "fire": _f(((r.get("fire") or {}).get("kw") or 0.0)),
             "fire_temp": _f((r.get("fire") or {}).get("temp", m.get("fire_temp")), 0),     # 0.73.0: Kamin page
+            # 0.95.6: PV surplus of the cycle's hour – the PV band is drawn where there was some
+            "pv_sur": _f(((r.get("storage") or {}).get("pv_surplus_kw") or [None])[0]),
         })
     row = rows[-1] if rows and (rows[-1].get("storage") or {}).get("heat_kw") else last_cycle("storage")
     plan = []
@@ -349,7 +351,8 @@ def timeline(hours: float = 24.0) -> Dict[str, Any]:
             p["hz"] = hz[h] if h < len(hz) else None
     newest = rows[-1] if rows else (row or last_cycle())
     band = {"below_k": _f(getattr(config, "PRICE_EXPENSIVE_OFFSET_K", 0.0)),
-            "above_k": _f(getattr(config, "PRICE_CHEAP_OFFSET_K", 0.0))}
+            "above_k": _f(getattr(config, "PRICE_CHEAP_OFFSET_K", 0.0)),
+            "pv_k": _f(getattr(config, "PV_OFFSET_K", 0.0))}
     return {"history": hist, "plan": plan, "plan_ts": row.get("ts") if row else None, "band": band,
             "dhw_window": dhw_window(row, newest),
             "costs": {k: _f((row or {}).get("storage", {}).get(k)) for k in

@@ -1617,6 +1617,11 @@ def test_standard_expert_toggle_is_wired():
         assert "isExpert()" in body[:body.index("\nfunction ")], fn
 
 
+def _app_js():
+    with open(os.path.join(ROOT, "app/floortwin/web/static/app.js"), encoding="utf-8") as fh:
+        return fh.read()
+
+
 def test_room_tile_shows_set_target_next_to_shifted_target(client):
     """0.95.2, owner screenshot 2026-12-20 17:36: "Ziel 22,5" while input_number.soll_rt is 22.3 (room shift +0.2 K)."""
     t0 = datetime(2026, 12, 20, 16, 30, tzinfo=timezone.utc)
@@ -1626,7 +1631,7 @@ def test_room_tile_shows_set_target_next_to_shifted_target(client):
     _write_log([_row(t0, target=22.3)])
     n = client.get("/api/now").json()
     assert n["target"] == n["target_set"] == 22.3                # no shift: the tile stays "Ziel 22,3"
-    js = open(os.path.join(ROOT, "app/floortwin/web/static/app.js"), encoding="utf-8").read()
+    js = _app_js()
     assert "targetText(n, narrow)" in js and "targetText(n, false)" in js and 'tr("Ziel {0} (Soll {1} {2} K Räume)"' in js
     assert 'tr("{0} K zum Ziel für den Referenzfühler"' in js and "Übersetzt das Raumziel auf den Referenzfühler" in js
 
@@ -1635,8 +1640,7 @@ def test_legend_shows_the_line_pattern():
     """0.95.4, owner 2026-12-20: solid and dashed lines looked alike in every legend."""
     import shutil
     import subprocess
-    path = os.path.join(ROOT, "app/floortwin/web/static/app.js")
-    js = open(path, encoding="utf-8").read()
+    js = _app_js()
     assert "itemWidth: 22" in js and "set(legendIcons(opt), ...rest)" in js
     assert 'tr("Raum (gestrichelt = Plan)")' not in js and '<i class="dash"' in js
     node = shutil.which("node")
@@ -1665,5 +1669,20 @@ def test_timeline_plan_carries_the_target_per_hour(client):
     _write_log([row])
     plan = client.get("/api/timeline").json()["plan"]
     assert [p["target"] for p in plan] == [22.5, 22.4, 22.3, 22.2, 22.35]
-    js = open(os.path.join(ROOT, "app/floortwin/web/static/app.js"), encoding="utf-8").read()
+    js = _app_js()
     assert "data: bandAreas(hist, plan, target," in js
+
+
+def test_timeline_pv_band_inputs(client, monkeypatch):
+    """0.95.6, owner 2026-12-21: the PV band should be drawn and follow the target like the price band."""
+    monkeypatch.setattr(config, "STORAGE_MODE", "active")
+    t0 = datetime(2026, 12, 21, 11, 0, tzinfo=timezone.utc)
+    row = _row(t0, target=22.3, target_eff=22.5)
+    row["storage"]["pv_surplus_kw"] = [1.2, 0.0, 0.0, 0.0, 0.0]
+    row["storage"]["target_shift_k"] = [0.2, 0.1, 0.0, 0.0, 0.0]
+    _write_log([row])
+    tl = client.get("/api/timeline").json()
+    assert tl["history"][-1]["pv_sur"] == 1.2 and "pv_k" in tl["band"]
+    assert client.get("/api/storage").json()["series"]["shift"][:2] == [0.2, 0.1]
+    js = _app_js()
+    assert "data: pvBandAreas(hist, plan," in js and 'tr("Vorheizen mit PV bis")' in js

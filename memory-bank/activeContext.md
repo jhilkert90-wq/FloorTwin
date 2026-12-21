@@ -1,6 +1,11 @@
 # Active context
 
-_Last updated: 2026-12-21 (0.95.5)_
+_Last updated: 2026-12-21 (0.95.6)_
+
+## 0.95.6 (2026-12-21) – PV band in the charts
+- Owner wished the PV band shown and moving like the price band. Plan chart: yellow areas per
+  stretch with surplus (history `pv_sur` = the cycle's `pv_surplus_kw[0]`); storage page: band per
+  hour (series `shift`), PV band yellow, target dashed. The y axis now covers the band.
 
 ## 0.95.5 (2026-12-21) – shifted target in the baseline and the band
 - Owner asked whether the wandering band (room shift over the day) is a problem. Control: no. Found:

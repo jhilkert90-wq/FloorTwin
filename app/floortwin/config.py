@@ -51,6 +51,7 @@ DEFAULTS: Dict[str, Any] = {
     "fireplace_temp_entity": "",
     "sun_protection_entity": "",
     "wind_speed_entity": "",       # 0.76.0: wind speed sensor (optional; forecast from the weather entity)
+    "irradiance_entity": "",       # 0.106.0: brightness or global irradiance (only used without a PV sensor)
     "return_valve_entities": "",   # 0.42.0: valves that take heat from the floor loop (comma list)
     "dhw_status_entity": "",
     "defrost_status_entity": "",
@@ -129,6 +130,7 @@ DEFAULTS: Dict[str, Any] = {
     "two_node_fit_heat_balance": False,         # 0.99.0 (under trial): use the set fitted with the measured heat
     "pv_forecast_formats": False,               # 0.103.0 (under trial): Solcast, lists, several forecast sensors
     "sun_season": False,                        # 0.105.0 (under trial): yearly course of the sun heat per kW PV
+    "sun_without_pv": False,                    # 0.106.0 (under trial): sun heat from sky and weather, no PV needed
     "setup_guide": False,                       # 0.103.0 (under trial): guided setup with the mode switch
     "two_node_disturbance_keep": False,         # 0.99.0 (under trial): carry the unexplained heat over to a new set
     "two_node_params_source": "auto",       # auto (0.98.0: default) = nightly fit once it has learned; config

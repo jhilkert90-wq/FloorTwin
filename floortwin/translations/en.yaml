@@ -94,6 +94,9 @@ configuration:
   sun_protection_entity:
     name: '[Core] Sun protection'
     description: Binary sensor, on while the blinds are down (optional).
+  irradiance_entity:
+    name: '[Core] Brightness or global irradiance'
+    description: 'Sensor in lx or W/m² (optional). Only without a PV sensor and with sun_without_pv: FloorTwin estimates the sun from it. Where it hangs matters little; FloorTwin learns what it reads under a clear sky.'
   wind_speed_entity:
     name: '[Core] Wind speed'
     description: >-
@@ -322,6 +325,9 @@ configuration:
   sun_season:
     name: '[Model] Yearly course of the sun heat (under trial)'
     description: 'In summer less sun comes through the windows at the same PV power than in winter. Switched on, FloorTwin takes this into account instead of learning it again over weeks. Needs pv_south_kwp or pv_north_kwp. Dashboard page "Entwicklung". Default off.'
+  sun_without_pv:
+    name: '[PV] Sun heat without a PV system (under trial)'
+    description: 'Without a PV sensor FloorTwin estimates the sun from its position and the clouds or from irradiance_entity. With a PV sensor the option changes nothing. Dashboard page "Entwicklung". Default off.'
   setup_guide:
     name: '[Operation] Guided setup (under trial)'
     description: 'Shows six steps on top of the dashboard page "Einstellungen", from the sensors to switching on, with a ready automation and the switch between shadow and active. Dashboard page "Entwicklung". Default off.'

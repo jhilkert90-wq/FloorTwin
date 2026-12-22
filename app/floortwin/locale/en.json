@@ -2033,5 +2033,19 @@
  "Verschiebung bisher": "Offset so far",
  "Jahresgang der Sonnenwärme": "Yearly course of the sun heat",
  "Im Winter scheint die tiefe Sonne in die Fenster, im Sommer vor allem aufs Dach, auch aufs Norddach. Zur gleichen PV-Leistung gehört dann weniger Wärme im Raum. Bisher lernt FloorTwin das erst über Wochen nach. Eingeschaltet rechnet es den Jahresgang aus Sonnenstand und Größe deiner PV mit ein.": "In winter the low sun shines into the windows, in summer mostly on the roof, also on the roof to the north. The same PV power then means less heat in the room. So far FloorTwin only learns this over weeks. Switched on, it takes the yearly course into account, from the sun's position and the size of your PV.",
- "Nachgerechnet mit den Daten eines Hauses in 8 Monaten: Fehler der Raumtemperatur in sonnigen Stunden nach 8 h 0,16 statt 0,21 K, in keinem Monat schlechter. Für Juni bis Oktober fehlen Daten.": "Computed with the data of one house in 8 months: error of the room temperature in sunny hours after 8 h 0.16 instead of 0.21 K, worse in no month. There are no data for June to October."
+ "Nachgerechnet mit den Daten eines Hauses in 8 Monaten: Fehler der Raumtemperatur in sonnigen Stunden nach 8 h 0,16 statt 0,21 K, in keinem Monat schlechter. Für Juni bis Oktober fehlen Daten.": "Computed with the data of one house in 8 months: error of the room temperature in sunny hours after 8 h 0.16 instead of 0.21 K, worse in no month. There are no data for June to October.",
+ "Helligkeit oder Globalstrahlung": "Brightness or global irradiance",
+ "Nur ohne PV-Sensor: Daraus schätzt FloorTwin die Sonne genauer als aus dem Wetter. Wirkt mit der Funktion „Sonnenwärme ohne PV“ auf der Seite „Entwicklung“ (Ansicht Experte).": "Only without a PV sensor: from it FloorTwin estimates the sun better than from the weather. Works with the feature “Sun heat without PV” on the page “Development” (view Expert).",
+ "Trage zuerst eine Wetter-Entität oder einen Helligkeitssensor ein.": "First enter a weather entity or a brightness sensor.",
+ "Geschätzt aus {e}.": "Estimated from {e}.",
+ "Gut ist die Schätzung, wenn erwartete und gemessene PV an jedem Tag ähnlich sind.": "The estimate is good when expected and measured PV are similar on every day.",
+ "Gut ist die Schätzung, wenn Sonne und gemessene PV gemeinsam steigen und fallen.": "The estimate is good when sun and measured PV rise and fall together.",
+ "Deine Regelung nutzt weiter die gemessene PV.": "Your control keeps using the measured PV.",
+ "Klarer Himmel": "Clear sky",
+ "Sonne an den Fenstern": "Sun on the windows",
+ "PV erwartet": "PV expected",
+ "PV gemessen": "PV measured",
+ "Sonnenwärme ohne PV": "Sun heat without PV",
+ "Für Häuser ohne PV-Anlage: FloorTwin schätzt die Sonne aus Sonnenstand und Bewölkung oder aus einem Helligkeitssensor. Bisher kennt es dort keine Sonne. Die geschätzte Sonne zählt nur als Wärme, nie als Strom. Mit einem PV-Sensor ändert sich nichts.": "For houses without a PV system: FloorTwin estimates the sun from its position and the clouds or from a brightness sensor. So far it knows no sun there. The estimated sun only counts as heat, never as electricity. With a PV sensor nothing changes.",
+ "Nachgerechnet mit den Daten eines Hauses im Oktober und November: Fehler der Raumtemperatur in sonnigen Stunden nach 8 h 0,34 K ohne Sonne, 0,22 K mit Wetter, 0,16 K mit Helligkeitssensor, 0,17 K mit PV.": "Computed with the data of one house in October and November: error of the room temperature in sunny hours after 8 h 0.34 K without sun, 0.22 K with the weather, 0.16 K with a brightness sensor, 0.17 K with PV."
 }

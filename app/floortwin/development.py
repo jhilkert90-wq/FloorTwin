@@ -174,7 +174,42 @@ def season_results() -> Optional[Dict[str, Any]]:
             "rows": rows}
 
 
+def estimate_results() -> Optional[Dict[str, Any]]:
+    """Estimated sun of the last days next to the measured PV (0.106.0), also while switched off."""
+    from . import sunestimate
+    d = sunestimate.days()
+    if d is None:
+        if not sunestimate.source_entity():
+            return {"text": t("Trage zuerst eine Wetter-Entität oder einen Helligkeitssensor ein."), "columns": [], "rows": []}
+        return None
+    pv = any("pv_kwh" in x for x in d["days"])
+    expected = any("pv_expected_kwh" in x for x in d["days"])
+    rows = []
+    for x in reversed(d["days"]):
+        day = datetime.fromisoformat(x["day"])
+        row = [f"{day.day:02d}.{day.month:02d}.", f"{num(100.0 * x['clear'], 0)} %"]
+        if not expected:                             # four columns fit on a phone
+            row.append(f"{num(x['sun_kwh'], 1)} kWh")
+        for key, on in (("pv_expected_kwh", expected), ("pv_kwh", pv)):
+            if on:
+                row.append(f"{num(x[key], 1)} kWh" if key in x else "–")
+        rows.append(row)
+    text = t("Geschätzt aus {e}.", e=d["source"])
+    if pv:
+        text += " " + (t("Gut ist die Schätzung, wenn erwartete und gemessene PV an jedem Tag ähnlich sind.") if expected
+                       else t("Gut ist die Schätzung, wenn Sonne und gemessene PV gemeinsam steigen und fallen."))
+        text += " " + t("Deine Regelung nutzt weiter die gemessene PV.")
+    return {"text": text, "rows": rows,
+            "columns": [t("Tag"), t("Klarer Himmel"), t("PV erwartet") if expected else t("Sonne an den Fenstern")]
+            + ([t("PV gemessen")] if pv else [])}
+
+
 FEATURES: List[Feature] = [
+    Feature(option="sun_without_pv", name=N_("Sonnenwärme ohne PV"),
+            text=N_("Für Häuser ohne PV-Anlage: FloorTwin schätzt die Sonne aus Sonnenstand und Bewölkung oder aus einem Helligkeitssensor. Bisher kennt es dort keine Sonne. Die geschätzte Sonne zählt nur als Wärme, nie als Strom. Mit einem PV-Sensor ändert sich nichts."),
+            since="0.106.0", place=N_("Einstellungen → Experteneinstellungen → PV- und Wetterprognose"),
+            measured=N_("Nachgerechnet mit den Daten eines Hauses im Oktober und November: Fehler der Raumtemperatur in sonnigen Stunden nach 8 h 0,34 K ohne Sonne, 0,22 K mit Wetter, 0,16 K mit Helligkeitssensor, 0,17 K mit PV."),
+            results=estimate_results),
     Feature(option="sun_season", name=N_("Jahresgang der Sonnenwärme"),
             text=N_("Im Winter scheint die tiefe Sonne in die Fenster, im Sommer vor allem aufs Dach, auch aufs Norddach. Zur gleichen PV-Leistung gehört dann weniger Wärme im Raum. Bisher lernt FloorTwin das erst über Wochen nach. Eingeschaltet rechnet es den Jahresgang aus Sonnenstand und Größe deiner PV mit ein."),
             since="0.105.0", place=N_("Einstellungen → Experteneinstellungen → Modell und Fit"),

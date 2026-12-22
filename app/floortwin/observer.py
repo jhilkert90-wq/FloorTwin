@@ -113,6 +113,12 @@ class Measurement:
     valve_ret_k: Optional[float] = None  # 0.53.0: shift of the return by the open circuits [K]
     valve_open: Optional[List[float]] = None  # 0.53.0: 1 / 0 per switched circuit (for the dashboard)
     wind: Optional[float] = None        # 0.76.0: wind speed [m/s] (None = no sensor)
+    sun_est_kw: Optional[float] = None  # 0.106.0: estimated sun without a PV sensor (heat, never electricity)
+
+    @property
+    def sun_kw(self) -> float:
+        """What the model's sun heat is computed from: the PV power, without PV the estimate."""
+        return self.pv_kw if self.sun_est_kw is None else self.sun_est_kw
 
     @property
     def heating_floor(self) -> bool:
@@ -122,11 +128,20 @@ class Measurement:
                 and self.outlet - self.inlet >= tn.floor_min_spread_k())
 
     def as_log(self) -> Dict[str, Any]:
-        return {"room": rnd(self.room), "outdoor": rnd(self.outdoor, 2), "outlet": rnd(self.outlet, 2),
+        out = {"room": rnd(self.room), "outdoor": rnd(self.outdoor, 2), "outlet": rnd(self.outlet, 2),
                 "inlet": rnd(self.inlet, 2), "power_kw": rnd(self.power_kw), "pv_kw": rnd(self.pv_kw),
                 "sun": self.sun, "fireplace": rnd(self.fireplace, 3), "dhw": self.dhw,
                 "fire_temp": rnd(self.fire_temp, 1), "valve": self.valve, "valve_ret_k": rnd(self.valve_ret_k, 3),
                 "valve_open": self.valve_open, "wind": rnd(self.wind, 1)}
+        if self.sun_est_kw is not None:
+            out["sun_est_kw"] = rnd(self.sun_est_kw)
+        return out
+
+
+def logged_sun_kw(meas: Dict[str, Any]) -> Optional[float]:
+    """:attr:`Measurement.sun_kw` of a logged measurement."""
+    est = num(meas.get("sun_est_kw"))
+    return num(meas.get("pv_kw")) if est is None else est
 
 
 def read_measurement(ha: Any, states: Dict[str, Any]) -> Measurement:
@@ -330,7 +345,7 @@ class Observer:
         power = power if power is not None else 0.0
         valve_prev = num(inp.get("valve")) or 0.0
         power -= p.kv * valve_prev                    # 0.42.0: heat a return valve takes from the loop
-        gain = float(tn.gains_kw(p, inp.get("pv_kw", 0.0), inp.get("sun", 0.0), inp.get("fireplace", 0.0),
+        gain = float(tn.gains_kw(p, logged_sun_kw(inp) or 0.0, inp.get("sun", 0.0), inp.get("fireplace", 0.0),
                                  afternoon_share=tn.afternoon(last_t), season=solar.season(last_t)))
         if p.uw > 0 and num(inp.get("wind")) is not None:        # 0.76.0: wind heat loss
             gain += float(tn.wind_gain(p, num(inp.get("wind")), x[0], ta))
@@ -495,7 +510,7 @@ class Observer:
 
         def heat(p: tn.TwoNodeParams, ts: float) -> float:
             q = (ts - room) / p.r - p.u * (room - ta)
-            q += float(tn.gains_kw(p, num(inp.get("pv_kw")) or 0.0, num(inp.get("sun")) or 0.0,
+            q += float(tn.gains_kw(p, logged_sun_kw(inp) or 0.0, num(inp.get("sun")) or 0.0,
                                    num(inp.get("fireplace")) or 0.0, afternoon_share=tn.afternoon(t),
                                    season=solar.season(t)))
             if num(inp.get("wind")) is not None:

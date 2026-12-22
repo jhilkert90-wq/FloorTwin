@@ -40,15 +40,19 @@ MIN_SIN = 0.02               # sun lower than about 1°: no beam
 
 def position(epoch_s: Any, lat: Optional[float] = None, lon: Optional[float] = None) -> Tuple[Any, Any]:
     """(sine of the sun's height, horizontal part of the sun's direction towards the equator); 0 at night."""
-    t = np.asarray(epoch_s, dtype=float)
     lat = location.latitude() if lat is None else lat
+    return _angles(np.radians(lat), *_sun(epoch_s, lon))
+
+
+def _sun(epoch_s: Any, lon: Optional[float] = None) -> Tuple[Any, Any]:
+    """(declination, hour angle) of the sun [rad]."""
+    t = np.asarray(epoch_s, dtype=float)
     lon = location.longitude() if lon is None else lon
     doy = (t / 86400.0) % 365.2425 + 1.0
     decl = np.radians(23.45) * np.sin(2 * np.pi * (284.0 + doy) / 365.2425)
     b = 2 * np.pi * (doy - 81.0) / 364.0
     eot_h = (9.87 * np.sin(2 * b) - 7.53 * np.cos(b) - 1.5 * np.sin(b)) / 60.0
-    hour = np.radians(15.0 * ((t / 3600.0) % 24.0 + lon / 15.0 + eot_h - 12.0))
-    return _angles(np.radians(lat), decl, hour)
+    return decl, np.radians(15.0 * ((t / 3600.0) % 24.0 + lon / 15.0 + eot_h - 12.0))
 
 
 def _angles(la: float, decl: Any, hour: Any) -> Tuple[Any, Any]:
@@ -84,11 +88,29 @@ def _day(doy: int, lat: float) -> Tuple[float, float, float]:
     ground = clear_sky(height)
     planes = ((TILT_DEG, 1.0), (TILT_DEG, -1.0), (90.0, 1.0))
     s, n, front = (float(np.sum(on_plane(height, south, ground, DIFFUSE * ground, *p)) * 2.5 / 15.0) for p in planes)
-    # east and west windows, their mean: one of the two sees the sun
-    side = np.abs(np.cos(decl) * np.sin(hour)) * (height > 0.0)
-    east_west = float(np.sum(on_plane(height, side, ground, DIFFUSE * ground, 90.0)
-                             + on_plane(height, -side, ground, DIFFUSE * ground, 90.0)) / 2.0 * 2.5 / 15.0)
+    east_west = float(np.sum(_sides(height, decl, hour, ground, DIFFUSE * ground)) * 2.5 / 15.0)
     return s, n, (1.0 - SIDE_WINDOWS) * front + SIDE_WINDOWS * east_west
+
+
+def _sides(height: Any, decl: Any, hour: Any, ground: Any, diffuse: Any) -> Any:
+    """Mean irradiance [kW/m²] on east and west windows: one of the two sees the sun."""
+    side = np.abs(np.cos(decl) * np.sin(hour)) * (height > 0.0)
+    return (on_plane(height, side, ground, diffuse, 90.0) + on_plane(height, -side, ground, diffuse, 90.0)) / 2.0
+
+
+def on_windows(epoch_s: Any, ground: Any, diffuse: Any) -> Any:
+    """Irradiance [kW/m²] on the house's windows at these times (0.106.0)."""
+    decl, hour = _sun(epoch_s)
+    height, south = _angles(np.radians(location.latitude()), decl, hour)
+    return ((1.0 - SIDE_WINDOWS) * on_plane(height, south, ground, diffuse, 90.0)
+            + SIDE_WINDOWS * _sides(height, decl, hour, ground, diffuse))
+
+
+def roof_kw(epoch_s: Any, ground: Any, diffuse: Any, south_kwp: float, north_kwp: float) -> Any:
+    """Output [same unit as ``ground``, per m² → per kWp] of the PV at these times (0.106.0)."""
+    height, south = position(epoch_s)
+    return PERFORMANCE * (south_kwp * on_plane(height, south, ground, diffuse, TILT_DEG)
+                          + north_kwp * on_plane(height, south, ground, diffuse, TILT_DEG, -1.0))
 
 
 def day_yield(doy: float, lat: Optional[float] = None) -> Dict[str, float]:
@@ -123,9 +145,16 @@ def sizes() -> Tuple[float, float]:
     return tuple(max(0.0, float(getattr(config, k, 0.0) or 0.0)) for k in ("PV_SOUTH_KWP", "PV_NORTH_KWP"))
 
 
+def estimated() -> bool:
+    """0.106.0: the sun heat comes from :mod:`floortwin.sunestimate`: switched on and no PV sensor."""
+    return bool(getattr(config, "SUN_WITHOUT_PV", False)) and not str(config.PV_POWER_ENTITY or "").strip()
+
+
 def enabled() -> bool:
-    """The control uses the yearly course: switched on and the PV size known."""
-    return bool(getattr(config, "SUN_SEASON", False)) and sum(sizes()) > 0.0
+    """The control uses the yearly course: switched on and the PV size known.
+
+    Not with estimated sun: that already is the irradiance on the windows."""
+    return bool(getattr(config, "SUN_SEASON", False)) and sum(sizes()) > 0.0 and not estimated()
 
 
 @lru_cache(maxsize=16)

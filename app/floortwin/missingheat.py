@@ -29,6 +29,7 @@ import numpy as np
 
 from . import model as tn
 from . import solar
+from .observer import logged_sun_kw
 
 LOGGER = logging.getLogger(__name__)
 
@@ -119,6 +120,7 @@ def read_rows(log_path: str, since: float) -> Dict[str, np.ndarray]:
                 if t < since or not isinstance(m, dict):
                     continue
                 st, obs = r.get("state") or {}, r.get("observer") or {}
+                m = {**m, "pv_kw": logged_sun_kw(m)}          # 0.106.0: the estimate without a PV sensor
                 out.append([t] + [_num(m.get(k)) for k in cols[1:8]]
                            + [_num((r.get("energy") or {}).get("heat_kwh"))]
                            + [_num(st.get(k)) for k in ("room", "screed", "dist_kw", "dist_slow_kw")]

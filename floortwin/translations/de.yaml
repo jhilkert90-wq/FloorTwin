@@ -87,6 +87,9 @@ configuration:
   sun_protection_entity:
     name: '[Kern] Sonnenschutz'
     description: Binärsensor, an während die Beschattung unten ist (optional).
+  irradiance_entity:
+    name: '[Kern] Helligkeit oder Globalstrahlung'
+    description: 'Sensor in lx oder W/m² (optional). Nur ohne PV-Sensor und mit sun_without_pv: daraus schätzt FloorTwin die Sonne. Wo er hängt, ist zweitrangig; FloorTwin lernt, was er bei klarem Himmel anzeigt.'
   wind_speed_entity:
     name: '[Kern] Windgeschwindigkeit'
     description: >-
@@ -317,6 +320,9 @@ configuration:
   sun_season:
     name: '[Modell] Jahresgang der Sonnenwärme (in Erprobung)'
     description: 'Im Sommer kommt bei gleicher PV-Leistung weniger Sonne durch die Fenster als im Winter. Eingeschaltet rechnet FloorTwin das mit ein, statt es erst über Wochen neu zu lernen. Braucht pv_south_kwp oder pv_north_kwp. Seite „Entwicklung“ im Dashboard. Standard: aus.'
+  sun_without_pv:
+    name: '[PV] Sonnenwärme ohne PV-Anlage (in Erprobung)'
+    description: 'Ohne PV-Sensor schätzt FloorTwin die Sonne aus Sonnenstand und Bewölkung oder aus irradiance_entity. Mit einem PV-Sensor ändert die Option nichts. Seite „Entwicklung“ im Dashboard. Standard: aus.'
   setup_guide:
     name: '[Betrieb] Geführte Einrichtung (in Erprobung)'
     description: 'Zeigt oben auf der Seite „Einstellungen“ sechs Schritte von den Sensoren bis zum Einschalten, mit fertiger Automation und Umschalter zwischen Schatten und Aktiv. Seite „Entwicklung“ im Dashboard. Standard: aus.'

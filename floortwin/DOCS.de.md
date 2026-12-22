@@ -429,6 +429,11 @@ Mit `pv_forecast_entity` plant FloorTwin die Sonne im Voraus.
             watts: "{{ forecast.watts }}"
   ```
 
+- **Sonnenwärme ohne PV-Anlage (0.106.0, in Erprobung):** Ohne PV-Sensor kennt FloorTwin keine Sonne und heizt an
+  sonnigen Tagen zu viel. Schalte **Entwicklung → Sonnenwärme ohne PV** ein. FloorTwin schätzt die Sonne dann aus
+  Sonnenstand und Bewölkung von `openweathermap_temp_entity`, besser aus einem Helligkeits- oder Strahlungssensor
+  (`irradiance_entity`, lx oder W/m²). Die Schätzung zählt nur als Wärme, nie als Strom. Mit einem PV-Sensor ändert
+  sich nichts; die Tabelle vergleicht die Schätzung dann mit deiner PV.
 - **Jahresgang der Sonnenwärme (0.105.0, in Erprobung):** Im Sommer kommt bei gleicher PV-Leistung weniger
   Sonne durch die Fenster als im Winter. Trage `pv_south_kwp` und `pv_north_kwp` ein (nur die Module, die dein
   PV-Sensor misst) und schalte **Entwicklung → Jahresgang der Sonnenwärme** ein. Die Tabelle dort vergleicht

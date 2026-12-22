@@ -21,6 +21,7 @@ import numpy as np
 
 from . import config, solar
 from . import model as tn
+from .observer import logged_sun_kw
 
 LEADS_H = (1, 3, 6)
 RUNNING_KW = 0.3
@@ -223,7 +224,7 @@ def hourly_inputs(rows: List[Dict[str, Any]], p: tn.TwoNodeParams) -> Optional[D
             m, stt, sto = r.get("meas") or {}, r.get("state") or {}, r.get("storage") or {}
             if m.get("outdoor") is not None:
                 vals["ta"].append(float(m["outdoor"]))
-            g = float(tn.gains_kw(p, float(m.get("pv_kw") or 0.0), float(m.get("sun") or 0.0),
+            g = float(tn.gains_kw(p, float(logged_sun_kw(m) or 0.0), float(m.get("sun") or 0.0),
                                   float(m.get("fireplace") or 0.0), float(stt.get("dist_kw") or 0.0),
                                   afternoon_share=tn.afternoon(r["_t"]), season=solar.season(r["_t"])))
             if p.uw and m.get("wind") is not None and m.get("room") is not None and m.get("outdoor") is not None:

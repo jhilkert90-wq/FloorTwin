@@ -386,6 +386,13 @@ with `with_sun_ref` to the window they learn on. A change of `sun_ref` alone car
 (`Observer.transfer`). Rooms: `rooms.sun_share`, reference from `sun_window` in the model file.
 `sunseason.nightly` compares both ways per calendar month (`sun_season.json`, final months are kept).
 
+**Sun without PV (`sun_without_pv`, 0.106.0, under trial).** `solar.estimated()` = option on and no PV sensor. Live:
+`sunestimate.now_kw` → `Measurement.sun_est_kw`; the model reads `Measurement.sun_kw` (estimate, else PV), logs go through
+`observer.logged_sun_kw`. Forecast: `forecast.sun_steps` with `_WEATHER_CACHE["sky"]`. Electricity keeps
+`pv_kw`. Nightly: `sunestimate.nightly` keeps the raw clearness in `two_node_data/sun_estimate.csv.gz` (meta in
+`sun_estimate.json`); `fit.run` then hands `sunestimate.apply(store)` to every learning step, the saved store keeps the
+measured PV. Parameter files carry `sun_estimated`; on a mismatch `load_set` takes `two_node_gpv`.
+
 **PV outage (0.105.0).** `data.prepare` drops days whose PV stayed at 0 from morning to evening.
 
 ## Installation assistant (`wizard.py`, 0.19.0)

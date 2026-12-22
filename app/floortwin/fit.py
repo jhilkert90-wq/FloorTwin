@@ -491,6 +491,8 @@ def load_set(name: str) -> Optional[tn.TwoNodeParams]:
                              if k in data["params"] or k not in tdd.NEW_PARAM_KEYS})   # older sets lack them
         # 0.105.0: the season the learned sun heat stands for (0 while ``sun_season`` is off)
         p = replace(p, sun_ref=solar.reference(data.get("data_from"), data.get("data_to")))
+        if bool(data.get("sun_estimated")) != solar.estimated():
+            p = replace(p, gpv=base.gpv, dpv=0.0)        # 0.106.0: learned per kW of another sun
         return p if p.valid() else None
     except (KeyError, TypeError, ValueError):
         return None
@@ -897,6 +899,7 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = 
     _write_json(_path(PARAMS_FILE), {
         "params": result["params_new"], "accepted_at": now.isoformat(), "status": result["status"],
         "data_from": result["data_from"], "data_to": result["data_to"],
+        **({"sun_estimated": True} if solar.estimated() else {}),
         "n_train": len(train), "n_val": len(val),
         "val_mae_4h": result["val_mae_new"]["4h"], "val_mae_4h_previous": result["val_mae_current"]["4h"],
         "observer_dist_val_kw": result["observer_dist_val_kw"],
@@ -1083,6 +1086,17 @@ def run(do_ingest: bool = True, do_fit: bool = True, ha_client: Any = None) -> D
         except Exception as exc:  # pragma: no cover - logged, never fatal
             LOGGER.exception("Defrost profile update failed")
             summary["defrost_profile"] = {"status": "error", "reason": str(exc)}
+        try:                                    # 0.106.0: how clear the sky was, from the same history
+            from . import sunestimate
+            summary["sun_estimate"] = sunestimate.nightly(ha_client, store)
+        except Exception as exc:  # pragma: no cover - logged, never fatal
+            LOGGER.exception("Sun estimate failed")
+            summary["sun_estimate"] = {"status": "error", "reason": str(exc)}
+    if solar.estimated():                       # the learning below sees the estimate instead of PV
+        from . import sunestimate
+        measured, store = store, sunestimate.apply(store)
+    else:
+        measured = store
     if do_fit:
         try:                                    # fireplace heat and course from its temperature (0.35.0)
             from . import fireplace
@@ -1120,7 +1134,7 @@ def run(do_ingest: bool = True, do_fit: bool = True, ha_client: Any = None) -> D
         try:
             summary["fit"] = fit_once(store, fresh=fresh)
             if fresh and summary["fit"].get("status") in WRITTEN and len(store):
-                save_store(store, fresh_fit_pending=False)        # the next fits are ordinary again
+                save_store(measured, fresh_fit_pending=False)        # the next fits are ordinary again
         except Exception as exc:  # pragma: no cover - logged, never fatal
             LOGGER.exception("Two-node fit failed")
             summary["fit"] = {"status": "error", "reasons": [str(exc)],

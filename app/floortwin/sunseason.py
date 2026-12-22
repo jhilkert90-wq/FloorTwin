@@ -66,8 +66,8 @@ def month_check(g: pd.DataFrame, start: pd.Timestamp, end: pd.Timestamp) -> Opti
 
 def nightly(store: pd.DataFrame, now: Optional[datetime] = None) -> Dict[str, Any]:
     """Check the running month and up to ``MAX_NEW`` finished ones that are missing."""
-    if sum(solar.sizes()) <= 0.0:
-        return {"status": "skipped", "reason": "no PV size"}
+    if sum(solar.sizes()) <= 0.0 or solar.estimated():
+        return {"status": "skipped", "reason": "no PV size or no PV sensor"}
     if not len(store):
         return {"status": "skipped", "reason": "no data"}
     ts = pd.Timestamp(now or tf._now()).tz_convert("UTC")

@@ -8,6 +8,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.106.0] - 2026-12-22
+
+### Added
+- Under trial on the page *Entwicklung*, off by default: **sun heat without a PV system**. FloorTwin estimates the sun
+  from its position and the clouds of the weather entity, or from a brightness or irradiance sensor. The estimate counts
+  as heat only, never as electricity. With a PV sensor nothing changes; the page then compares the estimate with your PV.
+- Optional sensor `irradiance_entity` (lx or W/m²) in the sensor picker, used by this feature only.
+
 ## [0.105.0] - 2026-12-22
 
 ### Added
@@ -2410,7 +2418,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.105.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.106.0...HEAD
+[0.106.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.105.0...v0.106.0
 [0.105.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.104.0...v0.105.0
 [0.104.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.103.0...v0.104.0
 [0.103.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.102.0...v0.103.0

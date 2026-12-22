@@ -418,6 +418,11 @@ FloorTwin plans the sun ahead with `pv_forecast_entity`.
             watts: "{{ forecast.watts }}"
   ```
 
+- **Sun heat without a PV system (0.106.0, under trial):** without a PV sensor FloorTwin knows no sun and heats too
+  much on sunny days. Switch on **Entwicklung → Sonnenwärme ohne PV**. FloorTwin then estimates the sun from its
+  position and the clouds of `openweathermap_temp_entity`, or better from a brightness or irradiance sensor
+  (`irradiance_entity`, lx or W/m²). The estimate only counts as heat, never as electricity. With a PV sensor nothing
+  changes; the table then compares the estimate with your PV.
 - **Yearly course of the sun heat (0.105.0, under trial):** in summer less sun comes through the windows at the
   same PV power than in winter. Enter `pv_south_kwp` and `pv_north_kwp` (only the modules your PV sensor
   measures) and switch on **Entwicklung → Jahresgang der Sonnenwärme**. The table there compares both ways

@@ -1,5 +1,10 @@
 # Progress
 
+## Added (0.106.0)
+- `sun_without_pv` (under trial): `sunestimate.py`, `irradiance_entity`, own field `sun_est_kw`, nightly collection of the
+  clearness, comparison with a PV sensor on the card.
+- Not tested: a real installation without PV; spring and summer.
+
 ## Added / fixed (0.105.0)
 - `sun_season` (under trial): `sun_ref` in the parameter set, `sunseason.py` with the monthly comparison.
 - The nightly fit and the dashboard are own processes and now load `location.json` (before: default longitude).

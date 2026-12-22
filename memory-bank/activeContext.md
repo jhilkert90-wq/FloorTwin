@@ -1,6 +1,14 @@
 # Active context
 
-_Last updated: 2026-12-22 (0.105.0)_
+_Last updated: 2026-12-22 (0.106.0)_
+
+## 0.106.0 (2026-12-22) – sun heat without PV, under trial
+- `sun_without_pv` on the page "Entwicklung", off. The owner has PV: switched on, only the comparison on the card is of
+  interest, the control is identical (checked over 40 cycles).
+- With this the four packages of the review are done. Five features wait for the owner's release:
+  `two_node_disturbance_keep`, `two_node_fit_heat_balance`, `setup_guide`, `pv_forecast_formats`, `sun_season`; plus this one.
+- Next: export about a week after the 0.99.0 features were switched on; whole December for the README in January;
+  answer on the PV sensor (below).
 
 ## 0.105.0 (2026-12-22) – yearly course of the sun heat, under trial
 - `sun_season` on the page "Entwicklung", off. Better in each of 8 months on the owner's data; no data for summer.
@@ -8,7 +16,6 @@ _Last updated: 2026-12-22 (0.105.0)_
   `sensor.pv_leistung_gefiltert` still shows what 5 kWp south and 5 kWp north deliver. Does the sensor miss the new
   modules? For the options the sizes the sensor measures count (5 and 5 now).
 - The owner switches it on only after the comparison of the 0.99.0 features; release at the earliest after spring.
-- Next: 0.106.0 sun heat without PV (`sun_without_pv`).
 
 ## 0.104.0 (2026-12-22) – PV size in the assistant, hardware, honest savings
 - First of three releases for the rest of package 4 (plan approved by the owner). `solar.py` is the shared

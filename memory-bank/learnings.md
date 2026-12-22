@@ -1,5 +1,14 @@
 # Learnings
 
+## Sun without a PV sensor (2026-12-22, owner's data October and November 2026)
+- Weather codes alone remove most of the error of a model without sun (sunny hours, 8 h ahead: 0.34 → 0.22 K); the
+  owner's brightness sensor is as good as PV (0.16 against 0.17 K).
+- That sensor reads about 200 lx per W/m² under a clear sky, not the usual 115: it hangs on a wall. A fixed factor
+  would be wrong, so the clear-sky reading is learned.
+- Medians of the measured clearness fit the chosen factors: partly cloudy 0.84, overcast 0.38, rain 0.13.
+- Closed loop, simulated house: overheating falls a lot, the heat used only by 1 %. The gain is comfort, not money.
+- `test_storage_goals` fails when the machine is overloaded: the solver hits its time limit after stage 1.
+
 ## Sun heat per kW PV changes over the year (2026-12-22, owner's data and geometry)
 - With gpv learned on 60 days, the next month's room is predicted too warm in spring (+0.23 K in March) and too cold
   in November (−0.23 K). The geometric course removes most of it: error in sunny hours 0.208 → 0.160 K.

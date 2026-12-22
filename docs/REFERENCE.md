@@ -209,6 +209,39 @@ setting stays. Features that are not released are removed. Bug fixes and safety 
 their place. `GET /api/development`, action `dev_switch`; the list is `app/floortwin/development.py`.
 A feature can show live results of your own house in a table (0.99.0).
 
+**Sun heat without a PV system** (`sun_without_pv`, 0.106.0, off). The model reads the sun from the PV power;
+without PV it knew none. Switched on and without `pv_power_entity`, FloorTwin estimates it:
+
+`sun = 10 m² × irradiance on the windows (sun's position, clearness)`
+
+The clearness is the share of the clear-sky light, 0 to 1. Under a grey sky the direct sun falls faster than the
+light as a whole (clearness^1.5). The unit gives numbers like a PV system of about 10 kWp, so model, fit and
+start values stay as they are. Sources in this order:
+
+1. `irradiance_entity`: lx, klx or W/m². FloorTwin learns what it reads under a clear sky (90 % quantile of its own
+   history, 0.4 to 2.5 times the usual reading), so a sensor on a wall works too.
+2. `openweathermap_temp_entity`: `cloud_coverage` (clearness 1 − 0.75 · c^3.4), else the condition: sunny 1, partly
+   cloudy 0.75, cloudy 0.35, rain, snow and fog 0.22.
+3. Nothing known: medium clouds, 0.6.
+
+The forecast uses the hourly weather forecast; the clearness now fades into it over 3 h. The estimate has its own field
+`meas.sun_est_kw`; PV surplus, prices, plan cost and statistics never see it. Every night FloorTwin
+collects the clearness from Home Assistant's history, also while the option is off. The fit leaves out hours with an
+unknown sky. A set learned with the other sun starts with the sun heat from the assistant.
+
+Room temperature 8 h ahead, owner's house, October and November 2026, 4-day blocks not used for learning:
+
+| Sun from | all hours | sunny hours |
+|---|---|---|
+| nothing | 0.22 K | 0.34 K |
+| weather | 0.14 K | 0.22 K |
+| brightness sensor | 0.12 K | 0.16 K |
+| PV | 0.13 K | 0.17 K |
+
+In a simulated house without PV (12 days, a quarter of the forecast hours wrong) the time more than 0.3 K above the target
+fell from 4.7 to 0.4 h a day in November and from 6.1 to 1.8 h in March. The heat used stayed nearly the same (−1 %): the
+gain is comfort. Limits: one house, autumn data only, no real installation without PV yet.
+
 **Yearly course of the sun heat** (`sun_season`, 0.105.0, off). gpv, the room heat per kW of PV power, is learned
 on the last 60 days and used as if it were the same all year. It is not: from winter to summer it falls to
 about half (geometry for equal roofs to the south and north). Switched on, FloorTwin uses

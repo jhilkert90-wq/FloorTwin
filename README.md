@@ -76,6 +76,7 @@ is optional and switches itself on once its entity is set:
 - hourly or 15-minute prices (the Tibber integration, or any price sensor such as Nord Pool,
   EPEX Spot or Octopus Energy, plus a price forecast for later hours),
   PV power and PV forecast (learned timing and hourly correction), weather forecast, wind speed;
+  without PV the sun can be estimated from the weather or a brightness sensor (under trial);
 - the house's electricity use and a home battery's charge, so only real PV surplus goes into
   heat; the sun protection, whose course over the day FloorTwin learns;
 - fireplace temperature, switched circuits (room thermostats, a basement valve);

@@ -251,6 +251,44 @@ class HAClient:
             out.append((ts, max(0.0, float(e["wind_speed"]) * f)))
         return out
 
+    def get_hourly_forecast_sky(self, weather_entity: str, n: int) -> List[tuple]:
+        """Hourly ``(epoch seconds, condition, cloud coverage % or None)`` of the forecast (0.106.0)."""
+        if not weather_entity:
+            return []
+        try:
+            svc = self._service("weather", "get_forecasts",
+                                {"entity_id": [weather_entity], "type": "hourly"}, timeout=10.0)
+            entries = svc[weather_entity]["forecast"]
+        except Exception as exc:
+            LOGGER.debug("Weather forecast unavailable: %s", exc)
+            return []
+        out = []
+        for e in entries[:n]:
+            try:
+                ts = datetime.fromisoformat(str(e.get("datetime")).replace("Z", "+00:00")).timestamp()
+            except (TypeError, ValueError, AttributeError):
+                continue
+            out.append((ts, e.get("condition"), e.get("cloud_coverage")))
+        return out
+
+    def get_state_history(self, entity_id: str, start_time: datetime, end_time: Optional[datetime] = None,
+                          timeout: float = 120) -> Optional[List[tuple]]:
+        """History of one entity with its attributes: ``(timestamp, state, attributes)`` (0.106.0)."""
+        params = {"filter_entity_id": entity_id, "significant_changes_only": "false"}
+        if end_time is not None:
+            params["end_time"] = end_time.isoformat()
+        try:
+            resp = requests.get(f"{self.url}/api/history/period/{start_time.isoformat()}",
+                                headers=self.headers, params=params, timeout=timeout)
+            resp.raise_for_status()
+            data = resp.json()
+        except (requests.RequestException, ValueError) as exc:
+            LOGGER.warning("HA state history request failed: %s", exc)
+            return None
+        return [(rec.get("last_updated") or rec.get("last_changed"), rec.get("state"), rec.get("attributes") or {})
+                for history in (data if isinstance(data, list) else []) for rec in history or []
+                if rec.get("last_updated") or rec.get("last_changed")]
+
     def get_attribute_history(self, entity_id: str, attribute: str, start_time: datetime,
                               end_time: Optional[datetime] = None, timeout: float = 120) -> Optional[List[tuple]]:
         """History of one attribute (e.g. the weather entity's ``humidity``) as ``(timestamp, value)``."""

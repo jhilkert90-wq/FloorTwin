@@ -3,6 +3,8 @@
 ## Sun geometry (0.104.0)
 `solar.py` is the only place for sun position and irradiance on planes; "south" means towards the equator. It
 depends on `location.latitude()` / `longitude()` only, never on measurements.
+Sun and electricity are two things (0.106.0): the model reads `Measurement.sun_kw`, money reads `pv_kw`. New code that
+needs sun heat must not read `pv_kw`, and nothing that counts kWh of electricity may read `sun_kw`.
 Yearly course (0.105.0, under trial): `gpv(t) = gpv · season(t) / sun_ref`; the stored gpv always stands for the mean season
 of the days it was learned on, so there is nothing to convert when the option or the PV size changes.
 

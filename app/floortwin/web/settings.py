@@ -405,7 +405,7 @@ EXPERT_GROUPS: List[Tuple[str, Tuple[str, ...], Tuple[str, ...]]] = [
       "two_node_horizon_hours", "two_node_cr", "two_node_cs", "two_node_r", "two_node_u", "two_node_gpv", "two_node_bl",
       "two_node_gfp", "two_node_q0", "two_node_s0", "two_node_eta", "two_node_kv", "two_node_dpv", "two_node_uw")),
     (N_("Zusätzliche Sensoren"),                          # easier with the picker in "Einrichtung prüfen"
-     ("wind_speed_entity", "sun_protection_entity", "return_valve_entities", "household_power_entity",
+     ("wind_speed_entity", "irradiance_entity", "sun_protection_entity", "return_valve_entities", "household_power_entity",
       "battery_soc_entity", "price_forecast_entity", "dhw_load_temp_entity", "dhw_top_temp_entity",
       "hp_supply_setpoint_entity", "hp_compressor_frequency_entity", "hp_start_estimate_entity"),
      ("fireplace_status_entity", "disinfection_status_entity", "dhw_boost_heater_entity",

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
-from .. import config, pvforecast, units, wind
+from .. import config, pvforecast, sunestimate, units, wind
 from ..i18n import N_, num, t
 
 REQ, HP, HOT, POWER, WEATHER, FIRE, COOL = "base", "hp", "dhw", "power", "weather", "fire", "cool"
@@ -94,6 +94,8 @@ SENSORS: List[Sensor] = [
     # --- weather
     Sensor("wind_speed_entity", N_("Windgeschwindigkeit"), "wind", (0.0, 60.0), ("wind",), WEATHER,
            N_("Wind kühlt das Haus schneller aus; FloorTwin lernt, wie stark.")),
+    Sensor("irradiance_entity", N_("Helligkeit oder Globalstrahlung"), "irradiance", (0.0, 2600.0), ("helligkeit", "bright", "lux", "illumin", "strahlung", "irradiance", "solar_radiation"), WEATHER,
+           N_("Nur ohne PV-Sensor: Daraus schätzt FloorTwin die Sonne genauer als aus dem Wetter. Wirkt mit der Funktion „Sonnenwärme ohne PV“ auf der Seite „Entwicklung“ (Ansicht Experte).")),
     Sensor("sun_protection_entity", N_("Sonnenschutz geschlossen"), "on_off", _ON, ("jalousie", "rollladen", "rolladen", "sonnenschutz", "blind", "shade"), WEATHER,
            N_("An, solange Jalousien oder Rollläden unten sind. Dann kommt weniger Sonnenwärme ins Haus.")),
     # --- fireplace
@@ -115,12 +117,13 @@ DOMAINS: Dict[str, Tuple[str, ...]] = {
     "weather": ("weather",), "number": ("number", "input_number"), "setpoint": ("number", "input_number"),
     "price": ("sensor", "event"),
 }
-_UNITS = {"percent": ("%",), "frequency": ("hz",), "minutes": ("min", "h", "s"), "wind": tuple(wind.TO_MS)}
+_UNITS = {"percent": ("%",), "frequency": ("hz",), "minutes": ("min", "h", "s"), "wind": tuple(wind.TO_MS),
+          "irradiance": ("lx", "lux", "klx", "w/m²", "w/m2")}
 LABEL = {"temperature": "°C", "power": "kW", "flow": "l/min", "percent": "%", "frequency": "Hz", "number": "Hz",
-         "minutes": "min", "wind": "m/s"}
+         "minutes": "min", "wind": "m/s", "irradiance": "W/m²"}
 ON_OFF = ("on", "off", "true", "false", "1", "0", "open", "closed", "heat", "idle")
 MODES = ("heat", "auto", "heating", "cool", "cooling", "off")
-NUMERIC = ("temperature", "power", "flow", "percent", "frequency", "number", "minutes", "wind")
+NUMERIC = ("temperature", "power", "flow", "percent", "frequency", "number", "minutes", "wind", "irradiance")
 
 
 def _attrs(st: Any) -> Dict[str, Any]:
@@ -142,6 +145,8 @@ def to_floortwin(kind: str, value: float, unit: Any) -> float:
     """``value`` in the unit of :data:`LABEL` (the power converter gives W)."""
     if kind == "wind":
         return value * wind.factor(unit)
+    if kind == "irradiance":
+        return value / sunestimate.usual_full(unit)
     fn = units.converter(kind, unit)
     v = fn(value) if fn else value
     if kind == "power" and units._norm(unit) in units.KNOWN["power"]:

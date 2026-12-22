@@ -22,7 +22,7 @@ import numpy as np
 
 from . import balance_job, import_job, blocking, comfortguard, copmap_job, building, config, dfprofile, freqctl, freqlimit, hpdrive, hpprofile, controller, cooling, fit, fireplace, forecast, loadforecast, outputs, dhw, dhw_calib, pricefill, pricing, rooms, storage
 from . import model as tn
-from . import health, household, missingheat, solar, stats
+from . import health, household, missingheat, solar, stats, sunestimate
 from . import state as state_store
 from .observer import LEADS_H, MAX_GAP_S, Observer, active_params, iso, num, read_measurement, rnd
 from .price import get_hp_power_tracker
@@ -556,6 +556,10 @@ class FloorTwin:
         if mode in ("heating", "cooling"):
             self.state["last_active_mode"] = mode
         m = read_measurement(self.ha, states)
+        if solar.estimated():                    # 0.106.0: no PV sensor – the sun from the sky
+            est = sunestimate.now_kw(states, now)
+            m.sun_est_kw = est["kw"]
+            row["sun_estimate"] = {"clearness": rnd(est["clearness"], 2), "source": est["source"]}
         if m.outdoor is None:                    # 0.56.0: outdoor sensor missing – the forecast's "now"
             m.outdoor = forecast.outdoor_now(self.ha, datetime.fromtimestamp(now, tz=timezone.utc))
             row["outdoor_from_forecast"] = m.outdoor is not None
@@ -663,7 +667,7 @@ class FloorTwin:
             b_mode = "cooling" if mode == "cooling" else "heating"
             b_entity = (config.TARGET_INDOOR_TEMP_COOLING_ENTITY or config.TARGET_INDOOR_TEMP_ENTITY) \
                 if b_mode == "cooling" else config.TARGET_INDOOR_TEMP_ENTITY
-            gain_now = float(tn.gains_kw(p, m.pv_kw, m.sun, m.fireplace, x[2] if x else 0.0,
+            gain_now = float(tn.gains_kw(p, m.sun_kw, m.sun, m.fireplace, x[2] if x else 0.0,
                                          afternoon_share=tn.afternoon(now), season=solar.season(now))) \
                 + _wind_now(p, m)
             b = building.publish(pub, p, num(self.ha.get_state(b_entity, states)), m.outdoor, b_mode,
@@ -904,7 +908,7 @@ class FloorTwin:
             self._freqlimit(pub, row, now, states, demand_kw=0.0, temp=self._source_temp(m.outdoor, states),
                             dhw_on=bool(m.dhw), blocked=True, why="dhw" if m.dhw else "inactive")
         if outside_hours or not ready:
-            gain_now = float(tn.gains_kw(p, m.pv_kw, m.sun, m.fireplace, afternoon_share=tn.afternoon(now),
+            gain_now = float(tn.gains_kw(p, m.sun_kw, m.sun, m.fireplace, afternoon_share=tn.afternoon(now),
                                          season=solar.season(now))) \
                 + _wind_now(p, m)
             raw = controller.emergency_curve(p, target_eff, m.outdoor, gain_now)
@@ -1677,8 +1681,7 @@ class FloorTwin:
         hours = max(6, int(config.STORAGE_HORIZON_HOURS))
         n = int(round(hours / tn.STEP_H))
         ta = tn.hourly_to_steps(forecast.outdoor_hourly(self.ha, hours, m.outdoor, now_dt), n)
-        pv_fc = forecast.pv_hourly_w(states, hours, now_dt)
-        pv = tn.hourly_to_steps([max(0.0, v) for v in [m.pv_kw * 1000.0] + (pv_fc + [0.0] * hours)[:hours]], n) / 1000.0
+        pv = forecast.sun_steps(m, states, n, hours, now_dt)
         fire = forecast.fire_steps(m, states, n, now_dt)
         prev = self.state.get("plan_prev") or {}
         elapsed = (now - float(prev.get("t") or 0.0)) / 3600.0

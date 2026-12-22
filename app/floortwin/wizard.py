@@ -27,7 +27,7 @@ import numpy as np
 
 from . import config
 from . import model as tn
-from . import solar
+from . import solar, sunestimate
 from .i18n import N_
 
 U_FACTOR = 0.8
@@ -60,7 +60,10 @@ class HouseData:
 def estimate(h: HouseData, doy: Optional[float] = None) -> Dict[str, float]:
     """Model parameters (option names without the ``two_node_`` prefix); ``doy``: day of the year, today."""
     glazing = GLAZING.get(h.glazing, 0.6)
-    gpv = solar.gpv_start(glazing, h.pv_south_kwp, h.pv_north_kwp, doy)
+    if solar.estimated():                 # 0.106.0: the sun is computed on the windows themselves
+        gpv: Optional[float] = glazing * solar.APERTURE_M2 / sunestimate.WINDOW_M2
+    else:
+        gpv = solar.gpv_start(glazing, h.pv_south_kwp, h.pv_north_kwp, doy)
     dt = max(1.0, h.design_indoor_c - h.nat_c)
     floor = max(1.0, h.floor_area_m2)
     hcov = COVERINGS.get(h.covering, 7.0)

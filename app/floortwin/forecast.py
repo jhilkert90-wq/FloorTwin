@@ -12,12 +12,12 @@ from typing import Any, Dict, List, Optional, Sequence
 
 import numpy as np
 
-from . import config, solar
+from . import config, solar, sunestimate
 from . import model as tn
 from .observer import Measurement, disturbance_series
 
 LOGGER = logging.getLogger(__name__)
-_WEATHER_CACHE: Dict[str, Any] = {"t": 0.0, "values": [], "points": [], "humidity": [], "wind": []}
+_WEATHER_CACHE: Dict[str, Any] = {"t": 0.0, "values": [], "points": [], "humidity": [], "wind": [], "sky": []}
 WEATHER_CACHE_S = 30 * 60
 WEATHER_HOURS = 48          # always fetch the longest horizon (load forecast)
 
@@ -146,8 +146,17 @@ def outdoor_hourly(ha: Any, n: int, now_value: Optional[float],
                                                        max(n, WEATHER_HOURS) + 2) or []
         except Exception:
             LOGGER.debug("Wind forecast failed", exc_info=True)
+        sky = []
+        try:                                          # 0.106.0: clouds for the sun without a PV sensor
+            if solar.estimated() and hasattr(ha, "get_hourly_forecast_sky"):
+                sky = [(t, k) for t, cond, cover in ha.get_hourly_forecast_sky(
+                    config.OPENWEATHERMAP_TEMP_ENTITY, max(n, WEATHER_HOURS) + 2) or []
+                    if (k := sunestimate.from_weather(cond, cover)) is not None]
+        except Exception:
+            LOGGER.debug("Cloud forecast failed", exc_info=True)
         if points or values:
-            _WEATHER_CACHE.update(t=time.time(), values=values, points=points, humidity=humidity, wind=wind_pts)
+            _WEATHER_CACHE.update(t=time.time(), values=values, points=points, humidity=humidity, wind=wind_pts,
+                                  sky=sky)
     now_ts = (now or datetime.now(timezone.utc)).timestamp()
     points = _WEATHER_CACHE.get("points") or []
     if points:
@@ -258,6 +267,19 @@ def pv_hourly_w(states: Dict[str, Any], n: int, now: Optional[datetime] = None,
     return out
 
 
+def sun_steps(m: Measurement, states: Dict[str, Any], n: int, hours: int,
+              now: Optional[datetime] = None) -> np.ndarray:
+    """The sun behind the model's sun heat per 10-min step [kW]: measured now and forecast PV; without a
+    PV sensor (0.106.0, ``sun_without_pv``) the estimate from the weather forecast."""
+    if getattr(m, "sun_est_kw", None) is not None:
+        t0 = (now or datetime.now(timezone.utc)).timestamp()
+        times = t0 + (np.arange(n) + 0.5) * tn.STEP_H * 3600.0
+        return sunestimate.forecast_kw(times, t0, sunestimate.clearness_now(states, t0)[0],
+                                       _WEATHER_CACHE.get("sky"))
+    pv_h = [m.pv_kw * 1000.0] + (pv_hourly_w(states, hours, now) + [0.0] * hours)[:hours]
+    return tn.hourly_to_steps([max(0.0, v) for v in pv_h], n) / 1000.0
+
+
 MIN_FIRE_REMAINING_H = 0.5
 FIRE_GAP_S = 3600.0          # off for less than this: the same fire (flue temperature around the threshold)
 # fire start / last seen on (epoch s); loaded from and saved to the FloorTwin state by the cycle
@@ -337,10 +359,8 @@ def horizon_inputs(p: tn.TwoNodeParams, m: Measurement, ha: Any, states: Dict[st
     ``carry`` (0.97.0): False leaves the current disturbance out (see :func:`carry_in_plan`)."""
     n = int(round(horizon_h / tn.STEP_H))
     ta_h = outdoor_hourly(ha, horizon_h, m.outdoor, now)
-    pv_fc = pv_hourly_w(states, horizon_h, now)
-    pv_h = [m.pv_kw * 1000.0] + (pv_fc + [0.0] * horizon_h)[:horizon_h]
     ta = tn.hourly_to_steps(ta_h, n)
-    pv = tn.hourly_to_steps([max(0.0, v) for v in pv_h], n) / 1000.0
+    pv = sun_steps(m, states, n, horizon_h, now)
     fire = fire_steps(m, states, n, now)
     t0 = (now or datetime.now(timezone.utc)).timestamp()
     times = t0 + (np.arange(n) + 0.5) * tn.STEP_H * 3600.0

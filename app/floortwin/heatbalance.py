@@ -152,7 +152,8 @@ def _save(p: tn.TwoNodeParams, res: Dict[str, Any], old: Dict[str, Any], g_val: 
     if res["status"] == "accepted":
         data.update(params=res["params_new"], accepted_at=now.isoformat(), status="accepted",
                     val_mae_4h=res["new"]["mae_4h"], observer_dist_val_kw=res["observer_dist_val_kw"],
-                    dist_start_kw=tf.dist_start(g_val, p), data_from=res["data_from"], data_to=res["data_to"])
+                    dist_start_kw=tf.dist_start(g_val, p), data_from=res["data_from"], data_to=res["data_to"],
+                    **({"sun_estimated": True} if solar.estimated() else {}))
     tf._write_json(tf._path(tf.BALANCE_FILE), data)
 
 

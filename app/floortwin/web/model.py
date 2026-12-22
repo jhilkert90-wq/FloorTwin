@@ -115,6 +115,24 @@ def pv_shift_view() -> Optional[Dict[str, Any]]:
     return {"text": t("PV-Prognose: noch zu wenig Daten für die Zeitverschiebung.")}
 
 
+def pv_profile_view() -> Optional[Dict[str, Any]]:
+    """0.96.0: the learned PV forecast factor per clock hour, one sentence for the fit page."""
+    from .. import pvprofile
+    if not pvprofile.enabled():
+        return {"text": t("PV-Prognose wird nicht je Stunde korrigiert (Option aus).")}
+    st = pvprofile.state()
+    if not st.get("day"):
+        return None
+    if st.get("reason") != "learned":
+        if st.get("reason") == "fits":
+            return {"text": t("PV-Prognose passt in allen Stunden, keine Korrektur.")}
+        return {"text": t("PV-Prognose: noch zu wenig Daten für die Korrektur je Stunde.")}
+    items = [t("{h} Uhr ×{f}", h=h, f=num(f, 2)) for h, f in enumerate(pvprofile.factors()) if abs(f - 1.0) >= 0.1]
+    if not items:
+        return {"text": t("PV-Prognose passt in allen Stunden, keine Korrektur.")}
+    return {"text": t("PV-Prognose je Stunde korrigiert ({d} Tage): {items}.", d=st.get("days"), items=" · ".join(items))}
+
+
 def fit_view() -> Dict[str, Any]:
     status = tf.status()
     level, text = rep.fit_headline(status)
@@ -143,6 +161,7 @@ def fit_view() -> Dict[str, Any]:
         "history": _records(history),
         "compare": compare_view(),
         "pv_shift": pv_shift_view(),
+        "pv_profile": pv_profile_view(),
     })
 
 

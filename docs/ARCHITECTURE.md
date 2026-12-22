@@ -1046,6 +1046,18 @@ the image (pyyaml was missing 0.81.0–0.88.0).
   to every timestamp, so `pv_hourly_w` and `storage` use it alike. `web/model.pv_shift_view` →
   one line on the fit page.
 
+## PV forecast profile (`pvprofile.py`, 0.96.0)
+- `maybe_learn(log_path, now)` (from `FloorTwin._log` after `pvshift`, once per UTC day): reads
+  the rows through `pvshift._rows` (raw times, `C.pv_forecast_raw_w` preferred, rows before 0.96.0
+  `C.pv_forecast_w`), pairs the forecast at raw t + h with `meas.pv_kw` at t + h + current shift
+  (± 10 min), skipping dark pairs; per local clock hour (`location.tz()`) f = (Σm + k·F̄)/(Σf + k·F̄)
+  with k = 20, clipped 0.3–1.0 (only lowered), 1 below 30 pairs or 5 days. State
+  `pv_forecast_profile.json` (factors, per-hour n/days/means, `reason`).
+- `forecast._pv_series(states, raw=False)` multiplies each value by `pvprofile.factor_at(t)` after
+  the time shift; `pv_hourly_w(..., raw=True)` gives the uncorrected values for the log column
+  `C.pv_forecast_raw_w`, which `pvshift._rows` also prefers. Option `pv_forecast_profile`
+  (`auto`/`off`). `web/model.pv_profile_view` → second line of the fit page's PV card.
+
 ## Sun protection course and household profile (`sunprofile.py`, `household.py`, 0.95.0)
 - `sunprofile.hourly_share(store, now)`: per local hour of day Σ(PV·sun)/Σ PV over the fit store's
   last 28 days (`PROFILE_DAYS`); None where the hour of day had < 1 kWh PV (`MIN_PV_KWH`).

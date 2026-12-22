@@ -1654,6 +1654,24 @@ times are moved by it, for controller C and the storage plan alike. The owner's 
 early (error 544 → 507 W). `pv_forecast_shift_min`: `auto` (learned, default), a number of minutes
 (fixed), `0` (off). The page "Modell & Fit" shows the current shift.
 
+## PV forecast per hour of day (0.96.0)
+A time shift cannot describe a forecast that is too high in the morning and right in the
+afternoon. On 22.12.2026 the owner's forecast promised 1.1 kW at 8 h and 2.9 kW at 9 h; 0.57 and
+1.5 kW came. The storage plan had kept the room at the lower band edge (comfort reserve 0) and
+planned the morning's heat with PV, so the room stayed up to 0.05 K below the band for ~2 h.
+Each day FloorTwin now pairs the forecast of the last 21 days (+1 … +6 h, after the time shift)
+with the measured PV and computes per local clock hour
+f = (Σ measured + 20·mean forecast) / (Σ forecast + 20·mean forecast), limited to 0.3–1, and 1
+for hours with fewer than 30 pairs or 5 days. Every forecast value is multiplied by the factor of
+its hour – controller C, the storage plan and the charts alike. The log keeps the uncorrected
+forecast (`C.pv_forecast_raw_w`), which both the profile and the time shift learn from, so there
+is no feedback. `pv_forecast_profile`: `auto` (default) or `off`.
+
+On the owner's 14 days (08.–22.12.2026, learned before, tested after a split day) only 8 h was
+reliably too high (factor 0.4–0.6); factors above 1 (9–10 h, dusk) did not hold on the following
+days and made the error larger. Hence the factor only lowers: the mean error fell 594 → 588 W and
+477 → 447 W, the PV promised but not delivered by 28 % and 15 % (two split days).
+
 ## Sun protection over the day (0.95.0)
 The PV heat into the room is `gpv · PV · (1 − bl · sun)`, with `sun` the state of
 `sun_protection_entity` (1 = closed). Up to 0.94.0 every forecast (controller C's lead, the storage

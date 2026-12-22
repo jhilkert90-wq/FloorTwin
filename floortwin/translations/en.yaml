@@ -72,6 +72,9 @@ configuration:
   pv_forecast_shift_min:
     name: '[Solar] Shift the PV forecast (min)'
     description: 'auto: FloorTwin learns every day how many minutes the PV forecast is early or late and shifts it. A number (e.g. 30) fixes the shift, 0 turns it off.'
+  pv_forecast_profile:
+    name: '[Solar] Correct the PV forecast per hour'
+    description: 'auto: FloorTwin learns every day how much of the forecast PV actually arrives in each clock hour (e.g. only half in the morning) and scales the forecast by it. off: use the forecast as it is.'
   outdoor_forecast_bias_correction:
     name: '[Core] Adjust the forecast to the measured outdoor temperature'
     description: 'Shifts the outdoor forecast by the measured error: a lasting offset (sensor location, learned over ~2 days) for all hours, the current offset fades with outdoor_forecast_bias_decay_hours.'

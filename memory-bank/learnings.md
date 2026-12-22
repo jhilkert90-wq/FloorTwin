@@ -966,3 +966,16 @@
   over the target when the plan uses it fully; that is the stored heat, not an error.
 - ECharts `scale: true` sizes the axis by the series only: a markArea outside the data is clipped,
   so the plan chart's room axis takes min/max functions that include the band (0.95.6).
+- Band violation of 22.12.2026 (export 08:42): with `storage_comfort_reserve_k` 0 the plans kept
+  0.01 K above the edge overnight. A night loss jump (observer disturbance +0.17 → −0.52 kW, at its
+  limit) made the plan report `band_violated`; it still waited for morning PV heat (penalty
+  5 €/K·h is cheaper than grid heat before sunrise). PV at 8 h local: 0.57 kW measured against
+  1.1 kW forecast (plan hour block 2.2 kW); 9 h: 1.5 against 2.9 kW. A mandatory DHW charge
+  started at the low point. The planned minimum 22.12 °C was met almost exactly (22.13 °C).
+- `C.pv_forecast_w` is logged after the time shift and the hourly factors; `C.pv_forecast_raw_w`
+  (0.96.0) only after the shift. Learn PV corrections from the raw column, else they feed back.
+- PV forecast per hour on the owner's 14 days (export 22.12. 08:54, rows with shifts 0/30/45 min,
+  compared at raw times): only 8 h local was reliably too high (ratio 0.38–0.53); 9–10 h and dusk
+  scattered above 1 and did not hold on later days. Factors limited to ≤ 1: MAE 594 → 588 W and
+  477 → 447 W, overpromised PV −28 % / −15 % (splits 15.12. and 18.12.). Rows must be compared at
+  the raw forecast's times, else the mixed shifts blur the hours.

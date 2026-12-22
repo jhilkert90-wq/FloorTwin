@@ -1798,5 +1798,10 @@
  "Übersetzt das Raumziel auf den Referenzfühler; geheizt wird nach dem Abstand des Referenzfühlers zu diesem Ziel.": "Translates the room target to the reference sensor; heating follows the distance of the reference sensor to this target.",
  "{0} ist am kältesten und schon voll offen: genau angleichen geht nur, indem die übrigen Kreise gedrosselt werden; der Vorlauf steigt dafür um {1} K. „Ausgewogen“ oder „möglichst offen“ drosseln kaum und lassen etwas Spreizung.": "{0} is the coldest and already fully open: an exact balance is only possible by throttling the other circuits; the supply rises by {1} K for it. “Balanced” or “as open as possible” hardly throttle and leave some spread.",
  "Vorheizen mit PV bis": "Preheat with PV up to",
- "Flächen: Band um das Ziel je Stunde – grün von „Absenken bis“ bis „Vorheizen mit Netzstrom“, gelb darüber bis „Vorheizen mit PV“ in den Stunden mit PV-Überschuss; gestrichelt: das Ziel.": "Areas: band around the target per hour – green from “lower to” up to “preheat with grid power”, yellow above it up to “preheat with PV” in the hours with PV surplus; dashed: the target."
+ "Flächen: Band um das Ziel je Stunde – grün von „Absenken bis“ bis „Vorheizen mit Netzstrom“, gelb darüber bis „Vorheizen mit PV“ in den Stunden mit PV-Überschuss; gestrichelt: das Ziel.": "Areas: band around the target per hour – green from “lower to” up to “preheat with grid power”, yellow above it up to “preheat with PV” in the hours with PV surplus; dashed: the target.",
+ "PV-Prognose wird nicht je Stunde korrigiert (Option aus).": "The PV forecast is not corrected per hour (option off).",
+ "PV-Prognose passt in allen Stunden, keine Korrektur.": "The PV forecast fits in every hour, no correction.",
+ "PV-Prognose: noch zu wenig Daten für die Korrektur je Stunde.": "PV forecast: not enough data yet for the hourly correction.",
+ "{h} Uhr ×{f}": "{h}:00 ×{f}",
+ "PV-Prognose je Stunde korrigiert ({d} Tage): {items}.": "PV forecast corrected per hour ({d} days): {items}."
 }

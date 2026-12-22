@@ -1,5 +1,8 @@
 # Progress
 
+## Added (0.96.0)
+- Learned PV forecast factor per clock hour (`pvprofile.py`, option `pv_forecast_profile`).
+
 ## Added (0.95.6)
 - PV band in the plan chart and the storage room chart, following the target per hour.
 

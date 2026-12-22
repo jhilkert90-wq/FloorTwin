@@ -73,6 +73,9 @@ configuration:
   pv_forecast_shift_min:
     name: '[Solar] PV-Prognose verschieben (min)'
     description: 'auto: FloorTwin lernt täglich, um wie viele Minuten die PV-Prognose zu früh oder zu spät liegt, und verschiebt sie. Eine Zahl (z. B. 30) legt die Verschiebung fest, 0 schaltet sie ab.'
+  pv_forecast_profile:
+    name: '[Solar] PV-Prognose je Stunde korrigieren'
+    description: 'auto: FloorTwin lernt täglich, wie viel der vorhergesagten PV in jeder Uhrzeit-Stunde tatsächlich ankommt (z. B. morgens nur die Hälfte), und skaliert die Prognose damit. off: Prognose unverändert nutzen.'
   outdoor_forecast_bias_correction:
     name: '[Kern] Vorhersage an gemessene Außentemperatur anpassen'
     description: 'Verschiebt die Außentemperatur-Vorhersage um den gemessenen Fehler: eine dauerhafte Abweichung (Standort des Fühlers, über ~2 Tage gelernt) für alle Stunden, die aktuelle Abweichung klingt mit outdoor_forecast_bias_decay_hours ab.'

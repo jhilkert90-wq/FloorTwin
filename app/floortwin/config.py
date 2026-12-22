@@ -42,6 +42,7 @@ DEFAULTS: Dict[str, Any] = {
     "pv_power_entity": "",
     "pv_forecast_entity": "",
     "pv_forecast_shift_min": "auto",       # 0.80.0: minutes the PV forecast is moved later; auto = learned
+    "pv_forecast_profile": "auto",         # 0.96.0: learned PV forecast factor per clock hour; off = none
     "openweathermap_temp_entity": "weather.home",
     "outdoor_forecast_bias_correction": True,   # forecast shifted by the measured outdoor error (0.27.0)
     "outdoor_forecast_bias_decay_hours": 3.0,   # the current error fades with this time constant

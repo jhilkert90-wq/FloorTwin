@@ -100,7 +100,9 @@ def _rows(log_path: str, since: float) -> Tuple[List[Tuple[float, List[float]]],
                 if isinstance(pv, (int, float)):
                     meas.append((t, float(pv) * 1000.0))
                 c = r.get("C") or {}
-                f = c.get("pv_forecast_w")
+                f = c.get("pv_forecast_raw_w")             # 0.96.0: before the hourly factors
+                if not isinstance(f, list):
+                    f = c.get("pv_forecast_w")
                 if isinstance(f, list) and f:
                     # the row's forecast was already moved by ``pv_shift_min``: move it back, so the
                     # learned lag is always the one of the raw forecast (no feedback)

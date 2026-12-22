@@ -1,6 +1,18 @@
 # Active context
 
-_Last updated: 2026-12-21 (0.95.6)_
+_Last updated: 2026-12-22 (0.96.0)_
+
+## 0.96.0 (2026-12-22) – PV forecast corrected per hour
+- Owner asked why the lower band was violated on 22.12. (export 08:42). Analysis: room up to 0.05 K
+  below the edge 07:56–09:39 local. Causes: comfort reserve set to 0 (plan aimed at the edge), a
+  night loss jump (disturbance +0.17 → −0.52 kW, at its limit), the plan accepting the small
+  violation to wait for morning PV heat, PV about half the forecast at 8–9 h, a mandatory DHW
+  charge at the low point.
+- New `pvprofile.py`: factor per local clock hour learned daily (21 days) from raw forecast vs
+  measured PV, applied in `forecast._pv_series`. Log column `C.pv_forecast_raw_w`.
+- Advised the owner to set `storage_comfort_reserve_k` back to 0.05.
+- Next: check the learned factors once 5 days of rows with the raw column exist; open question
+  whether mandatory DHW should avoid starting while the room is below the band.
 
 ## 0.95.6 (2026-12-21) – PV band in the charts
 - Owner wished the PV band shown and moving like the price band. Plan chart: yellow areas per

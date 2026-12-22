@@ -8,6 +8,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.96.0] - 2026-12-22
+
+### Added
+- The PV forecast is corrected per hour of the day: FloorTwin learns each day how much of the
+  forecast PV really arrived in each clock hour (e.g. only half in the morning) and scales the
+  forecast for the storage plan, controller C and the charts. "Modell & Fit" lists the corrected
+  hours. New expert option `pv_forecast_profile` (`auto`/`off`).
+
+### Changed
+- Documentation: why `storage_comfort_reserve_k` should stay above 0.
+
 ## [0.95.6] - 2026-12-21
 
 ### Added
@@ -2241,7 +2252,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.6...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.96.0...HEAD
+[0.96.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.6...v0.96.0
 [0.95.6]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.5...v0.95.6
 [0.95.5]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.4...v0.95.5
 [0.95.4]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.3...v0.95.4

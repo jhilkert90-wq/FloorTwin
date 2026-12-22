@@ -213,29 +213,35 @@ def humidity_hourly(n: int, now: Optional[datetime] = None) -> List[Optional[flo
     return [float(np.interp(now_ts + h * 3600.0, xs[order], ys[order])) for h in range(n + 1)]
 
 
-def _pv_series(states: Dict[str, Any]) -> Dict[datetime, float]:
+def _pv_series(states: Dict[str, Any], raw: bool = False) -> Dict[datetime, float]:
+    """PV forecast [W] by time: moved by the learned shift (0.80.0) and, unless ``raw``, scaled by
+    the learned factor of its local clock hour (0.96.0, :mod:`floortwin.pvprofile`)."""
     entity = config.PV_FORECAST_ENTITY
     st = states.get(entity) if entity and states else None
     watts = (st or {}).get("attributes", {}).get("watts") if st else None
     series: Dict[datetime, float] = {}
     if not isinstance(watts, dict):
         return series
-    from . import pvshift                                # 0.80.0: the forecast acts early (learned)
+    from . import pvprofile, pvshift                     # 0.80.0: the forecast acts early (learned)
     shift = timedelta(minutes=pvshift.shift_min())
+    fac = None if raw or not pvprofile.enabled() else pvprofile.factor_at
     for ts_str, w in watts.items():
         try:
             ts = datetime.fromisoformat(str(ts_str))
             if ts.tzinfo is None:
                 ts = ts.replace(tzinfo=timezone.utc)
-            series[ts.astimezone(timezone.utc) + shift] = float(w)
+            t = ts.astimezone(timezone.utc) + shift
+            series[t] = float(w) * (fac(t) if fac else 1.0)
         except (TypeError, ValueError):
             continue
     return series
 
 
-def pv_hourly_w(states: Dict[str, Any], n: int, now: Optional[datetime] = None) -> List[float]:
-    """Electrical PV forecast [W] at +1 h ... +n h (linear interpolation)."""
-    series = _pv_series(states)
+def pv_hourly_w(states: Dict[str, Any], n: int, now: Optional[datetime] = None,
+                raw: bool = False) -> List[float]:
+    """Electrical PV forecast [W] at +1 h ... +n h (linear interpolation); ``raw``: without the
+    hourly correction (0.96.0)."""
+    series = _pv_series(states, raw=raw)
     if not series:
         return []
     now = now or datetime.now(timezone.utc)

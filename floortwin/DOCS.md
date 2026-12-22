@@ -17,7 +17,8 @@ This page is the short guide. Every detail (formulas, all options, every sensor)
   surplus and the heat pump's efficiency (COP) per hour, the *storage plan* heats more in cheap or
   sunny hours and less in expensive ones, always inside a comfort band around your target.
 - **Learns by itself.** Every night it refits the model from the Home Assistant history: heat
-  loss, storage, sun, fireplace, defrosts, the PV forecast's timing. A new set is only taken when
+  loss, storage, sun, fireplace, defrosts, the PV forecast's timing and how much of the forecast
+  PV really arrives in each hour of the day. A new set is only taken when
   it predicts the held-out days better.
 - **Works with any heat pump.** NIBE-specific parts (degree minutes, compressor frequency limit,
   defrost data) are optional and stay off while their sensors are empty.
@@ -117,7 +118,7 @@ A link to a Diagnose page (e.g. *Heizkreise* from the settings) opens it in both
 | **Diagnose → Verlauf** | all measured values over 6 h to 7 days |
 | **Diagnose → Heizkreise** | hydraulic balancing per circuit |
 | **Diagnose → Kamin** | fireplace heat, learned fire course (only with a fireplace sensor) |
-| **Diagnose → Modell & Fit** | control-loop diagram, nightly fit, parameters with their uncertainty, log evaluation, PV forecast timing |
+| **Diagnose → Modell & Fit** | control-loop diagram, nightly fit, parameters with their uncertainty, log evaluation, PV forecast timing and hourly correction |
 | **Diagnose → Sensoren** | every input FloorTwin reads (also the circuit sensors) with its value now, outages and minutes unavailable over 7 days, and the list of reported outages (0.89.0) |
 | **Diagnose → Räume** | room models, the weighted room mean, weights and target offsets per room, and the switch for the room control (0.84.0) |
 
@@ -319,6 +320,17 @@ ahead. The card **Speicher: Zeitgewinn** splits the saving against C:
 Small savings against C come from small price differences within a day, little headroom in frost
 and catching up in dear hours after a forecast that was too warm. The expert option
 `storage_reserve_k_per_k` (default off) makes the plan keep more reserve before a long dear stretch.
+
+Keep `storage_comfort_reserve_k` above 0 (default 0.05 K). With 0 the plan aims exactly at the
+lower band edge, and every small surprise – a cold night, PV that comes later than forecast, a
+hot-water charge at the low point – takes the room below it.
+
+**PV forecast per hour (0.96.0).** PV forecasts are often too high in the morning (low sun,
+shade, frost on the panels). FloorTwin learns each day, over the last 21 days, how much of the
+forecast PV really arrived in each clock hour and lowers the forecast by it (factor 0.3–1, pulled
+towards 1 while there are few data; only after 5 days; never raised). The plan then no longer waits for morning
+PV heat that will not come. "Modell & Fit" lists the corrected hours. Option
+`pv_forecast_profile`: `auto` (default) or `off`.
 
 ## Sensor outages and notifications (0.89.0)
 Every cycle FloorTwin checks each input it reads: all entity options, the switched return valves

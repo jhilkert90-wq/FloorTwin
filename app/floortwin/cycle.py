@@ -170,6 +170,11 @@ class FloorTwin:
             pvshift.maybe_learn(self.log_path, float(getattr(self, "_now", time.time())))
         except Exception:
             LOGGER.debug("PV forecast shift not learned", exc_info=True)
+        try:                                     # 0.96.0: PV forecast factor per clock hour, once a day
+            from . import pvprofile
+            pvprofile.maybe_learn(self.log_path, float(getattr(self, "_now", time.time())))
+        except Exception:
+            LOGGER.debug("PV forecast profile not learned", exc_info=True)
 
     def _heat_limits(self, outdoor_h, states: Dict[str, Any], net: bool = True,
                      humidity=None) -> Optional[Dict[str, Any]]:
@@ -835,6 +840,7 @@ class FloorTwin:
                                                                                      est.get("minutes_to_start"))),
                             raw, c["outlet_model"])
             pv_fc = forecast.pv_hourly_w(states, 6, datetime.fromtimestamp(now, tz=timezone.utc))
+            pv_raw = forecast.pv_hourly_w(states, 6, datetime.fromtimestamp(now, tz=timezone.utc), raw=True)
             fire_t = None if m.fire_temp is not None else forecast.fireplace_times(
                 states, datetime.fromtimestamp(now, tz=timezone.utc))
             if fire_info and fire_info.get("burning"):
@@ -848,7 +854,8 @@ class FloorTwin:
                 LOGGER.info("Fireplace: burning for %.1f h, assumed %.1f h more (fireplace_duration_hours %.1f h)",
                             fire_t["elapsed_h"], fire_t["remaining_h"], float(config.FIREPLACE_DURATION_HOURS))
             c.update(observer_room=rnd(x[0]), screed=rnd(x[1]), dist_kw=rnd(x[2], 3), pv_now_kw=rnd(m.pv_kw),
-                     pv_forecast_w=[round(v) for v in pv_fc], pv_shift_min=_pv_shift(), outdoor_now=m.outdoor,
+                     pv_forecast_w=[round(v) for v in pv_fc], pv_shift_min=_pv_shift(),
+                     pv_forecast_raw_w=[round(v) for v in pv_raw], outdoor_now=m.outdoor,
                      ff_hours=rnd(n_ff * tn.STEP_H, 2))
             LOGGER.info("Controller C: target %.2f (offset %+.2f), room %.2f → error %+.2f K; feed-forward %.1f h: "
                         "outdoor %.1f °C, gains %.2f kW (PV now %.2f kW, forecast %s W, unexplained %+.2f kW) → "

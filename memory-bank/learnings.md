@@ -979,3 +979,7 @@
   scattered above 1 and did not hold on later days. Factors limited to ≤ 1: MAE 594 → 588 W and
   477 → 447 W, overpromised PV −28 % / −15 % (splits 15.12. and 18.12.). Rows must be compared at
   the raw forecast's times, else the mixed shifts blur the hours.
+- DHW against the band (22.12.2026 08:46, plan re-run with fixed starts, gains taken from the plan
+  1 h later): violation 0.071 K·h at 09:00, 0.064 at 10:00, 0.060 from 12:00 to 15:00; room at most
+  0.02 K apart in the first 3 h. In 14 days 1 of 7 charges with a known edge started below it.
+  Plan costs of different starts are not comparable alone: the heat left at the horizon differs.

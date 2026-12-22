@@ -8,6 +8,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.96.1] - 2026-12-22
+
+### Removed
+- Hot water: the check that looked for a later start when the room would leave the comfort band. It
+  had no effect since 0.55.2, where a start less than 30 min ahead is locked, and waiting hardly
+  helps the room. The storage plan still weighs the band when it picks the start.
+
 ## [0.96.0] - 2026-12-22
 
 ### Added
@@ -2252,7 +2259,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.96.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.96.1...HEAD
+[0.96.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.96.0...v0.96.1
 [0.96.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.6...v0.96.0
 [0.95.6]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.5...v0.95.6
 [0.95.5]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.4...v0.95.5

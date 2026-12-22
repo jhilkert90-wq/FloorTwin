@@ -43,9 +43,6 @@ def notes(d: Dict[str, Any], bs: Optional[Dict[str, Any]] = None) -> List[str]:
         out.append(t("Der Verdichter wärmt vor (Frequenz 0) – die eigentliche Ladung hat noch nicht begonnen."))
     if d.get("hold") == "confirm":
         out.append(t("Start jetzt zum ersten Mal gewählt – das Go folgt, wenn der nächste Zyklus es bestätigt."))
-    elif d.get("hold") == "comfort":
-        out.append(t("Go zurückgehalten: mit der Ladung jetzt fiele der Raum unter das Komfortband; ein späterer "
-                     "Start hält ihn darin."))
     if bs and bs.get("phase") == "gm_steer":
         out.append(t("Gradminuten-Führung: GM {gm} → Ziel {target}, damit die Wärmepumpe nach dem Warmwasser ohne "
                      "neuen Start weiterheizt.", gm=_n(bs.get("gm_now")), target=_n(bs.get("target"))))

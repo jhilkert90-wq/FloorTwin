@@ -32,7 +32,6 @@ GM_STEER_BELOW = 20.0            # 0.37.0: during hot water the GM are steered t
 GM_FLOOR_MARGIN = 50.0           # ... but at least this far above the floor (gm_start − aux start difference)
 GM_STEER_MIN = 15.0              # the GM gap is closed in about this many minutes ...
 GM_STEER_MAX_K = 10.0            # ... with the setpoint at most this far from the measured supply
-COMFORT_CHECK_KH = 0.02          # a later DHW start must cut the band violation by at least this
 AFTER_DHW_H = 0.5                # heat planned up to this long after the expected DHW end counts
 GM_DEADBAND = 10.0               # GM this close to the target: setpoint = supply (hold)
 DHW_RATE_MIN_OCC = 0.1          # 0.73.1: a planned charge taking this share of hour 0 → drive the rate
@@ -1095,7 +1094,6 @@ class FloorTwin:
                               target_shift=shift,                                      # 0.84.0
                               ta_sigma_k=forecast.sigma_k(),                           # 0.91.0
                               valve=valve)                                             # 0.92.3
-        self.plan_p = p
         result = storage.plan(p, dhw=self.dhw_prep, **self.plan_args)
         # inputs of this plan for the dashboard's what-if simulation (0.18.0)
         storage.save_inputs(dict(ts=now_dt.isoformat(timespec="seconds"), params=p.as_dict(), room=room,
@@ -1271,22 +1269,13 @@ class FloorTwin:
             later = [c for c in cands if c["start_h"] > 1e-6 and c.get("variant") != "warm"]
             prev_start = (st.get("choice") or {}).get("start")
             # 0.37.0: go only when "now" was already chosen before (or the planned time arrived) –
-            # a single cycle's flip to "now" is not enough; the last possible start goes at once
+            # a single cycle's flip to "now" is not enough; the last possible start goes at once.
+            # The band is weighed when the plan picks the start; within dhw.LOCK_H it stays (0.55.2)
             if later and (prev_start is None or float(prev_start) > now + dhw.KEEP_MATCH_S):
                 hold = "confirm"
-            elif later and source == "storage_plan":
-                alt = self._dhw_comfort_check(cands)
-                if alt is not None:
-                    hold = "comfort"
-                    idx = alt
-                    choice = cands[idx]
-            if hold:
                 start_now = False
                 row.setdefault("dhw_hold", hold)
-                LOGGER.info("DHW go held: %s", {"confirm": "start now chosen for the first time – confirmed in "
-                                                           "the next cycle",
-                                                "comfort": "the room would fall below the comfort band – a "
-                                                           "later start keeps it inside"}[hold])
+                LOGGER.info("DHW go held: start now chosen for the first time – confirmed in the next cycle")
         if choice and not prep.get("dhw_on") and not st.get("go"):
             if hold == "confirm":
                 st["choice"] = {"start": now, "at": now}
@@ -1341,32 +1330,6 @@ class FloorTwin:
             pub.own(str(config.DHW_GO_ENTITY), dhw.go_value(go_on), attrs, digits=None)
         except Exception:
             LOGGER.debug("DHW go publish failed", exc_info=True)
-
-    def _dhw_comfort_check(self, cands) -> Optional[int]:
-        """Before an irrevocable go (0.37.0): when the plan with the charge now leaves the comfort
-        band, re-plan with only the later starts; if that keeps the room clearly better inside the
-        band, the later plan is taken and the index of its start returned (None = go ahead)."""
-        plan = self.plan_now or {}
-        if plan.get("status") != "band_violated" or getattr(self, "plan_args", None) is None:
-            return None
-        later = [i for i, c in enumerate(cands) if c["start_h"] > 1e-6]
-        if not later:
-            return None
-        prep = dict(self.dhw_prep or {}, candidates=[cands[i] for i in later])
-        try:
-            alt = storage.plan(self.plan_p, dhw=prep, **self.plan_args)
-        except Exception:
-            LOGGER.warning("DHW comfort check failed", exc_info=True)
-            return None
-        if alt.get("status") not in ("ok", "band_violated") or alt.get("dhw_index") is None:
-            return None
-        v_now, v_alt = float(plan.get("band_violation_kh") or 0.0), float(alt.get("band_violation_kh") or 0.0)
-        LOGGER.info("DHW comfort check: band violation %.3f K·h with the charge now, %.3f K·h with the best later "
-                    "start", v_now, v_alt)
-        if v_alt >= v_now - COMFORT_CHECK_KH:
-            return None
-        self.plan_now = alt
-        return later[int(alt["dhw_index"])]
 
     def _dhw_precharge(self, p) -> float:
         ch = self.dhw_choice or {}

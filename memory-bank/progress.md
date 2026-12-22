@@ -1,5 +1,8 @@
 # Progress
 
+## Removed (0.96.1)
+- DHW comfort check before the go (`_dhw_comfort_check`), without effect since 0.55.2.
+
 ## Added (0.96.0)
 - Learned PV forecast factor per clock hour (`pvprofile.py`, option `pv_forecast_profile`).
 

@@ -1,6 +1,11 @@
 # Active context
 
-_Last updated: 2026-12-22 (0.96.0)_
+_Last updated: 2026-12-22 (0.96.1)_
+
+## 0.96.1 (2026-12-22) – hot water does not wait for the room
+- Owner asked whether mandatory DHW can wait while the room is below the band. It can (window), but
+  offline it changes the violation by only 0.01 K·h. Found: the 0.37.0 comfort check could not act
+  since the 0.55.2 lock; removed, docs corrected, no change in control.
 
 ## 0.96.0 (2026-12-22) – PV forecast corrected per hour
 - Owner asked why the lower band was violated on 22.12. (export 08:42). Analysis: room up to 0.05 K
@@ -11,8 +16,7 @@ _Last updated: 2026-12-22 (0.96.0)_
 - New `pvprofile.py`: factor per local clock hour learned daily (21 days) from raw forecast vs
   measured PV, applied in `forecast._pv_series`. Log column `C.pv_forecast_raw_w`.
 - Advised the owner to set `storage_comfort_reserve_k` back to 0.05.
-- Next: check the learned factors once 5 days of rows with the raw column exist; open question
-  whether mandatory DHW should avoid starting while the room is below the band.
+- Next: check the learned factors on the fit page (older log rows count too).
 
 ## 0.95.6 (2026-12-21) – PV band in the charts
 - Owner wished the PV band shown and moving like the price band. Plan chart: yellow areas per

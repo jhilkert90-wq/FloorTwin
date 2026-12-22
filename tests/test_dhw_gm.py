@@ -1,4 +1,4 @@
-"""0.37.0: degree minutes steered during hot water, compressor preheat, stable start, comfort check."""
+"""0.37.0: degree minutes steered during hot water, compressor preheat, stable start."""
 
 from collections import defaultdict
 from datetime import datetime
@@ -228,7 +228,7 @@ def test_planning_reserve_lifts_the_lower_band():
     assert r["band"]["reserve_k"] == 0.02                # never more than the expensive offset
 
 
-# -- go confirmation and comfort ----------------------------------------------------------------
+# -- go confirmation ----------------------------------------------------------------
 def _ft(t0):
     ha = FakeHA(dict(BASE, **{"sensor.bt6": 36.0, "sensor.bt7": 44.0}))
     ft = cycle.FloorTwin(ha)
@@ -248,24 +248,23 @@ def test_go_needs_a_second_cycle_with_start_now(monkeypatch):
     assert row["dhw"]["event"] == "go" and ft.state["dhw"]["go"]
 
 
-def test_comfort_check_takes_a_later_start_when_it_keeps_the_band(monkeypatch):
+def test_an_arrived_start_goes_although_the_room_is_below_the_band(monkeypatch):
+    """0.96.1: the charge does not wait for the room – offline (22.12.2026) starts 1–6 h later changed
+    the violation by 0.01 K·h; the plan weighs the band until the start is locked."""
+    config.set_option("storage_mode", "active")
     t0 = _t(9, 40)
     ha, ft = _ft(t0)
-    ft.plan_now = dict(_fake_plan([0.0, 2.0]), status="band_violated", band_violation_kh=0.3, dhw_index=0)
-    ft.plan_args, ft.plan_p = {}, P
-    cands = [{"start_h": 0.0}, {"start_h": 0.33}, {"start_h": 1.33}]
     seen = []
 
     def fake(p, dhw=None, **kw):
         seen.append([c["start_h"] for c in dhw["candidates"]])
-        return dict(_fake_plan([2.0]), status="ok", band_violation_kh=0.0, dhw_index=1)
+        return dict(_fake_plan([0.0, 2.0]), status="band_violated", band_violation_kh=0.3, dhw_index=0)
     monkeypatch.setattr(storage, "plan", fake)
-    assert ft._dhw_comfort_check(cands) == 2 and seen == [[0.33, 1.33]]
-    assert ft.plan_now["status"] == "ok"
-    ft.plan_now = dict(_fake_plan([0.0, 2.0]), status="band_violated", band_violation_kh=0.01)
-    monkeypatch.setattr(storage, "plan", lambda p, dhw=None, **kw: dict(_fake_plan([2.0]), band_violation_kh=0.0,
-                                                                        dhw_index=0))
-    assert ft._dhw_comfort_check(cands) is None          # not clearly better: go ahead
+    ft.state["dhw"] = {"choice": {"start": t0, "at": t0 - 600}}
+    row = ft.run_cycle(t0)
+    assert row["dhw"]["source"] == "storage_plan" and row["dhw"]["event"] == "go"
+    assert seen and all(set(c) == {0.0} for c in seen)                    # locked: no later start
+    assert row["dhw"]["hold"] is None
 
 
 def test_fireplace_grid_reaches_56():

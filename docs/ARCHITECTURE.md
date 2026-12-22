@@ -144,9 +144,8 @@ pump: FloorTwin's own when active, the legacy outlet in shadow.
   chosen before (`st["choice"]`) is `kept` (±5 min) and its cost is lowered by `KEEP_EUR` (0.05 €)
   in the MILP and in `cheapest`. `_dhw_decide` gives go only when the previous choice was already
   due (`choice.start ≤ now`; a first "now" sets it and holds = `hold: confirm`) or no later start
-  fits; with the storage plan and status `band_violated` it re-solves with the later candidates
-  (`_dhw_comfort_check`, from `plan_args`) and takes that plan when it cuts the violation by
-  ≥ 0.02 K·h (`hold: comfort`). `dhw.ranked` logs the three cheapest starts.
+  fits. (A re-solve with later starts for `band_violated`, `hold: comfort`, was removed in 0.96.1:
+  since the 0.55.2 lock no real alternative was left for it.) `dhw.ranked` logs the three cheapest starts.
 - 0.37.1: `storage.plan` no longer lifts `pmax_h` to the baseline; the baseline is capped at
   `pmax_h` instead (`baseline_capped_kwh`), so it stays feasible. `hpdrive.drive(max_heat_kw=…)`
   (gross profile maximum at the current outdoor temperature, `cycle._max_heat_now`) caps the

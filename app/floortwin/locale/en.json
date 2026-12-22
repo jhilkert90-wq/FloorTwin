@@ -577,7 +577,6 @@
  "Gewichtetes Raummittel und Referenzfühler (°C)": "Weighted room mean and reference sensor (°C)",
  "Go aktiv – wartet auf den Start": "Go active – waiting for the start",
  "Go aktiv, Start {when} Uhr": "go active, start {when}",
- "Go zurückgehalten: mit der Ladung jetzt fiele der Raum unter das Komfortband; ein späterer Start hält ihn darin.": "Go held back: charging now would drop the room below the comfort band; a later start keeps it inside.",
  "Gradminuten (GM) jetzt": "Degree minutes (GM) now",
  "Gradminuten direkt (GM)": "Degree minutes direct (GM)",
  "Gradminuten-Führung: GM {gm} → Ziel {target}, damit die Wärmepumpe nach dem Warmwasser ohne neuen Start weiterheizt.": "Degree-minute steering: DM {gm} → target {target}, so the heat pump keeps heating after the hot water without a new start.",

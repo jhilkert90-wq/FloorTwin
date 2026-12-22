@@ -196,7 +196,7 @@ A feature can show live results of your own house in a table (0.99.0).
 changes, the observer starts the unexplained heat again (at 0 or at the value the fit replayed), also
 when only the learned fireplace heat moved by 0.001 kW. Switched on, the value is converted: the room
 gets the same total heat before and after the change, so the new value takes over exactly the
-difference between the two sets; the screed moves with s0. First start and legacy import are as
+difference between the two sets; the screed moves with s0. The first start is as
 before. The table counts the changes of the last 14 days and the jumps of the value. Log rows carry
 `observer_transfer` (`from`, `to`) instead of `observer_rebased`.
 
@@ -223,7 +223,8 @@ cycle failed or Home Assistant was unreachable. `GET /api/health` answers 503 on
 changed for 45 minutes (or 4 × `cycle_interval_minutes`, if longer), counted on the monotonic clock
 from the last change the web process saw. With the add-on's *Watchdog* switch on, the Supervisor
 restarts the add-on after two such answers. The example automation in the add-on documentation
-checks `last_updated` of `sensor.floortwin_status` and falls back to a fixed supply temperature.
+checks `last_updated` and `mode` of `sensor.floortwin_status`; silent or not in active mode it uses the
+learned heating curve (`sensor.floortwin_heating_curve`, 0.100.0; the mode check since 0.101.0).
 
 ## Setup check (dashboard page "Einstellungen", section "Einrichtung prüfen", 0.94.0)
 `web/setup.py` checks the installation and gives each point a level (`ok`, `info`, `warn`, `bad`)
@@ -244,7 +245,7 @@ loop writes every cycle (then a sensor that was never seen reads "noch nicht gep
 | control cycle | last cycle at most 3 × `cycle_interval_minutes` old | bad: older, or no cycle |
 | mode | `active` | info: `shadow` |
 | output to the heat pump | the heat pump's setpoint within ±1 K of `target_outlet_temp_entity` in at least 80 % of the last 12 sending cycles (at least 6) | warn: below 80 %, or the last cycle sent nothing; info: shadow, or `hp_supply_setpoint_entity` not set |
-| legacy add-on (only when found) | its data taken over | bad: it still runs (`legacy_lock`); info: found, not taken over yet |
+| legacy add-on (only while the lock holds) | – | bad: it still runs (`legacy_lock`) |
 
 Ranges (in °C, kW, l/min after the unit conversion): room and target 10 … 30, outdoor −40 … 45,
 supply and return 5 … 70, thermal power −20 … 50, electricity 0 … 30, PV 0 … 100, flow 0 … 200.
@@ -420,18 +421,18 @@ page observes again. When the spread is ≤ 0.15 K the page shows *Abgeglichen* 
 
 ## Introduction, step by step
 1. **Install and start in shadow** (`mode: shadow`, the default). FloorTwin only computes and
-   writes `sensor.floortwin_*`, so it can run **next to the legacy add-on**. On the first start it
-   imports the legacy data store, fitted parameters and observer state once.
+   writes `sensor.floortwin_*`, so it can run **next to the legacy add-on**. To keep the
+   legacy add-on's measurements, upload its `two_node_data/grid.csv.gz` (in its folder under
+   `addon_configs`) in **Einstellungen → Alte Messwerte importieren**. Until 0.100.0 FloorTwin copied
+   them itself; since 0.101.0 it has no access to the folders of other add-ons.
 2. **Options:** entity options have the same names as in the legacy add-on and can be copied.
    - Leave `flow_rate_entity` empty: FloorTwin then uses the heating-circuit flow
      `two_node_flow_lpm`, not the heat-pump flow.
-   - Set `two_node_params_source: auto`. FloorTwin starts from the imported legacy data and fit,
-     and runs its own fit right after the start to correct s0 (log: "s0 migration of the imported
-     parameter set").
+   - Leave `two_node_params_source: auto`. The next nightly fit takes the uploaded data over.
    - **Legacy learner:** once the FloorTwin dashboard shows a successful nightly fit ("accepted" or
      "s0 nachgeführt"), switch off the legacy fit with `two_node_fit_enabled: false` in the legacy
-     add-on. FloorTwin then learns alone from the Home Assistant history. If FloorTwin already had
-     its own data when it imported legacy data, the legacy data store is merged in as a seed.
+     add-on. FloorTwin then learns alone from the Home Assistant history. Its own rows win over
+     uploaded ones.
 3. **Watch for 1–2 weeks:** the log evaluation on the dashboard page **Modell & Fit** shows the prediction accuracy and how
    the FloorTwin outlet differs from the legacy outlet, and ends with an assessment.
 4. **Active during the day:** stop the legacy add-on, then set `mode: active` and
@@ -1423,7 +1424,6 @@ How the forecast is built:
 - **DHW and standby:** learned profiles; until enough data exists, `dhw_default_daily_kwh` and
   `standby_default_kw` apply. With `dhw_plan_enabled` the DHW part is the planned or running
   charge (attribute `dhw_source: plan`).
-- **Learning from legacy:** the legacy learned COP data and DHW/standby days are imported once.
 
 The attributes also contain:
 - the split into heat, heating electricity, DHW and standby;
@@ -2144,12 +2144,14 @@ Fireplace (0.63.2, with `fireplace_temp_entity`), shown while a fire burns or st
 The page refreshes every minute.
 
 **Port 8099**
-- The same dashboard also runs at `http://<home-assistant>:8099`, without a Home Assistant login,
-  for a wall tablet or a browser bookmark.
+- Off by default since 0.101.0. To switch it on, open the add-on's *Configuration → Network* and
+  enter `8099` (or another free port). The same dashboard then also runs at
+  `http://<home-assistant>:8099`, for a wall tablet or a browser bookmark.
+- There is **no login**: everyone in your home network can read it, including when you are usually
+  at home and how warm the rooms are.
 - It is **read-only**: buttons, forms, uploads and the downloads that hold the options or the
   house data are reachable only through Home Assistant.
-- To switch the port off, open the add-on's *Configuration → Network* and clear the port field.
-  You can also choose another host port there.
+- To switch the port off, clear the port field there.
 
 ## Room models and weighted control (0.84.0, Diagnose → Räume)
 The house model, its fit and the observer stay on the reference sensor (`indoor_temp_entity`).

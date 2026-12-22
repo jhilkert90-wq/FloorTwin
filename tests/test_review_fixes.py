@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from floortwin import config, controller, cycle, fit, forecast, legacy_import, outputs, pricing
+from floortwin import config, controller, cycle, fit, forecast, outputs, pricing
 from floortwin import model as tn
 from floortwin import observer as obs
 from floortwin import report as rep
@@ -86,18 +86,6 @@ def test_shared_state_uses_legacy_codes_only():
     value, attrs = ha.written["sensor.ml_heating_state"]
     assert value == 6 and attrs["floortwin_code"] == outputs.STATE_COOLING_INACTIVE
     assert ha.written["sensor.floortwin_status"][1]["code"] == outputs.STATE_COOLING_INACTIVE
-
-
-def test_legacy_import_retries_until_data_exists(tmp_path, monkeypatch):
-    config.set_option("legacy_import", True)
-    root = tmp_path / "configs"
-    monkeypatch.setenv("FLOORTWIN_ADDON_CONFIGS", str(root))
-    assert legacy_import.addon_configs_root() == str(root)
-    assert legacy_import.run({})["status"] == "no_legacy_data"
-    assert not os.path.exists(os.path.join(config.DATA_DIR, legacy_import.MARKER))
-    (root / "x_ml_heating_underfloor" / "ml_heating").mkdir(parents=True)
-    assert legacy_import.run({})["status"] == "imported"
-    assert legacy_import.run({})["status"] == "skipped"
 
 
 def test_fit_scheduler_starts_subprocess_and_closes_log(monkeypatch):
@@ -301,17 +289,11 @@ def test_all_workflows_are_valid_yaml():
 # ---------------------------------------------------------------------------
 # 0.6.1: imported disturbance, robust observer state, explanatory logs
 # ---------------------------------------------------------------------------
-def test_imported_disturbance_is_reset_on_first_start(tmp_path, monkeypatch):
-    config.set_option("legacy_import", True)
-    config.set_option("two_node_params_source", "auto")
-    root = tmp_path / "configs" / "x_ml_heating_underfloor" / "ml_heating"
-    root.mkdir(parents=True)
-    (root / "unified_thermal_state.json").write_text(json.dumps({"operational_state": {"two_node_auto": {
-        "t": T0 - 600, "x": [22.3, 25.5, -2.6], "P": [[4e-4, 0, 0], [0, 0.05, 0], [0, 0, 4e-6]]}}}))
-    monkeypatch.setenv("FLOORTWIN_ADDON_CONFIGS", str(tmp_path / "configs"))
+def test_disturbance_without_a_known_parameter_set_is_reset_on_first_start():
     ha = FakeHA(BASE)
     ft = cycle.FloorTwin(ha)
-    assert ft.observer.state["obs"] == []                     # missing lists are created
+    ft.observer.state.update({"t": T0 - 600, "x": [22.3, 25.5, -2.6],
+                              "P": [[4e-4, 0, 0], [0, 0.05, 0], [0, 0, 4e-6]]})
     row = ft.run_cycle(T0)
     assert row["observer_rebased"] == "first start / legacy import"
     assert abs(row["state"]["dist_kw"]) < 0.2                # not -2.6 any more

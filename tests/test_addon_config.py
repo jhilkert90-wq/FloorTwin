@@ -19,7 +19,7 @@ def test_options_and_schema_match_defaults():
     for key, value in doc["options"].items():
         assert value == config.DEFAULTS[key] or (value in ("off", False) and config.DEFAULTS[key] == "off"), key
     assert doc["slug"] == "floortwin" and doc["version"] == __version__
-    assert "all_addon_configs:ro" in doc["map"]
+    assert doc["map"] == ["addon_config:rw"]                       # 0.101.0: only its own folder
 
 
 def test_translations_cover_all_options():

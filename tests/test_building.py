@@ -78,3 +78,93 @@ def test_the_documented_automations_use_what_is_published():
     assert [b["alias"] for b in blocks] == ["FloorTwin supply setpoint to the heat pump", "FloorTwin is silent"]
     used = set(re.findall(r"state_attr\('sensor.floortwin_heating_curve', '(\w+)'\)", text))
     assert used == set(building.curve(P, 22.3)) and "fallback_c:" not in text
+
+
+# ---------------------------------------------------- 0.101.0: the example automation, run step by step
+def _automation(alias):
+    import re
+    import textwrap
+    from pathlib import Path
+
+    import yaml
+    text = (Path(__file__).parents[1] / "floortwin" / "DOCS.md").read_text(encoding="utf-8")
+    for b in re.findall(r" +```yaml\n(.*?)```", text, re.S):
+        doc = yaml.safe_load(textwrap.dedent(b))
+        if isinstance(doc, dict) and doc.get("alias") == alias:
+            return doc
+
+
+def _run_automation(states, now_ts=1_000_000.0):
+    """What Home Assistant would do: ``(minutes waited, value written or None)``."""
+    jinja2 = pytest.importorskip("jinja2")
+    from jinja2.nativetypes import NativeEnvironment
+    env = NativeEnvironment(undefined=jinja2.StrictUndefined)
+    bad = ("unknown", "unavailable", None)
+
+    def ha_float(value, default=None):
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            if default is None:
+                raise
+            return default
+
+    env.filters["float"] = ha_float
+    env.globals.update(
+        states=lambda e: states.get(e, {}).get("state", "unknown"),
+        state_attr=lambda e, a: states.get(e, {}).get("attributes", {}).get(a),
+        has_value=lambda e: states.get(e, {}).get("state") not in bad,
+        now=lambda: now_ts, as_timestamp=lambda v, default=None: v if v is not None else default)
+    doc = _automation("FloorTwin supply setpoint to the heat pump")
+    ctx = {}
+
+    def render(v):
+        return env.from_string(v.strip()).render(**ctx) if isinstance(v, str) else v
+
+    for k, v in doc["variables"].items():
+        ctx[k] = render(v)
+    choose = doc["actions"][0]
+    steps = next((c["sequence"] for c in choose["choose"] if render(c["conditions"]) is True), choose["default"])
+    waited = 0
+    for s in steps:
+        if "delay" in s:
+            waited += render(s["delay"]["minutes"])
+        elif "variables" in s:
+            for k, v in s["variables"].items():
+                ctx[k] = render(v)
+        elif "condition" in s:
+            if render(s["value_template"]) is not True:
+                return waited, None
+        else:
+            return waited, float(render(s["data"]["value"]))
+    return waited, None
+
+
+def _house(mode="active", age_min=5, **change):
+    status = {"mode": mode, "last_updated": 1_000_000.0 - 60 * age_min}
+    st = {"sensor.floortwin_status": {"state": "OK", "attributes": status},
+          "sensor.ml_vorlauftemperatur": {"state": "31.26"}, "sensor.outdoor_temperature": {"state": "-10"},
+          "number.heat_pump_supply_setpoint": {"state": "25.0"},
+          "sensor.floortwin_heating_curve": {"state": "30.2", "attributes": {
+              "supply_at_0": 27.75, "rise_per_k": 0.245, "lowest": 18, "highest": 35}}}
+    st.update(change)
+    return {k: v for k, v in st.items() if v is not None}
+
+
+def test_the_automation_passes_the_value_on_only_while_floortwin_controls():
+    assert _run_automation(_house()) == (0, 31.3)
+    # back in shadow mode: alive, but the shared sensor keeps its last value
+    assert _run_automation(_house(mode="shadow")) == (0, 30.2)
+    # silent, add-on stopped (attributes gone), Home Assistant restarted without a value yet
+    assert _run_automation(_house(age_min=60)) == (5, 30.2)
+    assert _run_automation(_house(**{"sensor.floortwin_status": {"state": "unavailable"}})) == (5, 30.2)
+    assert _run_automation(_house(**{"sensor.ml_vorlauftemperatur": None})) == (5, 30.2)
+
+
+def test_the_automation_without_the_curve_or_the_outdoor_sensor():
+    gone = {"sensor.floortwin_status": None, "sensor.floortwin_heating_curve": None}
+    assert _run_automation(_house(**gone)) == (5, 33.0)                    # 30 + 0.3 × 10
+    assert _run_automation(_house(**gone, **{"sensor.outdoor_temperature": {"state": "unavailable"}})) == (5, 31.5)
+    assert _run_automation(_house(mode="shadow", **{"sensor.outdoor_temperature": {"state": "30"}})) == (0, 20.4)
+    # already there: nothing is written again
+    assert _run_automation(_house(mode="shadow", **{"number.heat_pump_supply_setpoint": {"state": "30.0"}})) == (0, None)

@@ -11,7 +11,7 @@ what to do.  The checks:
 - the model (learned, start values, still the reference house, sensors the fit lacks), the control loop (age of the last cycle), the mode;
 - the output path: does the heat pump's supply setpoint follow ``target_outlet_temp_entity``?
   (checked when ``hp_supply_setpoint_entity`` is set: ``hp_setpoint`` in the cycle rows);
-- the legacy add-on (lock, data found / taken over).
+- the legacy add-on, while it still runs (lock).
 
 The states come live from Home Assistant when the web process can reach it (the picker needs
 that anyway), else from ``health.json`` (written by the control loop every cycle).
@@ -368,28 +368,11 @@ def output_item(row: Optional[Dict[str, Any]], rows: List[Dict[str, Any]]) -> Di
 
 
 def legacy_item(row: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
-    from .. import legacy_import
-    title = t("Legacy-Add-on")
-    if row and row.get("legacy_lock"):
-        return _check("legacy", "bad", title, t("Das alte Add-on (ml_heating_underfloor) läuft noch – FloorTwin sendet erst, wenn es gestoppt ist."))
-    try:
-        found = legacy_import.find_legacy_dir()
-    except OSError:
-        found = None
-    if not found:
+    """Only shown while the lock against running together holds."""
+    if not (row and row.get("legacy_lock")):
         return None
-    marker = os.path.join(str(config.DATA_DIR), legacy_import.MARKER)
-    if os.path.exists(marker):
-        try:
-            import json
-            with open(marker, encoding="utf-8") as fh:
-                at = _date((json.load(fh) or {}).get("at"))
-        except (OSError, ValueError):
-            at = ""
-        return _check("legacy", "ok", title, t("Daten des alten Add-ons übernommen ({d}).", d=at) if at else t("Daten des alten Add-ons übernommen."))
-    if not config.LEGACY_IMPORT:
-        return _check("legacy", "info", title, t("Daten des alten Add-ons gefunden; die Übernahme ist aus (legacy_import)."))
-    return _check("legacy", "info", title, t("Daten des alten Add-ons gefunden; FloorTwin übernimmt sie beim nächsten Start."))
+    return _check("legacy", "bad", t("Legacy-Add-on"),
+                  t("Das alte Add-on (ml_heating_underfloor) läuft noch – FloorTwin sendet erst, wenn es gestoppt ist."))
 
 
 def checklist(live: bool = True, now: Optional[float] = None) -> Dict[str, Any]:

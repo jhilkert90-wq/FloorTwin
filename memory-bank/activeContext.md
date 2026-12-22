@@ -1,6 +1,17 @@
 # Active context
 
-_Last updated: 2026-12-22 (0.100.0)_
+_Last updated: 2026-12-22 (0.101.0)_
+
+## 0.101.0 (2026-12-22) – security points, automation in shadow mode
+- Owner approved a plan of three releases: 0.101.0 security (port 8099 off by default, no access to
+  other add-ons) and the automation fix; 0.102.0 more sensors in the picker, order of the expert
+  options, German add-on documentation; 0.103.0 guided setup with the `mode` switch and more PV
+  forecast formats, both first on the page "Entwicklung".
+- None of it changes control, model or plan, so the owner's trial of the package 2 features stays valid.
+- Owner has to replace the heat pump automation once more, and enter 8099 again under Network if they
+  use the direct port.
+- After that, with the owner's go: rest of package 4 (sun without PV, PV size in the assistant, minimum
+  hardware, savings of a whole month in the README).
 
 ## 0.100.0 (2026-12-22) – fallback follows the learned heating curve
 - Owner: the fallback of the example automation must not be a fixed value but the learned heating curve

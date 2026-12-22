@@ -14,7 +14,7 @@ MINIMAL = {"input_number.target": 21.5, "sensor.room": 21.0, "sensor.outdoor": 2
 def _fresh(tmp_path, mode):
     """Only the add-on defaults plus room / target / outdoor / supply (no heat, no return, no NIBE)."""
     config.apply({"mode": mode, "data_dir": str(tmp_path / "fresh"), "two_node_fit_enabled": False,
-                  "legacy_import": False, "target_indoor_temp_entity": "input_number.target",
+                  "target_indoor_temp_entity": "input_number.target",
                   "indoor_temp_entity": "sensor.room", "outdoor_temp_entity": "sensor.outdoor",
                   "outlet_temp_entity": "sensor.supply", "openweathermap_temp_entity": ""})
 

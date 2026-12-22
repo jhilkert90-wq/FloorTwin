@@ -198,17 +198,9 @@ def test_missing_hot_water_status():
     assert it["level"] == "warn" and "52,0" in it["text"]
 
 
-def test_legacy_lock_and_legacy_data(tmp_path):
+def test_legacy_lock():
     assert setup.legacy_item({"legacy_lock": True})["level"] == "bad"
-    assert setup.legacy_item({}) is None                             # no legacy add-on: no item
-    legacy = tmp_path / "addon_configs" / "abc_ml_heating_underfloor" / "ml_heating"
-    legacy.mkdir(parents=True)
-    assert setup.legacy_item({})["level"] == "info"
-    os.makedirs(str(config.DATA_DIR), exist_ok=True)
-    with open(os.path.join(str(config.DATA_DIR), "legacy_import.json"), "w") as fh:
-        json.dump({"at": "2026-12-01T10:00:00+00:00"}, fh)
-    it = setup.legacy_item({})
-    assert it["level"] == "ok" and "01.12.2026" in it["text"]
+    assert setup.legacy_item({}) is None and setup.legacy_item(None) is None
 
 
 def test_summary_and_overview(monkeypatch):

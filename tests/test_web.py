@@ -181,7 +181,7 @@ def test_run_sh_and_addon_ports():
     assert "streamlit" not in run and "legacy" not in run              # 0.71.0: the old dashboard is gone
     import yaml
     cfg = yaml.safe_load(open(os.path.join(ROOT, "floortwin", "config.yaml"), encoding="utf-8"))
-    assert cfg["ingress_port"] == 3001 and cfg["ports"] == {"8099/tcp": 8099}
+    assert cfg["ingress_port"] == 3001 and cfg["ports"] == {"8099/tcp": None}   # 0.101.0: off by default
     assert "8099/tcp" in cfg["ports_description"]
     docker = open(os.path.join(ROOT, "Dockerfile"), encoding="utf-8").read()
     assert "EXPOSE 3001 8099" in docker

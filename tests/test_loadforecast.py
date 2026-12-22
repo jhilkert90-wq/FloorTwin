@@ -120,20 +120,6 @@ def test_accuracy_compares_finished_hours():
     assert acc == {"hours": 1, "mae_kwh": 0.3, "bias_kwh": 0.3}
 
 
-def test_legacy_import(tmp_path):
-    config.set_option("legacy_import", True)
-    legacy = {"cop_bins": {"0": {"heat_kwh": 30.0, "electric_kwh": 10.0, "temp_energy_kwh": 0.0, "hours": 10.0,
-                                 "updated_at": NOW.isoformat()}},
-              "daily_energy": {"2026-11-30": {"dhw": [0.1] * 24, "standby": [0.05] * 24,
-                                              "dhw_coverage_h": 24.0, "standby_coverage_h": 24.0}}}
-    (tmp_path / lf.LEGACY_STATE_FILE).write_text(json.dumps(legacy))
-    state = {}
-    assert lf.import_legacy(state, str(tmp_path))
-    assert state["cop_bins"]["0"]["electric_kwh"] == pytest.approx(5.0)       # half weight
-    assert "2026-11-30" in state["daily_energy"]
-    assert not lf.import_legacy(state, str(tmp_path))                        # only once
-
-
 def test_cycle_always_publishes_floortwin_sensor_never_legacy():
     for mode in ("active", "shadow"):
         config.set_option("mode", mode)

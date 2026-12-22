@@ -542,9 +542,9 @@ Checked on the owner's house: Cr +1 %, Cs +1 %, R +7 %, U −2 % vs the fit.
 ## Learned heating curve for the fallback (`building.publish_curve`, 0.100.0)
 `sensor.floortwin_heating_curve` with the line as attributes (`building.curve`: steady state with q0 at
 0 and −10 °C). The example automation evaluates it with the outdoor temperature of its own when
-`sensor.floortwin_status` is silent. `mqtt.OUTLIVES` leaves out the availability topic for this sensor:
+`sensor.floortwin_status` is silent or not in active mode (0.101.0: in shadow the shared outlet sensor keeps its last value). `mqtt.OUTLIVES` leaves out the availability topic for this sensor:
 the other own sensors become unavailable when the add-on stops, this one is needed then. Its messages
-are retained. `tests/test_building.py` runs the numbers of the documented automation.
+are retained. `tests/test_building.py` runs the documented automation step by step with a small copy of Home Assistant's templates.
 
 ## Building heat load (`building.py`)
 `sensor.floortwin_building_load_kw` = U · (target − outdoor) (cooling: U · (outdoor − target)),
@@ -760,8 +760,7 @@ of the first fit.
 ## Files (`/config/floortwin/` = add-on config folder)
 `floortwin_state.json`, `floortwin_log.jsonl` (+ `.1`, read by `web/data._tail_lines`, `planeval.read_rows`,
 `export.read_cycles`, `report.load_log` and `stats` since 0.77.1), `two_node_data/`
-(store, auto parameters, fit history/status, `fit_flag`, `hp_profile.json`, `sun_profile.json`),
-`legacy_import.json`.
+(store, auto parameters, fit history/status, `fit_flag`, `hp_profile.json`, `sun_profile.json`). The add-on maps only this folder (0.101.0: no `all_addon_configs`).
 
 ## Outputs (`outputs.py`, `ha.py`)
 All outputs go through `outputs.Publisher` and `HAClient.set_state` (REST `POST /api/states`,
@@ -829,9 +828,9 @@ The shared sensor contract with the legacy add-on is frozen in
 
 ## Tests
 `tests/` (controller, safety chain, routes with a fake HA, closed
-loop against a simulated house, cooling planner, legacy import, add-on file
+loop against a simulated house, cooling planner, add-on file
 sync, review regressions, dashboard).  CI: `.github/workflows/build.yaml`.
-The CI installs `pytest pyyaml httpx` next to `requirements.txt`; `tests/test_requirements.py`
+The CI installs `pytest pyyaml httpx jinja2` next to `requirements.txt`; `tests/test_requirements.py`
 (0.88.1) checks statically that every third-party module imported under `app/floortwin` is in
 `requirements.txt`, because a library present only in the CI passes every test and fails only in
 the image (pyyaml was missing 0.81.0–0.88.0).

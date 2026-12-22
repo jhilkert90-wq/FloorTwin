@@ -70,7 +70,7 @@ and its own previous calculation in shadow.
 ## Shadow without the legacy add-on (0.57.0)
 - The "actual" outlet (`row["A"]`) comes from `hp_supply_setpoint_entity`, the legacy outlet only
   while the legacy add-on runs, or the measured supply while heating. Nothing in shadow needs the
-  legacy add-on; legacy import, the legacy lock and the shared sensors stay for switching.
+  legacy add-on; the legacy lock and the shared sensors stay for switching.
 
 ## Outputs (0.56.0)
 - REST `POST /api/states` like the legacy add-on; every write goes through `outputs.Publisher`.
@@ -330,7 +330,7 @@ own value per set.
 ## Web dashboard (0.63.0)
 - The web layer only reads (the cycle log via `web/data.py`). Anything that changes state must go
   through a flag, the options or a background job, behind `server.require_ingress`.
-- The direct port (8099) never counts as ingress: `is_ingress` checks the gateway address and the
+- The direct port (8099, off by default since 0.101.0) never counts as ingress: `is_ingress` checks the gateway address and the
   ingress port.
 - Every URL in the front end is relative (`./api/...`, `./static/...`), so the page works under the
   Home Assistant ingress path.

@@ -6,7 +6,7 @@ import os
 import numpy as np
 import pytest
 
-from floortwin import blocking, config, controller, cooling, cycle, legacy_import, outputs
+from floortwin import blocking, config, controller, cooling, cycle, outputs
 from floortwin import model as tn
 from floortwin.observer import Observer, read_measurement
 
@@ -267,29 +267,6 @@ def test_cooling_feasibility_and_plan():
     assert plan["peak_planned"] <= plan["peak_passive"]
     calm = cooling.plan(P, 22.0, 22.0, 25.0, np.full(n, 15.0), np.zeros(n))
     assert not calm["need"]
-
-
-# ---------------------------------------------------------------------------
-# Legacy import
-# ---------------------------------------------------------------------------
-def test_legacy_import(tmp_path):
-    config.set_option("legacy_import", True)
-    root = tmp_path / "addon_configs"
-    base = root / "abc123_ml_heating_underfloor" / "ml_heating"
-    (base / "two_node_data" / "seed").mkdir(parents=True)
-    (base / "two_node_data" / "grid.csv.gz").write_bytes(b"x")
-    (base / "two_node_data" / "params_auto.json").write_text("{}")
-    (base / "two_node_data" / "seed" / "s.csv.gz").write_bytes(b"y")
-    (base / "unified_thermal_state.json").write_text(json.dumps(
-        {"operational_state": {"two_node": {"t": 1.0, "x": [22, 25, 0], "P": [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
-                                            "pending": [{"legacy": 1}]}}}))
-    st = {}
-    s = legacy_import.run(st, root=str(root))
-    assert s["status"] == "imported" and s["observer"] == "two_node"
-    assert st["observer"]["x"] == [22, 25, 0] and st["observer"]["pending"] == []
-    dst = os.path.join(config.DATA_DIR, "two_node_data")
-    assert os.path.exists(os.path.join(dst, "grid.csv.gz")) and os.path.exists(os.path.join(dst, "seed", "s.csv.gz"))
-    assert legacy_import.run({}, root=str(root))["status"] == "skipped"
 
 
 def test_shared_contract_matches_legacy():

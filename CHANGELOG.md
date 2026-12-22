@@ -8,6 +8,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.101.0] - 2026-12-22
+
+### Fixed
+- Example automation: after a change from `mode: active` back to `shadow` it kept sending the last
+  supply to the heat pump, whatever the weather did. It now passes FloorTwin's value on only in active
+  mode and follows the learned heating curve otherwise. **Please replace your automation with the new
+  one** (documentation, *First setup*, step 5); until then switch it off when you go back to shadow.
+
+### Changed
+- The dashboard's direct port 8099, which has no login, is off by default. If you use it (wall tablet,
+  bookmark) and it no longer answers, enter `8099` under *Configuration → Network* of the add-on.
+  The dashboard in Home Assistant is not affected.
+
+### Removed
+- Access to the configuration folders of other add-ons, and with it the automatic takeover of the
+  data of ML Heating Underfloor (option `legacy_import`). Data taken over earlier stay. To move later,
+  upload the old add-on's `grid.csv.gz` under *Einstellungen → Alte Messwerte importieren*.
+
 ## [0.100.0] - 2026-12-22
 
 ### Added
@@ -2339,7 +2357,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.100.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.101.0...HEAD
+[0.101.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.100.0...v0.101.0
 [0.100.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.99.0...v0.100.0
 [0.99.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.98.0...v0.99.0
 [0.98.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.97.1...v0.98.0

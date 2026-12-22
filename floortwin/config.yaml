@@ -1,6 +1,6 @@
 # FloorTwin add-on. options = config.BASIC (shown in HA), schema = all of config.DEFAULTS; expert options are optional (tests/test_addon_config.py).
 name: FloorTwin
-version: "0.100.0"
+version: "0.101.0"
 slug: floortwin
 image: ghcr.io/jhilkert90-wq/floortwin-{arch}
 description: Digital twin for underfloor heating with a heat pump. Plans the heat for the cheapest hours (prices, PV,
@@ -13,15 +13,14 @@ startup: services
 init: false
 map:
 - "addon_config:rw"
-- "all_addon_configs:ro"
 ingress: true
 ingress_port: 3001
 panel_icon: "mdi:floor-plan"
 panel_title: FloorTwin
 ports:
-  8099/tcp: 8099
+  8099/tcp: null
 ports_description:
-  8099/tcp: "Web dashboard without Home Assistant login (read-only). Clear to switch it off."
+  8099/tcp: "Optional: web dashboard without Home Assistant login (read-only), e.g. for a wall tablet. Empty = off."
 homeassistant: 2024.1.0
 hassio_api: true
 watchdog: "http://[HOST]:[PORT:3001]/api/health"
@@ -61,7 +60,6 @@ schema:
   cycle_interval_minutes: int?
   log_level: list(DEBUG|INFO|WARNING|ERROR)
   legacy_lock_minutes: int?
-  legacy_import: bool?
   target_indoor_temp_entity: str?
   target_indoor_temp_cooling_entity: str?
   indoor_temp_entity: str?

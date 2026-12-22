@@ -19,16 +19,12 @@ How it is computed:
   energy-weighted (same method and option names as the legacy add-on).
 * **DHW and standby:** learned daily DHW energy with its hourly shape and the
   mean standby power (median / mean of the last 7 complete days).
-* The legacy add-on's learned COP bins and daily DHW/standby energy
-  (``heat_forecast_state.json``) are imported once as a start.
 """
 
 from __future__ import annotations
 
-import json
 import logging
 import math
-import os
 from datetime import datetime, timedelta, timezone
 from statistics import median
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
@@ -42,8 +38,6 @@ from . import model as tn
 LOGGER = logging.getLogger(__name__)
 STEPS_PER_H = int(round(1.0 / tn.STEP_H))
 BERLIN = ZoneInfo("Europe/Berlin")      # kept for old imports; local time is location.tz() (0.79.0)
-LEGACY_STATE_FILE = "heat_forecast_state.json"
-LEGACY_WEIGHT = 0.5          # imported legacy bins count half (own data takes over sooner)
 ACCURACY_KEEP = 48
 
 
@@ -307,38 +301,6 @@ def learn(state: dict, since: float, until: float, energies: Mapping[str, float]
         cursor = seg_stop
     for key in sorted(hours)[:-ACCURACY_KEEP - 2]:
         hours.pop(key, None)
-
-
-def import_legacy(state: dict, legacy_dir: Optional[str]) -> bool:
-    """Take over the legacy add-on's learned COP bins and daily DHW/standby energy once."""
-    if state.get("legacy_imported") or not config.LEGACY_IMPORT or not legacy_dir:
-        return False
-    path = os.path.join(legacy_dir, LEGACY_STATE_FILE)
-    try:
-        with open(path, encoding="utf-8") as fh:
-            legacy = json.load(fh) or {}
-    except (OSError, ValueError):
-        return False
-    bins = state.setdefault("cop_bins", {})
-    for key, b in (legacy.get("cop_bins") or {}).items():
-        if key in bins or not isinstance(b, Mapping):
-            continue
-        try:
-            bins[key] = {f: float(b.get(f, 0.0)) * LEGACY_WEIGHT
-                         for f in ("heat_kwh", "electric_kwh", "temp_energy_kwh", "hours")}
-            bins[key]["updated_at"] = str(b.get("updated_at"))
-        except (TypeError, ValueError):
-            continue
-    days = state.setdefault("daily_energy", {})
-    for key, d in (legacy.get("daily_energy") or {}).items():
-        if key not in days and isinstance(d, Mapping) and len(d.get("dhw", [])) == 24:
-            days[key] = {"dhw": [float(v) for v in d["dhw"]], "standby": [float(v) for v in d.get("standby", [0.0] * 24)],
-                         "dhw_coverage_h": float(d.get("dhw_coverage_h", 0.0)),
-                         "standby_coverage_h": float(d.get("standby_coverage_h", 0.0))}
-    state["legacy_imported"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    LOGGER.info("Load forecast: imported %d COP bins and %d days from the legacy add-on",
-                len(legacy.get("cop_bins") or {}), len(legacy.get("daily_energy") or {}))
-    return True
 
 
 # ---------------------------------------------------------------------------

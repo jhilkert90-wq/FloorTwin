@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
-from . import balance_job, import_job, blocking, comfortguard, copmap_job, building, config, dfprofile, freqctl, freqlimit, hpdrive, hpprofile, controller, cooling, fit, fireplace, forecast, legacy_import, loadforecast, outputs, dhw, dhw_calib, pricefill, pricing, rooms, storage
+from . import balance_job, import_job, blocking, comfortguard, copmap_job, building, config, dfprofile, freqctl, freqlimit, hpdrive, hpprofile, controller, cooling, fit, fireplace, forecast, loadforecast, outputs, dhw, dhw_calib, pricefill, pricing, rooms, storage
 from . import model as tn
 from . import health, household, missingheat, stats
 from . import state as state_store
@@ -97,10 +97,6 @@ class FloorTwin:
         self.room_shift = None                       # 0.84.0: per-step target shift (room_control_mode active)
         os.makedirs(str(config.DATA_DIR), exist_ok=True)
         self.state = state_store.load()
-        try:
-            legacy_import.run(self.state)
-        except Exception:
-            LOGGER.warning("Legacy import failed", exc_info=True)
         self.observer = Observer(self.state.get("observer"))
         self.load = self.state.setdefault("load_forecast", {})
         self.plan_now: Optional[Dict[str, Any]] = None     # valid storage plan of this cycle
@@ -126,10 +122,6 @@ class FloorTwin:
         forecast.FIRE_RUN.update(self.state.get("fire_run") or {})
         if restored:
             LOGGER.info("Expected heat pump power: %d samples restored", restored)
-        try:
-            loadforecast.import_legacy(self.load, legacy_import.find_legacy_dir())
-        except Exception:
-            LOGGER.warning("Legacy load-forecast import failed", exc_info=True)
         self.ctrl = self.state.setdefault("controller", {})
         if not self.state.get("i_zone_reset"):
             # one-time (0.12.0): drop an integral wound up before the integral zone existed

@@ -11,7 +11,6 @@ def floortwin_config(tmp_path, monkeypatch):
         "data_dir": str(tmp_path / "floortwin"),
         "mode": "active",
         "two_node_fit_enabled": False,
-        "legacy_import": False,
         "heating_control_entity": "climate.hp",
         "target_indoor_temp_entity": "input_number.target",
         "indoor_temp_entity": "sensor.room",
@@ -30,8 +29,6 @@ def floortwin_config(tmp_path, monkeypatch):
     from floortwin import i18n                     # 0.78.0: the existing tests read German texts
     i18n.reset()
     i18n.set_system_language("de")
-    # read at call time by legacy_import.addon_configs_root(): never the real /addon_configs
-    monkeypatch.setenv("FLOORTWIN_ADDON_CONFIGS", str(tmp_path / "addon_configs"))
     forecast._WEATHER_CACHE.update(t=0.0, values=[], points=[], humidity=[])
     forecast._BIAS.clear()
     forecast.FIRE_STATE.clear()

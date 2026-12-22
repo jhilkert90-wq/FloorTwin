@@ -94,7 +94,6 @@
   "hp_time_to_defrost_entity",
   "indoor_temp_entity",
   "inlet_temp_entity",
-  "legacy_import",
   "legacy_lock_minutes",
   "log_level",
   "max_step_down_k",

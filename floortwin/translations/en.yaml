@@ -17,10 +17,6 @@ configuration:
     name: '[Operation] Lock against running together (min)'
     description: FloorTwin does not send while the legacy add-on updated sensor.ml_heating_state within
       this time.
-  legacy_import:
-    name: '[Operation] Import legacy data'
-    description: On first start, import the data store, fitted parameters and observer state from the
-      legacy add-on (once).
   target_indoor_temp_entity:
     name: '[Core] Target Indoor Temperature Entity'
     description: The input_number or sensor entity that holds the desired indoor setpoint (e.g. input_number.soll_rt).

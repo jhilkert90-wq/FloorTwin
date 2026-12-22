@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from floortwin import config, fit, legacy_import
+from floortwin import config, fit
 from floortwin import data as tdd
 from floortwin import model as tn
 from floortwin import report as rep
@@ -158,26 +158,18 @@ def test_disturbance_check_text():
     assert "-0,80" in txt and "0,50" in txt
 
 
-def test_legacy_grid_is_merged_when_floortwin_has_data(tmp_path, monkeypatch):
-    config.set_option("legacy_import", True)
-    root = tmp_path / "configs"
-    src = root / "x_ml_heating_underfloor" / "ml_heating" / "two_node_data"
-    src.mkdir(parents=True)
-    synthetic_grid(TRUE, days=1).rename_axis("ts").to_csv(src / "grid.csv.gz", compression="gzip")
-    (src / "params_auto.json").write_text('{"params": {}}')
-    os.makedirs(fit.data_dir(), exist_ok=True)
-    own = os.path.join(fit.data_dir(), "grid.csv.gz")
-    open(own, "w").write("own")
-    open(os.path.join(fit.data_dir(), fit.PARAMS_FILE), "w").write('{"own": true}')
-    monkeypatch.setenv("FLOORTWIN_ADDON_CONFIGS", str(root))
-    s = legacy_import.run({})
-    assert s["status"] == "imported"
-    assert open(own).read() == "own"                                     # never overwritten
-    assert json.load(open(os.path.join(fit.data_dir(), fit.PARAMS_FILE))) == {"own": True}
-    seed = os.path.join(fit.data_dir(), "seed", "legacy_grid.csv.gz")
-    assert os.path.exists(seed)
-    store, done = fit.import_seeds(fit.empty_store())
-    assert done == ["legacy_grid.csv.gz"] and len(store) == 144
+def test_a_grid_of_the_legacy_add_on_is_merged_through_the_upload():
+    """0.101.0: no access to other add-ons' folders; the legacy ``grid.csv.gz`` is uploaded instead."""
+    from floortwin.web import settings
+    folder, name = settings.upload_target("import", "grid.csv.gz")
+    os.makedirs(folder, exist_ok=True)
+    synthetic_grid(TRUE, days=1).rename_axis("ts").to_csv(os.path.join(folder, name), compression="gzip")
+    assert "Fit-Raster" in settings.place_upload("import", folder, name)
+    own = fit.upsert(fit.empty_store(), synthetic_grid(TRUE, days=1).iloc[:10] + 0.0)
+    own.iloc[:, 0] = 1.0
+    store, done = fit.import_seeds(own)
+    assert done == ["grid.csv.gz"] and len(store) == 144
+    assert (store.iloc[:10, 0] == 1.0).all()                             # FloorTwin's own rows win
 
 
 def test_imported_legacy_set_triggers_one_fit_right_away(monkeypatch):
@@ -204,17 +196,6 @@ def test_imported_legacy_set_triggers_one_fit_right_away(monkeypatch):
     data["observer_dist_val_kw"] = 0.0
     json.dump(data, open(os.path.join(fit.data_dir(), fit.PARAMS_FILE), "w"))
     assert not fit.needs_s0_migration()
-
-
-def test_legacy_last_run_is_not_imported(tmp_path, monkeypatch):
-    config.set_option("legacy_import", True)
-    src = tmp_path / "c" / "x_ml_heating_underfloor" / "ml_heating" / "two_node_data"
-    src.mkdir(parents=True)
-    (src / "fit_last_run.json").write_text('{"date": "2026-12-01"}')
-    (src / "fit_history.jsonl").write_text("{}\n")
-    monkeypatch.setenv("FLOORTWIN_ADDON_CONFIGS", str(tmp_path / "c"))
-    s = legacy_import.run({})
-    assert "fit_last_run.json" not in s["files"] and "fit_history.jsonl" in s["files"]
 
 
 def test_standard_errors_small_for_identified_and_infinite_without_effect():

@@ -18,8 +18,8 @@
   - `scripts/`: `check_docs.py`, `release.py`.
 - **Runtime:** `app/floortwin/run.sh` starts the web dashboard (`python3 -m floortwin.web`, ingress
   3001 + direct 8099) and the loop `python -m floortwin`. The options come from `/data/options.json`. Data lives in
-  `/config/floortwin` (the add-on config folder). Legacy data is read from
-  `/addon_configs/*_ml_heating_underfloor` (map `all_addon_configs:ro`).
+  `/config/floortwin` (the add-on config folder). It is the only
+  mapped folder (0.101.0); a legacy grid comes in through the upload.
 - **Language (0.78.0):** `app/floortwin/i18n.py`, `app/floortwin/locale/en.json`,
   `app/floortwin/web/static/i18n.js` (loaded after `./api/i18n.js`, before `app.js`); the system
   language is cached in `/config/floortwin/language.json`.
@@ -35,7 +35,7 @@
 - **Expected HP power samples:** `floortwin_state.json` → `hp_power_samples` ([epoch, W]); restored
   at start (0.7.2).
 - **Load forecast state:** `floortwin_state.json` → `load_forecast` (`cop_bins`, `daily_energy`,
-  `hours`, `predictions`, `legacy_imported`).
+  `hours`, `predictions`).
 - **Compressor profile store:** `two_node_data/hp_profile.json` (bins, 1-Hz histogram per
   temperature bin, `last_ts`); filled from the HA history by `hpprofile.update` (0.24.0).
 - **Hot water calibration (0.34.0):** `two_node_data/dhw_calibrate` (flag from the dashboard

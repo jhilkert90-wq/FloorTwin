@@ -1,5 +1,10 @@
 # Progress
 
+## Fixed / changed (0.101.0)
+- Example automation passes the supply on only with `mode: active`; before, it repeated a frozen value
+  after a change from active to shadow.
+- Port 8099 off by default; `all_addon_configs` mapping, `legacy_import.py` and its option removed.
+
 ## Added (0.100.0)
 - `sensor.floortwin_heating_curve` (outlives the add-on); example automation falls back to it.
 

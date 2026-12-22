@@ -18,10 +18,6 @@ configuration:
     name: '[Betrieb] Sperre gegen Doppelbetrieb (min)'
     description: FloorTwin sendet nicht, solange das Legacy-Add-on sensor.ml_heating_state in dieser Zeit
       aktualisiert hat.
-  legacy_import:
-    name: '[Betrieb] Daten von Legacy übernehmen'
-    description: Beim ersten Start Datenspeicher, gefittete Parameter und Beobachterzustand aus dem Legacy-Add-on
-      übernehmen (einmalig).
   target_indoor_temp_entity:
     name: '[Kern] Entität für Ziel-Innenraumtemperatur'
     description: The input_number or sensor entity that holds the desired indoor setpoint (e.g. input_number.soll_rt).

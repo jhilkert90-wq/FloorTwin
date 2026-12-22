@@ -29,7 +29,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install
-        run: pip install -r requirements.txt pytest pyyaml httpx
+        run: pip install -r requirements.txt pytest pyyaml httpx jinja2
       - name: Static check (ruff, error classes from pyproject.toml)
         run: pip install ruff==0.16.9 && ruff check app scripts
       - name: Tests

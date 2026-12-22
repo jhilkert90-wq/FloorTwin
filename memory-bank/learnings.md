@@ -1,5 +1,12 @@
 # Learnings
 
+## A sign of life is not a sign of control (2026-12-22)
+- In shadow mode FloorTwin keeps writing its own sensors but not the shared ones, so
+  `sensor.ml_vorlauftemperatur` freezes while the status looks fresh. Whoever passes it on must check the
+  attribute `mode` as well as the age.
+- An automation with `mode: restart` and a delay never finishes when a trigger comes more often than the
+  delay; wait only where that trigger is silent.
+
 ## Sensors while the add-on is stopped (2026-12-22)
 - MQTT sensors with an availability topic turn unavailable when the add-on stops and lose their
   attributes. Anything an automation needs in exactly that case must leave the topic out and be retained.

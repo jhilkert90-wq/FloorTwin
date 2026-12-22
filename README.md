@@ -147,6 +147,8 @@ formula is in [docs/REFERENCE.md](docs/REFERENCE.md).
 - **Watchdog:** with the add-on's *Watchdog* switch on, Home Assistant restarts FloorTwin when its
   control loop hangs. The example automation in the documentation falls back to the
   learned heating curve at the current outdoor temperature and tells you when FloorTwin has gone silent.
+- **Access:** FloorTwin reads and writes only its own folder. The dashboard is reached through Home
+  Assistant; the port without a login (read-only) is off unless you switch it on.
 - **Outages:** after Home Assistant was unreachable or restarted, FloorTwin writes its sensors
   again within about a minute; an unavailable heating control counts as missing sensors.
 - FloorTwin can run **next to or instead of** the earlier add-on

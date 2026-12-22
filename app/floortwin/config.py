@@ -27,7 +27,6 @@ DEFAULTS: Dict[str, Any] = {
     "cycle_interval_minutes": 10,
     "log_level": "INFO",
     "legacy_lock_minutes": 15,
-    "legacy_import": True,
     # --- Home Assistant entities (legacy names) -----------------------------
     "target_indoor_temp_entity": "",
     "target_indoor_temp_cooling_entity": "",

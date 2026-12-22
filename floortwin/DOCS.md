@@ -51,7 +51,7 @@ This page is the short guide. Every detail (formulas, all options, every sensor)
      missing hot-water status, without which a charge counts as space heating (0.98.0);
    - the model: learned, start values, or yellow while it is still the reference house or a sensor
      is missing that the nightly fit needs; the age of the last control cycle, the mode;
-   - the output to the heat pump (step 5) and, when found, the legacy add-on.
+   - the output to the heat pump (step 5) and, while it still runs, the legacy add-on.
 
    A red point also shows on the **Übersicht** as a card *Einrichtung · n offen*.
 3. **Start in shadow** (`mode: shadow`, the default). FloorTwin only computes and writes its own
@@ -89,41 +89,49 @@ This page is the short guide. Every detail (formulas, all options, every sensor)
      age_min: >-
        {% set at = as_timestamp(state_attr('sensor.floortwin_status', 'last_updated'), none) %}
        {{ ((as_timestamp(now()) - at) / 60) | round(0) if at is not none else 9999 }}
+     floortwin_mode: "{{ state_attr('sensor.floortwin_status', 'mode') }}"
    actions:
      - choose:
-         # FloorTwin is alive: pass its value on
-         - conditions: "{{ age_min | float < max_age_min and has_value('sensor.ml_vorlauftemperatur') }}"
+         # FloorTwin is alive and controls: pass its value on
+         - conditions: >-
+             {{ age_min | float < max_age_min and floortwin_mode == 'active'
+                and has_value('sensor.ml_vorlauftemperatur') }}
            sequence:
              - action: number.set_value
                target:
                  entity_id: number.heat_pump_supply_setpoint
                data:
                  value: "{{ states('sensor.ml_vorlauftemperatur') | float | round(1) }}"
-         # FloorTwin is silent: wait 5 minutes (Home Assistant may just have started; a new value
-         # restarts this automation), then the learned heating curve at the outdoor temperature of
-         # now. The numbers in float(...) only count if the curve or the outdoor sensor is missing.
-         - conditions: "{{ age_min | float >= max_age_min }}"
-           sequence:
-             - delay: "00:05:00"
-             - variables:
-                 outdoor: "{{ states('sensor.outdoor_temperature') | float(-5) }}"
-                 at_0: "{{ state_attr('sensor.floortwin_heating_curve', 'supply_at_0') | float(30) }}"
-                 rise: "{{ state_attr('sensor.floortwin_heating_curve', 'rise_per_k') | float(0.3) }}"
-                 lowest: "{{ state_attr('sensor.floortwin_heating_curve', 'lowest') | float(20) }}"
-                 highest: "{{ state_attr('sensor.floortwin_heating_curve', 'highest') | float(35) }}"
-                 curve_c: "{{ ([lowest, at_0 - rise * outdoor, highest] | sort)[1] | round(1) }}"
-             - condition: template
-               value_template: >-
-                 {{ (states('number.heat_pump_supply_setpoint') | float(0) - curve_c) | abs > 0.4 }}
-             - action: number.set_value
-               target:
-                 entity_id: number.heat_pump_supply_setpoint
-               data:
-                 value: "{{ curve_c }}"
+       # FloorTwin is silent or in shadow mode: the learned heating curve at the outdoor temperature
+       # of now. When silent, wait 5 minutes first (Home Assistant may just have started; a new value
+       # restarts this automation). The numbers in float(...) only count if the curve or the outdoor
+       # sensor is missing.
+       default:
+         - delay:
+             minutes: "{{ 0 if floortwin_mode == 'shadow' else 5 }}"
+         - variables:
+             outdoor: "{{ states('sensor.outdoor_temperature') | float(-5) }}"
+             at_0: "{{ state_attr('sensor.floortwin_heating_curve', 'supply_at_0') | float(30) }}"
+             rise: "{{ state_attr('sensor.floortwin_heating_curve', 'rise_per_k') | float(0.3) }}"
+             lowest: "{{ state_attr('sensor.floortwin_heating_curve', 'lowest') | float(20) }}"
+             highest: "{{ state_attr('sensor.floortwin_heating_curve', 'highest') | float(35) }}"
+             curve_c: "{{ ([lowest, at_0 - rise * outdoor, highest] | sort)[1] | round(1) }}"
+         - condition: template
+           value_template: >-
+             {{ (states('number.heat_pump_supply_setpoint') | float(0) - curve_c) | abs > 0.4 }}
+         - action: number.set_value
+           target:
+             entity_id: number.heat_pump_supply_setpoint
+           data:
+             value: "{{ curve_c }}"
    ```
 
    The time trigger writes the value again every 10 minutes, in case the heat pump lost it. While
-   FloorTwin is silent it lets the supply follow the outdoor temperature.
+   FloorTwin is silent or in shadow mode it lets the supply follow the outdoor temperature.
+
+   So with this automation switched on, the heat pump follows FloorTwin's heating curve already in
+   shadow mode: a good test of the connection before you go active. Leave the automation off while
+   something else controls the supply (your own heating curve, the legacy add-on).
 
    A second automation tells you once when FloorTwin goes silent:
 
@@ -165,8 +173,13 @@ This page is the short guide. Every detail (formulas, all options, every sensor)
    Assistant until FloorTwin runs again; only then do the numbers in `float(...)` count. Best copy
    your own values from the sensor's attributes there once.
 
-   **Using an older version of this automation? Please replace it** (the one with `fallback_c`
-   heats with a fixed supply).
+   **The mode check (0.101.0):** back in shadow mode FloorTwin stays alive but no longer writes
+   `sensor.ml_vorlauftemperatur`, which keeps its last value. The automation therefore only passes it
+   on while `sensor.floortwin_status` has the attribute `mode: active`.
+
+   **Using an older version of this automation? Please replace it.** Without `floortwin_mode` it
+   keeps sending the last supply after a change from active to shadow; the one with a fixed fallback
+   temperature does not follow the weather.
 
    Also switch on **Watchdog** on the add-on's page in Home Assistant: the Supervisor then restarts
    FloorTwin when its control loop has been silent for 45 minutes (`/api/health`). An unreachable

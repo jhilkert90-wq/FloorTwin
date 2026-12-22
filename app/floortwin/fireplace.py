@@ -101,12 +101,17 @@ def share(temp: Any, t0: Optional[float] = None) -> Any:
     return float(out) if np.ndim(out) == 0 else out
 
 
-def params(p: Any, st: Optional[Dict[str, Any]] = None) -> Any:
-    """Parameter set with the learned fireplace heat ``k`` as ``gfp`` (temperature mode)."""
+def params(p: Any, st: Optional[Dict[str, Any]] = None, balance: Optional[bool] = None) -> Any:
+    """Parameter set with the learned fireplace heat ``k`` as ``gfp`` (temperature mode).
+
+    0.99.0: the set with the heat balance has its own ``k_balance``; ``balance`` None: the set in charge."""
     if not configured():
         return p
     st = load() if st is None else st
-    k = st.get("k")
+    if balance is None:
+        from .fit import balance_active
+        balance = balance_active()
+    k = st.get("k_balance") if balance and st.get("k_balance") is not None else st.get("k")
     return replace(p, gfp=float(k)) if k is not None else p
 
 
@@ -317,8 +322,10 @@ def _fit_k(g: pd.DataFrame, starts: np.ndarray, p: Any) -> Optional[tuple]:
     return float(sol.x[0]), float(np.mean(np.abs(res(sol.x))))
 
 
-def learn(store: pd.DataFrame, p: Any, now: Optional[datetime] = None) -> Dict[str, Any]:
-    """Nightly: fit k and t0 on the fire windows, learn the fires' course and energy."""
+def learn(store: pd.DataFrame, p: Any, now: Optional[datetime] = None, balance: Any = None) -> Dict[str, Any]:
+    """Nightly: fit k and t0 on the fire windows, learn the fires' course and energy.
+
+    ``balance`` (0.99.0): the second parameter set; its fire heat is fitted at the same t0."""
     from . import data as tdd
     if not configured():
         return {"status": "skipped", "reason": "fireplace_temp_entity not set"}
@@ -346,6 +353,9 @@ def learn(store: pd.DataFrame, p: Any, now: Optional[datetime] = None) -> Dict[s
             if k >= 0.2:
                 edge = t0 in (min(T0_GRID), max(T0_GRID))     # best value on the grid's edge: maybe beyond
                 st.update(t0=t0, k=round(k, 3), mae_k=round(mae, 4), fitted_at=now.isoformat(), t0_at_edge=edge)
+                second = _fit_k(apply(g, temps, t0), starts, balance) if balance is not None else None
+                if second is not None and second[0] >= 0.2:
+                    st["k_balance"] = result["k_balance"] = round(second[0], 3)
                 if edge:
                     LOGGER.warning("Fireplace: best threshold %.0f °C lies on the edge of the search grid %s – the "
                                    "true value may lie beyond it", t0, T0_GRID)

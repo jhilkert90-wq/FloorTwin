@@ -125,6 +125,8 @@ DEFAULTS: Dict[str, Any] = {
     "two_node_airing_drop_k": 0.25,             # 0.43.0: room fall that counts as airing; 0 = off
     "two_node_airing_window_min": 10,           # 0.46.0: ... within this many minutes (10–60; was 60)
     "two_node_fit_airing_drop_k": 0.25,         # 0.60.0: the fit's own airing filter (fall in 60 min); 0 = off
+    "two_node_fit_heat_balance": False,         # 0.99.0 (under trial): use the set fitted with the measured heat
+    "two_node_disturbance_keep": False,         # 0.99.0 (under trial): carry the unexplained heat over to a new set
     "two_node_params_source": "auto",       # auto (0.98.0: default) = nightly fit once it has learned; config
     "fireplace_duration_hours": 3.5,
     # --- controller C ------------------------------------------------------

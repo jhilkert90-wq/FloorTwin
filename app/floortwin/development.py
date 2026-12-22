@@ -16,11 +16,19 @@ noticeably starts here too.  ``tests/test_development.py`` checks the rule for e
 
 from __future__ import annotations
 
+import json
+import logging
+import os
+import time
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from datetime import datetime
+from typing import Any, Callable, Dict, List, Optional
 
 from . import config
-from .i18n import t
+from .i18n import N_, num, t
+
+
+LOGGER = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -33,9 +41,90 @@ class Feature:
     measured: str = ""              # results so far
     on: Any = True                  # option value for on ...
     off: Any = False                # ... and off
+    results: Optional[Callable[[], Optional[Dict[str, Any]]]] = None     # live: {"text", "columns", "rows"}
 
 
-FEATURES: List[Feature] = []
+RESET_DAYS = 14
+_RESETS: Dict[str, Any] = {}
+
+
+def balance_results() -> Optional[Dict[str, Any]]:
+    """The two parameter sets side by side, on days neither was trained on (``heatbalance``)."""
+    from . import heatbalance
+    c = heatbalance.comparison()
+    if c is None:
+        return None
+    a, b = c["ordinary"], c["balance"]
+
+    def row(name: str, x: Any, y: Any, digits: int, unit: str) -> List[str]:
+        return [name] + ["–" if v is None else f"{num(v, digits)} {unit}" for v in (x, y)]
+
+    rows = [row(t("Wärmeverlust des Hauses"), a["u"], b["u"], 3, "kW/K"),
+            row(t("Fehler der Raumtemperatur nach 4 h"), a["mae_4h"], b["mae_4h"], 3, "K"),
+            row(t("Fehler der Raumtemperatur nach 24 h"), a["mae_24h"], b["mae_24h"], 3, "K"),
+            row(t("Fehler der Wärme im Boden"), a["heat_kw"], b["heat_kw"], 2, "kW")]
+    rows += [row(t("Vorlauf bei {a} °C außen", a=k), a["curve"][k], b["curve"][k], 1, "°C") for k in a["curve"]]
+    return {"text": t("Mittel aus {n} Nächten, geprüft an Tagen, die beim Lernen fehlten. Kleinere Fehler sind besser.",
+                      n=c["nights"]),
+            "columns": ["", t("bisher"), t("mit Wärmebilanz")], "rows": rows}
+
+
+def _changes(path: str, since: float) -> List[Dict[str, float]]:
+    """Changes of the parameter set in the cycle log: unexplained heat before and after [kW]."""
+    out, last = [], None
+    for name in (path + ".1", path):
+        try:
+            fh = open(name, encoding="utf-8")
+        except OSError:
+            continue
+        with fh:
+            for line in fh:
+                if '"observer_rebased"' in line or '"observer_transfer"' in line:
+                    try:
+                        r = json.loads(line)
+                        ts = datetime.fromisoformat(str(r["ts"])).timestamp()
+                        tr = r.get("observer_transfer")
+                        if tr:
+                            out.append({"ts": ts, "from": float(tr["from"]), "to": float(tr["to"]), "kept": 1.0})
+                        else:
+                            before = json.loads(last)["state"]["dist_kw"] if last else None
+                            out.append({"ts": ts, "from": float(before), "to": float(r["state"]["dist_kw"]), "kept": 0.0})
+                    except (ValueError, KeyError, TypeError):
+                        pass
+                last = line
+    return [c for c in out if c["ts"] >= since]
+
+
+def keep_results() -> Optional[Dict[str, Any]]:
+    """How often the unexplained heat was reset or carried over in the last days, and by how much."""
+    now = time.time()
+    if now - float(_RESETS.get("at") or 0.0) > 600.0:
+        path = os.path.join(str(config.DATA_DIR), "floortwin_log.jsonl")
+        _RESETS.update(at=now, changes=_changes(path, now - RESET_DAYS * 86400.0))
+    rows = []
+    for kept, name in ((0.0, t("zurückgesetzt (bisher)")), (1.0, t("umgerechnet (mit dieser Funktion)"))):
+        jumps = [abs(c["to"] - c["from"]) for c in _RESETS["changes"] if c["kept"] == kept]
+        if jumps:
+            rows.append([name, str(len(jumps)), f"{num(sum(jumps) / len(jumps), 2)} kW", f"{num(max(jumps), 2)} kW"])
+    if not rows:
+        return None
+    return {"text": t("Wechsel des Parametersatzes in den letzten {n} Tagen und der Sprung der unerklärten Wärme dabei.",
+                      n=RESET_DAYS),
+            "columns": ["", t("Anzahl"), t("mittlerer Sprung"), t("größter Sprung")], "rows": rows}
+
+
+FEATURES: List[Feature] = [
+    Feature(option="two_node_disturbance_keep", name=N_("Unerklärte Wärme behalten"),
+            text=N_("Die unerklärte Wärme gleicht aus, was das Modell nicht kennt. Bisher fing sie bei jedem neuen Parametersatz wieder bei null an, auch bei winzigen Änderungen. Eingeschaltet wird sie umgerechnet und bleibt erhalten."),
+            since="0.99.0", place=N_("Einstellungen → Experteneinstellungen → Modell und Fit"),
+            measured=N_("Nachgerechnet mit den Daten eines Hauses: Fehler der Raumtemperatur nach 8 h 0,124 statt 0,138 K, Sprünge fünfmal kleiner."),
+            results=keep_results),
+    Feature(option="two_node_fit_heat_balance", name=N_("Wärmebilanz im Fit"),
+            text=N_("Das Modell lernt bisher nur aus Vorlauf und Raumtemperatur. Eingeschaltet gilt ein zweiter Parametersatz, der auch zur gemessenen Wärme passt. Er wird jede Nacht mitgelernt, auch ausgeschaltet."),
+            since="0.99.0", place=N_("Einstellungen → Experteneinstellungen → Modell und Fit"),
+            measured=N_("Nachgerechnet mit den Daten eines Hauses an 11 Stichtagen: Fehler der Raumtemperatur nach 24 h 0,20 statt 0,29 K, nach 4 h gleich. Bei Frost liegt der Vorlauf bis 1 K höher."),
+            results=balance_results),
+]
 
 
 def options() -> set:
@@ -50,7 +139,16 @@ def view() -> Dict[str, Any]:
     """The page's data in the request's language."""
     return {"features": [{"option": f.option, "name": t(f.name), "text": t(f.text), "since": f.since,
                           "place": t(f.place), "measured": t(f.measured) if f.measured else "",
-                          "on": getattr(config, f.option.upper(), f.off) != f.off} for f in FEATURES]}
+                          "on": getattr(config, f.option.upper(), f.off) != f.off,
+                          "results": _results(f)} for f in FEATURES]}
+
+
+def _results(f: Feature) -> Optional[Dict[str, Any]]:
+    try:
+        return f.results() if f.results else None
+    except Exception:            # a broken result must not hide the switch
+        LOGGER.warning("Results of %s not available", f.option, exc_info=True)
+        return None
 
 
 def switch(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:

@@ -477,6 +477,40 @@ class Observer:
         LOGGER.info("Observer: disturbance reset from %+.2f kW to %+.2f kW (%s)", old, dist_kw, reason)
         return True
 
+    def transfer(self, old: tn.TwoNodeParams, new: tn.TwoNodeParams, reason: str) -> bool:
+        """Carry the disturbance over to a new parameter set (0.99.0, ``two_node_disturbance_keep``).
+
+        :meth:`rebase` threw it away at every change, also when only the learned fire heat moved from
+        2.240 to 2.239 kW (28 times in 14 days on the owner's log).  Keeping the number is wrong too:
+        it is what the *old* set leaves unexplained.  Here the heat the room gets in total stays the
+        same at the moment of the change, so the new disturbance takes over exactly the difference of
+        the two sets.  The screed moves with ``s0``, because it is read from the return as return + s0."""
+        if not self.ready:
+            return False
+        room, screed, dist = (float(v) for v in self.state["x"])
+        inp = self.state.get("last_input") or {}
+        ta = num(inp.get("outdoor"))
+        ta = 5.0 if ta is None else ta
+        t = float(self.state.get("t") or 0.0)
+
+        def heat(p: tn.TwoNodeParams, ts: float) -> float:
+            q = (ts - room) / p.r - p.u * (room - ta)
+            q += float(tn.gains_kw(p, num(inp.get("pv_kw")) or 0.0, num(inp.get("sun")) or 0.0,
+                                   num(inp.get("fireplace")) or 0.0, afternoon_share=tn.afternoon(t)))
+            if num(inp.get("wind")) is not None:
+                q += float(tn.wind_gain(p, num(inp.get("wind")), room, ta))
+            return q
+
+        moved = screed + new.s0 - old.s0
+        diff = heat(old, screed) - heat(new, moved)
+        kept = float(np.clip(dist + diff, -3.0, 3.0))
+        slow = float(np.clip(self.slow_dist + diff, -3.0, 3.0))
+        self.state.update(x=[room, moved, kept], dist_slow=slow)
+        if abs(diff) > 0.05:                       # a real change: the corrections after it are not logged
+            self.state["settle_t"] = self.state.get("t")
+        LOGGER.info("Observer: disturbance carried over from %+.2f kW to %+.2f kW (%s)", dist, kept, reason)
+        return True
+
     def screed_sd(self) -> Optional[float]:
         cov = self.state.get("P")
         return math.sqrt(max(0.0, cov[1][1])) if cov else None

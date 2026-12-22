@@ -321,6 +321,16 @@ configuration:
     description: >-
       The fall must happen within this many minutes (10–60). Airing lowers the room within about
       10 minutes; the slow cooling after a sunny afternoon takes longer and does not count.
+  two_node_fit_heat_balance:
+    name: '[Model] Heat balance in the fit (under trial)'
+    description: >-
+      Uses the parameter set that is also fitted to the measured heat. It is learned every night next
+      to the ordinary set; the page "Development" compares the two. Off: as before.
+  two_node_disturbance_keep:
+    name: '[Model] Keep the unexplained heat (under trial)'
+    description: >-
+      Converts the unexplained heat when the parameter set changes instead of resetting it. Off: as
+      before. Switch and results on the page "Development".
   two_node_fit_airing_drop_k:
     name: '[Model] Fit: leave out airing from a fall of (K)'
     description: >-

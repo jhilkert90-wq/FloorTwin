@@ -8,6 +8,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.99.0] - 2026-12-22
+
+### Added
+- Two features under trial on the page **Entwicklung**, both switched off; nothing changes until you
+  switch one on:
+  - **Keep the unexplained heat** (`two_node_disturbance_keep`): with a new parameter set the
+    unexplained heat is converted instead of reset. Before, it started again even when only the
+    learned fireplace heat moved by 0.001 kW (28 times in 14 days in one house).
+  - **Heat balance in the fit** (`two_node_fit_heat_balance`): a second parameter set that is also
+    fitted to the measured heat, so the storage plan asks for the heat the floor really gets. It is
+    learned every night, also while the feature is off, so you can compare both sets first.
+- The page **Entwicklung** shows results from your own house for each feature.
+- The export contains the second parameter set, the daily patterns and the missing heat.
+
+### Changed
+- Documentation: short events such as airing or guests are caught through the measured room
+  temperature, not through the unexplained heat, which adapts over hours and days.
+
 ## [0.98.0] - 2026-12-22
 
 ### Added
@@ -2308,7 +2326,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.98.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.99.0...HEAD
+[0.99.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.98.0...v0.99.0
 [0.98.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.97.1...v0.98.0
 [0.97.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.97.0...v0.97.1
 [0.97.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.96.2...v0.97.0

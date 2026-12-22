@@ -32,6 +32,7 @@ from . import model as tn
 LOGGER = logging.getLogger(__name__)
 
 PROFILE_FILE = "gain_profile.json"
+PROFILE_FILE_BALANCE = "gain_profile_balance.json"    # 0.99.0: the pattern of the second set (heatbalance.py)
 N_HARMONICS = 3              # 24 h, 12 h and 8 h
 RIDGE = 1e-3                 # relative ridge weight
 EPS_KW = 0.2                 # step for the sensitivities
@@ -44,9 +45,12 @@ def enabled() -> bool:
     return bool(getattr(config, "TWO_NODE_GAIN_PROFILE", True))
 
 
-def _path() -> str:
-    from .fit import data_dir
-    return os.path.join(data_dir(), PROFILE_FILE)
+def _path(balance: Optional[bool] = None) -> str:
+    """0.99.0: each learned set has its own pattern (it is what that set leaves unexplained);
+    ``balance`` None: the one of the set in charge."""
+    from .fit import balance_active, data_dir
+    second = balance_active() if balance is None else balance
+    return os.path.join(data_dir(), PROFILE_FILE_BALANCE if second else PROFILE_FILE)
 
 
 def basis(hours: Any) -> np.ndarray:
@@ -76,7 +80,8 @@ def fit_coefficients(p: tn.TwoNodeParams, w: Any) -> np.ndarray:
     return np.linalg.solve(ata + lam * np.eye(ata.shape[0]), a.T @ r)
 
 
-def learn_profile(store: pd.DataFrame, p: tn.TwoNodeParams, now: Optional[datetime] = None) -> Dict[str, Any]:
+def learn_profile(store: pd.DataFrame, p: tn.TwoNodeParams, now: Optional[datetime] = None,
+                  balance: bool = False) -> Dict[str, Any]:
     """Fit, check and save the curve on the fit window; returns a summary for the fit status."""
     from . import data as tdd
     from .fit import prepare_fit_grid, stride, window_days
@@ -110,10 +115,11 @@ def learn_profile(store: pd.DataFrame, p: tn.TwoNodeParams, now: Optional[dateti
            "val_mae_4h": round(float(mae_with), 4), "val_mae_4h_without": round(float(mae_without), 4),
            "updated_at": now_ts.isoformat()}
     try:
-        os.makedirs(os.path.dirname(_path()), exist_ok=True)
-        with open(_path() + ".tmp", "w", encoding="utf-8") as fh:
+        path = _path(balance)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path + ".tmp", "w", encoding="utf-8") as fh:
             json.dump(out, fh)
-        os.replace(_path() + ".tmp", _path())
+        os.replace(path + ".tmp", path)
     except OSError:  # pragma: no cover - logged, never fatal
         LOGGER.warning("Gain profile not saved", exc_info=True)
     return out

@@ -17,7 +17,7 @@ Grid columns: RT, AT, VLT, RLT, P, PV (W), sun, fireplace, dhw, heating, ok.
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
@@ -410,13 +410,15 @@ def fit(
     prior_weight: float = 0.0,
     fixed: Iterable[str] = (),
     x0: Optional[tn.TwoNodeParams] = None,
+    extra: Optional[Callable[[tn.TwoNodeParams], np.ndarray]] = None,
 ) -> tn.TwoNodeParams:
     """Least squares on multi-step prediction errors.
 
     ``prior`` + ``prior_weight`` pull poorly identified directions towards the
     prior (penalty per parameter = weight * sqrt(N) * change / PRIOR_SCALE);
     ``fixed`` parameters keep the value of ``base``; ``x0`` is the start point
-    (warm start), default the previous best guess.
+    (warm start), default the previous best guess.  ``extra`` (0.99.0): function of the parameter
+    set that returns further residuals (``floortwin.heatbalance``).
     """
     from scipy.optimize import least_squares
 
@@ -433,7 +435,10 @@ def fit(
 
     def res(theta):
         p = replace(base, **dict(zip(names, theta)), gfp=0.0)
-        return np.concatenate([(train.obs - predict(p, train)).ravel(), penalty(p, names, train.obs.size)])
+        parts = [(train.obs - predict(p, train)).ravel(), penalty(p, names, train.obs.size)]
+        if extra is not None:
+            parts.append(extra(replace(p, gfp=base.gfp)))
+        return np.concatenate(parts)
 
     sol = least_squares(res, x_init, bounds=([FIT_LB[n] for n in names], [FIT_UB[n] for n in names]),
                         diff_step=1e-3, max_nfev=300)

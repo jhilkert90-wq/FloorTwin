@@ -1220,7 +1220,24 @@ the image (pyyaml was missing 0.81.0–0.88.0).
 `settings.expert_view` leaves these options out; `development.switch` saves through `expert_save`.
 `tests/test_development.py` compares `config.DEFAULTS` with `tests/fixtures/released_options.json`:
 an option that is not released must be in `FEATURES` and off by default, a released one needs an
-expert group (the list `other` of the old exceptions is closed).
+expert group (the list `other` of the old exceptions is closed). `Feature.results` (0.99.0) is a
+callable that returns `{text, columns, rows}` or None; `view()` calls it, an error only hides the table.
+
+### Second parameter set (`heatbalance.py`, 0.99.0)
+`fit.run` calls `heatbalance.fit_once` after `fit.fit_once`. Both use `fit.window_grid`; the second one
+passes `criteria(...)` as `extra` to `data.fit` (24-h windows with measured heat `DayWindows`, mean heat
+of the 8-h windows `HeatRows`). Without `extra` the ordinary fit is bit-identical.
+- `fit.balance_active()` decides which set is in charge. Every reader goes through `load_auto_params`,
+  `auto_info`, `auto_dist_start`; only the fits themselves use `load_set(file)`.
+- Learned per set: `fireplace.json` `k` / `k_balance` (same t0), `gain_profile.json` /
+  `gain_profile_balance.json`, `dist_start_kw`; `missingheat` keeps the marker `balance` and uses only
+  log rows with the matching `params_set`.
+- `params_balance.json` also holds `nights` (last 14 comparisons on the held-out days).
+
+### Change of the parameter set (`cycle.py`, 0.99.0)
+`state["params_used"]` keeps the full set of the last cycle. On a new signature the observer either
+starts again (`rebase`, default) or, with `two_node_disturbance_keep`, carries over (`Observer.transfer`):
+`d' = d + heat(old, Ts) − heat(new, Ts + Δs0)` with `heat = (Ts−Tr)/R − U·(Tr−Ta) + gains`.
 
 ## Heartbeat (`heartbeat.py`, 0.98.0)
 `__main__.run_forever` calls `beat()` around every cycle; `heartbeat.Watch` in the web process

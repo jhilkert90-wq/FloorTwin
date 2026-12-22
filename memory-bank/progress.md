@@ -1,5 +1,10 @@
 # Progress
 
+## Added (0.99.0, under trial, off by default)
+- `two_node_disturbance_keep`: `Observer.transfer` instead of a reset at a new parameter set.
+- `two_node_fit_heat_balance`: second set in `params_balance.json`, fitted and compared every night.
+- Live results on the page "Entwicklung"; own fire heat and daily pattern per set.
+
 ## Added / fixed (0.98.0)
 - Page "Entwicklung" for features under trial (`development.py`), empty so far.
 - Fit: no deadlock any more (`limit_curve`), first fit without limits, works without a heat meter.

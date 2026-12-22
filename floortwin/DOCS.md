@@ -159,7 +159,7 @@ A link to a Diagnose page (e.g. *Heizkreise* from the settings) opens it in both
 | **Statistik** | heat, electricity, performance factor (COP over the period) and cost per day, week, month and year; heating and hot water separately; savings against two references (below) |
 | **Wärmepumpe & Warmwasser** | the heat pump now, its frequency limit and today's defrosts, then the hot-water tank and plan (if set up); in *Experte* the learned power profile, the limit's and defrost's charts and the learning buttons |
 | **Einstellungen** | the setup check with the sensor picker, installation assistant (start values), import of old measurements; in *Experte* also the expert settings (see below) |
-| **Entwicklung** | only in *Experte*: features under trial, each switched off until you switch it on (0.98.0) |
+| **Entwicklung** | only in *Experte*: features under trial, each switched off until you switch it on (0.98.0), with a table of results from your house (0.99.0) |
 | **Diagnose → Verlauf** | all measured values over 6 h to 7 days |
 | **Diagnose → Heizkreise** | hydraulic balancing per circuit |
 | **Diagnose → Kamin** | fireplace heat, learned fire course (only with a fireplace sensor) |

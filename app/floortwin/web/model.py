@@ -60,7 +60,7 @@ def config_params() -> Dict[str, float]:
 
 
 def auto_params() -> Optional[Dict[str, float]]:
-    return (tf._read_json(os.path.join(tf.data_dir(), tf.PARAMS_FILE)) or {}).get("params")
+    return tf.auto_info().get("params")
 
 
 def _meta_flag(name: str) -> bool:

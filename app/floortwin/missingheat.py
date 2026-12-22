@@ -80,9 +80,17 @@ def reset() -> None:
 
 
 def current_kw() -> Optional[float]:
-    """The learned missing heat [kW], None without enough data."""
+    """The learned missing heat [kW], None without enough data or when another set is in charge (0.99.0:
+    it is what *one* parameter set lacks)."""
+    if bool(state().get("balance")) != _balance():
+        return None
     v = state().get("kw")
     return float(v) if isinstance(v, (int, float)) else None
+
+
+def _balance() -> bool:
+    from . import fit
+    return fit.balance_active()
 
 
 def _num(v: Any) -> float:
@@ -92,7 +100,7 @@ def _num(v: Any) -> float:
 def read_rows(log_path: str, since: float) -> Dict[str, np.ndarray]:
     """The columns this module needs from the cycle log and its rotated part, sorted by time."""
     cols = ("t", "room", "outdoor", "pv_kw", "sun", "fireplace", "valve", "wind", "heat_kwh",
-            "x_room", "x_screed", "dist", "dist_slow", "corr_screed", "corr_room", "corr_h", "missing_kw")
+            "x_room", "x_screed", "dist", "dist_slow", "corr_screed", "corr_room", "corr_h", "missing_kw", "balance")
     out: List[List[float]] = []
     for path in (log_path + ".1", log_path):
         try:
@@ -114,7 +122,8 @@ def read_rows(log_path: str, since: float) -> Dict[str, np.ndarray]:
                            + [_num((r.get("energy") or {}).get("heat_kwh"))]
                            + [_num(st.get(k)) for k in ("room", "screed", "dist_kw", "dist_slow_kw")]
                            + [_num(obs.get("corr_screed_kw")), _num(obs.get("corr_room_kw")),
-                              _num(obs.get("corr_h")), _num(r.get("missing_heat_kw"))])
+                              _num(obs.get("corr_h")), _num(r.get("missing_heat_kw")),
+                              1.0 if r.get("params_set") == "balance" else 0.0])
     out.sort(key=lambda v: v[0])
     a = np.array(out, dtype=float).reshape(-1, len(cols))
     return {k: a[:, i] for i, k in enumerate(cols)}
@@ -221,16 +230,20 @@ def maybe_learn(log_path: str, now: Optional[float] = None, force: bool = False)
     """Learn and check at most once a day (cheap otherwise)."""
     now_dt = datetime.fromtimestamp(now, tz=timezone.utc) if now is not None else datetime.now(timezone.utc)
     day = now_dt.strftime("%Y-%m-%d")
-    if not force and state().get("day") == day:
+    second = _balance()
+    if not force and state().get("day") == day and bool(state().get("balance")) == second:
         return None
     from .observer import active_params
     ts = now_dt.timestamp()
     rows = read_rows(log_path, ts - EVAL_DAYS * 86400.0)
+    same = rows["balance"] == float(second)                 # 0.99.0: only what the set in charge lacked
+    rows["corr_h"] = np.where(same, rows["corr_h"], np.nan)
+    rows["missing_kw"] = np.where(same, rows["missing_kw"], np.nan)
     recent = rows["t"] >= ts - LEARN_DAYS * 86400.0
     res = learn({k: v[recent] for k, v in rows.items()})
     ev = evaluate(rows, active_params()[0])
     _CACHE.clear()
-    _CACHE.update(res, eval=ev, better=verdict(ev), day=day, updated_at=now_dt.isoformat())
+    _CACHE.update(res, eval=ev, better=verdict(ev), day=day, balance=second, updated_at=now_dt.isoformat())
     _save(_CACHE)
     LOGGER.info("Missing heat (logged only): %s from %.0f h%s",
                 "–" if res["kw"] is None else f"{res['kw']:+.2f} kW", res["hours"],

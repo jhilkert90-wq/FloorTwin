@@ -1,6 +1,19 @@
 # Active context
 
-_Last updated: 2026-12-22 (0.98.0)_
+_Last updated: 2026-12-22 (0.99.0)_
+
+## 0.99.0 (2026-12-22) – package 2, two features under trial
+- Owner approved package 2: `two_node_disturbance_keep` (convert the unexplained heat at a change of
+  the parameter set) and `two_node_fit_heat_balance` (second set, `heatbalance.py`). Both are off by
+  default and stand on the page "Entwicklung" with live results.
+- Advice given to the owner: switch the first on right away; let the second run along for 2–3 nights,
+  look at the comparison, then switch it on, not on the same day. Export after about a week.
+- Next: judge both on that export, then ask the owner for the release (target: expert settings, model
+  group). Check there: supply in frost (about +0.5 to +0.9 K at −10 °C expected), planned
+  against delivered heat, time below the band, error after 4 h.
+- Owner's rule for the fit: the parameters must match the house. If the house needs more heat or a
+  higher supply, that is right; do not choose weights so that the cost looks good.
+- Packages 3 and 4 still wait for the owner's go.
 
 ## 0.98.0 (2026-12-22) – fresh-eyes review, package 1
 - Owner asked for a review as if the add-on were unknown (ease of use, physics, mathematics, start).

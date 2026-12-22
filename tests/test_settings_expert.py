@@ -25,7 +25,8 @@ def opts(monkeypatch, tmp_path):
 def test_view_groups_every_expert_option_with_name_and_default(opts):
     v = settings.expert_view()
     keys = [o["key"] for g in v["groups"] for o in g["options"]]
-    assert set(keys) == set(config.DEFAULTS) - set(config.BASIC) and v["count"] == len(keys)
+    from floortwin import development                                  # under trial: page "Entwicklung"
+    assert set(keys) == set(config.DEFAULTS) - set(config.BASIC) - development.options() and v["count"] == len(keys)
     kp = next(o for g in v["groups"] for o in g["options"] if o["key"] == "cascade_kp")
     assert kp["changed"] and kp["value"] == 1.7 and kp["default"] == config.DEFAULTS["cascade_kp"]
     assert kp["name"] != "cascade_kp"                                  # name from the translations

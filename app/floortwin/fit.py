@@ -47,6 +47,7 @@ LOGGER = logging.getLogger(__name__)
 STORE_FILE = "grid.csv.gz"
 META_FILE = "store_meta.json"
 PARAMS_FILE = "params_auto.json"
+BALANCE_FILE = "params_balance.json"     # 0.99.0: the second set, fitted with the heat balance (heatbalance.py)
 HISTORY_FILE = "fit_history.jsonl"
 STATUS_FILE = "fit_status.json"
 LAST_RUN_FILE = "fit_last_run.json"
@@ -479,8 +480,9 @@ def config_params() -> tn.TwoNodeParams:
     return params_from_config()
 
 
-def load_auto_params() -> Optional[tn.TwoNodeParams]:
-    data = _read_json(_path(PARAMS_FILE))
+def load_set(name: str) -> Optional[tn.TwoNodeParams]:
+    """The parameter set saved in the file ``name`` of the data folder, None if there is none."""
+    data = _read_json(_path(name))
     if not data or "params" not in data:
         return None
     try:
@@ -492,11 +494,33 @@ def load_auto_params() -> Optional[tn.TwoNodeParams]:
         return None
 
 
+def balance_active() -> bool:
+    """0.99.0: the control uses the set fitted with the heat balance (``two_node_fit_heat_balance``).
+
+    Only when that set exists; until then the ordinary one stays in charge."""
+    return (bool(config.TWO_NODE_FIT_HEAT_BALANCE) and str(config.TWO_NODE_PARAMS_SOURCE) == "auto"
+            and load_set(BALANCE_FILE) is not None)
+
+
+def active_file() -> str:
+    """File of the learned set in charge.  Every reader except the fits themselves goes through here."""
+    return BALANCE_FILE if balance_active() else PARAMS_FILE
+
+
+def auto_info() -> Dict[str, Any]:
+    """The saved record of the learned set in charge ({} without one)."""
+    return _read_json(_path(active_file())) or {}
+
+
+def load_auto_params() -> Optional[tn.TwoNodeParams]:
+    """The learned set in charge."""
+    return load_set(active_file())
+
+
 def auto_dist_start() -> float:
     """0.78.2: start disturbance [kW] of the current auto set (0 if unknown)."""
-    data = _read_json(_path(PARAMS_FILE)) or {}
     try:
-        v = float(data.get("dist_start_kw") or 0.0)
+        v = float(auto_info().get("dist_start_kw") or 0.0)
     except (TypeError, ValueError):
         return 0.0
     return float(np.clip(v, -DIST_START_MAX, DIST_START_MAX)) if np.isfinite(v) else 0.0
@@ -628,15 +652,9 @@ def bound_hits(p: tn.TwoNodeParams, names: List[str], fire: "tdd.Windows", fixed
     return [h for h in hits if not (h == "kv" and p.kv <= tdd.FIT_LB["kv"] + 1e-3)]
 
 
-def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = False) -> Dict[str, Any]:
-    """Fit the window of ``store``.  ``fresh`` (0.39.0, first fit after a sensor change): the
-    current set was learned with another sensor, so no step limit, no minimum gain and no limit
-    of the heating-curve change – the validation, bounds and time-constant checks stay.  0.98.0:
-    the same for the very first fit, whose current set is only a guess (options or house data)."""
-    now = pd.Timestamp(now or _now())
-    wdays = window_days(now)
-    val_days = int(config.TWO_NODE_FIT_VALIDATION_DAYS)
-    g = store[store.index >= now - pd.Timedelta(days=wdays)]
+def window_grid(store: pd.DataFrame, now: pd.Timestamp) -> Tuple[pd.DataFrame, bool, Optional[float]]:
+    """``(grid, fire_temp, kv_anchor)``: the fit window with everything the fits need."""
+    g = store[store.index >= now - pd.Timedelta(days=window_days(now))]
     fire_temp = False
     try:                                  # 0.35.0: fireplace heat share from the temperature
         from . import fireplace
@@ -655,6 +673,18 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = 
             kv_anchor = valves.kv_total()
     except Exception:  # pragma: no cover - logged, never fatal
         LOGGER.warning("Switched circuits not applied to the fit", exc_info=True)
+    return g, fire_temp, kv_anchor
+
+
+def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = False) -> Dict[str, Any]:
+    """Fit the window of ``store``.  ``fresh`` (0.39.0, first fit after a sensor change): the
+    current set was learned with another sensor, so no step limit, no minimum gain and no limit
+    of the heating-curve change – the validation, bounds and time-constant checks stay.  0.98.0:
+    the same for the very first fit, whose current set is only a guess (options or house data)."""
+    now = pd.Timestamp(now or _now())
+    wdays = window_days(now)
+    val_days = int(config.TWO_NODE_FIT_VALIDATION_DAYS)
+    g, fire_temp, kv_anchor = window_grid(store, now)
     result: Dict[str, Any] = {"ts": now.isoformat(), "status": "rejected", "reasons": [],
                               "reason_codes": [], "fireplace_from_temp": fire_temp}
     if fresh:
@@ -689,14 +719,14 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = 
                                  f"validation {len(val)}/{MIN_VAL_WINDOWS})")
         return result
 
-    current = load_auto_params()
+    current = load_set(PARAMS_FILE)
     result["current_source"] = "auto" if current is not None else "config"
     if current is None and not fresh:
         fresh = result["first_fit"] = True
     current = current or config_params()
     if fire_temp:                         # gfp is the fireplace module's learned heat (fitted there)
         from . import fireplace
-        current = fireplace.params(current)
+        current = fireplace.params(current, balance=False)
     fixed, info = fixed_params(g[g.index < val_from], train, fire_temp)
     result.update(info, fixed=sorted(fixed))
     result["airing_rows"] = int(g["dip"].sum())
@@ -932,10 +962,10 @@ def compare_windows(store: pd.DataFrame, now: Optional[datetime] = None) -> Dict
     val_new = tdd.Windows(g_val, tdd.window_starts(g_val, val_from - pd.Timedelta(hours=8), end))
     g_cold = masked(is_cold)
     val_cold = tdd.Windows(g_cold, tdd.window_starts(g_cold, g.index.min(), end, every=1))
-    current = load_auto_params() or config_params()
+    current = load_set(PARAMS_FILE) or config_params()
     if fire_temp:
         from . import fireplace
-        current = fireplace.params(current)
+        current = fireplace.params(current, balance=False)
     short_days = int(config.TWO_NODE_FIT_WINDOW_DAYS)
     long_days = int(np.ceil((end - g.index.min()).total_seconds() / 86400.0))
     variants: Dict[str, Any] = {}
@@ -1056,8 +1086,8 @@ def run(do_ingest: bool = True, do_fit: bool = True, ha_client: Any = None) -> D
             if fireplace.configured():
                 if do_ingest:
                     summary["fireplace_history"] = fireplace.fetch(ha_client)
-                p_now = load_auto_params() or config_params()
-                summary["fireplace"] = fireplace.learn(store, p_now)
+                p_now = load_set(PARAMS_FILE) or config_params()
+                summary["fireplace"] = fireplace.learn(store, p_now, balance=load_set(BALANCE_FILE))
         except Exception as exc:  # pragma: no cover - logged, never fatal
             LOGGER.exception("Fireplace learning failed")
             summary["fireplace"] = {"status": "error", "reason": str(exc)}
@@ -1092,10 +1122,19 @@ def run(do_ingest: bool = True, do_fit: bool = True, ha_client: Any = None) -> D
             LOGGER.exception("Two-node fit failed")
             summary["fit"] = {"status": "error", "reasons": [str(exc)],
                               "reason_codes": [{"code": "error", "message": str(exc)}]}
+        try:                                    # 0.99.0: the second set, compared every night
+            from . import heatbalance
+            summary["heat_balance"] = heatbalance.fit_once(store, fresh=fresh)
+        except Exception as exc:  # pragma: no cover - logged, never fatal
+            LOGGER.exception("Fit with the heat balance failed")
+            summary["heat_balance"] = {"status": "error", "reason": str(exc)}
         try:                                    # 0.43.0: daily pattern of the unexplained heat
             from . import gains
             if gains.enabled() and len(store):
-                summary["gain_profile"] = gains.learn_profile(store, load_auto_params() or config_params())
+                summary["gain_profile"] = gains.learn_profile(store, load_set(PARAMS_FILE) or config_params())
+                second = load_set(BALANCE_FILE)          # 0.99.0: the pattern belongs to its set
+                if second is not None:
+                    summary["gain_profile_balance"] = gains.learn_profile(store, second, balance=True)
         except Exception as exc:  # pragma: no cover - logged, never fatal
             LOGGER.exception("Gain profile failed")
             summary["gain_profile"] = {"status": "error", "reason": str(exc)}

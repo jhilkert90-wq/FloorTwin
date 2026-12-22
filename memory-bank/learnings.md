@@ -1,5 +1,25 @@
 # Learnings
 
+## Heat balance and disturbance (2026-12-22, owner's data October to December)
+- The supply-only fit put about 35 % more heat into the floor than the meter measured and learned a U
+  that was too high (0.123; daily balances over 50–67 days give 0.10–0.11 kW/K). Median of measured
+  heat / (supply − screed) is 0.84–0.90 kW/K, the ordinary set assumes 1.01, the second one 0.86.
+- 11 cut-off dates, days after them, ordinary against second set: 4 h 0.086 / 0.088 K, 24 h with
+  measured heat 0.29 / 0.20 K, heat 0.68 / 0.45 kW. The ordinary set of 22.12. already knew these days.
+- In the closed loop the storage plan got 80 % of the heat it planned with the ordinary set (92
+  planned, 74 kWh delivered) and 104 % with the second one (72 / 75).
+- Over 24 h with the measured heat the real room ends 0.22 K warmer than the ordinary set says and
+  0.03 K warmer than the second one (the first loses too much heat).
+- Simulated house (U 0.225): ordinary 0.206 / 0.276 from a low / high start, second 0.220 / 0.245;
+  without a heat meter and 15 % wrong flow 0.219.
+- A closed-loop test must give the plant the heat that the supply really delivers. With the planned
+  heat the mismatch between model and house disappears and the test shows nothing.
+- `two_node_disturbance_sigma_kw` 0.001 is right: 0.003–0.03 were equal or worse at 4, 12 and 24 h.
+- 28 observer "restarts" in 14 days were changes of the parameter signature, mostly the learned
+  fireplace heat moving by 0.001 kW, at least 12 on nights with a rejected fit.
+- What one parameter set leaves unexplained must not be used with another: fireplace heat, daily
+  pattern, start disturbance and missing heat belong to their set.
+
 ## Fresh-eyes review (2026-12-22, simulations of a 9 kW house, 26 days)
 - An acceptance rule that rejects a step because it is too large must shrink the step, otherwise the
   deterministic fit repeats it for ever. The owner's 82 runs never hit this limit.

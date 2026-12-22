@@ -301,6 +301,11 @@ off, nothing changes. After the owner's release: remove the entry, give it an ex
 data in the settings, options in their expert group, analysis under "Diagnose". Bug fixes, safety and
 docs go straight to their place.
 
+Learned sets (0.99.0): `fit.balance_active()` is the only place that decides between
+`params_auto.json` and `params_balance.json`. Read the set in charge through `load_auto_params` /
+`auto_info`; use `load_set(file)` only inside the fits. Anything learned relative to a set needs its
+own value per set.
+
 ## Options and pages (0.81.0)
 - `config.BASIC` is the HA options block; the schema covers all of `DEFAULTS`, non-basic types end
   in `?` (tests/test_addon_config.py). `web/settings.expert_view/save/cleanup` edit the rest via

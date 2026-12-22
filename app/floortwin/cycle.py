@@ -398,6 +398,15 @@ class FloorTwin:
         lim = self._heat_limits([float(outdoor)], states, net=False)
         return float(lim["max_kw"][0]) if lim and lim.get("max_kw") else None
 
+    def _params_used(self) -> Optional[tn.TwoNodeParams]:
+        """The parameter set of the last cycle (0.99.0), None if it is not known."""
+        old = self.state.get("params_used")
+        try:
+            p = tn.TwoNodeParams(**old) if isinstance(old, dict) else None
+        except (TypeError, ValueError):
+            return None
+        return p if p is not None and p.valid() else None
+
     def _save(self) -> None:
         self.state["observer"] = self.observer.state
         self.state["controller"] = self.ctrl
@@ -575,12 +584,22 @@ class FloorTwin:
             reason = ("first start / legacy import" if self.state.get("params_signature") is None
                       else "parameter set changed")
             start = 0.0
+            before = self._params_used()
+            if config.TWO_NODE_DISTURBANCE_KEEP and before is not None and self.observer.ready:
+                old_dist = self.observer.x[2]        # 0.99.0: carried over instead of reset
+                self.observer.transfer(before, p, reason)
+                row["observer_transfer"] = {"from": rnd(old_dist, 3), "to": rnd(self.observer.x[2], 3)}
+                self.state["params_signature"] = signature
+        if self.state.get("params_signature") != signature:
             if p_source == "auto" and self.state.get("params_signature") is not None:
                 from . import fit as tf          # 0.78.2: start from the disturbance the new set needs
                 start = tf.auto_dist_start()
             if self.observer.rebase(reason, start):
                 row_rebased = reason if not start else f"{reason}, start {start:+.2f} kW"
             self.state["params_signature"] = signature
+        self.state["params_used"] = p.as_dict()
+        if p_source == "auto" and fit.balance_active():
+            row["params_set"] = "balance"            # 0.99.0: the set fitted with the heat balance
         LOGGER.debug("Inputs: room=%s outdoor=%s supply=%s return=%s heat=%s kW pv=%.2f kW sun=%s fire=%s dhw=%s "
                      "mode=%s (%s=%r) params=%s %s", m.room, m.outdoor, m.outlet, m.inlet, m.power_kw, m.pv_kw, m.sun,
                      m.fireplace, m.dhw, mode, config.HEATING_CONTROL_ENTITY, raw_mode, p_source, signature[1:])
@@ -999,7 +1018,7 @@ class FloorTwin:
         if not status:
             return
         f = status.get("fit") or {}
-        auto = fit._read_json(os.path.join(fit.data_dir(), fit.PARAMS_FILE)) or {}
+        auto = fit.auto_info()
         value = auto.get("val_mae_4h")
         if value is None:
             value = (f.get("val_mae_new") or {}).get("4h", 0.0)

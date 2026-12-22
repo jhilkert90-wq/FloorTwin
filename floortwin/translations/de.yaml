@@ -325,6 +325,16 @@ configuration:
       Innerhalb so vieler Minuten muss der Abfall passieren (10–60). Lüften senkt den Raum in
       etwa 10 Minuten; das langsame Auskühlen nach einem sonnigen Nachmittag dauert länger und
       zählt nicht.
+  two_node_fit_heat_balance:
+    name: '[Modell] Wärmebilanz im Fit (in Erprobung)'
+    description: >-
+      Benutzt den Parametersatz, der zusätzlich an der gemessenen Wärme gelernt wird. Er entsteht jede
+      Nacht neben dem bisherigen Satz; den Vergleich zeigt die Seite „Entwicklung“. Aus: wie bisher.
+  two_node_disturbance_keep:
+    name: '[Modell] Unerklärte Wärme behalten (in Erprobung)'
+    description: >-
+      Rechnet die unerklärte Wärme bei einem neuen Parametersatz um, statt sie zurückzusetzen. Aus:
+      wie bisher. Schalter und Auswertung auf der Seite „Entwicklung“.
   two_node_fit_airing_drop_k:
     name: '[Modell] Fit: Lüften weglassen ab Abfall (K)'
     description: >-

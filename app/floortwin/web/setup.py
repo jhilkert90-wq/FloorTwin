@@ -302,7 +302,7 @@ def model_item() -> Dict[str, Any]:
     if src != "auto":
         return _check("model", "info", title, t("Feste Parameter aus der Konfiguration; der nächtliche Fit wird nicht genutzt. Der Assistent unten setzt Startwerte und schaltet auf „gelernt“."))
     if auto_params():
-        info = tf._read_json(os.path.join(tf.data_dir(), tf.PARAMS_FILE)) or {}
+        info = tf.auto_info()
         at = _date(info.get("accepted_at"))
         return _check("model", "ok", title, t("Gelernte Parameter (Fit vom {d}).", d=at) if at else t("Gelernte Parameter."))
     return _check("model", "info", title, t("Startwerte – der nächtliche Fit lernt das Haus, sobald einige Tage Daten da sind."))

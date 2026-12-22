@@ -9,8 +9,10 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
 **ML Heating Underfloor** (legacy); you can switch between the two at any time.
 
 ## How it works
-- **Observer:** every cycle it estimates the screed temperature and the "unexplained heat"
-  (people, ventilation). Inputs are the room temperature, the return temperature and the thermal
+- **Observer:** every cycle it estimates the screed temperature and the "unexplained heat":
+  what the model does not know and what lasts for hours or days. It adapts slowly on purpose
+  (`two_node_disturbance_sigma_kw`); short events such as airing or guests are caught through the
+  measured room temperature, not through this value. Inputs are the room temperature, the return temperature and the thermal
   power. In forecasts the unexplained heat fades within `two_node_disturbance_decay_hours`
   (3 h), except for the part that has lasted for hours: its mean over
   `two_node_disturbance_slow_hours` (12 h, 0.41.3; 0 = off) stays over the whole horizon. So a
@@ -188,6 +190,32 @@ Home Assistant; it saves an expert option and acts from the next control cycle).
 feature moves to its permanent place and leaves the page; the option keeps its name, so a saved
 setting stays. Features that are not released are removed. Bug fixes and safety go straight to
 their place. `GET /api/development`, action `dev_switch`; the list is `app/floortwin/development.py`.
+A feature can show live results of your own house in a table (0.99.0).
+
+**Keep the unexplained heat** (`two_node_disturbance_keep`, 0.99.0, off). Whenever the parameter set
+changes, the observer starts the unexplained heat again (at 0 or at the value the fit replayed), also
+when only the learned fireplace heat moved by 0.001 kW. Switched on, the value is converted: the room
+gets the same total heat before and after the change, so the new value takes over exactly the
+difference between the two sets; the screed moves with s0. First start and legacy import are as
+before. The table counts the changes of the last 14 days and the jumps of the value. Log rows carry
+`observer_transfer` (`from`, `to`) instead of `observer_rebased`.
+
+**Heat balance in the fit** (`two_node_fit_heat_balance`, 0.99.0, off). The ordinary fit sees supply
+and room only. If the model puts too much heat into the floor, it learns a heat loss that is too high
+and the two errors cancel at the supply – not in the storage plan, which counts kWh. A second set is
+fitted every night, also while the feature is off, with two more criteria: 24-h windows computed with
+the *measured* heat (room after 8, 16 and 24 h) and the mean heat into the floor over 8 h.
+- It has its own file (`params_balance.json`) and the same limits per night as the ordinary fit. It is
+  accepted when it is at most 2 % worse after 4 h than its predecessor and better over 24 h or in the
+  heat, on the held-out days (the very first set: at most 10 % worse than the ordinary set).
+- The table compares both sets over the last nights: heat loss, room error after 4 and 24 h, error of
+  the heat, supply at −10, 0 and +10 °C.
+- Switched on, the control uses the second set from the next cycle; off, the ordinary one again. If
+  the second set is missing or broken, or `two_node_params_source` is `config`, nothing changes.
+- What is learned *for* a set stays with it: fireplace heat, daily pattern and start value of the
+  unexplained heat exist per set; the missing heat (observation only) is learned from the cycles of
+  the set in charge. PV correction, household, sun protection, outdoor bias, compressor, defrost and
+  COP profiles, hot water, rooms and balancing do not depend on the set.
 
 ## Watchdog and silent add-on (0.98.0)
 The control loop writes `heartbeat` in the data folder before and after every cycle, also when a

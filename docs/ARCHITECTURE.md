@@ -1280,3 +1280,13 @@ async and skips the language middleware, so it never waits for Home Assistant or
   `ha.get_entity` and `parse_price_sensor(state)` when set, else `tibber.get_prices`; both feed
   `_parse_price_entries` (15-min → hourly merge). `storage_texts.price_source_text` names the source.
 
+## Guided setup and PV forecast formats (0.103.0, under trial)
+- `web/guide.py`: `view()` builds the six steps from `setup.sensor_items`, `reference_house`,
+  `cycle_item` and `swap_item`; `/api/settings` returns it as `guide` (None while `setup_guide` is off).
+  `requirements(states)` is the only gate to `active`: `set_mode` drops the state cache, evaluates it again
+  and saves `mode` through `supervisor.save_options`; the control loop sees it in the next cycle.
+- `web/guide_yaml.py` holds the two automations, German in `N_()`, English in `locale/en.json`;
+  `tests/test_guide.py` compares both with the add-on documentation.
+- `pvforecast.py` turns the attributes of the configured sensors into one series (UTC → W);
+  `forecast._pv_series` uses it only with `pv_forecast_formats`. `note_source` runs before the PV corrections
+  learn, `since()` cuts their log rows at the last change of the sensors.

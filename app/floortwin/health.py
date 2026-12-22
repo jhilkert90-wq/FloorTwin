@@ -25,7 +25,7 @@ import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import config
+from . import config, pvforecast
 from .i18n import t
 
 LOGGER = logging.getLogger(__name__)
@@ -110,7 +110,10 @@ def inputs() -> List[Tuple[str, str]]:
     for key in config.DEFAULTS:
         if key in OUTPUT_OPTIONS:
             continue
-        if key.endswith("_entity"):
+        if key == "pv_forecast_entity":              # 0.103.0: may hold several sensors
+            for e in pvforecast.entities():
+                add(e, _option_name(key))
+        elif key.endswith("_entity"):
             add(getattr(config, key.upper(), ""), _option_name(key))
     for e in str(getattr(config, "RETURN_VALVE_ENTITIES", "") or "").replace(";", ",").split(","):
         add(e, t("Geschalteter Kreis"))

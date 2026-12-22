@@ -26,6 +26,11 @@ This page is the short guide. Every detail (formulas, all options, every sensor)
   defrost data) are optional and stay off while their sensors are empty.
 
 ## First setup
+**Guided setup (0.103.0, under trial):** switch it on under **Entwicklung → Geführte Einrichtung** (view
+*Experte*). It then stands on top of **Einstellungen** and leads through the steps below: sensors, house
+data, supply limits, extras, the automation with your own entities ready to copy, and the switch between
+shadow and active. The switch checks everything needed first and works from the next cycle.
+
 1. **Install** the add-on and set the sensors, either in the **Configuration** tab (it shows only
    the basic options, see below) or on the dashboard: **Einstellungen → Einrichtung prüfen** lists
    the entities of Home Assistant that fit (the likely ones first), has a search field and saves
@@ -374,6 +379,43 @@ Configuration tab gets short again. Values you changed stay.
 - **Fixed price** (0.90.0): `fixed_price_eur_kwh` (expert settings, 0 = off). Without Tibber or a
   price sensor it is the price for the plan and the statistics; with them it fills hours without a
   known price, e.g. the months before FloorTwin kept prices.
+
+## PV forecast
+FloorTwin plans the sun ahead with `pv_forecast_entity`.
+- **Attribute `watts`:** a sensor whose attribute `watts` maps times to the power in W. This always works.
+- **Forecast.Solar in Home Assistant:** its sensors do not carry the hourly values, but the action
+  `forecast_solar.get_forecast` returns them. This template sensor (in `configuration.yaml`) stores them in
+  the attribute `watts`; put it into `pv_forecast_entity`. You get the text for `config_entry` when you
+  choose your entry under *Developer tools → Actions* and change to YAML mode. If the action is not listed
+  there, update Home Assistant.
+
+  ```yaml
+  template:
+    - triggers:
+        - trigger: time_pattern
+          minutes: "/30"
+        - trigger: homeassistant
+          event: start
+      actions:
+        - action: forecast_solar.get_forecast
+          data:
+            config_entry: YOUR_CONFIG_ENTRY_ID
+          response_variable: forecast
+      sensor:
+        - name: PV forecast for FloorTwin
+          unit_of_measurement: W
+          state: "{{ forecast.watts.values() | max }}"
+          attributes:
+            watts: "{{ forecast.watts }}"
+  ```
+
+- **Solcast, lists and several sensors (0.103.0, under trial):** switch on **Entwicklung → Weitere
+  PV-Prognosen**. FloorTwin then also reads Solcast (`detailedForecast` or `detailedHourly`; the
+  integration's options must not switch these attributes off) and lists of time and power. You can choose
+  several sensors: today and tomorrow follow each other, forecasts for the same time (two roof areas) add
+  up. For Solcast choose at least the sensors for today and tomorrow. With other
+  sensors FloorTwin learns the correction of the forecast again.
+  Before switching the feature off again choose a single sensor with `watts`.
 
 ## Sensors FloorTwin writes
 | Sensor | Content |

@@ -8,6 +8,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.103.0] - 2026-12-22
+
+### Added
+- Under trial on the page *Entwicklung*, off by default: **guided setup**. Six steps from the sensors to
+  switching on, with the automation for your heat pump ready to copy and a switch between shadow and
+  active. FloorTwin only goes active when sensors, model and limits are in order.
+- Under trial on the page *Entwicklung*, off by default: **more PV forecasts**. FloorTwin also reads Solcast
+  and lists of time and power, and several sensors at once (today and tomorrow, two roof areas).
+- Documentation: PV forecast from Forecast.Solar with a small template sensor.
+
 ## [0.102.0] - 2026-12-22
 
 ### Added
@@ -2373,7 +2383,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.102.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.103.0...HEAD
+[0.103.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.102.0...v0.103.0
 [0.102.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.101.0...v0.102.0
 [0.101.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.100.0...v0.101.0
 [0.100.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.99.0...v0.100.0

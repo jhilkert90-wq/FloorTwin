@@ -380,3 +380,8 @@ weather no better than the live controller.
 ## Chart legends (0.95.4)
 - Every chart is created with `chart(el)`; its `setOption` passes through `legendIcons`, which
   fills `legend.data` with an icon per series pattern unless the chart sets `legend.data` itself.
+
+## Switching to active (0.103.0)
+`guide.requirements` is the one gate the dashboard has to `mode: active`; a new precondition belongs there. The
+example automations stand in three places (`DOCS.md`, `DOCS.de.md`, `web/guide_yaml.py` with its English
+text in `locale/en.json`); the tests compare them.

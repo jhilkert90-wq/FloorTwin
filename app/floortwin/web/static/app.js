@@ -2057,7 +2057,7 @@ function renderDevelopment(root) {
   const cards = F.map((f) => `<div class="card mt"><h3>${esc(f.name)} <span class="pill ${f.on ? "ok" : ""}">${f.on ? tr("an") : tr("aus")}</span></h3>
     <p>${esc(f.text)}</p>
     <p class="sub"><b>${tr("Bisher gemessen:")}</b> ${f.measured ? esc(f.measured) : tr("noch nichts")}</p>
-    ${f.results ? `<p class="sub"><b>${tr("Bei dir:")}</b> ${esc(f.results.text)}</p><div class="scroll"><table class="t"><thead><tr>${f.results.columns.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${f.results.rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : `<p class="sub"><b>${tr("Bei dir:")}</b> ${tr("noch keine Ergebnisse, die ersten kommen nach dem nächsten nächtlichen Lauf")}</p>`}
+    ${f.results ? `<p class="sub"><b>${tr("Bei dir:")}</b> ${esc(f.results.text)}</p>${f.results.rows.length ? `<div class="scroll"><table class="t"><thead><tr>${f.results.columns.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${f.results.rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : ""}` : !f.live ? "" : `<p class="sub"><b>${tr("Bei dir:")}</b> ${tr("noch keine Ergebnisse, die ersten kommen nach dem nächsten nächtlichen Lauf")}</p>`}
     <p class="sub">${tr("Seit Version {0} · kommt nach der Freigabe nach: {1}", [esc(f.since), esc(f.place)])} · <code>${esc(f.option)}</code></p>
     ${S.meta && S.meta.ingress ? `<div>${actionBtn("dev_switch", f.on ? tr("Ausschalten") : tr("Einschalten"), { body: { option: f.option, on: !f.on }, primary: !f.on, reload: true })} <span class="act-msg sub"></span></div>` : ""}</div>`).join("");
   root.innerHTML = `<div class="card"><h3>${tr("Entwicklung")}</h3>
@@ -2424,6 +2424,11 @@ function pickOptions(j, needle) {
   const first = j.current && !words.length ? "" : `<option value="">${hit.length ? tr("— bitte wählen —") : tr("nichts gefunden")}</option>`;
   return first + hit.map((e) => `<option value="${esc(e.entity)}"${e.entity === j.current ? " selected" : ""}>${esc(e.name || e.entity)} · ${esc(e.entity)} · ${esc(e.state)} ${esc(e.unit)}</option>`).join("");
 }
+/* 0.103.0: options that may hold several sensors */
+function pickChecks(j) {
+  if (!j.entities.length) return `<p class="sub">${tr("Keine passende Entität gefunden.")}</p>`;
+  return j.entities.map((e) => `<label class="cb"><input type="checkbox" value="${esc(e.entity)}"${j.chosen.includes(e.entity) ? " checked" : ""}> ${esc(e.name || e.entity)} <span class="sub">${esc(e.entity)} · ${esc(e.state)} ${esc(e.unit)}</span></label>`).join("");
+}
 async function loadPicker(box, key, everything) {
   box.innerHTML = `<span class="sub">${tr("Lade Entitäten …")}</span>`;
   let j = {};
@@ -2431,14 +2436,18 @@ async function loadPicker(box, key, everything) {
   if (!j.ok) { box.innerHTML = `<p class="msgbox warning">${esc(j.message || j.detail || tr("Fehler"))}</p>`; return; }
   const wide = everything ? "" : `<button class="linkbtn" data-everything>${tr("Nicht dabei? Alle Entitäten zeigen")}</button>`;
   const clear = j.current && j.clearable ? actionBtn("setup_save", tr("Nicht mehr nutzen"), { reload: true, body: { key, clear: true } }) : "";
-  const list = j.entities.length
+  const list = j.multi ? `<input type="search" class="pickFind" placeholder="${tr("Suchen, z. B. Name oder Raum")}" aria-label="${tr("Suchen")}"><p class="sub">${tr("Mehrere sind möglich, zum Beispiel heute und morgen.")}</p><div class="pickMulti" id="pick-${esc(key)}">${pickChecks(j)}</div>` : j.entities.length
     ? `${j.entities.length > 8 ? `<input type="search" class="pickFind" placeholder="${tr("Suchen, z. B. Name oder Raum")}" aria-label="${tr("Suchen")}">` : ""}
       <select id="pick-${esc(key)}" class="pickSel">${pickOptions(j, "")}</select>${j.more ? ` <span class="sub">${tr("(+{0} weitere)", [j.more])}</span>` : ""}`
     : `<p class="sub">${tr("Keine passende Entität gefunden.")}</p>`;
   box.innerHTML = `<div class="mt">${list}
     <div class="mt">${j.entities.length ? actionBtn("setup_save", tr("Speichern"), { primary: true, reload: true, body: { key } }) : ""} ${clear} ${wide} <span class="act-msg sub"></span></div></div>`;
   const find = box.querySelector(".pickFind"), sel = box.querySelector(".pickSel"), more = box.querySelector("[data-everything]");
-  if (find) find.addEventListener("input", () => {
+  if (j.multi) find.addEventListener("input", () => {
+    const words = find.value.toLowerCase().split(/\s+/).filter(Boolean);
+    box.querySelectorAll(".pickMulti label").forEach((l) => { l.hidden = !words.every((w) => l.textContent.toLowerCase().includes(w)); });
+  });
+  else if (find) find.addEventListener("input", () => {
     sel.innerHTML = pickOptions(j, find.value);
     if (sel.options.length === 2 && !sel.options[0].value) sel.selectedIndex = 1;      // the only hit
   });
@@ -2462,14 +2471,67 @@ function wireSetup(root) {
 COLLECT.setup_save = (b) => {
   const { key, clear } = JSON.parse(b.dataset.body || "{}"), sel = document.getElementById(`pick-${key}`);
   if (clear) return { key, entity: "" };
+  if (sel && sel.classList.contains("pickMulti")) {
+    const all = [...sel.querySelectorAll("input:checked")].map((c) => c.value);
+    if (!all.length) { window.alert(tr("Bitte eine Entität wählen.")); return null; }
+    return { key, entity: all.join(", ") };
+  }
   if (!sel || !sel.value) { window.alert(tr("Bitte eine Entität wählen.")); return null; }
   return { key, entity: sel.value };
+};
+/* 0.103.0 (under trial): guided setup in six steps, option setup_guide (web/guide.py) */
+function guideStep(s, i, ing, open) {
+  const mark = s.done == null ? `<span class="pill">${tr("freiwillig")}</span>` : s.done ? `<span class="pill ok">${tr("erledigt")}</span>` : `<span class="pill warn">${tr("fehlt noch")}</span>`;
+  const rows = (l) => l.length ? `<ul class="checklist">${l.map((it) => setupRow(it, ing)).join("")}</ul>` : "";
+  let body = "";
+  if (s.key === "sensors") body = `${rows(s.items)}${s.good.length ? `<p class="sub">✓ ${esc(s.good.join(", "))}</p>` : ""}`;
+  if (s.key === "house") body = `<button class="linkbtn" data-goto="wzform">${tr("Zu den Hausdaten")}</button>`;
+  if (s.key === "limits") body = `${s.hint ? `<p>${esc(s.hint)}</p>` : ""}<div class="wzgrid"><label><span>${tr("Niedrigste °C")}</span><input class="in n" inputmode="decimal" id="g-min" value="${decMark(s.min)}"></label><label><span>${tr("Höchste °C")}</span><input class="in n" inputmode="decimal" id="g-max" value="${decMark(s.max)}"></label></div>
+    <div class="mt">${actionBtn("guide_limits", tr("Grenzen übernehmen"), { primary: !s.done, reload: true })} <span class="act-msg sub"></span></div>`;
+  if (s.key === "extras") body = `${rows(s.items)}<p>${s.price ? tr("Strompreise werden genutzt.") : tr("Strompreise werden noch nicht genutzt. Mit Tibber braucht es keinen Sensor.")} ${actionBtn("guide_price", s.price ? tr("Strompreise ausschalten") : tr("Strompreise einschalten"), { body: { on: !s.price }, reload: true })} <span class="act-msg sub"></span></p>`;
+  if (s.key === "automation") body = `${s.fahrenheit ? `<p class="msgbox warning">${esc(s.fahrenheit)}</p>` : ""}${rows([s.item])}${s.yaml ? `
+    <h4>${tr("Vorlauf an die Wärmepumpe")}</h4><button class="btn sm" data-copy="g-y1">${tr("Kopieren")}</button><pre class="yaml" id="g-y1">${esc(s.yaml.supply)}</pre>
+    <details class="mt"><summary>${tr("Dazu: Nachricht aufs Handy, wenn FloorTwin schweigt")}</summary><button class="btn sm mt" data-copy="g-y2">${tr("Kopieren")}</button><pre class="yaml" id="g-y2">${esc(s.yaml.silent)}</pre></details>` : ""}`;
+  if (s.key === "switch") body = `${s.checks.length ? `<ul class="checklist">${s.checks.map((c) => `<li class="chk"><span class="pill ${c.ok ? "ok" : "bad"}">${c.ok ? "✓" : "✗"}</span><div>${esc(c.text)}</div></li>`).join("")}</ul>` : ""}
+    ${s.info.map((x) => `<p class="sub">${esc(x)}</p>`).join("")}${s.warn.map((x) => `<p class="msgbox warning">${esc(x)}</p>`).join("")}
+    <div class="mt">${s.active ? actionBtn("mode_switch", tr("Zurück in den Schattenbetrieb"), { body: { mode: "shadow" }, reload: true, confirm: tr("In den Schattenbetrieb wechseln? FloorTwin sendet dann nichts mehr. Mit der Automation aus der Anleitung (ab Version 0.101.0) folgt die Wärmepumpe der gelernten Heizkurve; eine ältere Automation musst du ausschalten.") })
+    : actionBtn("mode_switch", tr("FloorTwin einschalten"), { primary: true, disabled: !s.ready, body: { mode: "active" }, reload: true, confirm: [...s.warn, tr("FloorTwin einschalten? Ab dem nächsten Zyklus bestimmt es den Vorlauf deiner Wärmepumpe.")].join("\n\n") })} <span class="act-msg sub"></span></div>`;
+  return `<details class="mt gstep" data-step="${s.key}"${open ? " open" : ""}><summary><b>${i + 1}. ${esc(s.title)}</b> ${mark}</summary><p class="sub">${esc(s.text)}</p>${body}</details>`;
+}
+function guideHTML(G, ing) {
+  if (!G) return "";
+  const next = G.steps.findIndex((s) => s.done === false);
+  return `<div class="card" id="guide-setup"><h3>${tr("Geführte Einrichtung")} <span class="pill ${G.done === G.of ? "ok" : "info"}">${tr("{0} von {1} erledigt", [G.done, G.of])}</span></h3>
+    ${G.steps.map((s, i) => guideStep(s, i, ing, i === next)).join("")}${ing ? "" : actionNote()}</div>`;
+}
+function wireGuide(root) {
+  root.querySelectorAll("details.gstep").forEach((d) => {                            // stays as the person left it
+    S.stepOpen = S.stepOpen || {};
+    if (d.dataset.step in S.stepOpen && !(d.open)) d.open = S.stepOpen[d.dataset.step];
+    d.querySelector("summary").addEventListener("click", () => { S.stepOpen[d.dataset.step] = !d.open; });
+  });
+  root.querySelectorAll("[data-goto]").forEach((b) => b.addEventListener("click", () => { const el = document.getElementById(b.dataset.goto); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }));
+  root.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", async () => {
+    const pre = document.getElementById(b.dataset.copy);
+    try { await navigator.clipboard.writeText(pre.textContent); b.textContent = tr("Kopiert"); }
+    catch (e) {                                                     // no clipboard over http: select the text
+      const r = document.createRange(); r.selectNodeContents(pre);
+      const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+      b.textContent = document.execCommand && document.execCommand("copy") ? tr("Kopiert") : tr("Markiert – bitte kopieren");
+    }
+  }));
+}
+COLLECT.guide_limits = () => {
+  const min = numIn(($("#g-min") || {}).value), max = numIn(($("#g-max") || {}).value);
+  if (min == null || max == null) { window.alert(tr("Bitte zwei Zahlen eingeben.")); return null; }
+  return { min, max };
 };
 const secErr = (x) => `<div class="card mt"><p class="msgbox warning">${tr("Dieser Bereich konnte nicht geladen werden: {0}", [esc(x.error)])}</p></div>`;
 function renderSettings(root) {
   const D = S.settings || {}, W = D.wizard || {}, I = D.import || {};
   const ing = S.meta && S.meta.ingress;
   root.innerHTML = `${dirtyNote()}
+    ${D.guide && D.guide.error ? secErr(D.guide) : guideHTML(D.guide, ing)}
     ${D.setup && D.setup.error ? secErr(D.setup) : setupHTML(D.setup, ing)}
     ${W.error ? secErr(W) : `<div class="card mt"><h3>${tr("Einrichtung – Startwerte aus den Hausdaten")}</h3>
       <p class="sub">${tr("Aus wenigen Hausdaten errechnet FloorTwin die ersten Modellparameter. Der nächtliche Fit verbessert sie danach aus den Messwerten – die Startwerte müssen nur ungefähr stimmen.")}</p>
@@ -2493,6 +2555,7 @@ function renderSettings(root) {
   const up = $("#impup");
   if (up) up.addEventListener("click", () => { const f = $("#impfile").files; if (f.length) uploadFiles("import", Array.from(f), $("#impmsg")); });
   wireSetup(root);
+  wireGuide(root);
   wireExpert(root);
   const mel = $("#imp-months");
   if (mel) {

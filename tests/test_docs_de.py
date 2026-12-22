@@ -14,7 +14,7 @@ ROOT = Path(__file__).parents[1]
 EN = (ROOT / "floortwin" / "DOCS.md").read_text(encoding="utf-8")
 DE = (ROOT / "floortwin" / "DOCS.de.md").read_text(encoding="utf-8")
 YAML = re.compile(r"^ *```yaml\n(.*?)^ *```$", re.S | re.M)
-TEXTS = {"alias", "description", "title", "message"}               # translated in the automations
+TEXTS = {"alias", "description", "title", "message", "name"}             # translated in the automations
 
 
 def _sections(text):
@@ -54,8 +54,8 @@ def _logic(node):
 def test_same_automations():
     """The logic is identical; only names, comments and messages are translated."""
     en, de = ([yaml.safe_load(textwrap.dedent(b)) for b in YAML.findall(t)] for t in (EN, DE))
-    assert len(en) == 3 and _logic(en) == _logic(de)
-    templates = [re.findall(r"\{[{%].*?[%}]\}", str(d["actions"])) for d in (en[1], de[1], en[2], de[2])]
+    assert len(en) == 4 and _logic(en) == _logic(de)
+    templates = [re.findall(r"\{[{%].*?[%}]\}", str(d["actions"])) for d in (en[1], de[1], en[3], de[3])]
     assert templates[0] == templates[1] and templates[2] == templates[3]
 
 

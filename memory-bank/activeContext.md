@@ -1,6 +1,13 @@
 # Active context
 
-_Last updated: 2026-12-22 (0.102.0)_
+_Last updated: 2026-12-22 (0.103.0)_
+
+## 0.103.0 (2026-12-22) – guided setup and more PV forecasts, both under trial
+- `setup_guide` and `pv_forecast_formats` are on the page "Entwicklung", off by default. With this the
+  approved plan of three releases is done.
+- Not tested: a real Home Assistant, a real Solcast account, the Forecast.Solar action.
+- Next: the owner tries both and sends an export about a week after switching on the 0.99.0 features;
+  then ask for the release of each feature. The rest of package 4 only with the owner's go.
 
 ## 0.102.0 (2026-12-22) – sensor picker, order of the expert options, German guide
 - All 35 entity options FloorTwin reads can be picked in the setup check (`web/sensors.py`); optional ones

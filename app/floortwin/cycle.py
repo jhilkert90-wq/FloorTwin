@@ -156,6 +156,11 @@ class FloorTwin:
             stats.on_cycle(row, float(getattr(self, "_now", time.time())), entries, self.log_path)
         except Exception:
             LOGGER.debug("Statistics hour not recorded", exc_info=True)
+        try:                                     # 0.103.0: other forecast sensors: learn again
+            from . import pvforecast
+            pvforecast.note_source(float(getattr(self, "_now", time.time())))
+        except Exception:
+            LOGGER.debug("PV forecast source not noted", exc_info=True)
         try:                                     # 0.80.0: PV forecast time shift, once a day
             from . import pvshift
             pvshift.maybe_learn(self.log_path, float(getattr(self, "_now", time.time())))
@@ -887,7 +892,7 @@ class FloorTwin:
                         c["slab_target"], x[1],
                         c["i_part"] or 0.0, c["power_kw"], c["outlet_raw"], " (no heat needed)" if c["off"] else "")
             if not pv_fc and config.PV_FORECAST_ENTITY:
-                LOGGER.warning("PV forecast %s has no usable 'watts' attribute – PV is only taken as measured now",
+                LOGGER.warning("PV forecast %s has no forecast FloorTwin can read – PV is only taken as measured now",
                                config.PV_FORECAST_ENTITY)
         if (outside_hours or not ready) and "freqlimit" not in row:
             self._freqlimit(pub, row, now, states, demand_kw=0.0, temp=self._source_temp(m.outdoor, states),

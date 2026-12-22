@@ -30,7 +30,7 @@ from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 
 from .. import __version__, config, development, heartbeat, i18n, location
-from . import circuits, data, hotwater, hp, jobs, model, roomsview, settings, setup, status, statsview, storage, why
+from . import circuits, data, guide, hotwater, hp, jobs, model, roomsview, settings, setup, status, statsview, storage, why
 from ..i18n import t
 
 LOGGER = logging.getLogger(__name__)
@@ -124,6 +124,8 @@ ACTIONS = {"dhw_manual": _action_dhw_manual, "dhw_manual_cancel": _action_dhw_ma
            "dev_switch": development.switch,                          # 0.98.0: features under trial
            # 0.94.0: the setup check's sensor picker
            "setup_save": setup.save_sensor,
+           # 0.103.0 (under trial): guided setup; mode_switch checks the requirements itself
+           "guide_limits": guide.save_limits, "guide_price": guide.save_price, "mode_switch": guide.set_mode,
            "balance_setup": circuits.save_setup, "balance_goal": circuits.set_goal,
            "balance_lock": circuits.set_locks, "balance_reading": circuits.new_reading,
            # 0.68.0: Speicher
@@ -335,7 +337,7 @@ def create_app() -> FastAPI:
     def settings_view() -> JSONResponse:
         # 0.83.1: one failing section no longer takes the whole page down (owner: "./api/settings: 500")
         out: Dict[str, Any] = {}
-        for key, fn in (("setup", setup.checklist), ("wizard", settings.wizard_form),
+        for key, fn in (("guide", guide.view), ("setup", setup.checklist), ("wizard", settings.wizard_form),
                         ("import", settings.import_view), ("expert", settings.expert_view)):
             try:
                 out[key] = fn()

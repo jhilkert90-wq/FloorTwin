@@ -21,7 +21,7 @@ import logging
 import os
 import time
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Callable, Dict, List, Optional
 
 from . import config
@@ -113,7 +113,51 @@ def keep_results() -> Optional[Dict[str, Any]]:
             "columns": ["", t("Anzahl"), t("mittlerer Sprung"), t("größter Sprung")], "rows": rows}
 
 
+def pv_results() -> Optional[Dict[str, Any]]:
+    """What FloorTwin reads from the configured forecast sensors (0.103.0), also while switched off."""
+    from . import location, pvforecast
+    from .web import setup
+    states = setup.live_states()
+    names = pvforecast.split(config.PV_FORECAST_ENTITY)
+    if not states or not names:
+        return {"text": t("Noch kein Prognose-Sensor eingetragen.") if states else t("Home Assistant ist vom Dashboard aus gerade nicht erreichbar."),
+                "columns": [], "rows": []}
+    now = datetime.now(location.tz())
+    parts, rows = [], []
+
+    def row(name: str, fmt: str, series: Dict[datetime, float]) -> List[str]:
+        out = [name, fmt]
+        for day in (0, 1):
+            d = (now + timedelta(days=day)).date()
+            pts = sorted((x.astimezone(location.tz()), w) for x, w in series.items())
+            kwh = sum((a[1] + b[1]) / 2.0 * (b[0] - a[0]).total_seconds() / 3.6e6
+                      for a, b in zip(pts, pts[1:]) if a[0].date() == d)
+            out.append(f"{num(kwh, 1)} kWh" if any(x.date() == d for x, _w in pts) else "–")
+        return out
+
+    for e in names:
+        p = pvforecast.parse(states.get(e))
+        if p is None:
+            rows.append([e, t("nicht lesbar"), "–", "–"])
+        else:
+            parts.append(p)
+            rows.append(row(e, t(p.fmt), p.series))
+    if len(parts) > 1:
+        rows.append(row(t("zusammen"), "", pvforecast.combine(parts)))
+    return {"text": t("Das liest FloorTwin aus den eingetragenen Prognose-Sensoren."),
+            "columns": [t("Sensor"), t("Format"), t("heute"), t("morgen")], "rows": rows}
+
+
 FEATURES: List[Feature] = [
+    Feature(option="setup_guide", name=N_("Geführte Einrichtung"),
+            text=N_("Führt in sechs Schritten von den Sensoren bis zum Einschalten: mit fertiger Automation aus deinen eigenen Entitäten und einem Umschalter zwischen Schatten und Aktiv, der vorher alles Nötige prüft. Eingeschaltet steht sie oben auf der Seite Einstellungen. An der Regelung ändert sie nichts."),
+            since="0.103.0", place=N_("Einstellungen, ganz oben"),
+            measured=N_("Im Browser von der leeren Installation bis zum Einschalten durchgespielt, noch nicht mit einem echten Home Assistant.")),
+    Feature(option="pv_forecast_formats", name=N_("Weitere PV-Prognosen"),
+            text=N_("Liest auch Solcast und Listen mit Zeit und Leistung, nicht nur das Attribut „watts“. Mehrere Sensoren sind möglich, zum Beispiel heute und morgen oder zwei Dachflächen; überlappende Prognosen werden addiert. Mit anderen Sensoren lernt FloorTwin die Korrektur der Prognose neu."),
+            since="0.103.0", place=N_("Einstellungen → Experteneinstellungen → PV- und Wetterprognose"),
+            measured=N_("Geprüft mit nachgebildeten Sensoren, noch nicht mit einem echten Solcast-Konto."),
+            results=pv_results),
     Feature(option="two_node_disturbance_keep", name=N_("Unerklärte Wärme behalten"),
             text=N_("Die unerklärte Wärme gleicht aus, was das Modell nicht kennt. Bisher fing sie bei jedem neuen Parametersatz wieder bei null an, auch bei winzigen Änderungen. Eingeschaltet wird sie umgerechnet und bleibt erhalten."),
             since="0.99.0", place=N_("Einstellungen → Experteneinstellungen → Modell und Fit"),
@@ -140,7 +184,7 @@ def view() -> Dict[str, Any]:
     return {"features": [{"option": f.option, "name": t(f.name), "text": t(f.text), "since": f.since,
                           "place": t(f.place), "measured": t(f.measured) if f.measured else "",
                           "on": getattr(config, f.option.upper(), f.off) != f.off,
-                          "results": _results(f)} for f in FEATURES]}
+                          "live": f.results is not None, "results": _results(f)} for f in FEATURES]}
 
 
 def _results(f: Feature) -> Optional[Dict[str, Any]]:

@@ -357,7 +357,7 @@ def test_missing_pv_forecast_is_reported(caplog):
     config.set_option("pv_forecast_entity", "sensor.missing")
     with caplog.at_level(logging.WARNING, logger="floortwin"):
         cycle.FloorTwin(FakeHA(BASE)).run_cycle(T0)
-    assert "has no usable 'watts' attribute" in caplog.text
+    assert "has no forecast FloorTwin can read" in caplog.text
 
 
 # ---------------------------------------------------------------------------

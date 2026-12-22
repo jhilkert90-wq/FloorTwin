@@ -190,8 +190,8 @@ def test_cycle_resets_or_carries_over(keep):
 # ------------------------------------------------------------------ the page
 def test_the_page_shows_both_with_results(monkeypatch):
     view = {f["option"]: f for f in development.view()["features"]}
-    assert set(view) == {"two_node_disturbance_keep", "two_node_fit_heat_balance"}
-    assert all(not f["on"] and f["results"] is None and f["measured"] for f in view.values())
+    both = [view["two_node_disturbance_keep"], view["two_node_fit_heat_balance"]]
+    assert all(not f["on"] and f["results"] is None and f["live"] and f["measured"] for f in both)
     night = {"u": 0.12, "mae_4h": 0.1, "mae_24h": 0.3, "heat_kw": 0.7, "curve": {"-10": 30.2, "0": 27.8, "10": 25.3}}
     fit._write_json(fit._path(fit.BALANCE_FILE), {"nights": [
         {"day": f"2026-12-{d}", "ordinary": night, "balance": dict(night, mae_24h=m)} for d, m in ((20, 0.1), (21, None))]})

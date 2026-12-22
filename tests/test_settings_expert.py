@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from floortwin import config
+from floortwin import config, development
 from floortwin.web import settings
 
 
@@ -65,7 +65,8 @@ def test_every_expert_option_stands_in_exactly_one_group():
     """0.102.0: a new option gets its group in EXPERT_GROUPS; there is no "Sonstiges" any more."""
     listed = [k for _n, common, fine in settings.EXPERT_GROUPS for k in common + fine]
     assert len(listed) == len(set(listed)), "an option stands in two groups"
-    assert set(listed) == set(config.DEFAULTS) - set(config.BASIC)
+    expert = set(config.DEFAULTS) - set(config.BASIC)                # one under trial gets its group at the release
+    assert expert - development.options() <= set(listed) <= expert
     assert all(common for _n, common, _f in settings.EXPERT_GROUPS)
 
 

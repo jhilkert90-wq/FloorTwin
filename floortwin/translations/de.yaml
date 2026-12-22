@@ -305,6 +305,12 @@ configuration:
       Innerhalb so vieler Minuten muss der Abfall passieren (10–60). Lüften senkt den Raum in
       etwa 10 Minuten; das langsame Auskühlen nach einem sonnigen Nachmittag dauert länger und
       zählt nicht.
+  pv_forecast_formats:
+    name: '[PV] Weitere PV-Prognosen (in Erprobung)'
+    description: 'Liest neben dem Attribut „watts“ auch Solcast (detailedForecast) und Listen mit Zeit und Leistung. pv_forecast_entity darf dann mehrere Sensoren enthalten, durch Komma getrennt; überlappende Prognosen werden addiert. Seite „Entwicklung“ im Dashboard. Standard: aus.'
+  setup_guide:
+    name: '[Betrieb] Geführte Einrichtung (in Erprobung)'
+    description: 'Zeigt oben auf der Seite „Einstellungen“ sechs Schritte von den Sensoren bis zum Einschalten, mit fertiger Automation und Umschalter zwischen Schatten und Aktiv. Seite „Entwicklung“ im Dashboard. Standard: aus.'
   two_node_fit_heat_balance:
     name: '[Modell] Wärmebilanz im Fit (in Erprobung)'
     description: >-

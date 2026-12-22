@@ -157,7 +157,8 @@ def maybe_learn(log_path: str, now: Optional[float] = None, force: bool = False)
     day = now_dt.strftime("%Y-%m-%d")
     if not force and st.get("day") == day:
         return None
-    fc, mt, mv = _rows(log_path, now_dt.timestamp() - WINDOW_DAYS * 86400.0)
+    from . import pvforecast                             # 0.103.0: only rows of the current source
+    fc, mt, mv = _rows(log_path, max(now_dt.timestamp() - WINDOW_DAYS * 86400.0, pvforecast.since()))
     res = evaluate(fc, mt, mv)
     res["lags"] = {str(k): v for k, v in res["lags"].items()}
     _CACHE.clear()
@@ -166,6 +167,13 @@ def maybe_learn(log_path: str, now: Optional[float] = None, force: bool = False)
     LOGGER.info("PV forecast shift: %+.0f min (%s; MAE %s W, without shift %s W)", res["lag_min"],
                 res.get("reason"), res.get("mae_w"), res.get("mae0_w"))
     return res
+
+
+def restart() -> None:
+    """0.103.0: another forecast source – drop what was learned; the next run learns it again."""
+    _CACHE.clear()
+    _CACHE.update(reason="new_source")
+    _save(_CACHE)
 
 
 def reset() -> None:

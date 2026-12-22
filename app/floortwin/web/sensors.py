@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
-from .. import config, units, wind
+from .. import config, pvforecast, units, wind
 from ..i18n import N_, num, t
 
 REQ, HP, HOT, POWER, WEATHER, FIRE, COOL = "base", "hp", "dhw", "power", "weather", "fire", "cool"
@@ -112,7 +112,7 @@ _NUMBERS = ("sensor", "input_number", "number")
 DOMAINS: Dict[str, Tuple[str, ...]] = {
     "on_off": ("binary_sensor", "input_boolean", "switch", "sensor"),
     "mode": ("climate", "sensor", "select", "input_select"),
-    "weather": ("weather",), "number": ("number", "input_number"),
+    "weather": ("weather",), "number": ("number", "input_number"), "setpoint": ("number", "input_number"),
     "price": ("sensor", "event"),
 }
 _UNITS = {"percent": ("%",), "frequency": ("hz",), "minutes": ("min", "h", "s"), "wind": tuple(wind.TO_MS)}
@@ -164,8 +164,7 @@ def content(kind: str, entity: str, st: Any) -> Optional[int]:
         except Exception:                                # noqa: BLE001
             return 0
     if kind == "pv_forecast":
-        watts = _attrs(st).get("watts")
-        return len(watts) if isinstance(watts, dict) else 0
+        return pvforecast.count(st)
     if kind == "start_estimate":
         return sum(1 for k in ("gm_now", "gm_start") if _attrs(st).get(k) is not None)
     return None
@@ -182,6 +181,8 @@ def fits(kind: str, entity: str, st: Any) -> bool:
         return str(st.get("state", "")).lower() in ON_OFF and not _unit(st)
     if kind == "mode" and not entity.startswith("climate."):
         return str(st.get("state", "")).lower() in MODES
+    if kind == "setpoint":                               # 0.103.0: the heat pump's supply setpoint
+        return not _unit(st) or unit_ok("temperature", _unit(st))
     if kind == "number":
         return units._norm(_unit(st)) in ("hz", "")
     return unit_ok(kind, _unit(st))
@@ -189,10 +190,21 @@ def fits(kind: str, entity: str, st: Any) -> bool:
 
 NEEDS = {
     "pv_forecast": N_("{e} hat kein Attribut „watts“ mit der Prognose – FloorTwin kann sie nicht lesen."),
+    "pv_forecast_trial": N_("{e} liefert die Prognose in einem anderen Format. Dafür gibt es auf der Seite „Entwicklung“ (Ansicht Experte) die Funktion „Weitere PV-Prognosen“."),
+    "pv_forecast_formats": N_("{e} enthält keine PV-Prognose, die FloorTwin lesen kann (Attribut „watts“, Solcast „detailedForecast“ oder eine Liste mit Zeit und Leistung)."),
     "price": N_("{e} hat keine Stundenpreise in den Attributen – FloorTwin kann sie nicht lesen."),
     "price_forecast": N_("{e} hat keine Preisprognose in den Attributen – FloorTwin kann sie nicht lesen."),
     "start_estimate": N_("{e} hat keine Attribute gm_now und gm_start – FloorTwin kann den Start nicht planen."),
 }
+
+
+def _need(kind: str, st: Any) -> str:
+    """Which sentence explains an entity that cannot be read."""
+    if kind != "pv_forecast":
+        return kind
+    if pvforecast.enabled():
+        return "pv_forecast_formats"
+    return "pv_forecast_trial" if pvforecast.parse(st) else kind
 
 
 def check(s: Sensor, entity: str, st: Dict[str, Any]) -> Tuple[str, str]:
@@ -200,7 +212,7 @@ def check(s: Sensor, entity: str, st: Dict[str, Any]) -> Tuple[str, str]:
     raw, unit = str(st.get("state", "")).strip(), _unit(st)
     n = content(s.kind, entity, st)
     if n is not None:
-        return ("ok", f"{entity}") if n else ("warn", t(NEEDS[s.kind], e=entity))
+        return ("ok", f"{entity}") if n else ("warn", t(NEEDS[_need(s.kind, st)], e=entity))
     if s.kind == "weather":
         return ("ok", entity) if entity.startswith("weather.") else (
             "warn", t("{e} ist keine Wetter-Entität (weather.…) – ohne sie gibt es keine Prognose.", e=entity))

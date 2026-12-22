@@ -1,5 +1,10 @@
 # Progress
 
+## Added (0.103.0, under trial, off by default)
+- Guided setup (`web/guide.py`): six steps, automation with the own entities, `mode` switch the server checks.
+- PV forecast formats (`pvforecast.py`): Solcast, lists, several sensors; corrections restart with the source.
+- Documentation: Forecast.Solar through its Home Assistant action and a template sensor.
+
 ## Added / changed (0.102.0)
 - Sensor catalogue `web/sensors.py`, optional sensors by topic, search in the picker, clearing.
 - Expert options regrouped with search and filter; 22 German option texts were still English.

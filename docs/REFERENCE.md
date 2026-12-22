@@ -224,6 +224,42 @@ the *measured* heat (room after 8, 16 and 24 h) and the mean heat into the floor
   the set in charge. PV correction, household, sun protection, outdoor bias, compressor, defrost and
   COP profiles, hot water, rooms and balancing do not depend on the set.
 
+**Guided setup** (`setup_guide`, 0.103.0, off). A card on top of *Einstellungen* with six steps, each done
+or to do; the first open one is unfolded (`web/guide.py`):
+
+| Step | Done when |
+|---|---|
+| 1 sensors | no required sensor is red in the setup check (same picker) |
+| 2 house data | the model is learned or differs from the reference house |
+| 3 supply limits | confirmed once (lowest 10 … 35 °C, highest 20 … 55 °C, at least 5 K apart); saves `clamp_min_abs`, `clamp_max_abs`. A hint names the supply the model needs at −15 °C |
+| 4 extras | optional: weather, power, price, PV, hot water, defrost; switch for `electricity_price_enabled` |
+| 5 automation | the chosen setpoint (`number` or `input_number`) is within ±1 K of the heating curve, in active mode of `target_outlet_temp_entity` |
+| 6 switch on | `mode` is `active` |
+
+The two automations are those of the add-on documentation with the installation's entities, the heating
+curve's own numbers in `float(...)` and `notify_service`, if set.
+
+The switch to `active` is refused by the server (`mode_switch`), with the reasons, unless with fresh states
+from Home Assistant: every required sensor is available and in its range (a missing unit does not block),
+supply and return are not swapped, the model knows the house, the last cycle is not too old, the legacy
+add-on is not running, output and limits are set. Fewer than 3 days in shadow and an open step 5 only warn.
+Back to `shadow` always works; the message says what happens to the supply then. Actions `guide_limits`,
+`guide_price`, `mode_switch`, only through Home Assistant; confirmations are in `setup_guide.json`.
+
+**More PV forecasts** (`pv_forecast_formats`, 0.103.0, off). Switched off, `pv_forecast_entity` is one sensor
+with the attribute `watts`. Switched on it may hold several, separated by commas (`pvforecast.py`):
+
+| Format | Attribute | Read as |
+|---|---|---|
+| `watts` | times → W | power at that time |
+| Solcast | `detailedForecast` (30 min), else `detailedHourly`; `period_start`, `pv_estimate` in kW | mean of the period, placed in its middle |
+| list | `forecast`, `forecasts`, `data` or any other list of entries: `period_start`, `start`, `start_time`, `from` (period) or `datetime`, `time`, `timestamp` (moment); power in `pv_estimate`, `kw`, `power_kw`, `watts`, `watt`, `power_w`, or `power`, `pv_power`, `value` with the sensor's unit W or kW | as above |
+
+A time without an offset is local time. Forecasts that overlap add up, each within its own time range; the
+same forecast entered twice counts once. Gaps of 3 h and more are nights (0 W). When the sensors change,
+the time shift and the factors per hour are learned again from rows after the change
+(`pv_forecast_source.json`). The table on the page shows format and kWh for today and tomorrow per sensor.
+
 ## Watchdog and silent add-on (0.98.0)
 The control loop writes `heartbeat` in the data folder before and after every cycle, also when a
 cycle failed or Home Assistant was unreachable. `GET /api/health` answers 503 once the file has not
@@ -272,7 +308,7 @@ Sensoren"). What counts as readable:
 | on/off (hot water, defrost, disinfection, electric heater, fireplace, sun protection, limit switch) | `binary_sensor`, `input_boolean`, `switch` and sensors that read on or off | another state: FloorTwin reads it as off |
 | mode of the heating | `climate`, and sensors or selects whose state FloorTwin knows | another state: read as off |
 | weather | `weather` | not a weather entity |
-| PV forecast | attribute `watts` | attribute missing |
+| PV forecast | attribute `watts`; with `pv_forecast_formats` also Solcast and lists of time and power | no readable forecast; the other formats while the option is off |
 | price, exchange price forecast | hourly prices in the attributes (see "Prices") | none found |
 | start estimate | attributes `gm_now`, `gm_start` | attributes missing; the state `unknown` is fine while the compressor runs |
 

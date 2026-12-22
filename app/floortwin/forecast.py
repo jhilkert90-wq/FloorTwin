@@ -216,18 +216,21 @@ def humidity_hourly(n: int, now: Optional[datetime] = None) -> List[Optional[flo
 def _pv_series(states: Dict[str, Any], raw: bool = False) -> Dict[datetime, float]:
     """PV forecast [W] by time: moved by the learned shift (0.80.0) and, unless ``raw``, scaled by
     the learned factor of its local clock hour (0.96.0, :mod:`floortwin.pvprofile`)."""
-    entity = config.PV_FORECAST_ENTITY
-    st = states.get(entity) if entity and states else None
-    watts = (st or {}).get("attributes", {}).get("watts") if st else None
+    from . import pvforecast, pvprofile, pvshift         # 0.80.0: the forecast acts early (learned)
     series: Dict[datetime, float] = {}
-    if not isinstance(watts, dict):
+    if pvforecast.enabled():                             # 0.103.0: more formats, several sensors
+        points: Any = pvforecast.series(states)
+    else:
+        entity = config.PV_FORECAST_ENTITY
+        st = states.get(entity) if entity and states else None
+        points = (st or {}).get("attributes", {}).get("watts") if st else None
+    if not isinstance(points, dict) or not points:
         return series
-    from . import pvprofile, pvshift                     # 0.80.0: the forecast acts early (learned)
     shift = timedelta(minutes=pvshift.shift_min())
     fac = None if raw or not pvprofile.enabled() else pvprofile.factor_at
-    for ts_str, w in watts.items():
+    for at, w in points.items():
         try:
-            ts = datetime.fromisoformat(str(ts_str))
+            ts = at if isinstance(at, datetime) else datetime.fromisoformat(str(at))
             if ts.tzinfo is None:
                 ts = ts.replace(tzinfo=timezone.utc)
             t = ts.astimezone(timezone.utc) + shift

@@ -310,6 +310,12 @@ configuration:
     description: >-
       The fall must happen within this many minutes (10–60). Airing lowers the room within about
       10 minutes; the slow cooling after a sunny afternoon takes longer and does not count.
+  pv_forecast_formats:
+    name: '[PV] More PV forecasts (under trial)'
+    description: 'Reads Solcast (detailedForecast) and lists of time and power besides the attribute ''watts''. pv_forecast_entity may then hold several sensors separated by commas; overlapping forecasts add up. Dashboard page "Entwicklung". Default off.'
+  setup_guide:
+    name: '[Operation] Guided setup (under trial)'
+    description: 'Shows six steps on top of the dashboard page "Einstellungen", from the sensors to switching on, with a ready automation and the switch between shadow and active. Dashboard page "Entwicklung". Default off.'
   two_node_fit_heat_balance:
     name: '[Model] Heat balance in the fit (under trial)'
     description: >-

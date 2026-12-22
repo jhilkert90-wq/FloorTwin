@@ -26,7 +26,7 @@ import time
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
-from .. import config, health
+from .. import config, health, pvforecast
 from ..i18n import N_, num, t
 from . import sensors
 from .data import _parse_ts, last_cycle, recent_cycles
@@ -103,9 +103,22 @@ def _check(key: str, level: str, title: str, text: str, **extra: Any) -> Dict[st
     return dict({"key": key, "level": level, "title": title, "text": text}, **extra)
 
 
+def _multi(key: str) -> bool:
+    """0.103.0: options that may hold several sensors."""
+    return key == "pv_forecast_entity" and pvforecast.enabled()
+
+
 def _sensor_item(s: sensors.Sensor, states: Dict[str, Any], live: bool, required: bool) -> Optional[Dict[str, Any]]:
     """The check of one configured sensor; an optional one that is not set gives None."""
     entity = str(getattr(config, s.key.upper(), "") or "").strip()
+    if _multi(s.key) and len(pvforecast.entities()) > 1:       # each one on its own, the worst level counts
+        rows = [_entity_item(s, e, states, live, required) for e in pvforecast.entities()]
+        worst = min(rows, key=lambda r: LEVELS.index(r["level"]))
+        return dict(worst, entity=entity, text=" · ".join(r["text"] for r in rows))
+    return _entity_item(s, entity, states, live, required)
+
+
+def _entity_item(s: sensors.Sensor, entity: str, states: Dict[str, Any], live: bool, required: bool) -> Optional[Dict[str, Any]]:
     base = {"option": s.key, "entity": entity, "kind": s.kind, "pickable": True}
     title, worst = t(s.label), "bad" if required else "warn"
     if not entity:
@@ -395,32 +408,35 @@ def summary() -> Dict[str, Any]:
 def candidates(key: str, states: Optional[Dict[str, Any]] = None, limit: int = 300, everything: bool = False) -> Dict[str, Any]:
     """Entities that fit option ``key`` (domain, unit, attributes), the current and the likely ones
     first; ``everything`` (0.102.0) offers all entities, for sensors without a unit."""
-    spec = sensors.BY_KEY.get(key)
+    from . import guide
+    spec = guide.TARGET if key == guide.TARGET_KEY and guide.enabled() else sensors.BY_KEY.get(key)
     if spec is None:
         return {"ok": False, "message": t("Unbekannte Option.")}
     states = states if states is not None else live_states()
     if states is None:
         return {"ok": False, "message": t("Home Assistant ist vom Dashboard aus nicht erreichbar – im Konfigurationstab eintragen.")}
-    current = str(getattr(config, key.upper(), "") or "")
+    current = guide.target() if spec is guide.TARGET else str(getattr(config, key.upper(), "") or "")
+    chosen = pvforecast.entities() if _multi(key) else [current]
     rows = []
     for entity, st in states.items():
         if not isinstance(st, dict) or entity.startswith("sensor.floortwin_"):      # its own outputs
             continue
-        if entity != current and not everything and not sensors.fits(spec.kind, entity, st):
+        if entity not in chosen and not everything and not sensors.fits(spec.kind, entity, st):
             continue
         attrs = st.get("attributes") or {}
         name = str(attrs.get("friendly_name") or "")
         hay = (entity + " " + name).lower()
-        score = 0 if entity == current else (1 if any(h in hay for h in spec.hints) else 2)
+        score = 0 if entity in chosen else (1 if any(h in hay for h in spec.hints) else 2)
         rows.append((score, name.lower(), {"entity": entity, "name": name, "state": str(st.get("state", ""))[:20],
                                             "unit": attrs.get("unit_of_measurement") or ""}))
     rows.sort(key=lambda r: (r[0], r[1], r[2]["entity"]))
     return {"ok": True, "key": key, "current": current, "entities": [r[2] for r in rows[:limit]],
-            "more": max(0, len(rows) - limit), "clearable": _clearable(key), "everything": everything}
+            "more": max(0, len(rows) - limit), "clearable": _clearable(key), "everything": everything,
+            **({"multi": True, "chosen": [e for e in chosen if e]} if _multi(key) else {})}
 
 
 def _clearable(key: str) -> bool:
-    if key in REQUIRED:
+    if key in REQUIRED or key == "guide_target":
         return False
     if key in HEAT_GROUP:                                # one of the two has to stay
         return any(str(getattr(config, k.upper(), "") or "") for k in HEAT_GROUP if k != key)
@@ -433,10 +449,16 @@ def save_sensor(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     body = body or {}
     key = str(body.get("key") or "")
     entity = str(body.get("entity") or "").strip()
+    if key == "guide_target":                            # 0.103.0: not an option, kept by the guided setup
+        from . import guide
+        return guide.save_target(entity)
     if key not in PICKABLE:
         return {"ok": False, "message": t("Unbekannte Option.")}
-    if entity and not ENTITY_RE.match(entity):
-        return {"ok": False, "message": t("Keine gültige Entität: {e}", e=entity[:60])}
+    parts = pvforecast.split(entity) if _multi(key) else [entity]
+    for e in parts:
+        if e and not ENTITY_RE.match(e):
+            return {"ok": False, "message": t("Keine gültige Entität: {e}", e=e[:60])}
+    entity = ", ".join(parts)
     if not entity and not _clearable(key):
         return {"ok": False, "message": t("Dieser Sensor ist Pflicht.")}
     ok, msg = supervisor.save_options({key: entity})
@@ -447,5 +469,9 @@ def save_sensor(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     return {"ok": bool(ok), "message": msg}
 
 
-def reset_for_tests() -> None:
+def reset_live() -> None:
+    """The next check asks Home Assistant again."""
     _LIVE.update(at=0.0, states=None)
+
+
+reset_for_tests = reset_live

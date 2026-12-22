@@ -120,3 +120,8 @@ ul.checklist li.chk.off b{font-weight:500;color:var(--mu)}
 .expbar #expfind{margin:0}
 details.fine{margin-left:10px}
 [hidden]{display:none!important}
+/* 0.103.0: several sensors in the picker, guided setup */
+.pickMulti{max-height:260px;overflow:auto}
+.pickMulti label{display:block;padding:3px 0}
+#guide-setup+#setup{margin-top:12px}
+pre.yaml{background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:10px;font-size:12px;line-height:1.45;max-height:320px;overflow:auto;white-space:pre;margin:8px 0 0}

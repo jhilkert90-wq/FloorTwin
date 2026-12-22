@@ -1,5 +1,10 @@
 # Learnings
 
+## PV forecast formats (2026-12-22, from the integrations' documentation)
+- Solcast's `pv_estimate` is the mean power of the period in kW and `period_start` its start: placing it at the
+  start would shift the sun 15 or 30 min early. Its sensors hold one day each, so today and tomorrow are two.
+- Forecast.Solar's sensors have no hourly attribute; `forecast_solar.get_forecast` returns `watts` by time.
+
 ## A sign of life is not a sign of control (2026-12-22)
 - In shadow mode FloorTwin keeps writing its own sensors but not the shared ones, so
   `sensor.ml_vorlauftemperatur` freezes while the status looks fresh. Whoever passes it on must check the

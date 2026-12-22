@@ -2021,5 +2021,9 @@
  "{e} liefert die Prognose in einem anderen Format. Dafür gibt es auf der Seite „Entwicklung“ (Ansicht Experte) die Funktion „Weitere PV-Prognosen“.": "{e} gives the forecast in another format. For that there is the feature \"More PV forecasts\" on the page \"Development\" (view Expert).",
  "{e} liefert gerade keinen Wert.": "{e} gives no value right now.",
  "Im Browser von der leeren Installation bis zum Einschalten durchgespielt, noch nicht mit einem echten Home Assistant.": "Played through in the browser from an empty installation to switching on, not yet with a real Home Assistant.",
- "Noch kein Prognose-Sensor eingetragen.": "No forecast sensor set yet."
+ "Noch kein Prognose-Sensor eingetragen.": "No forecast sensor set yet.",
+ "PV nach Süd, Ost und West (kWp)": "PV to the south, east and west (kWp)",
+ "0 = keine PV. Daraus und aus der Jahreszeit folgt, wie viel Sonnenwärme zu 1 kW PV gehört.": "0 = no PV. This and the season tell how much sun heat belongs to 1 kW of PV.",
+ "PV nach Nord (kWp)": "PV to the north (kWp)",
+ "Bringt im Winter wenig, im Sommer fast so viel wie ein Süddach.": "Gives little in winter, in summer almost as much as a roof to the south."
 }

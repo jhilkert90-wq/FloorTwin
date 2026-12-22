@@ -166,8 +166,18 @@ nightly fit refines them from the measurements:
 | floor area with underfloor heating, screed thickness | Cs = 0.556 kWh/(m³·K) × area × thickness |
 | floor covering (tiles 10.8, vinyl/laminate 8, parquet 7, carpet 5 W/(m²·K)) | R = 1 / (h × area) |
 | heated area, construction (timber frame with screed 0.17, mixed 0.20, solid 0.24 kWh/(m²·K)) | Cr = area × factor |
-| fireplace output, glazing towards the sun | gfp = 0.7 × output; gpv 0.3 / 0.6 / 1.0 |
+| fireplace output | gfp = 0.7 × output |
+| glazing towards the sun (g = 0.3 / 0.6 / 1.0), PV to the south, east and west and PV to the north in kWp (0.104.0) | gpv = g × 11 m² × sun on 1 m² window ÷ yield of the PV on a typical day of the season, limited to 0.1 … 5; without a PV size gpv = g |
 | heat pump nominal output, flow | p_max, flow |
+
+**PV size and season (0.104.0).** gpv is the room heat that comes with 1 kW of PV power. Twice the PV on
+the roof means half the heat per kW. It also depends on the season: in winter the sun stands low and
+shines into the windows, in summer it stands high and favours the roof. Then even a roof to the north
+yields much (at 50° north and 35° tilt: 23 % of a south roof in December, 89 % in June), so it is asked
+separately. `app/floortwin/solar.py` computes both from Home Assistant's latitude, with half of the light
+diffuse. For the owner's house (10 kWp south, 5 kWp north, many windows) it gives 1.2 to 1.3 from November to
+January, where the fit learned 1.0 to 1.6, and 0.4 to 0.6 in April and May (fit: 0.4 to 0.7). The sizes
+are saved as `pv_south_kwp` and `pv_north_kwp`; they are used by the assistant only.
 
 The page shows the new values next to the current and the fitted ones, plausibility checks
 (time constants, W/m², supply at NAT, heat pump vs heat load), the heating curve and heat load at
@@ -1891,11 +1901,11 @@ next to the fixed value. The statistics and the expected-power sensor keep the f
 - **Units:** FloorTwin reads each input sensor's `unit_of_measurement` and converts power (W, kW,
   MW → W), temperatures (°C, °F, K → °C) and flow (l/min, l/h, m³/h, l/s → l/min), live and from
   the history. An unknown unit is logged once and the value is used as it is.
-- **Location:** time zone, longitude and currency come from Home Assistant's configuration
+- **Location:** time zone, longitude, latitude (0.104.0) and currency come from Home Assistant's configuration
   (Settings → System → General). Local days and hours follow the time zone, solar noon for the
   afternoon PV term is 12:00 − longitude / 15 (UTC), and costs show the currency's symbol. Without
-  an answer from Home Assistant the last known values (`location.json`) or Europe/Berlin, 7.5 °E and
-  € are used.
+  an answer from Home Assistant the last known values (`location.json`) or Europe/Berlin, 50 °N,
+  7.5 °E and € are used. The position is not written to the log.
 
 ## Sensors
 | Sensor | Content |

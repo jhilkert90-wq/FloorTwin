@@ -34,11 +34,19 @@ treats the floor as a **thermal battery** and plans ahead.
 - **Watches its sensors.** Every input, including the circuit sensors, is checked each cycle; an
   outage shows up in `sensor.floortwin_notification` and can be pushed to your phone.
 
-**A real winter day** on the reference installation (air-to-water heat pump, two-storey house,
-hourly Tibber prices), as shown on the dashboard's Storage page: the plan cost **10.01 €**,
-heating the same house without the storage plan **10.43 €**, and the plain heating curve
-**11.01 €** – about 9 % less for the same comfort, with not a single compressor start planned. Your numbers
-depend on the price spread, the house and the heat pump; the Statistics page tracks them for you.
+**Twenty winter days** on the reference installation (air-to-water heat pump, two-storey house, hourly
+Tibber prices, 2 to 21 December 2026, heating only):
+
+| Compared with | Cost there | With FloorTwin | Saved |
+|---|---|---|---|
+| FloorTwin's own control without the storage plan | 118.52 € | 113.95 € | 3.9 % |
+| a plain heating curve | 162.28 € | 113.95 € | about 30 % |
+
+Read them with care: it is one house, and only the cost with FloorTwin is measured; the other two are
+computed for the same days and prices. The heating curve knows neither sun nor fireplace and
+overheats this house, which makes its number large; a well-tuned curve with room influence would come closer.
+Against its own control the plan cost more on 8 of the 20 days. Your numbers depend on the price
+spread, the house and the heat pump; the Statistics page tracks them for you.
 
 ## Who it is for
 
@@ -115,6 +123,18 @@ page, the overview's *in the comfort band* figure for the last 7 days); **Expert
 detail charts, the simulation and replays, the expert settings and the Diagnostics menu. Each
 browser remembers the choice.
 
+## What it needs
+
+- **System:** a 64-bit system, `aarch64` or `amd64`, with Home Assistant OS or Supervised (it is an add-on).
+- **Memory:** about 550 MB at most, during the nightly run (measured). Leave 1 GB free: 2 GB in the device
+  are the lower limit, 4 GB are comfortable (estimated, depends on what else runs).
+- **Disk:** about 600 MB for the add-on (estimated); its data stay below 100 MB (one year of the
+  reference installation: 3 MB, plus a cycle log of at most 40 MB).
+- **Computing power:** small. On a processor slowed down to a quarter of a server core: 0.1 s per
+  control cycle, 1.5 s for the storage plan, 2 minutes for the nightly run (measured there, not on a
+  small device). Leave `storage_horizon_hours` at 24 on a slow device: a plan over 48 h took 15 s
+  and twice the memory.
+
 ## Getting started
 
 1. In Home Assistant open *Settings → Add-ons → Add-on Store → ⋮ → Repositories* and add
@@ -126,7 +146,7 @@ browser remembers the choice.
 3. Open the dashboard. **Settings → Check the setup** shows what is missing or implausible
    (sensors, units, values, weather, supply and return swapped, model, control loop, output) and
    lets you pick every sensor from Home Assistant. **Settings → Setup** computes the model's start
-   values from a few house data (heat load, areas, screed, floor covering, construction); the
+   values from a few house data (heat load, areas, screed, floor covering, construction, PV size); the
    nightly fit refines them.
 4. Compare its supply temperature with your heating curve for a few days, then switch to
    `mode: active` and let an automation pass the setpoint on to the heat pump (an example is in

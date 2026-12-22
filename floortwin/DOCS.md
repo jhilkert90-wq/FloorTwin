@@ -25,6 +25,15 @@ This page is the short guide. Every detail (formulas, all options, every sensor)
 - **Works with any heat pump.** NIBE-specific parts (degree minutes, compressor frequency limit,
   defrost data) are optional and stay off while their sensors are empty.
 
+## What it needs
+- **System:** 64 bit, `aarch64` or `amd64`, with Home Assistant OS or Supervised.
+- **Memory:** about 550 MB at most, during the nightly run (measured). Leave 1 GB free; 2 GB in the device
+  are the lower limit, 4 GB are comfortable (estimated).
+- **Disk:** about 600 MB for the add-on (estimated), its data stay below 100 MB.
+- **Computing power:** on a processor slowed down to a quarter of a server core a control cycle took 0.1 s,
+  the storage plan 1.5 s and the nightly run 2 minutes (measured there, not on a small device). Leave
+  `storage_horizon_hours` at 24 on a slow device: a plan over 48 h took 15 s and twice the memory.
+
 ## First setup
 **Guided setup (0.103.0, under trial):** switch it on under **Entwicklung → Geführte Einrichtung** (view
 *Experte*). It then stands on top of **Einstellungen** and leads through the steps below: sensors, house

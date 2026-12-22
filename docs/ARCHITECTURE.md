@@ -373,6 +373,12 @@ revisions with 36 h are shortened on load).
   version) that is only replaced on save, a changed store or a CSV import; `parse_setup_csv` /
   `setup_to_csv` read and write the whole setup as one sectioned CSV (0.32.0).
 
+## Sun on roofs and windows (`solar.py`, 0.104.0)
+Pure geometry: `position(epoch_s)` (height and the part towards the equator), `clear_sky`, `on_plane` (beam by
+angle, diffuse by the visible sky), `day_yield(doy)` for south roof, north roof and window (cached),
+`window_per_pv`, `gpv_start` (used by `wizard.estimate`). Constants: tilt 35°, diffuse share 0.5, performance
+0.85, aperture 11 m².
+
 ## Installation assistant (`wizard.py`, 0.19.0)
 Pure functions: `HouseData` → `estimate()` (U = heat load / (θ_design − NAT) × 0.8, Cs = 0.556·A·d,
 R = 1/(h·A), Cr = area × construction factor, gfp, gpv, q0 = s0 = 0, η = 1), `checks()`,
@@ -1124,7 +1130,7 @@ the image (pyyaml was missing 0.81.0–0.88.0).
   live values from the state's attributes; `get_history_bulk` converts the history with
   `HAClient.unit_of` (the entity's current unit, cached, because history is fetched without
   attributes). `dfprofile.live` reads its evaporator state directly and converts too.
-- `location.apply(cfg)` takes `time_zone`, `longitude`, `currency` from `GET /api/config` (at start
+- `location.apply(cfg)` takes `time_zone`, `longitude`, `latitude`, `currency` from `GET /api/config` (at start
   in `__main__` and whenever `i18n` asks for the language), saves `location.json`, and sets the
   process `TZ` (so every `astimezone()` is HA local time; `FLOORTWIN_KEEP_TZ` skips it in tests).
   `location.tz()` replaces the fixed Europe/Berlin (load forecast, reports, balancing nights,

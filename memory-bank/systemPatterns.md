@@ -1,5 +1,9 @@
 # System patterns
 
+## Sun geometry (0.104.0)
+`solar.py` is the only place for sun position and irradiance on planes; "south" means towards the equator. It
+depends on `location.latitude()` / `longitude()` only, never on measurements.
+
 ## Model (P3b, two nodes)
 ```
 Cs·dTs/dt = P − kv·valve − (Ts − Tr)/R          (kv: return valves, 0.42.0)

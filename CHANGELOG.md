@@ -8,6 +8,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.104.0] - 2026-12-22
+
+### Added
+- Setup assistant: size of the PV to the south, east and west and to the north. The start value of the sun heat
+  now fits the size of the system, the roof to the north and the season; before, it could be wrong by a factor of three.
+- README and guide: what FloorTwin needs (memory, disk, computing power, 64 bit).
+
+### Changed
+- README: savings over 20 winter days with their limits instead of one good day.
+- The add-on log no longer shows the longitude of your home.
+
 ## [0.103.0] - 2026-12-22
 
 ### Added
@@ -2383,7 +2394,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.103.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.104.0...HEAD
+[0.104.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.103.0...v0.104.0
 [0.103.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.102.0...v0.103.0
 [0.102.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.101.0...v0.102.0
 [0.101.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.100.0...v0.101.0

@@ -691,7 +691,7 @@ def test_wizard_apply_sends_the_options(ing, monkeypatch):
     monkeypatch.setattr(supervisor, "save_options", lambda ch: (sent.append(ch) or (True, "ok")))
     assert _act(ing, "wizard_apply", {"house": {"heat_load_kw": 5}})["ok"]
     est = wizard.estimate(wizard.HouseData(heat_load_kw=5))
-    assert sent == [dict(wizard.to_options(est), two_node_params_source="auto")]
+    assert sent == [dict(wizard.to_options(est), two_node_params_source="auto", pv_south_kwp=0.0, pv_north_kwp=0.0)]
 
 
 def test_upload_list_delete_and_ingress(monkeypatch):

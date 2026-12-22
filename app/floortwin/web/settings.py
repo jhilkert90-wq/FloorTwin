@@ -41,6 +41,8 @@ FIELDS: List[Tuple[str, str, str, Optional[Tuple[float, float, float]], str]] = 
     ("flow_lpm", N_("Durchfluss Heizkreis (l/min)"), "num", (2.0, 60.0, 0.5), ""),
     ("fireplace_kw", N_("Kamin-Nennleistung (kW, 0 = keiner)"), "num", (0.0, 20.0, 0.5), ""),
     ("glazing", N_("Fensterflächen Richtung Sonne"), "sel", None, ""),
+    ("pv_south_kwp", N_("PV nach Süd, Ost und West (kWp)"), "num", (0.0, 200.0, 0.1), N_("0 = keine PV. Daraus und aus der Jahreszeit folgt, wie viel Sonnenwärme zu 1 kW PV gehört.")),
+    ("pv_north_kwp", N_("PV nach Nord (kWp)"), "num", (0.0, 200.0, 0.1), N_("Bringt im Winter wenig, im Sommer fast so viel wie ein Süddach.")),
 ]
 WZ_PARAMS = ("u", "cs", "r", "cr", "gpv", "gfp", "q0", "s0", "eta", "flow_lpm", "p_max_kw")
 UPLOAD_MAX_BYTES = 1 << 30           # 1 GB per file
@@ -128,9 +130,11 @@ def wizard_preview(values: Optional[Dict[str, Any]]) -> Dict[str, Any]:
 def wizard_apply(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     from .. import supervisor
     from .. import wizard
-    new = wizard.estimate(house((body or {}).get("house")))
+    h = house((body or {}).get("house"))
+    new = wizard.estimate(h)
     # 0.56.0: also "auto", so the nightly fit takes over from these start values once it has run
-    ok, msg = supervisor.save_options(dict(wizard.to_options(new), two_node_params_source="auto"))
+    ok, msg = supervisor.save_options(dict(wizard.to_options(new), two_node_params_source="auto",
+                                       **{k: getattr(h, k) for k in wizard.PV_OPTIONS}))
     if ok:
         config.load()
     return {"ok": bool(ok), "message": msg}
@@ -374,7 +378,7 @@ EXPERT_GROUPS: List[Tuple[str, Tuple[str, ...], Tuple[str, ...]]] = [
       "storage_defrost_marginal_cost", "storage_cop_from_defrost_profile", "price_window_hours",
       "price_cache_refresh_minutes")),
     (N_("PV- und Wetterprognose"),
-     ("pv_forecast_profile", "pv_forecast_shift_min", "outdoor_forecast_bias_correction"),
+     ("pv_south_kwp", "pv_north_kwp", "pv_forecast_profile", "pv_forecast_shift_min", "outdoor_forecast_bias_correction"),
      ("outdoor_forecast_bias_decay_hours",)),
     (N_("Warmwasser"),
      ("dhw_window_start", "dhw_window_end", "dhw_target_c", "dhw_volume_l", "dhw_max_charges_per_day",

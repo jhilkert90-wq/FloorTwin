@@ -12,18 +12,22 @@ screed, 5 kW at NAT −12 °C): Cs and R within 1–6 %, U and Cr within ~10 %.
 * R  = 1 / (h · floor area), h = surface heat transfer through the covering;
 * Cr = heated area × construction factor (all mass coupled to the room air:
   plasterboard, inner walls, furniture, the upper screed layer …);
-* gfp = fireplace output × 0.7, gpv from the glazing towards the sun;
+* gfp = fireplace output × 0.7;
+* gpv from the glazing, the PV on both sides of the roof and the season (0.104.0, :mod:`floortwin.solar`);
+  without the PV size the plain glazing value;
 * q0 = 0, s0 = 0, eta = 1 (fitted later).
 """
 
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 import numpy as np
 
+from . import config
 from . import model as tn
+from . import solar
 from .i18n import N_
 
 U_FACTOR = 0.8
@@ -32,6 +36,7 @@ COVERINGS = {N_("Fliesen / Stein"): 10.8, N_("Vinyl / Laminat"): 8.0, N_("Parket
 CONSTRUCTION = {N_("Holzständer / Leichtbau mit Estrich"): 0.17, N_("gemischt"): 0.20, N_("massiv (Ziegel, Beton)"): 0.24}
 GLAZING = {N_("wenig"): 0.3, N_("mittel"): 0.6, N_("viel (große Südfenster)"): 1.0}
 FIREPLACE_SHARE = 0.7
+PV_OPTIONS = ("pv_south_kwp", "pv_north_kwp")           # saved as options too
 
 
 @dataclass
@@ -48,10 +53,14 @@ class HouseData:
     flow_lpm: float = 13.0
     fireplace_kw: float = 0.0          # 0 = no fireplace
     glazing: str = "mittel"
+    pv_south_kwp: float = 0.0          # PV on roofs to the south, east and west; both 0 = no PV or unknown
+    pv_north_kwp: float = 0.0          # PV on roofs to the north: little in winter, much in summer
 
 
-def estimate(h: HouseData) -> Dict[str, float]:
-    """Model parameters (option names without the ``two_node_`` prefix)."""
+def estimate(h: HouseData, doy: Optional[float] = None) -> Dict[str, float]:
+    """Model parameters (option names without the ``two_node_`` prefix); ``doy``: day of the year, today."""
+    glazing = GLAZING.get(h.glazing, 0.6)
+    gpv = solar.gpv_start(glazing, h.pv_south_kwp, h.pv_north_kwp, doy)
     dt = max(1.0, h.design_indoor_c - h.nat_c)
     floor = max(1.0, h.floor_area_m2)
     hcov = COVERINGS.get(h.covering, 7.0)
@@ -60,7 +69,7 @@ def estimate(h: HouseData) -> Dict[str, float]:
         "cs": round(SCREED_KWH_PER_M3K * floor * max(0.01, h.screed_cm) / 100.0, 3),
         "r": round(1.0 / (hcov * floor / 1000.0), 4),
         "cr": round(max(1.0, h.heated_area_m2) * CONSTRUCTION.get(h.construction, 0.20), 2),
-        "gpv": GLAZING.get(h.glazing, 0.6),
+        "gpv": round(glazing if gpv is None else gpv, 3),
         "bl": 0.4,
         "gfp": round(max(0.0, h.fireplace_kw) * FIREPLACE_SHARE, 2),
         "q0": 0.0, "s0": 0.0, "eta": 1.0,
@@ -117,4 +126,5 @@ def step_room(p: tn.TwoNodeParams, hours: float = 24.0) -> Dict[str, list]:
 
 
 def house_defaults() -> Dict[str, object]:
-    return asdict(HouseData())
+    """Start values of the form; the PV size as saved last time."""
+    return dict(asdict(HouseData()), **{k: float(getattr(config, k.upper(), 0.0) or 0.0) for k in PV_OPTIONS})

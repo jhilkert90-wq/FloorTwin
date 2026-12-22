@@ -1,5 +1,9 @@
 # Progress
 
+## Added / changed (0.104.0)
+- `solar.py`, PV size south and north in the assistant (options `pv_south_kwp`, `pv_north_kwp`), latitude.
+- README: requirements (measured and estimated kept apart), savings over 20 days instead of one day.
+
 ## Added (0.103.0, under trial, off by default)
 - Guided setup (`web/guide.py`): six steps, automation with the own entities, `mode` switch the server checks.
 - PV forecast formats (`pvforecast.py`): Solcast, lists, several sensors; corrections restart with the source.

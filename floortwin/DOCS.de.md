@@ -27,6 +27,16 @@ auf Englisch in der
 - **Arbeitet mit jeder Wärmepumpe.** Teile nur für NIBE (Gradminuten, Begrenzung der
   Verdichterfrequenz, Abtaudaten) sind freiwillig und bleiben aus, solange ihre Sensoren leer sind.
 
+## Was es braucht
+- **System:** 64 Bit, `aarch64` oder `amd64`, mit Home Assistant OS oder Supervised.
+- **Arbeitsspeicher:** höchstens etwa 550 MB, während des nächtlichen Laufs (gemessen). Lass 1 GB frei; 2 GB
+  im Gerät sind die Untergrenze, 4 GB sind bequem (geschätzt).
+- **Speicherplatz:** etwa 600 MB für das Add-on (geschätzt), seine Daten bleiben unter 100 MB.
+- **Rechenleistung:** Auf einem Prozessor, gebremst auf ein Viertel eines Server-Kerns, brauchte ein
+  Regelzyklus 0,1 s, der Speicherplan 1,5 s und der nächtliche Lauf 2 Minuten (dort gemessen, nicht auf einem
+  kleinen Gerät). Lass `storage_horizon_hours` auf einem langsamen Gerät bei 24: Ein Plan über 48 h
+  brauchte 15 s und doppelt so viel Arbeitsspeicher.
+
 ## Erste Einrichtung
 **Geführte Einrichtung (0.103.0, in Erprobung):** Schalte sie unter **Entwicklung → Geführte Einrichtung**
 ein (Ansicht *Experte*). Sie steht dann ganz oben auf der Seite **Einstellungen** und führt durch die

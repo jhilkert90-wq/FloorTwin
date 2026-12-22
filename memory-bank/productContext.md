@@ -178,3 +178,5 @@ Facts stated by the user unless marked otherwise.
   (feed-in 7.9 ct) allow heating ahead and over-heating. All three with the real hourly prices,
   Tibber or a fixed price. The owner wants plans in German.
 - PV pre-heating always stays on, whatever band is chosen for grid prices (owner, 2026-12-20).
+- **PV system (owner, 2026-12-22):** 15 kWp, two thirds to the south, one third to the north. The owner wants
+  the north roof included: it matters for cooling in summer.

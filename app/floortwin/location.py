@@ -21,6 +21,7 @@ LOGGER = logging.getLogger(__name__)
 
 STATE_FILE = "location.json"
 DEFAULT_TZ = "Europe/Berlin"
+DEFAULT_LATITUDE = 50.0             # Central Europe (0.104.0)
 DEFAULT_LONGITUDE = 7.5             # solar noon 11:30 UTC, the value before 0.79.0
 SYMBOLS = {"EUR": "€", "CHF": "CHF", "GBP": "£", "USD": "$", "DKK": "kr", "SEK": "kr", "NOK": "kr",
            "PLN": "zł", "CZK": "Kč", "HUF": "Ft"}
@@ -53,19 +54,20 @@ def _set_process_tz(name: str) -> None:
 
 
 def apply(cfg: Any, save: bool = True) -> Dict[str, Any]:
-    """Take ``time_zone``, ``longitude`` and ``currency`` from Home Assistant's config."""
+    """Take ``time_zone``, ``longitude``, ``latitude`` and ``currency`` from Home Assistant's config."""
     if not isinstance(cfg, dict):
         return dict(_LOC)
     new: Dict[str, Any] = {}
     tz = _valid_tz(cfg.get("time_zone"))
     if tz:
         new["time_zone"] = tz
-    try:
-        lon = float(cfg.get("longitude"))
-        if -180.0 <= lon <= 180.0:
-            new["longitude"] = lon
-    except (TypeError, ValueError):
-        pass
+    for key, limit in (("longitude", 180.0), ("latitude", 90.0)):
+        try:
+            v = float(cfg.get(key))
+        except (TypeError, ValueError):
+            continue
+        if -limit <= v <= limit:
+            new[key] = v
     cur = str(cfg.get("currency") or "").strip().upper()
     if cur:
         new["currency"] = cur
@@ -76,7 +78,7 @@ def apply(cfg: Any, save: bool = True) -> Dict[str, Any]:
     if "time_zone" in loc and not os.environ.get("FLOORTWIN_KEEP_TZ"):
         _set_process_tz(loc["time_zone"])
     if changed:
-        LOGGER.info("Location from Home Assistant: %s", loc)
+        LOGGER.info("Location from Home Assistant: %s", {k: v for k, v in loc.items() if k not in ("latitude", "longitude")})
         if save:
             _save(loc)
     return loc
@@ -115,6 +117,10 @@ def tz() -> ZoneInfo:
 
 def longitude() -> float:
     return float(_LOC.get("longitude", DEFAULT_LONGITUDE))
+
+
+def latitude() -> float:
+    return float(_LOC.get("latitude", DEFAULT_LATITUDE))
 
 
 def solar_noon_utc_h() -> float:

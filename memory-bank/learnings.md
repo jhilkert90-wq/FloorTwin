@@ -1,5 +1,16 @@
 # Learnings
 
+## Sun heat per kW PV changes over the year (2026-12-22, owner's data and geometry)
+- gpv fitted per month: Nov 1.40, Dec 1.03, Jan 1.27, Feb 1.02, Mar 0.83, Apr 0.38, May 0.71, Sep 0.75–0.82,
+  Oct 0.65–1.15. Geometry for 10 kWp south and 5 kWp north: 1.3 in December, 0.4 in June.
+- The north roof gives 23 % of a south roof in December and 89 % in June. In the heating season "south only" and
+  "south and north" predict equally well; the store has hardly any usable windows from June to August.
+
+## Computing needs (2026-12-22, measured in a container with the owner's state)
+- Peak memory: control loop 200 MB (plan 24 h) or 380–420 MB (48 h), dashboard 133 MB, nightly fit 208 MB.
+- At 25 % of a core: cycle 0.1 s, plan 1.4 s (48 h: 14 s, against 10 s at full speed), fit 103 s. No Home
+  Assistant history was fetched in that run.
+
 ## PV forecast formats (2026-12-22, from the integrations' documentation)
 - Solcast's `pv_estimate` is the mean power of the period in kW and `period_start` its start: placing it at the
   start would shift the sun 15 or 30 min early. Its sensors hold one day each, so today and tomorrow are two.

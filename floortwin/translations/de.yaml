@@ -55,6 +55,12 @@ configuration:
   pv_forecast_entity:
     name: '[Kern] PV-Prognose'
     description: 'Sensor mit der PV-Prognose im Attribut „watts“ (Zeitpunkt und Watt). Damit plant FloorTwin die Sonne im Voraus.'
+  pv_south_kwp:
+    name: '[Solar] PV nach Süd, Ost und West (kWp)'
+    description: 'Leistung der PV-Module auf Dächern nach Süden, Osten und Westen. Der Assistent unter „Einrichtung“ schätzt daraus, wie viel Sonnenwärme zu 1 kW PV gehört. 0 = keine PV oder unbekannt.'
+  pv_north_kwp:
+    name: '[Solar] PV nach Nord (kWp)'
+    description: 'Leistung der PV-Module auf Dächern nach Norden. Sie bringen im Winter wenig, im Sommer fast so viel wie ein Süddach. 0 = keine.'
   pv_forecast_shift_min:
     name: '[Solar] PV-Prognose verschieben (min)'
     description: 'auto: FloorTwin lernt täglich, um wie viele Minuten die PV-Prognose zu früh oder zu spät liegt, und verschiebt sie. Eine Zahl (z. B. 30) legt die Verschiebung fest, 0 schaltet sie ab.'

@@ -1,6 +1,14 @@
 # Active context
 
-_Last updated: 2026-12-22 (0.103.0)_
+_Last updated: 2026-12-22 (0.104.0)_
+
+## 0.104.0 (2026-12-22) – PV size in the assistant, hardware, honest savings
+- First of three releases for the rest of package 4 (plan approved by the owner). `solar.py` is the shared
+  geometry; assistant asks for PV south/east/west and north.
+- Next: 0.105.0 yearly course of the sun heat per kW PV (`sun_season`, under trial, off), 0.106.0 sun heat
+  without PV (`sun_without_pv`, under trial, off). The owner switches nothing new on before the comparison of
+  the 0.99.0 features is done.
+- January: replace the 20 days in the README by the whole December from the owner's next export.
 
 ## 0.103.0 (2026-12-22) – guided setup and more PV forecasts, both under trial
 - `setup_guide` and `pv_forecast_formats` are on the page "Entwicklung", off by default. With this the

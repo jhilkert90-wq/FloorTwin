@@ -62,6 +62,12 @@ configuration:
   pv_forecast_entity:
     name: '[Core] PV Forecast Sensor'
     description: 'Sensor with the PV forecast in the attribute ''watts'' (time and watts). FloorTwin plans the sun ahead with it.'
+  pv_south_kwp:
+    name: '[Solar] PV to the south, east and west (kWp)'
+    description: 'Size of the PV modules on roofs to the south, east and west. The assistant under "Einrichtung" estimates from it how much sun heat belongs to 1 kW of PV. 0 = no PV or unknown.'
+  pv_north_kwp:
+    name: '[Solar] PV to the north (kWp)'
+    description: 'Size of the PV modules on roofs to the north. They give little in winter, in summer almost as much as a roof to the south. 0 = none.'
   pv_forecast_shift_min:
     name: '[Solar] Shift the PV forecast (min)'
     description: 'auto: FloorTwin learns every day how many minutes the PV forecast is early or late and shifts it. A number (e.g. 30) fixes the shift, 0 turns it off.'

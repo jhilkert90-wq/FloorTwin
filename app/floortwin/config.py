@@ -40,6 +40,8 @@ DEFAULTS: Dict[str, Any] = {
     "power_consumption_entity": "",
     "pv_power_entity": "",
     "pv_forecast_entity": "",
+    "pv_south_kwp": 0.0,                   # 0.104.0: PV size to the south, east and west; both 0 = unknown or none
+    "pv_north_kwp": 0.0,                   # 0.104.0: PV size to the north
     "pv_forecast_shift_min": "auto",       # 0.80.0: minutes the PV forecast is moved later; auto = learned
     "pv_forecast_profile": "auto",         # 0.96.0: learned PV forecast factor per clock hour; off = none
     "openweathermap_temp_entity": "weather.home",

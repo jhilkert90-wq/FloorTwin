@@ -58,4 +58,19 @@ def test_disturbance_forecast_stands_with_the_other_disturbance_options(opts):
     groups = {g["name"]: [o["key"] for o in g["options"]] for g in settings.expert_view()["groups"]}
     keys = groups["Modell und Fit"]
     assert keys.index("disturbance_forecast") == keys.index("two_node_disturbance_slow_hours") + 1
-    assert "disturbance_forecast" not in groups["Sonstiges"]
+    assert "Sonstiges" not in groups
+
+
+def test_every_expert_option_stands_in_exactly_one_group():
+    """0.102.0: a new option gets its group in EXPERT_GROUPS; there is no "Sonstiges" any more."""
+    listed = [k for _n, common, fine in settings.EXPERT_GROUPS for k in common + fine]
+    assert len(listed) == len(set(listed)), "an option stands in two groups"
+    assert set(listed) == set(config.DEFAULTS) - set(config.BASIC)
+    assert all(common for _n, common, _f in settings.EXPERT_GROUPS)
+
+
+def test_the_often_used_options_come_first(opts):
+    for g in settings.expert_view()["groups"]:
+        fine = [o["fine"] for o in g["options"]]
+        assert fine == sorted(fine) and not fine[0], g["name"]
+        assert not any(o["name"].startswith("[") for o in g["options"])            # the group says it already

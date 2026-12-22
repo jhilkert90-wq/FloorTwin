@@ -182,6 +182,13 @@ a section that fails to load shows "Dieser Bereich konnte nicht geladen werden: 
 and the other sections still work. The full traceback is in the add-on log ("Einstellungen:
 section … failed").
 
+**Expert options (0.81.0, new order in 0.102.0).** Twelve groups: Betrieb, Regelung, Räume und Komfort,
+Speicher und Preise, PV- und Wetterprognose, Warmwasser, Wärmepumpe, Stromprognose und COP, Modell und
+Fit, Zusätzliche Sensoren, Kühlung, MQTT. The options used most stand on top of a group, the others
+collapsed below (*Feinabstimmung*). The search field looks in name, option key and help text; *nur
+geänderte* shows the options whose value differs from the default. Order and groups are
+`web/settings.EXPERT_GROUPS`; names and values of the options did not change.
+
 ## Page "Entwicklung" (0.98.0)
 Every new feature appears first on the page **Entwicklung** (view *Experte*) and is switched off.
 Switched off, FloorTwin computes exactly as without it. The page shows what the feature does, since
@@ -235,10 +242,10 @@ loop writes every cycle (then a sensor that was never seen reads "noch nicht gep
 | Point | ok | warn / bad |
 |---|---|---|
 | room, target, outdoor, supply (required) | set, found, available, unit known, value in range | bad: not set, not in Home Assistant, unavailable, no number; warn: no unit, unknown unit, out of range |
-| thermal power or return | as above | bad when neither is set |
+| thermal power and return | as above | bad when neither is set; one of the two missing is only a grey line (0.102.0) |
 | flow in the model (0.98.0) | `two_node_flow_lpm` within 15 % of heat output / spread (median of the heating cycles of 24 h with at least 2 K spread and 1 kW, at least 12) | warn: further apart, or the default while the heat is computed from the flow; info: default not checked yet |
-| hot-water status (0.98.0, only when `dhw_status_entity` is empty) | – | warn: the supply went more than 5 K above `clamp_max_abs`; info otherwise |
-| flow, electricity, PV (optional) | only listed when set | warn instead of bad |
+| hot-water status (0.98.0, only when `dhw_status_entity` is empty; can be picked right there since 0.102.0) | – | warn: the supply went more than 5 K above `clamp_max_abs`; info otherwise |
+| further sensors by topic (0.102.0, optional) | set, found, available and readable; not set = grey line with what the sensor is good for | warn: not found, unavailable, or FloorTwin cannot read it (below) |
 | weather entity | set and available | warn: none, not found, unavailable |
 | supply and return | supply above the return | bad: supply colder by more than 0.5 K in over half of the heating cycles (power above 0.5 kW, no hot water) of 24 h, at least 12 of them |
 | model | learned parameters (fit date) | warn (0.98.0): still the values of the reference house, or a sensor the fit needs is missing; info: start values, or fixed parameters (`two_node_params_source: config`) |
@@ -253,13 +260,33 @@ supply and return 5 … 70, thermal power −20 … 50, electricity 0 … 30, PV
 The cycle row carries `hp_setpoint` (the state of `hp_supply_setpoint_entity`) when that option is
 set, for the follow check.
 
+**Further sensors (0.102.0).** Every entity option FloorTwin reads (`web/sensors.py`) stands in the
+check, the optional ones collapsed by topic: heat pump, hot water, electricity/PV/battery, wind and sun
+protection, fireplace, cooling. Not in it: the outputs (`target_outlet_temp_entity`,
+`hp_freq_limit_entity`, `dhw_go_entity`) and `return_valve_entities` (a list; expert group "Zusätzliche
+Sensoren"). What counts as readable:
+
+| Kind | Entities offered | Note in the check |
+|---|---|---|
+| temperature, power, flow, frequency, %, minutes, wind speed | `sensor`, `input_number`, `number` with a fitting unit; for the frequency limit's setting only `number` and `input_number`, the unit may be missing | no number, unknown unit, out of range |
+| on/off (hot water, defrost, disinfection, electric heater, fireplace, sun protection, limit switch) | `binary_sensor`, `input_boolean`, `switch` and sensors that read on or off | another state: FloorTwin reads it as off |
+| mode of the heating | `climate`, and sensors or selects whose state FloorTwin knows | another state: read as off |
+| weather | `weather` | not a weather entity |
+| PV forecast | attribute `watts` | attribute missing |
+| price, exchange price forecast | hourly prices in the attributes (see "Prices") | none found |
+| start estimate | attributes `gm_now`, `gm_start` | attributes missing; the state `unknown` is fine while the compressor runs |
+
+Attributes are only checked with live states; from `health.json` the entry reads as a blue note.
+
 **Sensor picker.** Every sensor point has *auswählen* / *ändern* (only through Home Assistant):
-`GET /api/setup/entities?key=<option>` lists the `sensor`, `input_number` and `number` entities
-whose unit fits the kind (temperature, power, flow): the current one first, then those whose id or
-name contains a hint (e.g. *aussen*, *outdoor*, *bt1* for the outdoor temperature), then by name,
-at most 300. *Speichern* (action `setup_save`) writes the option through the Supervisor like the
-Configuration tab; required sensors cannot be cleared, and the value must look like an entity id.
-The control loop picks the change up in its next cycle.
+`GET /api/setup/entities?key=<option>` lists the entities that fit the kind (table above): the current
+one first, then those whose id or name contains a hint (e.g. *aussen*, *outdoor*, *bt1* for the outdoor
+temperature), then by name, at most 300. A search field narrows the list; *Nicht dabei? Alle Entitäten
+zeigen* (`&everything=1`) lists every entity. FloorTwin's own `sensor.floortwin_*` are never offered.
+*Speichern* (action `setup_save`) writes the option through the Supervisor like the Configuration tab;
+the value must look like an entity id. *Nicht mehr nutzen* clears an optional sensor. Required sensors
+cannot be cleared, nor the last one of return and thermal power. The control loop picks the change up in
+its next cycle.
 
 **Overview.** `/api/status_extras` carries `setup` (`bad`, `warn`, the titles of the red points),
 from the control loop's last check (no Home Assistant call, cached like the other figures); with a

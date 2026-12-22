@@ -1,5 +1,5 @@
 {
- "_comment": "Options outside the development page (app/floortwin/development.py). Add a new option only after the owner released it. 'other' is closed: a newly released option needs a real expert group.",
+ "_comment": "Options outside the development page (app/floortwin/development.py). Add a new option only after the owner released it. Its expert group: tests/test_settings_expert.py.",
  "released": [
   "active_hours",
   "balance_room_source",
@@ -184,24 +184,6 @@
   "two_node_s0",
   "two_node_u",
   "two_node_uw",
-  "wind_speed_entity"
- ],
- "other": [
-  "balance_room_source",
-  "comfort_start_enabled",
-  "data_dir",
-  "disinfection_status_entity",
-  "fireplace_status_entity",
-  "fixed_price_eur_kwh",
-  "notify_service",
-  "outdoor_forecast_bias_correction",
-  "outdoor_forecast_bias_decay_hours",
-  "pv_forecast_profile",
-  "pv_forecast_shift_min",
-  "return_valve_entities",
-  "room_control_max_shift_k",
-  "room_control_mode",
-  "sun_protection_entity",
   "wind_speed_entity"
  ]
 }

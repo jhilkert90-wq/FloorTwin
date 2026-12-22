@@ -1048,3 +1048,5 @@
 - The compressor runs at exactly 60 Hz during a defrost: 62 of 104 log rows in the "bad" frequency
   range were defrosts. Filter by `blocking` before counting high frequencies.
 - 09.12.–22.12.: all 72 planned frost hours in the bad range were shared with hot water.
+- The start estimate sensor reads `unknown` while the compressor runs; the setup check judges it by its
+  attributes `gm_now` and `gm_start`, not by the state (0.102.0).

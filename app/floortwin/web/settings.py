@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from collections import Counter
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -349,18 +350,71 @@ def place_upload(kind: str, folder: str, name: str) -> str:
 
 # ---------------------------------------------------------------------------- expert options (0.81.0)
 # Home Assistant's configuration tab shows only ``config.BASIC``; every other option is optional
-# there and edited here.  Groups by key prefix, first match wins.
-EXPERT_GROUPS: List[Tuple[str, Tuple[str, ...]]] = [
-    (N_("Regelung"), ("cascade_", "clamp_", "max_step_", "deadband_", "outlet_round", "off_margin", "grace_", "fallback_",
-                      "active_hours", "cycle_interval", "legacy_", "target_", "heating_min", "defrost_recovery")),
-    (N_("Speicher und Preise"), ("storage_", "price_", "pv_offset", "household_", "battery_", "electricity_", "feed_in")),
-    (N_("Warmwasser"), ("dhw_",)),
-    (N_("Wärmepumpe"), ("hp_", "cop_", "profile_", "standby_", "heat_forecast")),
-    (N_("Modell und Fit"), ("two_node_", "disturbance_", "heat_carrier", "floor_min_spread", "fireplace_duration")),
-    (N_("Kühlung"), ("cooling_",)),
-    ("MQTT", ("mqtt_",)),
+# there and edited here.  0.102.0: (group, often used, fine tuning) – every expert option stands in
+# exactly one group (``tests/test_settings_expert.py``); the page shows the fine tuning collapsed.
+EXPERT_GROUPS: List[Tuple[str, Tuple[str, ...], Tuple[str, ...]]] = [
+    (N_("Betrieb"),
+     ("cycle_interval_minutes", "active_hours", "notify_service"),
+     ("grace_minutes", "legacy_lock_minutes", "data_dir")),
+    (N_("Regelung"),
+     ("cascade_kp", "cascade_ti_hours", "cascade_slab_hours", "deadband_k", "max_step_up_k", "max_step_down_k"),
+     ("cascade_i_zone_k", "outlet_round_digits", "off_margin_k", "fallback_room_missing_min",
+      "heating_min_thermal_power_kw", "defrost_recovery_grace_minutes")),
+    (N_("Räume und Komfort"),
+     ("comfort_start_enabled", "room_control_mode", "room_control_max_shift_k"),
+     ("balance_room_source",)),
+    (N_("Speicher und Preise"),
+     ("price_cheap_offset_k", "price_expensive_offset_k", "pv_offset_k", "fixed_price_eur_kwh",
+      "household_power_offset_kw", "battery_capacity_kwh", "battery_charge_max_kw", "storage_max_screed_c",
+      "storage_start_cost_eur", "storage_min_run_hours"),
+     ("storage_objective", "storage_cost_tolerance_pct", "storage_horizon_hours", "storage_comfort_weight",
+      "storage_comfort_reserve_k", "storage_reserve_k_per_k", "storage_cop_per_k",
+      "storage_deviation_cost_eur_per_kwh", "storage_plan_change_eur_per_kwh", "storage_smoothing_eur_per_kw",
+      "storage_ramp_kw_per_h", "storage_heat_limits_from_profile", "storage_defrost_net_heat",
+      "storage_defrost_marginal_cost", "storage_cop_from_defrost_profile", "price_window_hours",
+      "price_cache_refresh_minutes")),
+    (N_("PV- und Wetterprognose"),
+     ("pv_forecast_profile", "pv_forecast_shift_min", "outdoor_forecast_bias_correction"),
+     ("outdoor_forecast_bias_decay_hours",)),
+    (N_("Warmwasser"),
+     ("dhw_window_start", "dhw_window_end", "dhw_target_c", "dhw_volume_l", "dhw_max_charges_per_day",
+      "dhw_extra_charge_below_c"),
+     ("dhw_default_daily_kwh", "dhw_go_entity", "dhw_go_format", "dhw_go_minutes")),
+    (N_("Wärmepumpe"),
+     ("hp_min_heat_kw", "hp_start_max_delay_min", "hp_freq_limit_enabled", "hp_freq_limit_min_hz",
+      "hp_freq_limit_max_hz"),
+     ("hp_freq_limit_entity", "hp_freq_limit_gm_target", "hp_freq_limit_low_zone_above_c", "hp_freq_limit_low_min_hz",
+      "hp_freq_limit_low_gm_tolerance", "hp_off_below_supply_k", "hp_heat_feedback_k_per_kwh",
+      "hp_gm_aux_start_difference", "hp_expected_power_fallback_kw", "hp_power_min_samples", "hp_power_window_hours",
+      "hp_power_min_on_w")),
+    (N_("Stromprognose und COP"),
+     ("heat_forecast_enabled", "heat_forecast_horizon_hours", "heat_forecast_include_dhw", "cop_half_life_days"),
+     ("profile_half_life_days", "cop_start_intercept", "cop_start_slope", "cop_min_value", "cop_max_value",
+      "cop_min_hours_per_bin", "cop_bin_width_k", "cop_max_bin_weight_share", "standby_default_kw")),
+    (N_("Modell und Fit"),
+     ("two_node_params_source", "two_node_fit_enabled", "two_node_fit_time", "two_node_fit_window_days",
+      "two_node_fit_use_import", "two_node_flow_lpm", "heat_carrier", "two_node_p_max_kw", "fireplace_duration_hours"),
+     ("two_node_fit_validation_days", "two_node_fit_max_step", "two_node_fit_airing_drop_k",
+      "two_node_fit_heat_balance", "two_node_disturbance_keep", "two_node_disturbance_sigma_kw",
+      "two_node_disturbance_decay_hours", "two_node_disturbance_slow_hours", "disturbance_forecast",
+      "two_node_gain_profile", "two_node_airing_drop_k", "two_node_airing_window_min", "floor_min_spread_k",
+      "two_node_horizon_hours", "two_node_cr", "two_node_cs", "two_node_r", "two_node_u", "two_node_gpv", "two_node_bl",
+      "two_node_gfp", "two_node_q0", "two_node_s0", "two_node_eta", "two_node_kv", "two_node_dpv", "two_node_uw")),
+    (N_("Zusätzliche Sensoren"),                          # easier with the picker in "Einrichtung prüfen"
+     ("wind_speed_entity", "sun_protection_entity", "return_valve_entities", "household_power_entity",
+      "battery_soc_entity", "price_forecast_entity", "dhw_load_temp_entity", "dhw_top_temp_entity",
+      "hp_supply_setpoint_entity", "hp_compressor_frequency_entity", "hp_start_estimate_entity"),
+     ("fireplace_status_entity", "disinfection_status_entity", "dhw_boost_heater_entity",
+      "hp_evaporator_temperature_entity", "hp_time_to_defrost_entity", "hp_source_temperature_entity",
+      "hp_freq_limit_control_entity", "hp_freq_limit_switch_entity", "target_indoor_temp_cooling_entity")),
+    (N_("Kühlung"),
+     ("cooling_comfort_band_k", "cooling_clamp_min_abs"),
+     ("cooling_shutdown_margin_k", "cooling_min_power_kw", "cooling_min_thermal_power_kw")),
+    ("MQTT",
+     ("mqtt_discovery", "mqtt_host", "mqtt_port", "mqtt_username", "mqtt_password"),
+     ("mqtt_discovery_prefix",)),
 ]
-OTHER_GROUP = N_("Sonstiges")
+OTHER_GROUP = N_("Sonstiges")                             # only for an option without a group (a test forbids it)
 _TR_CACHE: Dict[str, Dict[str, Any]] = {}
 
 
@@ -386,10 +440,15 @@ def _addon_translations(lang: str) -> Dict[str, Any]:
 
 
 def _group_of(key: str) -> str:
-    for name, prefixes in EXPERT_GROUPS:
-        if key.startswith(prefixes):
+    for name, common, fine in EXPERT_GROUPS:
+        if key in common or key in fine:
             return name
     return OTHER_GROUP
+
+
+def _plain(name: Any) -> str:
+    """Option name without the ``[Group]`` of Home Assistant's flat list; the page has groups."""
+    return re.sub(r"^\[[^\]]*\]\s*", "", str(name))
 
 
 def _kind(default: Any, key: str = "") -> str:
@@ -406,7 +465,10 @@ def expert_view() -> Dict[str, Any]:
     saved = supervisor.read_options()
     tr = _addon_translations(i18n.current())
     groups: Dict[str, List[Dict[str, Any]]] = {}
-    for key, default in config.DEFAULTS.items():
+    listed = [k for _n, common, fine in EXPERT_GROUPS for k in common + fine]
+    often = {k for _n, common, _f in EXPERT_GROUPS for k in common}
+    for key in sorted(config.DEFAULTS, key=lambda k: listed.index(k) if k in listed else len(listed)):
+        default = config.DEFAULTS[key]
         if key in config.BASIC or key in trial:
             continue
         info = tr.get(key) or {}
@@ -415,10 +477,10 @@ def expert_view() -> Dict[str, Any]:
         if key in config.SECRET_OPTIONS:                 # 0.88.0: only whether it is set
             value = ""
         groups.setdefault(_group_of(key), []).append({
-            "key": key, "name": str(info.get("name") or key), "help": str(info.get("description") or ""),
+            "key": key, "name": _plain(info.get("name") or key), "fine": key not in often, "help": str(info.get("description") or ""),
             "kind": _kind(default, key), "value": value, "default": default,
             "changed": changed, "saved": key in saved})
-    order = [n for n, _ in EXPERT_GROUPS] + [OTHER_GROUP]
+    order = [g[0] for g in EXPERT_GROUPS] + [OTHER_GROUP]
     out = [{"name": t(n), "options": groups[n]} for n in order if n in groups]
     n_saved_default = sum(1 for g in out for o in g["options"] if o["saved"] and not o["changed"])
     from .. import mqtt

@@ -25,7 +25,7 @@ def test_a_new_option_starts_under_development():
 
 def test_a_released_option_has_a_real_expert_group():
     other = {k for k in RELEASED if k not in config.BASIC and settings._group_of(k) == settings.OTHER_GROUP}
-    assert other <= set(RULE["other"]), "give a released option its group in EXPERT_GROUPS"
+    assert not other, "give a released option its group in EXPERT_GROUPS"
 
 
 # ------------------------------------------------------------------ with a sample feature

@@ -1,5 +1,7 @@
 # FloorTwin
 
+**[Diese Anleitung auf Deutsch](https://github.com/jhilkert90-wq/FloorTwin/blob/main/floortwin/DOCS.de.md)**
+
 FloorTwin controls underfloor heating with a heat pump. It keeps a small digital twin of your
 house: the **room** and the **screed** (the concrete slab with the heating pipes). From the
 weather, the sun, the electricity price and the heat pump's efficiency it works out how much
@@ -26,8 +28,10 @@ This page is the short guide. Every detail (formulas, all options, every sensor)
 ## First setup
 1. **Install** the add-on and set the sensors, either in the **Configuration** tab (it shows only
    the basic options, see below) or on the dashboard: **Einstellungen → Einrichtung prüfen** lists
-   the entities of Home Assistant that fit by unit (the likely ones first) and saves your choice
-   into the same configuration. Set at least:
+   the entities of Home Assistant that fit (the likely ones first), has a search field and saves
+   your choice into the same configuration. Since 0.102.0 every sensor FloorTwin reads can be
+   picked there: the required ones on top, the others by topic under *Weitere Sensoren
+   (freiwillig)*, where you can also stop using one. Set at least:
 
    | Option | What |
    |---|---|
@@ -44,7 +48,8 @@ This page is the short guide. Every detail (formulas, all options, every sensor)
    blue (a note), yellow or red, with one sentence of what to do:
    - each required sensor: set, found in Home Assistant, available, unit known, value plausible
      (room and target 10 … 30 °C, outdoor −40 … 45 °C, supply and return 5 … 70 °C, thermal power
-     −20 … 50 kW); the optional ones (flow, electricity, PV) only when set;
+     −20 … 50 kW); an optional one that is set gets the same check, and a note when FloorTwin
+     cannot read it, e.g. a PV forecast without the attribute `watts` (0.102.0);
    - the weather entity (without it the plan has no outdoor forecast);
    - supply and return swapped (supply colder than the return in most heating cycles of 24 h);
    - the flow the model uses against heat output and spread (more than 15 % apart: yellow), and a
@@ -302,15 +307,15 @@ target − 0.1 K (0.92.0):
   sensors that is the PV forecast minus `household_power_offset_kw` in every hour. With
   `household_power_entity` (the house's use including the heat pump) FloorTwin learns the
   household per hour of day; with `battery_soc_entity` and `battery_capacity_kwh` the home
-  battery is filled first (at most `battery_charge_max_kw` per hour). All are expert options in
-  the group "Speicher und Preise".
+  battery is filled first (at most `battery_charge_max_kw` per hour). Pick the sensors under
+  "Einrichtung prüfen"; the values are expert options in the group "Speicher und Preise".
 - **Sun protection:** with `sun_protection_entity` the forecasts no longer keep the blinds' state
   of now for the whole day: after the first hour they take the learned share of each hour the
   blinds were closed while the sun shone (last 28 days).
 - **Modell & Fit → Gelernte Einflüsse** shows both courses.
 
 ## Options
-The **Configuration** tab shows only the basic options. All other options (about 140 expert
+The **Configuration** tab shows only the basic options. All other options (about 160 expert
 options) keep FloorTwin's defaults and are hidden by Home Assistant under *Show unused optional
 configuration options*.
 
@@ -338,9 +343,12 @@ configuration options*.
 
 ### Expert options
 **Einstellungen → Experteneinstellungen** on the dashboard lists every expert option in groups
-(control, storage and prices, hot water, heat pump, model and fit, cooling, other) with its help
-text, the current value and the default. Change a value and press *Speichern*; FloorTwin writes
-it into the add-on configuration; FloorTwin picks it up in the next cycle.
+(operation, control, rooms and comfort, storage and prices, PV and weather forecast, hot water,
+heat pump, power forecast and COP, model and fit, further sensors, cooling, MQTT) with its help
+text, the current value and the default. The options used most stand on top of each group, the rest
+below under *Feinabstimmung*; the search field finds an option by its name or help text, and
+*nur geänderte* shows only the values you changed (0.102.0). Change a value and press *Speichern*;
+FloorTwin writes it into the add-on configuration and picks it up in the next cycle.
 
 *Auf Standard aufräumen* removes every saved expert value that equals its default, so the
 Configuration tab gets short again. Values you changed stay.
@@ -531,8 +539,8 @@ heat pump.
 
 **The savings are negative.**
 On a single day this is normal: the plan heated more for comfort, or the forecast was wrong. Over
-weeks the number should be positive. If it is not, open **Plan & Speicher → planned against
-delivered** and compare. A storage band that is too narrow, or prices that hardly change, leave
+weeks the number should be positive. If it is not, open **Plan & Speicher → Plan gegen
+Wirklichkeit** (view Experte) and compare. A storage band that is too narrow, or prices that hardly change, leave
 little to gain.
 
 **I have no NIBE heat pump.**

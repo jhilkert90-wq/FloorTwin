@@ -8,6 +8,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.102.0] - 2026-12-22
+
+### Added
+- Setup check: every sensor FloorTwin reads can be picked on the dashboard, not only nine. The optional
+  ones stand below by topic, each with what it is good for; a note tells when FloorTwin cannot read
+  the chosen entity (for example a PV forecast without hourly values). The picker has a search field, can
+  show all entities, and an optional sensor can be cleared again.
+- German version of the guide ([DOCS.de.md](floortwin/DOCS.de.md)), linked at the top of the
+  documentation tab and on the dashboard.
+- Expert settings: search field and the filter *nur geänderte* (changed only).
+
+### Changed
+- Expert settings in a new order: twelve groups without "Sonstiges" (other), the options used most on
+  top and the fine tuning collapsed below. Names and values of the options are unchanged.
+- 22 options that still had English texts in the German Configuration tab are translated.
+
 ## [0.101.0] - 2026-12-22
 
 ### Fixed
@@ -2357,7 +2373,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.101.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.102.0...HEAD
+[0.102.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.101.0...v0.102.0
 [0.101.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.100.0...v0.101.0
 [0.100.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.99.0...v0.100.0
 [0.99.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.98.0...v0.99.0

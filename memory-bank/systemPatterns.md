@@ -358,6 +358,8 @@ own value per set.
   process for states (Supervisor token, 30 s cache, falls back to `health.json`). Lists that show
   every entity of the house (the sensor picker) are ingress only; the option write goes through
   `supervisor.save_options` like the expert settings.
+- 0.102.0: `web/sensors.py` is the one catalogue of input entities. A new `*_entity` option needs an entry
+  there (or in `OUTPUTS`) and a place in `settings.EXPERT_GROUPS`; tests fail otherwise.
 
 ## Sensor health (0.89.0)
 `health.update` runs in every successful cycle on the states already read; `health.ha_unreachable`

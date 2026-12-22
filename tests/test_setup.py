@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from floortwin import config, cycle, health, influx_import, outputs
-from floortwin.web import server, settings, setup
+from floortwin.web import sensors, server, settings, setup
 from floortwin.web import data as webdata
 
 from .fake_ha import BASE, FakeHA
@@ -41,7 +41,8 @@ def _reset():
 def _items(states, monkeypatch, **kw):
     monkeypatch.setattr(setup, "live_states", lambda now=None: states)
     c = setup.checklist(**kw)
-    return {i["key"]: i for i in c["items"]}, c
+    every = c["items"] + [i for g in c["optional"] for i in g["items"]]
+    return {i["key"]: i for i in every}, c
 
 
 def _rows(n, **meas):
@@ -87,7 +88,7 @@ def test_missing_unavailable_and_not_configured_sensors_are_bad(monkeypatch):
 def test_heat_needs_thermal_power_or_return(monkeypatch):
     config.set_option("thermal_power_entity", "")
     items, _ = _items(GOOD, monkeypatch)
-    assert "thermal_power_entity" not in items and items["inlet_temp_entity"]["level"] == "ok"
+    assert items["thermal_power_entity"]["level"] == "off" and items["inlet_temp_entity"]["level"] == "ok"
     config.set_option("inlet_temp_entity", "")
     items, _ = _items(GOOD, monkeypatch)
     assert items["heat_group"]["level"] == "bad" and items["heat_group"]["pickable"]
@@ -230,6 +231,94 @@ def test_candidates_by_unit_likely_first(monkeypatch):
     assert not setup.candidates("indoor_temp_entity")["ok"]
 
 
+# ------------------------------------------------------------------ 0.102.0: the optional sensors
+def test_every_entity_option_can_be_picked():
+    entity_options = {k for k in config.DEFAULTS if k.endswith("_entity")}
+    assert set(setup.PICKABLE) == entity_options - set(sensors.OUTPUTS)
+    topics = {k for k, _ in sensors.TOPICS}
+    for s in sensors.SENSORS:
+        assert s.topic in topics | {sensors.REQ} and (s.help or s.topic == sensors.REQ), s.key
+        assert s.kind in sensors.NUMERIC or s.kind in sensors.DOMAINS or s.kind in sensors.NEEDS, s.key
+
+
+SLOTS = [{"start": "2026-12-10T13:00:00+01:00", "end": "2026-12-10T14:00:00+01:00", "value": 0.31}]
+HOUSE = {
+    "climate.hp": _st("heat"), "climate.away": _st("dry"), "sensor.mode": _st("Heating"), "sensor.words": _st("abc"),
+    "binary_sensor.dhw": _st("on"), "input_boolean.fire": _st("off"), "sensor.flag": _st("off"), "sensor.count": _st("1", "x"),
+    "weather.home": _st("cloudy"), "sensor.hz": _st(43, "Hz"), "number.max_hz": _st(120, "Hz"), "number.free": _st(3),
+    "sensor.soc": _st(80, "%"), "sensor.wind": _st(18, "km/h"), "sensor.defrost_in": _st(95, "min"),
+    "sensor.pv_fc": {"state": "5", "attributes": {"watts": {"2026-12-10T13:00:00+01:00": 800}}},
+    "sensor.nordpool": {"state": "0.3", "attributes": {"unit_of_measurement": "EUR/kWh", "raw_today": SLOTS}},
+    "event.octopus": {"state": "x", "attributes": {"rates": [{"start": "2026-12-10T13:00:00+01:00", "value_inc_vat": 0.2}]}},
+    "sensor.epf": {"state": "0.3", "attributes": {"raw_forecast": SLOTS}},
+    "sensor.gm": {"state": "unknown", "attributes": {"gm_now": -100, "gm_start": -300}},
+    "sensor.floortwin_outlet": _st(30, "°C"), "sensor.room": _st(22.0, "°C"),
+}
+
+
+@pytest.mark.parametrize("key,want", [
+    ("heating_control_entity", {"climate.hp", "climate.away", "sensor.mode", "sensor.flag"}),
+    ("openweathermap_temp_entity", {"weather.home"}),
+    ("dhw_status_entity", {"binary_sensor.dhw", "input_boolean.fire", "sensor.flag"}),
+    ("hp_compressor_frequency_entity", {"sensor.hz", "number.max_hz"}),
+    ("hp_freq_limit_control_entity", {"number.max_hz", "number.free"}),
+    ("battery_soc_entity", {"sensor.soc"}), ("wind_speed_entity", {"sensor.wind"}),
+    ("hp_time_to_defrost_entity", {"sensor.defrost_in"}), ("pv_forecast_entity", {"sensor.pv_fc"}),
+    ("price_entity", {"sensor.nordpool", "event.octopus"}), ("price_forecast_entity", {"sensor.nordpool", "sensor.epf"}),
+    ("hp_start_estimate_entity", {"sensor.gm"}), ("indoor_temp_entity", {"sensor.room"}),
+])
+def test_the_picker_offers_what_floortwin_can_read(key, want):
+    config.set_option(key, "")
+    assert {e["entity"] for e in setup.candidates(key, HOUSE)["entities"]} == want
+
+
+def test_the_picker_keeps_the_current_one_and_can_show_all():
+    config.set_option("battery_soc_entity", "sensor.words")                     # typed by hand, does not fit
+    c = setup.candidates("battery_soc_entity", HOUSE)
+    assert [e["entity"] for e in c["entities"]] == ["sensor.words", "sensor.soc"] and c["clearable"]
+    everything = setup.candidates("battery_soc_entity", HOUSE, everything=True)
+    assert len(everything["entities"]) == len(HOUSE) - 1                         # all but FloorTwin's own output
+    assert not setup.candidates("outdoor_temp_entity", HOUSE)["clearable"]
+
+
+def _optional(monkeypatch, states, **options):
+    for k, v in options.items():
+        config.set_option(k, v)
+    items, c = _items(dict(GOOD, **states), monkeypatch)
+    return items, c
+
+
+def test_optional_sensors_by_topic(monkeypatch):
+    items, c = _optional(monkeypatch, HOUSE, hp_start_estimate_entity="sensor.gm", wind_speed_entity="sensor.wind",
+                         price_entity="sensor.nordpool", heating_control_entity="climate.hp", dhw_status_entity="binary_sensor.dhw",
+                         fireplace_status_entity="input_boolean.fire")
+    assert "5,0 m/s" in items["wind_speed_entity"]["text"] and items["price_entity"]["level"] == "ok"
+    assert items["hp_start_estimate_entity"]["level"] == "ok"                    # state unknown while running is fine
+    assert "Heizen" in items["heating_control_entity"]["text"] and "· an" in items["dhw_status_entity"]["text"]
+    assert items["battery_soc_entity"]["level"] == "off" and "Akku" in items["battery_soc_entity"]["text"]
+    power = next(g for g in c["optional"] if g["key"] == "power")
+    assert power["set"] == 2 and power["warn"] == 0
+
+
+def test_an_optional_sensor_floortwin_cannot_read_is_a_warning(monkeypatch):
+    items, c = _optional(monkeypatch, HOUSE, pv_forecast_entity="sensor.words", price_entity="sensor.hz",
+                         heating_control_entity="climate.away", openweathermap_temp_entity="sensor.outdoor",
+                         hp_time_to_defrost_entity="sensor.gone", dhw_status_entity="sensor.words")
+    for key in ("pv_forecast_entity", "price_entity", "heating_control_entity", "weather", "hp_time_to_defrost_entity",
+                "dhw_status_entity"):
+        assert items[key]["level"] == "warn", items[key]
+    assert "watts" in items["pv_forecast_entity"]["text"] and c["counts"]["warn"] >= 6
+
+
+def test_optional_sensors_without_home_assistant(monkeypatch):
+    config.set_option("pv_forecast_entity", "sensor.pv_fc")
+    monkeypatch.setattr(setup, "live_states", lambda now=None: None)
+    health.save({"values": {"sensor.pv_fc": ["5", None], "sensor.pv": ["100", "W"]}, "failed": {}})
+    items = {i["key"]: i for g in setup.checklist()["optional"] for i in g["items"]}
+    assert items["pv_forecast_entity"]["level"] == "info"                        # its attributes are not known here
+    assert items["pv_power_entity"]["level"] == "ok"
+
+
 @pytest.fixture
 def opts(monkeypatch, tmp_path):
     path = tmp_path / "options.json"
@@ -250,6 +339,9 @@ def test_save_sensor_writes_the_option(opts):
     assert not setup.save_sensor({"key": "pv_power_entity", "entity": "sensor.x; rm"})["ok"]  # not an entity id
     assert not setup.save_sensor({"key": "outdoor_temp_entity", "entity": ""})["ok"]          # required
     assert setup.save_sensor({"key": "pv_power_entity", "entity": ""})["ok"]                  # optional: cleared
+    assert setup.save_sensor({"key": "price_entity", "entity": "sensor.nordpool"})["ok"]      # 0.102.0
+    assert setup.save_sensor({"key": "inlet_temp_entity", "entity": "sensor.back"})["ok"]
+    assert not setup.save_sensor({"key": "inlet_temp_entity", "entity": ""})["ok"]            # no heat output: it has to stay
 
 
 def test_picker_endpoints_are_ingress_only():

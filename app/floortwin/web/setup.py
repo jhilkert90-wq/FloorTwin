@@ -5,7 +5,7 @@ what to do.  The checks:
 
 - the required sensors (room, target, outdoor, supply, and thermal power or return): configured,
   found in Home Assistant, available, unit known, value plausible;
-- the recommended weather entity and the configured optional sensors;
+- the recommended weather entity; the optional sensors by topic (0.102.0, ``sensors.py``);
 - supply and return swapped (the last 24 h of heating cycles);
 - the flow against heat output and spread, a missing hot-water status (0.98.0);
 - the model (learned, start values, still the reference house, sensors the fit lacks), the control loop (age of the last cycle), the mode;
@@ -26,27 +26,17 @@ import time
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
-from .. import config, health, units
+from .. import config, health
 from ..i18n import N_, num, t
+from . import sensors
 from .data import _parse_ts, last_cycle, recent_cycles
+from .sensors import SENSORS
 
 LOGGER = logging.getLogger(__name__)
 
-# key, label, kind, plausible range in FloorTwin's unit (°C, kW, l/min), search hints for the picker
-SENSORS: List[Tuple[str, str, str, Tuple[float, float], Tuple[str, ...]]] = [
-    ("indoor_temp_entity", N_("Raumtemperatur"), "temperature", (10.0, 30.0), ("raum", "room", "indoor", "innen", "wohn")),
-    ("target_indoor_temp_entity", N_("Soll-Raumtemperatur"), "temperature", (10.0, 30.0), ("soll", "target", "ziel", "setpoint")),
-    ("outdoor_temp_entity", N_("Außentemperatur"), "temperature", (-40.0, 45.0), ("aussen", "außen", "outdoor", "outside", "bt1")),
-    ("outlet_temp_entity", N_("Vorlauftemperatur"), "temperature", (5.0, 70.0), ("vorlauf", "supply", "flow_temp", "bt25", "bt2")),
-    ("inlet_temp_entity", N_("Rücklauftemperatur"), "temperature", (5.0, 70.0), ("rucklauf", "rücklauf", "return", "bt3")),
-    ("thermal_power_entity", N_("Wärmeleistung"), "power", (-20.0, 50.0), ("waerme", "wärme", "thermal", "heat", "leistung")),
-    ("flow_rate_entity", N_("Durchfluss"), "flow", (0.0, 200.0), ("durchfluss", "flow", "bf1")),
-    ("power_consumption_entity", N_("Stromaufnahme der Wärmepumpe"), "power", (0.0, 30.0), ("strom", "electric", "consumption", "verbrauch")),
-    ("pv_power_entity", N_("PV-Leistung"), "power", (0.0, 100.0), ("pv", "solar", "photovolt")),
-]
 REQUIRED = ("indoor_temp_entity", "target_indoor_temp_entity", "outdoor_temp_entity", "outlet_temp_entity")
 HEAT_GROUP = ("thermal_power_entity", "inlet_temp_entity")      # one of them is required
-PICKABLE = tuple(s[0] for s in SENSORS)
+PICKABLE = tuple(s.key for s in SENSORS)
 BAD_STATES = ("unavailable", "unknown", "", "none")
 ENTITY_RE = re.compile(r"^[a-z_][a-z0-9_]*\.[a-z0-9_]+$")
 FOLLOW_TOL_K = 1.0            # the heat pump's setpoint "follows" when within ±1 K of FloorTwin's value
@@ -60,19 +50,6 @@ HOUSE_OPTIONS = ("two_node_cr", "two_node_cs", "two_node_r", "two_node_u")
 LEVELS = ("bad", "warn", "info", "ok")
 _LIVE: Dict[str, Any] = {"at": 0.0, "states": None}
 LIVE_TTL_S = 30.0
-
-
-def _kind_unit_ok(kind: str, unit: Any) -> bool:
-    return units._norm(unit) in units.KNOWN.get(kind, set())
-
-
-def _to_floortwin(kind: str, value: float, unit: Any) -> float:
-    """``value`` in °C, kW or l/min (the power converter gives W)."""
-    fn = units.converter(kind, unit)
-    v = fn(value) if fn else value
-    if kind == "power":
-        v = v / 1000.0 if units._norm(unit) in units.KNOWN["power"] else v
-    return v
 
 
 def _ha_client() -> Any:
@@ -126,84 +103,88 @@ def _check(key: str, level: str, title: str, text: str, **extra: Any) -> Dict[st
     return dict({"key": key, "level": level, "title": title, "text": text}, **extra)
 
 
-def _sensor_item(key: str, label: str, kind: str, rng: Tuple[float, float], states: Dict[str, Any],
-                 live: bool, required: bool) -> Optional[Dict[str, Any]]:
-    entity = str(getattr(config, key.upper(), "") or "").strip()
-    base = {"option": key, "entity": entity, "kind": kind, "pickable": key in PICKABLE}
+def _sensor_item(s: sensors.Sensor, states: Dict[str, Any], live: bool, required: bool) -> Optional[Dict[str, Any]]:
+    """The check of one configured sensor; an optional one that is not set gives None."""
+    entity = str(getattr(config, s.key.upper(), "") or "").strip()
+    base = {"option": s.key, "entity": entity, "kind": s.kind, "pickable": True}
+    title, worst = t(s.label), "bad" if required else "warn"
     if not entity:
         if not required:
             return None
-        return _check(key, "bad", t(label), t("Nicht eingetragen – unten auswählen oder im Konfigurationstab des Add-ons eintragen."), **base)
+        return _check(s.key, "bad", title, t("Nicht eingetragen – unten auswählen oder im Konfigurationstab des Add-ons eintragen."), **base)
     st = states.get(entity)
     if not isinstance(st, dict):
         if live:
-            return _check(key, "bad" if required else "warn", t(label),
-                         t("{e} gibt es in Home Assistant nicht.", e=entity), **base)
-        return _check(key, "info", t(label), t("{e}: noch nicht geprüft (nach dem nächsten Regelzyklus).", e=entity), **base)
+            return _check(s.key, worst, title, t("{e} gibt es in Home Assistant nicht.", e=entity), **base)
+        return _check(s.key, "info", title, t("{e}: noch nicht geprüft (nach dem nächsten Regelzyklus).", e=entity), **base)
     raw = str(st.get("state", "")).strip()
-    unit = (st.get("attributes") or {}).get("unit_of_measurement")
-    base.update(value=raw, unit=unit or "")
-    if raw.lower() in BAD_STATES:
-        return _check(key, "bad" if required else "warn", t(label),
-                     t("{e} ist gerade nicht verfügbar ({s}).", e=entity, s=raw or "–"), **base)
+    base.update(value=raw, unit=(st.get("attributes") or {}).get("unit_of_measurement") or "")
+    # a sensor read through its attributes may well have the state "unknown"
+    if raw.lower() in BAD_STATES and not (raw.lower() == "unknown" and sensors.content(s.kind, entity, st)):
+        return _check(s.key, worst, title, t("{e} ist gerade nicht verfügbar ({s}).", e=entity, s=raw or "–"), **base)
+    if not live and sensors.content(s.kind, entity, st) is not None:
+        return _check(s.key, "info", title, entity, **base)          # health.json has no attributes
+    level, text = sensors.check(s, entity, st)
+    if required and s.kind in sensors.NUMERIC and not _is_number(raw):
+        level = "bad"
+    return _check(s.key, level, title, text, **base)
+
+
+def _is_number(raw: str) -> bool:
     try:
-        value = float(raw)
+        float(raw)
     except ValueError:
-        return _check(key, "bad" if required else "warn", t(label),
-                     t("{e} liefert keine Zahl („{s}“).", e=entity, s=raw[:20]), **base)
-    if not unit:
-        hint = {"temperature": "°C", "power": "W", "flow": "l/min"}.get(kind, "")
-        return _check(key, "warn", t(label), t("{e} hat keine Einheit – FloorTwin liest den Wert als {u}.", e=entity, u=hint), **base)
-    if not _kind_unit_ok(kind, unit):
-        return _check(key, "warn", t(label),
-                     t("Einheit „{u}“ ist unbekannt – der Wert wird unverändert genutzt.", u=unit), **base)
-    v = _to_floortwin(kind, value, unit)
-    if not rng[0] <= v <= rng[1]:
-        return _check(key, "warn", t(label), t("{v} liegt außerhalb von {lo} … {hi} – richtiger Sensor?",
-                                              v=f"{num(v, 1)} {_unit_label(kind)}", lo=num(rng[0], 0), hi=num(rng[1], 0)), **base)
-    return _check(key, "ok", t(label), f"{entity} · {num(v, 1)} {_unit_label(kind)}", **base)
-
-
-def _unit_label(kind: str) -> str:
-    return {"temperature": "°C", "power": "kW", "flow": "l/min"}.get(kind, "")
+        return False
+    return True
 
 
 def sensor_items(states: Dict[str, Any], live: bool) -> List[Dict[str, Any]]:
-    items: List[Dict[str, Any]] = []
-    by_key = {s[0]: s for s in SENSORS}
-    for key in REQUIRED:
-        _, label, kind, rng, _h = by_key[key]
-        items.append(_sensor_item(key, label, kind, rng, states, live, True))
+    """The sensors every installation needs."""
+    items = [_sensor_item(sensors.BY_KEY[key], states, live, True) for key in REQUIRED]
     # thermal power or the return temperature: at least one, both are fine
-    group = [_sensor_item(k, by_key[k][1], by_key[k][2], by_key[k][3], states, live, False) for k in HEAT_GROUP]
-    if not any(g for g in group):
+    group = [_sensor_item(sensors.BY_KEY[k], states, live, False) for k in HEAT_GROUP]
+    if not any(group):
         items.append(_check("heat_group", "bad", t("Wärmeleistung oder Rücklauf"),
                            t("Bitte die Rücklauftemperatur auswählen: FloorTwin braucht sie zum Lernen. Eine gemessene Wärmeleistung macht das Modell genauer; ohne sie rechnet FloorTwin die Wärme aus Durchfluss und Spreizung."),
                            option="inlet_temp_entity", entity="", kind="temperature", pickable=True))
     else:
-        items.extend(g for g in group if g)
-    for key in ("flow_rate_entity", "power_consumption_entity", "pv_power_entity"):
-        _, label, kind, rng, _h = by_key[key]
-        it = _sensor_item(key, label, kind, rng, states, live, False)
-        if it is not None:
-            items.append(it)
+        for k, it in zip(HEAT_GROUP, group):
+            items.append(it or _unset(sensors.BY_KEY[k], t(HEAT_MISSING[k])))
     return [i for i in items if i is not None]
 
 
+HEAT_MISSING = {
+    "thermal_power_entity": N_("Nicht eingetragen – FloorTwin rechnet die Wärme aus Durchfluss und Spreizung. Ein Wärmemengenzähler macht das Modell genauer."),
+    "inlet_temp_entity": N_("Nicht eingetragen – der nächtliche Fit braucht sie, um das Haus zu lernen."),
+}
+
+
+def _unset(s: sensors.Sensor, text: str) -> Dict[str, Any]:
+    return _check(s.key, "off", t(s.label), text, option=s.key, entity="", kind=s.kind, pickable=True)
+
+
+def optional_topics(states: Dict[str, Any], live: bool) -> List[Dict[str, Any]]:
+    """0.102.0: the optional sensors by topic; one that is not set says what it is good for."""
+    out = []
+    for topic, name in sensors.TOPICS:
+        rows = []
+        for s in SENSORS:
+            if s.topic != topic:
+                continue
+            it = _sensor_item(s, states, live, False) or _unset(s, t(s.help))
+            rows.append(it)
+        out.append({"key": topic, "name": t(name), "items": rows, "set": sum(1 for r in rows if r["entity"]),
+                    "warn": sum(1 for r in rows if r["level"] == "warn")})
+    return out
+
+
 def _weather_item(states: Dict[str, Any], live: bool) -> Dict[str, Any]:
-    entity = str(getattr(config, "OPENWEATHERMAP_TEMP_ENTITY", "") or "").strip()
-    title = t("Wetterprognose")
-    base = {"option": "openweathermap_temp_entity", "entity": entity}
-    if not entity:
-        return _check("weather", "warn", title, t("Keine Wetter-Entität: Plan und Vorheizen rechnen ohne Außentemperatur-Prognose."), **base)
-    st = states.get(entity)
-    if not isinstance(st, dict):
-        if not live:
-            return _check("weather", "info", title, t("{e}: noch nicht geprüft (nach dem nächsten Regelzyklus).", e=entity), **base)
-        return _check("weather", "warn", title, t("{e} gibt es in Home Assistant nicht.", e=entity), **base)
-    if str(st.get("state", "")).lower() in BAD_STATES:
-        return _check("weather", "warn", title, t("{e} ist gerade nicht verfügbar ({s}).", e=entity, s=st.get("state") or "–"), **base)
-    return _check("weather", "ok", title, entity, **base)
+    s = sensors.BY_KEY["openweathermap_temp_entity"]
+    it = _sensor_item(s, states, live, False)
+    if it is None:
+        it = _check(s.key, "warn", t(s.label), t("Keine Wetter-Entität: Plan und Vorheizen rechnen ohne Außentemperatur-Prognose."),
+                    option=s.key, entity="", kind=s.kind, pickable=True)
+    return dict(it, key="weather")
 
 
 def swap_item(rows: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
@@ -269,15 +250,15 @@ def dhw_item(rows: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     if str(config.DHW_STATUS_ENTITY or ""):
         return None
     title = t("Warmwasser-Status")
-    base = {"option": "dhw_status_entity", "entity": ""}
+    base = {"option": "dhw_status_entity", "entity": "", "pickable": True}
     limit = float(config.CLAMP_MAX_ABS) + DHW_OVER_MAX_K
     top = max((float(m["outlet"]) for m in ((r.get("meas") or {}) for r in rows) if m.get("outlet") is not None), default=None)
     if top is not None and top > limit:
         return _check("dhw", "warn", title, t(
-            "Der Vorlauf erreichte {v} °C – das sieht nach Warmwasser aus. Ohne dhw_status_entity zählt diese Wärme als Heizwärme und verfälscht das Modell.",
+            "Der Vorlauf erreichte {v} °C – das sieht nach Warmwasser aus. Bitte den Sensor „Warmwasser wird bereitet“ auswählen, sonst zählt diese Wärme als Heizwärme und verfälscht das Modell.",
             v=num(top, 1)), **base)
     return _check("dhw", "info", title, t(
-        "Macht die Wärmepumpe auch Warmwasser? Dann dhw_status_entity im Konfigurationstab eintragen, sonst zählt die Ladung als Heizwärme."), **base)
+        "Macht die Wärmepumpe auch Warmwasser? Dann bitte den Sensor „Warmwasser wird bereitet“ auswählen, sonst zählt die Ladung als Heizwärme."), **base)
 
 
 def reference_house() -> bool:
@@ -295,9 +276,8 @@ def model_item() -> Dict[str, Any]:
             "FloorTwin rechnet noch mit den Werten des Referenzhauses. Unter „Einrichtung“ unten ein paar Hausdaten eingeben, dann startet das Modell mit deinem Haus."))
     lacking = tf.missing_options()
     if learned and lacking:
-        labels = {s[0]: s[1] for s in SENSORS}
         return _check("model", "warn", title, t(
-            "Der nächtliche Fit kann das Haus nicht lernen. Es fehlt: {s}.", s=", ".join(t(labels[k]) for k in lacking)))
+            "Der nächtliche Fit kann das Haus nicht lernen. Es fehlt: {s}.", s=", ".join(t(sensors.BY_KEY[k].label) for k in lacking)))
     src = str(getattr(config, "TWO_NODE_PARAMS_SOURCE", "config") or "config")
     if src != "auto":
         return _check("model", "info", title, t("Feste Parameter aus der Konfiguration; der nächtliche Fit wird nicht genutzt. Der Assistent unten setzt Startwerte und schaltet auf „gelernt“."))
@@ -397,8 +377,10 @@ def checklist(live: bool = True, now: Optional[float] = None) -> Dict[str, Any]:
     lg = legacy_item(row)
     if lg is not None:
         items.append(lg)
-    counts = {lv: sum(1 for i in items if i["level"] == lv) for lv in LEVELS}
-    return {"items": items, "counts": counts, "live": is_live,
+    topics = optional_topics(states, is_live)
+    every = items + [i for g in topics for i in g["items"]]
+    counts = {lv: sum(1 for i in every if i["level"] == lv) for lv in LEVELS}
+    return {"items": items, "optional": topics, "counts": counts, "live": is_live,
             "checked_at": datetime.fromtimestamp(now).astimezone().isoformat(timespec="seconds")}
 
 
@@ -410,31 +392,39 @@ def summary() -> Dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------- sensor picker
-def candidates(key: str, states: Optional[Dict[str, Any]] = None, limit: int = 300) -> Dict[str, Any]:
-    """Entities that fit option ``key`` (by unit), the likely ones first."""
-    spec = {s[0]: s for s in SENSORS}.get(key)
+def candidates(key: str, states: Optional[Dict[str, Any]] = None, limit: int = 300, everything: bool = False) -> Dict[str, Any]:
+    """Entities that fit option ``key`` (domain, unit, attributes), the current and the likely ones
+    first; ``everything`` (0.102.0) offers all entities, for sensors without a unit."""
+    spec = sensors.BY_KEY.get(key)
     if spec is None:
         return {"ok": False, "message": t("Unbekannte Option.")}
     states = states if states is not None else live_states()
     if states is None:
         return {"ok": False, "message": t("Home Assistant ist vom Dashboard aus nicht erreichbar – im Konfigurationstab eintragen.")}
-    _, _label, kind, _rng, hints = spec
     current = str(getattr(config, key.upper(), "") or "")
     rows = []
     for entity, st in states.items():
-        if not isinstance(st, dict) or entity.split(".", 1)[0] not in ("sensor", "input_number", "number"):
+        if not isinstance(st, dict) or entity.startswith("sensor.floortwin_"):      # its own outputs
+            continue
+        if entity != current and not everything and not sensors.fits(spec.kind, entity, st):
             continue
         attrs = st.get("attributes") or {}
-        if not _kind_unit_ok(kind, attrs.get("unit_of_measurement")):
-            continue
         name = str(attrs.get("friendly_name") or "")
         hay = (entity + " " + name).lower()
-        score = 0 if entity == current else (1 if any(h in hay for h in hints) else 2)
+        score = 0 if entity == current else (1 if any(h in hay for h in spec.hints) else 2)
         rows.append((score, name.lower(), {"entity": entity, "name": name, "state": str(st.get("state", ""))[:20],
                                             "unit": attrs.get("unit_of_measurement") or ""}))
     rows.sort(key=lambda r: (r[0], r[1], r[2]["entity"]))
     return {"ok": True, "key": key, "current": current, "entities": [r[2] for r in rows[:limit]],
-            "more": max(0, len(rows) - limit)}
+            "more": max(0, len(rows) - limit), "clearable": _clearable(key), "everything": everything}
+
+
+def _clearable(key: str) -> bool:
+    if key in REQUIRED:
+        return False
+    if key in HEAT_GROUP:                                # one of the two has to stay
+        return any(str(getattr(config, k.upper(), "") or "") for k in HEAT_GROUP if k != key)
+    return True
 
 
 def save_sensor(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
@@ -447,13 +437,13 @@ def save_sensor(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         return {"ok": False, "message": t("Unbekannte Option.")}
     if entity and not ENTITY_RE.match(entity):
         return {"ok": False, "message": t("Keine gültige Entität: {e}", e=entity[:60])}
-    if key in REQUIRED and not entity:
+    if not entity and not _clearable(key):
         return {"ok": False, "message": t("Dieser Sensor ist Pflicht.")}
     ok, msg = supervisor.save_options({key: entity})
     if ok:
         config.load()
         _LIVE.update(at=0.0, states=None)
-        msg = t("Gespeichert – die Regelung nutzt {e} ab dem nächsten Zyklus.", e=entity or "–")
+        msg = t("Gespeichert – die Regelung nutzt {e} ab dem nächsten Zyklus.", e=entity) if entity else t("Gespeichert – der Sensor wird nicht mehr genutzt.")
     return {"ok": bool(ok), "message": msg}
 
 

@@ -1,6 +1,14 @@
 # Active context
 
-_Last updated: 2026-12-22 (0.101.0)_
+_Last updated: 2026-12-22 (0.102.0)_
+
+## 0.102.0 (2026-12-22) – sensor picker, order of the expert options, German guide
+- All 35 entity options FloorTwin reads can be picked in the setup check (`web/sensors.py`); optional ones
+  by topic, with a note when FloorTwin cannot read the entity.
+- Expert options: twelve groups, often used / fine tuning, search and "changed only". Rule and test: no
+  option without a group.
+- `floortwin/DOCS.de.md` is maintained together with `DOCS.md` (`tests/test_docs_de.py`).
+- Next: 0.103.0 with the guided setup and more PV forecast formats, both on the page "Entwicklung".
 
 ## 0.101.0 (2026-12-22) – security points, automation in shadow mode
 - Owner approved a plan of three releases: 0.101.0 security (port 8099 off by default, no access to

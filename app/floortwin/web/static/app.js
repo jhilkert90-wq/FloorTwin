@@ -134,6 +134,9 @@ async function load(keys) {
 }
 
 /* ------------------------------------------------------------------ header + nav */
+/* 0.102.0: the short guide in the dashboard's language */
+const GUIDE = `https://github.com/jhilkert90-wq/FloorTwin/blob/main/floortwin/${FT_LANG === "en" ? "DOCS.md" : "DOCS.de.md"}`;
+{ const g = document.querySelector("#guide"); if (g) g.href = GUIDE; }
 const BLOCK_DE = { defrost: tr("Abtauung"), dhw: tr("Warmwasser") };
 const MODE = { active: [tr("aktiv"), "ok"], shadow: [tr("Schatten"), "warn"], off: [tr("aus"), "bad"] };
 const SOURCE = { storage: tr("Speicherplan"), C: tr("Regelung (C)"), fallback: tr("Heizkurve"), room_missing: tr("Heizkurve (Raumfühler fehlt)"), curve_outside_hours: tr("Heizkurve"), floortwin: tr("Regelung (C)") };
@@ -2329,13 +2332,42 @@ function expertInput(o) {
   if (o.kind === "password") return `<input type="password" id="${id}" data-exp="${o.key}" data-kind="password" value="" size="16" autocomplete="new-password" placeholder="${o.changed ? tr("gesetzt – leer lassen = unverändert") : ""}">`;
   return `<input type="text" id="${id}" data-exp="${o.key}" data-kind="${o.kind}" value="${esc(String(o.value))}" size="${o.kind === "text" ? 28 : 8}">`;
 }
-function expertHTML(E, ing) {
-  if (!E) return "";
-  const groups = E.groups.map((g) => `<details class="mt"><summary><b>${esc(g.name)}</b> <span class="sub">(${g.options.length}${g.options.some((o) => o.changed) ? ` · ${tr("{0} geändert", [g.options.filter((o) => o.changed).length])}` : ""})</span></summary>
-    <div class="scroll"><table class="t"><thead><tr><th>${tr("Option")}</th><th>${tr("Wert")}</th><th>${tr("Standard")}</th></tr></thead><tbody>${g.options.map((o) => `<tr${o.changed ? ' class="on"' : ""}>
+function expertRows(list, ing) {
+  return `<div class="scroll"><table class="t"><thead><tr><th>${tr("Option")}</th><th>${tr("Wert")}</th><th>${tr("Standard")}</th></tr></thead><tbody>${list.map((o) => `<tr data-find="${esc(`${o.name} ${o.key} ${o.help}`.toLowerCase())}" data-changed="${o.changed ? 1 : ""}"${o.changed ? ' class="on"' : ""}>
       <td class="wrap"><span title="${esc(o.key)}">${esc(o.name)}</span>${o.help ? `<br><span class="sub">${esc(o.help)}</span>` : ""}</td>
       <td class="txt">${ing ? expertInput(o) : esc(expertValue(o))}</td>
-      <td class="txt">${esc(o.kind === "bool" ? (o.default ? tr("an") : tr("aus")) : String(o.default === "" ? "–" : o.default))}</td></tr>`).join("")}</tbody></table></div></details>`).join("");
+      <td class="txt">${esc(o.kind === "bool" ? (o.default ? tr("an") : tr("aus")) : String(o.default === "" ? "–" : o.default))}</td></tr>`).join("")}</tbody></table></div>`;
+}
+/* 0.102.0: search and "changed only": hides rows, opens the groups that still have some */
+function filterExpert(root) {
+  const words = ((root.querySelector("#expfind") || {}).value || "").toLowerCase().split(/\s+/).filter(Boolean);
+  const only = !!(root.querySelector("#expchanged") || {}).checked, on = !!words.length || only;
+  let hits = 0;
+  root.querySelectorAll("#expgroups tr[data-find]").forEach((r) => {
+    const show = words.every((w) => r.dataset.find.includes(w)) && (!only || !!r.dataset.changed);
+    r.hidden = !show;
+    if (show) hits += 1;
+  });
+  [...root.querySelectorAll("#expgroups details")].reverse().forEach((d) => {
+    const any = !!d.querySelector("tr[data-find]:not([hidden])");
+    d.hidden = !any;
+    d.open = on && any;
+  });
+  root.querySelectorAll("#expgroups .scroll").forEach((t) => { t.hidden = !t.querySelector("tr[data-find]:not([hidden])"); });
+  const none = root.querySelector("#expnone");
+  if (none) none.hidden = hits > 0;
+}
+function wireExpert(root) {
+  ["#expfind", "#expchanged"].forEach((id) => { const el = root.querySelector(id); if (el) el.addEventListener("input", (e) => { e.stopPropagation(); filterExpert(root); }); });
+}
+function expertHTML(E, ing) {
+  if (!E) return "";
+  const groups = E.groups.map((g) => {
+    const often = g.options.filter((o) => !o.fine), fine = g.options.filter((o) => o.fine), n = (l) => l.filter((o) => o.changed).length;
+    const mark = (l) => `<span class="sub">(${l.length}${n(l) ? ` · ${tr("{0} geändert", [n(l)])}` : ""})</span>`;
+    return `<details class="mt"><summary><b>${esc(g.name)}</b> ${mark(g.options)}</summary>${often.length ? expertRows(often, ing) : ""}
+      ${fine.length && often.length ? `<details class="mt fine"><summary>${tr("Feinabstimmung")} ${mark(fine)}</summary>${expertRows(fine, ing)}</details>` : fine.length ? expertRows(fine, ing) : ""}</details>`;
+  }).join("");
   const M = E.mqtt || {};
   const age = M.age_s != null ? ` ${tr("Stand: vor {0} min", [Math.round(M.age_s / 60)])}` : "";
   const mqttLine = M.via === "mqtt"
@@ -2346,7 +2378,9 @@ function expertHTML(E, ing) {
   return `<div class="card mt"><h3>${tr("Experteneinstellungen")}</h3>
     <p class="sub">${tr("Die Konfiguration in Home Assistant zeigt nur die Grundeinstellungen. Die übrigen {0} Optionen haben gute Standardwerte; hier kannst du sie ansehen und ändern.", [E.count])}</p>
     <p class="sub">${mqttLine}</p>
-    ${groups}
+    <div class="expbar"><input type="search" id="expfind" placeholder="${tr("Option suchen")}" aria-label="${tr("Option suchen")}"> <label class="cb inl"><input type="checkbox" id="expchanged"> ${tr("nur geänderte")}</label></div>
+    <p class="sub" id="expnone" hidden>${tr("Keine Option gefunden.")}</p>
+    <div id="expgroups">${groups}</div>
     ${ing ? `<div class="mt">${actionBtn("expert_save", tr("Speichern"), { primary: true, reload: true })} ${E.saved_defaults ? actionBtn("expert_cleanup", tr("Auf Standard aufräumen ({0})", [E.saved_defaults]), { reload: true, confirm: tr("Gespeicherte Expertenoptionen, die ihrem Standardwert entsprechen, entfernen? Geänderte Werte bleiben.") }) : ""} <span class="act-msg sub"></span></div>` : ingOnly()}</div>`;
 }
 COLLECT.expert_save = () => {
@@ -2365,36 +2399,69 @@ COLLECT.expert_save = () => {
   if (!Object.keys(values).length) { window.alert(tr("Nichts geändert.")); return null; }
   return { values };
 };
-/* 0.94.0: "Einrichtung prüfen" – the setup checklist with a picker for the sensors */
-const SETUP_MARK = { ok: "✓", info: "i", warn: "!", bad: "✗" };
+/* 0.94.0: "Einrichtung prüfen" – the setup checklist with a picker for the sensors.
+   0.102.0: the optional sensors by topic; the picker can be searched, cleared and widened */
+const hints = (n) => (n === 1 ? tr("1 Hinweis") : tr("{0} Hinweise", [n]));
+const SETUP_MARK = { ok: "✓", info: "i", warn: "!", bad: "✗", off: "–" };
+function setupRow(it, ing) {
+  return `<li class="chk${it.level === "off" ? " off" : ""}"><span class="pill ${it.level}">${SETUP_MARK[it.level] || ""}</span><div><b>${esc(it.title)}</b> <span class="sub">${esc(it.text)}</span>${ing && it.pickable
+    ? ` <button class="linkbtn" data-pick="${esc(it.option)}">${it.entity ? tr("ändern") : tr("auswählen")}</button><div class="pick" data-pickbox="${esc(it.option)}"></div>` : ""}</div></li>`;
+}
 function setupHTML(C, ing) {
   if (!C || !C.items) return "";
   const n = C.counts || {};
-  const head = n.bad ? tr("{0} offen", [n.bad]) : n.warn ? tr("{0} Hinweise", [n.warn]) : tr("alles in Ordnung");
-  const rows = C.items.map((it) => `<li class="chk"><span class="pill ${it.level}">${SETUP_MARK[it.level] || ""}</span><div><b>${esc(it.title)}</b> <span class="sub">${esc(it.text)}</span>${ing && it.pickable
-    ? ` <button class="linkbtn" data-pick="${esc(it.option)}">${it.entity ? tr("ändern") : tr("auswählen")}</button><div class="pick" data-pickbox="${esc(it.option)}"></div>` : ""}</div></li>`).join("");
+  const head = n.bad ? tr("{0} offen", [n.bad]) : n.warn ? hints(n.warn) : tr("alles in Ordnung");
+  const topics = (C.optional || []).map((g) => `<details class="mt topic" data-topic="${esc(g.key)}"${g.warn ? " open" : ""}><summary><b>${esc(g.name)}</b> <span class="sub">${tr("{0} von {1} eingetragen", [g.set, g.items.length])}</span>${g.warn ? ` <span class="pill warn">${hints(g.warn)}</span>` : ""}</summary>
+    <ul class="checklist">${g.items.map((it) => setupRow(it, ing)).join("")}</ul></details>`).join("");
   return `<div class="card" id="setup"><h3>${tr("Einrichtung prüfen")} <span class="pill ${n.bad ? "bad" : n.warn ? "warn" : "ok"}">${head}</span></h3>
-    <p class="sub">${C.live ? tr("Werte direkt aus Home Assistant.") : tr("Werte aus dem letzten Regelzyklus.")} ${tr("Die Sensoren lassen sich hier auswählen; sie landen in derselben Konfiguration wie im Konfigurationstab des Add-ons.")}</p>
-    <ul class="checklist">${rows}</ul>${ing ? "" : actionNote()}</div>`;
+    <p class="sub">${C.live ? tr("Werte direkt aus Home Assistant.") : tr("Werte aus dem letzten Regelzyklus.")} ${tr("Die Sensoren lassen sich hier auswählen; sie landen in derselben Konfiguration wie im Konfigurationstab des Add-ons.")} <a href="${GUIDE}" target="_blank" rel="noopener">${tr("Anleitung")}</a></p>
+    <ul class="checklist">${C.items.map((it) => setupRow(it, ing)).join("")}</ul>
+    ${topics ? `<h4 class="mt">${tr("Weitere Sensoren (freiwillig)")}</h4><p class="sub">${tr("FloorTwin läuft auch ohne sie. Jeder zusätzliche Sensor macht das Modell oder den Plan genauer.")}</p>${topics}` : ""}${ing ? "" : actionNote()}</div>`;
+}
+function pickOptions(j, needle) {
+  const words = needle.toLowerCase().split(/\s+/).filter(Boolean);
+  const hit = j.entities.filter((e) => { const h = `${e.name} ${e.entity}`.toLowerCase(); return words.every((w) => h.includes(w)); });
+  const first = j.current && !words.length ? "" : `<option value="">${hit.length ? tr("— bitte wählen —") : tr("nichts gefunden")}</option>`;
+  return first + hit.map((e) => `<option value="${esc(e.entity)}"${e.entity === j.current ? " selected" : ""}>${esc(e.name || e.entity)} · ${esc(e.entity)} · ${esc(e.state)} ${esc(e.unit)}</option>`).join("");
+}
+async function loadPicker(box, key, everything) {
+  box.innerHTML = `<span class="sub">${tr("Lade Entitäten …")}</span>`;
+  let j = {};
+  try { j = await (await fetch(`./api/setup/entities?key=${encodeURIComponent(key)}${everything ? "&everything=1" : ""}`)).json(); } catch (e) { j = { ok: false, message: e.message }; }
+  if (!j.ok) { box.innerHTML = `<p class="msgbox warning">${esc(j.message || j.detail || tr("Fehler"))}</p>`; return; }
+  const wide = everything ? "" : `<button class="linkbtn" data-everything>${tr("Nicht dabei? Alle Entitäten zeigen")}</button>`;
+  const clear = j.current && j.clearable ? actionBtn("setup_save", tr("Nicht mehr nutzen"), { reload: true, body: { key, clear: true } }) : "";
+  const list = j.entities.length
+    ? `${j.entities.length > 8 ? `<input type="search" class="pickFind" placeholder="${tr("Suchen, z. B. Name oder Raum")}" aria-label="${tr("Suchen")}">` : ""}
+      <select id="pick-${esc(key)}" class="pickSel">${pickOptions(j, "")}</select>${j.more ? ` <span class="sub">${tr("(+{0} weitere)", [j.more])}</span>` : ""}`
+    : `<p class="sub">${tr("Keine passende Entität gefunden.")}</p>`;
+  box.innerHTML = `<div class="mt">${list}
+    <div class="mt">${j.entities.length ? actionBtn("setup_save", tr("Speichern"), { primary: true, reload: true, body: { key } }) : ""} ${clear} ${wide} <span class="act-msg sub"></span></div></div>`;
+  const find = box.querySelector(".pickFind"), sel = box.querySelector(".pickSel"), more = box.querySelector("[data-everything]");
+  if (find) find.addEventListener("input", () => {
+    sel.innerHTML = pickOptions(j, find.value);
+    if (sel.options.length === 2 && !sel.options[0].value) sel.selectedIndex = 1;      // the only hit
+  });
+  if (more) more.addEventListener("click", () => loadPicker(box, key, true));
+  wireActions(box);
 }
 function wireSetup(root) {
-  root.querySelectorAll("[data-pick]").forEach((b) => b.addEventListener("click", async () => {
-    const key = b.dataset.pick, box = root.querySelector(`[data-pickbox="${key}"]`);
+  root.querySelectorAll("[data-pick]").forEach((b) => b.addEventListener("click", () => {
+    const box = b.parentElement.querySelector("[data-pickbox]");
     if (!box) return;
     if (box.innerHTML) { box.innerHTML = ""; return; }
-    box.innerHTML = `<span class="sub">${tr("Lade Entitäten …")}</span>`;
-    let j = {};
-    try { j = await (await fetch(`./api/setup/entities?key=${encodeURIComponent(key)}`)).json(); } catch (e) { j = { ok: false, message: e.message }; }
-    if (!j.ok) { box.innerHTML = `<p class="msgbox warning">${esc(j.message || j.detail || tr("Fehler"))}</p>`; return; }
-    if (!j.entities.length) { box.innerHTML = `<p class="sub">${tr("Keine passende Entität (nach Einheit) gefunden.")}</p>`; return; }
-    const opts = j.entities.map((e) => `<option value="${esc(e.entity)}"${e.entity === j.current ? " selected" : ""}>${esc(e.name || e.entity)} · ${esc(e.entity)} · ${esc(e.state)} ${esc(e.unit)}</option>`).join("");
-    box.innerHTML = `<div class="mt"><select id="pick-${esc(key)}" class="pickSel">${j.current ? "" : `<option value="">${tr("— bitte wählen —")}</option>`}${opts}</select>${j.more ? ` <span class="sub">${tr("(+{0} weitere)", [j.more])}</span>` : ""}
-      <div class="mt">${actionBtn("setup_save", tr("Speichern"), { primary: true, reload: true, body: { key } })} <span class="act-msg sub"></span></div></div>`;
-    wireActions(box);
+    root.querySelectorAll("[data-pickbox]").forEach((o) => { o.innerHTML = ""; });       // one picker at a time
+    loadPicker(box, b.dataset.pick, false);
   }));
+  root.querySelectorAll("details.topic").forEach((d) => {                            // stays open over a reload
+    S.topicOpen = S.topicOpen || {};
+    if (d.dataset.topic in S.topicOpen) d.open = S.topicOpen[d.dataset.topic];
+    d.addEventListener("toggle", () => { S.topicOpen[d.dataset.topic] = d.open; });
+  });
 }
 COLLECT.setup_save = (b) => {
-  const key = JSON.parse(b.dataset.body || "{}").key, sel = document.getElementById(`pick-${key}`);
+  const { key, clear } = JSON.parse(b.dataset.body || "{}"), sel = document.getElementById(`pick-${key}`);
+  if (clear) return { key, entity: "" };
   if (!sel || !sel.value) { window.alert(tr("Bitte eine Entität wählen.")); return null; }
   return { key, entity: sel.value };
 };
@@ -2426,6 +2493,7 @@ function renderSettings(root) {
   const up = $("#impup");
   if (up) up.addEventListener("click", () => { const f = $("#impfile").files; if (f.length) uploadFiles("import", Array.from(f), $("#impmsg")); });
   wireSetup(root);
+  wireExpert(root);
   const mel = $("#imp-months");
   if (mel) {
     const M = I.manifest.months, cols = { "Heiztage": css("--heat"), "Kühltage": css("--room"), "neutral": css("--mu") };

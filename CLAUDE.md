@@ -15,11 +15,13 @@ task needs. Treat the memory bank as the project's long-term memory.
    - facts about the installation → `productContext.md`, only what the user stated;
    - design changes → `systemPatterns.md`; tooling or layout → `techContext.md`.
 3. **Documentation:** keep `README.md`, `floortwin/DOCS.md` (the add-on documentation tab) and
-   `docs/` true to the code.
+   `docs/` true to the code. `floortwin/DOCS.de.md` is the German translation of `DOCS.md`: change
+   both in the same commit, section by section (`tests/test_docs_de.py` compares headings, options,
+   numbers of versions, links and the automations). `docs/REFERENCE.md` is English only.
 4. **Changelog:** a user-facing entry under `## [Unreleased]` in `CHANGELOG.md` (Keep a Changelog
    categories).
 5. **Language:** everything in the repository is English (code, comments, docs, changelog,
-   memory bank). Exceptions: `floortwin/translations/de.yaml`, and the visible texts of the
+   memory bank). Exceptions: `floortwin/translations/de.yaml`, `floortwin/DOCS.de.md`, and the visible texts of the
    dashboard and the sensors, which are written in German inside `t("…")` / `tr("…")` / `N_("…")`
    and translated in `app/floortwin/locale/en.json` (every new text needs its English entry;
    `tests/test_i18n.py` checks it).
@@ -30,7 +32,7 @@ Every new feature goes through `app/floortwin/development.py` (dashboard page *E
 1. An option that is **off by default** plus an entry in `FEATURES`; switched off, FloorTwin behaves
    exactly as before. The page shows results as they come in (`measured`).
 2. It moves to its permanent place **only after the owner's explicit release**: remove the entry, give
-   the option its expert group (`EXPERT_GROUPS`, never "Sonstiges"), add it to
+   the option its expert group (`EXPERT_GROUPS`: often used or fine tuning, never "Sonstiges"), add it to
    `tests/fixtures/released_options.json`. The option keeps its name. The owner decides the default.
 3. Not released: remove it with its code.
 

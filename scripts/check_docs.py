@@ -33,7 +33,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CODE = ("app/", "floortwin/config.yaml", "Dockerfile", "requirements.txt")
 MEMORY = ("memory-bank/",)
 CHANGELOG = ("CHANGELOG.md",)
-DOCS = ("README.md", "floortwin/DOCS.md", "docs/")
+DOCS = ("README.md", "floortwin/DOCS.md", "floortwin/DOCS.de.md", "docs/")
 
 
 def _git(*args: str) -> str:

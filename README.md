@@ -125,7 +125,7 @@ browser remembers the choice.
    *Settings → Expert settings → MQTT*).
 3. Open the dashboard. **Settings → Check the setup** shows what is missing or implausible
    (sensors, units, values, weather, supply and return swapped, model, control loop, output) and
-   lets you pick the sensors from Home Assistant. **Settings → Setup** computes the model's start
+   lets you pick every sensor from Home Assistant. **Settings → Setup** computes the model's start
    values from a few house data (heat load, areas, screed, floor covering, construction); the
    nightly fit refines them.
 4. Compare its supply temperature with your heating curve for a few days, then switch to
@@ -135,7 +135,8 @@ browser remembers the choice.
 
 The add-on's **Configuration** tab shows only the 26 basic options; the expert options keep
 their defaults and are edited on the dashboard (**Expert** view, **Settings → Expert settings**). The
-**Documentation** tab ([floortwin/DOCS.md](floortwin/DOCS.md)) is a short guide; every option and
+**Documentation** tab ([floortwin/DOCS.md](floortwin/DOCS.md), in German:
+[floortwin/DOCS.de.md](floortwin/DOCS.de.md)) is a short guide; every option and
 formula is in [docs/REFERENCE.md](docs/REFERENCE.md).
 
 ## Safety

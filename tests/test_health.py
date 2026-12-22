@@ -44,7 +44,7 @@ def test_inputs_cover_options_and_circuits_not_outputs():
         assert e in ents, e
     assert config.TARGET_OUTLET_TEMP_ENTITY not in ents and "sensor.floortwin_compressor_max_hz" not in ents
     assert ents["sensor.bad"] == "Raum Bad" and ents["sensor.rl_c1"] == "Rücklauf Kreis c1"
-    assert ents["sensor.room"] == "Innenraumtemperatursensor"
+    assert ents["sensor.room"] == "Raumtemperatur"
 
 
 def test_failure_confirmed_next_check_then_recovery_with_duration():
@@ -58,7 +58,7 @@ def test_failure_confirmed_next_check_then_recovery_with_duration():
     assert r["failed"] == ["sensor.room"] and r["events"][0]["kind"] == "failed"
     value, attrs = ha.written[health.NOTIFY_ENTITY]
     assert value == 1 and attrs["failed"][0]["entity"] == "sensor.room" and attrs["event_id"] == 1
-    assert "Ausgefallen: Innenraumtemperatursensor (sensor.room)" in attrs["message"]
+    assert "Ausgefallen: Raumtemperatur (sensor.room)" in attrs["message"]
     assert ha.services[-1] == ("notify", "mobile_app_phone",
                                {"title": "FloorTwin", "message": attrs["message"]})
     _check(ha, T0 + 1800)                                             # still failed: no new event

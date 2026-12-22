@@ -112,3 +112,11 @@ ul.checklist li.chk:first-child{border-top:0}
 ul.checklist li.chk>.pill{min-width:26px;text-align:center;flex:none}
 ul.checklist li.chk>div{min-width:0;overflow-wrap:anywhere}
 .pickSel{max-width:100%}
+/* 0.102.0: optional sensors by topic, searchable picker and expert options */
+ul.checklist li.chk.off b{font-weight:500;color:var(--mu)}
+.pickFind,#expfind{font:inherit;color:var(--tx);background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;width:min(340px,100%);margin:0 0 6px}
+.pickSel{display:block}
+.expbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:10px}
+.expbar #expfind{margin:0}
+details.fine{margin-left:10px}
+[hidden]{display:none!important}

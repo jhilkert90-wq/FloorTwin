@@ -350,9 +350,9 @@ def create_app() -> FastAPI:
         return JSONResponse(development.view(), headers=no_cache)
 
     @app.get("/api/setup/entities", dependencies=[Depends(require_ingress)])
-    def setup_entities(key: str) -> JSONResponse:
+    def setup_entities(key: str, everything: bool = False) -> JSONResponse:
         # 0.94.0: every fitting entity of the house (names included), so ingress only
-        return JSONResponse(setup.candidates(key), headers=no_cache)
+        return JSONResponse(setup.candidates(key, limit=3000 if everything else 300, everything=everything), headers=no_cache)
 
     @app.post("/api/wizard/preview")
     async def wizard_preview(request: Request) -> JSONResponse:

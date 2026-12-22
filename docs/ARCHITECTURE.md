@@ -487,7 +487,8 @@ Checked on the owner's house: Cr +1 %, Cs +1 %, R +7 %, U −2 % vs the fit.
   against `analysis.json`, and `upload_target` (allowed kinds and extensions, base name only).
 - `web/setup.py` (0.94.0): the setup check (`checklist()`: sensors, weather, supply/return swap,
   model, cycle age, mode, output follow check, legacy add-on), `summary()` for the overview,
-  `candidates()` / `save_sensor()` for the sensor picker. States come from Home Assistant when the
+  `candidates()` / `save_sensor()` for the sensor picker. `web/sensors.py` (0.102.0) is the catalogue
+  behind both: kind, plausible range, topic and purpose of every entity option FloorTwin reads. States come from Home Assistant when the
   web process has the Supervisor token (cached 30 s), else from `health.json`. `place_upload()`
   in `web/settings.py` moves an uploaded fit grid (`influx_import.detect_layout` → `fit_grid`)
   to `two_node_data/seed/`, so one upload area serves the history import and the start data.

@@ -1,5 +1,10 @@
 # Progress
 
+## Added / changed (0.102.0)
+- Sensor catalogue `web/sensors.py`, optional sensors by topic, search in the picker, clearing.
+- Expert options regrouped with search and filter; 22 German option texts were still English.
+- German guide `floortwin/DOCS.de.md` with a comparison test.
+
 ## Fixed / changed (0.101.0)
 - Example automation passes the supply on only with `mode: active`; before, it repeated a frozen value
   after a change from active to shadow.

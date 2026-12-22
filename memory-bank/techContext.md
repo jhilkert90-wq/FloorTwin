@@ -8,7 +8,7 @@
   the browser sends the file as the raw body.
 - **Layout:**
   - `app/floortwin/`: Python package;
-  - `floortwin/`: add-on folder (`config.yaml`, `DOCS.md`, `README.md`, translations, the
+  - `floortwin/`: add-on folder (`config.yaml`, `DOCS.md`, `DOCS.de.md`, `README.md`, translations, the
     `CHANGELOG.md` link);
   - `tests/`;
   - `docs/`: architecture, releasing and `REFERENCE.md` (the full user reference; `floortwin/DOCS.md`

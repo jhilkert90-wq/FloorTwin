@@ -19,8 +19,7 @@ configuration:
       this time.
   target_indoor_temp_entity:
     name: '[Core] Target Indoor Temperature Entity'
-    description: The input_number or sensor entity that holds the desired indoor setpoint (e.g. input_number.soll_rt).
-      ML Heating reads this value as its temperature target.
+    description: 'Entity with the wanted room temperature (input_number, number or sensor), e.g. input_number.soll_rt.'
   target_indoor_temp_cooling_entity:
     name: '[Core] Target Indoor Temperature Entity (Cooling)'
     description: Optional separate target temperature entity for cooling mode. When set, cooling mode
@@ -36,8 +35,7 @@ configuration:
       Used by the thermal model as the main weather input.
   heating_control_entity:
     name: '[Core] Heating Control / Climate Entity'
-    description: The climate or sensor entity for your heating system. ML Heating reads its state to detect
-      'heat', 'auto', or 'cool' modes. Control is skipped when the system is off.
+    description: 'Climate entity or sensor with the mode of the heating. FloorTwin reads heat, auto, cool and off; with off nothing is sent. Empty = it always heats.'
   outlet_temp_entity:
     name: '[Core] Outlet Temperature Sensor'
     description: The heat pump's actual water outlet (supply) temperature sensor. Used to measure what
@@ -63,8 +61,7 @@ configuration:
       this to account for solar heat gain entering through windows and the building envelope.
   pv_forecast_entity:
     name: '[Core] PV Forecast Sensor'
-    description: HA sensor that provides today's PV power forecast with 'watts' attributes in 15-minute
-      steps (e.g. from Forecast.Solar integration). Used for solar-aware trajectory planning.
+    description: 'Sensor with the PV forecast in the attribute ''watts'' (time and watts). FloorTwin plans the sun ahead with it.'
   pv_forecast_shift_min:
     name: '[Solar] Shift the PV forecast (min)'
     description: 'auto: FloorTwin learns every day how many minutes the PV forecast is early or late and shifts it. A number (e.g. 30) fixes the shift, 0 turns it off.'
@@ -79,8 +76,7 @@ configuration:
     description: 'Time constant with which the current difference between measured and forecast outdoor temperature fades over the forecast hours.'
   openweathermap_temp_entity:
     name: '[Core] Weather Forecast Entity'
-    description: An HA weather entity (e.g. weather.home) or temperature forecast sensor. Used for trajectory
-      prediction so the model anticipates upcoming cold or warm periods.
+    description: 'Weather entity of Home Assistant, e.g. weather.home. The plan and the preheating use its hourly forecast.'
   fireplace_temp_entity:
     name: '[Solar] Fireplace temperature sensor'
     description: Temperature at the fireplace / flue (NIBE BT53). FloorTwin learns from it every night the heat
@@ -107,20 +103,17 @@ configuration:
       both in the fit and the plan, and keeps measuring the screed.
   dhw_status_entity:
     name: '[Blocking] DHW Heating Status Entity'
-    description: Binary sensor that is 'on' when Domestic Hot Water (DHW) is being heated. ML Heating
-      pauses and waits during this period to avoid incorrect learning from the disrupted outlet temperature.
+    description: 'Entity that is on while hot water is made. FloorTwin pauses then and does not learn from this time.'
   defrost_status_entity:
     name: '[Blocking] Defrost Cycle Status Entity'
     description: Binary sensor that is 'on' during a heat pump defrost cycle. Control is paused and a
       longer recovery grace period is applied after defrost ends because the slab needs time to recover.
   disinfection_status_entity:
     name: '[Blocking] DHW Disinfection Cycle Entity'
-    description: Binary sensor that is 'on' during a DHW tank thermal disinfection (Legionella protection)
-      cycle. ML Heating pauses during this period.
+    description: 'Entity that is on while the hot-water tank is disinfected (Legionella protection). FloorTwin pauses then.'
   dhw_boost_heater_entity:
     name: '[Blocking] DHW Boost Heater Entity'
-    description: Binary sensor that is 'on' when the DHW electric boost heater is active. ML Heating pauses
-      to avoid disturbing the thermal model during high-demand electrical events.
+    description: 'Entity that is on while the electric heater warms the hot water. FloorTwin pauses then.'
   target_outlet_temp_entity:
     name: '[Core] Target Outlet Temperature Output Entity'
     description: FloorTwin writes its outlet setpoint here in active mode only; an automation passes it to
@@ -409,16 +402,10 @@ configuration:
     description: 'Minimum electrical power for the heat pump to count as on. Default: 300.'
   heating_min_thermal_power_kw:
     name: '[Advanced] Heating Minimum Thermal Power (kW)'
-    description: 'Minimum water-side thermal power (kW) required to accept a period as genuine active
-      heating. Applied in HLC historical calibration, physics calibration quality filters, and the session
-      learner per-cycle filter. Periods below this threshold are rejected as standby, pump-recirculation,
-      or forward-filled data gaps. Default: 0.5 kW (aligns with long-standing physics calibration usage).'
+    description: 'From this heat output on a period counts as heating; below it is standby or circulation. Default 0.5.'
   cooling_min_thermal_power_kw:
     name: '[Advanced] Cooling Minimum Thermal Power (kW)'
-    description: 'Minimum thermal power (kW, always negative in cooling mode) required to accept a period
-      as genuine active cooling. Thermal power is negative during cooling operation because the HP is
-      extracting heat — outlet temperature is below inlet temperature. Reserved for cooling-side calibration
-      quality gates. Default: -0.5 kW.'
+    description: 'From this power on (negative while cooling) a period counts as cooling. Default -0.5.'
   defrost_recovery_grace_minutes:
     name: '[HP] Defrost: maximum recovery (min)'
     description: 'Every defrost is booked as a ± energy balance (kWh taken and returned). If the balance is still negative this long after the defrost signal, the rest goes into the delivered-heat feedback as a shortfall.'

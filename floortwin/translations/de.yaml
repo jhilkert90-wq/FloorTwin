@@ -19,34 +19,26 @@ configuration:
     description: FloorTwin sendet nicht, solange das Legacy-Add-on sensor.ml_heating_state in dieser Zeit
       aktualisiert hat.
   target_indoor_temp_entity:
-    name: '[Kern] Entität für Ziel-Innenraumtemperatur'
-    description: The input_number or sensor entity that holds the desired indoor setpoint (e.g. input_number.soll_rt).
-      ML Heating reads this value as its temperature target.
+    name: '[Kern] Soll-Raumtemperatur'
+    description: 'Entität mit der gewünschten Raumtemperatur (input_number, number oder Sensor), z. B. input_number.soll_rt.'
   target_indoor_temp_cooling_entity:
-    name: '[Kern] Entität für Ziel-Innenraumtemperatur (Kühlung)'
-    description: Optional separate target temperature entity for cooling mode. When set, cooling mode
-      reads its setpoint from this entity instead of the heating target. Leave empty to use the same target
-      for both modes.
+    name: '[Kern] Soll-Raumtemperatur beim Kühlen'
+    description: 'Eigener Sollwert für das Kühlen. Leer = derselbe Sollwert wie beim Heizen.'
   indoor_temp_entity:
-    name: '[Kern] Innenraumtemperatursensor'
-    description: Primary indoor temperature sensor the system tries to maintain at the target setpoint.
-      Use a reliable, representative sensor (e.g. average of main living areas).
+    name: '[Kern] Raumtemperatur'
+    description: 'Der Raumfühler, den FloorTwin auf dem Sollwert hält. Nimm einen verlässlichen Wert, z. B. den Mittelwert der Wohnräume.'
   outdoor_temp_entity:
-    name: '[Kern] Außentemperatursensor'
-    description: Outdoor temperature sensor. Ideally a compensated sensor located near the heat pump.
-      Used by the thermal model as the main weather input.
+    name: '[Kern] Außentemperatur'
+    description: 'Außenfühler, am besten der der Wärmepumpe. Er bestimmt, wie viel Wärme das Haus verliert.'
   heating_control_entity:
-    name: '[Kern] Heizungssteuerungs- / Klima-Entität'
-    description: The climate or sensor entity for your heating system. ML Heating reads its state to detect
-      'heat', 'auto', or 'cool' modes. Control is skipped when the system is off.
+    name: '[Kern] Betriebsart der Heizung'
+    description: 'Klima-Entität oder Sensor mit der Betriebsart. FloorTwin liest heat, auto, cool und off; bei off wird nichts gesendet. Leer = es wird immer geheizt.'
   outlet_temp_entity:
-    name: '[Kern] Vorlauftemperatursensor'
-    description: The heat pump's actual water outlet (supply) temperature sensor. Used to measure what
-      temperature the HP is currently delivering.
+    name: '[Kern] Vorlauftemperatur'
+    description: 'Gemessene Vorlauftemperatur der Wärmepumpe.'
   inlet_temp_entity:
-    name: '[Kern] Rücklauftemperatursensor'
-    description: The heat pump's water inlet (return) temperature sensor. Together with the outlet sensor
-      this gives the delta-T for heat transfer calculations.
+    name: '[Kern] Rücklauftemperatur'
+    description: 'Gemessene Rücklauftemperatur der Wärmepumpe. Aus Vorlauf und Rücklauf ergibt sich die Wärme; der nächtliche Fit braucht sie.'
   flow_rate_entity:
     name: '[Kern] Durchfluss Heizkreis (optional)'
     description: Nur der Durchfluss des Heizkreises (l/min). Leer lassen, dann gilt two_node_flow_lpm.
@@ -55,17 +47,14 @@ configuration:
     name: '[Kern] Wärmeleistung (W)'
     description: Wärmeleistung der Wärmepumpe in W (Pth, beim Enteisen negativ).
   power_consumption_entity:
-    name: '[Kern] Leistungsaufnahmesensor (W)'
-    description: The heat pump's electrical power consumption sensor in Watts. Used for efficiency monitoring
-      and learning.
+    name: '[Kern] Stromaufnahme der Wärmepumpe'
+    description: 'Elektrische Leistung der Wärmepumpe (W oder kW). Damit lernt FloorTwin die Effizienz (COP).'
   pv_power_entity:
-    name: '[Solar] PV-Leistungssensor (W)'
-    description: Sensor providing the current total PV power generation in Watts. The thermal model uses
-      this to account for solar heat gain entering through windows and the building envelope.
+    name: '[Solar] PV-Leistung'
+    description: 'Aktuelle Leistung der PV-Anlage (W oder kW). FloorTwin lernt daraus, wie stark die Sonne das Haus wärmt.'
   pv_forecast_entity:
-    name: '[Kern] PV-Prognosesensor'
-    description: HA sensor that provides today's PV power forecast with 'watts' attributes in 15-minute
-      steps (e.g. from Forecast.Solar integration). Used for solar-aware trajectory planning.
+    name: '[Kern] PV-Prognose'
+    description: 'Sensor mit der PV-Prognose im Attribut „watts“ (Zeitpunkt und Watt). Damit plant FloorTwin die Sonne im Voraus.'
   pv_forecast_shift_min:
     name: '[Solar] PV-Prognose verschieben (min)'
     description: 'auto: FloorTwin lernt täglich, um wie viele Minuten die PV-Prognose zu früh oder zu spät liegt, und verschiebt sie. Eine Zahl (z. B. 30) legt die Verschiebung fest, 0 schaltet sie ab.'
@@ -79,9 +68,8 @@ configuration:
     name: '[Kern] Abklingzeit der aktuellen Vorhersage-Abweichung (h)'
     description: 'Zeitkonstante, mit der die aktuelle Abweichung zwischen gemessener und vorhergesagter Außentemperatur über die Vorhersagestunden abklingt.'
   openweathermap_temp_entity:
-    name: '[Kern] Wettervorhersage-Entität'
-    description: An HA weather entity (e.g. weather.home) or temperature forecast sensor. Used for trajectory
-      prediction so the model anticipates upcoming cold or warm periods.
+    name: '[Kern] Wetterprognose'
+    description: 'Wetter-Entität von Home Assistant, z. B. weather.home. Ihre stündliche Prognose nutzen Plan und Vorheizen.'
   fireplace_status_entity:
     name: '[Solar] Kaminstatus-Entität'
     description: Binärsensor, an solange der Kamin brennt. Mit fireplace_temp_entity nur noch Rückfallebene,
@@ -107,21 +95,17 @@ configuration:
       lernt für jeden Kreis, wie viel Wärme er abzweigt und wie stark er den Rücklauf verschiebt,
       rechnet beides in Fit und Plan ein und misst den Estrich weiter.
   dhw_status_entity:
-    name: '[Sperren] Warmwasser-Heizstatus-Entität'
-    description: Binary sensor that is 'on' when Domestic Hot Water (DHW) is being heated. ML Heating
-      pauses and waits during this period to avoid incorrect learning from the disrupted outlet temperature.
+    name: '[Sperren] Warmwasser wird bereitet'
+    description: 'Entität, die an ist, solange Warmwasser bereitet wird. FloorTwin pausiert dann und lernt aus dieser Zeit nicht.'
   defrost_status_entity:
-    name: '[Sperren] Entität für Abtauzyklusstatus'
-    description: Binary sensor that is 'on' during a heat pump defrost cycle. Control is paused and a
-      longer recovery grace period is applied after defrost ends because the slab needs time to recover.
+    name: '[Sperren] Abtauung läuft'
+    description: 'Entität, die an ist, solange die Wärmepumpe abtaut. FloorTwin regelt dann nicht nach; danach darf sich der Vorlauf erst erholen.'
   disinfection_status_entity:
-    name: '[Sperren] Entität für Warmwasser-Desinfektionszyklus'
-    description: Binary sensor that is 'on' during a DHW tank thermal disinfection (Legionella protection)
-      cycle. ML Heating pauses during this period.
+    name: '[Sperren] Legionellenschutz läuft'
+    description: 'Entität, die während der Desinfektion des Warmwasserspeichers an ist. FloorTwin pausiert dann.'
   dhw_boost_heater_entity:
-    name: '[Sperren] Entität für Warmwasser-Zusatzheizer'
-    description: Binary sensor that is 'on' when the DHW electric boost heater is active. ML Heating pauses
-      to avoid disturbing the thermal model during high-demand electrical events.
+    name: '[Sperren] Heizstab für Warmwasser läuft'
+    description: 'Entität, die an ist, solange der Heizstab das Warmwasser wärmt. FloorTwin pausiert dann.'
   target_outlet_temp_entity:
     name: '[Kern] Ausgabe-Entität für Ziel-Vorlauftemperatur'
     description: Hier schreibt FloorTwin seinen Vorlauf-Sollwert, nur im aktiven Modus; eine Automation gibt
@@ -390,40 +374,30 @@ configuration:
     name: '[Preis] Sensor Börsenpreis-Prognose (optional)'
     description: 'Sensor der Integration Energy Price Forecast EU (z. B. sensor.energy_price_forecast_eu_de_current_retail_price). Füllt die Planstunden, die Tibber noch nicht abdeckt (bevor gegen 13 Uhr die Preise für morgen kommen), mit der Prognose – umgerechnet auf den Tibber-Preis über eine Gerade, die FloorTwin aus den überlappenden Stunden lernt. Leer = diese Stunden nutzen den Preisverlauf vom Vortag.'
   price_cache_refresh_minutes:
-    name: '[Erweitert] Preis Cache Refresh Interval (minutes)'
-    description: 'How often (minutes) prices are re-fetched from the Tibber service. Also refreshes after
-      13:00 if tomorrow''s prices are not yet available. Default: 60 min.'
+    name: '[Erweitert] Strompreise neu laden (min)'
+    description: 'So oft holt FloorTwin die Preise neu. Nach 13 Uhr fragt es öfter, bis die Preise für morgen da sind. Standard: 60.'
   feed_in_tariff_eur_kwh:
-    name: '[Erweitert] Feed-in Tariff (EUR/kWh)'
-    description: 'Fixed remuneration for exported PV energy; used as the opportunity cost of own PV energy.
-      Default: 0.079.'
+    name: '[Erweitert] Einspeisevergütung (EUR/kWh)'
+    description: 'Vergütung für eingespeisten PV-Strom. So viel kostet eigener PV-Strom in der Rechnung. Standard: 0,079.'
   hp_expected_power_fallback_kw:
-    name: '[Erweitert] Expected HP Power Fallback (kW)'
-    description: 'Electrical heat pump power assumed until heating samples exist. The runtime estimate
-      is the rolling mean of power consumption while heating, excluding hot water and defrost. Default:
-      1.5.'
+    name: '[Erweitert] Angenommene Leistung der Wärmepumpe (kW)'
+    description: 'Elektrische Leistung, mit der FloorTwin rechnet, bis Messwerte vom Heizen da sind. Danach gilt der gleitende Mittelwert ohne Warmwasser und Abtauung. Standard: 1,5.'
   hp_power_min_samples:
     name: '[Erweitert] WP-Leistung Mindestanzahl Samples'
     description: 'Mindestanzahl Heiz-Samples, bevor der Messmittelwert den Fallback ersetzt. Standard:
       1.'
   hp_power_window_hours:
-    name: '[Erweitert] HP Power Window (hours)'
-    description: 'Window for the rolling mean of heat pump electrical power while heating. Default: 6.'
+    name: '[Erweitert] Zeitfenster für die Leistung der Wärmepumpe (h)'
+    description: 'Über so viele Stunden mittelt FloorTwin die elektrische Leistung beim Heizen. Standard: 6.'
   hp_power_min_on_w:
-    name: '[Erweitert] HP On Threshold (W)'
-    description: 'Minimum electrical power for the heat pump to count as on. Default: 300.'
+    name: '[Erweitert] Wärmepumpe läuft ab (W)'
+    description: 'Ab dieser elektrischen Leistung gilt die Wärmepumpe als eingeschaltet. Standard: 300.'
   heating_min_thermal_power_kw:
-    name: '[Erweitert] Heizen Minimum Thermal Leistung (kW)'
-    description: 'Minimum water-side thermal power (kW) required to accept a period as genuine active
-      heating. Applied in HLC historical calibration, physics calibration quality filters, and the session
-      learner per-cycle filter. Periods below this threshold are rejected as standby, pump-recirculation,
-      or forward-filled data gaps. Default: 0.5 kW (aligns with long-standing physics calibration usage).'
+    name: '[Erweitert] Kleinste Wärmeleistung beim Heizen (kW)'
+    description: 'Ab dieser Wärmeleistung zählt eine Zeit als Heizen; darunter gilt sie als Stillstand oder Umwälzen. Standard: 0,5.'
   cooling_min_thermal_power_kw:
-    name: '[Erweitert] Kühlung Minimum Thermal Leistung (kW)'
-    description: 'Minimum thermal power (kW, always negative in cooling mode) required to accept a period
-      as genuine active cooling. Thermal power is negative during cooling operation because the HP is
-      extracting heat — outlet temperature is below inlet temperature. Reserved for cooling-side calibration
-      quality gates. Default: -0.5 kW.'
+    name: '[Erweitert] Kleinste Leistung beim Kühlen (kW)'
+    description: 'Ab dieser Leistung (beim Kühlen negativ) zählt eine Zeit als Kühlen. Standard: −0,5.'
   defrost_recovery_grace_minutes:
     name: '[WP] Abtauen: Erholung höchstens (min)'
     description: 'Jedes Abtauen wird als ±-Energiebilanz gebucht (entnommene und zurückgelieferte kWh). Ist die Bilanz so lange nach dem Abtau-Signal noch negativ, geht der Rest als Defizit in die Wärme-Rückführung.'

@@ -1802,5 +1802,14 @@
  "PV-Prognose passt in allen Stunden, keine Korrektur.": "The PV forecast fits in every hour, no correction.",
  "PV-Prognose: noch zu wenig Daten für die Korrektur je Stunde.": "PV forecast: not enough data yet for the hourly correction.",
  "{h} Uhr ×{f}": "{h}:00 ×{f}",
- "PV-Prognose je Stunde korrigiert ({d} Tage): {items}.": "PV forecast corrected per hour ({d} days): {items}."
+ "PV-Prognose je Stunde korrigiert ({d} Tage): {items}.": "PV forecast corrected per hour ({d} days): {items}.",
+ "Dem Modell fehlende Wärme: noch zu wenig Daten ({h} h von {m} h).": "Heat missing from the model: not enough data yet ({h} h of {m} h).",
+ "Dem Modell fehlende Wärme, Mittel der letzten {d} Tage: {kw} kW.": "Heat missing from the model, mean of the last {d} days: {kw} kW.",
+ "Ob die Vorhersage damit genauer wäre, zeigt sich nach {n} Tagen.": "Whether it would make the forecast more accurate shows after {n} days.",
+ "Raumfehler 12 / 24 h voraus: {a} / {b} K, mit dieser Korrektur {c} / {d} K.": "Room error 12 / 24 h ahead: {a} / {b} K, with this correction {c} / {d} K.",
+ "Die Vorhersage wäre damit genauer.": "The forecast would be more accurate with it.",
+ "Das wäre nicht zuverlässig besser.": "That would not be reliably better.",
+ "Fehlende Wärme (nur Beobachtung)": "Missing heat (observation only)",
+ "Wird nur protokolliert und beeinflusst weder Plan noch Regelung.": "Only logged; it affects neither the plan nor the control.",
+ "Im Mittel genauer, aber der Raum wäre öfter deutlich kälter als erwartet.": "More accurate on average, but the room would more often be much colder than expected."
 }

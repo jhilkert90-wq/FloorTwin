@@ -31,6 +31,7 @@ MAX_GAP_S = 2 * 3600.0           # longer pauses restart the observer
 FIRE_ON_SHARE = 0.05               # 0.80.0: fireplace share above this counts as burning
 AIRING_AFTER_FIRE_H = 2.0          # 0.80.0: no airing detection within this time after a fire
 OBS_KEEP_S = 9.5 * 3600.0
+SETTLE_S = 3.0 * 3600.0       # 0.97.0: after a (re)start or new parameters the corrections are not logged
 STATS_KEEP_S = 48 * 3600.0
 MAX_OBS_GAP_S = 45 * 60.0
 SIGMA_ROOM = 0.02                # room sensor noise [K]
@@ -252,7 +253,7 @@ class Observer:
     @staticmethod
     def fresh() -> Dict[str, Any]:
         return {"t": None, "x": None, "P": None, "last_input": None, "dist_slow": 0.0, "valve_t": None,
-                "dip": None, "rt_skip": False, "obs": [], "pending": [], "stats": []}
+                "dip": None, "rt_skip": False, "obs": [], "pending": [], "stats": [], "settle_t": None}
 
     @property
     def in_dip(self) -> bool:
@@ -303,7 +304,8 @@ class Observer:
         # of 0, which made the plan too optimistic (same failure as after a new fit set, 0.78.2)
         slow = float(np.clip(self.slow_dist, -3.0, 3.0))
         self.state.update(t=float(now), x=[float(m.room), float(screed), slow], dist_slow=slow,
-                          P=np.diag([SIGMA_ROOM ** 2, var, 0.3 ** 2]).tolist(), last_input=m.as_log())
+                          P=np.diag([SIGMA_ROOM ** 2, var, 0.3 ** 2]).tolist(), last_input=m.as_log(),
+                          settle_t=float(now))
         LOGGER.info("Observer (re)started: room %.2f °C, screed %.2f °C, disturbance %+.2f kW", m.room, screed, slow)
         return True
 
@@ -339,6 +341,7 @@ class Observer:
             x = np.array([tr, ts, x[2]])
             cov = f @ cov @ f.T + q
             remaining -= dt
+        predicted = x.copy()
         room_ok = self._room_usable(now, m, num(inp.get("room")))
         rows, z, r_diag = [], [], []
         if m.valve > 0.0 or valve_prev > 0.0:
@@ -373,6 +376,10 @@ class Observer:
             cov[:, 0] = 0.0
             cov[0, 0] = SIGMA_ROOM ** 2
         x[2] = float(np.clip(x[2], -3.0, 3.0))
+        # 0.97.0: the heat this correction stands for [kW] – logged only (floortwin.missingheat)
+        dt_all = (now - last_t) / 3600.0
+        settle_t = num(self.state.get("settle_t"))
+        settled = settle_t is None or now - settle_t > SETTLE_S
         tau = float(config.TWO_NODE_DISTURBANCE_SLOW_HOURS or 0.0)
         slow = self.slow_dist
         if tau > 0 and not self.in_dip:
@@ -384,7 +391,10 @@ class Observer:
                 "screed_measured": bool(return_ok), "room_measured": bool(room_ok or timed_out),
                 "valve_return_corr_k": rnd(shift, 3) if return_ok and (switching or shift) else None,
                 "airing": self.in_dip,
-                "innovation_room": rnd(innovation[0], 4) if innovation is not None and room_ok else None}
+                "innovation_room": rnd(innovation[0], 4) if innovation is not None and room_ok else None,
+                "corr_screed_kw": rnd(p.cs * (x[1] - predicted[1]) / dt_all, 4) if settled else None,
+                "corr_room_kw": rnd(p.cr * (x[0] - predicted[0]) / dt_all, 4) if settled else None,
+                "corr_h": rnd(dt_all, 4)}
 
     def _room_usable(self, now: float, m: Measurement, last_room: Optional[float]) -> bool:
         """Whether the room reading corrects the state (0.43.0).
@@ -461,7 +471,7 @@ class Observer:
         cov[2, :] = 0.0
         cov[:, 2] = 0.0
         cov[2, 2] = 0.3 ** 2
-        self.state.update(x=x, P=cov.tolist(), dist_slow=dist_kw,
+        self.state.update(x=x, P=cov.tolist(), dist_slow=dist_kw, settle_t=self.state.get("t"),
                           rebased={"reason": reason, "old_dist_kw": rnd(old, 3), "start_kw": rnd(dist_kw, 3)})
         LOGGER.info("Observer: disturbance reset from %+.2f kW to %+.2f kW (%s)", old, dist_kw, reason)
         return True

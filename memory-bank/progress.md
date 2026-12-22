@@ -1,5 +1,9 @@
 # Progress
 
+## Added / changed (0.97.0)
+- Option `disturbance_forecast` (default `fade`; `off` = plan and heat forecast without the disturbance).
+- Missing heat of the model learned and checked once a day, logged only (`missingheat.py`).
+
 ## Fixed (0.96.2)
 - Storage plan prices floor heat in hours shared with hot water at the power it really needs.
 

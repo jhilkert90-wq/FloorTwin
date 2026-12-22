@@ -8,6 +8,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.97.0] - 2026-12-22
+
+### Added
+- Option `disturbance_forecast`: with `off` the storage plan and the heat forecast no longer assume
+  that heat or losses FloorTwin cannot explain right now (e.g. airing) go on for hours. The default
+  `fade` keeps the behaviour so far. Controller C and the comfort start always count them.
+- "Modell & Fit" shows how much heat the model lacks on average and whether the forecast would be
+  more accurate with it. Observation only: it changes neither the plan nor the control.
+
 ## [0.96.2] - 2026-12-22
 
 ### Fixed
@@ -2266,7 +2275,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.96.2...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.97.0...HEAD
+[0.97.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.96.2...v0.97.0
 [0.96.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.96.1...v0.96.2
 [0.96.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.96.0...v0.96.1
 [0.96.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.6...v0.96.0

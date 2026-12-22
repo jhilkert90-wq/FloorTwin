@@ -18,7 +18,9 @@ Time constants are about 2.5 h (screed) and 45 h (house). A supply step of +2 K 
 A Kalman filter on [Tr, Ts, q_dist]. The room is measured. The return temperature + s0 measures
 the screed while the floor is heated (supply − return ≥ 1 K). The disturbance adapts slowly
 (σ 0.001 kW) and decays with τ = 3 h in forecasts, except its 12-h mean (`dist_slow`, 0.41.3),
-which stays over the horizon. A gap of more than 2 h restarts the observer. While a return valve
+which stays over the horizon. `disturbance_forecast` = `off` (0.97.0, not the default) leaves it out
+of the storage plan and the heat forecast, never out of controller C and the comfort start. What the filter adds on average (the
+missing heat) is learned by `missingheat.py`, logged only. A gap of more than 2 h restarts the observer. While a return valve
 is open and 30 min after, the return is not used (0.42.0). During airing (room −0.25 K within an
 hour, until back within 0.05 K, ≤ 3 h) the room is not used and the disturbance is frozen; a single
 room jump ≥ 0.15 K is skipped once (0.43.0). The fit uses `data.prepare` (room dropouts smoothed,

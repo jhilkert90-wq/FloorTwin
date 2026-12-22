@@ -1679,6 +1679,52 @@ reliably too high (factor 0.4–0.6); factors above 1 (9–10 h, dusk) did not h
 days and made the error larger. Hence the factor only lowers: the mean error fell 594 → 588 W and
 477 → 447 W, the PV promised but not delivered by 28 % and 15 % (two split days).
 
+## Unexplained heat in forecasts (0.97.0)
+Every forecast assumes that the unexplained heat of now (mostly a loss, e.g. airing) goes on: it
+fades over 3 h, and the part that has lasted for hours stays over the whole horizon. On the owner's
+logs (01.–22.12.2026, simulated with the weather and heat measured afterwards) that made the room
+forecast worse 12 and 24 h ahead in three of four periods:
+
+| Period | 6 h | 12 h | 24 h |
+|---|---|---|---|
+| 01.–04.12. | 0.150 → 0.150 K | 0.205 → 0.209 K | 0.102 → 0.110 K |
+| 05.–08.12. | 0.096 → 0.092 K | 0.132 → 0.107 K | 0.299 → 0.214 K |
+| 09.–14.12. | 0.108 → 0.103 K | 0.143 → 0.119 K | 0.240 → 0.147 K |
+| 15.–22.12. | 0.097 → 0.095 K | 0.122 → 0.110 K | 0.210 → 0.166 K |
+
+(mean error with → without carrying it on). The first period holds the day with a loss of 0.9 kW
+from morning to evening for which the lasting part was built.
+
+`disturbance_forecast`: `fade` (default) is this behaviour; `off` leaves the unexplained heat out of
+the storage plan, its baseline, the heat forecast and the room prediction along the plan.
+Controller C and
+the comfort start always count it: C has no plan behind it, and the comfort start is the safety net
+that must react to a sudden loss. The observer itself, its display and the fit are unchanged.
+
+`off` is not the default because the better forecast did not pay off. In a closed-loop simulation
+(observer and plan heat a copy of the house, 08.–22.12., reserve 0.05 K, no hot water, no comfort
+start) `fade` and `off` cost 51.76 and 51.78 €. Below the band edge were 2.0 → 0.5 h in the first
+week, but 1.3 → 2.7 h in the second (at most 0.05 K), and four runs with shifted starts showed the
+same small disadvantage on the morning of 16.12., when the weather forecast was about 1.8 K too warm.
+
+## Missing heat (0.97.0, observation only)
+Even with measured weather and heat the forecast ended 0.1–0.2 K too cold after 24 h. The observer
+hides this: every cycle the return temperature pulls the screed estimate up again. FloorTwin now
+logs this correction (`observer.corr_screed_kw`, `corr_room_kw`, `corr_h`; not in the first 3 h
+after a restart or a new parameter set) and learns once a day the mean of corrections plus
+disturbance over the last 7 days (from 60 logged hours, at most ±0.5 kW). On the owner's data it is
+about +0.25 kW.
+
+Once a day it also checks whether adding it at the screed would have helped: from each logged start
+of the last 14 days the room is simulated with the inputs measured afterwards, without and with the
+value known at that time, 6, 12 and 24 h ahead. The correction takes the place of the unexplained
+heat of now, whose mean it contains. It counts as better when the error 12 and 24 h ahead
+falls by at least 5 %, 6 h ahead does not rise by more than 2 %, and the worst 5 % (room colder than
+expected) stay within 0.15 K or grow by at most 0.05 K. Page "Modell & Fit" shows the value and the
+result in one line. **It changes neither the plan nor the control.** In the replay of the owner's
+logs the error 12 h ahead fell from 0.130 to 0.115 K and 24 h ahead from 0.223 to 0.120 K, but the
+worst 5 % became colder (24 h: 0.00 → −0.31 K), so it stays an observation for now.
+
 ## Sun protection over the day (0.95.0)
 The PV heat into the room is `gpv · PV · (1 − bl · sun)`, with `sun` the state of
 `sun_protection_entity` (1 = closed). Up to 0.94.0 every forecast (controller C's lead, the storage

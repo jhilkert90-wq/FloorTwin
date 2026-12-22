@@ -21,7 +21,7 @@ import numpy as np
 
 from . import balance_job, import_job, blocking, comfortguard, copmap_job, building, config, dfprofile, freqctl, freqlimit, hpdrive, hpprofile, controller, cooling, fit, fireplace, forecast, legacy_import, loadforecast, outputs, dhw, dhw_calib, pricefill, pricing, rooms, storage
 from . import model as tn
-from . import health, household, stats
+from . import health, household, missingheat, stats
 from . import state as state_store
 from .observer import LEADS_H, MAX_GAP_S, Observer, active_params, iso, num, read_measurement, rnd
 from .price import get_hp_power_tracker
@@ -174,6 +174,10 @@ class FloorTwin:
             pvprofile.maybe_learn(self.log_path, float(getattr(self, "_now", time.time())))
         except Exception:
             LOGGER.debug("PV forecast profile not learned", exc_info=True)
+        try:                                     # 0.97.0: missing heat, once a day, logged only
+            missingheat.maybe_learn(self.log_path, float(getattr(self, "_now", time.time())))
+        except Exception:
+            LOGGER.debug("Missing heat not learned", exc_info=True)
 
     def _heat_limits(self, outdoor_h, states: Dict[str, Any], net: bool = True,
                      humidity=None) -> Optional[Dict[str, Any]]:
@@ -632,6 +636,7 @@ class FloorTwin:
                           "sd_screed": rnd(self.observer.screed_sd(), 3)} if x else None,
                    blocking=reasons or None, grace=grace,
                    published_outlet=num(self.ha.get_state(config.TARGET_OUTLET_TEMP_ENTITY, states)))
+        row["missing_heat_kw"] = missingheat.current_kw()        # 0.97.0: logged only, used nowhere
         # building heat load at the target (every cycle, every mode)
         try:
             b_mode = "cooling" if mode == "cooling" else "heating"
@@ -909,6 +914,11 @@ class FloorTwin:
 
             est_now = hpdrive.read_start_estimate(states)
             running_now = hpdrive.is_running(est_now, delivered)
+            gain_pred = gain
+            if pub.active and source == "storage" and not forecast.carry_in_plan():
+                # 0.97.0: the room prediction along the storage plan expects what the plan expects
+                gain_pred = gain - forecast.disturbance_steps(n, x[2], self.observer.slow_dist,
+                                                              datetime.fromtimestamp(now, tz=timezone.utc))
 
             def leads_for(value: float) -> Dict[str, float]:
                 # no heat until the compressor starts (degree minutes), then the planning model
@@ -917,14 +927,14 @@ class FloorTwin:
                     wait = hpdrive.minutes_to_start(est_now, m.outlet, value)
                     if wait is not None:
                         heating[:min(n, int(math.ceil(wait / (tn.STEP_H * 60.0))) if math.isfinite(wait) else n)] = 0.0
-                tr, ts_ = tn.simulate(p, m.room, x[1], ta, gain, outlet=np.full(n, value), heating=heating,
+                tr, ts_ = tn.simulate(p, m.room, x[1], ta, gain_pred, outlet=np.full(n, value), heating=heating,
                                       valve=valve)
                 path = heat_path if value == outlet else None
                 k1 = int(round(1.0 / tn.STEP_H))
                 if path is not None and n > k1:
                     # 0.59.0: after the first hour the room follows the planned heat, not a
                     # constant outlet (owner's logs: 8-h MAE 0.21 → 0.12 K, bias +0.07 → 0.00 K)
-                    tr2, _ = tn.simulate(p, tr[k1 - 1], ts_[k1 - 1], ta[k1:], gain[k1:],
+                    tr2, _ = tn.simulate(p, tr[k1 - 1], ts_[k1 - 1], ta[k1:], gain_pred[k1:],
                                          power=path[k1:n] * heating[k1:],
                                          valve=None if valve is None else valve[k1:n])
                     tr = np.concatenate([tr[:k1], tr2])
@@ -1045,8 +1055,10 @@ class FloorTwin:
                 get_price_optimizer().refresh_prices_if_needed(self.ha)
             except Exception:
                 LOGGER.debug("Price refresh for the storage plan failed", exc_info=True)
+        # 0.97.0: the plan does not expect the unexplained heat of now to go on (option)
         ta, gain = forecast.horizon_inputs(p, m, self.ha, states, hours, disturbance_kw=x[2],
-                                           disturbance_slow_kw=self.observer.slow_dist, now=now_dt)
+                                           disturbance_slow_kw=self.observer.slow_dist, now=now_dt,
+                                           carry=forecast.carry_in_plan())
         # 0.30.0: the plan starts from the observer's filtered room – the raw sensor's 0.01-K steps and
         # jumps of up to 0.06 K moved the next hours by kilowatts from one cycle to the next
         room = float(x[0]) if x is not None and x[0] is not None else m.room
@@ -1074,7 +1086,10 @@ class FloorTwin:
                                      defrost=self._defrost_on)
         run_left = self._run_hours_left(now, running)
         prev = self.state.get("plan_prev") or {}
-        hold = self._comfort_start(now, p, m, x, ta, gain, target + (shift[0] if shift else 0.0), running,
+        # the comfort start is the safety net: it always counts a loss of now (0.97.0)
+        gain_now = gain if forecast.carry_in_plan() else \
+            gain + forecast.disturbance_steps(len(gain), x[2], self.observer.slow_dist, now_dt)
+        hold = self._comfort_start(now, p, m, x, ta, gain_now, target + (shift[0] if shift else 0.0), running,
                                    states, prev, row)
         elapsed = (now - float(prev.get("t") or 0.0)) / 3600.0
         prev_heat = storage.shift_plan(prev["heat_kw"], elapsed, hours) \
@@ -1347,7 +1362,8 @@ class FloorTwin:
         if x is not None and mode == "heating":
             ta, gain = forecast.horizon_inputs(p, m, self.ha, states, horizon, disturbance_kw=x[2],
                                                disturbance_slow_kw=self.observer.slow_dist,
-                                               now=datetime.fromtimestamp(now, tz=timezone.utc))
+                                               now=datetime.fromtimestamp(now, tz=timezone.utc),
+                                               carry=forecast.carry_in_plan())    # 0.97.0: like the plan
             valve = forecast.valve_steps(p, m, horizon, datetime.fromtimestamp(now, tz=timezone.utc))
         outdoor = forecast.outdoor_hourly(self.ha, horizon, m.outdoor, datetime.fromtimestamp(now, tz=timezone.utc))
         value, attrs = loadforecast.build(

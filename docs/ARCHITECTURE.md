@@ -24,8 +24,12 @@ knowledge: `memory-bank/`.
    interval-mean thermal power from HA history; DHW minutes = 0 apart from a defrost's negative heat,
    0.77.0). It also keeps `dist_slow`, an
    EWMA of the disturbance over `two_node_disturbance_slow_hours` (0.41.3, reset with `rebase`);
-   `forecast.horizon_inputs` adds `observer.disturbance_series`: the slow part (same sign, at most
-   the current value) over the whole horizon plus the rest fading with the decay profile.
+   `forecast.horizon_inputs(carry=True)` adds `observer.disturbance_series`: the slow part (same
+   sign, at most the current value) over the whole horizon plus the rest fading with the decay
+   profile. 0.97.0: `_storage_plan` and `_load_forecast` pass `carry=forecast.carry_in_plan()`
+   (option `disturbance_forecast`, default `fade` = True); `_comfort_start` gets the plan's gain plus
+   `forecast.disturbance_steps`, the predictions along the storage plan C's gain minus it;
+   controller C and the cooling planner keep `carry=True`.
 3. Off → status 6; cooling → cooling planner log, status 9; blocking → status 2.
 4. Target = target entity. The price/PV offsets never shift it (0.13.0); they are only the
    storage planner's comfort band (`price_expensive_offset_k` below, `price_cheap_offset_k` and
@@ -1056,6 +1060,18 @@ the image (pyyaml was missing 0.81.0–0.88.0).
   the time shift; `pv_hourly_w(..., raw=True)` gives the uncorrected values for the log column
   `C.pv_forecast_raw_w`, which `pvshift._rows` also prefers. Option `pv_forecast_profile`
   (`auto`/`off`). `web/model.pv_profile_view` → second line of the fit page's PV card.
+
+## Missing heat (`missingheat.py`, 0.97.0, logged only)
+- `Observer.observe` returns `corr_screed_kw` = cs·Δ/dt, `corr_room_kw` = cr·Δ/dt of the Kalman
+  correction and `corr_h`; None for `SETTLE_S` (3 h) after `reset`/`rebase` (`state.settle_t`).
+- `maybe_learn(log_path, now)` (from `FloorTwin._log` after `pvprofile`, once per UTC day): `learn` =
+  time-weighted mean of corr_screed + corr_room + disturbance over 7 days (≥ 60 h, ±0.5 kW);
+  `evaluate` = hindcast of the last 14 days on the 10-min grid with measured inputs
+  (`model.simulate`, one start per 30 min, at most 3 missing steps): today's forecast against one
+  with the row's `missing_heat_kw` at the screed instead of the disturbance, so only values known at the start count; per lead (6/12/24 h) MAE, bias, 5 %
+  quantile and `best_share` (share of the correction that would have fitted best); `verdict`.
+  State `missing_heat.json`. `web/model.missing_heat_view` → card on the fit page.
+- Nothing reads `current_kw()` except the log row (`tests/test_missingheat.py`).
 
 ## Sun protection course and household profile (`sunprofile.py`, `household.py`, 0.95.0)
 - `sunprofile.hourly_share(store, now)`: per local hour of day Σ(PV·sun)/Σ PV over the fit store's

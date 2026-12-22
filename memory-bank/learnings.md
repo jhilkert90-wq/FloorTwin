@@ -1,5 +1,18 @@
 # Learnings
 
+## Plan vs actual and missing heat (2026-12-22, logs 01.–22.12.)
+- To find model errors, simulate with the inputs measured afterwards. Compared with planned inputs
+  the errors cancel: plans ask for too much heat and the model lacks heat.
+- The disturbance is mostly negative (mean −0.1 kW) although the model lacks heat. The return
+  temperature pulls the screed up by about +0.25 kW every cycle and the disturbance takes part of it
+  out again. The missing heat is the sum corr_screed + corr_room + disturbance; the screed part
+  alone counts too much (best share 0.5 instead of 0.7 at 24 h).
+- Other outdoor corrections (decay 1.5–24 h, half the lasting part, hour-of-day profile) gain at
+  most 5 %.
+- Single closed-loop runs of a week differ by about ±1 h below the band by chance; compare several
+  runs with shifted starts before judging comfort.
+- In tests, `config.set_option` re-applies all options and undoes a `monkeypatch.setattr(config, …)`.
+
 ## Data and physics
 - Validation 2026-11-10 to 30, prediction MAE after 1/4/8 h:
   - P3b: 0.039 / 0.097 / 0.139 K;

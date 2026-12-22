@@ -305,6 +305,9 @@ configuration:
     description: >-
       Mittelwert der unerklärten Wärme über diese Zeit. Was so lange anhält, bleibt in den
       Vorhersagen stehen, statt abzuklingen. 0 = aus.
+  disturbance_forecast:
+    name: '[Modell] Unerklärte Wärme im Plan fortschreiben'
+    description: 'fade (Standard): Speicherplan und Wärmebedarfs-Vorhersage rechnen damit, dass eine momentan unerklärte Wärme oder ein Verlust (z. B. Lüften) noch anhält und langsam abklingt (Abklingzeit und anhaltender Teil oben). off: sie rechnen nicht damit. Regler C und der Komfort-Start rechnen immer damit.'
   two_node_gain_profile:
     name: '[Modell] Tagesprofil der unerklärten Wärme'
     description: >-

@@ -332,6 +332,16 @@ towards 1 while there are few data; only after 5 days; never raised). The plan t
 PV heat that will not come. "Modell & Fit" lists the corrected hours. Option
 `pv_forecast_profile`: `auto` (default) or `off`.
 
+**Unexplained heat (0.97.0).** FloorTwin always estimates how much heat it cannot explain right now
+(airing, cooking, guests). The storage plan assumes that this goes on for a while and fades. With
+the option `disturbance_forecast` = `off` (default `fade`) the plan leaves it out. In tests that made
+the forecast 12–24 h ahead more accurate at the same cost, but on one cold morning the room was
+below the band a little longer. The comfort start and controller C always count it.
+
+**Missing heat (0.97.0, observation only).** "Modell & Fit" shows how much heat the model lacks on
+average over the last 7 days and whether the forecast would be more accurate with it. It is only
+logged and changes neither the plan nor the control.
+
 ## Sensor outages and notifications (0.89.0)
 Every cycle FloorTwin checks each input it reads: all entity options, the switched return valves
 and the room, return and supply sensors of the circuit setup. An input that is missing,

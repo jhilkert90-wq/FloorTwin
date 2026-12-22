@@ -120,6 +120,7 @@ DEFAULTS: Dict[str, Any] = {
     "two_node_disturbance_sigma_kw": 0.001,
     "two_node_disturbance_decay_hours": 3.0,
     "two_node_disturbance_slow_hours": 12.0,    # 0.41.3: what lasted this long stays in forecasts; 0 = off
+    "disturbance_forecast": "fade",             # 0.97.0: storage plan and heat forecast; off = do not carry it on
     "two_node_gain_profile": True,              # 0.43.0: daily pattern of the unexplained heat in forecasts
     "two_node_airing_drop_k": 0.25,             # 0.43.0: room fall that counts as airing; 0 = off
     "two_node_airing_window_min": 10,           # 0.46.0: ... within this many minutes (10–60; was 60)

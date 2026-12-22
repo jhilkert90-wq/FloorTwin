@@ -308,10 +308,30 @@ def fire_steps(m: Measurement, states: Dict[str, Any], n: int, now: Optional[dat
     return fire
 
 
+def carry_in_plan() -> bool:
+    """Whether the storage plan and the heat forecast expect the observer's disturbance to go on
+    (``disturbance_forecast`` = ``fade``, default and the behaviour before 0.97.0).
+
+    With ``off`` the room forecast 12–24 h ahead was better on the owner's logs (01.–22.12.2026) in
+    three of four periods, but in the closed loop costs stayed the same and the room was below the band
+    a little longer on 16.12., so it is an option only.  Controller C and the comfort start always
+    carry it."""
+    return str(getattr(config, "DISTURBANCE_FORECAST", "fade") or "fade").strip().lower() != "off"
+
+
+def disturbance_steps(n: int, disturbance_kw: float, disturbance_slow_kw: Optional[float] = None,
+                      now: Optional[datetime] = None) -> np.ndarray:
+    """The disturbance carried into the forecast per step (without the daily profile's share)."""
+    from . import gains                                # 0.43.0: daily pattern of the unexplained heat
+    return disturbance_series(disturbance_kw, disturbance_slow_kw, n, profile_now=gains.value_now(now))
+
+
 def horizon_inputs(p: tn.TwoNodeParams, m: Measurement, ha: Any, states: Dict[str, Any],
                    horizon_h: int, disturbance_kw: float = 0.0, now: Optional[datetime] = None,
-                   disturbance_slow_kw: Optional[float] = None):
-    """Outdoor temperature and room gains per 10-min step over the horizon."""
+                   disturbance_slow_kw: Optional[float] = None, carry: bool = True):
+    """Outdoor temperature and room gains per 10-min step over the horizon.
+
+    ``carry`` (0.97.0): False leaves the current disturbance out (see :func:`carry_in_plan`)."""
     n = int(round(horizon_h / tn.STEP_H))
     ta_h = outdoor_hourly(ha, horizon_h, m.outdoor, now)
     pv_fc = pv_hourly_w(states, horizon_h, now)
@@ -325,8 +345,9 @@ def horizon_inputs(p: tn.TwoNodeParams, m: Measurement, ha: Any, states: Dict[st
     prof = gains.expected_steps(n, tn.STEP_H, now)
     from . import sunprofile                           # 0.95.0: the sun protection's daily course
     sun = sunprofile.expected_steps(n, tn.STEP_H, float(m.sun or 0.0), now)
-    gain = (tn.gains_kw(p, pv, sun, fire, afternoon_share=pm)
-            + disturbance_series(disturbance_kw, disturbance_slow_kw, n, profile_now=gains.value_now(now)) + prof)
+    gain = tn.gains_kw(p, pv, sun, fire, afternoon_share=pm) + prof
+    if carry:
+        gain = gain + disturbance_steps(n, disturbance_kw, disturbance_slow_kw, now)
     if getattr(p, "uw", 0.0) > 0 and m.room is not None:      # 0.76.0: wind heat loss (room ≈ now)
         w = wind_steps(n, getattr(m, "wind", None), now)
         if w is not None:

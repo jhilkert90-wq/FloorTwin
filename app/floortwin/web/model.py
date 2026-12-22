@@ -133,6 +133,32 @@ def pv_profile_view() -> Optional[Dict[str, Any]]:
     return {"text": t("PV-Prognose je Stunde korrigiert ({d} Tage): {items}.", d=st.get("days"), items=" · ".join(items))}
 
 
+def missing_heat_view() -> Optional[Dict[str, Any]]:
+    """0.97.0: heat the model lacks (logged only), one sentence for the fit page."""
+    from .. import missingheat
+    st = missingheat.state()
+    if not st.get("day"):
+        return None
+    if st.get("kw") is None:
+        return {"text": t("Dem Modell fehlende Wärme: noch zu wenig Daten ({h} h von {m} h).",
+                          h=num(st.get("hours"), 0), m=num(missingheat.MIN_HOURS, 0))}
+    text = t("Dem Modell fehlende Wärme, Mittel der letzten {d} Tage: {kw} kW.",
+             d=missingheat.LEARN_DAYS, kw=("+" if st["kw"] > 0 else "") + num(st["kw"], 2))
+    leads = (st.get("eval") or {}).get("leads") or {}
+    better = st.get("better")
+    if better is None or not (leads.get("12") and leads.get("24")):
+        text += " " + t("Ob die Vorhersage damit genauer wäre, zeigt sich nach {n} Tagen.", n=missingheat.MIN_EVAL_DAYS)
+    else:
+        text += " " + t("Raumfehler 12 / 24 h voraus: {a} / {b} K, mit dieser Korrektur {c} / {d} K.",
+                        a=num(leads["12"]["mae"], 2), b=num(leads["24"]["mae"], 2),
+                        c=num(leads["12"]["mae_corr"], 2), d=num(leads["24"]["mae_corr"], 2)) + " " + (
+            t("Die Vorhersage wäre damit genauer.") if better
+            else t("Im Mittel genauer, aber der Raum wäre öfter deutlich kälter als erwartet.")
+            if all(leads[h]["mae_corr"] < leads[h]["mae"] for h in ("12", "24"))
+            else t("Das wäre nicht zuverlässig besser."))
+    return {"text": text}
+
+
 def fit_view() -> Dict[str, Any]:
     status = tf.status()
     level, text = rep.fit_headline(status)
@@ -162,6 +188,7 @@ def fit_view() -> Dict[str, Any]:
         "compare": compare_view(),
         "pv_shift": pv_shift_view(),
         "pv_profile": pv_profile_view(),
+        "missing_heat": missing_heat_view(),
     })
 
 

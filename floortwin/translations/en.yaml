@@ -303,6 +303,9 @@ configuration:
     description: >-
       Mean of the unexplained heat over this time. What lasts this long stays in the predictions
       instead of fading. 0 = off.
+  disturbance_forecast:
+    name: '[Model] Carry unexplained heat into the plan'
+    description: 'fade (default): the storage plan and the heat forecast expect unexplained heat or a loss of the moment (e.g. airing) to go on and fade slowly (decay time and lasting part above). off: they do not expect it to go on. Controller C and the comfort start always count it.'
   two_node_gain_profile:
     name: '[Model] Daily profile of unexplained heat'
     description: >-

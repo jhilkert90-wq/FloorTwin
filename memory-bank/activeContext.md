@@ -1,6 +1,20 @@
 # Active context
 
-_Last updated: 2026-12-22 (0.96.2)_
+_Last updated: 2026-12-22 (0.97.0)_
+
+## 0.97.0 (2026-12-22) – plan vs actual: disturbance option, missing heat logged
+- Owner asked how plan and actual compare and whether it can be improved
+  (`storage_comfort_reserve_k` is 0.05 again). Room error 0.05/0.10/0.11/0.13/0.15 K at
+  1/4/6/12/23 h; outdoor forecast 1.0–1.3 K from 4 h on in the second week (the weather service is
+  the limit); plans ask about 9 % more heat than is delivered.
+- Plan approved by the owner: leave the disturbance out of the plan, but keep the old behaviour as the
+  default if the second week got noticeably worse. It did (1.3 → 2.7 h below the band, same cost,
+  small but repeated with shifted starts), so `disturbance_forecast` defaults to `fade`.
+- The missing heat is learned and checked daily, logged only (`missingheat.py`).
+- Open question for the owner: switch `disturbance_forecast` to `off` or not.
+- Next: export after 5–7 days, best with frost. Check reserve 0.05, the 0.96.2 shared hours, the PV
+  factor and `missing_heat.json`. Decide then whether the correction is used, maybe only a share
+  (`best_share`: 0.5 at 12 h, 0.7 at 24 h in the offline replay).
 
 ## 0.96.2 (2026-12-22) – hours shared with hot water
 - Owner asked for a sweet-spot chart (net COP with defrosts per frequency and outdoor temperature)

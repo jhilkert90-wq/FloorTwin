@@ -167,17 +167,17 @@ nightly fit refines them from the measurements:
 | floor covering (tiles 10.8, vinyl/laminate 8, parquet 7, carpet 5 W/(m²·K)) | R = 1 / (h × area) |
 | heated area, construction (timber frame with screed 0.17, mixed 0.20, solid 0.24 kWh/(m²·K)) | Cr = area × factor |
 | fireplace output | gfp = 0.7 × output |
-| glazing towards the sun (g = 0.3 / 0.6 / 1.0), PV to the south, east and west and PV to the north in kWp (0.104.0) | gpv = g × 11 m² × sun on 1 m² window ÷ yield of the PV on a typical day of the season, limited to 0.1 … 5; without a PV size gpv = g |
+| glazing towards the sun (g = 0.3 / 0.6 / 1.0), PV to the south, east and west and PV to the north in kWp (0.104.0) | gpv = g × 10.5 m² × sun on 1 m² window ÷ yield of the PV on a typical day of the season, limited to 0.1 … 5; without a PV size gpv = g |
 | heat pump nominal output, flow | p_max, flow |
 
-**PV size and season (0.104.0).** gpv is the room heat that comes with 1 kW of PV power. Twice the PV on
+**PV size and season (0.104.0, windows to the side since 0.105.0).** gpv is the room heat that comes with 1 kW of PV power. Twice the PV on
 the roof means half the heat per kW. It also depends on the season: in winter the sun stands low and
 shines into the windows, in summer it stands high and favours the roof. Then even a roof to the north
 yields much (at 50° north and 35° tilt: 23 % of a south roof in December, 89 % in June), so it is asked
 separately. `app/floortwin/solar.py` computes both from Home Assistant's latitude, with half of the light
-diffuse. For the owner's house (10 kWp south, 5 kWp north, many windows) it gives 1.2 to 1.3 from November to
-January, where the fit learned 1.0 to 1.6, and 0.4 to 0.6 in April and May (fit: 0.4 to 0.7). The sizes
-are saved as `pv_south_kwp` and `pv_north_kwp`; they are used by the assistant only.
+diffuse and half of the windows to the east and west. Enter only the modules that `pv_power_entity`
+measures. The sizes are saved as `pv_south_kwp` and `pv_north_kwp`; the assistant uses them and, if
+switched on, the yearly course of the sun heat (page *Entwicklung*).
 
 The page shows the new values next to the current and the fitted ones, plausibility checks
 (time constants, W/m², supply at NAT, heat pump vs heat load), the heating curve and heat load at
@@ -208,6 +208,33 @@ feature moves to its permanent place and leaves the page; the option keeps its n
 setting stays. Features that are not released are removed. Bug fixes and safety go straight to
 their place. `GET /api/development`, action `dev_switch`; the list is `app/floortwin/development.py`.
 A feature can show live results of your own house in a table (0.99.0).
+
+**Yearly course of the sun heat** (`sun_season`, 0.105.0, off). gpv, the room heat per kW of PV power, is learned
+on the last 60 days and used as if it were the same all year. It is not: from winter to summer it falls to
+about half (geometry for equal roofs to the south and north). Switched on, FloorTwin uses
+`gpv(t) = gpv · F(t) / F_ref`. F is the sun on the windows ÷ yield of the PV on a typical day of the year (see
+the assistant above), F_ref its mean over the days the set was learned on. The learned number therefore keeps
+its size, and nothing jumps when you switch. The factor counts everywhere: observer, control, forecast,
+storage plan, nightly fit, heat balance and rooms. It needs `pv_south_kwp` or `pv_north_kwp`.
+
+Every night FloorTwin checks both ways, also while the option is off: a quick fit on the 60 days before a
+calendar month predicts that month 8 h ahead. The table shows the error in sunny hours (mean PV above 1 kW) and
+the offset. Up to four earlier months are added per night. Owner's house, 850 sunny windows:
+
+| Month | without | with |
+|---|---|---|
+| Dec 2025 | 0.130 K | 0.109 K |
+| Jan 2026 | 0.178 K | 0.177 K |
+| Feb 2026 | 0.136 K | 0.129 K |
+| Mar 2026 | 0.269 K | 0.208 K |
+| Apr 2026 | 0.231 K | 0.164 K |
+| May 2026 | 0.175 K | 0.097 K |
+| Nov 2026 | 0.250 K | 0.181 K |
+| Dec 2026 | 0.117 K | 0.114 K |
+| all | 0.208 K | 0.160 K |
+
+The north roof is part of it: counted as south only the error is 0.175 K. Limits: one house, roofs at 35°, no usable data
+from June to October, so summer and cooling are not checked. The share of side windows was chosen on the same data.
 
 **Keep the unexplained heat** (`two_node_disturbance_keep`, 0.99.0, off). Whenever the parameter set
 changes, the observer starts the unexplained heat again (at 0 or at the value the fit replayed), also

@@ -64,10 +64,10 @@ configuration:
     description: 'Sensor with the PV forecast in the attribute ''watts'' (time and watts). FloorTwin plans the sun ahead with it.'
   pv_south_kwp:
     name: '[Solar] PV to the south, east and west (kWp)'
-    description: 'Size of the PV modules on roofs to the south, east and west. The assistant under "Einrichtung" estimates from it how much sun heat belongs to 1 kW of PV. 0 = no PV or unknown.'
+    description: 'Size of the PV modules on roofs to the south, east and west. Only modules that pv_power_entity measures. The assistant under "Einrichtung" estimates from it how much sun heat belongs to 1 kW of PV. 0 = no PV or unknown.'
   pv_north_kwp:
     name: '[Solar] PV to the north (kWp)'
-    description: 'Size of the PV modules on roofs to the north. They give little in winter, in summer almost as much as a roof to the south. 0 = none.'
+    description: 'Size of the PV modules on roofs to the north. Only modules that pv_power_entity measures. They give little in winter, in summer almost as much as a roof to the south. 0 = none.'
   pv_forecast_shift_min:
     name: '[Solar] Shift the PV forecast (min)'
     description: 'auto: FloorTwin learns every day how many minutes the PV forecast is early or late and shifts it. A number (e.g. 30) fixes the shift, 0 turns it off.'
@@ -319,6 +319,9 @@ configuration:
   pv_forecast_formats:
     name: '[PV] More PV forecasts (under trial)'
     description: 'Reads Solcast (detailedForecast) and lists of time and power besides the attribute ''watts''. pv_forecast_entity may then hold several sensors separated by commas; overlapping forecasts add up. Dashboard page "Entwicklung". Default off.'
+  sun_season:
+    name: '[Model] Yearly course of the sun heat (under trial)'
+    description: 'In summer less sun comes through the windows at the same PV power than in winter. Switched on, FloorTwin takes this into account instead of learning it again over weeks. Needs pv_south_kwp or pv_north_kwp. Dashboard page "Entwicklung". Default off.'
   setup_guide:
     name: '[Operation] Guided setup (under trial)'
     description: 'Shows six steps on top of the dashboard page "Einstellungen", from the sensors to switching on, with a ready automation and the switch between shadow and active. Dashboard page "Entwicklung". Default off.'

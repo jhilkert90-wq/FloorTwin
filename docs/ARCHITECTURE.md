@@ -377,7 +377,16 @@ revisions with 36 h are shortened on load).
 Pure geometry: `position(epoch_s)` (height and the part towards the equator), `clear_sky`, `on_plane` (beam by
 angle, diffuse by the visible sky), `day_yield(doy)` for south roof, north roof and window (cached),
 `window_per_pv`, `gpv_start` (used by `wizard.estimate`). Constants: tilt 35°, diffuse share 0.5, performance
-0.85, aperture 11 m².
+0.85, aperture 10.5 m², half of the windows to the east and west (0.105.0).
+
+**Yearly course (`sun_season`, 0.105.0, under trial).** `TwoNodeParams.sun_ref` = `solar.reference(data_from, data_to)`,
+set by `fit.load_set`; 0 while switched off or without a PV size, and then `gains_kw` ignores `season`. Every
+caller of `gains_kw` passes `season=solar.season(times)` (checked by a test). The fits convert the current set
+with `with_sun_ref` to the window they learn on. A change of `sun_ref` alone carries the disturbance over
+(`Observer.transfer`). Rooms: `rooms.sun_share`, reference from `sun_window` in the model file.
+`sunseason.nightly` compares both ways per calendar month (`sun_season.json`, final months are kept).
+
+**PV outage (0.105.0).** `data.prepare` drops days whose PV stayed at 0 from morning to evening.
 
 ## Installation assistant (`wizard.py`, 0.19.0)
 Pure functions: `HouseData` → `estimate()` (U = heat load / (θ_design − NAT) × 0.8, Cs = 0.556·A·d,

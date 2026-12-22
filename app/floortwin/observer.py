@@ -21,7 +21,7 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
-from . import config
+from . import config, solar
 from . import model as tn
 
 LOGGER = logging.getLogger(__name__)
@@ -331,7 +331,7 @@ class Observer:
         valve_prev = num(inp.get("valve")) or 0.0
         power -= p.kv * valve_prev                    # 0.42.0: heat a return valve takes from the loop
         gain = float(tn.gains_kw(p, inp.get("pv_kw", 0.0), inp.get("sun", 0.0), inp.get("fireplace", 0.0),
-                                 afternoon_share=tn.afternoon(last_t)))
+                                 afternoon_share=tn.afternoon(last_t), season=solar.season(last_t)))
         if p.uw > 0 and num(inp.get("wind")) is not None:        # 0.76.0: wind heat loss
             gain += float(tn.wind_gain(p, num(inp.get("wind")), x[0], ta))
         remaining = (now - last_t) / 3600.0
@@ -496,7 +496,8 @@ class Observer:
         def heat(p: tn.TwoNodeParams, ts: float) -> float:
             q = (ts - room) / p.r - p.u * (room - ta)
             q += float(tn.gains_kw(p, num(inp.get("pv_kw")) or 0.0, num(inp.get("sun")) or 0.0,
-                                   num(inp.get("fireplace")) or 0.0, afternoon_share=tn.afternoon(t)))
+                                   num(inp.get("fireplace")) or 0.0, afternoon_share=tn.afternoon(t),
+                                   season=solar.season(t)))
             if num(inp.get("wind")) is not None:
                 q += float(tn.wind_gain(p, num(inp.get("wind")), room, ta))
             return q

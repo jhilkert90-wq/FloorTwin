@@ -418,6 +418,10 @@ FloorTwin plans the sun ahead with `pv_forecast_entity`.
             watts: "{{ forecast.watts }}"
   ```
 
+- **Yearly course of the sun heat (0.105.0, under trial):** in summer less sun comes through the windows at the
+  same PV power than in winter. Enter `pv_south_kwp` and `pv_north_kwp` (only the modules your PV sensor
+  measures) and switch on **Entwicklung → Jahresgang der Sonnenwärme**. The table there compares both ways
+  month by month with your own data, also while it is off.
 - **Solcast, lists and several sensors (0.103.0, under trial):** switch on **Entwicklung → Weitere
   PV-Prognosen**. FloorTwin then also reads Solcast (`detailedForecast` or `detailedHourly`; the
   integration's options must not switch these attributes off) and lists of time and power. You can choose

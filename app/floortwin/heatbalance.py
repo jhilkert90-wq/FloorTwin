@@ -27,7 +27,7 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 import pandas as pd
 
-from . import config
+from . import config, solar
 from . import data as tdd
 from . import fit as tf
 from . import model as tn
@@ -82,6 +82,8 @@ class DayWindows:
         self.pv, self.sun, self.fire = take("PV") / 1000.0, take("sun"), take("fireplace")
         self.valve, self.wind = take("valve"), take("wind")
         self.pm = np.stack([pm[j + 1:j + 1 + DAY] for j in i]) if len(i) else np.empty((0, DAY))
+        yearly = solar.season(t)                                       # 0.105.0
+        self.season = np.stack([yearly[j + 1:j + 1 + DAY] for j in i]) if len(i) else np.empty((0, DAY))
 
     def __len__(self) -> int:
         return len(self.starts)
@@ -91,7 +93,7 @@ class DayWindows:
         if not len(self):
             return np.empty((0, len(DAY_LEADS)))
         room, _ = tn.simulate(p, self.w.rt0, tdd.screed_at_start(p, self.w), self.ta,
-                              tn.gains_kw(p, self.pv, self.sun, self.fire, afternoon_share=self.pm),
+                              tn.gains_kw(p, self.pv, self.sun, self.fire, afternoon_share=self.pm, season=self.season),
                               power=self.heat, valve=self.valve, wind=self.wind)
         return (self.room - room)[:, DAY_LEADS - 1]
 
@@ -114,7 +116,7 @@ class HeatRows:
         if not len(w):
             return np.empty(0)
         start = tdd.screed_at_start(p, w)
-        _, ts = tn.simulate(p, w.rt0, start, w.ta, tn.gains_kw(p, w.pv, w.sun, w.fire, afternoon_share=w.pm),
+        _, ts = tn.simulate(p, w.rt0, start, w.ta, tn.gains_kw(p, w.pv, w.sun, w.fire, afternoon_share=w.pm, season=w.season),
                             outlet=w.outlet, heating=w.heating, valve=w.valve, wind=w.wind)
         heat = tn.planned_power(p, w.outlet, np.column_stack([start, ts[:, :-1]]), w.heating)
         return np.where(self.ok, heat.mean(axis=1) - self.measured, 0.0)
@@ -189,6 +191,8 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = 
     first = own is None or fresh
     ordinary = with_fire(tf.load_set(tf.PARAMS_FILE) or tf.config_params(), False)
     current = with_fire(own, True) if own is not None else ordinary
+    ref = solar.reference(g.index.min(), end)                          # 0.105.0
+    ordinary, current = ordinary.with_sun_ref(ref), current.with_sun_ref(ref)
     fixed, _ = tf.fixed_params(g[g.index < val_from], train, fire_temp)
     prior = replace(current, kv=kv_anchor) if kv_anchor is not None and "kv" not in fixed else current
     fire = tdd.Windows(g, tdd.window_starts(g, g.index.min(), end, with_fireplace=True))

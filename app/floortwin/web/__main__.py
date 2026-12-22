@@ -13,7 +13,7 @@ import signal
 
 import uvicorn
 
-from .. import config
+from .. import config, location
 from .server import create_app
 
 
@@ -31,6 +31,7 @@ class _Server(uvicorn.Server):
 
 async def serve() -> None:
     config.load()
+    location.load_saved()                          # 0.105.0: the sun's course depends on the latitude
     app = create_app()
     servers = [_Server(uvicorn.Config(app, host="0.0.0.0", port=p, log_level="warning",
                                       proxy_headers=False, ws_max_size=64 * 1024 * 1024))

@@ -1,6 +1,14 @@
 # Active context
 
-_Last updated: 2026-12-22 (0.104.0)_
+_Last updated: 2026-12-22 (0.105.0)_
+
+## 0.105.0 (2026-12-22) – yearly course of the sun heat, under trial
+- `sun_season` on the page "Entwicklung", off. Better in each of 8 months on the owner's data; no data for summer.
+- **Open question to the owner:** the PV was extended by 5 kWp to the south in April/May 2026, but
+  `sensor.pv_leistung_gefiltert` still shows what 5 kWp south and 5 kWp north deliver. Does the sensor miss the new
+  modules? For the options the sizes the sensor measures count (5 and 5 now).
+- The owner switches it on only after the comparison of the 0.99.0 features; release at the earliest after spring.
+- Next: 0.106.0 sun heat without PV (`sun_without_pv`).
 
 ## 0.104.0 (2026-12-22) – PV size in the assistant, hardware, honest savings
 - First of three releases for the rest of package 4 (plan approved by the owner). `solar.py` is the shared

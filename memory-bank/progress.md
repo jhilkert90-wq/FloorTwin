@@ -1,5 +1,10 @@
 # Progress
 
+## Added / fixed (0.105.0)
+- `sun_season` (under trial): `sun_ref` in the parameter set, `sunseason.py` with the monthly comparison.
+- The nightly fit and the dashboard are own processes and now load `location.json` (before: default longitude).
+- Days with a PV reading of 0 from morning to evening are left out of the fits (15 such days in the owner's store).
+
 ## Added / changed (0.104.0)
 - `solar.py`, PV size south and north in the assistant (options `pv_south_kwp`, `pv_north_kwp`), latitude.
 - README: requirements (measured and estimated kept apart), savings over 20 days instead of one day.

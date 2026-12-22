@@ -1,10 +1,14 @@
 # Learnings
 
 ## Sun heat per kW PV changes over the year (2026-12-22, owner's data and geometry)
-- gpv fitted per month: Nov 1.40, Dec 1.03, Jan 1.27, Feb 1.02, Mar 0.83, Apr 0.38, May 0.71, Sep 0.75–0.82,
-  Oct 0.65–1.15. Geometry for 10 kWp south and 5 kWp north: 1.3 in December, 0.4 in June.
-- The north roof gives 23 % of a south roof in December and 89 % in June. In the heating season "south only" and
-  "south and north" predict equally well; the store has hardly any usable windows from June to August.
+- With gpv learned on 60 days, the next month's room is predicted too warm in spring (+0.23 K in March) and too cold
+  in November (−0.23 K). The geometric course removes most of it: error in sunny hours 0.208 → 0.160 K.
+- The sizes must be those the PV sensor measures. 5 kWp south and 5 kWp north give 0.160 K, 10 and 5 0.164 K, south only
+  0.175 K. On clear days from November to January the sensor matches 5 and 5 within 3 % (2 Dec 2025: 16.1 against 15.8 kWh).
+- Windows only to the south overcorrect in May; half of them to the east and west fits best.
+- The PV sensor did not rise after the extension in spring 2026 (clear day in November: 18.7 against 20.6 kWh the
+  year before). Compare a sensor with the geometry before believing a size.
+- 222 of 553 days in the store have PV 0 all day; 15 of them (April, May 2026) counted as valid days without sun.
 
 ## Computing needs (2026-12-22, measured in a container with the owner's state)
 - Peak memory: control loop 200 MB (plan 24 h) or 380–420 MB (48 h), dashboard 133 MB, nightly fit 208 MB.

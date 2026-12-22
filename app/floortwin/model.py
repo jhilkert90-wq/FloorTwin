@@ -76,6 +76,7 @@ class TwoNodeParams:
     kv: float = 0.0         # heat taken from the floor loop while a return valve is open [kW] (0.42.0)
     dpv: float = 0.0        # extra room heat per kW PV after solar noon [kW/kW] (0.43.0)
     uw: float = 0.0         # extra heat loss per K indoor-outdoor and m/s wind [kW/(K·m/s)] (0.76.0)
+    sun_ref: float = 0.0    # solar.season() the gpv stands for; 0 = gpv is the same all year (0.105.0)
     flow_lpm: float = 13.2  # heating circuit flow [l/min]
     p_max: float = 8.0      # maximum heat pump output [kW]
 
@@ -103,7 +104,14 @@ class TwoNodeParams:
         ) and min(self.cr, self.cs, self.r, self.u) > 0
 
     def as_dict(self) -> Dict[str, float]:
-        return {k: float(v) for k, v in asdict(self).items()}
+        return {k: float(v) for k, v in asdict(self).items() if k != "sun_ref" or v}
+
+    def with_sun_ref(self, ref: float) -> "TwoNodeParams":
+        """The same sun heat with ``gpv`` and ``dpv`` standing for another season (0.105.0)."""
+        if ref == self.sun_ref:
+            return self
+        f = ref / self.sun_ref if ref > 0 and self.sun_ref > 0 else 1.0
+        return replace(self, gpv=self.gpv * f, dpv=self.dpv * f, sun_ref=ref)
 
 
 # ---------------------------------------------------------------------------
@@ -116,11 +124,16 @@ def gains_kw(
     fireplace: Any = 0.0,
     disturbance_kw: Any = 0.0,
     afternoon_share: Any = 0.0,
+    season: Any = 1.0,
 ) -> Any:
     """Non-HVAC heat into the room [kW].  ``afternoon_share``: 1 after solar noon (see
-    :func:`afternoon`), so the PV gain is ``gpv + dpv``."""
+    :func:`afternoon`), so the PV gain is ``gpv + dpv``.  ``season``: ``solar.season`` at the same
+    times (0.105.0), used only by a set with ``sun_ref``."""
+    pv = np.asarray(pv_kw, dtype=float)
+    if p.sun_ref > 0.0:
+        pv = pv * np.asarray(season, dtype=float) / p.sun_ref
     return (
-        (p.gpv + p.dpv * np.asarray(afternoon_share, dtype=float)) * np.asarray(pv_kw, dtype=float)
+        (p.gpv + p.dpv * np.asarray(afternoon_share, dtype=float)) * pv
         * (1.0 - p.bl * np.asarray(sun_protection, dtype=float))
         + p.gfp * np.asarray(fireplace, dtype=float)
         + p.q0

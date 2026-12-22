@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Optional, Sequence
 
 import numpy as np
 
-from . import config
+from . import config, solar
 from . import model as tn
 
 LEADS_H = (1, 3, 6)
@@ -225,7 +225,7 @@ def hourly_inputs(rows: List[Dict[str, Any]], p: tn.TwoNodeParams) -> Optional[D
                 vals["ta"].append(float(m["outdoor"]))
             g = float(tn.gains_kw(p, float(m.get("pv_kw") or 0.0), float(m.get("sun") or 0.0),
                                   float(m.get("fireplace") or 0.0), float(stt.get("dist_kw") or 0.0),
-                                  afternoon_share=tn.afternoon(r["_t"])))
+                                  afternoon_share=tn.afternoon(r["_t"]), season=solar.season(r["_t"])))
             if p.uw and m.get("wind") is not None and m.get("room") is not None and m.get("outdoor") is not None:
                 g += float(tn.wind_gain(p, float(m["wind"]), float(m["room"]), float(m["outdoor"])))   # 0.76.0
             vals["gain"].append(g)

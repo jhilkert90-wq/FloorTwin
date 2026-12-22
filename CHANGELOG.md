@@ -8,6 +8,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.105.0] - 2026-12-22
+
+### Added
+- Under trial on the page *Entwicklung*, off by default: **yearly course of the sun heat**. In summer the same PV power
+  means less sun in the rooms than in winter. FloorTwin computes this from the sun's position and the size of
+  your PV to the south and north. The page compares both ways month by month with your own data, also while it is off.
+
+### Changed
+- Setup assistant: the start value of the sun heat also counts windows to the east and west. Enter only the PV
+  modules that your PV sensor measures.
+
+### Fixed
+- Nightly fit: days on which the PV sensor stayed at 0 all day (outage, snow) no longer count as days without sun.
+- Nightly fit: solar noon for the afternoon sun follows the longitude from Home Assistant; before, the fit always
+  used the default of 7.5° east.
+
 ## [0.104.0] - 2026-12-22
 
 ### Added
@@ -2394,7 +2410,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.104.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.105.0...HEAD
+[0.105.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.104.0...v0.105.0
 [0.104.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.103.0...v0.104.0
 [0.103.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.102.0...v0.103.0
 [0.102.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.101.0...v0.102.0

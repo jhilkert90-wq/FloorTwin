@@ -14,6 +14,7 @@ import math
 import logging
 import os
 import time
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
@@ -21,7 +22,7 @@ import numpy as np
 
 from . import balance_job, import_job, blocking, comfortguard, copmap_job, building, config, dfprofile, freqctl, freqlimit, hpdrive, hpprofile, controller, cooling, fit, fireplace, forecast, loadforecast, outputs, dhw, dhw_calib, pricefill, pricing, rooms, storage
 from . import model as tn
-from . import health, household, missingheat, stats
+from . import health, household, missingheat, solar, stats
 from . import state as state_store
 from .observer import LEADS_H, MAX_GAP_S, Observer, active_params, iso, num, read_measurement, rnd
 from .price import get_hp_power_tracker
@@ -577,12 +578,16 @@ class FloorTwin:
             except Exception:
                 LOGGER.warning("Fireplace tracking failed", exc_info=True)
         signature = [p_source] + [round(getattr(p, k), 4) for k in ("cr", "cs", "r", "u", "gpv", "bl", "gfp", "q0", "s0", "eta")]
+        if p.sun_ref:
+            signature.append(round(p.sun_ref, 4))         # 0.105.0
         if self.state.get("params_signature") != signature:
             reason = ("first start / legacy import" if self.state.get("params_signature") is None
                       else "parameter set changed")
             start = 0.0
             before = self._params_used()
-            if config.TWO_NODE_DISTURBANCE_KEEP and before is not None and self.observer.ready:
+            # 0.105.0: switching the sun heat's yearly course is no new set – nothing to start again
+            only_sun = before is not None and replace(before, sun_ref=p.sun_ref) == p
+            if (config.TWO_NODE_DISTURBANCE_KEEP or only_sun) and before is not None and self.observer.ready:
                 old_dist = self.observer.x[2]        # 0.99.0: carried over instead of reset
                 self.observer.transfer(before, p, reason)
                 row["observer_transfer"] = {"from": rnd(old_dist, 3), "to": rnd(self.observer.x[2], 3)}
@@ -659,7 +664,8 @@ class FloorTwin:
             b_entity = (config.TARGET_INDOOR_TEMP_COOLING_ENTITY or config.TARGET_INDOOR_TEMP_ENTITY) \
                 if b_mode == "cooling" else config.TARGET_INDOOR_TEMP_ENTITY
             gain_now = float(tn.gains_kw(p, m.pv_kw, m.sun, m.fireplace, x[2] if x else 0.0,
-                                         afternoon_share=tn.afternoon(now))) + _wind_now(p, m)
+                                         afternoon_share=tn.afternoon(now), season=solar.season(now))) \
+                + _wind_now(p, m)
             b = building.publish(pub, p, num(self.ha.get_state(b_entity, states)), m.outdoor, b_mode,
                                  gain_now, p_source)
             if b is not None:
@@ -898,7 +904,8 @@ class FloorTwin:
             self._freqlimit(pub, row, now, states, demand_kw=0.0, temp=self._source_temp(m.outdoor, states),
                             dhw_on=bool(m.dhw), blocked=True, why="dhw" if m.dhw else "inactive")
         if outside_hours or not ready:
-            gain_now = float(tn.gains_kw(p, m.pv_kw, m.sun, m.fireplace, afternoon_share=tn.afternoon(now))) \
+            gain_now = float(tn.gains_kw(p, m.pv_kw, m.sun, m.fireplace, afternoon_share=tn.afternoon(now),
+                                         season=solar.season(now))) \
                 + _wind_now(p, m)
             raw = controller.emergency_curve(p, target_eff, m.outdoor, gain_now)
             c = dict(c) if ready else {}
@@ -1679,6 +1686,7 @@ class FloorTwin:
             if prev.get("heat_kw") and 0.0 <= elapsed <= PLAN_PREV_MAX_H else None
         now_kw = float(m.power_kw or 0.0)
         heat_h = [now_kw if v is None else float(v) for v in heat_h] if heat_h else [now_kw] * hours
+        pv = pv * rooms.sun_share(now + (np.arange(n) + 0.5) * tn.STEP_H * 3600.0, model)     # 0.105.0
         X = rooms.horizon_inputs(n, fire=fire, pv_kw=pv, heat_kw=tn.hourly_to_steps(heat_h, n), ta=ta,
                                  room_ref=float(m.room), start=now)
         live = self.state.setdefault("rooms_live", {})

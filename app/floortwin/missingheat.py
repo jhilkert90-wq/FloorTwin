@@ -28,6 +28,7 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 
 from . import model as tn
+from . import solar
 
 LOGGER = logging.getLogger(__name__)
 
@@ -167,7 +168,8 @@ def evaluate(rows: Dict[str, np.ndarray], p: tn.TwoNodeParams) -> Dict[str, Any]
     i = np.clip(np.searchsorted(t, grid), 1, len(t) - 1)
     near = np.minimum(np.abs(t[i] - grid), np.abs(grid - t[i - 1]))
     bad = (near > GAP_S) | ~np.isfinite(rows["heat_kwh"][i])     # row i holds the energy of this step
-    gain = np.asarray(tn.gains_kw(p, pv, sun, fire, afternoon_share=tn.afternoon(grid + dt_s / 2.0)))
+    gain = np.asarray(tn.gains_kw(p, pv, sun, fire, afternoon_share=tn.afternoon(grid + dt_s / 2.0),
+                                  season=solar.season(grid)))
     coef = gains._coef()
     if coef is not None:
         gain = gain + gains.basis(((grid + dt_s / 2.0) / 3600.0) % 24.0) @ coef

@@ -429,6 +429,10 @@ Mit `pv_forecast_entity` plant FloorTwin die Sonne im Voraus.
             watts: "{{ forecast.watts }}"
   ```
 
+- **Jahresgang der Sonnenwärme (0.105.0, in Erprobung):** Im Sommer kommt bei gleicher PV-Leistung weniger
+  Sonne durch die Fenster als im Winter. Trage `pv_south_kwp` und `pv_north_kwp` ein (nur die Module, die dein
+  PV-Sensor misst) und schalte **Entwicklung → Jahresgang der Sonnenwärme** ein. Die Tabelle dort vergleicht
+  beide Rechnungen Monat für Monat mit deinen eigenen Daten, auch solange die Funktion aus ist.
 - **Solcast, Listen und mehrere Sensoren (0.103.0, in Erprobung):** Schalte **Entwicklung → Weitere
   PV-Prognosen** ein. FloorTwin liest dann auch Solcast (`detailedForecast` oder `detailedHourly`; in den
   Optionen der Integration dürfen diese Attribute nicht ausgeschaltet sein) und Listen mit Zeit und

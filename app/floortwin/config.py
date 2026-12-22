@@ -128,6 +128,7 @@ DEFAULTS: Dict[str, Any] = {
     "two_node_fit_airing_drop_k": 0.25,         # 0.60.0: the fit's own airing filter (fall in 60 min); 0 = off
     "two_node_fit_heat_balance": False,         # 0.99.0 (under trial): use the set fitted with the measured heat
     "pv_forecast_formats": False,               # 0.103.0 (under trial): Solcast, lists, several forecast sensors
+    "sun_season": False,                        # 0.105.0 (under trial): yearly course of the sun heat per kW PV
     "setup_guide": False,                       # 0.103.0 (under trial): guided setup with the mode switch
     "two_node_disturbance_keep": False,         # 0.99.0 (under trial): carry the unexplained heat over to a new set
     "two_node_params_source": "auto",       # auto (0.98.0: default) = nightly fit once it has learned; config

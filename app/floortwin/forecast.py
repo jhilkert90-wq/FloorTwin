@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional, Sequence
 
 import numpy as np
 
-from . import config
+from . import config, solar
 from . import model as tn
 from .observer import Measurement, disturbance_series
 
@@ -343,12 +343,13 @@ def horizon_inputs(p: tn.TwoNodeParams, m: Measurement, ha: Any, states: Dict[st
     pv = tn.hourly_to_steps([max(0.0, v) for v in pv_h], n) / 1000.0
     fire = fire_steps(m, states, n, now)
     t0 = (now or datetime.now(timezone.utc)).timestamp()
-    pm = tn.afternoon(t0 + (np.arange(n) + 0.5) * tn.STEP_H * 3600.0)
+    times = t0 + (np.arange(n) + 0.5) * tn.STEP_H * 3600.0
+    pm = tn.afternoon(times)
     from . import gains                                # 0.43.0: daily pattern of the unexplained heat
     prof = gains.expected_steps(n, tn.STEP_H, now)
     from . import sunprofile                           # 0.95.0: the sun protection's daily course
     sun = sunprofile.expected_steps(n, tn.STEP_H, float(m.sun or 0.0), now)
-    gain = tn.gains_kw(p, pv, sun, fire, afternoon_share=pm) + prof
+    gain = tn.gains_kw(p, pv, sun, fire, afternoon_share=pm, season=solar.season(times)) + prof
     if carry:
         gain = gain + disturbance_steps(n, disturbance_kw, disturbance_slow_kw, now)
     if getattr(p, "uw", 0.0) > 0 and m.room is not None:      # 0.76.0: wind heat loss (room ≈ now)

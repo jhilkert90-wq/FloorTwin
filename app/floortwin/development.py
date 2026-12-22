@@ -148,7 +148,38 @@ def pv_results() -> Optional[Dict[str, Any]]:
             "columns": [t("Sensor"), t("Format"), t("heute"), t("morgen")], "rows": rows}
 
 
+def season_results() -> Optional[Dict[str, Any]]:
+    """Both ways per calendar month (0.105.0, ``sunseason``), also while switched off."""
+    from . import solar, sunseason
+    if sum(solar.sizes()) <= 0.0:
+        return {"text": t("Trage zuerst die Größe deiner PV ein: Einstellungen → Einrichtung oder Experteneinstellungen → PV- und Wetterprognose."),
+                "columns": [], "rows": []}
+    found = sunseason.months()
+    if not found:
+        return None
+
+    def signed(v: float) -> str:
+        return ("+" if v >= 0.005 else "") + f"{num(v, 2)} K"
+
+    rows = []
+    for key, m in reversed(list(found.items())):
+        a, b = m["off"], m["on"]
+        rows.append([f"{key[5:]}/{key[:4]}", f"{num(a['mae'], 2)} K", f"{num(b['mae'], 2)} K",
+                     signed(a["bias"]), signed(b["bias"])])
+    n = sum(m["sunny"] for m in found.values())
+    mean = [sum(m[k]["mae"] * m["sunny"] for m in found.values()) / n for k in ("off", "on")]
+    rows.append([t("zusammen"), f"{num(mean[0], 2)} K", f"{num(mean[1], 2)} K", "", ""])
+    return {"text": t("Fehler der Raumtemperatur in sonnigen Stunden, 8 h voraus. Jeder Monat wird mit dem vorhergesagt, was in den 60 Tagen davor gelernt wurde. Verschiebung: plus = zu warm vorhergesagt."),
+            "columns": [t("Monat"), t("Fehler bisher"), t("mit Jahresgang"), t("Verschiebung bisher"), t("mit Jahresgang")],
+            "rows": rows}
+
+
 FEATURES: List[Feature] = [
+    Feature(option="sun_season", name=N_("Jahresgang der Sonnenwärme"),
+            text=N_("Im Winter scheint die tiefe Sonne in die Fenster, im Sommer vor allem aufs Dach, auch aufs Norddach. Zur gleichen PV-Leistung gehört dann weniger Wärme im Raum. Bisher lernt FloorTwin das erst über Wochen nach. Eingeschaltet rechnet es den Jahresgang aus Sonnenstand und Größe deiner PV mit ein."),
+            since="0.105.0", place=N_("Einstellungen → Experteneinstellungen → Modell und Fit"),
+            measured=N_("Nachgerechnet mit den Daten eines Hauses in 8 Monaten: Fehler der Raumtemperatur in sonnigen Stunden nach 8 h 0,16 statt 0,21 K, in keinem Monat schlechter. Für Juni bis Oktober fehlen Daten."),
+            results=season_results),
     Feature(option="setup_guide", name=N_("Geführte Einrichtung"),
             text=N_("Führt in sechs Schritten von den Sensoren bis zum Einschalten: mit fertiger Automation aus deinen eigenen Entitäten und einem Umschalter zwischen Schatten und Aktiv, der vorher alles Nötige prüft. Eingeschaltet steht sie oben auf der Seite Einstellungen. An der Regelung ändert sie nichts."),
             since="0.103.0", place=N_("Einstellungen, ganz oben"),

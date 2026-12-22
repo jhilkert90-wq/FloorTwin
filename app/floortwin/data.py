@@ -23,6 +23,7 @@ import numpy as np
 import pandas as pd
 
 from . import model as tn
+from . import location, solar
 
 GRID = "10min"
 DATA_RULES_VERSION = 2          # 2 (0.77.0): defrost heat during DHW counts for the floor
@@ -288,6 +289,24 @@ def dip_mask(rt: np.ndarray, drop_k: float, steps: Optional[int] = None,
     return out
 
 
+def pv_outage(g: pd.DataFrame) -> np.ndarray:
+    """Rows of days on which the PV sensor stayed at 0 from morning to evening (0.105.0).
+
+    The grid stores a missing PV reading as 0, because many inverters go silent at night.  A whole day at
+    0 is an outage or snow on the modules, not a day without sun: the fits must not learn from it."""
+    if "PV" not in g or not len(g):
+        return np.zeros(len(g), dtype=bool)
+    pv = np.nan_to_num(g["PV"].to_numpy(dtype=float), nan=0.0)
+    if not (pv > 0.0).any():                                     # no PV at all
+        return np.zeros(len(g), dtype=bool)
+    t = np.array([x.timestamp() for x in g.index])
+    day = np.floor((t + 3600.0 * location.longitude() / 15.0) / 86400.0).astype(int)
+    day -= day.min()
+    light = np.bincount(day, weights=(solar.position(t)[0] > 0.1).astype(float))
+    seen = np.bincount(day, weights=(pv > 0.0).astype(float))
+    return ((light >= 12) & (seen == 0))[day]                    # at least 2 h of daylight in the grid
+
+
 def prepare(g: pd.DataFrame, drop_k: float, steps: Optional[int] = None) -> pd.DataFrame:
     """Grid for fits (0.43.0): room dropouts repaired, airing rows flagged (column ``dip``).
 
@@ -296,7 +315,10 @@ def prepare(g: pd.DataFrame, drop_k: float, steps: Optional[int] = None) -> pd.D
         return g.assign(dip=False)
     rt = repair_rt_dropouts(g["RT"].to_numpy(dtype=float))
     fire = g["fireplace"].to_numpy(dtype=float) if "fireplace" in g else None
-    return g.assign(RT=rt, dip=dip_mask(rt, drop_k, steps, fire))
+    out = g.assign(RT=rt, dip=dip_mask(rt, drop_k, steps, fire))
+    if "ok" in out:
+        out["ok"] = out["ok"].astype(bool) & ~pv_outage(g)
+    return out
 
 
 class Windows:
@@ -314,7 +336,10 @@ class Windows:
         self.ta = take("AT", 1, HORIZON)
         self.pv = take("PV", 1, HORIZON) / 1000.0
         self.sun = take("sun", 1, HORIZON)
-        pm = tn.afternoon(np.array([t.timestamp() for t in g.index]))
+        times = np.array([t.timestamp() for t in g.index])
+        pm = tn.afternoon(times)
+        yearly = solar.season(times)                       # 0.105.0
+        self.season = np.stack([yearly[i + 1:i + 1 + HORIZON] for i in starts]) if len(starts) else np.empty((0, HORIZON))
         self.pm = np.stack([pm[i + 1:i + 1 + HORIZON] for i in starts]) if len(starts) else np.empty((0, HORIZON))
         self.fire = take("fireplace", 1, HORIZON)
         self.outlet = take("VLT", 1, HORIZON)
@@ -359,7 +384,7 @@ def screed_at_start(p: tn.TwoNodeParams, w: Windows) -> np.ndarray:
 
 
 def predict(p: tn.TwoNodeParams, w: Windows, extra_gain: Optional[np.ndarray] = None) -> np.ndarray:
-    gain = tn.gains_kw(p, w.pv, w.sun, w.fire, afternoon_share=w.pm)
+    gain = tn.gains_kw(p, w.pv, w.sun, w.fire, afternoon_share=w.pm, season=w.season)
     if extra_gain is not None:
         gain = gain + extra_gain
     # 0.79.0: the wind loss at the predicted room (before: the measured one – future information)

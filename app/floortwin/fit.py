@@ -38,7 +38,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
-from . import config
+from . import config, location, solar
 from . import data as tdd
 from . import model as tn
 
@@ -489,6 +489,8 @@ def load_set(name: str) -> Optional[tn.TwoNodeParams]:
         base = config_params()
         p = replace(base, **{k: float(data["params"][k]) for k in tdd.PARAM_KEYS
                              if k in data["params"] or k not in tdd.NEW_PARAM_KEYS})   # older sets lack them
+        # 0.105.0: the season the learned sun heat stands for (0 while ``sun_season`` is off)
+        p = replace(p, sun_ref=solar.reference(data.get("data_from"), data.get("data_to")))
         return p if p.valid() else None
     except (KeyError, TypeError, ValueError):
         return None
@@ -727,6 +729,7 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = 
     if fire_temp:                         # gfp is the fireplace module's learned heat (fitted there)
         from . import fireplace
         current = fireplace.params(current, balance=False)
+    current = current.with_sun_ref(solar.reference(g.index.min(), end))     # 0.105.0
     fixed, info = fixed_params(g[g.index < val_from], train, fire_temp)
     result.update(info, fixed=sorted(fixed))
     result["airing_rows"] = int(g["dip"].sum())
@@ -1128,6 +1131,12 @@ def run(do_ingest: bool = True, do_fit: bool = True, ha_client: Any = None) -> D
         except Exception as exc:  # pragma: no cover - logged, never fatal
             LOGGER.exception("Fit with the heat balance failed")
             summary["heat_balance"] = {"status": "error", "reason": str(exc)}
+        try:                                    # 0.105.0: yearly course of the sun heat, checked per month
+            from . import sunseason
+            summary["sun_season"] = sunseason.nightly(store)
+        except Exception as exc:  # pragma: no cover - logged, never fatal
+            LOGGER.exception("Check of the sun heat's yearly course failed")
+            summary["sun_season"] = {"status": "error", "reason": str(exc)}
         try:                                    # 0.43.0: daily pattern of the unexplained heat
             from . import gains
             if gains.enabled() and len(store):
@@ -1160,6 +1169,7 @@ def main(argv=None) -> int:
     ap.add_argument("--no-fit", action="store_true", help="only update the store")
     args = ap.parse_args(argv)
     config.load()
+    location.load_saved()          # 0.105.0: own process – before, it learned with the default longitude
     logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s",
                         stream=sys.stdout, force=True)
     summary = run(do_ingest=not args.no_ingest, do_fit=not args.no_fit)

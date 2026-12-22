@@ -41,7 +41,7 @@ FIELDS: List[Tuple[str, str, str, Optional[Tuple[float, float, float]], str]] = 
     ("flow_lpm", N_("Durchfluss Heizkreis (l/min)"), "num", (2.0, 60.0, 0.5), ""),
     ("fireplace_kw", N_("Kamin-Nennleistung (kW, 0 = keiner)"), "num", (0.0, 20.0, 0.5), ""),
     ("glazing", N_("Fensterflächen Richtung Sonne"), "sel", None, ""),
-    ("pv_south_kwp", N_("PV nach Süd, Ost und West (kWp)"), "num", (0.0, 200.0, 0.1), N_("0 = keine PV. Daraus und aus der Jahreszeit folgt, wie viel Sonnenwärme zu 1 kW PV gehört.")),
+    ("pv_south_kwp", N_("PV nach Süd, Ost und West (kWp)"), "num", (0.0, 200.0, 0.1), N_("0 = keine PV. Nur die Module, die dein PV-Sensor misst. Daraus und aus der Jahreszeit folgt, wie viel Sonnenwärme zu 1 kW PV gehört.")),
     ("pv_north_kwp", N_("PV nach Nord (kWp)"), "num", (0.0, 200.0, 0.1), N_("Bringt im Winter wenig, im Sommer fast so viel wie ein Süddach.")),
 ]
 WZ_PARAMS = ("u", "cs", "r", "cr", "gpv", "gfp", "q0", "s0", "eta", "flow_lpm", "p_max_kw")

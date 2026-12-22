@@ -29,7 +29,7 @@ from typing import Any, Dict, List, Optional, Sequence
 import numpy as np
 import pandas as pd
 
-from . import config, location
+from . import config, location, solar
 
 LOGGER = logging.getLogger(__name__)
 
@@ -220,12 +220,19 @@ def clean(series: pd.Series) -> pd.Series:
     return series.where((series - med).abs() <= SPIKE_K)
 
 
-def features(house: pd.DataFrame) -> pd.DataFrame:
+def sun_share(times: Any, model: Dict[str, Any]) -> Any:
+    """0.105.0: factor on the PV for the season; 1 for models learned without the yearly course."""
+    ref = solar.reference(*model["sun_window"]) if model.get("sun_window") else 0.0
+    return solar.season(times) / ref if ref > 0.0 else 1.0
+
+
+def features(house: pd.DataFrame, model: Optional[Dict[str, Any]] = None) -> pd.DataFrame:
     """Inputs per 10-min row from the house store (fit grid: P already in kW, PV in W → kW)."""
+    share = sun_share(np.array([t.timestamp() for t in house.index]), model) if (model or {}).get("sun_window") else 1.0
     fire = house["fireplace"].fillna(0.0) if "fireplace" in house else pd.Series(0.0, index=house.index)
     return pd.DataFrame({
         "fire": fire.clip(0.0, 1.0),
-        "pv": house["PV"].fillna(0.0).clip(lower=0.0) / 1000.0 if "PV" in house else 0.0,
+        "pv": house["PV"].fillna(0.0).clip(lower=0.0) / 1000.0 * share if "PV" in house else 0.0,
         "heat": house["P"].fillna(0.0).clip(lower=0.0) if "P" in house else 0.0,
         "dout": house["AT"] - house["RT"],
         "am": morning(house.index),
@@ -376,7 +383,9 @@ def fit_all(house: pd.DataFrame, grid: pd.DataFrame, rooms: Sequence[Any],
     now = now or datetime.now(timezone.utc)
     if not len(house) or not len(grid):
         return {"status": "skipped", "reason": "no data", "rooms": {}}
-    X = features(house)
+    # 0.105.0: with the yearly course the sun of the season the rooms are learned in counts as 1
+    sun = {"sun_window": [house.index[0].isoformat(), house.index[-1].isoformat()]} if solar.enabled() else {}
+    X = features(house, sun)
     usable = house["ok"].astype(bool) & (house["dhw"].fillna(0.0) < 0.5 if "dhw" in house else True)
     out: Dict[str, Any] = {}
     for r in rooms:
@@ -386,7 +395,7 @@ def fit_all(house: pd.DataFrame, grid: pd.DataFrame, rooms: Sequence[Any],
         t_room = clean(grid[r.name].reindex(house.index))
         d = t_room - house["RT"]
         out[r.name] = fit_room(d, X, usable & d.notna())
-    return {"status": "ok", "version": MODEL_VERSION, "fitted_at": pd.Timestamp(now).isoformat(), "rooms": out}
+    return {"status": "ok", "version": MODEL_VERSION, "fitted_at": pd.Timestamp(now).isoformat(), "rooms": out, **sun}
 
 
 def disturbance_response(coef: Dict[str, Any], X: pd.DataFrame) -> np.ndarray:
@@ -428,7 +437,7 @@ def balance_input(house: pd.DataFrame, grid: pd.DataFrame, model: Dict[str, Any]
     h = house[house.index >= start]
     if not len(h):
         return {"rooms": {}}
-    X = features(h)
+    X = features(h, model)
     usable = h["ok"].astype(bool) & (h["dhw"].fillna(0.0) < 0.5 if "dhw" in h else True)
     loc = h.index.tz_convert(location.time_zone())
     day = pd.Index([str(d) for d in loc.date])

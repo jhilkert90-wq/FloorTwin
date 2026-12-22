@@ -356,7 +356,7 @@ EXPERT_GROUPS: List[Tuple[str, Tuple[str, ...]]] = [
     (N_("Speicher und Preise"), ("storage_", "price_", "pv_offset", "household_", "battery_", "electricity_", "feed_in")),
     (N_("Warmwasser"), ("dhw_",)),
     (N_("Wärmepumpe"), ("hp_", "cop_", "profile_", "standby_", "heat_forecast")),
-    (N_("Modell und Fit"), ("two_node_", "heat_carrier", "floor_min_spread", "fireplace_duration")),
+    (N_("Modell und Fit"), ("two_node_", "disturbance_", "heat_carrier", "floor_min_spread", "fireplace_duration")),
     (N_("Kühlung"), ("cooling_",)),
     ("MQTT", ("mqtt_",)),
 ]

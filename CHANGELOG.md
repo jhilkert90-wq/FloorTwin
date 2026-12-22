@@ -8,6 +8,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.97.1] - 2026-12-22
+
+### Changed
+- Expert settings: the option `disturbance_forecast` is now in the group "Modell und Fit", next to the
+  other options for unexplained heat, instead of "Sonstiges".
+
 ## [0.97.0] - 2026-12-22
 
 ### Added
@@ -2275,7 +2281,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.97.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.97.1...HEAD
+[0.97.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.97.0...v0.97.1
 [0.97.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.96.2...v0.97.0
 [0.96.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.96.1...v0.96.2
 [0.96.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.96.0...v0.96.1

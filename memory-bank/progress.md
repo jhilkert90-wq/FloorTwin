@@ -1,5 +1,8 @@
 # Progress
 
+## Changed (0.97.1)
+- `disturbance_forecast` is in the model group of the expert settings.
+
 ## Added / changed (0.97.0)
 - Option `disturbance_forecast` (default `fade`; `off` = plan and heat forecast without the disturbance).
 - Missing heat of the model learned and checked once a day, logged only (`missingheat.py`).

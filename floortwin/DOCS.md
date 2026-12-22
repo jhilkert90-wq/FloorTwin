@@ -336,7 +336,8 @@ PV heat that will not come. "Modell & Fit" lists the corrected hours. Option
 (airing, cooking, guests). The storage plan assumes that this goes on for a while and fades. With
 the option `disturbance_forecast` = `off` (default `fade`) the plan leaves it out. In tests that made
 the forecast 12–24 h ahead more accurate at the same cost, but on one cold morning the room was
-below the band a little longer. The comfort start and controller C always count it.
+below the band a little longer. The comfort start and controller C always count it. The option is in the
+dashboard under Einstellungen → Experteneinstellungen → Modell und Fit (view Experte).
 
 **Missing heat (0.97.0, observation only).** "Modell & Fit" shows how much heat the model lacks on
 average over the last 7 days and whether the forecast would be more accurate with it. It is only

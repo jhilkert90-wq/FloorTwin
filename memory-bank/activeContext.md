@@ -1,6 +1,10 @@
 # Active context
 
-_Last updated: 2026-12-22 (0.97.0)_
+_Last updated: 2026-12-22 (0.97.1)_
+
+## 0.97.1 (2026-12-22) – option moved
+- Owner asked to move `disturbance_forecast` from "Sonstiges" to the model group in the expert
+  settings (`settings.EXPERT_GROUPS`). New option prefixes need a group there.
 
 ## 0.97.0 (2026-12-22) – plan vs actual: disturbance option, missing heat logged
 - Owner asked how plan and actual compare and whether it can be improved

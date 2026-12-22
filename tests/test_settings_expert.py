@@ -51,3 +51,10 @@ def test_cleanup_drops_only_saved_defaults(opts):
     assert set(saved) == set(config.BASIC) | {"cascade_kp"}
     assert config.CASCADE_KP == 1.7 and config.TWO_NODE_CR == config.DEFAULTS["two_node_cr"]
     assert settings.expert_cleanup()["removed"] == 0
+
+
+def test_disturbance_forecast_stands_with_the_other_disturbance_options(opts):
+    groups = {g["name"]: [o["key"] for o in g["options"]] for g in settings.expert_view()["groups"]}
+    keys = groups["Modell und Fit"]
+    assert keys.index("disturbance_forecast") == keys.index("two_node_disturbance_slow_hours") + 1
+    assert "disturbance_forecast" not in groups["Sonstiges"]

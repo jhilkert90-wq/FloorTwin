@@ -1,6 +1,23 @@
 # Active context
 
-_Last updated: 2026-12-22 (0.97.1)_
+_Last updated: 2026-12-22 (0.98.0)_
+
+## 0.98.0 (2026-12-22) – fresh-eyes review, package 1
+- Owner asked for a review as if the add-on were unknown (ease of use, physics, mathematics, start).
+  Rating: physics and mathematics good, start for newcomers weak. Plan with 24 points approved;
+  package 1 is done: fit deadlock, fit without a heat meter, `auto` by default, setup warnings,
+  watchdog and a fail-safe example automation.
+- Owner's rule: every new feature starts on the page "Entwicklung", off by default, and moves to its
+  permanent place only after the owner's release (`development.py`, CLAUDE.md, `test_development.py`).
+- Next, not started, each needs the owner's go: package 2 = daily energy balance for U in the fit and
+  the uneven speed of the disturbance (both start on that page); package 3 = guided setup, more
+  sensors in the picker, more PV forecast formats, `mode` switch, order of the expert options, German
+  documentation; package 4 = sun without PV, PV size in the assistant, port 8099 off, no access to
+  other add-ons' configuration, minimum hardware, savings of a whole month in the README.
+- Floor covering in the assistant: tiles 10.8 W/(m²·K) is only the surface; left as it is until there
+  are measurements of a house with tiles.
+- Owner should replace the heat pump automation (old example has no age check) and switch on the
+  add-on's Watchdog.
 
 ## 0.97.1 (2026-12-22) – option moved
 - Owner asked to move `disturbance_forecast` from "Sonstiges" to the model group in the expert

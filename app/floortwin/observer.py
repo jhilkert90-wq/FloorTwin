@@ -143,7 +143,8 @@ def read_measurement(ha: Any, states: Dict[str, Any]) -> Measurement:
     if power_w is not None:
         power = power_w / 1000.0
     elif outlet is not None and inlet is not None:
-        power = (flow or config.TWO_NODE_FLOW_LPM) * tn.kj_per_l_k() / 60.0 * (outlet - inlet)
+        # 0.98.0: a measured flow of 0 is no heat (before, 0 fell back to the fixed flow)
+        power = max(0.0, float(config.TWO_NODE_FLOW_LPM) if flow is None else flow) * tn.kj_per_l_k() / 60.0 * (outlet - inlet)
     else:
         power = None
     if dhw and power is not None:

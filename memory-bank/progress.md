@@ -1,5 +1,11 @@
 # Progress
 
+## Added / fixed (0.98.0)
+- Page "Entwicklung" for features under trial (`development.py`), empty so far.
+- Fit: no deadlock any more (`limit_curve`), first fit without limits, works without a heat meter.
+- `two_node_params_source: auto` by default; setup check for reference house, flow, hot-water status.
+- `heartbeat.py`, `/api/health` 503, Supervisor watchdog; example automation with a fallback.
+
 ## Changed (0.97.1)
 - `disturbance_forecast` is in the model group of the expert settings.
 

@@ -131,13 +131,15 @@ FloorTwin runs without the owner's NIBE set-up. All entity options start empty; 
 |---|---|
 | `indoor_temp_entity` | room temperature (mean of the rooms) |
 | `target_indoor_temp_entity` | room target (e.g. an `input_number`) |
-| `outdoor_temp_entity` | outdoor temperature; without it the weather forecast's value now (`openweathermap_temp_entity`), without both the status is "Fühler fehlen" |
+| `outdoor_temp_entity` | outdoor temperature, needed to learn the house; during an outage the weather forecast's value now (`openweathermap_temp_entity`), without both the status is "Fühler fehlen" |
 | `outlet_temp_entity` | supply temperature of the floor loop |
-| `thermal_power_entity` or `inlet_temp_entity` | heat into the floor (or the return, then heat = flow × ΔT); recommended – without both the model learns less and the start push stays at a fixed +1 K |
+| `inlet_temp_entity` | return temperature, needed to learn the house |
+| `thermal_power_entity` | heat output of the heat pump (heat meter); without it the control loop and, since 0.98.0, the nightly fit compute heat = flow × spread with `flow_rate_entity`, else `two_node_flow_lpm` |
 
 Then:
 1. Open the dashboard page **Einstellungen → Einrichtung** and enter the house data; *Übernehmen* writes the first
-   model values and sets `two_node_params_source: auto`, so the nightly fit takes over.
+   model values. The nightly fit takes over once it has learned (`two_node_params_source: auto`, the
+   default since 0.98.0; a saved `config` stays).
 2. Run in `mode: shadow` for a few days and compare `sensor.floortwin_outlet` with your heating
    curve. Shadow needs nothing from the legacy add-on: FloorTwin compares itself with the outlet
    the heating really runs with – `hp_supply_setpoint_entity` (the heat pump's own supply
@@ -178,6 +180,23 @@ a section that fails to load shows "Dieser Bereich konnte nicht geladen werden: 
 and the other sections still work. The full traceback is in the add-on log ("Einstellungen:
 section … failed").
 
+## Page "Entwicklung" (0.98.0)
+Every new feature appears first on the page **Entwicklung** (view *Experte*) and is switched off.
+Switched off, FloorTwin computes exactly as without it. The page shows what the feature does, since
+which version, what was measured so far and where it will move, and it has a switch (only through
+Home Assistant; it saves an expert option and acts from the next control cycle). Once released the
+feature moves to its permanent place and leaves the page; the option keeps its name, so a saved
+setting stays. Features that are not released are removed. Bug fixes and safety go straight to
+their place. `GET /api/development`, action `dev_switch`; the list is `app/floortwin/development.py`.
+
+## Watchdog and silent add-on (0.98.0)
+The control loop writes `heartbeat` in the data folder before and after every cycle, also when a
+cycle failed or Home Assistant was unreachable. `GET /api/health` answers 503 once the file has not
+changed for 45 minutes (or 4 × `cycle_interval_minutes`, if longer), counted on the monotonic clock
+from the last change the web process saw. With the add-on's *Watchdog* switch on, the Supervisor
+restarts the add-on after two such answers. The example automation in the add-on documentation
+checks `last_updated` of `sensor.floortwin_status` and falls back to a fixed supply temperature.
+
 ## Setup check (dashboard page "Einstellungen", section "Einrichtung prüfen", 0.94.0)
 `web/setup.py` checks the installation and gives each point a level (`ok`, `info`, `warn`, `bad`)
 and one sentence of what to do. The states come straight from Home Assistant when the dashboard
@@ -187,11 +206,13 @@ loop writes every cycle (then a sensor that was never seen reads "noch nicht gep
 | Point | ok | warn / bad |
 |---|---|---|
 | room, target, outdoor, supply (required) | set, found, available, unit known, value in range | bad: not set, not in Home Assistant, unavailable, no number; warn: no unit, unknown unit, out of range |
-| thermal power or return (one is required) | as above | bad when neither is set |
+| thermal power or return | as above | bad when neither is set |
+| flow in the model (0.98.0) | `two_node_flow_lpm` within 15 % of heat output / spread (median of the heating cycles of 24 h with at least 2 K spread and 1 kW, at least 12) | warn: further apart, or the default while the heat is computed from the flow; info: default not checked yet |
+| hot-water status (0.98.0, only when `dhw_status_entity` is empty) | – | warn: the supply went more than 5 K above `clamp_max_abs`; info otherwise |
 | flow, electricity, PV (optional) | only listed when set | warn instead of bad |
 | weather entity | set and available | warn: none, not found, unavailable |
 | supply and return | supply above the return | bad: supply colder by more than 0.5 K in over half of the heating cycles (power above 0.5 kW, no hot water) of 24 h, at least 12 of them |
-| model | learned parameters (fit date) | info: start values, or fixed parameters (`two_node_params_source: config`) |
+| model | learned parameters (fit date) | warn (0.98.0): still the values of the reference house, or a sensor the fit needs is missing; info: start values, or fixed parameters (`two_node_params_source: config`) |
 | control cycle | last cycle at most 3 × `cycle_interval_minutes` old | bad: older, or no cycle |
 | mode | `active` | info: `shadow` |
 | output to the heat pump | the heat pump's setpoint within ±1 K of `target_outlet_temp_entity` in at least 80 % of the last 12 sending cycles (at least 6) | warn: below 80 %, or the last cycle sent nothing; info: shadow, or `hp_supply_setpoint_entity` not set |

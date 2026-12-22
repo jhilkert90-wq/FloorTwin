@@ -50,6 +50,7 @@ const PAGES = [
   { id: "statistik", label: tr("Statistik"), render: renderStats, needs: ["stats", "jobs"] },
   { id: "waermepumpe", label: tr("Wärmepumpe & Warmwasser"), render: (root) => combo(renderHeatPump, hasFeature("dhw") ? renderDhw : null)(root), needs: ["hp", "freqlimit", "defrost", "jobs", "dhw"] },
   { id: "einstellungen", label: tr("Einstellungen"), render: renderSettings, needs: ["settings"] },
+  { id: "entwicklung", label: tr("Entwicklung"), render: renderDevelopment, needs: ["development"], expert: true },
   { id: "verlauf", label: tr("Verlauf"), render: renderHistory, needs: ["history"], diag: true },
   { id: "heizkreise", label: tr("Heizkreise"), render: renderCircuits, needs: ["circuits", "jobs"], diag: true },
   { id: "kamin", label: tr("Kamin"), render: renderFire, needs: ["now", "timeline", "extras"], diag: true, feature: "fireplace" },
@@ -123,7 +124,7 @@ function width(el, fallback = 600) { return Math.max(260, Math.floor((el && el.c
 async function load(keys) {
   const map = { now: "./api/now", why: "./api/why", timeline: "./api/timeline?hours=24", loop: "./api/loop",
     history: `./api/history?hours=${S.hours}`, freqlimit: `./api/freqlimit?hours=${S.hours}`, hp: "./api/hp", defrost: "./api/defrost",
-    dhw: "./api/dhw?hours=48", circuits: "./api/circuits", rooms: "./api/rooms", sensors: "./api/sensors", fit: "./api/fit", settings: "./api/settings",
+    dhw: "./api/dhw?hours=48", circuits: "./api/circuits", rooms: "./api/rooms", sensors: "./api/sensors", fit: "./api/fit", settings: "./api/settings", development: "./api/development",
     storage: "./api/storage", stoSav: `./api/storage/savings?days=${S.stoSavDays}`, stoCop: "./api/storage/copmap",
     stoPe: `./api/storage/planeval?days=${S.stoPeDays}`, stoReplay: "./api/storage/replay", extras: "./api/status_extras", jobs: "./api/jobs",
     stats: `./api/stats?period=${S.statPeriod || "day"}` };
@@ -157,8 +158,10 @@ function renderNav(active) {
   const link = (p) => `<a href="#/${p.id}" class="${p.id === active.id ? "on" : ""}">${esc(p.label)}</a>`;
   const shown = PAGES.filter((p) => hasFeature(p.feature));
   const diag = shown.filter((p) => p.diag);
+  // 0.98.0: "Entwicklung" belongs to the expert view, too
+  const main = shown.filter((p) => !p.diag && (!p.expert || isExpert() || p.id === active.id));
   // 0.93.0: the Diagnose menu belongs to the expert view (a link from a standard page still opens it)
-  $("#nav").innerHTML = shown.filter((p) => !p.diag).map(link).join("") + (isExpert() || active.diag ?
+  $("#nav").innerHTML = main.map(link).join("") + (isExpert() || active.diag ?
     `<details class="diag${active.diag ? " on" : ""}"${active.diag ? " open" : ""}><summary>${tr("Diagnose")}</summary><div>${diag.map(link).join("")}</div></details>` : "");
 }
 
@@ -2043,6 +2046,20 @@ function renderSensors(root) {
     <div class="card mt"><h3>${tr("Meldungen")}</h3>
     <p class="sub">${tr("Jede Meldung steht im Sensor {0} (Zustand = Anzahl ausgefallener Fühler, Attribut message = fertiger Text, event_id zählt hoch). Eine Automation mit Auslöser auf event_id schickt message aufs Handy.", [`<code>${esc(H.entity)}</code>`])} ${H.notify_service ? tr("Direkt-Push an {0} ist eingeschaltet.", [`<code>${esc(H.notify_service)}</code>`]) : tr("Direkt-Push: Option notify_service (z. B. notify.mobile_app_handy) in den Experteneinstellungen.")}</p>
     ${evs ? `<div class="scroll"><table class="t"><thead><tr><th>${tr("Zeit")}</th><th>${tr("Ereignis")}</th><th>${tr("Fühler")}</th><th>${tr("Minuten")}</th></tr></thead><tbody>${evs}</tbody></table></div>` : `<p class="sub">${tr("Noch keine Meldungen.")}</p>`}</div>`;
+}
+
+/* 0.98.0: features under trial – every new one starts here, switched off (app/floortwin/development.py) */
+function renderDevelopment(root) {
+  const F = (S.development || {}).features || [];
+  const cards = F.map((f) => `<div class="card mt"><h3>${esc(f.name)} <span class="pill ${f.on ? "ok" : ""}">${f.on ? tr("an") : tr("aus")}</span></h3>
+    <p>${esc(f.text)}</p>
+    <p class="sub"><b>${tr("Bisher gemessen:")}</b> ${f.measured ? esc(f.measured) : tr("noch nichts")}</p>
+    <p class="sub">${tr("Seit Version {0} · kommt nach der Freigabe nach: {1}", [esc(f.since), esc(f.place)])} · <code>${esc(f.option)}</code></p>
+    ${S.meta && S.meta.ingress ? `<div>${actionBtn("dev_switch", f.on ? tr("Ausschalten") : tr("Einschalten"), { body: { option: f.option, on: !f.on }, primary: !f.on, reload: true })} <span class="act-msg sub"></span></div>` : ""}</div>`).join("");
+  root.innerHTML = `<div class="card"><h3>${tr("Entwicklung")}</h3>
+    <p class="sub">${tr("Neue Funktionen erscheinen zuerst hier und sind ausgeschaltet. Ausgeschaltet rechnet FloorTwin genau wie ohne sie. Nach der Freigabe ziehen sie an ihren festen Platz um; deine Einstellung bleibt dabei erhalten.")}</p>
+    ${F.length ? actionNote() : `<p>${tr("Zurzeit ist nichts in Erprobung.")}</p>`}</div>${cards}`;
+  wireActions(root);
 }
 
 function renderRooms(root) {

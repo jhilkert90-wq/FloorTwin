@@ -33,9 +33,10 @@ This page is the short guide. Every detail (formulas, all options, every sensor)
    |---|---|
    | `indoor_temp_entity` | room temperature (the mean of the rooms) |
    | `target_indoor_temp_entity` | room target, e.g. an `input_number` |
-   | `outdoor_temp_entity` | outdoor temperature (without it: the weather entity) |
+   | `outdoor_temp_entity` | outdoor temperature (the weather entity only bridges an outage) |
    | `outlet_temp_entity` | supply temperature of the floor loop |
-   | `thermal_power_entity` or `inlet_temp_entity` | heat into the floor, or the return (heat = flow × spread) |
+   | `inlet_temp_entity` | return temperature, needed to learn the house |
+   | `thermal_power_entity` | heat output, if you have a heat meter; without it heat = flow × spread, so set `flow_rate_entity` or the flow in the setup |
 
    Units are read from each sensor (W or kW, °C or °F, l/min or m³/h); time zone and currency
    come from Home Assistant's general settings.
@@ -46,14 +47,18 @@ This page is the short guide. Every detail (formulas, all options, every sensor)
      −20 … 50 kW); the optional ones (flow, electricity, PV) only when set;
    - the weather entity (without it the plan has no outdoor forecast);
    - supply and return swapped (supply colder than the return in most heating cycles of 24 h);
-   - the model (learned or start values), the age of the last control cycle, the mode;
+   - the flow the model uses against heat output and spread (more than 15 % apart: yellow), and a
+     missing hot-water status, without which a charge counts as space heating (0.98.0);
+   - the model: learned, start values, or yellow while it is still the reference house or a sensor
+     is missing that the nightly fit needs; the age of the last control cycle, the mode;
    - the output to the heat pump (step 5) and, when found, the legacy add-on.
 
    A red point also shows on the **Übersicht** as a card *Einrichtung · n offen*.
 3. **Start in shadow** (`mode: shadow`, the default). FloorTwin only computes and writes its own
    `sensor.floortwin_*` sensors; nothing goes to the heat pump. On **Einstellungen → Einrichtung**
    enter a few house data (heat load, floor area, screed thickness, floor covering). This gives
-   the first model values; the nightly fit refines them. Old measurements (InfluxDB, the Home
+   the first model values; the nightly fit refines them. Do not skip this step: until the first fit
+   FloorTwin would compute with the reference house. Old measurements (InfluxDB, the Home
    Assistant history, wide tables or a FloorTwin fit grid) go into **Alte Messwerte importieren**
    on the same page.
 4. **Watch for a few days.** Compare `sensor.floortwin_outlet` with your heating curve. The page
@@ -67,26 +72,65 @@ This page is the short guide. Every detail (formulas, all options, every sensor)
 
    ```yaml
    alias: FloorTwin supply setpoint to the heat pump
-   mode: queued
+   mode: restart
    triggers:
      - trigger: state
        entity_id: sensor.ml_vorlauftemperatur
+     - trigger: state
+       entity_id: sensor.floortwin_status
+       attribute: last_updated
      - trigger: homeassistant
        event: start
      - trigger: time_pattern
        minutes: "/10"
-   conditions:
-     - condition: template
-       value_template: "{{ has_value('sensor.ml_vorlauftemperatur') }}"
+   variables:
+     fallback_c: 30        # supply to use when FloorTwin is silent
+     max_age_min: 45       # silent = no sign of life for this long
+     age_min: >-
+       {% set at = as_timestamp(state_attr('sensor.floortwin_status', 'last_updated'), none) %}
+       {{ ((as_timestamp(now()) - at) / 60) | round(0) if at is not none else 9999 }}
    actions:
-     - action: number.set_value
-       target:
-         entity_id: number.heat_pump_supply_setpoint
-       data:
-         value: "{{ states('sensor.ml_vorlauftemperatur') | float | round(1) }}"
+     - choose:
+         # FloorTwin is alive: pass its value on
+         - conditions: "{{ age_min | float < max_age_min and has_value('sensor.ml_vorlauftemperatur') }}"
+           sequence:
+             - action: number.set_value
+               target:
+                 entity_id: number.heat_pump_supply_setpoint
+               data:
+                 value: "{{ states('sensor.ml_vorlauftemperatur') | float | round(1) }}"
+         # FloorTwin is silent: wait 5 minutes (Home Assistant may just have started; a new value
+         # restarts this automation), then the fallback once, with a message
+         - conditions: "{{ age_min | float >= max_age_min }}"
+           sequence:
+             - delay: "00:05:00"
+             - condition: template
+               value_template: >-
+                 {{ (states('number.heat_pump_supply_setpoint') | float(0) - fallback_c) | abs > 0.4 }}
+             - action: number.set_value
+               target:
+                 entity_id: number.heat_pump_supply_setpoint
+               data:
+                 value: "{{ fallback_c }}"
+             - action: notify.mobile_app_my_phone
+               data:
+                 title: "⚠️ FloorTwin is silent"
+                 message: "No sign of life for {{ max_age_min }} minutes. The heat pump now gets a fixed {{ fallback_c }} °C."
    ```
 
    The time trigger writes the value again every 10 minutes, in case the heat pump lost it.
+
+   **Why the age check (0.98.0):** when the add-on stops or hangs, `sensor.ml_vorlauftemperatur`
+   keeps its last value. An automation that only copies it would send that value for days, also
+   when it gets colder. `sensor.floortwin_status` carries `last_updated` from every cycle, also
+   while hot water runs or a sensor is missing. For `fallback_c` take the supply your old heating
+   curve gives at about −5 °C: rather a bit too warm than a cold house. **Using an older version of
+   this automation? Please replace it.**
+
+   Also switch on **Watchdog** on the add-on's page in Home Assistant: the Supervisor then restarts
+   FloorTwin when its control loop has been silent for 45 minutes (`/api/health`). An unreachable
+   Home Assistant does not count as silent.
+
    Then set the expert option `hp_supply_setpoint_entity` to the heat pump's setpoint as a
    sensor. The setup check compares it with FloorTwin's value: green when it is within ±1 K in at
    least 80 % of the last two hours of sending cycles, yellow otherwise.
@@ -105,7 +149,7 @@ not set up (fireplace, hot water, NIBE degree minutes, frequency limit, defrost)
 most two charts per page. *Experte* adds the details: the hourly plan table, the simulation,
 screed and supply, COP, plan against reality and replays on *Plan & Speicher*; the power profile,
 frequency limit, net defrost heat and learning on *Wärmepumpe & Warmwasser*; the expert settings;
-and the **Diagnose** menu. Each browser remembers its choice; a new browser starts in Standard.
+the page **Entwicklung**; and the **Diagnose** menu. Each browser remembers its choice; a new browser starts in Standard.
 A link to a Diagnose page (e.g. *Heizkreise* from the settings) opens it in both views.
 
 | Page | What you see |
@@ -115,6 +159,7 @@ A link to a Diagnose page (e.g. *Heizkreise* from the settings) opens it in both
 | **Statistik** | heat, electricity, performance factor (COP over the period) and cost per day, week, month and year; heating and hot water separately; savings against two references (below) |
 | **Wärmepumpe & Warmwasser** | the heat pump now, its frequency limit and today's defrosts, then the hot-water tank and plan (if set up); in *Experte* the learned power profile, the limit's and defrost's charts and the learning buttons |
 | **Einstellungen** | the setup check with the sensor picker, installation assistant (start values), import of old measurements; in *Experte* also the expert settings (see below) |
+| **Entwicklung** | only in *Experte*: features under trial, each switched off until you switch it on (0.98.0) |
 | **Diagnose → Verlauf** | all measured values over 6 h to 7 days |
 | **Diagnose → Heizkreise** | hydraulic balancing per circuit |
 | **Diagnose → Kamin** | fireplace heat, learned fire course (only with a fireplace sensor) |

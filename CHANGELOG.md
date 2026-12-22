@@ -8,6 +8,33 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.98.0] - 2026-12-22
+
+### Added
+- New page **Entwicklung** (view *Experte*): new features start here, switched off, with a switch and
+  the results so far. Only after their release do they move to their permanent place. Nothing is under
+  trial yet.
+- Watchdog: with the add-on's *Watchdog* switch on, Home Assistant restarts FloorTwin when its control
+  loop has been silent for 45 minutes.
+- The setup check now warns when the model still uses the values of the reference house, when a sensor
+  the nightly fit needs is missing, when the flow does not match heat output and spread, and when the
+  hot-water status is missing and the supply gets as hot as for hot water.
+
+### Changed
+- `two_node_params_source` is `auto` by default: the learned values are used as soon as there are any. A
+  saved setting stays.
+- The example automation in the documentation notices when FloorTwin is silent, sets a fixed supply
+  temperature and sends a message. **Please replace your automation if you use the old example**: it
+  kept sending the last value when the add-on had stopped.
+
+### Fixed
+- The nightly fit could reject the same step every night and then never learned the house when the
+  start values were far off. It now takes as much of the step as changes the heating curve by 1 K, and
+  the very first fit has no step limit.
+- Without a heat output sensor the nightly fit never ran. It now computes the heat from flow and spread.
+- Without a heat output sensor a measured flow of 0 counted as the fixed flow; it is no heat now.
+- README: the controller runs every ten minutes, not every minute.
+
 ## [0.97.1] - 2026-12-22
 
 ### Changed
@@ -2281,7 +2308,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.97.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.98.0...HEAD
+[0.98.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.97.1...v0.98.0
 [0.97.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.97.0...v0.97.1
 [0.97.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.96.2...v0.97.0
 [0.96.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.96.1...v0.96.2

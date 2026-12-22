@@ -14,6 +14,7 @@ import time
 from typing import Any, Callable, Optional
 
 from . import config
+from . import heartbeat
 from . import location
 from .cycle import FloorTwin
 from .ha import create_ha_client
@@ -36,10 +37,12 @@ def run_forever(ft: Any, interval_s: float, *, max_cycles: Optional[int] = None,
     done = 0
     while max_cycles is None or done < max_cycles:
         started = clock()
+        heartbeat.beat()                              # 0.98.0: for the Supervisor's watchdog
         try:
             LOG.info("Cycle: %s", describe(ft.run_cycle(started)))
         except Exception:
             LOG.exception("Cycle failed")
+        heartbeat.beat()
         done += 1
         if max_cycles is not None and done >= max_cycles:
             break

@@ -634,8 +634,13 @@ The legacy `heat_forecast_state.json` (`cop_bins` at half weight, `daily_energy`
      `START_LOOKBACK` (12 h), relaxed towards the room with R·Cs; none → the room temperature.
      On the owner's export neutral (4-h MAE 0.0917 → 0.0918 K): the 12-h warm-up forgets the start;
    - wind (0.79.0): `model.simulate(wind=…)` takes the wind loss at the simulated room;
-   - also required: no bound hits, a heating-curve change ≤ 1 K, plausible time constants and a
-     per-night step limit of 15 %.
+   - also required: no bound hits, plausible time constants and a per-night step limit of 15 %;
+   - 0.98.0: a step that would change the heating curve by more than 1 K is taken in part
+     (`limit_curve`, share in `curve_step_share`). Before, the set was rejected and the same step
+     came out again every night, so a house with poor start values never learned. The first fit
+     (no `params_auto.json` yet, `first_fit`) runs like one after a sensor change, without limits.
+   - 0.98.0: without `thermal_power_entity` the grid's `P` is flow × spread; the flow sensor is in
+     `entity_map()` only then, so stores with a heat meter are not rebuilt.
 4. **s0 (observer consistency):** the predictions barely depend on s0, because the screed start
    is forgotten in the 12-h warm-up, while the observer uses RLT + s0 as a screed measurement.
    - s0 is therefore estimated by replaying the runtime observer over the training data and
@@ -685,7 +690,8 @@ Generic description of the compressor, independent of the heat pump's control lo
 `config.DEFAULTS` (`two_node_*`), `floortwin/config.yaml` and the `TwoNodeParams` dataclass hold
 the same set: the nightly fit of 2026-12-01 on the reference installation (fireplace = BT53 ≥ 55 °C,
 s0 from observer consistency). `tests/test_addon_config.py` keeps the three in sync. With
-`two_node_params_source: auto` they are only the fallback and the start point of the first fit.
+`two_node_params_source: auto` (default since 0.98.0) they are only the fallback and the start point
+of the first fit.
 
 ## History import (`influx_import.py`, `history_overlay.py`, `import_job.py`, `import_texts.py`, 0.40.0 / 0.41.0)
 - Uploads: up to 1 GB per file through the web upload (`POST /api/upload/import`);
@@ -1208,6 +1214,18 @@ the image (pyyaml was missing 0.81.0–0.88.0).
   the circuit setup, so the Heizkreise page and the balancing are untouched. The action
   `rooms_weights` saves both. `/api/rooms` (`roomsview.rooms_view`), actions `rooms_weights` and `rooms_mode`
   (writes the option through `settings.expert_save`); page `raeume` in the Diagnose menu.
+
+## Features under trial (`development.py`, 0.98.0)
+`FEATURES` lists each one with its option, on / off value, version, texts, results and target place.
+`settings.expert_view` leaves these options out; `development.switch` saves through `expert_save`.
+`tests/test_development.py` compares `config.DEFAULTS` with `tests/fixtures/released_options.json`:
+an option that is not released must be in `FEATURES` and off by default, a released one needs an
+expert group (the list `other` of the old exceptions is closed).
+
+## Heartbeat (`heartbeat.py`, 0.98.0)
+`__main__.run_forever` calls `beat()` around every cycle; `heartbeat.Watch` in the web process
+answers `/api/health` (200 / 503) for the Supervisor's `watchdog` in `config.yaml`. The endpoint is
+async and skips the language middleware, so it never waits for Home Assistant or the thread pool.
 
 ## Options, pages and price sources (0.81.0)
 - **Options:** `config.BASIC` (26 keys) is the add-on's `options:` block; `schema:` lists all of

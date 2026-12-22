@@ -93,7 +93,7 @@
     <rect class="card" x="336" y="332" width="300" height="92" rx="12"/>
     <rect class="accent-p" x="336" y="332" width="5" height="92" rx="2"/>
     <text class="h" x="354" y="359">③ Controller C</text>
-    <text class="t" x="354" y="381">screed cascade, every minute</text>
+    <text class="t" x="354" y="381">screed cascade, every 10 min</text>
     <text class="t" x="354" y="400">holds the room on target (typ. ±0.1 K)</text>
     <text class="s" x="354" y="416">outlet bounds are applied last</text>
   </g>

@@ -17,15 +17,16 @@ whenever it is cold outside, at whatever price, and reacts late to sun, guests o
 treats the floor as a **thermal battery** and plans ahead.
 
 - **Comfort first.** The room stays on target – typically within ±0.1 K. The plan only moves
-  inside the band you allow, and a controller that measures every minute catches sun, airing and
-  guests. If the room would leave the band before the heat pump can start, it starts at once.
+  inside the band you allow, and a controller that checks the house every ten minutes catches sun,
+  airing and guests. If the room would leave the band before the heat pump can start, it starts at once.
 - **Pays less for the same heat.** An hourly plan over the next 24–48 h charges the screed when
   heat is cheap (low price, PV surplus, mild hours with a better COP) and coasts through expensive
   hours.
 - **Fewer compressor starts.** Start costs, minimum run times, defrosts and the heat pump's real
   power range are part of the plan, so the heat pump runs in long, calm cycles.
-- **Learns by itself.** Every night it refits the house model from the Home Assistant history and
-  relearns the compressor, defrost, COP and hot-water profiles. No manual tuning of a curve.
+- **Learns by itself.** You start from a few house data. Every night it refits the house model from
+  the Home Assistant history and relearns the compressor, defrost, COP and hot-water profiles. No
+  manual tuning of a curve.
 - **Explains itself.** The dashboard says in plain words what the controller does and why, and
   shows the savings against your old heating curve.
 - **Safe to try.** Shadow mode computes everything and sends nothing. Supply limits are applied
@@ -55,9 +56,10 @@ FloorTwin needs **no specific brand**. The minimum is a handful of Home Assistan
 | Required | Purpose |
 |---|---|
 | Room temperature and room target | what the controller holds |
-| Outdoor temperature | from a sensor or the weather entity |
+| Outdoor temperature | from a sensor; the weather entity only bridges an outage |
 | Supply temperature | of the floor loop |
-| Heat output **or** return temperature | so the model sees the heat going in (recommended) |
+| Return temperature | needed to learn the house |
+| Heat output, if you have a heat meter | how much heat goes into the floor; without it FloorTwin computes flow × spread, so set the flow of your heating |
 
 FloorTwin writes the wanted **supply temperature** to an entity; a small automation of yours
 passes it to the heat pump (Modbus, a "virtual outdoor temperature", an API …). Everything else
@@ -82,7 +84,7 @@ is optional and switches itself on once its entity is set:
 2. **Storage plan.** Every cycle an optimisation (MILP) plans the heat for every hour of the
    next 24–48 h from prices, PV, the forecast outdoor temperature, the learned COP and the
    heat pump's real limits.
-3. **Controller C.** A screed cascade turns the plan into a supply temperature every minute and
+3. **Controller C.** A screed cascade turns the plan into a supply temperature every ten minutes and
    corrects whatever the forecast missed.
 4. **Learning loop.** At night it refits the model and the profiles from the history, so the
    plan gets sharper every day.
@@ -142,6 +144,9 @@ formula is in [docs/REFERENCE.md](docs/REFERENCE.md).
 - **Supply limits** are applied last, after every other step.
 - **Fallbacks:** missing sensors, a failed plan or stale data fall back to controller C or the
   heating curve, and the status says why.
+- **Watchdog:** with the add-on's *Watchdog* switch on, Home Assistant restarts FloorTwin when its
+  control loop hangs. The example automation in the documentation falls back to a fixed supply
+  temperature and tells you when FloorTwin has gone silent.
 - **Outages:** after Home Assistant was unreachable or restarted, FloorTwin writes its sensors
   again within about a minute; an unavailable heating control counts as missing sensors.
 - FloorTwin can run **next to or instead of** the earlier add-on

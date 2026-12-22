@@ -87,7 +87,9 @@ def run(state: Dict[str, Any], root: str = "") -> Dict[str, Any]:
         try:
             with open(os.path.join(legacy, "unified_thermal_state.json"), encoding="utf-8") as fh:
                 op = (json.load(fh) or {}).get("operational_state") or {}
-            obs = op.get(key) or op.get("two_node")
+            if not op.get(key):
+                key = "two_node"
+            obs = op.get(key)
             if isinstance(obs, dict) and obs.get("x") is not None:
                 state["observer"] = {k: obs.get(k) for k in OBSERVER_KEYS}
                 state["observer"].update(pending=[], stats=[])

@@ -1,5 +1,19 @@
 # Learnings
 
+## Fresh-eyes review (2026-12-22, simulations of a 9 kW house, 26 days)
+- An acceptance rule that rejects a step because it is too large must shrink the step, otherwise the
+  deterministic fit repeats it for ever. The owner's 82 runs never hit this limit.
+- U is weakly identified from 8 h windows: the fit ended at 0.283 instead of 0.225 kW/K with a good
+  prediction, traded against q0. A daily energy balance over 26 days gave 0.231 ± 0.012.
+- Controller C hardly needs a right model: with the reference house's values in the 9 kW house the
+  room stayed between 20.9 and 21.3 °C at target 21.
+- The disturbance's time constant is about 150 h in steady state but short after an observer restart
+  (owner's log: 0.19 kW change per hour in the first 3 h, 0.02–0.04 after a day; 28 restarts in 14 days).
+- A room sensor with 0.5 K resolution makes the room 0.23 K too cold; 0.1 K is enough.
+- Storage plan against "without storage" in 9 cases: never dearer; mean room within 0.07 K.
+- Flow from heat output and spread on the owner's log: median 14.2 l/min (setting 15).
+- A wrong flow (13 instead of 22 l/min) ends with a heating curve about 0.5–1 K too high.
+
 ## Plan vs actual and missing heat (2026-12-22, logs 01.–22.12.)
 - To find model errors, simulate with the inputs measured afterwards. Compared with planned inputs
   the errors cancel: plans ask for too much heat and the model lacks heat.

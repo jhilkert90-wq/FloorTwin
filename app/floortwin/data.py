@@ -136,14 +136,22 @@ def grid_from_events(
     """Build the grid from HA state changes.
 
     ``events`` keys: room, outdoor, outlet, inlet, power_w, pv_w and optional
-    dhw, fireplace, sun (0/1).  Power is in W like the sensors.
+    dhw, fireplace, sun (0/1).  Power is in W like the sensors.  Without power_w (no heat meter,
+    0.98.0) the heat is flow × (supply − return), with ``flow`` [l/min] or the option
+    ``two_node_flow_lpm`` while the flow is unknown – as :func:`observer.read_measurement`.
     """
     idx = grid_index(start, end)
     lo = idx[0] - pd.Timedelta(GRID) if len(idx) else utc(start)
     hi = idx[-1] if len(idx) else utc(end)
     m = {k: events_to_minutes(v, lo, hi) for k, v in events.items()}
     dhw_min = m.get("dhw")
-    power = m["power_w"] / 1000.0
+    if "power_w" in m:
+        power = m["power_w"] / 1000.0
+    else:
+        from . import config
+        fixed = float(config.TWO_NODE_FLOW_LPM)
+        flow = m["flow"].fillna(fixed).clip(lower=0.0) if "flow" in m else fixed
+        power = flow * tn.kj_per_l_k() / 60.0 * (m["outlet"] - m["inlet"])
     if dhw_min is not None:
         power = power.where(~(dhw_min.fillna(0.0) > 0.5) | (power < 0), 0.0)
     g = pd.DataFrame(index=idx)

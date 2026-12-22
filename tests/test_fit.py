@@ -354,3 +354,81 @@ def test_warm_up_starts_from_the_last_heating_row_not_a_standing_return():
     assert ts == pytest.approx(by_hand) and ts > 21.0 + 0.1
     far = tdd.Windows(g, np.array([n - tdd.HORIZON - 1]))             # no heating row within the lookback
     assert np.isnan(far.w_rlt0[0]) or far.w_age_h[0] * 6 <= tdd.START_LOOKBACK
+
+
+# ------------------------------------------------------------------ 0.98.0: no deadlock
+def test_large_curve_change_is_taken_in_part(store_cfg, monkeypatch):
+    """Before, a set that moved the curve by more than 1 K was rejected every night, for ever."""
+    config.set_option("two_node_params_source", "auto")
+    _write_auto(replace(TRUE, u=TRUE.u * 0.6))
+    monkeypatch.setattr(tdd, "fit", lambda *a, **k: TRUE)
+    config.set_option("two_node_fit_max_step", 1.0)              # only the curve limit acts
+    g, us = synthetic_grid(TRUE), []
+    for _ in range(6):
+        before = fit.load_auto_params()
+        r = fit.fit_once(g)
+        after = fit.load_auto_params()
+        us.append(after.u)
+        assert not any(c["code"] == "curve" for c in r["reason_codes"])
+        assert fit.curve_change(before, after) <= fit.MAX_CURVE_CHANGE_K + 1e-3
+        if r["status"] != "accepted":
+            break
+    assert us[0] > TRUE.u * 0.6 and us == sorted(us)
+    assert fit.curve_change(fit.load_auto_params(), TRUE) < 0.3
+
+
+def test_limit_curve_keeps_small_steps_and_scales_large_ones():
+    near = replace(TRUE, u=TRUE.u * 1.01)
+    assert fit.limit_curve(near, TRUE) == (near, 1.0)
+    part, share = fit.limit_curve(replace(TRUE, u=TRUE.u * 2.0, s0=1.0), TRUE)
+    assert 0.0 < share < 1.0 and TRUE.u < part.u < 2.0 * TRUE.u and part.s0 == 1.0
+    assert fit.curve_change(part, TRUE) == pytest.approx(1.0, abs=1e-3)
+
+
+def test_the_first_fit_has_no_step_limit(store_cfg, monkeypatch):
+    for k in tdd.PARAM_KEYS:
+        config.set_option(f"two_node_{k}", getattr(replace(TRUE, u=TRUE.u * 1.7), k))
+    monkeypatch.setattr(tdd, "fit", lambda *a, **k: TRUE)
+    r = fit.fit_once(synthetic_grid(TRUE))
+    assert r["status"] == "accepted" and r["first_fit"] is True, r["reasons"]
+    assert "fresh_after_sensor_change" not in r and not r["clipped"]
+    assert r["params_new"]["u"] == pytest.approx(TRUE.u, abs=1e-3)
+
+
+# ------------------------------------------------------------------ 0.98.0: no heat meter
+def _history(power=None, flow=None):
+    ts = [END - pd.Timedelta(hours=30) + pd.Timedelta(minutes=5 * i) for i in range(30 * 12 + 1)]
+    vals = {"sensor.room": 22.0, "sensor.outdoor": 3.0, "sensor.supply": 30.0, "sensor.return": 26.0,
+            "sensor.pth": power, "sensor.flow": flow}
+    return {e: [{"entity_id": e, "state": str(v), "last_changed": t.isoformat()} for t in ts]
+            for e, v in vals.items() if v is not None}
+
+
+class _HA:
+    def __init__(self, series):
+        self.series, self.asked = series, set()
+
+    def get_history_bulk(self, entities, start, end, timeout=0):
+        self.asked |= set(entities)
+        return [self.series[e] for e in entities if e in self.series]
+
+
+@pytest.mark.parametrize("flow,expected", [(20.0, 20.0), (None, 13.2)])
+def test_store_without_heat_meter_uses_flow_times_spread(store_cfg, flow, expected):
+    config.set_option("thermal_power_entity", "")
+    config.set_option("flow_rate_entity", "sensor.flow" if flow else "")
+    store, info = fit.ingest(_HA(_history(flow=flow)), fit.empty_store(), END.to_pydatetime())
+    assert info["status"] == "ok" and info["rows"] > 100, info
+    ok = store[store["ok"].astype(bool)]
+    assert len(ok) > 100 and ok["P"].median() == pytest.approx(expected * 4.186 / 60.0 * 4.0, rel=1e-3)
+    assert fit.missing_options() == []
+
+
+def test_with_a_heat_meter_nothing_changes(store_cfg):
+    config.set_option("flow_rate_entity", "sensor.flow")
+    assert "flow" not in fit.entity_map()                        # no rebuild of existing stores
+    ha = _HA(_history(power=3000.0, flow=20.0))
+    store, _ = fit.ingest(ha, fit.empty_store(), END.to_pydatetime())
+    assert store["P"].median() == pytest.approx(3.0) and "sensor.flow" not in ha.asked
+    config.set_option("inlet_temp_entity", "")
+    assert fit.missing_options() == ["inlet_temp_entity"]

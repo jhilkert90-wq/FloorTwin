@@ -333,7 +333,7 @@ configuration:
       empfindlicher eingestellt sein darf. 0 = aus.
   two_node_params_source:
     name: '[Modell] Parametersatz'
-    description: config = feste Werte oben; auto = nächtlich gefittet (nur übernommen, wenn besser).
+    description: auto (Standard) = nächtlich gelernte Werte, sobald es welche gibt (nur übernommen, wenn besser); config = immer die festen Werte.
   fireplace_duration_hours:
     name: '[Modell] Kamin-Brenndauer (h)'
     description: Typische Gesamt-Brenndauer ab dem Anzünden. Vorsteuerung und Lastprognose rechnen mit

@@ -118,7 +118,7 @@ and its own previous calculation in shadow.
 - Acceptance:
   - the first set from the options: validation MAE after 4 h ≤ 102 %;
   - later sets: ≥ 0.5 % better;
-  - plus bounds, curve ≤ 1 K, time constants, step ≤ 15 %, validation disturbance within ±0.5 kW.
+  - plus bounds, curve ≤ 1 K (0.98.0: larger steps are shortened, not rejected), time constants, step ≤ 15 %, validation disturbance within ±0.5 kW.
 - Status: `accepted` | `s0_updated` (dynamics kept, s0 corrected) | `rejected` | `error`.
 - 0.60.0: the fit's airing filter is `two_node_fit_airing_drop_k` (fall within one hour,
   `fit.prepare_fit_grid`), independent of the observer's airing detection; `val_mae_all_*` is
@@ -293,6 +293,13 @@ above the target. A steady screed below the room only means "gains exceed losses
 ## Fit acceptance (0.79.0)
 - Training windows end one horizon before the held-out days; a new set needs the paired 4-h gain
   ≥ `GAIN_Z` × its block standard error; standard errors are cluster-robust over 8-h blocks.
+
+## Features under trial (0.98.0)
+New feature = option off by default + entry in `development.FEATURES` (page "Entwicklung"); switched
+off, nothing changes. After the owner's release: remove the entry, give it an expert group, add it to
+`tests/fixtures/released_options.json`. Places: everyday views on the main pages, sensors and house
+data in the settings, options in their expert group, analysis under "Diagnose". Bug fixes, safety and
+docs go straight to their place.
 
 ## Options and pages (0.81.0)
 - `config.BASIC` is the HA options block; the schema covers all of `DEFAULTS`, non-basic types end

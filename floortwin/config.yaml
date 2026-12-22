@@ -1,6 +1,6 @@
 # FloorTwin add-on. options = config.BASIC (shown in HA), schema = all of config.DEFAULTS; expert options are optional (tests/test_addon_config.py).
 name: FloorTwin
-version: "0.97.1"
+version: "0.98.0"
 slug: floortwin
 image: ghcr.io/jhilkert90-wq/floortwin-{arch}
 description: Digital twin for underfloor heating with a heat pump. Plans the heat for the cheapest hours (prices, PV,
@@ -24,6 +24,7 @@ ports_description:
   8099/tcp: "Web dashboard without Home Assistant login (read-only). Clear to switch it off."
 homeassistant: 2024.1.0
 hassio_api: true
+watchdog: "http://[HOST]:[PORT:3001]/api/health"
 services:
 - "mqtt:want"
 homeassistant_api: true

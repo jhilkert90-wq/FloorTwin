@@ -285,10 +285,27 @@ def entity_map() -> Dict[str, str]:
     from . import valves
     for i, ent in enumerate(valves.entities()):         # 0.42.0: return valves
         m[f"valve{i}"] = ent
+    if not m["power_w"]:
+        # 0.98.0: without a heat meter the heat is flow × spread (as in the control loop).  The flow
+        # sensor is read only then, so other installations keep their entity map (and their store).
+        m["flow"] = str(config.FLOW_RATE_ENTITY or "")
     return {k: v for k, v in m.items() if v}
 
 
-REQUIRED = ("room", "outdoor", "outlet", "inlet", "power_w")
+REQUIRED = ("room", "outdoor", "outlet", "inlet")
+_OPTION_OF = {"room": "indoor_temp_entity", "outdoor": "outdoor_temp_entity",
+              "outlet": "outlet_temp_entity", "inlet": "inlet_temp_entity"}
+
+
+def required(entities: Dict[str, str]) -> List[str]:
+    """Series the store needs; the thermal power only when its sensor is configured (0.98.0)."""
+    return list(REQUIRED) + (["power_w"] if "power_w" in entities else [])
+
+
+def missing_options() -> List[str]:
+    """Options of sensors without which the nightly fit cannot learn (0.98.0, setup check)."""
+    entities = entity_map()
+    return [_OPTION_OF[k] for k in REQUIRED if k not in entities]
 
 
 def _state_value(state: Any) -> Optional[float]:
@@ -327,7 +344,8 @@ def parse_history(raw: List[List[Dict[str, Any]]], entities: Dict[str, str]) -> 
 def ingest(ha_client: Any, store: pd.DataFrame, now: Optional[datetime] = None) -> Tuple[pd.DataFrame, Dict[str, Any]]:
     now = now or _now()
     entities = entity_map()
-    missing = [k for k in REQUIRED if k not in entities]
+    need = required(entities)
+    missing = [k for k in need if k not in entities]
     if missing:
         return store, {"status": "skipped", "reason": f"entities not configured: {missing}"}
     end = pd.Timestamp(now) - pd.Timedelta(minutes=10)
@@ -355,7 +373,7 @@ def ingest(ha_client: Any, store: pd.DataFrame, now: Optional[datetime] = None) 
         events = parse_history(raw, entities)
         if events.get("wind") and wind_f != 1.0:              # 0.76.0: the grid keeps m/s
             events["wind"] = [(t, None if v is None else v * wind_f) for t, v in events["wind"]]
-        lacking = [k for k in REQUIRED if not events.get(k)]
+        lacking = [k for k in need if not events.get(k)]
         if lacking:
             empty.append({"from": t.isoformat(), "missing": lacking})
         else:
@@ -520,6 +538,37 @@ def limit_step(new: tn.TwoNodeParams, cur: tn.TwoNodeParams, max_step: float,
     return replace(new, **changes), clipped
 
 
+def curve_change(a: tn.TwoNodeParams, b: tn.TwoNodeParams) -> float:
+    """Largest difference [K] of the two sets' heating curves."""
+    ca, cb = tdd.heating_curve(a), tdd.heating_curve(b)
+    return max(abs(ca[t] - cb[t]) for t in ca)
+
+
+def limit_curve(new: tn.TwoNodeParams, cur: tn.TwoNodeParams,
+                limit_k: float = MAX_CURVE_CHANGE_K) -> Tuple[tn.TwoNodeParams, float]:
+    """``(set, share)``: the largest share of the step ``cur`` → ``new`` that changes the heating
+    curve by at most ``limit_k`` (0.98.0).
+
+    Before, a larger change rejected the whole set.  The same step came out again the next night,
+    so a house whose start values were off never learned (simulated 9 kW house: 5 of 7 starts)."""
+    if curve_change(cur, new) <= limit_k:
+        return new, 1.0
+
+    def part(share: float) -> tn.TwoNodeParams:
+        vals = {k: getattr(cur, k) + share * (getattr(new, k) - getattr(cur, k))
+                for k in tdd.PARAM_KEYS if k != "s0"}
+        return replace(new, **vals)
+
+    lo, hi = 0.0, 1.0
+    for _ in range(30):
+        mid = 0.5 * (lo + hi)
+        if curve_change(cur, part(mid)) <= limit_k:
+            lo = mid
+        else:
+            hi = mid
+    return part(lo), lo
+
+
 def airing_drop_k() -> float:
     """The fit's own airing filter (0.60.0, ``two_node_fit_airing_drop_k``, fall within an hour).
 
@@ -582,7 +631,8 @@ def bound_hits(p: tn.TwoNodeParams, names: List[str], fire: "tdd.Windows", fixed
 def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = False) -> Dict[str, Any]:
     """Fit the window of ``store``.  ``fresh`` (0.39.0, first fit after a sensor change): the
     current set was learned with another sensor, so no step limit, no minimum gain and no limit
-    of the heating-curve change – the validation, bounds and time-constant checks stay."""
+    of the heating-curve change – the validation, bounds and time-constant checks stay.  0.98.0:
+    the same for the very first fit, whose current set is only a guess (options or house data)."""
     now = pd.Timestamp(now or _now())
     wdays = window_days(now)
     val_days = int(config.TWO_NODE_FIT_VALIDATION_DAYS)
@@ -641,6 +691,8 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = 
 
     current = load_auto_params()
     result["current_source"] = "auto" if current is not None else "config"
+    if current is None and not fresh:
+        fresh = result["first_fit"] = True
     current = current or config_params()
     if fire_temp:                         # gfp is the fireplace module's learned heat (fitted there)
         from . import fireplace
@@ -691,6 +743,9 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = 
     else:
         limited, clipped = limit_step(raw, current, float(config.TWO_NODE_FIT_MAX_STEP),
                                       free=("kv",) if "kv_anchor" in result else ())
+        limited, share = limit_curve(limited, current)
+        if share < 1.0:
+            result["curve_step_share"] = round(share, 3)
 
     pred_cur, pred_new = tdd.predict(current, val), tdd.predict(limited, val)
     mae_cur = tdd.metrics(pred_cur, val.obs)
@@ -703,13 +758,12 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = 
     mae_all_cur = tdd.metrics(tdd.predict(current, val_all), val_all.obs)
     mae_all_new = tdd.metrics(tdd.predict(limited, val_all), val_all.obs)
     curve_cur, curve_new = tdd.heating_curve(current), tdd.heating_curve(limited)
-    curve_change = max(abs(curve_new[t] - curve_cur[t]) for t in curve_cur)
     taus = tdd.eigen_time_constants(limited)
     reasons = result["reasons"]
     if hits:
         reasons.append(f"parameters at bounds: {hits}")
         codes.append({"code": "bounds", "params": hits})
-    first_set = result["current_source"] == "config" or fresh
+    first_set = fresh                                 # no learned set yet, or a sensor changed
     new4, cur4 = mae_new["4h"][0], mae_cur["4h"][0]
     if new4 > cur4 * VAL_TOLERANCE:
         reasons.append(f"validation MAE 4h worse ({new4:.4f} > {cur4:.4f})")
@@ -723,9 +777,6 @@ def fit_once(store: pd.DataFrame, now: Optional[datetime] = None, fresh: bool = 
         reasons.append(f"improvement within the noise ({gain4:.4f} K, standard error {gain_se:.4f} K)")
         codes.append({"code": "not_significant", "new": round(new4, 4), "old": round(cur4, 4),
                       "gain": round(gain4, 4), "se": None if not np.isfinite(gain_se) else round(gain_se, 4)})
-    if curve_change > MAX_CURVE_CHANGE_K and not fresh:
-        reasons.append(f"heating curve changes by {curve_change:.2f} K")
-        codes.append({"code": "curve", "change": round(curve_change, 2)})
     if not (0.3 <= taus[0] and taus[1] <= 500.0):
         reasons.append(f"implausible time constants {taus}")
         codes.append({"code": "tau", "taus": [round(t, 2) for t in taus]})

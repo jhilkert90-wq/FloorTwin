@@ -7,7 +7,8 @@ what to do.  The checks:
   found in Home Assistant, available, unit known, value plausible;
 - the recommended weather entity and the configured optional sensors;
 - supply and return swapped (the last 24 h of heating cycles);
-- the model (learned or start values), the control loop (age of the last cycle), the mode;
+- the flow against heat output and spread, a missing hot-water status (0.98.0);
+- the model (learned, start values, still the reference house, sensors the fit lacks), the control loop (age of the last cycle), the mode;
 - the output path: does the heat pump's supply setpoint follow ``target_outlet_temp_entity``?
   (checked when ``hp_supply_setpoint_entity`` is set: ``hp_setpoint`` in the cycle rows);
 - the legacy add-on (lock, data found / taken over).
@@ -51,6 +52,11 @@ ENTITY_RE = re.compile(r"^[a-z_][a-z0-9_]*\.[a-z0-9_]+$")
 FOLLOW_TOL_K = 1.0            # the heat pump's setpoint "follows" when within ±1 K of FloorTwin's value
 FOLLOW_MIN_ROWS = 6           # one hour of sending cycles
 SWAP_MIN_ROWS = 12            # two hours of heating cycles
+FLOW_MIN_ROWS = 12            # 0.98.0: flow from heat output and spread: two hours of heating cycles
+FLOW_MIN_SPREAD_K = 2.0       # ... with at least this spread (a small one makes the division noisy)
+FLOW_TOL = 0.15               # ... may differ by this share from the flow the model uses
+DHW_OVER_MAX_K = 5.0          # 0.98.0: supply this far above clamp_max_abs = hot water, not the floor
+HOUSE_OPTIONS = ("two_node_cr", "two_node_cs", "two_node_r", "two_node_u")
 LEVELS = ("bad", "warn", "info", "ok")
 _LIVE: Dict[str, Any] = {"at": 0.0, "states": None}
 LIVE_TTL_S = 30.0
@@ -172,9 +178,8 @@ def sensor_items(states: Dict[str, Any], live: bool) -> List[Dict[str, Any]]:
     group = [_sensor_item(k, by_key[k][1], by_key[k][2], by_key[k][3], states, live, False) for k in HEAT_GROUP]
     if not any(g for g in group):
         items.append(_check("heat_group", "bad", t("Wärmeleistung oder Rücklauf"),
-                           t("Eines von beiden ist nötig: die Wärmeleistung der Wärmepumpe oder die Rücklauftemperatur (dann mit Durchfluss)."),
-                           option="thermal_power_entity", entity="", kind="power", pickable=True,
-                           alt_option="inlet_temp_entity"))
+                           t("Bitte die Rücklauftemperatur auswählen: FloorTwin braucht sie zum Lernen. Eine gemessene Wärmeleistung macht das Modell genauer; ohne sie rechnet FloorTwin die Wärme aus Durchfluss und Spreizung."),
+                           option="inlet_temp_entity", entity="", kind="temperature", pickable=True))
     else:
         items.extend(g for g in group if g)
     for key in ("flow_rate_entity", "power_consumption_entity", "pv_power_entity"):
@@ -221,10 +226,78 @@ def swap_item(rows: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     return _check("swap", "ok", t("Vorlauf und Rücklauf"), t("Vorlauf beim Heizen über dem Rücklauf."))
 
 
+def estimated_flow(rows: List[Dict[str, Any]]) -> Optional[float]:
+    """Flow [l/min] from the measured heat and the spread of the heating cycles (0.98.0), median."""
+    from statistics import median
+    from ..model import kj_per_l_k
+    if not str(getattr(config, "THERMAL_POWER_ENTITY", "") or ""):
+        return None                                      # then the heat is computed from the flow itself
+    vals = []
+    for r in rows:
+        m = r.get("meas") or {}
+        o, i, p = m.get("outlet"), m.get("inlet"), m.get("power_kw")
+        if o is None or i is None or p is None or float(p) < 1.0 or m.get("dhw"):
+            continue
+        if float(o) - float(i) >= FLOW_MIN_SPREAD_K:
+            vals.append(float(p) * 60.0 / kj_per_l_k() / (float(o) - float(i)))
+    return median(vals) if len(vals) >= FLOW_MIN_ROWS else None
+
+
+def flow_item(rows: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """The model's flow (``two_node_flow_lpm``) against the measured heat; a guess when unknown (0.98.0)."""
+    title = t("Durchfluss im Modell")
+    used = float(config.TWO_NODE_FLOW_LPM)
+    base = {"option": "two_node_flow_lpm", "entity": ""}
+    est = estimated_flow(rows)
+    if est is not None:
+        if abs(est - used) <= FLOW_TOL * used:
+            return _check("flow", "ok", title, t("{v} l/min passt zu Wärmeleistung und Spreizung.", v=num(used, 1)), **base)
+        return _check("flow", "warn", title, t(
+            "Eingestellt sind {v} l/min, Wärmeleistung und Spreizung ergeben {e} l/min. Bitte in der Einrichtung unten oder unter two_node_flow_lpm anpassen, sonst lernt das Modell eine falsche Heizkurve.",
+            v=num(used, 1), e=num(est, 1)), **base)
+    if used == config.DEFAULTS["two_node_flow_lpm"] and not str(config.FLOW_RATE_ENTITY or ""):
+        if not str(config.THERMAL_POWER_ENTITY or ""):
+            return _check("flow", "warn", title, t(
+                "Ohne Wärmeleistung rechnet FloorTwin die Wärme aus dem Durchfluss. Es gibt keinen Durchfluss-Sensor, und eingestellt ist noch die Vorgabe von {v} l/min – bitte den Durchfluss deiner Heizung eintragen.",
+                v=num(used, 1)), **base)
+        return _check("flow", "info", title, t("Noch die Vorgabe von {v} l/min; FloorTwin prüft sie nach zwei Stunden Heizen.", v=num(used, 1)), **base)
+    return None
+
+
+def dhw_item(rows: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Without a hot-water status a charge counts as floor heat and spoils the model (0.98.0)."""
+    if str(config.DHW_STATUS_ENTITY or ""):
+        return None
+    title = t("Warmwasser-Status")
+    base = {"option": "dhw_status_entity", "entity": ""}
+    limit = float(config.CLAMP_MAX_ABS) + DHW_OVER_MAX_K
+    top = max((float(m["outlet"]) for m in ((r.get("meas") or {}) for r in rows) if m.get("outlet") is not None), default=None)
+    if top is not None and top > limit:
+        return _check("dhw", "warn", title, t(
+            "Der Vorlauf erreichte {v} °C – das sieht nach Warmwasser aus. Ohne dhw_status_entity zählt diese Wärme als Heizwärme und verfälscht das Modell.",
+            v=num(top, 1)), **base)
+    return _check("dhw", "info", title, t(
+        "Macht die Wärmepumpe auch Warmwasser? Dann dhw_status_entity im Konfigurationstab eintragen, sonst zählt die Ladung als Heizwärme."), **base)
+
+
+def reference_house() -> bool:
+    """The model's start values are still the defaults, i.e. the reference installation (0.98.0)."""
+    return all(float(getattr(config, k.upper())) == float(config.DEFAULTS[k]) for k in HOUSE_OPTIONS)
+
+
 def model_item() -> Dict[str, Any]:
     from .model import auto_params
     from .. import fit as tf
     title = t("Modell")
+    learned = str(getattr(config, "TWO_NODE_PARAMS_SOURCE", "auto") or "auto") == "auto"
+    if not (learned and auto_params()) and reference_house():
+        return _check("model", "warn", title, t(
+            "FloorTwin rechnet noch mit den Werten des Referenzhauses. Unter „Einrichtung“ unten ein paar Hausdaten eingeben, dann startet das Modell mit deinem Haus."))
+    lacking = tf.missing_options()
+    if learned and lacking:
+        labels = {s[0]: s[1] for s in SENSORS}
+        return _check("model", "warn", title, t(
+            "Der nächtliche Fit kann das Haus nicht lernen. Es fehlt: {s}.", s=", ".join(t(labels[k]) for k in lacking)))
     src = str(getattr(config, "TWO_NODE_PARAMS_SOURCE", "config") or "config")
     if src != "auto":
         return _check("model", "info", title, t("Feste Parameter aus der Konfiguration; der nächtliche Fit wird nicht genutzt. Der Assistent unten setzt Startwerte und schaltet auf „gelernt“."))
@@ -336,6 +409,7 @@ def checklist(live: bool = True, now: Optional[float] = None) -> Dict[str, Any]:
     sw = swap_item(rows)
     if sw is not None:
         items.append(sw)
+    items += [i for i in (flow_item(rows), dhw_item(rows)) if i is not None]
     items += [model_item(), cycle_item(row, now), mode_item(), output_item(row, rows[-12:])]
     lg = legacy_item(row)
     if lg is not None:

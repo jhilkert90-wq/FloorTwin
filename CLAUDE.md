@@ -25,6 +25,20 @@ task needs. Treat the memory bank as the project's long-term memory.
    `tests/test_i18n.py` checks it).
 6. **No secrets** anywhere: memory bank, docs, tests, commits.
 
+## New features: first "Entwicklung"
+Every new feature goes through `app/floortwin/development.py` (dashboard page *Entwicklung*):
+1. An option that is **off by default** plus an entry in `FEATURES`; switched off, FloorTwin behaves
+   exactly as before. The page shows results as they come in (`measured`).
+2. It moves to its permanent place **only after the owner's explicit release**: remove the entry, give
+   the option its expert group (`EXPERT_GROUPS`, never "Sonstiges"), add it to
+   `tests/fixtures/released_options.json`. The option keeps its name. The owner decides the default.
+3. Not released: remove it with its code.
+
+Permanent places: everyday views → Übersicht, Plan & Speicher, Statistik, Wärmepumpe & Warmwasser;
+sensors and house data → Einstellungen; options → expert settings in their group; analysis →
+Diagnose. Bug fixes, safety and documentation go straight to their place; a fix that changes the
+control noticeably goes through *Entwicklung* too. `tests/test_development.py` checks the rule.
+
 ## Versioning
 Semantic Versioning, see `docs/RELEASING.md`. Never edit version numbers by hand; use
 `python scripts/release.py bump patch|minor|major`. A published image version is never

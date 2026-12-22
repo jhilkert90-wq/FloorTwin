@@ -29,7 +29,7 @@ from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 
-from .. import __version__, config, i18n, location
+from .. import __version__, config, development, heartbeat, i18n, location
 from . import circuits, data, hotwater, hp, jobs, model, roomsview, settings, setup, status, statsview, storage, why
 from ..i18n import t
 
@@ -121,6 +121,7 @@ ACTIONS = {"dhw_manual": _action_dhw_manual, "dhw_manual_cancel": _action_dhw_ma
            "forget_off": lambda b: settings.forget_off(),
            # 0.81.0: expert options
            "expert_save": settings.expert_save, "expert_cleanup": lambda b: settings.expert_cleanup(),
+           "dev_switch": development.switch,                          # 0.98.0: features under trial
            # 0.94.0: the setup check's sensor picker
            "setup_save": setup.save_sensor,
            "balance_setup": circuits.save_setup, "balance_goal": circuits.set_goal,
@@ -173,7 +174,8 @@ class LanguageMiddleware:
         self.app = app
 
     async def __call__(self, scope, receive, send):
-        if scope.get("type") != "http":
+        # 0.98.0: the watchdog's request must not wait for Home Assistant (system language)
+        if scope.get("type") != "http" or scope.get("path") == "/api/health":
             return await self.app(scope, receive, send)
         code = None
         for k, v in scope.get("headers") or []:
@@ -205,9 +207,13 @@ def create_app() -> FastAPI:
             html = fh.read().replace("{{VERSION}}", __version__)
         return Response(html, media_type="text/html", headers=no_cache)
 
+    watch = heartbeat.Watch()
+
     @app.get("/api/health")
-    def health() -> Dict[str, Any]:
-        return {"ok": True, "version": __version__}
+    async def health() -> JSONResponse:
+        # 0.98.0: 503 when the control loop hangs; the Supervisor's watchdog (config.yaml) reads it
+        state = watch.check()
+        return JSONResponse(dict(state, version=__version__), status_code=200 if state["ok"] else 503, headers=no_cache)
 
     def features() -> Dict[str, bool]:
         """Which optional parts this installation has (0.81.0): the dashboard hides the rest."""
@@ -338,6 +344,10 @@ def create_app() -> FastAPI:
                 LOGGER.exception("Einstellungen: section %s failed", key)
                 out[key] = {"error": f"{type(exc).__name__}: {exc}"[:300]}
         return JSONResponse(out, headers=no_cache)
+
+    @app.get("/api/development")
+    def development_page() -> JSONResponse:               # 0.98.0
+        return JSONResponse(development.view(), headers=no_cache)
 
     @app.get("/api/setup/entities", dependencies=[Depends(require_ingress)])
     def setup_entities(key: str) -> JSONResponse:

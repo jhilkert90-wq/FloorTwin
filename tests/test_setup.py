@@ -164,9 +164,38 @@ def test_cycle_age_mode_and_model():
     config.set_option("mode", "shadow")
     assert setup.mode_item()["level"] == "info"
     config.set_option("mode", "active")
-    assert setup.model_item()["level"] == "info"                   # params from the configuration
-    config.set_option("two_node_params_source", "auto")
+    it = setup.model_item()                                         # 0.98.0: no house data yet
+    assert it["level"] == "warn" and "Referenzhauses" in it["text"]
+    config.set_option("two_node_u", 0.2)
     assert "Startwerte" in setup.model_item()["text"]               # nothing learned yet
+    config.set_option("inlet_temp_entity", "")
+    it = setup.model_item()
+    assert it["level"] == "warn" and "Rücklauftemperatur" in it["text"]    # the fit cannot run
+    config.set_option("two_node_params_source", "config")
+    assert setup.model_item()["level"] == "info"                   # params from the configuration
+
+
+def test_flow_of_the_model_is_checked():
+    """0.98.0: heat output and spread give the flow; 3 kW at 5 K = 8.6 l/min."""
+    assert setup.flow_item([])["level"] == "info"                  # the default, not checked yet
+    it = setup.flow_item(_rows(20))
+    assert it["level"] == "warn" and "8,6" in it["text"] and "13,2" in it["text"]
+    config.set_option("two_node_flow_lpm", 9.0)
+    assert setup.flow_item(_rows(20))["level"] == "ok"
+    assert setup.flow_item(_rows(20, dhw=True)) is None            # hot water says nothing about the floor
+    config.set_option("two_node_flow_lpm", config.DEFAULTS["two_node_flow_lpm"])
+    config.set_option("thermal_power_entity", "")
+    assert setup.flow_item(_rows(20))["level"] == "warn"           # the heat is computed from a guess
+    config.set_option("flow_rate_entity", "sensor.flow")
+    assert setup.flow_item(_rows(20)) is None
+
+
+def test_missing_hot_water_status():
+    assert setup.dhw_item(_rows(5)) is None                        # configured
+    config.set_option("dhw_status_entity", "")
+    assert setup.dhw_item(_rows(5))["level"] == "info"
+    it = setup.dhw_item(_rows(5, outlet=52.0))
+    assert it["level"] == "warn" and "52,0" in it["text"]
 
 
 def test_legacy_lock_and_legacy_data(tmp_path):

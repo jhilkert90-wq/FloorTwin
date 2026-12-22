@@ -401,12 +401,13 @@ def _kind(default: Any, key: str = "") -> str:
 
 def expert_view() -> Dict[str, Any]:
     """The expert options grouped, with name, help, current value, default and whether it is saved."""
-    from .. import supervisor
+    from .. import development, supervisor
+    trial = development.options()                        # 0.98.0: shown on the page "Entwicklung"
     saved = supervisor.read_options()
     tr = _addon_translations(i18n.current())
     groups: Dict[str, List[Dict[str, Any]]] = {}
     for key, default in config.DEFAULTS.items():
-        if key in config.BASIC:
+        if key in config.BASIC or key in trial:
             continue
         info = tr.get(key) or {}
         value = getattr(config, key.upper(), default)

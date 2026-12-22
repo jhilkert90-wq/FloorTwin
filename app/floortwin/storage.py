@@ -209,6 +209,17 @@ def _electricity(q: float, segs: List[tuple]) -> float:
     return el
 
 
+def _shared_electricity(q: float, segs: List[tuple], occ: float) -> float:
+    """Electricity of ``q`` kWh of floor heat in an hour whose share ``occ`` is taken by hot water
+    (0.96.2): the heat has to fit into the rest of the hour, so the power – and with it the piece of
+    the cost curve – is higher.  Each piece holds only ``1 − occ`` of its width; heat beyond the last
+    piece costs the last slope."""
+    left = min(1.0, max(0.0, 1.0 - occ))
+    cut = [(w * left, m) for w, m in segs]
+    over = max(0.0, q - sum(w for w, _ in cut))
+    return _electricity(q, cut) + (over * cut[-1][1] if cut else 0.0)
+
+
 def hour_electricity(q: float, el_curve: Optional[Sequence[Sequence[float]]], cop: float) -> float:
     """Electricity of ``q`` kW heat for one hour: on the measured net-COP curve if there is one,
     else at a flat COP (0.82.0: the replay prices both runs like the plan does)."""
@@ -555,6 +566,15 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
             r[iQg + h] = r[iQp + h] = 1.0
             r[iZ:iZ + nZ] = float(pmax_h[h]) * occ_c[:, h]
             extra_A.append(r); extra_b.append(float(pmax_h[h]) * max(0.0, 1.0 - fixed_occ[h]))
+            # 0.96.2: the same cut for every piece of the cost curve (y_j ≤ width · (1 − DHW share)):
+            # heat squeezed into the rest of the hour needs more power and must be priced as such
+            if fixed_occ[h] > 1e-9 or np.any(occ_c[:, h] > 1e-9):
+                for j, (hh, w, _) in enumerate(seg_index):
+                    if hh == h:
+                        r = np.zeros(nv)
+                        r[iY + j] = 1.0
+                        r[iZ:iZ + nZ] = w * occ_c[:, h]
+                        extra_A.append(r); extra_b.append(w * max(0.0, 1.0 - fixed_occ[h]))
         r = np.zeros(nv)                                  # start_h ≥ on_h − on_h−1 − DHW in h−1 / h
         r[iOn + h] = 1.0; r[iSt + h] = -1.0
         r[iZ:iZ + nZ] -= dhw_in[:, h]
@@ -748,7 +768,9 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     tr_plan = tr_free + Rt @ q
     ts_plan = ts_free + St @ q
     dts_mean = (ts_plan - tsb).reshape(H, STEPS_PER_H).mean(axis=1)
-    el = np.array([_electricity(q[h], segs[h]) for h in range(H)]) + w_screed * dts_mean
+    occ_plan = fixed_occ + (occ_c[int(np.argmax(x[iZ:iZ + nZ]))] if nZ else 0.0)     # 0.96.2
+    el = np.array([_shared_electricity(q[h], segs[h], occ_plan[h]) if occ_plan[h] > 1e-9 else
+                   _electricity(q[h], segs[h]) for h in range(H)]) + w_screed * dts_mean
     el = np.maximum(el, 0.0)
     el_pv = np.minimum(epv, el)
     el_grid = el - el_pv

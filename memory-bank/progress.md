@@ -1,5 +1,8 @@
 # Progress
 
+## Fixed (0.96.2)
+- Storage plan prices floor heat in hours shared with hot water at the power it really needs.
+
 ## Removed (0.96.1)
 - DHW comfort check before the go (`_dhw_comfort_check`), without effect since 0.55.2.
 

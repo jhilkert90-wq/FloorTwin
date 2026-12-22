@@ -150,6 +150,62 @@ def test_storage_plan_always_plans_the_charge_even_when_expensive():
     assert r["dhw_start_h"] in (8, 9, 10) and sum(r["dhw_el_kwh"]) == pytest.approx(1.6, abs=1e-3)
 
 
+# -- 0.96.2: hours shared with hot water are priced at the power they need ----------------------
+CURVE = [[1.5, 0.30], [3.0, 0.34], [4.5, 0.70]]                       # steep above 3 kW, as in frost
+
+
+def _limits(H):
+    return {"min_kw": [1.0] * H, "max_kw": [4.5] * H, "el_curve": [CURVE] * H}
+
+
+def _full_price(heat, occ, price):
+    """Cost of the heat at the power it needs in the time hot water leaves."""
+    out = 0.0
+    for q, o, pr in zip(heat, occ, price):
+        left, rest, prev = 1.0 - o, q, 0.0
+        for upto, m in CURVE:
+            take = min(rest, (upto - prev) * left)
+            out += pr * m * take
+            rest, prev = rest - take, upto
+        assert rest <= 2e-3
+    return out
+
+
+@pytest.mark.parametrize("chosen", [False, True])
+def test_shared_hour_is_not_filled_with_expensive_power(chosen):
+    H, s = 24, 5
+    prices = [0.32] * H
+    prices[s] = 0.30                                                  # a little cheaper: worth filling only
+    occ = [0.0] * H                                                   # when its high power is not priced
+    occ[s] = 0.6
+    if chosen:
+        d = {"fixed_occ": [0.0] * H, "candidates": [
+            {"start_h": s, "duration_h": 0.6, "occ": occ, "el_kwh": [o * 1.6 for o in occ], "heat_kwh": 3.0}]}
+    else:
+        d = {"fixed_occ": occ, "candidates": []}
+    r = _plan(prices, d, outdoor=3.0, heat_limits=_limits(H), running_now=True)    # needs 2.6 kW
+    assert r["dhw_occ"][s] == pytest.approx(0.6) and r["cop_source"] == "defrost_profile"
+    assert r["heat_kw"][s] <= 3.0 * 0.4 + 0.01                        # not above 3 kW in the 24 min left
+    assert r["status"] == "ok"
+
+
+def test_shared_hour_cost_is_reported_at_the_real_power():
+    segs = storage._curve_segments(CURVE, 4.5)
+    for q, o in ((1.8, 0.6), (0.5, 0.6), (2.0, 0.3), (0.0, 1.0)):
+        assert storage._shared_electricity(q, segs, o) == pytest.approx(_full_price([q], [o], [1.0]), abs=1e-9)
+    assert storage._shared_electricity(1.8, segs, 0.6) > storage._electricity(1.8, segs) + 0.1
+    assert storage._shared_electricity(2.0, segs, 0.0) == pytest.approx(storage._electricity(2.0, segs))
+    assert storage._shared_electricity(0.1, segs, 1.0) == pytest.approx(0.07)      # no time left: last slope
+
+
+def test_plan_without_hot_water_is_unchanged_by_the_shared_hours():
+    H = 24
+    prices = [0.25 if h % 6 < 2 else 0.35 for h in range(H)]
+    a = _plan(prices, None, outdoor=-5.0, heat_limits=_limits(H), running_now=True)
+    b = _plan(prices, {"fixed_occ": [0.0] * H, "candidates": []}, outdoor=-5.0, heat_limits=_limits(H), running_now=True)
+    assert a["heat_kw"] == b["heat_kw"] and a["plan_cost_eur"] == b["plan_cost_eur"]
+
+
 def test_running_charge_is_fixed_in_the_plan():
     H = 24
     r = _plan([0.30] * H, {"fixed_occ": dhw.occupancy(0.0, 0.5, H), "fixed_el_kwh": [0.8] + [0.0] * 23,

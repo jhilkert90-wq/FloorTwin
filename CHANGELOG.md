@@ -8,6 +8,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.96.2] - 2026-12-22
+
+### Fixed
+- Storage plan: in an hour shared with hot water, the floor heat is priced at the power it needs in
+  the rest of the hour. Before, the plan took it as cheap low-power heat and filled these hours up to
+  the maximum frequency. The shown plan cost of such hours is now correct, too.
+
 ## [0.96.1] - 2026-12-22
 
 ### Removed
@@ -2259,7 +2266,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.96.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.96.2...HEAD
+[0.96.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.96.1...v0.96.2
 [0.96.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.96.0...v0.96.1
 [0.96.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.6...v0.96.0
 [0.95.6]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.95.5...v0.95.6

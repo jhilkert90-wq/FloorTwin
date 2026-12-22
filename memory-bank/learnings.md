@@ -983,3 +983,10 @@
   1 h later): violation 0.071 K·h at 09:00, 0.064 at 10:00, 0.060 from 12:00 to 15:00; room at most
   0.02 K apart in the first 3 h. In 14 days 1 of 7 charges with a known edge started below it.
   Plan costs of different starts are not comparable alone: the heat left at the horizon differs.
+- Sweet spot of the owner's NIBE (net COP of whole defrost cycles, 1305 cycles, export 22.12.2026;
+  frequency classes 20 = 20–29 Hz): 0…+2 °C 3.9 at 20, 3.5 at 30–40, 2.8 from 60; −2…0 °C 3.25 / 3.17 /
+  3.13 / 3.08 at 20–50, 2.5–2.6 from 60; −4…−2 °C 3.1 at 20, 2.9–3.0 at 30–60, 2.5 at 70; −6…−4 °C best
+  3.1 at 40, 2.5 at 70; −8…−6 °C flat 2.9–3.0 at 40–70. Humidity is not separated.
+- The compressor runs at exactly 60 Hz during a defrost: 62 of 104 log rows in the "bad" frequency
+  range were defrosts. Filter by `blocking` before counting high frequencies.
+- 09.12.–22.12.: all 72 planned frost hours in the bad range were shared with hot water.

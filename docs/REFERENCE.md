@@ -1032,6 +1032,11 @@ of that power are inside the measurement, so the COP line, the defrost marginal 
 measurement: the expected heating cost of 07./08./09.12.2026 was 28–37 % too low with the COP
 line and −7…+3 % with the net COP. The Speicher page names the source above the COP chart.
 
+In an hour shared with hot water the floor heat has to fit into the rest of the hour, so it needs
+more power. Since 0.96.2 each piece of the cost curve holds only the share of the hour that hot water
+leaves (e.g. 60 % hot water: 1.8 kWh of heat are priced as 4.5 kW, not as 1.8 kW). This also counts
+when the plan picks the hot-water start.
+
 **Intermediate step (0.54.0):** the plan is computed again every cycle with hour 0 = the next
 60 min, so a power jump shows up as a jump of the current hour's heat. When it differs from the
 heat applied in the previous cycle by more than 0.8 kW, the middle is applied for that cycle; this

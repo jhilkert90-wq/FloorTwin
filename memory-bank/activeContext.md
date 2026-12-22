@@ -1,6 +1,15 @@
 # Active context
 
-_Last updated: 2026-12-22 (0.96.1)_
+_Last updated: 2026-12-22 (0.96.2)_
+
+## 0.96.2 (2026-12-22) – hours shared with hot water
+- Owner asked for a sweet-spot chart (net COP with defrosts per frequency and outdoor temperature)
+  and then whether the storage plan avoids the bad ranges. It does since 0.55.0, except in hours
+  shared with hot water: their maximum heat was cut, the pieces of the cost curve were not. Fixed in
+  `storage.plan` (one row per piece) and in the reported cost (`_shared_electricity`).
+- Next: with a new export, check that shared frost hours are planned below ~60 Hz.
+- Open question: on 11., 12. and 20.12. the pump ran shortly at 71–74 Hz with a frequency limit of
+  37–47 Hz, twice right before a defrost. Cause unknown (1–2 log rows each).
 
 ## 0.96.1 (2026-12-22) – hot water does not wait for the room
 - Owner asked whether mandatory DHW can wait while the room is below the band. It can (window), but

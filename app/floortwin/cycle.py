@@ -669,6 +669,11 @@ class FloorTwin:
                 row["building_load_kw"] = rnd(b, 3)
         except Exception:
             LOGGER.warning("Building load sensor failed", exc_info=True)
+        try:                                     # 0.100.0: for the automation while FloorTwin is silent
+            building.publish_curve(pub, p, num(self.ha.get_state(config.TARGET_INDOOR_TEMP_ENTITY, states)),
+                                   m.outdoor, p_source)
+        except Exception:
+            LOGGER.warning("Heating curve sensor failed", exc_info=True)
         a_out, a_src = self._actual_outlet(states, m, pub.active, row.get("published_outlet"))
         row["A"] = {"outlet": a_out, "source": a_src}
         if config.HP_SUPPLY_SETPOINT_ENTITY:     # 0.94.0: does the heat pump follow? (setup check)

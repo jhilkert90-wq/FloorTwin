@@ -1,5 +1,9 @@
 # Learnings
 
+## Sensors while the add-on is stopped (2026-12-22)
+- MQTT sensors with an availability topic turn unavailable when the add-on stops and lose their
+  attributes. Anything an automation needs in exactly that case must leave the topic out and be retained.
+
 ## Heat balance and disturbance (2026-12-22, owner's data October to December)
 - The supply-only fit put about 35 % more heat into the floor than the meter measured and learned a U
   that was too high (0.123; daily balances over 50–67 days give 0.10–0.11 kW/K). Median of measured

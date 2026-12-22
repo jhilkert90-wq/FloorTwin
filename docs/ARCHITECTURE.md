@@ -539,6 +539,13 @@ Checked on the owner's house: Cr +1 %, Cs +1 %, R +7 %, U −2 % vs the fit.
   fragment (`run_every` 60 s) that reruns the app after a new log line unless the storage page is
   frozen (`session_state["sim"]`).
 
+## Learned heating curve for the fallback (`building.publish_curve`, 0.100.0)
+`sensor.floortwin_heating_curve` with the line as attributes (`building.curve`: steady state with q0 at
+0 and −10 °C). The example automation evaluates it with the outdoor temperature of its own when
+`sensor.floortwin_status` is silent. `mqtt.OUTLIVES` leaves out the availability topic for this sensor:
+the other own sensors become unavailable when the add-on stops, this one is needed then. Its messages
+are retained. `tests/test_building.py` runs the numbers of the documented automation.
+
 ## Building heat load (`building.py`)
 `sensor.floortwin_building_load_kw` = U · (target − outdoor) (cooling: U · (outdoor − target)),
 U = fitted two-node heat-loss coefficient, no gains – the counterpart of the legacy

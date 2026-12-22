@@ -8,6 +8,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.100.0] - 2026-12-22
+
+### Added
+- `sensor.floortwin_heating_curve`: the learned heating curve at the current outdoor temperature, with
+  the whole line as attributes. It keeps its value while the add-on is stopped (with MQTT also after a
+  restart of Home Assistant).
+
+### Changed
+- Example automation in the documentation: when FloorTwin is silent, the heat pump follows the learned
+  heating curve at the current outdoor temperature instead of a fixed 30 °C. The message on the phone
+  is its own automation now, so it comes once and not with every change of the supply. **Please replace
+  your automation with the new one.**
+
 ## [0.99.0] - 2026-12-22
 
 ### Added
@@ -2326,7 +2339,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.99.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.100.0...HEAD
+[0.100.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.99.0...v0.100.0
 [0.99.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.98.0...v0.99.0
 [0.98.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.97.1...v0.98.0
 [0.97.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.97.0...v0.97.1

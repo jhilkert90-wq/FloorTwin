@@ -66,9 +66,10 @@ This page is the short guide. Every detail (formulas, all options, every sensor)
 5. **Go active.** Set `mode: active`. FloorTwin then writes the supply setpoint to the sensor
    `target_outlet_temp_entity` (default `sensor.ml_vorlauftemperatur`). It does not write to the
    heat pump itself: an automation passes the value on. `clamp_min_abs` and `clamp_max_abs` are
-   hard limits that are always applied last. An example (replace
-   `number.heat_pump_supply_setpoint` with your heat pump's supply setpoint entity; for an
-   `input_number` use `input_number.set_value`):
+   hard limits that are always applied last. Example automation – replace
+   `number.heat_pump_supply_setpoint` with your heat pump's supply setpoint entity (for an
+   `input_number` use `input_number.set_value`) and `sensor.outdoor_temperature` with your outdoor
+   sensor:
 
    ```yaml
    alias: FloorTwin supply setpoint to the heat pump
@@ -84,7 +85,6 @@ This page is the short guide. Every detail (formulas, all options, every sensor)
      - trigger: time_pattern
        minutes: "/10"
    variables:
-     fallback_c: 30        # supply to use when FloorTwin is silent
      max_age_min: 45       # silent = no sign of life for this long
      age_min: >-
        {% set at = as_timestamp(state_attr('sensor.floortwin_status', 'last_updated'), none) %}
@@ -100,32 +100,73 @@ This page is the short guide. Every detail (formulas, all options, every sensor)
                data:
                  value: "{{ states('sensor.ml_vorlauftemperatur') | float | round(1) }}"
          # FloorTwin is silent: wait 5 minutes (Home Assistant may just have started; a new value
-         # restarts this automation), then the fallback once, with a message
+         # restarts this automation), then the learned heating curve at the outdoor temperature of
+         # now. The numbers in float(...) only count if the curve or the outdoor sensor is missing.
          - conditions: "{{ age_min | float >= max_age_min }}"
            sequence:
              - delay: "00:05:00"
+             - variables:
+                 outdoor: "{{ states('sensor.outdoor_temperature') | float(-5) }}"
+                 at_0: "{{ state_attr('sensor.floortwin_heating_curve', 'supply_at_0') | float(30) }}"
+                 rise: "{{ state_attr('sensor.floortwin_heating_curve', 'rise_per_k') | float(0.3) }}"
+                 lowest: "{{ state_attr('sensor.floortwin_heating_curve', 'lowest') | float(20) }}"
+                 highest: "{{ state_attr('sensor.floortwin_heating_curve', 'highest') | float(35) }}"
+                 curve_c: "{{ ([lowest, at_0 - rise * outdoor, highest] | sort)[1] | round(1) }}"
              - condition: template
                value_template: >-
-                 {{ (states('number.heat_pump_supply_setpoint') | float(0) - fallback_c) | abs > 0.4 }}
+                 {{ (states('number.heat_pump_supply_setpoint') | float(0) - curve_c) | abs > 0.4 }}
              - action: number.set_value
                target:
                  entity_id: number.heat_pump_supply_setpoint
                data:
-                 value: "{{ fallback_c }}"
-             - action: notify.mobile_app_my_phone
-               data:
-                 title: "⚠️ FloorTwin is silent"
-                 message: "No sign of life for {{ max_age_min }} minutes. The heat pump now gets a fixed {{ fallback_c }} °C."
+                 value: "{{ curve_c }}"
    ```
 
-   The time trigger writes the value again every 10 minutes, in case the heat pump lost it.
+   The time trigger writes the value again every 10 minutes, in case the heat pump lost it. While
+   FloorTwin is silent it lets the supply follow the outdoor temperature.
+
+   A second automation tells you once when FloorTwin goes silent:
+
+   ```yaml
+   alias: FloorTwin is silent
+   mode: single
+   triggers:
+     - trigger: template
+       value_template: >-
+         {% set at = as_timestamp(state_attr('sensor.floortwin_status', 'last_updated'), none) %}
+         {{ at is none or as_timestamp(now()) - at > 45 * 60 }}
+     - trigger: homeassistant
+       event: start
+   actions:
+     - delay: "00:10:00"
+     - condition: template
+       value_template: >-
+         {% set at = as_timestamp(state_attr('sensor.floortwin_status', 'last_updated'), none) %}
+         {{ at is none or as_timestamp(now()) - at > 45 * 60 }}
+     - action: notify.mobile_app_my_phone
+       data:
+         title: "⚠️ FloorTwin is silent"
+         message: >-
+           The heat pump now follows the learned heating curve
+           (supply {{ states('number.heat_pump_supply_setpoint') }} °C). Please check the add-on.
+   ```
 
    **Why the age check (0.98.0):** when the add-on stops or hangs, `sensor.ml_vorlauftemperatur`
    keeps its last value. An automation that only copies it would send that value for days, also
    when it gets colder. `sensor.floortwin_status` carries `last_updated` from every cycle, also
-   while hot water runs or a sensor is missing. For `fallback_c` take the supply your old heating
-   curve gives at about −5 °C: rather a bit too warm than a cold house. **Using an older version of
-   this automation? Please replace it.**
+   while hot water runs or a sensor is missing.
+
+   **The learned heating curve (0.100.0):** `sensor.floortwin_heating_curve` is the supply that
+   holds your target at the current outdoor temperature, without sun, fireplace and storage plan.
+   It is computed from the learned house in every cycle, and its attributes describe the whole
+   line: supply = `supply_at_0` − `rise_per_k` × outdoor temperature, between `lowest` and
+   `highest` (your `clamp_*` limits). With MQTT the sensor keeps its value while the add-on is
+   stopped and after a restart of Home Assistant. Without MQTT it is gone after a restart of Home
+   Assistant until FloorTwin runs again; only then do the numbers in `float(...)` count. Best copy
+   your own values from the sensor's attributes there once.
+
+   **Using an older version of this automation? Please replace it** (the one with `fallback_c`
+   heats with a fixed supply).
 
    Also switch on **Watchdog** on the add-on's page in Home Assistant: the Supervisor then restarts
    FloorTwin when its control loop has been silent for 45 minutes (`/api/health`). An unreachable
@@ -319,6 +360,7 @@ Configuration tab gets short again. Values you changed stay.
 | `target_outlet_temp_entity` | the outlet setpoint (active mode only) |
 | `sensor.floortwin_outlet` | the outlet FloorTwin wants, also in shadow |
 | `sensor.floortwin_status` | status text with a code |
+| `sensor.floortwin_heating_curve` | learned heating curve: supply at the current outdoor temperature, the line as attributes; stays while the add-on is stopped |
 | `sensor.floortwin_storage_plan` | heat this hour, plan per hour, expected savings |
 | `sensor.floortwin_wp_load_forecast` | heat-pump load forecast (e.g. for EOS Connect) |
 | `sensor.floortwin_room_weighted` | weighted mean of the rooms and the target for the reference sensor (room control) |

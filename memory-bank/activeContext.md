@@ -1,6 +1,11 @@
 # Active context
 
-_Last updated: 2026-12-22 (0.99.0)_
+_Last updated: 2026-12-22 (0.100.0)_
+
+## 0.100.0 (2026-12-22) – fallback follows the learned heating curve
+- Owner: the fallback of the example automation must not be a fixed value but the learned heating curve
+  at the current outdoor temperature. New `sensor.floortwin_heating_curve`; example in `DOCS.md`
+  rewritten, message moved to a second automation. Owner has to replace the automation in Home Assistant.
 
 ## 0.99.0 (2026-12-22) – package 2, two features under trial
 - Owner approved package 2: `two_node_disturbance_keep` (convert the unexplained heat at a change of

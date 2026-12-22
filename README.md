@@ -145,8 +145,8 @@ formula is in [docs/REFERENCE.md](docs/REFERENCE.md).
 - **Fallbacks:** missing sensors, a failed plan or stale data fall back to controller C or the
   heating curve, and the status says why.
 - **Watchdog:** with the add-on's *Watchdog* switch on, Home Assistant restarts FloorTwin when its
-  control loop hangs. The example automation in the documentation falls back to a fixed supply
-  temperature and tells you when FloorTwin has gone silent.
+  control loop hangs. The example automation in the documentation falls back to the
+  learned heating curve at the current outdoor temperature and tells you when FloorTwin has gone silent.
 - **Outages:** after Home Assistant was unreachable or restarted, FloorTwin writes its sensors
   again within about a minute; an unavailable heating control counts as missing sensors.
 - FloorTwin can run **next to or instead of** the earlier add-on

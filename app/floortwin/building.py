@@ -20,9 +20,11 @@ from typing import Any, Dict, Optional
 
 import numpy as np
 
+from . import config
 from . import model as tn
 
 ENTITY = "sensor.floortwin_building_load_kw"
+CURVE_ENTITY = "sensor.floortwin_heating_curve"
 HEATING_RANGE = (-20.0, 20.0)
 COOLING_RANGE = (10.0, 40.0)
 
@@ -75,4 +77,26 @@ def publish(pub: Any, p: tn.TwoNodeParams, target: Optional[float], outdoor: Opt
     mode = "cooling" if mode == "cooling" else "heating"
     value = load_kw(p, target, outdoor, mode)
     pub.own(ENTITY, value, attributes(p, target, outdoor, mode, gain_now_kw, params_source), digits=3)
+    return value
+
+
+def curve(p: tn.TwoNodeParams, target: float) -> Dict[str, float]:
+    """The learned heating curve as a line: supply = ``supply_at_0`` − ``rise_per_k`` · outdoor, within
+    ``lowest`` … ``highest``.  Steady state without sun, fire and storage plan (base gain q0 only)."""
+    at_0, at_cold = (float(tn.steady_state(p, target, ta, p.q0)["outlet"]) for ta in (0.0, -10.0))
+    return {"supply_at_0": round(at_0, 2), "rise_per_k": round((at_cold - at_0) / 10.0, 4),
+            "lowest": float(config.CLAMP_MIN_ABS), "highest": float(config.CLAMP_MAX_ABS)}
+
+
+def publish_curve(pub: Any, p: tn.TwoNodeParams, target: Optional[float], outdoor: Optional[float],
+                  params_source: str = "") -> Optional[float]:
+    """0.100.0: the curve an automation falls back to when FloorTwin is silent.  The attributes let it
+    follow the outdoor temperature on its own; the sensor outlives the add-on (``mqtt.OUTLIVES``)."""
+    if target is None or not p.valid():
+        return None
+    c = curve(p, target)
+    value = None if outdoor is None else \
+        float(np.clip(c["supply_at_0"] - c["rise_per_k"] * outdoor, c["lowest"], c["highest"]))
+    pub.own(CURVE_ENTITY, value, {**c, "target_indoor": round(target, 2), "outdoor_temp": outdoor,
+                                  "params_source": params_source}, digits=1)
     return value

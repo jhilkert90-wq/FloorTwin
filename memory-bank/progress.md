@@ -1,5 +1,8 @@
 # Progress
 
+## Added (0.100.0)
+- `sensor.floortwin_heating_curve` (outlives the add-on); example automation falls back to it.
+
 ## Added (0.99.0, under trial, off by default)
 - `two_node_disturbance_keep`: `Observer.transfer` instead of a reset at a new parameter set.
 - `two_node_fit_heat_balance`: second set in `params_balance.json`, fitted and compared every night.

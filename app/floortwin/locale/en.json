@@ -1853,5 +1853,6 @@
  "Das Modell lernt bisher nur aus Vorlauf und Raumtemperatur. Eingeschaltet gilt ein zweiter Parametersatz, der auch zur gemessenen Wärme passt. Er wird jede Nacht mitgelernt, auch ausgeschaltet.": "So far the model learns from supply and room temperature only. Switched on, a second parameter set is used that also fits the measured heat. It is learned every night, also while switched off.",
  "Bei dir:": "Your house:",
  "noch keine Ergebnisse, die ersten kommen nach dem nächsten nächtlichen Lauf": "no results yet, the first ones come after the next nightly run",
- "Nachgerechnet mit den Daten eines Hauses an 11 Stichtagen: Fehler der Raumtemperatur nach 24 h 0,20 statt 0,29 K, nach 4 h gleich. Bei Frost liegt der Vorlauf bis 1 K höher.": "Replayed on the data of one house at 11 dates: room temperature error after 24 h 0.20 instead of 0.29 K, after 4 h the same. In frost the supply is up to 1 K higher."
+ "Nachgerechnet mit den Daten eines Hauses an 11 Stichtagen: Fehler der Raumtemperatur nach 24 h 0,20 statt 0,29 K, nach 4 h gleich. Bei Frost liegt der Vorlauf bis 1 K höher.": "Replayed on the data of one house at 11 dates: room temperature error after 24 h 0.20 instead of 0.29 K, after 4 h the same. In frost the supply is up to 1 K higher.",
+ "FloorTwin Gelernte Heizkurve (Vorlauf)": "FloorTwin Learned heating curve (supply)"
 }

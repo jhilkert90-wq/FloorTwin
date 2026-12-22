@@ -137,6 +137,11 @@ def _name(meta: Dict[str, Any], object_id: str) -> str:
     return name or object_id
 
 
+# 0.100.0: sensors that keep their last value while the add-on is stopped: the learned heating curve is
+# needed exactly then.  Their messages are retained, so they also survive a restart of Home Assistant.
+OUTLIVES = {"sensor.floortwin_heating_curve"}
+
+
 def discovery_config(entity_id: str, meta: Dict[str, Any], ha_version: Any = None) -> Dict[str, Any]:
     """The retained discovery payload of one sensor."""
     oid = entity_id.split(".", 1)[-1]
@@ -153,6 +158,8 @@ def discovery_config(entity_id: str, meta: Dict[str, Any], ha_version: Any = Non
     for key in ("icon", "unit_of_measurement", "device_class", "state_class"):
         if meta.get(key):
             cfg[key] = meta[key]
+    if entity_id in OUTLIVES:
+        del cfg["availability_topic"]
     ver = _version_tuple(ha_version)
     if ver is not None and ver < DEFAULT_ENTITY_ID_FROM:
         cfg["object_id"] = oid

@@ -131,6 +131,8 @@ OWN: Dict[str, Dict[str, Any]] = {
                                           "friendly_name": N_("FloorTwin Gebäudeheizlast (Soll-RT, ohne Gewinne)"),
                                           "unit_of_measurement": "kW", "device_class": "power",
                                           "icon": "mdi:home-thermometer", "state_class": "measurement"},
+    "sensor.floortwin_heating_curve": {"unique_id": "floortwin_heating_curve", "icon": "mdi:chart-line",   # 0.100.0
+                                       "friendly_name": N_("FloorTwin Gelernte Heizkurve (Vorlauf)"), **_TEMP},
     "sensor.floortwin_compressor_max_hz": {"unique_id": "floortwin_compressor_max_hz", "icon": "mdi:sine-wave",
                                            "friendly_name": N_("FloorTwin Verdichter-Maximalfrequenz"),
                                            "unit_of_measurement": "Hz", "device_class": "frequency",

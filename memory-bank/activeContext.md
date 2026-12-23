@@ -1,6 +1,13 @@
 # Active context
 
-_Last updated: 2026-12-23 (0.106.1)_
+_Last updated: 2026-12-23 (0.106.2)_
+
+## 0.106.2 (2026-12-23) – expected savings always for 24 h
+- The owner asked why the expected saving had turned negative and decided: savings are always computed and shown for
+  24 h, also with a 48-h plan. Display only; plan and control are unchanged.
+- Told the owner: green (against C) falls before hot-water charges and may be slightly negative now.
+- The owner's export of 23 Dec has `sun_season` and `two_node_disturbance_keep` both on; advised to switch `sun_season`
+  off until the comparison is done, otherwise the two effects cannot be told apart.
 
 ## 0.106.1 (2026-12-23) – Home Assistant comes before the import
 - The owner asked to decouple the CSV data from the model. Now each sensor uses Home Assistant from its first own

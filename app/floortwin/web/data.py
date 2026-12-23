@@ -193,7 +193,8 @@ def now_view(row: Optional[Dict[str, Any]], prev: Optional[Dict[str, Any]] = Non
                 stale.append(k)
         for k in ("target_set", "cop", "savings_eur", "plan_cost_eur", "baseline_cost_eur", "plan_status",
                   "fire_heat_kwh", "fire_el_kwh", "fire_saving_eur",
-                  "curve_heat_kwh", "curve_el_kwh", "curve_cost_eur", "savings_vs_curve_eur"):  # the plan
+                  "curve_heat_kwh", "curve_el_kwh", "curve_cost_eur", "savings_vs_curve_eur",
+                  "stored_diff_kwh", "stored_diff_eur"):  # the plan
             if out.get(k) is None and pv.get(k) is not None:
                 out[k] = pv[k]
     if stale:
@@ -248,7 +249,9 @@ def _now_view(row: Dict[str, Any]) -> Dict[str, Any]:
         "savings_eur": _f(sto.get("savings_eur")),
         "plan_cost_eur": _f(sto.get("plan_cost_eur")),
         "baseline_cost_eur": _f(sto.get("baseline_cost_eur")),
-        "plan_hours": len(sto.get("heat_kw") or []) or None,    # 0.77.2: storage_horizon_hours
+        "stored_diff_kwh": _f(sto.get("stored_diff_kwh")),     # 0.106.2: contained in savings_eur
+        "stored_diff_eur": _f(sto.get("stored_diff_eur")),
+        "plan_hours": min(24, len(sto.get("heat_kw") or [])) or None,    # 0.106.2: what the costs cover
         **{k: _f(v) for k, v in fire_saving(sto).items()},     # 0.73.1
         **{k: _f(v) for k, v in curve_cost(sto, row.get("target")).items()},   # 0.75.0
         "pause": pause,
@@ -356,7 +359,8 @@ def timeline(hours: float = 24.0) -> Dict[str, Any]:
     return {"history": hist, "plan": plan, "plan_ts": row.get("ts") if row else None, "band": band,
             "dhw_window": dhw_window(row, newest),
             "costs": {k: _f((row or {}).get("storage", {}).get(k)) for k in
-                      ("plan_cost_eur", "baseline_cost_eur", "savings_eur")} | {
+                      ("plan_cost_eur", "baseline_cost_eur", "savings_eur", "stored_diff_kwh", "stored_diff_eur")} | {
+                          "hours": min(24, len((row or {}).get("storage", {}).get("heat_kw") or []) or 24)} | {
                 k: _f(v) for k, v in fire_saving((row or {}).get("storage") or {}).items()} | {
                 k: _f(v) for k, v in curve_cost((row or {}).get("storage") or {}, (row or {}).get("target")).items()
                 if k in CURVE_KEYS} if row else {}}
@@ -466,6 +470,7 @@ def loop_view(row: Optional[Dict[str, Any]], prev: Optional[Dict[str, Any]] = No
         "plan": {"status": sto.get("status"), "heat_kw": n["plan_kw"], "savings_eur": n["savings_eur"],
                  "pauses": n["pause"], "solver": sto.get("solver"), "solve_ms": _f(sto.get("solve_ms"), 0),
                  "prices_known_hours": sto.get("prices_known_hours"),
+                 "stored_diff_kwh": n.get("stored_diff_kwh"), "stored_diff_eur": n.get("stored_diff_eur"),
                  "curve_cost_eur": n.get("curve_cost_eur"), "savings_vs_curve_eur": n.get("savings_vs_curve_eur")},
         "controller": {"outlet": _f(c.get("outlet"), 1), "slab_target": n["slab_target"], "error": _f(c.get("error")),
                        "integral_kh": _f(c.get("integral_kh"), 3), "frozen": c.get("frozen"),

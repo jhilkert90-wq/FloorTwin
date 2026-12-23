@@ -8,6 +8,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.106.2] - 2026-12-23
+
+### Changed
+- **Expected savings:** costs and savings of a plan always cover the next 24 hours, also with a 48-hour plan. Heat that
+  the plan has stored more or less than without storage after these hours is included and shown next to the amount. The
+  chart has a legend and an explanation.
+
+### Fixed
+- **Expected savings:** with a 48-hour plan the chart showed the saving against the heating curve twice as high per day.
+- **Expected savings:** heat the floor misses during a planned hot-water charge no longer counts as saved. The
+  expected saving is therefore lower before a charge and can be slightly negative. The control has not changed.
+
 ## [0.106.1] - 2026-12-23
 
 ### Changed
@@ -2432,7 +2444,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.106.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.106.2...HEAD
+[0.106.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.106.1...v0.106.2
 [0.106.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.106.0...v0.106.1
 [0.106.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.105.0...v0.106.0
 [0.105.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.104.0...v0.105.0

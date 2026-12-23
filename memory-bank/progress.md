@@ -1,5 +1,9 @@
 # Progress
 
+## Fixed (0.106.2)
+- Plan costs and savings cover the first 24 h; the stored heat difference at that point is part of the saving
+  (`stored_diff_kwh`, `stored_diff_eur`). The savings chart converts older 48-h rows.
+
 ## Changed (0.106.1)
 - History import: Home Assistant first (`import_ha.py`), hand-over date and comparison on the page, hourly means of an
   export in their hour. Checked with the owner's raw history: the rebuilt store equals the Home Assistant one.

@@ -277,6 +277,13 @@ sie negativ sein: Der Plan hat dann mehr für den Komfort geheizt, oder die Prog
 Außentemperatur) lag falsch. Der Vergleich mit einer einfachen Heizkurve (einer Wärmepumpe ohne FloorTwin)
 steht darunter in den eingeklappten **Details**.
 
+Die Zahl eines Plans ist eine Erwartung für die **nächsten 24 Stunden**, auch wenn der Plan 48 Stunden
+vorausschaut. Hat der Plan danach mehr oder weniger Wärme im Haus gespeichert als die normale Regelung, ist der
+Wert dieser Wärme eingerechnet und steht neben dem Betrag. Das Diagramm *Erwartete Ersparnis je Plan* zeigt
+diese Erwartungen; die gemessene Ersparnis steht unter **Statistik**. Gegenüber der Heizkurve kann die
+Erwartung negativ sein, solange FloorTwin einen zu kühlen Raum aufheizt: Die Heizkurve sieht nur die
+Außentemperatur.
+
 ### Wie der Speicherplan entscheidet
 Der Plan hat drei Ziele, in dieser Reihenfolge: **niedrigste Stromkosten** (aus dem Verdichterprofil weiß
 er, dass volle Leistung weniger effizient ist als mittlere), dann **möglichst wenige Verdichterstarts**,

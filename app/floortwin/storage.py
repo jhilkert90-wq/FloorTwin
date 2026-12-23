@@ -24,7 +24,10 @@ subject to (two-node model, linear in the heat; checked every 10 minutes)
 * heat stored at the end ≥ the baseline's (no saving "on credit")
 
 The baseline is controller C holding the target without storage (closed-loop
-simulation); its cost with the same prices gives the expected saving.  The COP
+simulation); its cost with the same prices gives the expected saving.  Costs and
+savings always cover the plan's first 24 h, also for a longer horizon, and the heat the
+plan has stored more or less than the baseline at that point counts at the baseline's
+mean cost per kWh (``stored_value``).  The COP
 comes from the learned line at the forecast outdoor temperature and is lowered
 by ``storage_cop_per_k`` per K of supply above the baseline: the electricity of an
 hour is a convex function of its heat, modelled exactly with piecewise-linear
@@ -778,10 +781,17 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     # unique where the grid-band constraint does not bind)
     q_pv = np.minimum(q, el_pv * cop0) if np.any(el > 0) else np.zeros(H)
     qp, qg = q_pv, q - q_pv
-    plan_cost = float(np.sum(price * el_grid + feed_in * el_pv))
+    D = min(H, SAVINGS_H)                                  # 0.106.2: money always for the first 24 h
+    plan_cost = float(np.sum((price * el_grid + feed_in * el_pv)[:D]))
     el_b = np.array([_electricity(base_h[h], segs[h]) for h in range(H)])    # same cost curve as the plan
     pv_b = np.minimum(surplus, el_b)
-    base_cost = float(np.sum(price * (el_b - pv_b) + feed_in * pv_b))
+    base_cost = float(np.sum((price * (el_b - pv_b) + feed_in * pv_b)[:D]))
+    # 0.106.2: heat stored after these hours against the baseline.  A 48-h plan charges for the
+    # second day, a plan with a hot-water charge ends colder: neither is a loss or a saving
+    d_end = D * STEPS_PER_H - 1
+    stored_diff = float(p.cr * (tr_plan[d_end] - trb[d_end]) + p.cs * (ts_plan[d_end] - tsb[d_end]))
+    stored_eur = stored_value(stored_diff, base_h[:D], base_cost, price[:D], cop0[:D])
+    savings = base_cost - plan_cost + stored_eur
     # 0.75.0: heating along the heating curve – strictly by the outdoor temperature, no controller,
     # no storage, blind to sun, fire and PV gains – on the same electricity curve (COP by outdoor and
     # supply temperature); 0.90.0: its electricity is priced like the plan's (PV surplus share at the
@@ -791,7 +801,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
                      + max(0.0, curve_q[h] - sum(w for w, _ in segs[h])) * (segs[h][-1][1] if segs[h] else 1.0 / 3.0)
                      for h in range(H)])           # heat beyond the plan's maximum at the last slope
     pv_c = np.minimum(surplus, el_c)
-    curve_cost_v = float(np.sum(price * (el_c - pv_c) + feed_in * pv_c))
+    curve_cost_v = float(np.sum((price * (el_c - pv_c) + feed_in * pv_c)[:D]))
     viol = float(np.sum(x[iLo:iLo + 4 * n]) * dt)
     ts_start = np.concatenate([[screed], ts_plan[STEPS_PER_H - 1::STEPS_PER_H][:H - 1]])
     end_idx = np.arange(STEPS_PER_H - 1, n, STEPS_PER_H)
@@ -838,13 +848,13 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         "baseline_supply_expected": [rnd(v, 1) if qq >= HEAT_ON_KW else None for v, qq in
                                      zip(tsb.reshape(H, STEPS_PER_H).mean(axis=1) + base_h / kw, base_h)],
         "plan_cost_eur": round(plan_cost, 3), "baseline_cost_eur": round(base_cost, 3),
-        # 0.77.2: the first 24 h, so a longer horizon compares with a measured day
-        "plan_cost_24h_eur": round(float(np.sum((price * el_grid + feed_in * el_pv)[:24])), 3),
+        "plan_cost_24h_eur": round(plan_cost, 3),          # 0.77.2: compared with a measured day
         "plan_starts_24h": run_stats(q[:24], running_now, "x")["x_starts"],
-        "savings_eur": round(base_cost - plan_cost, 3),
-        "savings_eur_per_day": round((base_cost - plan_cost) * 24.0 / H, 3),
-        "curve_heat_kw": [rnd(v, 3) for v in curve_q], "curve_heat_kwh": round(float(np.sum(curve_q)), 2),
-        "curve_el_kwh": round(float(np.sum(el_c)), 2), "curve_cost_eur": round(curve_cost_v, 3),
+        "savings_eur": round(savings, 3),
+        "savings_eur_per_day": round(savings * 24.0 / D, 3),
+        "stored_diff_kwh": round(stored_diff, 2), "stored_diff_eur": round(stored_eur, 3),
+        "curve_heat_kw": [rnd(v, 3) for v in curve_q], "curve_heat_kwh": round(float(np.sum(curve_q[:D])), 2),
+        "curve_el_kwh": round(float(np.sum(el_c[:D])), 2), "curve_cost_eur": round(curve_cost_v, 3),
         "savings_vs_curve_eur": round(curve_cost_v - plan_cost, 3),
         "band_violation_kh": round(viol, 3), "track_c_hours": len(track_h),
         "deviation_cost_eur_per_kwh": rnd(dev_eur, 4), "deviation_cost_hours": len(grad_h),
@@ -1027,8 +1037,9 @@ def hourly_pv_kw(states: Dict[str, Any], now: datetime, hours: int, pv_now_kw: f
 def fire_saving(result: Dict[str, Any]) -> Dict[str, Any]:
     """0.73.1: what the planned fireplace heat saves – the heat the heat pump would otherwise give,
     turned into electricity at each hour's COP and priced at the hour's price.  The plan (and the
-    baseline) already heat that much less, so this is contained in ``plan_cost_eur``, not on top."""
-    fire = list(result.get("fire_kw") or [])
+    baseline) already heat that much less, so this is contained in ``plan_cost_eur``, not on top.
+    0.106.2: like the costs only the first 24 h."""
+    fire = list(result.get("fire_kw") or [])[:SAVINGS_H]
     cop, price = list(result.get("cop") or []), list(result.get("price") or [])
     heat = el = eur = 0.0
     for h, f in enumerate(fire):
@@ -1045,6 +1056,21 @@ def fire_saving(result: Dict[str, Any]) -> Dict[str, Any]:
     if heat <= 0.0:
         return {}
     return {"fire_heat_kwh": round(heat, 2), "fire_el_kwh": round(el, 2), "fire_saving_eur": round(eur, 3)}
+
+
+SAVINGS_H = 24             # 0.106.2: costs and savings cover the plan's first 24 h, whatever its horizon
+
+
+def stored_value(diff_kwh: float, base_heat: Sequence[float], base_cost: float, price: Sequence[float],
+                 cop: Sequence[float]) -> float:
+    """0.106.2: what the heat stored more (or less) than without the store is worth: the baseline's
+    mean cost per kWh of heat; without baseline heat the mean of price ÷ COP. Never negative per kWh."""
+    heat = float(np.sum(base_heat))
+    if heat >= 1.0:
+        per_kwh = base_cost / heat
+    else:
+        per_kwh = float(np.mean(np.asarray(price, float) / np.maximum(np.asarray(cop, float), 1.0)))
+    return float(diff_kwh) * max(0.0, per_kwh)
 
 
 def curve_heat(u: float, q0: float, target: float, outdoor: Optional[float]) -> Optional[float]:

@@ -1,5 +1,16 @@
 # Learnings
 
+## Why the expected saving fell (2026-12-23, owner's export 20 to 23 Dec)
+- Forecast PV for 22 Dec about 19 kWh, measured 11: the plan had waited for the sun, the room fell to 22.1 °C at a target
+  of 22.3. Reheating (up to 70 kWh in 24 h) against the heating curve's 63 kWh made that comparison negative (down to
+  −1.68 € per day). The parameters had not changed.
+- The chart divided the heating-curve saving by the 24 logged hours although a 48-h plan's amount covers 48 h: twice too high.
+- A plan with a hot-water charge ends about 6 kWh colder than C, which does not know the charge: about 0.4 to 0.5 € of the
+  shown saving per day was only owed heat (23 Dec: 0.54 € shown, about 0.05 € left).
+- Cutting a 48-h plan at 24 h without valuing the stored heat would be wrong as well: at that point it held 8 kWh more than
+  C on average (−7 to +22 kWh).
+- Measured 2 to 22 Dec: 49.18 € against the heating curve (1 negative day), 4.53 € against C (9 negative days of 21).
+
 ## The import disagreed with the sensors (2026-12-23, owner's data)
 - The CSV import (applied 2026-12-05) had PV without the second inverter: 319 W on average against 508 W in Home Assistant
   (15 Nov to 3 Dec); clear 14 Nov 18.7 against 34.3 kWh. Up to the extension in April/May 2026 it was right.

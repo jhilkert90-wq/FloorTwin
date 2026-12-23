@@ -266,6 +266,12 @@ It can be negative on single days: the plan then heated more for comfort, or the
 (prices, sun, outdoor temperature) was wrong. The comparison with a plain heating curve (a heat
 pump without FloorTwin) is in the collapsed **Details** below it.
 
+The number of a plan is an expectation for the **next 24 hours**, also when the plan looks 48 hours ahead.
+If the plan then has more or less heat stored in the house than normal control, the value of that heat is
+included and shown next to the amount. The chart *Erwartete Ersparnis je Plan* shows these expectations;
+the measured saving is in **Statistik**. Against the heating curve the expectation can be negative while
+FloorTwin reheats a room that is too cool: the heating curve only sees the outdoor temperature.
+
 ### How the storage plan decides
 The plan has three goals, in this order: **lowest electricity cost** (it knows from the
 compressor profile that full power is less efficient than medium power), then **fewest

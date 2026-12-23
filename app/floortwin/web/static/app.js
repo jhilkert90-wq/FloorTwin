@@ -317,7 +317,7 @@ function renderOverview(root) {
       `${tr("{0} h darunter · {1} h darüber", [fmt(CF.hours_below, 1), fmt(CF.hours_above, 1)])} · ${tr("Band {0} … +{1} K", [fmt(-bLo, 1), fmt(bHi, 1)])}${CF.source === "C" ? ` ${tr("(ohne Speicherplan)")}` : ""}`)] : []),
     ...(X.gains && X.gains.airing ? [c(tr("Gerade gelüftet"), tr("Lüften"), tr("Der Raum ist in einer Stunde deutlich gefallen – das zählt nicht als Wärmeverlust, die Vorhersage erwartet, dass er zurückkommt."))] : []),
     n.savings_eur != null
-      ? c(`${SAVE_TITLE} · ${tr("{0} h", [n.plan_hours || 24])}`, `${fmt(n.savings_eur, 2)} <small>${FT_CUR}</small>`, `${tr("Plan")} ${fmt(n.plan_cost_eur, 2)} ${tr("€ statt {0} €", [fmt(n.baseline_cost_eur, 2)])}${fireSave(n)}${negNote(n.savings_eur)}`)
+      ? c(`${SAVE_TITLE} · ${tr("{0} h", [n.plan_hours || 24])}`, `${fmt(n.savings_eur, 2)} <small>${FT_CUR}</small>`, `${tr("Plan")} ${fmt(n.plan_cost_eur, 2)} ${tr("€ statt {0} €", [fmt(n.baseline_cost_eur, 2)])}${storedNote(n)}${fireSave(n)}${negNote(n.savings_eur)}`)
       : c(tr("Plan"), "–", tr("kein Speicherplan")),
   ];
   root.innerHTML = `
@@ -532,6 +532,11 @@ const SAVE_TITLE = tr("Ersparnis gegenüber normaler Regelung");
 const negNote = (v) => (v != null && v < -0.005 ? ` ${tr("· teurer als ohne Speicher: Komfort oder Prognosefehler – siehe Details")}` : "");
 const curveDetails = (o, extra = "") => ((o || {}).curve_cost_eur != null || extra
   ? `<details class="mt"><summary>${tr("Details: Vergleich mit „nur Heizkurve“")}</summary>${(o || {}).curve_cost_eur != null ? `<p class="sub">${tr("Nur Heizkurve {0} € · Plan spart dagegen {1} €. Das ist ein Vergleich mit einer Wärmepumpe ohne FloorTwin; die Zahl oben vergleicht mit FloorTwins eigener Regelung ohne Speicher.", [fmt(o.curve_cost_eur, 2), fmt(o.savings_vs_curve_eur, 2)])}</p>` : ""}${extra}</details>` : "");
+// 0.106.2: costs cover the plan's first 24 h; heat stored more or less by then belongs to the saving
+const storedText = (o) => ((o || {}).stored_diff_eur == null || Math.abs(o.stored_diff_eur) < 0.005 ? ""
+  : o.stored_diff_eur < 0 ? tr("inklusive {0} € für {1} kWh, die danach weniger im Haus gespeichert sind", [fmt(o.stored_diff_eur, 2), fmt(-o.stored_diff_kwh, 1)])
+    : tr("inklusive +{0} € für {1} kWh, die danach zusätzlich im Haus gespeichert sind", [fmt(o.stored_diff_eur, 2), fmt(o.stored_diff_kwh, 1)]));
+const storedNote = (o) => (storedText(o) ? ` (${storedText(o)})` : "");
 // 0.73.1: the planned fireplace heat is free – the heat pump heats that much less
 const fireSave = (o) => ((o || {}).fire_saving_eur > 0.0005 ? ` ${tr("· Kamin spart {0} €", [fmt(o.fire_saving_eur, 2)])}` : "");
 const fireNote = (o) => ((o || {}).fire_heat_kwh > 0.01
@@ -545,7 +550,7 @@ function planTable(plan, costs) {
   const rows = plan.map((p) => `<tr><td>${hhmm(p.t)}</td><td>${fmt(p.heat, 2)}${p.rate != null ? ` <span class="sub">(${fmt(p.rate, 2)} in ${fmt((1 - (p.dhw_occ || 0)) * 60, 0)} min)</span>` : ""}</td>${hzCol ? `<td>${p.hz != null ? p.hz : ""}</td>` : ""}<td>${fmt(p.base, 2)}</td><td>${fmt(p.price, 1)}</td>${pvCol ? `<td>${(p.pv_fc || 0) > 0.01 ? fmt(p.pv_fc, 1) : ""}${(p.pv || 0) > 0.01 ? ` <span class="sub">${tr("({0} übrig)", [fmt(p.pv, 1)])}</span>` : ""}</td>` : ""}<td>${(p.dhw || 0) > 0.01 ? fmt(p.dhw, 1) : ""}</td>${fireCol ? `<td>${(p.fire || 0) > 0.01 ? fmt(p.fire, 1) : ""}</td>` : ""}`
     + `<td>${fmt(p.room, 2)}</td><td>${fmt(p.screed, 1)}</td><td>${fmt(p.supply, 1)}</td><td>${fmt(p.outdoor, 1)}</td><td>${fmt(p.cop, 2)}</td></tr>`).join("");
   const sum = costs.plan_cost_eur != null
-    ? `<p class="sub">${tr("Plan {0} € · ohne Speicher {1} € · Ersparnis {2} €", [fmt(costs.plan_cost_eur, 2), fmt(costs.baseline_cost_eur, 2), fmt(costs.savings_eur, 2)])}${fireSave(costs)}${negNote(costs.savings_eur)}</p>${fireNote(costs)}${curveDetails(costs, curveNote(costs))}` : "";
+    ? `<p class="sub">${tr("Nächste {3} h: Plan {0} € · ohne Speicher {1} € · Ersparnis {2} €", [fmt(costs.plan_cost_eur, 2), fmt(costs.baseline_cost_eur, 2), fmt(costs.savings_eur, 2), costs.hours || 24])}${storedNote(costs)}${fireSave(costs)}${negNote(costs.savings_eur)}</p>${fireNote(costs)}${curveDetails(costs, curveNote(costs))}` : "";
   return `${sum}<table class="t"><thead><tr><th>${tr("Stunde")}</th><th>${tr("Wärme kW")}</th>${hzCol ? "<th>Hz</th>" : ""}<th>${tr("ohne Sp.")}</th><th>ct/kWh</th>${pvCol ? "<th>PV kW</th>" : ""}<th>${tr("WW kW")}</th>${fireCol ? tr("<th>Kamin kW</th>") : ""}<th>${tr("Raum °C")}</th><th>${tr("Estrich")}</th><th>${tr("VL erw.")}</th><th>${tr("Außen")}</th><th>COP</th></tr></thead><tbody>${rows}</tbody></table>${hzCol ? tr("<p class=\"sub\">Hz: Verdichterfrequenz, mit der die Wärmepumpe die geplante Wärme bringt – laut gelerntem Leistungsprofil (bei Frost inklusive Abtau-Zuschlag, ohne aktuelle Vereisung). Die Frequenzgrenze stellt sie Minute für Minute nach.</p>") : ""}${plan.some((p) => p.rate != null) ? tr("<p class=\"sub\">Stunden mit Warmwasser: Wärme ist der Stundenmittelwert. Die Wärmepumpe heizt nicht gleichzeitig, sondern bringt sie in den Minuten ohne Warmwasser – in Klammern die Leistung dann; Hz gilt für diese Minuten.</p>") : ""}`;
 }
 
@@ -1377,9 +1382,10 @@ function stoBand() {
 function stoKpis(D, brief = false) {
   const sim = S.stoSim, k = (sim || {}).kpis || D.kpis || {}, p = D.kpis || {};
   const lbl = sim ? tr("Simulation") : tr("Plan");
+  const hrs = tr("{0} h", [k.hours || 24]);               // 0.106.2: money covers the first 24 h
   const delta = sim ? `${sigEur(k.savings_day - (p.savings_day || 0))} ${tr("gegenüber aktuellem Plan")}` : tr("gegenüber Heizen ohne Speicher");
-  let out = `<div class="kpis">${kpi(sim ? `${SAVE_TITLE} (${lbl})` : SAVE_TITLE, `${fmt(k.savings_day, 2)} <small>${tr("€/Tag")}</small>`, delta + negNote(k.savings_day))}
-    ${kpi(`${tr("Kosten")} ${lbl}`, `${fmt(k.plan_cost, 2)} <small>${FT_CUR}</small>`, k.fire_saving_eur > 0.0005 ? `${tr("Kamin spart schon {0} € ({1} kWh Wärme)", [fmt(k.fire_saving_eur, 2), fmt(k.fire_heat_kwh, 1)])}` : "")}${kpi(tr("Kosten ohne Speicher"), `${fmt(k.baseline_cost, 2)} <small>${FT_CUR}</small>`)}`;
+  let out = `<div class="kpis">${kpi(sim ? `${SAVE_TITLE} (${lbl})` : SAVE_TITLE, `${fmt(k.savings_day, 2)} <small>${tr("€/Tag")}</small>`, delta + storedNote(k) + negNote(k.savings_day))}
+    ${kpi(`${tr("Kosten")} ${lbl} · ${hrs}`, `${fmt(k.plan_cost, 2)} <small>${FT_CUR}</small>`, k.fire_saving_eur > 0.0005 ? `${tr("Kamin spart schon {0} € ({1} kWh Wärme)", [fmt(k.fire_saving_eur, 2), fmt(k.fire_heat_kwh, 1)])}` : "")}${kpi(`${tr("Kosten ohne Speicher")} · ${hrs}`, `${fmt(k.baseline_cost, 2)} <small>${FT_CUR}</small>`)}`;
   if (brief) return out + "</div>" + curveDetails(k);       // 0.93.0: the standard view – saving and costs
   if (k.starts != null) {
     out += `${kpi(tr("Verdichterstarts"), k.starts, tr("eine schon laufende WP zählt nicht"))}${kpi(tr("Längster Lauf"), `${k.longest_run_h} <small>h</small>`)}
@@ -1514,7 +1520,8 @@ function drawStorage(D) {
 function savingsHTML() {
   const V = S.stoSav || {};
   const body = (V.points || []).length ? `<div id="stosav" class="chart" style="height:${chartH(220)}px"></div>` : `<p class="sub">${tr("Keine Pläne im Zeitraum.")}</p>`;
-  return `<div class="card mt"><h3>${tr("Erwartete Ersparnis je Plan")} ${selChips("sav", STO_RANGES, S.stoSavDays)}</h3>${body}</div>`;
+  return `<div class="card mt"><h3>${tr("Erwartete Ersparnis je Plan")} ${selChips("sav", STO_RANGES, S.stoSavDays)}</h3>${body}
+    <p class="sub">${tr("Erwartung jedes Plans für die nächsten 24 Stunden, nicht die gemessene Ersparnis (die steht in der Statistik). Mehr oder weniger gespeicherte Wärme als ohne Speicher ist eingerechnet. Gegenüber der Heizkurve kann der Wert negativ sein: wenn FloorTwin einen zu kühlen Raum aufheizt oder für später vorheizt, denn die Heizkurve sieht nur die Außentemperatur.")}</p></div>`;
 }
 function copHTML() {
   const C = S.stoCop || {};
@@ -1587,9 +1594,9 @@ function planevalHTML() {
 }
 function drawStorageExtras() {
   const V = S.stoSav || {};
-  if ($("#stosav")) chart($("#stosav")).setOption({ animation: false, tooltip: tip(), grid: { left: 44, right: 16, top: 12, bottom: 26 },
+  if ($("#stosav")) chart($("#stosav")).setOption({ animation: false, legend: legendOpt(), tooltip: tip(), grid: { left: 44, right: 16, top: 48, bottom: 26 },
     xAxis: axisX({ axisLabel: { color: css("--mu"), hideOverlap: true, formatter: (v) => stoTime(v, S.stoSavDays) } }),
-    yAxis: axisY({ name: tr("€/Tag"), nameTextStyle: { color: css("--mu") } }), series: [ln(tr("erwartete Ersparnis"), V.points.map((p) => [p.t, p.v]), css("--cheap")),
+    yAxis: axisY({ name: tr("€/Tag"), nameTextStyle: { color: css("--mu") } }), series: [ln(tr("gegenüber ohne Speicher"), V.points.map((p) => [p.t, p.v]), css("--cheap")),
       ...(V.points.some((p) => p.curve != null) ? [ln(tr("gegenüber Heizkurve"), V.points.map((p) => [p.t, p.curve]), css("--exp"))] : [])] });
   const C = S.stoCop || {};
   if ($("#stocop")) {
@@ -1604,10 +1611,10 @@ function drawStorageExtras() {
       series: [{ type: "scatter", data: C.bins.map((b) => [b.outdoor, b.supply, b.cop, b.hours]), symbolSize: (v) => 8 + Math.min(20, 2 * v[3]) }] });
   }
   const E = S.stoPe || {};
-  if ($("#pe1")) chart($("#pe1")).setOption({ animation: false, legend: legendOpt(), tooltip: tip(), grid: { left: 44, right: 16, top: 34, bottom: 26 },
+  if ($("#pe1")) chart($("#pe1")).setOption({ animation: false, legend: legendOpt(), tooltip: tip(), grid: { left: 44, right: 16, top: 48, bottom: 26 },
     xAxis: axisX({ axisLabel: { color: css("--mu"), hideOverlap: true, formatter: (v) => stoTime(v, S.stoPeDays) } }),
     yAxis: axisY(), series: [ln(tr("Raum gemessen"), E.room_series.map((p) => [p.t, p.measured]), css("--room")), ln(tr("Raum geplant (1 h vorher)"), E.room_series.map((p) => [p.t, p.planned]), css("--plan"), { lineStyle: { color: css("--plan"), width: 1.4, type: [2, 3] } })] });
-  if ($("#pe2")) chart($("#pe2")).setOption({ animation: false, legend: legendOpt(), tooltip: tip(), grid: { left: 44, right: 16, top: 34, bottom: 26 },
+  if ($("#pe2")) chart($("#pe2")).setOption({ animation: false, legend: legendOpt(), tooltip: tip(), grid: { left: 44, right: 16, top: 48, bottom: 26 },
     xAxis: axisX({ axisLabel: { color: css("--mu"), hideOverlap: true, formatter: (v) => stoTime(v, S.stoPeDays) } }),
     yAxis: axisY({ name: "kW", nameTextStyle: { color: css("--mu") } }),
     series: [{ name: tr("geliefert (kW)"), type: "bar", data: E.heat_series.map((p) => [p.t, p.delivered]), itemStyle: { color: css("--heat"), opacity: 0.8 } },

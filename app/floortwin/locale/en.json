@@ -926,7 +926,6 @@
  "Plan je Stunde": "Plan by hour",
  "Plan jetzt": "Plan now",
  "Plan max. kW": "Plan max. kW",
- "Plan {0} € · ohne Speicher {1} € · Ersparnis {2} €": "Plan {0} € · without storage {1} € · saving {2} €",
  "Plan-Hz": "Plan Hz",
  "Planeingaben von vor {0} min.": "Plan inputs from {0} min ago.",
  "Planer": "Planner",
@@ -1417,7 +1416,6 @@
  "erkannt – die Störung wird nicht gelernt.": "detected – the disturbance is not learned.",
  "erste Stunde max kW": "first hour max kW",
  "erwartet °C": "expected °C",
- "erwartete Ersparnis": "expected saving",
  "es ist bereits eine Ladung geplant oder aktiv": "a charge is already planned or running",
  "es schreibt noch sensor.ml_heating_state. FloorTwin sendet erst, wenn es {wait} nichts mehr geschrieben hat – Legacy-Add-on stoppen.": "it still writes sensor.ml_heating_state. FloorTwin only sends once it has written nothing {wait} – stop the legacy add-on.",
  "etwa gleich viel": "about the same",
@@ -2058,5 +2056,10 @@
  "Ist der Import falsch, wähle bei der Reihe „nicht übernehmen“ und übernimm neu.": "If the import is wrong, choose “do not import” for that series and apply again.",
  "Home Assistant ab": "Home Assistant from",
  "Sobald Home Assistant eigene Werte hat, zählen nur noch diese. Der Import füllt die Zeit davor.": "As soon as Home Assistant has values of its own, only those count. The import fills the time before.",
- "Dieser Import wurde vor Version 0.106.1 übernommen und hat noch Vorrang vor Home Assistant. Übernimm ihn neu, damit Home Assistant Vorrang bekommt.": "This import was applied before version 0.106.1 and still comes before Home Assistant. Apply it again so that Home Assistant comes first."
+ "Dieser Import wurde vor Version 0.106.1 übernommen und hat noch Vorrang vor Home Assistant. Übernimm ihn neu, damit Home Assistant Vorrang bekommt.": "This import was applied before version 0.106.1 and still comes before Home Assistant. Apply it again so that Home Assistant comes first.",
+ "inklusive {0} € für {1} kWh, die danach weniger im Haus gespeichert sind": "including {0} € for {1} kWh less stored in the house afterwards",
+ "inklusive +{0} € für {1} kWh, die danach zusätzlich im Haus gespeichert sind": "including +{0} € for {1} kWh more stored in the house afterwards",
+ "Nächste {3} h: Plan {0} € · ohne Speicher {1} € · Ersparnis {2} €": "Next {3} h: plan {0} € · without storage {1} € · saving {2} €",
+ "Erwartung jedes Plans für die nächsten 24 Stunden, nicht die gemessene Ersparnis (die steht in der Statistik). Mehr oder weniger gespeicherte Wärme als ohne Speicher ist eingerechnet. Gegenüber der Heizkurve kann der Wert negativ sein: wenn FloorTwin einen zu kühlen Raum aufheizt oder für später vorheizt, denn die Heizkurve sieht nur die Außentemperatur.": "What each plan expects for the next 24 hours, not the measured saving (that is in the statistics). Heat stored more or less than without storage is included. Against the heating curve the value can be negative: when FloorTwin reheats a room that is too cool or pre-heats for later, because the heating curve only sees the outdoor temperature.",
+ "gegenüber ohne Speicher": "against no storage"
 }

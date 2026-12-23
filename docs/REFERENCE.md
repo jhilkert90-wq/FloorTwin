@@ -1176,8 +1176,12 @@ heat ≥ controller C's) already looks past the horizon; beyond ~35 h the prices
 48 h takes about five times the solve time; on a Home Assistant host that already needs several
 seconds at 24 h the on/off plan may then run out of its 8-s limit and fall back to the plan without
 on/off and minimum run. The statistics do not depend on the horizon (measured hours, controller-C
-replay, the plan's first hour); plan views give the plan's length and the plan evaluation compares
-the first 24 h of a longer plan with the measured day. The goal is the lowest electricity cost within your comfort band, which reuses the target
+replay, the plan's first hour), and since 0.106.2 neither do the plan's costs and savings: they always
+cover its first 24 h (a shorter plan: its hours). `savings_eur` = cost without storage − plan cost +
+`stored_diff_eur`; the last is the heat the plan has stored more (+) or less (−) than controller C
+after these hours (`stored_diff_kwh`: room and screed) at C's mean cost per kWh. It keeps charging for the
+second day from looking like a loss, and the heat a hot-water charge takes from the floor from looking like
+a saving. The heating-curve comparison has no such term. The goal is the lowest electricity cost within your comfort band, which reuses the target
 offsets:
 - **Lower limit:** target − `price_expensive_offset_k`, to coast through expensive hours.
 - **Grid charging:** up to target + `price_cheap_offset_k`.
@@ -2141,7 +2145,8 @@ German column names; the import also reads the English ones (`room`, `sensor`, `
     forecasts and prices) and draws it over the plan (current plan dashed); each run adds a row to
     the runs table. While a simulation is shown the page does not refresh. "Übernehmen" (asks
     first) writes the six options, "Zurücksetzen" goes back to the plan;
-  - Erwartete Ersparnis je Plan over 24 h to 14 days;
+  - Erwartete Ersparnis je Plan over 24 h to 14 days (each plan's next 24 h; rows logged before 0.106.2 with a
+    longer plan are converted to one day);
   - COP-Kennfeld: the learned COP loss per kelvin of supply, the points outdoor × supply coloured
     by COP (size = hours), and "Aus dem Verlauf neu lernen";
   - Plan gegen Wirklichkeit over 24 h to 14 days: room error after 1, 3 and 6 h, time in the band,

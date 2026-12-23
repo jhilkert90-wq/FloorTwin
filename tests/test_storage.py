@@ -33,18 +33,50 @@ def _plan(prices, surplus=None, ta=0.0, room=22.3, target=22.3, gain=None):
                         prices=prices, pv_surplus_kw=surplus or [0.0] * H, cop=[4.6] * H, baseline_heat=base)
 
 
+def _plan48(prices, **kw):
+    h2, n2 = 2 * H, 2 * N
+    ss = tn.steady_state(P, 22.3, 0.0, P.q0)
+    ta, gain = np.zeros(n2), np.full(n2, P.q0)
+    base = lf.simulate_heat(P, 22.3, ss["slab"], ta, gain, 22.3)
+    return storage.plan(P, room=22.3, screed=ss["slab"], ta=ta, gain=gain, target=22.3, prices=prices,
+                        pv_surplus_kw=[0.0] * h2, cop=[4.6] * h2, baseline_heat=base, **kw)
+
+
 def test_first_24_hours_of_a_longer_plan():
     """0.77.2: cost and starts of the first 24 h; at 24 h the same as the whole plan."""
     r = _plan([0.30, 0.45] * 12)
     assert r["plan_cost_24h_eur"] == pytest.approx(r["plan_cost_eur"], abs=1e-3)
     assert r["plan_starts_24h"] == r["plan_starts"]
-    h2, n2 = 2 * H, 2 * N
-    ss = tn.steady_state(P, 22.3, 0.0, P.q0)
-    ta, gain = np.zeros(n2), np.full(n2, P.q0)
-    base = lf.simulate_heat(P, 22.3, ss["slab"], ta, gain, 22.3)
-    r2 = storage.plan(P, room=22.3, screed=ss["slab"], ta=ta, gain=gain, target=22.3, prices=[0.30, 0.45] * H,
-                      pv_surplus_kw=[0.0] * h2, cop=[4.6] * h2, baseline_heat=base)
-    assert r2["hours"] == h2 and 0 < r2["plan_cost_24h_eur"] < r2["plan_cost_eur"]
+    # 0.106.2: every amount of a 48-h plan covers its first 24 h only
+    r2 = _plan48([0.30, 0.45] * H)
+    assert r2["hours"] == 2 * H and len(r2["heat_kw"]) == 2 * H
+    assert r2["plan_cost_eur"] == r2["plan_cost_24h_eur"]
+    for k in ("baseline_cost_eur", "curve_cost_eur", "curve_heat_kwh", "curve_el_kwh"):
+        assert r2[k] == pytest.approx(r[k], rel=0.02), k
+    assert r2["savings_eur_per_day"] == pytest.approx(r2["savings_eur"], abs=1e-3)
+    assert r2["savings_vs_curve_eur"] == pytest.approx(r2["curve_cost_eur"] - r2["plan_cost_eur"], abs=2e-3)
+
+
+def test_preheating_for_the_second_day_is_no_loss():
+    """0.106.2: a dear second day makes the plan store heat on the first one; that heat counts."""
+    r = _plan48([0.30] * H + [0.80] * H)
+    assert r["stored_diff_kwh"] > 2.0 and r["plan_cost_eur"] > r["baseline_cost_eur"]
+    per_kwh = r["baseline_cost_eur"] / sum(r["baseline_heat_kw"][:H])
+    assert r["stored_diff_eur"] == pytest.approx(r["stored_diff_kwh"] * per_kwh, abs=0.01)
+    assert r["savings_eur"] == pytest.approx(
+        r["baseline_cost_eur"] - r["plan_cost_eur"] + r["stored_diff_eur"], abs=2e-3)
+    assert r["savings_eur"] > r["baseline_cost_eur"] - r["plan_cost_eur"] + 0.1
+
+
+def test_stored_heat_value():
+    assert storage.stored_value(-6.0, [2.0] * 24, 4.8, [0.4] * 24, [4.0] * 24) == pytest.approx(-0.6)
+    assert storage.stored_value(3.0, [0.0] * 24, 0.0, [0.4] * 24, [4.0] * 24) == pytest.approx(0.3)   # no heat
+    assert storage.stored_value(3.0, [2.0] * 24, -1.0, [-0.1] * 24, [4.0] * 24) == 0.0                # negative prices
+
+
+def test_fireplace_saving_covers_24_hours():
+    r = {"fire_kw": [1.0] * 48, "cop": [4.0] * 48, "price": [0.4] * 48}
+    assert storage.fire_saving(r) == {"fire_heat_kwh": 24.0, "fire_el_kwh": 6.0, "fire_saving_eur": 2.4}
 
 
 def test_flat_prices_give_the_baseline():

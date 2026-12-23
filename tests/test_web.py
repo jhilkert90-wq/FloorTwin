@@ -229,10 +229,12 @@ def test_why_planned_dhw():
 FIRE = {"temp": 182.0, "burning": True, "age_h": 2.0, "kw": 4.2, "remaining_kwh": 6.0, "remaining_h": 3.5, "share": 0.6}
 
 
-def test_now_view_gives_the_plan_length():
+def test_now_view_gives_the_hours_of_the_savings():
+    """0.106.2: costs and savings cover the first 24 h of a longer plan."""
     row = _row(T)
-    row["storage"] = dict(row.get("storage") or {}, heat_kw=[1.0] * 48)
-    assert data.now_view(row)["plan_hours"] == 48
+    for n, hours in ((48, 24), (24, 24), (12, 12)):
+        row["storage"] = dict(row.get("storage") or {}, heat_kw=[1.0] * n)
+        assert data.now_view(row)["plan_hours"] == hours
 
 
 def test_now_view_fire_block():
@@ -873,6 +875,23 @@ def test_storage_apply_writes_the_band_options(monkeypatch):
     r = c.post("/api/action/storage_apply", json={"band": {"expensive_k": 0.6, "min_run_hours": 4}}).json()
     assert r == {"ok": True, "message": "Übernommen"}
     assert len(sent[0]) == 6 and sent[0]["price_expensive_offset_k"] == 0.6 and sent[0]["storage_min_run_hours"] == 4
+
+
+def test_savings_chart_per_day(client, log):
+    """0.106.2: rows of a 48-h plan logged before cover two days, new rows the first 24 h."""
+    web_storage.clear_cache()
+    for r in log:
+        r["storage"].update(savings_eur=2.0, savings_eur_per_day=1.0, savings_vs_curve_eur=4.4)
+    log[-1]["storage"].update(savings_eur=1.0, stored_diff_eur=0.1, stored_diff_kwh=1.4)
+    log[-2]["storage"].update(savings_eur=0.01, savings_eur_per_day=0.005)     # too small to tell: as listed
+    _write_log(log)
+    pts = client.get("/api/storage/savings?days=1").json()["points"]
+    n = len(log[-1]["storage"]["heat_kw"])
+    assert pts[0]["curve"] == 2.2 and pts[0]["v"] == 1.0
+    assert pts[-1]["curve"] == pytest.approx(4.4 * 24 / n, abs=1e-3) and pts[-2]["curve"] == pts[-1]["curve"]
+    now = data.timeline(6)["costs"]
+    assert now["stored_diff_eur"] == 0.1 and now["hours"] == min(24, n)
+    web_storage.clear_cache()
 
 
 def test_savings_copmap_and_relearn(client, log, monkeypatch):

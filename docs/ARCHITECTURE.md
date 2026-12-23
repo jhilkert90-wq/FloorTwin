@@ -1304,6 +1304,9 @@ async and skips the language middleware, so it never waits for Home Assistant or
   `comfort_view(7)` (cached 5 min) goes out in `/api/status_extras` as `comfort`.
 - **Savings:** the headline is `savings_eur` / `savings_day` / `savings_vs_c_eur` (plan or actual
   against controller C without storage); the heating-curve comparison sits in `curveDetails()`.
+  0.106.2: `storage.plan` reports all money for the first `SAVINGS_H` = 24 h and adds `stored_value()` of the
+  heat difference at that point; the optimisation and its end condition still use the whole horizon.
+  `web/storage._money_hours()` converts older rows of a 48-h plan in the savings chart.
 - **Prices:** `price.PriceOptimizer.refresh_prices_if_needed` reads `config.PRICE_ENTITY` with
   `ha.get_entity` and `parse_price_sensor(state)` when set, else `tibber.get_prices`; both feed
   `_parse_price_entries` (15-min → hourly merge). `storage_texts.price_source_text` names the source.

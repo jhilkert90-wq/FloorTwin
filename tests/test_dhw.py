@@ -141,6 +141,15 @@ def test_storage_plan_chooses_the_start_with_the_lowest_total_cost():
     assert total <= min(alone) + 0.02                     # the floor and the charge are planned together
 
 
+def test_heat_lost_to_a_charge_is_no_saving():
+    """0.106.2: the floor gets no heat during the charge and the plan may end colder; at a flat price
+    that heat is only owed, not saved."""
+    r = _plan([0.40] * 24, _cands(24, [20], dur=2.0))
+    assert r["stored_diff_kwh"] < -1.0 and r["stored_diff_eur"] < -0.05
+    assert r["baseline_cost_eur"] - r["plan_cost_eur"] > 0.05            # what the saving showed before
+    assert abs(r["savings_eur"]) < 0.4 * (r["baseline_cost_eur"] - r["plan_cost_eur"])
+
+
 def test_storage_plan_always_plans_the_charge_even_when_expensive():
     H = 24
     prices = [0.20] * H

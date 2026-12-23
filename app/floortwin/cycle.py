@@ -1189,7 +1189,8 @@ class FloorTwin:
                 "start_cost_eur", "min_run_hours", "heat_limits_source", "running_now",
                 "plan_change_kwh", "plan_change_eur_per_kwh", "run_hours_left", "track_c_hours",
                 "fire_heat_kwh", "fire_el_kwh", "fire_saving_eur",
-                "curve_heat_kwh", "curve_el_kwh", "curve_cost_eur", "savings_vs_curve_eur")
+                "curve_heat_kwh", "curve_el_kwh", "curve_cost_eur", "savings_vs_curve_eur",
+                "stored_diff_kwh", "stored_diff_eur")              # 0.106.2
         row["storage"] = {k: result.get(k) for k in keys}
         row["storage"]["start_withdrawn"] = withdrawn
         if hold:

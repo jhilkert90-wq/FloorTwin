@@ -150,7 +150,10 @@ def series(sto: Dict[str, Any], start: Optional[datetime]) -> Dict[str, Any]:
 
 def kpis(sto: Dict[str, Any], target: Any = None) -> Dict[str, Any]:
     return {"savings_day": _f(sto.get("savings_eur_per_day")), "plan_cost": _f(sto.get("plan_cost_eur")),
-            "baseline_cost": _f(sto.get("baseline_cost_eur")), "starts": sto.get("plan_starts"),
+            "baseline_cost": _f(sto.get("baseline_cost_eur")),
+            "stored_diff_kwh": _f(sto.get("stored_diff_kwh")), "stored_diff_eur": _f(sto.get("stored_diff_eur")),
+            "hours": min(24, len(sto.get("heat_kw") or []) or 24),     # 0.106.2: what the costs cover
+            "starts": sto.get("plan_starts"),
             "longest_run_h": sto.get("plan_longest_run_h"), "solver": sto.get("solver"),
             "solver_label": t(SOLVER_DE.get(sto.get("solver"), sto.get("solver") or "–")),
             "min_heat_kw": _f(sto.get("min_heat_kw")), "start_cost_eur": _f(sto.get("start_cost_eur")),
@@ -255,6 +258,19 @@ def apply_band(body: Any) -> Dict[str, Any]:
 
 
 # ------------------------------------------------------------------ savings over time
+def _money_hours(s: Dict[str, Any]) -> float:
+    """The hours a logged plan's costs cover: since 0.106.2 the first 24 h (or a shorter plan). Older
+    rows cover the whole horizon while their lists keep 24 h: saving ÷ saving per day tells it; a
+    saving too small for that leaves the listed hours."""
+    n = float(len(s.get("heat_kw") or []) or 24)
+    if s.get("stored_diff_eur") is not None:
+        return n
+    total, day = _f(s.get("savings_eur"), 3), _f(s.get("savings_eur_per_day"), 3)
+    if total is None or not day or abs(day) < 0.02:
+        return n
+    return min(48.0, max(n, float(round(24.0 * total / day))))
+
+
 def savings(days: Any = 3) -> Dict[str, Any]:
     d = clamp_days(days)
 
@@ -264,10 +280,9 @@ def savings(days: Any = 3) -> Dict[str, Any]:
             s = r.get("storage") or {}
             if s.get("savings_eur_per_day") is None:
                 continue
-            n = len(s.get("heat_kw") or []) or 24
             c = s.get("savings_vs_curve_eur")             # 0.75.0: against the heating curve, per day
             pts.append({"t": r.get("ts"), "v": _f(s["savings_eur_per_day"], 3),
-                        "curve": _f(float(c) * 24.0 / n, 3) if c is not None else None})
+                        "curve": _f(float(c) * 24.0 / _money_hours(s), 3) if c is not None else None})
         return {"days": d, "points": pts}
     return _cached(("savings", d), build)
 

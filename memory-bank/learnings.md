@@ -1,5 +1,17 @@
 # Learnings
 
+## Changing parameters under a running observer (2026-12-23)
+- Unexplained heat over 24 h after a change, error against "the new set had been in charge all along" (owner's log 8 to
+  22 Dec, mean / worst kWh). Fire heat 2.02 to 2.68 kW during a fire: difference of the moment 11.1 / 18.3, lasting
+  difference only 0.9 / 1.3, replay over 72 h 0.2 / 0.7. Sun heat by 15 % in the sun: 6.9 / 26.4, 1.3 / 1.7, 0.6 / 1.1.
+  Whole second set of the heat balance: lasting 3.1 / 7.1, replay 1.5 / 4.7. Starting at zero: 3.9 to 5.2 on average.
+- Protecting only the slow part is not enough (up to 5.5 kWh on average): the fast part feeds the slow one afterwards.
+- A replay must start with the filter's certainty of that time: with today's covariance the first days after a restart
+  were wrong by up to 13 kWh, with a wide one 2.3 on average; with the logged `sd_dist` 0.1.
+- `observer.power_kw` in the log is already without the return valve's share (`kv`).
+- A wrong lasting part heals slowly by itself: more than half was left after 24 h in a simulation.
+- Not preheating but unexplained heat decides whether the plan looks dearer than the heating curve.
+
 ## Import per area (2026-12-23)
 - The owner's house fit already used no imported day: his PV column is not imported, and days without any PV value do not
   count since 0.105.0 (`data.pv_outage`). A fit over 60 days with the rows before 14 Nov equals the fit from 14 Nov on.

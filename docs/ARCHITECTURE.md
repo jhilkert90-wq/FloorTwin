@@ -1285,8 +1285,14 @@ of the 8-h windows `HeatRows`). Without `extra` the ordinary fit is bit-identica
 
 ### Change of the parameter set (`cycle.py`, 0.99.0)
 `state["params_used"]` keeps the full set of the last cycle. On a new signature the observer either
-starts again (`rebase`, default) or, with `two_node_disturbance_keep`, carries over (`Observer.transfer`):
-`d' = d + heat(old, Ts) − heat(new, Ts + Δs0)` with `heat = (Ts−Tr)/R − U·(Tr−Ta) + gains`.
+starts again (`rebase`, default) or, with `two_node_disturbance_keep`, is recomputed (0.108.1):
+`_replay_observer` reads the last `REPLAY_H` = 72 h of cycles (`planeval.read_rows`) and `Observer.replay` runs a
+second filter with the new set through them, from the oldest row's state (`sd_dist` in `state` scales the
+covariance to the filter's certainty then; leading airing rows are skipped). Heat of an interval =
+`observer.power_kw + kv(old)·valve`, because the log holds it without the valve's share. Room, airing and
+prediction state of the live observer stay. Without 12 h of log: `Observer.transfer`,
+`d' = d + lasting(old, Ts) − lasting(new, Ts + Δs0)` with `lasting = (Ts−Tr)/R − U·(Tr−Ta) + q0 + wind`; sun and fire
+are left out on purpose. `state["dist_replay_01081"]`: the one-time recomputation after the update.
 
 ## Heartbeat (`heartbeat.py`, 0.98.0)
 `__main__.run_forever` calls `beat()` around every cycle; `heartbeat.Watch` in the web process

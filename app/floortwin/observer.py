@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import logging
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
@@ -32,6 +32,8 @@ FIRE_ON_SHARE = 0.05               # 0.80.0: fireplace share above this counts a
 AIRING_AFTER_FIRE_H = 2.0          # 0.80.0: no airing detection within this time after a fire
 OBS_KEEP_S = 9.5 * 3600.0
 SETTLE_S = 3.0 * 3600.0       # 0.97.0: after a (re)start or new parameters the corrections are not logged
+REPLAY_H = 72.0               # 0.108.1: log hours recomputed with a new parameter set …
+REPLAY_MIN_H = 12.0           # … and the least that is enough
 STATS_KEEP_S = 48 * 3600.0
 MAX_OBS_GAP_S = 45 * 60.0
 SIGMA_ROOM = 0.02                # room sensor noise [K]
@@ -493,39 +495,106 @@ class Observer:
         return True
 
     def transfer(self, old: tn.TwoNodeParams, new: tn.TwoNodeParams, reason: str) -> bool:
-        """Carry the disturbance over to a new parameter set (0.99.0, ``two_node_disturbance_keep``).
+        """Carry the disturbance over to a new parameter set (0.99.0, ``two_node_disturbance_keep``);
+        since 0.108.1 only where :meth:`replay` has too little log.
 
         :meth:`rebase` threw it away at every change, also when only the learned fire heat moved from
         2.240 to 2.239 kW (28 times in 14 days on the owner's log).  Keeping the number is wrong too:
-        it is what the *old* set leaves unexplained.  Here the heat the room gets in total stays the
-        same at the moment of the change, so the new disturbance takes over exactly the difference of
-        the two sets.  The screed moves with ``s0``, because it is read from the return as return + s0."""
+        it is what the *old* set leaves unexplained, so it takes over the difference of the two sets.
+        The screed moves with ``s0``, because it is read from the return as return + s0.
+
+        0.108.1: only the *lasting* difference (loss, screed to room, s0, base load, wind).  A new heat of
+        the fire or the sun counts only while it burns or shines: learned at 0.87 of a fire it had put
+        −0.58 kW into the slow part, and the plan expected that loss for the whole day (11 kWh)."""
         if not self.ready:
             return False
         room, screed, dist = (float(v) for v in self.state["x"])
-        inp = self.state.get("last_input") or {}
+        inp = self._relearned_fire(self.state.get("last_input") or {})
         ta = num(inp.get("outdoor"))
         ta = 5.0 if ta is None else ta
-        t = float(self.state.get("t") or 0.0)
 
-        def heat(p: tn.TwoNodeParams, ts: float) -> float:
-            q = (ts - room) / p.r - p.u * (room - ta)
-            q += float(tn.gains_kw(p, logged_sun_kw(inp) or 0.0, num(inp.get("sun")) or 0.0,
-                                   num(inp.get("fireplace")) or 0.0, afternoon_share=tn.afternoon(t),
-                                   season=solar.season(t)))
+        def lasting(p: tn.TwoNodeParams, ts: float) -> float:
+            q = (ts - room) / p.r - p.u * (room - ta) + p.q0
             if num(inp.get("wind")) is not None:
                 q += float(tn.wind_gain(p, num(inp.get("wind")), room, ta))
             return q
 
         moved = screed + new.s0 - old.s0
-        diff = heat(old, screed) - heat(new, moved)
+        diff = lasting(old, screed) - lasting(new, moved)
         kept = float(np.clip(dist + diff, -3.0, 3.0))
         slow = float(np.clip(self.slow_dist + diff, -3.0, 3.0))
-        self.state.update(x=[room, moved, kept], dist_slow=slow)
-        if abs(diff) > 0.05:                       # a real change: the corrections after it are not logged
+        self.state.update(x=[room, moved, kept], dist_slow=slow, last_input=inp)
+        if max(abs(diff), abs(new.gfp - old.gfp), abs(new.gpv - old.gpv)) > 0.05:
+            # a real change: the corrections after it are not logged
             self.state["settle_t"] = self.state.get("t")
         LOGGER.info("Observer: disturbance carried over from %+.2f kW to %+.2f kW (%s)", dist, kept, reason)
         return True
+
+    @staticmethod
+    def _relearned_fire(meas: Dict[str, Any]) -> Dict[str, Any]:
+        """A logged measurement with the fire's heat share of today's t0 (the heat and t0 are learned together)."""
+        from . import fireplace
+        temp = num(meas.get("fire_temp"))
+        if temp is None or not fireplace.configured():
+            return dict(meas)
+        return dict(meas, fireplace=rnd(float(fireplace.share(temp, fireplace.t0_of())), 3))
+
+    def replay(self, rows: List[Dict[str, Any]], old: tn.TwoNodeParams, new: tn.TwoNodeParams,
+               reason: str) -> Optional[float]:
+        """The disturbance the new set would have now, had it been in charge all along (0.108.1).
+
+        ``rows``: the logged cycles of the last ``REPLAY_H`` hours (``planeval.read_rows``).  A second
+        filter starts from the oldest row's state (:meth:`transfer`) and runs through the same
+        measurements and heat with the new set.  So it does not matter whether the change comes while
+        the floor heats, a fire burns or the sun shines.  Returns the hours replayed, None without
+        enough log (the caller then uses :meth:`transfer`)."""
+        t_now = num(self.state.get("t"))
+        if not self.ready or t_now is None:
+            return None
+        rows = [r for r in rows if r["_t"] <= t_now + 1.0 and num((r.get("meas") or {}).get("room")) is not None
+                and all(num((r.get("state") or {}).get(k)) is not None for k in ("room", "screed", "dist_kw"))]
+        if len(rows) < 2 or rows[-1]["_t"] - rows[0]["_t"] < REPLAY_MIN_H * 3600.0 or t_now - rows[-1]["_t"] > 1800.0:
+            return None
+        while (rows[0].get("observer") or {}).get("airing") and len(rows) > 2:      # a dip's start is not logged
+            rows.pop(0)
+        first = rows[0]
+        st = first["state"]
+        # as sure of the disturbance as the filter was then: after a restart it still learned fast
+        cov = np.array(self.state["P"], dtype=float)
+        sd = num(st.get("sd_dist"))
+        if sd is not None and sd > 0 and cov[2, 2] > 0:
+            scale = np.diag([1.0, 1.0, sd / math.sqrt(cov[2, 2])])
+            cov = scale @ cov @ scale
+        slow = num(st.get("dist_slow_kw"))
+        sim = Observer()
+        sim.state.update(t=first["_t"], x=[float(st["room"]), float(st["screed"]), float(st["dist_kw"])],
+                         P=cov.tolist(), last_input=first["meas"],
+                         dist_slow=float(slow if slow is not None else st["dist_kw"]))
+        known = {f.name for f in fields(Measurement)}
+        quiet, LOGGER.disabled = LOGGER.disabled, True       # airings and restarts of days ago are no news
+        try:
+            sim.transfer(old, new, reason)
+            valve = num(first["meas"].get("valve")) or 0.0
+            for r in rows[1:]:
+                meas = self._relearned_fire(r["meas"])
+                m = Measurement(**{"flow_lpm": new.flow_lpm, **{k: v for k, v in meas.items() if k in known}})
+                kw = num((r.get("observer") or {}).get("power_kw"))      # logged without the valve's share
+                sim.observe(r["_t"], m, new, kw + old.kv * valve if kw is not None else None)
+                valve = m.valve or 0.0
+        finally:
+            LOGGER.disabled = quiet
+        x, was = sim.state["x"], float(self.state["x"][2])
+        self.state.update(x=[float(self.state["x"][0]), float(x[1]), float(x[2])], P=sim.state["P"],
+                          dist_slow=sim.slow_dist, last_input=sim.state["last_input"])
+        if abs(float(x[2]) - was) > 0.05:          # a real change: the corrections after it are not logged
+            self.state["settle_t"] = t_now
+        hours = (rows[-1]["_t"] - first["_t"]) / 3600.0
+        LOGGER.info("Observer: disturbance recomputed over %.0f h with the new set: %+.2f kW to %+.2f kW, "
+                    "lasting part %+.2f kW (%s)", hours, was, float(x[2]), sim.slow_dist, reason)
+        return hours
+
+    def dist_sd(self) -> Optional[float]:
+        return math.sqrt(max(0.0, self.state["P"][2][2])) if self.state.get("P") else None
 
     def screed_sd(self) -> Optional[float]:
         cov = self.state.get("P")

@@ -530,8 +530,12 @@ const curveNote = (o) => ((o || {}).curve_cost_eur != null
 // 0.81.0: one headline savings number – against normal control (controller C without storage)
 const SAVE_TITLE = tr("Ersparnis gegenüber normaler Regelung");
 const negNote = (v) => (v != null && v < -0.005 ? ` ${tr("· teurer als ohne Speicher: Komfort oder Prognosefehler – siehe Details")}` : "");
+// 0.108.1: the curve knows no unexplained heat, so it can look cheaper or dearer than the plan
+const unexplainedNote = (o) => ((o || {}).unexplained_kwh == null || Math.abs(o.unexplained_kwh) < 3 ? ""
+  : `<p class="sub">${o.unexplained_kwh < 0 ? tr("Im Plan stecken {0} kWh unerklärter Wärmeverlust, den die Heizkurve nicht kennt. Das verteuert ihn in diesem Vergleich.", [fmt(-o.unexplained_kwh, 0)])
+    : tr("Der Plan rechnet mit {0} kWh unerklärter Wärme, die die Heizkurve nicht kennt. Das verbilligt ihn in diesem Vergleich.", [fmt(o.unexplained_kwh, 0)])}</p>`);
 const curveDetails = (o, extra = "") => ((o || {}).curve_cost_eur != null || extra
-  ? `<details class="mt"><summary>${tr("Details: Vergleich mit „nur Heizkurve“")}</summary>${(o || {}).curve_cost_eur != null ? `<p class="sub">${tr("Nur Heizkurve {0} € · Plan spart dagegen {1} €. Das ist ein Vergleich mit einer Wärmepumpe ohne FloorTwin; die Zahl oben vergleicht mit FloorTwins eigener Regelung ohne Speicher.", [fmt(o.curve_cost_eur, 2), fmt(o.savings_vs_curve_eur, 2)])}</p>` : ""}${extra}</details>` : "");
+  ? `<details class="mt"><summary>${tr("Details: Vergleich mit „nur Heizkurve“")}</summary>${(o || {}).curve_cost_eur != null ? `<p class="sub">${tr("Nur Heizkurve {0} € · Plan spart dagegen {1} €. Das ist ein Vergleich mit einer Wärmepumpe ohne FloorTwin; die Zahl oben vergleicht mit FloorTwins eigener Regelung ohne Speicher.", [fmt(o.curve_cost_eur, 2), fmt(o.savings_vs_curve_eur, 2)])}</p>${unexplainedNote(o)}` : ""}${extra}</details>` : "");
 // 0.106.2: costs cover the plan's first 24 h; heat stored more or less by then belongs to the saving
 const storedText = (o) => ((o || {}).stored_diff_eur == null || Math.abs(o.stored_diff_eur) < 0.005 ? ""
   : o.stored_diff_eur < 0 ? tr("inklusive {0} € für {1} kWh, die danach weniger im Haus gespeichert sind", [fmt(o.stored_diff_eur, 2), fmt(-o.stored_diff_kwh, 1)])

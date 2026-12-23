@@ -1482,6 +1482,9 @@ def test_heating_curve_cost_everywhere(log):
     assert wsto.kpis(row["storage"])["curve_cost_eur"] == 3.75
     assert wsto.series(row["storage"], t)["curve"] == [8.0] * 5
     assert data.loop_view(row)["plan"]["curve_cost_eur"] == 3.75
+    row["storage"]["unexplained_kwh"] = -11.3                   # 0.108.1: the reason for a "dearer" plan
+    assert data.timeline(6)["costs"].get("unexplained_kwh") is None and wsto.kpis(row["storage"])["unexplained_kwh"] == -11.3
+    assert data.now_view(row)["unexplained_kwh"] == -11.3
     assert "gegenüber reiner Heizkurve" in {i["key"]: i["text"] for i in why.explain(row)}["Ersparnis"]
     old = _row(t, target=22.0)                                   # older row: computed with the active parameters
     cc = data.curve_cost(old["storage"], old["target"])
@@ -1489,7 +1492,7 @@ def test_heating_curve_cost_everywhere(log):
     assert data.curve_cost(_row(t)["storage"]) == {}            # no target: nothing
     js = open(os.path.join(ROOT, "app/floortwin/web/static/app.js"), encoding="utf-8").read()
     # 0.81.0: one headline number against normal control; the curve comparison in "Details"
-    for s in ("nur Heizkurve", "curveDetails(k)", "curveDetails(costs", "Ersparnis gegenüber normaler Regelung", '"Nur Heizkurve"'):
+    for s in ("nur Heizkurve", "curveDetails(k)", "curveDetails(costs", "unexplainedNote(o)", "Ersparnis gegenüber normaler Regelung", '"Nur Heizkurve"'):
         assert s in js
     assert "curveTxt(" not in js
 

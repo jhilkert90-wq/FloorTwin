@@ -1837,9 +1837,9 @@
  "mittlerer Sprung": "Mean jump",
  "größter Sprung": "Largest jump",
  "Unerklärte Wärme behalten": "Keep the unexplained heat",
- "Die unerklärte Wärme gleicht aus, was das Modell nicht kennt. Bisher fing sie bei jedem neuen Parametersatz wieder bei null an, auch bei winzigen Änderungen. Eingeschaltet wird sie umgerechnet und bleibt erhalten.": "The unexplained heat makes up for what the model does not know. So far it started from zero again with every new parameter set, even after tiny changes. Switched on, it is converted and kept.",
+ "Die unerklärte Wärme gleicht aus, was das Modell nicht kennt. Bisher fing sie bei jedem neuen Parametersatz wieder bei null an, auch bei winzigen Änderungen. Eingeschaltet rechnet FloorTwin die letzten drei Tage mit den neuen Werten nach, sie bleibt also erhalten.": "The unexplained heat makes up for what the model does not know. So far it started from zero again with every new parameter set, even after tiny changes. Switched on, FloorTwin recomputes the last three days with the new values, so it is kept.",
  "Einstellungen → Experteneinstellungen → Modell und Fit": "Settings → Expert settings → Model and fit",
- "Nachgerechnet mit den Daten eines Hauses: Fehler der Raumtemperatur nach 8 h 0,124 statt 0,138 K, Sprünge fünfmal kleiner.": "Replayed on the data of one house: room temperature error after 8 h 0.124 instead of 0.138 K, jumps five times smaller.",
+ "Nachgerechnet mit den Daten eines Hauses: Fehler der Raumtemperatur nach 8 h 0,124 statt 0,138 K, Sprünge fünfmal kleiner. Seit 0.108.1 auch richtig, wenn sich etwas ändert, während der Kamin brennt oder die Sonne scheint.": "Replayed on the data of one house: room temperature error after 8 h 0.124 instead of 0.138 K, jumps five times smaller. Since 0.108.1 also right when something changes while the fireplace burns or the sun shines.",
  "Wärmebilanz im Fit": "Heat balance in the fit",
  "Das Modell lernt bisher nur aus Vorlauf und Raumtemperatur. Eingeschaltet gilt ein zweiter Parametersatz, der auch zur gemessenen Wärme passt. Er wird jede Nacht mitgelernt, auch ausgeschaltet.": "So far the model learns from supply and room temperature only. Switched on, a second parameter set is used that also fits the measured heat. It is learned every night, also while switched off.",
  "Bei dir:": "Your house:",
@@ -2105,5 +2105,7 @@
  "{h} Betriebsstunden, {n} Abtauungen": "{h} operating hours, {n} defrosts",
  "{n} Feuer": "{n} fires",
  "{n} Ladungen": "{n} charges",
- "{n} Tage im Speicher des Fits": "{n} days in the fit's store"
+ "{n} Tage im Speicher des Fits": "{n} days in the fit's store",
+ "Im Plan stecken {0} kWh unerklärter Wärmeverlust, den die Heizkurve nicht kennt. Das verteuert ihn in diesem Vergleich.": "The plan contains {0} kWh of unexplained heat loss the heating curve does not know. This makes it dearer in this comparison.",
+ "Der Plan rechnet mit {0} kWh unerklärter Wärme, die die Heizkurve nicht kennt. Das verbilligt ihn in diesem Vergleich.": "The plan counts on {0} kWh of unexplained heat the heating curve does not know. This makes it cheaper in this comparison."
 }

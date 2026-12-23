@@ -277,11 +277,18 @@ from June to October, so summer and cooling are not checked. The share of side w
 
 **Keep the unexplained heat** (`two_node_disturbance_keep`, 0.99.0, off). Whenever the parameter set
 changes, the observer starts the unexplained heat again (at 0 or at the value the fit replayed), also
-when only the learned fireplace heat moved by 0.001 kW. Switched on, the value is converted: the room
-gets the same total heat before and after the change, so the new value takes over exactly the
-difference between the two sets; the screed moves with s0. The first start is as
-before. The table counts the changes of the last 14 days and the jumps of the value. Log rows carry
-`observer_transfer` (`from`, `to`) instead of `observer_rebased`.
+when only the learned fireplace heat moved by 0.001 kW. Switched on, FloorTwin recomputes it (0.108.1):
+the logged cycles of the last 72 hours run once more through the observer with the new set, so the value
+is the one the new set would have had all along. It does not matter who changed a parameter (nightly fit,
+learning after an import, wizard, by hand) or whether the floor heats, the fire burns or the sun shines.
+The fire's share is read again from the logged fireplace temperature, because heat and base temperature are
+learned together. With less than 12 hours of log only the lasting difference of the two sets (loss, screed to
+room, s0, base load, wind) is carried over, never that of fire or sun. Until 0.108.0 the difference of the
+moment was carried over: new fireplace heat learned during a fire stayed in the plan as a loss for the whole
+day. The first start with 0.108.1 recomputes the value once. The first start of all is as before. The table
+counts the changes of the last 14 days and the jumps of the value. Log rows carry `observer_transfer`
+(`from`, `to`, `hours` recomputed) instead of `observer_rebased`. Not covered: a new parameter that fits
+worse leaves real unexplained heat, which the observer learns as always.
 
 **Heat balance in the fit** (`two_node_fit_heat_balance`, 0.99.0, off). The ordinary fit sees supply
 and room only. If the model puts too much heat into the floor, it learns a heat loss that is too high
@@ -1905,6 +1912,10 @@ days and made the error larger. Hence the factor only lowers: the mean error fel
 477 → 447 W, the PV promised but not delivered by 28 % and 15 % (two split days).
 
 ## Unexplained heat in forecasts (0.97.0)
+The comparison with "nur Heizkurve" does not know this heat: the curve only follows the outdoor temperature.
+From 3 kWh in the plan's first 24 h on, the details say so (0.108.1, logged as `storage.unexplained_kwh`,
+without the daily pattern, whose sum over a day is zero). The saving itself is not corrected for it.
+
 Every forecast assumes that the unexplained heat of now (mostly a loss, e.g. airing) goes on: it
 fades over 3 h, and the part that has lasted for hours stays over the whole horizon. On the owner's
 logs (01.–22.12.2026, simulated with the weather and heat measured afterwards) that made the room

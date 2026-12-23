@@ -161,7 +161,7 @@ def test_switching_keeps_the_disturbance(monkeypatch, tmp_path):
     ft.observer.state["x"][2] = 0.4
     monkeypatch.setattr(config, "SUN_SEASON", True)
     row = ft.run_cycle(t0 + 1800)
-    assert "observer_rebased" not in row and row["observer_transfer"]["to"] > 0.4      # less sun heat, more unexplained
+    assert "observer_rebased" not in row and row["observer_transfer"]["to"] == 0.4     # 0.108.1: the sun is no lasting part
     assert ft.state["params_used"]["sun_ref"] > 0
     json.dumps(ft.state, default=float)
 

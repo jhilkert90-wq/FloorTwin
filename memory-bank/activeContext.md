@@ -1,6 +1,15 @@
 # Active context
 
-_Last updated: 2026-12-23 (0.108.0)_
+_Last updated: 2026-12-23 (0.108.1)_
+
+## 0.108.1 (2026-12-23) – unexplained heat after a parameter change
+- The owner asked why the heating curve was cheaper again (3.27 € against a plan of 3.89 €). Cause: "apply choice" of 0.108.0
+  relearned the fireplace (k 2.02 to 2.68 kW) while a fire burned; `Observer.transfer` put −0.58 kW into the lasting part.
+  Repaired with his export: plan 2.89 €, 51 instead of 64.5 kWh.
+- He then asked for the general case (any parameter, by hand or by the fit, while heating, fire or PV): replay over 72 h.
+- The separation of 0.108.0 worked: `separated` = house, pv, fireplace, nothing pending, store from 13 Nov, 13 fires.
+- Next: export after the first night with 0.108.1. Check the row with `observer_transfer.hours`, `dist_slow_kw`, k at
+  t0 40 °C, and compare the 0.99.0 features only with days after this update.
 
 ## 0.108.0 (2026-12-23) – CSV import per area, under trial
 - The owner wants to keep the import for the heat pump and separate the rest; what is separated must learn from existing

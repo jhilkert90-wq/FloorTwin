@@ -405,6 +405,20 @@ class FloorTwin:
             return None
         return p if p is not None and p.valid() else None
 
+    def _replay_observer(self, old: tn.TwoNodeParams, new: tn.TwoNodeParams, reason: str) -> Optional[float]:
+        """:meth:`Observer.replay` over the cycle log (0.108.1); None = not enough log."""
+        from . import planeval
+        from .observer import REPLAY_H
+        t = num(self.observer.state.get("t"))
+        if t is None:
+            return None
+        try:
+            rows = planeval.read_rows(self.log_path, since=datetime.fromtimestamp(t - REPLAY_H * 3600.0, tz=timezone.utc))
+            return self.observer.replay(rows, old, new, reason)
+        except Exception:
+            LOGGER.warning("Recomputing the unexplained heat failed", exc_info=True)
+            return None
+
     def _save(self) -> None:
         self.state["observer"] = self.observer.state
         self.state["controller"] = self.ctrl
@@ -593,9 +607,20 @@ class FloorTwin:
             only_sun = before is not None and replace(before, sun_ref=p.sun_ref) == p
             if (config.TWO_NODE_DISTURBANCE_KEEP or only_sun) and before is not None and self.observer.ready:
                 old_dist = self.observer.x[2]        # 0.99.0: carried over instead of reset
-                self.observer.transfer(before, p, reason)
-                row["observer_transfer"] = {"from": rnd(old_dist, 3), "to": rnd(self.observer.x[2], 3)}
+                hours = self._replay_observer(before, p, reason)     # 0.108.1: as if p had been in charge
+                if hours is None:
+                    self.observer.transfer(before, p, reason)
+                row["observer_transfer"] = {"from": rnd(old_dist, 3), "to": rnd(self.observer.x[2], 3),
+                                            "hours": rnd(hours, 1)}
                 self.state["params_signature"] = signature
+        elif config.TWO_NODE_DISTURBANCE_KEEP and not self.state.get("dist_replay_01081"):
+            # one-time (0.108.1): a change during a fire or sunshine had put its heat into the lasting part
+            old_dist = self.observer.x[2] if self.observer.ready else None
+            hours = self._replay_observer(p, p, "once after the update")
+            if hours is not None:
+                row["observer_transfer"] = {"from": rnd(old_dist, 3), "to": rnd(self.observer.x[2], 3),
+                                            "hours": rnd(hours, 1)}
+        self.state["dist_replay_01081"] = True
         if self.state.get("params_signature") != signature:
             if p_source == "auto" and self.state.get("params_signature") is not None:
                 from . import fit as tf          # 0.78.2: start from the disturbance the new set needs
@@ -658,7 +683,8 @@ class FloorTwin:
         row.update(climate=mode, params_source=p_source, meas=m.as_log(), observer=obs_info,
                    state={"room": rnd(x[0]), "screed": rnd(x[1]), "dist_kw": rnd(x[2], 4),
                           "dist_slow_kw": rnd(self.observer.slow_dist, 4),
-                          "sd_screed": rnd(self.observer.screed_sd(), 3)} if x else None,
+                          "sd_screed": rnd(self.observer.screed_sd(), 3),
+                          "sd_dist": rnd(self.observer.dist_sd(), 4)} if x else None,
                    blocking=reasons or None, grace=grace,
                    published_outlet=num(self.ha.get_state(config.TARGET_OUTLET_TEMP_ENTITY, states)))
         row["missing_heat_kw"] = missingheat.current_kw()        # 0.97.0: logged only, used nowhere
@@ -1091,6 +1117,10 @@ class FloorTwin:
         ta, gain = forecast.horizon_inputs(p, m, self.ha, states, hours, disturbance_kw=x[2],
                                            disturbance_slow_kw=self.observer.slow_dist, now=now_dt,
                                            carry=forecast.carry_in_plan())
+        unexplained = None                                # 0.108.1: why the plan needs more or less than the curve
+        if forecast.carry_in_plan():
+            steps = forecast.disturbance_steps(len(ta), x[2], self.observer.slow_dist, now_dt)
+            unexplained = float(np.sum(steps[:int(round(24.0 / tn.STEP_H))])) * tn.STEP_H
         # 0.30.0: the plan starts from the observer's filtered room – the raw sensor's 0.01-K steps and
         # jumps of up to 0.06 K moved the next hours by kilowatts from one cycle to the next
         room = float(x[0]) if x is not None and x[0] is not None else m.room
@@ -1193,6 +1223,7 @@ class FloorTwin:
                 "stored_diff_kwh", "stored_diff_eur")              # 0.106.2
         row["storage"] = {k: result.get(k) for k in keys}
         row["storage"]["start_withdrawn"] = withdrawn
+        row["storage"]["unexplained_kwh"] = rnd(unexplained, 2)
         if hold:
             row["storage"]["start_hold"] = hold
         if result.get("price_source"):

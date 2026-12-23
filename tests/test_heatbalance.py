@@ -1,5 +1,6 @@
 """0.99.0, under trial: the second parameter set with the heat balance, the disturbance kept."""
 
+import copy
 import json
 import os
 from dataclasses import replace
@@ -8,10 +9,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from floortwin import config, cycle, development, fit, gains, heatbalance, missingheat
+from floortwin import config, cycle, development, fireplace, fit, gains, heatbalance, missingheat
 from floortwin import data as tdd
 from floortwin import model as tn
-from floortwin.observer import Measurement, Observer, active_params
+from floortwin.observer import Measurement, Observer, active_params, disturbance_series
 
 from .fake_ha import BASE, FakeHA
 from .test_fit import END, store_cfg, synthetic_grid  # noqa: F401 - fixture
@@ -145,19 +146,131 @@ def _observer(p, dist):
     return o
 
 
-def _room_heat(p, x, t):
-    return ((x[1] - x[0]) / p.r - p.u * (x[0] - M.outdoor) + x[2]
-            + float(tn.gains_kw(p, M.pv_kw, 0.0, 0.0, afternoon_share=tn.afternoon(t))))
+def _lasting(p, x):
+    return (x[1] - x[0]) / p.r - p.u * (x[0] - M.outdoor) + p.q0 + x[2]
 
 
-def test_transfer_keeps_the_heat_of_the_room():
+def test_transfer_keeps_the_lasting_heat_of_the_room():
     o = _observer(WRONG, 0.4)
-    before = _room_heat(WRONG, o.x, 1.0e9)
-    new = replace(HOUSE, s0=WRONG.s0 + 0.2)
+    before = _lasting(WRONG, o.x)
+    new = replace(HOUSE, s0=WRONG.s0 + 0.2, q0=WRONG.q0 + 0.1, gpv=WRONG.gpv * 1.5)
     screed = o.x[1]
     assert o.transfer(WRONG, new, "test")
-    assert _room_heat(new, o.x, 1.0e9) == pytest.approx(before)
+    assert _lasting(new, o.x) == pytest.approx(before)
     assert o.x[1] == pytest.approx(screed + 0.2)                # return + s0
+
+
+def test_new_fire_or_sun_heat_never_becomes_a_lasting_loss():
+    """0.108.1, owner's 23 Dec: 2.02 -> 2.68 kW learned while the fire burned moved the lasting part from
+    +0.09 to -0.48 kW and the plan by 13 kWh."""
+    o = _observer(WRONG, 0.28)
+    o.state["last_input"].update(fireplace=0.87, pv_kw=5.0)
+    o.transfer(WRONG, replace(WRONG, gfp=WRONG.gfp + 0.66, gpv=WRONG.gpv * 1.2), "test")
+    assert o.x[2] == pytest.approx(0.28) and o.slow_dist == pytest.approx(0.14)
+
+
+# 0.108.1: the change may come at any moment, whatever changes
+STEP = 600.0
+FIRE = replace(HOUSE, gfp=2.0, kv=0.1)
+
+
+@pytest.fixture(scope="module")
+def house():
+    """Five days of a house: heating with pauses, sun, three fires, hot water, airing, a return valve."""
+    rng = np.random.default_rng(3)
+    true = replace(FIRE, u=FIRE.u * 1.04, q0=0.1)
+    out, room, screed = [], 22.3, 24.5
+    for i in range(5 * 144):
+        h = (i % 144) / 6.0
+        day = i // 144
+        fire = 0.8 if day in (1, 3, 4) and 17 <= h < 21 else 0.0
+        pv = 4.0 * max(0.0, np.sin((h - 8) / 8 * np.pi)) if 8 <= h < 16 and day != 2 else 0.0
+        dhw, heating = 3 <= h < 4, not 10 <= h < 15
+        ta = 3.0 + 3.0 * np.sin((h - 9) / 12 * np.pi) - day
+        kw = 0.0 if dhw or not heating else 3.2
+        t = 1.7e9 + i * STEP
+        airing = -0.6 if day == 2 and 7 <= h < 7.6 else 0.0
+        inlet, valve = screed - true.s0, 1.0 if 5 <= h < 9 else 0.0
+        out.append((t, Measurement(room=round(room + airing + rng.normal(0, 0.01), 2), outdoor=ta, outlet=inlet + kw * 1.2,
+                                   inlet=inlet, power_kw=kw, flow_lpm=15.0, pv_kw=pv, sun=0.0, fireplace=fire, dhw=dhw,
+                                   valve=valve, valve_ret_k=0.0), kw))
+        gain = float(tn.gains_kw(true, pv, 0.0, fire, afternoon_share=tn.afternoon(t)))
+        room, screed = tn.step(true, room, screed, ta, gain, kw - true.kv * valve, 1 / 6)
+    return out
+
+
+def _all_along(house, p):
+    """The observer with one set from the start: (states, log rows)."""
+    o, states, rows = Observer(), [], []
+    for k, (t, m, _) in enumerate(house):
+        info = o.observe(t, m, p, house[k - 1][2] if k else None)
+        rows.append({"_t": t, "meas": m.as_log(), "observer": info,
+                     "state": {"room": o.x[0], "screed": o.x[1], "dist_kw": o.x[2], "dist_slow_kw": o.slow_dist,
+                               "sd_dist": o.dist_sd()}})
+        states.append(copy.deepcopy(o.state))
+    return states, rows
+
+
+def _kwh(state):
+    return float(np.sum(disturbance_series(state["x"][2], state["dist_slow"], 144))) / 6.0
+
+
+@pytest.fixture(scope="module")
+def reference(house):
+    return _all_along(house, FIRE)[0]
+
+
+# day 5: standstill in the sun, heating at night, fire, hot water; day 3: airing
+MOMENTS = {"sun": 4 * 144 + 72, "heating": 4 * 144 + 12, "fire": 4 * 144 + 6 * 19, "hot water": 4 * 144 + 21,
+           "airing": 2 * 144 + 6 * 7 + 3, "after": 5 * 144 - 1}
+CHANGES = {"nothing": {}, "fire": {"gfp": 1.3}, "sun": {"gpv": FIRE.gpv * 1.25}, "loss": {"u": FIRE.u * 0.93},
+           "screed to room": {"r": FIRE.r * 1.1}, "offset": {"s0": FIRE.s0 + 0.3}, "base load": {"q0": FIRE.q0 + 0.2},
+           "return valve": {"kv": 0.3}, "capacity": {"cr": FIRE.cr * 1.1},
+           "all": {"gfp": 1.5, "u": 0.125, "r": 1.0, "s0": 0.0, "gpv": FIRE.gpv * 0.9}}
+
+
+@pytest.mark.parametrize("change", CHANGES)
+def test_after_any_change_the_value_is_that_of_the_new_set(house, reference, change):
+    old = replace(FIRE, **CHANGES[change])
+    states, rows = _all_along(house, old)
+    for name, i in MOMENTS.items():
+        o = Observer(copy.deepcopy(states[i]))
+        since = rows[i]["_t"] - 72 * 3600.0
+        hours = o.replay([r for r in rows[:i + 1] if r["_t"] >= since], old, FIRE, "test")
+        assert hours and hours > 50, name
+        # close to the new set's own value, and much closer than the number kept as it was
+        error, kept = (abs(_kwh(s) - _kwh(reference[i])) for s in (o.state, states[i]))
+        assert error < 2.5 and error < 0.6 * kept + 0.5, (change, name, error, kept)
+        assert o.x[1] == pytest.approx(reference[i]["x"][1], abs=0.05), (change, name)
+        assert o.x[0] == states[i]["x"][0] and o.state["obs"] == states[i]["obs"] and o.in_dip == (name == "airing")
+
+
+def test_replay_needs_enough_log(house):
+    states, rows = _all_along(house[:100], FIRE)
+    new = replace(FIRE, gfp=1.0)
+
+    def run(rs):
+        o = Observer(copy.deepcopy(states[-1]))
+        done = o.replay(rs, FIRE, new, "test")
+        assert done or o.state == states[-1]                    # nothing half done
+        return done
+    assert run(rows) == pytest.approx(16.5)
+    assert run([]) is None and run(rows[-60:]) is None          # below 12 h
+    assert run(rows[:-6]) is None                               # the last hour is missing
+    assert run(rows[:20] + rows[60:]) == pytest.approx(16.5)    # a gap of hours in between
+    assert run([dict(r, state=None) for r in rows]) is None
+    assert Observer().replay(rows, FIRE, new, "test") is None
+
+
+def test_replay_reads_the_fire_with_the_new_t0(house, monkeypatch):
+    """The heat and the temperature t0 are learned together; the log holds the share of the old one."""
+    monkeypatch.setattr(fireplace, "configured", lambda: True)
+    monkeypatch.setattr(fireplace, "t0_of", lambda *a: 40.0)
+    states, rows = _all_along(house[:100], FIRE)
+    rows = [dict(r, meas=dict(r["meas"], fire_temp=56.0, fireplace=0.9)) for r in rows]
+    o = Observer(copy.deepcopy(states[-1]))
+    assert o.replay(rows, FIRE, FIRE, "test")
+    assert o.state["last_input"]["fireplace"] == pytest.approx(fireplace.share(56.0, 40.0), abs=1e-3)
 
 
 def test_a_tiny_change_of_the_fire_heat_changes_nothing():
@@ -180,11 +293,63 @@ def test_cycle_resets_or_carries_over(keep):
     config.set_option("two_node_gfp", float(config.TWO_NODE_GFP) + 0.001)
     row = ft.run_cycle(t0 + 1200)
     if keep:
-        assert "observer_rebased" not in row and row["observer_transfer"] == {"from": 0.9, "to": 0.9}
+        assert "observer_rebased" not in row and row["observer_transfer"] == {"from": 0.9, "to": 0.9, "hours": None}
         assert row["state"]["dist_kw"] > 0.7
     else:
         assert row["observer_rebased"] == "parameter set changed" and "observer_transfer" not in row
         assert abs(row["state"]["dist_kw"]) < 0.2
+
+
+@pytest.mark.parametrize("log", [True, False])
+def test_a_new_fire_heat_during_a_fire_keeps_the_plan(log, monkeypatch, tmp_path):
+    """The whole cycle: the options change while the fire burns, with and without a cycle log."""
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path / "w"))
+    config.set_option("two_node_params_source", "config")
+    config.set_option("two_node_disturbance_keep", True)
+    config.set_option("two_node_gfp", 1.0)
+    ha = FakeHA(dict(BASE, **{"sensor.room": 22.3, "input_number.target": 22.3}))
+    ft = cycle.FloorTwin(ha)
+    t0 = END.timestamp()
+    for k in range(76):
+        if k == 70:
+            ha.values["binary_sensor.fire"] = "on"
+        ft.run_cycle(t0 + 600 * k)
+    if not log:
+        os.remove(ft.log_path)
+    slow = ft.observer.slow_dist
+    config.set_option("two_node_gfp", 1.8)
+    row = ft.run_cycle(t0 + 600 * 76)
+    assert ft.observer.state["last_input"]["fireplace"] > 0.5
+    assert (row["observer_transfer"]["hours"] or 0) == pytest.approx(12.5 if log else 0, abs=0.1)
+    assert abs(ft.observer.slow_dist - slow) < 0.1                 # before: -0.8 kW
+    assert row["state"]["sd_dist"] > 0
+
+
+def test_the_wrong_value_is_repaired_once_after_the_update(monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path / "w"))
+    config.set_option("two_node_params_source", "config")
+    config.set_option("two_node_disturbance_keep", True)
+    ft = cycle.FloorTwin(FakeHA(dict(BASE, **{"sensor.room": 22.3, "input_number.target": 22.3})))
+    t0 = END.timestamp()
+    for k in range(76):
+        ft.run_cycle(t0 + 600 * k)
+    good = ft.observer.slow_dist
+
+    def spoil():
+        ft.observer.state["x"][2] -= 0.6
+        ft.observer.state["dist_slow"] -= 0.6
+    spoil()
+    row = ft.run_cycle(t0 + 600 * 76)
+    assert "observer_transfer" not in row and ft.observer.slow_dist < good - 0.4         # only after an update
+    ft.observer.state["dist_slow"] = good
+    ft.observer.state["x"][2] = good
+    del ft.state["dist_replay_01081"]
+    spoil()
+    row = ft.run_cycle(t0 + 600 * 77)
+    assert row["observer_transfer"]["hours"] > 12 and abs(ft.observer.slow_dist - good) < 0.1
+    config.set_option("two_node_disturbance_keep", False)                                # off: nothing is touched
+    del ft.state["dist_replay_01081"]
+    assert "observer_transfer" not in ft.run_cycle(t0 + 600 * 78) and ft.state["dist_replay_01081"]
 
 
 # ------------------------------------------------------------------ the page

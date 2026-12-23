@@ -1,5 +1,9 @@
 # Progress
 
+## Fixed (0.108.1)
+- `two_node_disturbance_keep`: `Observer.replay` over the cycle log instead of converting the moment; `transfer` (only the
+  lasting difference) as the way out without log; one-time repair; `sd_dist` and `storage.unexplained_kwh` logged.
+
 ## Added / fixed (0.108.0)
 - `import_areas` (under trial): checklist at the import, per area kept or separated; only changed areas relearn, retry
   every hour, fits and import job no longer overlap.

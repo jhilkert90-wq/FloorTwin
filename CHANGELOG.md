@@ -8,6 +8,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.108.1] - 2026-12-23
+
+### Added
+- **Details of the heating-curve comparison:** a sentence tells when the plan holds 3 kWh or more of unexplained heat or
+  loss the heating curve does not know.
+
+### Fixed
+- **Keep the unexplained heat** (under trial): a new fireplace heat learned while a fire burned, or a new sun heat while
+  the sun shone, stayed in the plan as a loss or gain for the whole day. FloorTwin then heated too much, and the plan looked
+  dearer than the heating curve. Now the last 72 hours are recomputed with the new values. The first start after the
+  update repairs a wrong value.
+
 ## [0.108.0] - 2026-12-23
 
 ### Added
@@ -2474,7 +2486,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.108.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.108.1...HEAD
+[0.108.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.108.0...v0.108.1
 [0.108.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.107.0...v0.108.0
 [0.107.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.106.2...v0.107.0
 [0.106.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.106.1...v0.106.2

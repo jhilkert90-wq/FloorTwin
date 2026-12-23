@@ -35,6 +35,7 @@ class PriceOptimizer:
         self._has_tomorrow: bool = False
         # Timezone extracted from Tibber price timestamps (e.g. MESZ +02:00)
         self._price_tz: Optional[tzinfo] = None
+        self._source: Optional[str] = None         # 0.108.2: price sensor the cache comes from ("" = Tibber)
 
     # ------------------------------------------------------------------
     # Tibber price cache
@@ -53,6 +54,10 @@ class PriceOptimizer:
             ha_client: An ``HAClient`` instance with
                 :meth:`call_tibber_get_prices`.
         """
+        source = str(getattr(config, "PRICE_ENTITY", "") or "")
+        if self._source not in (None, source):      # another source: not the old one's prices until the next hour
+            self.__init__()
+        self._source = source
         now = datetime.now(timezone.utc)
         now_local = self._to_local(now)
         refresh_minutes = getattr(

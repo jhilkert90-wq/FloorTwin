@@ -187,6 +187,11 @@ def plan_prices(now: datetime, hours: int, states: Optional[Dict[str, Any]],
     line: Dict[str, Any] = {"method": "none", "factor": 1.0, "offset": 0.0, "pairs": 0}
     if slots:
         pairs = (store or {}).get("price_fit_pairs")
+        source = [str(getattr(config, "PRICE_ENTITY", "") or ""), str(config.PRICE_FORECAST_ENTITY)]
+        if store is not None:                    # 0.108.2: pairs of another source do not fit the line
+            if store.get("price_fit_source") not in (None, source):
+                pairs = None
+            store["price_fit_source"] = source
         try:
             pairs = update_pairs(pairs, slots, opt.hourly_entries(), now)
         except Exception:

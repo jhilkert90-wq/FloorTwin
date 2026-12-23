@@ -16,7 +16,7 @@ import json
 import logging
 import os
 import sys
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 LOGGER = logging.getLogger(__name__)
 
@@ -321,6 +321,7 @@ def set_option(key: str, value: Any) -> None:
 
 
 _OPTIONS_MTIME: Dict[str, float] = {}
+_LOADED: Dict[str, bool] = {}               # files read successfully once
 
 
 def reload_if_changed(path: str = "") -> bool:
@@ -334,26 +335,39 @@ def reload_if_changed(path: str = "") -> bool:
     if last is None:
         _OPTIONS_MTIME[path] = mtime
         return False
-    if mtime <= last:
+    if mtime == last:                       # 0.108.2: also an older file put back (backup)
         return False
     load(path)
-    return True
+    return _OPTIONS_MTIME.get(path) != last
 
 
 def load(path: str = "") -> Dict[str, Any]:
     path = path or OPTIONS_FILE
     options: Dict[str, Any] = {}
+    # 0.108.2: before reading – a file that changes meanwhile is read again in the next cycle
+    try:
+        mtime: Optional[float] = os.path.getmtime(path)
+    except OSError:
+        mtime = None
     try:
         with open(path, encoding="utf-8") as fh:
             options = json.load(fh) or {}
-    except FileNotFoundError:
-        LOGGER.info("No options file %s – using defaults", path)
+        if not isinstance(options, dict):
+            raise ValueError("no set of options")
+        _LOADED[path] = True
     except (OSError, ValueError) as exc:
-        LOGGER.warning("Options file %s unreadable (%s) – using defaults", path, exc)
-    try:
-        _OPTIONS_MTIME[path] = os.path.getmtime(path)
-    except OSError:
-        pass
+        if _LOADED.get(path):
+            # 0.108.2: a file caught half-written must not switch a running control to the defaults (no
+            # sensors, shadow mode); the time stamp stays, so the next cycle reads it again
+            LOGGER.warning("Options file %s unreadable (%s) – keeping the current options", path, exc)
+            return dict(getattr(_module, "OPTIONS", {}))
+        options = {}
+        if isinstance(exc, FileNotFoundError):
+            LOGGER.info("No options file %s – using defaults", path)
+        else:
+            LOGGER.warning("Options file %s unreadable (%s) – using defaults", path, exc)
+    if mtime is not None:
+        _OPTIONS_MTIME[path] = mtime
     apply(options)
     return options
 

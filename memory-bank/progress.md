@@ -1,5 +1,12 @@
 # Progress
 
+## Fixed (0.108.2)
+- Outages: outdoor value and its bias, PV and heat-pump values (disturbance frozen), status entities held 30 min, store rows
+  unknown instead of 0, PV correction, household profile, options file.
+- Exchanges: room and return (`Observer.new_sensor`), rooms, fireplace, outdoor/weather, household, prices start again.
+- Parameters: `kv`, `dpv`, `uw`, t0 trigger the replay; `params_log`; no phantom fire when t0 falls.
+- Known and left: a new room sensor is right only after about a day (lasting part follows with 12 h).
+
 ## Fixed (0.108.1)
 - `two_node_disturbance_keep`: `Observer.replay` over the cycle log instead of converting the moment; `transfer` (only the
   lasting difference) as the way out without log; one-time repair; `sd_dist` and `storage.unexplained_kwh` logged.

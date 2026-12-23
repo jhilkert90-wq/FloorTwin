@@ -35,7 +35,9 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
   fire burns, the rest is predicted from the mean course of the learned fires, scaled to the
   temperature now; controller C, the storage plan and the load forecast use it. Until three fires
   are learned a built-in course is used (from the reference installation: t0 48 °C, k 5.7 kW,
-  about 15 kWh in 4 h per fire). A fire that has not started is not predicted. (0.74.1) While the
+  about 15 kWh in 4 h per fire). A fire that has not started is not predicted. (0.108.2) A new fire starts only when
+  the temperature crosses t0 or rises clearly again; a warm stove above a newly learned lower t0 is the old fire's
+  rest. (0.74.1) While the
   temperature is unavailable, FloorTwin carries on from the last valid value for up to 24 h: a cold
   value stays cold (no fire), a burning fire follows the learned course from the last measurement
   and ends by itself (log `fire_temp_held`; the Kamin page and "Warum?" say "Sensor nicht
@@ -285,7 +287,9 @@ The fire's share is read again from the logged fireplace temperature, because he
 learned together. With less than 12 hours of log only the lasting difference of the two sets (loss, screed to
 room, s0, base load, wind) is carried over, never that of fire or sun. Until 0.108.0 the difference of the
 moment was carried over: new fireplace heat learned during a fire stayed in the plan as a loss for the whole
-day. The first start with 0.108.1 recomputes the value once. The first start of all is as before. The table
+day. Since 0.108.2 `kv`, `dpv` and `uw` and the fireplace's base temperature count as a change too, and
+`params_log` in the state tells which set was in charge when, so two changes within the 72 hours are both taken into
+account. The first start with 0.108.1 recomputes the value once. The first start of all is as before. The table
 counts the changes of the last 14 days and the jumps of the value. Log rows carry `observer_transfer`
 (`from`, `to`, `hours` recomputed) instead of `observer_rebased`. Not covered: a new parameter that fits
 worse leaves real unexplained heat, which the observer learns as always.
@@ -1167,7 +1171,8 @@ When there is no valid plan in a cycle:
 - the room temperature is missing (0.92.3): for `fallback_room_missing_min` minutes (default 30)
   nothing is sent ("Fühler fehlen"), then the model heating curve from target and outdoor
   temperature (`controller: room_missing`, row `room_fallback`), until the room is back; 0 = never;
-- the outdoor temperature is missing: the weather forecast's value now, else (0.92.3) the last
+- the outdoor temperature is missing: the weather forecast's value now with the learned correction (0.108.2; before, the
+  value of +1 h, from which the correction was learned in turn), else (0.92.3) the last
   measured value for up to 6 hours (row `outdoor_held`), else "Fühler fehlen".
 A plan whose room is outside the band (`band_violated`), missing prices (flat 0.30 €) or missing
 prices for tomorrow do **not** make it invalid.
@@ -1942,6 +1947,31 @@ that must react to a sudden loss. The observer itself, its display and the fit a
 start) `fade` and `off` cost 51.76 and 51.78 €. Below the band edge were 2.0 → 0.5 h in the first
 week, but 1.3 → 2.7 h in the second (at most 0.05 K), and four runs with shifted starts showed the
 same small disadvantage on the morning of 16.12., when the weather forecast was about 1.8 K too warm.
+
+## Failed and exchanged sensors, new parameters (0.108.2)
+One rule: what lasts must not learn from what is missing or momentary.
+
+| Event | What FloorTwin does | Log |
+|---|---|---|
+| PV sensor without a value (sun higher than about 6°, no `sun_without_pv`) | the disturbance and its lasting part keep their value; the room follows the measurement; the current hour takes the PV forecast | `meas.missing: ["pv"]`, `observer.input_missing` |
+| no thermal power, and supply or return missing (not during hot water) | the same; the heat is assumed to be what the floor gives off, and the screed becomes less certain, so room and return correct it | `meas.missing: ["heat"]` |
+| hot water, defrost, disinfection, booster or fireplace status unavailable | last value for 30 minutes, then off; a charge whose end is unknown counts but teaches nothing | `status_held` |
+| another room or return sensor | the difference of the readings moves room or screed, the disturbance takes over its effect on floor heat and loss; the lasting part follows with 12 h; the replay uses only hours of this sensor | `new_sensor` |
+| another sensor of a room, the fireplace, outdoor temperature, weather service, household or price | the learned values of that source start again (`rooms_sensors.json`, `fireplace.json`, `outdoor_bias.json`) | add-on log |
+| options file unreadable while running | the current options stay, read again in the next cycle | add-on log |
+
+The nightly store holds such hours as unknown: PV is empty when 200 W or more stand next to the gap by daylight (a silent
+inverter at dusk stays 0), and heat is empty while the hot-water status has been unavailable for more than 30 minutes. The
+store of earlier versions is not rebuilt.
+
+Checked on a simulated house, 8 hours without the sensor, error of the unexplained heat over 24 hours one hour after the
+outage: PV 1.9–4.8 → 0.0–0.1 kWh, heat pump on average 1.1 → 0.1 kWh (largest 2.3 → 0.2). Room sensor reading 0.5 K more:
+after 12 hours 5.8 → 1.1 kWh, 0.5 K less: 8.3 → 1.2 kWh. Limits: a new sensor that is warmer only for some hours (sun on
+it) costs up to 6 kWh for that day; the first hours after an exchange are wrong by 5 to 7 kWh because the lasting part
+follows slowly on purpose.
+
+`tests/test_edge_cases.py` repeats this before every version: sensors fail and parameters change in a closed loop while the
+house heats, the sun shines and a fire burns.
 
 ## Missing heat (0.97.0, observation only)
 Even with measured weather and heat the forecast ended 0.1–0.2 K too cold after 24 h. The observer

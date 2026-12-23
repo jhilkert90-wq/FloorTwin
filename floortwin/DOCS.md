@@ -597,6 +597,17 @@ stand out.
   now; without that too, the last measured value for up to 6 hours ("Warum?" says
   *Außentemperatur fehlt*). After that it counts as missing.
 - **Target temperature:** nothing is sent.
+- **PV sensor by day, or the heat pump's values (0.108.2):** the control goes on. The unexplained heat keeps its value
+  until the sensor is back, because heat nobody measured is not unexplained.
+- **Hot-water, defrost or fireplace status (0.108.2):** the last value holds for 30 minutes, so a charge is not counted
+  twice. After that the status counts as off.
+
+**Exchanging a sensor (0.108.2).** Enter the new entity in the settings; nothing else is needed. FloorTwin notices it:
+- **Room and return:** the difference of the two readings is converted at once. The lasting part of the unexplained heat
+  follows within about a day.
+- **A room of the circuits, the fireplace, the outdoor temperature, the weather service, the household or the prices:** what
+  was learned from the old sensor is dropped where it would mislead, and learned again from Home Assistant.
+- **Heat pump and defrost profiles** stay: a renamed sensor must not cost you their history.
 
 **Fast re-publish.** Sensors written over the REST API disappear when Home Assistant restarts.
 FloorTwin checks once a minute whether its outlet setpoint (or its status) is still there and, if

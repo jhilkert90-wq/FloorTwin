@@ -45,6 +45,14 @@ def _alpha() -> float:
     return 1.0 / (MEMORY_DAYS * SAMPLES_PER_HOUR)
 
 
+def without_heat_pump(house_w: Optional[float], hp_w: Optional[float]) -> Optional[float]:
+    """0.108.2: the household [kW], None while the heat pump's power is configured but missing – its
+    electricity would be learned as the household's."""
+    if house_w is None or (hp_w is None and config.POWER_CONSUMPTION_ENTITY):
+        return None
+    return max(0.0, (float(house_w) - float(hp_w or 0.0)) / 1000.0)
+
+
 def update(state: Dict[str, Any], now: datetime, house_kw: Optional[float]) -> Optional[Dict[str, Any]]:
     """Add one sample (kW, without the heat pump) for the local hour of ``now``."""
     if house_kw is None or house_kw != house_kw:
@@ -52,6 +60,11 @@ def update(state: Dict[str, Any], now: datetime, house_kw: Optional[float]) -> O
     prof = state.get(STATE_KEY)
     if not isinstance(prof, dict) or len(prof.get("kw") or []) != 24 or len(prof.get("n") or []) != 24:
         prof = {"kw": [0.0] * 24, "n": [0] * 24}
+    source = [str(getattr(config, "HOUSEHOLD_POWER_ENTITY", "") or ""), str(config.POWER_CONSUMPTION_ENTITY or "")]
+    if prof.get("source") not in (None, source):          # 0.108.2: another sensor – learned again
+        LOGGER.info("Household profile: other power sensors, learned again")
+        prof = {"kw": [0.0] * 24, "n": [0] * 24}
+    prof["source"] = source
     h = _local_hour(now)
     n = int(prof["n"][h])
     x = max(0.0, float(house_kw))

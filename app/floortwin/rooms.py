@@ -82,6 +82,7 @@ def setup_rooms() -> List[Any]:
     return [r for r in (setup.rooms if setup else []) if getattr(r, "entity", "")]
 
 
+SENSORS_FILE = "rooms_sensors.json"          # 0.108.2: which sensor each room's history comes from
 WEIGHTS_FILE = "rooms_weights.json"
 MAX_WEIGHT = 5.0
 
@@ -174,6 +175,28 @@ def save_grid(df: pd.DataFrame, now: Optional[datetime] = None) -> None:
     tmp = _path(GRID_FILE + ".tmp")
     df.to_csv(tmp, compression="gzip")
     os.replace(tmp, _path(GRID_FILE))
+
+
+def forget_changed(grid: pd.DataFrame, rooms: Sequence[Any]) -> pd.DataFrame:
+    """0.108.2: the grid without rooms whose sensor is another one now; :func:`ingest` then reads the
+    new sensor's own history (before, both were mixed for up to ``KEEP_DAYS`` days)."""
+    try:
+        with open(_path(SENSORS_FILE), encoding="utf-8") as fh:
+            old = json.load(fh)
+        old = old if isinstance(old, dict) else {}
+    except (OSError, ValueError):
+        old = {}
+    now = {r.name: str(r.entity) for r in rooms}
+    moved = [n for n, e in now.items() if n in grid.columns and old.get(n) not in (None, e)]
+    if moved:
+        LOGGER.info("Room models: other sensor for %s – its history is read afresh", ", ".join(moved))
+        grid = grid.drop(columns=moved)
+    if now != old:
+        os.makedirs(data_dir(), exist_ok=True)
+        with open(_path(SENSORS_FILE + ".tmp"), "w", encoding="utf-8") as fh:
+            json.dump(now, fh, indent=1, sort_keys=True)
+        os.replace(_path(SENSORS_FILE + ".tmp"), _path(SENSORS_FILE))
+    return grid
 
 
 def ingest(ha_client: Any, grid: pd.DataFrame, rooms: Sequence[Any],
@@ -526,7 +549,8 @@ def nightly(ha_client: Any, house: pd.DataFrame, now: Optional[datetime] = None)
     rooms = setup_rooms()
     if not rooms:
         return {"status": "skipped", "reason": "no rooms with sensors in the balancing setup"}
-    grid, info = ingest(ha_client, load_grid(), rooms, now)
+    kept = forget_changed(load_grid(), rooms)
+    grid, info = ingest(ha_client, kept, rooms, now)
     save_grid(grid, now)
     model = fit_all(house, grid, rooms, now)
     model["ingest"] = info

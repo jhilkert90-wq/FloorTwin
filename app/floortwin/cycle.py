@@ -24,7 +24,7 @@ from . import balance_job, import_job, blocking, comfortguard, copmap_job, build
 from . import model as tn
 from . import health, household, missingheat, solar, stats, sunestimate
 from . import state as state_store
-from .observer import LEADS_H, MAX_GAP_S, Observer, active_params, iso, num, read_measurement, rnd
+from .observer import LEADS_H, MAX_GAP_S, REPLAY_H, Observer, active_params, iso, num, read_measurement, rnd
 from .price import get_hp_power_tracker
 
 PLAN_OFF_KW = 0.05               # planned heat below this = no heat (outlet below the screed)
@@ -51,6 +51,7 @@ def _first(v: Any) -> Optional[float]:
 LOG_FILE = "floortwin_log.jsonl"
 LOG_MAX_BYTES = 20 * 1024 * 1024
 RERUN_AFTER_S = 60.0                     # 0.89.0: retry / probe interval after an outage
+STATUS_HOLD_S = 1800.0                   # 0.108.2: an unavailable status keeps its last value this long
 OUTDOOR_HOLD_S = 6 * 3600.0              # 0.92.3: the last outdoor value stands in for this long
 
 
@@ -405,16 +406,72 @@ class FloorTwin:
             return None
         return p if p is not None and p.valid() else None
 
+    def _other_params_changed(self, p: tn.TwoNodeParams) -> bool:
+        """0.108.2: a new value of a parameter the signature leaves out, or a new t0 of the fire.  They change
+        the unexplained heat like the others.  The signature stays as it is: without
+        ``two_node_disturbance_keep`` a new one starts the disturbance at 0."""
+        t0 = round(float(fireplace.t0_of()), 1) if fireplace.configured() else None
+        known, self.state["fire_t0"] = self.state.get("fire_t0"), t0
+        before = self._params_used()
+        if not config.TWO_NODE_DISTURBANCE_KEEP or before is None or not self.observer.ready:
+            return False
+        return (known is not None and t0 is not None and known != t0) \
+            or any(round(getattr(before, k), 4) != round(getattr(p, k), 4) for k in ("kv", "dpv", "uw"))
+
+    def _log_params(self, p: tn.TwoNodeParams, now: float) -> None:
+        """0.108.2: which set was in charge from when on, for the hours :meth:`_replay_observer` looks back."""
+        used = dict(p.as_dict(), flow_lpm=float(tn.TwoNodeParams().flow_lpm))      # the flow changes every cycle
+        log = self.state.get("params_log") or []
+        if not log or log[-1]["params"] != used:
+            log = log + [{"t": float(now), "params": used}]
+        old = [i for i, e in enumerate(log) if float(e["t"]) <= now - REPLAY_H * 3600.0]
+        self.state["params_log"] = log[old[-1]:] if old else log
+
+    def _hold_status(self, states: Dict[str, Any], now: float) -> List[str]:
+        """0.108.2: an on/off sensor that is unavailable keeps its last value for ``STATUS_HOLD_S`` (in
+        ``states``, so everything that reads it sees the same).  Before, ten minutes without the hot-water
+        status ended the charge and began a second one.  Returns the entities held."""
+        last, held = self.state.setdefault("status_last", {}), []
+        for e in dict.fromkeys(config.blocking_entities() + [config.FIREPLACE_STATUS_ENTITY]):
+            if not e:
+                continue
+            v = self.ha.get_state(e, states, is_binary=True)
+            if v is not None:
+                last[e] = {"on": bool(v), "t": float(now)}
+            elif e in last and 0.0 <= now - float(last[e]["t"]) <= STATUS_HOLD_S:
+                states[e] = dict(states.get(e) or {"entity_id": e}, state="on" if last[e]["on"] else "off")
+                held.append(e)
+        return held
+
+    def _note_sensors(self, m: Any, p: tn.TwoNodeParams, now: float, row: Dict[str, Any]) -> None:
+        """0.108.2: another room or return sensor – :meth:`Observer.new_sensor`.  The first cycle after the
+        update only notes them; a new sensor without a value is taken over once it has one."""
+        ents = {"room": str(config.INDOOR_TEMP_ENTITY or ""), "return": str(config.INLET_TEMP_ENTITY or "")}
+        known = self.state.get("sensor_entities")
+        known = known if isinstance(known, dict) else {}
+        for k, e in ents.items():
+            if e and known.get(k) and known[k] != e:
+                if self.observer.ready and not self.observer.new_sensor(m, p, k):
+                    continue
+                self.state["sensor_since"] = float(now)
+                row.setdefault("new_sensor", []).append(k)
+                if k == "room":
+                    self.state.pop("rooms_live", None)      # deviations from the old reference
+            if e:
+                known[k] = e
+        self.state["sensor_entities"] = known
+
     def _replay_observer(self, old: tn.TwoNodeParams, new: tn.TwoNodeParams, reason: str) -> Optional[float]:
         """:meth:`Observer.replay` over the cycle log (0.108.1); None = not enough log."""
         from . import planeval
-        from .observer import REPLAY_H
         t = num(self.observer.state.get("t"))
         if t is None:
             return None
         try:
-            rows = planeval.read_rows(self.log_path, since=datetime.fromtimestamp(t - REPLAY_H * 3600.0, tz=timezone.utc))
-            return self.observer.replay(rows, old, new, reason)
+            since = max(t - REPLAY_H * 3600.0, num(self.state.get("sensor_since")) or 0.0)    # 0.108.2: this sensor only
+            rows = planeval.read_rows(self.log_path, since=datetime.fromtimestamp(since, tz=timezone.utc))
+            sets = [(float(e["t"]), tn.TwoNodeParams(**e["params"])) for e in self.state.get("params_log") or []]
+            return self.observer.replay(rows, old, new, reason, sets)
         except Exception:
             LOGGER.warning("Recomputing the unexplained heat failed", exc_info=True)
             return None
@@ -569,7 +626,12 @@ class FloorTwin:
             raw_mode, mode = None, "heating"
         if mode in ("heating", "cooling"):
             self.state["last_active_mode"] = mode
-        m = read_measurement(self.ha, states)
+        # 0.108.2: after the sensor check above, which must see the outage
+        status_before = dict((self.state.get("status_last") or {}).get(config.DHW_STATUS_ENTITY) or {})
+        held = self._hold_status(states, now)
+        if held:
+            row["status_held"] = held
+        m = read_measurement(self.ha, states, now)
         if solar.estimated():                    # 0.106.0: no PV sensor – the sun from the sky
             est = sunestimate.now_kw(states, now)
             m.sun_est_kw = est["kw"]
@@ -598,13 +660,16 @@ class FloorTwin:
         signature = [p_source] + [round(getattr(p, k), 4) for k in ("cr", "cs", "r", "u", "gpv", "bl", "gfp", "q0", "s0", "eta")]
         if p.sun_ref:
             signature.append(round(p.sun_ref, 4))         # 0.105.0
-        if self.state.get("params_signature") != signature:
+        self._note_sensors(m, p, now, row)
+        others = self._other_params_changed(p)
+        if self.state.get("params_signature") != signature or others:
             reason = ("first start / legacy import" if self.state.get("params_signature") is None
                       else "parameter set changed")
             start = 0.0
             before = self._params_used()
             # 0.105.0: switching the sun heat's yearly course is no new set – nothing to start again
-            only_sun = before is not None and replace(before, sun_ref=p.sun_ref) == p
+            # (0.108.2: without the flow, which is measured anew every cycle)
+            only_sun = before is not None and replace(before, sun_ref=p.sun_ref, flow_lpm=p.flow_lpm) == p
             if (config.TWO_NODE_DISTURBANCE_KEEP or only_sun) and before is not None and self.observer.ready:
                 old_dist = self.observer.x[2]        # 0.99.0: carried over instead of reset
                 hours = self._replay_observer(before, p, reason)     # 0.108.1: as if p had been in charge
@@ -629,6 +694,7 @@ class FloorTwin:
                 row_rebased = reason if not start else f"{reason}, start {start:+.2f} kW"
             self.state["params_signature"] = signature
         self.state["params_used"] = p.as_dict()
+        self._log_params(p, now)
         if p_source == "auto" and fit.balance_active():
             row["params_set"] = "balance"            # 0.99.0: the set fitted with the heat balance
         LOGGER.debug("Inputs: room=%s outdoor=%s supply=%s return=%s heat=%s kW pv=%.2f kW sun=%s fire=%s dhw=%s "
@@ -645,7 +711,10 @@ class FloorTwin:
 
         # observer – every cycle
         last_t = self.observer.state.get("t")
-        energies = loadforecast.interval_energies(self.ha, float(last_t), now) if last_t else None
+        dhw_unknown = None                            # 0.108.2: status unavailable – what it was before
+        if last_t and status_before and float(last_t) - float(status_before["t"]) <= STATUS_HOLD_S:
+            dhw_unknown = bool(status_before["on"])
+        energies = loadforecast.interval_energies(self.ha, float(last_t), now, dhw_unknown) if last_t else None
         ip = energies["heat_mean_kw"] if energies else None
         delivered = ip if ip is not None else m.power_kw          # heat into the floor since the last cycle
         self._delivered = delivered
@@ -716,7 +785,7 @@ class FloorTwin:
             if house_w is not None:
                 hp_w = num(self.ha.get_state(config.POWER_CONSUMPTION_ENTITY, states)) \
                     if config.POWER_CONSUMPTION_ENTITY else None
-                house_kw = max(0.0, (house_w - (hp_w or 0.0)) / 1000.0)
+                house_kw = household.without_heat_pump(house_w, hp_w)
                 row["meas"]["house_kw"] = rnd(house_kw, 3)
                 household.update(self.state, datetime.fromtimestamp(now, tz=timezone.utc), house_kw)
         if row_rebased:
@@ -735,7 +804,9 @@ class FloorTwin:
         except Exception:
             LOGGER.debug("Defrost live values failed", exc_info=True)
         try:                                          # outdoor forecast bias (0.27.0)
-            ob = forecast.update_bias(m.outdoor, datetime.fromtimestamp(now, tz=timezone.utc))
+            # 0.108.2: never from a value that is the forecast itself or an old one
+            measured = None if row.get("outdoor_from_forecast") or row.get("outdoor_held") else m.outdoor
+            ob = forecast.update_bias(measured, datetime.fromtimestamp(now, tz=timezone.utc))
             if ob:
                 row["outdoor_bias"] = dict(ob, applied_h1_k=rnd(forecast.bias_k(1.0), 2))
         except Exception:
@@ -1280,7 +1351,8 @@ class FloorTwin:
         top_t = num(self.ha.get_state(config.DHW_TOP_TEMP_ENTITY, states)) if config.DHW_TOP_TEMP_ENTITY else None
         freq = num(self.ha.get_state(config.HP_COMPRESSOR_FREQUENCY_ENTITY, states)) \
             if config.HP_COMPRESSOR_FREQUENCY_ENTITY else None
-        dhw.track(st, now, dhw_on, load_t, m.outdoor, ha=self.ha, freq=freq)
+        dhw.track(st, now, dhw_on, load_t, m.outdoor, ha=self.ha, freq=freq,
+                  known=self.ha.get_state(config.DHW_STATUS_ENTITY, states, is_binary=True) is not None)
         dhw.learn_drop(st, now, load_t, top_t, dhw_on)
         dhw.go_step(st, now, dhw_on, False, {}, False)          # hold / end a go issued before
         manual_event = dhw.take_manual_request(st, now)         # 0.61.0: dashboard button
@@ -1916,6 +1988,7 @@ class FloorTwin:
                 states = self.ha.get_all_states()
         except Exception:
             return False
+        self._hold_status(states, time.time())
         now_blocking = bool(blocking.blocking_reasons(self.ha, states))
         if now_blocking != bool(self.state.get("blocking")):
             return True

@@ -96,8 +96,9 @@ def _rows(log_path: str, since: float) -> Tuple[List[Tuple[float, List[float]]],
                     continue
                 if t < since:
                     continue
-                pv = (r.get("meas") or {}).get("pv_kw")
-                if isinstance(pv, (int, float)):
+                m = r.get("meas") or {}
+                pv = m.get("pv_kw")                        # 0.108.2: logged as 0 while the sensor is missing
+                if isinstance(pv, (int, float)) and "pv" not in (m.get("missing") or []):
                     meas.append((t, float(pv) * 1000.0))
                 c = r.get("C") or {}
                 f = c.get("pv_forecast_raw_w")             # 0.96.0: before the hourly factors

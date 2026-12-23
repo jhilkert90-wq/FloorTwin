@@ -476,11 +476,13 @@ def demand(st: Dict[str, Any], now: float, load_temp: Optional[float], top_temp:
 
 # -- charges (start / end from the status sensor) -------------------------------------------
 def track(st: Dict[str, Any], now: float, dhw_on: bool, load_temp: Optional[float], outdoor: Optional[float],
-          ha: Any = None, freq: Optional[float] = None) -> Optional[str]:
+          ha: Any = None, freq: Optional[float] = None, known: bool = True) -> Optional[str]:
     """Follow the DHW status; returns "start" / "end" on a change.
 
     ``freq`` (0.37.0): compressor frequency now – a charge that starts with the compressor at 0 Hz
-    is "cold" (from standstill); the first cycle with a frequency above 0 ends its preheat."""
+    is "cold" (from standstill); the first cycle with a frequency above 0 ends its preheat.
+    ``known`` (0.108.2): False while the status has been unavailable for longer than it is held – a charge
+    then ends without a known end."""
     run = st.get("run")
     cpr_on = freq is not None and freq > 0.5
     last_seen = (st.get("last_temps") or {}).get("t")      # the previous cycle (learn_drop runs after)
@@ -522,6 +524,9 @@ def track(st: Dict[str, Any], now: float, dhw_on: bool, load_temp: Optional[floa
         elif ds["mandatory_done"]:
             ds["extra_done"] = ds["charges"] >= int(config.DHW_MAX_CHARGES_PER_DAY) or ds["extra_done"]
         ds["mandatory_done"] = True
+        if not known:
+            LOGGER.info("DHW status unavailable for too long – charge counted, not learned")
+            return "end"
         if last_seen is not None and now - float(last_seen) > GAP_MAX_H * 3600.0:
             # 0.95.1: the charge ended while FloorTwin or Home Assistant was away – its end is unknown,
             # and the history up to now may hold floor heating after it: counted, not learned

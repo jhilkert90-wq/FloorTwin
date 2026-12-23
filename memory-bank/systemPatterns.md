@@ -34,6 +34,15 @@ hour, until back within 0.05 K, ≤ 3 h) the room is not used and the disturbanc
 room jump ≥ 0.15 K is skipped once (0.43.0). The fit uses `data.prepare` (room dropouts smoothed,
 airing windows left out); the store is not changed.
 
+- **Lasting values never learn from a missing input (0.108.2).** `Measurement.missing` ("pv", "heat") marks it, `observe`
+  then freezes the disturbance as during airing (the interval counts whose *start* had no reading). Any new input that ends
+  in the heat balance needs the same mark, also in `data.grid_from_events` (NaN, not 0) and in learners that read the log.
+- **Another entity = another source.** Whoever keeps learned values stores the entity next to them and starts again on a
+  change; the first run after an update only notes it. Exceptions by decision: compressor, defrost profile, statistics.
+- A new observer state key belongs into `Observer.fresh()`, else it is lost at every restart (`fire_t` was).
+- Parameter changes: signature (without `kv`, `dpv`, `uw`) for the reset, `_other_params_changed` for the replay;
+  `params_log` holds the sets of the last 72 h.
+
 - On a parameter change (signature of source + parameters stored in the state, including the
   first start after an import), the disturbance is reset to 0 with variance 0.3², keeping room and
   screed (`Observer.rebase`).
@@ -181,6 +190,7 @@ and its own previous calculation in shadow.
 
 ## Outdoor forecast bias (0.27.0, `forecast.py`)
 - One place (`outdoor_hourly`) for C, the plan and the load forecast: lasting EWMA + fading part.
+- `outdoor_now` (sensor missing) is the forecast for now + `bias_k(0)`; `update_bias` never gets such a value (0.108.2).
 
 ## Heating can only heat
 The power of controller C is clipped to 0…p_max. The planning model uses max(0, outlet − Ts),

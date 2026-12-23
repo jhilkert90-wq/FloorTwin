@@ -55,6 +55,7 @@ KEEP_FIRES = 1000             # 0.43.2: the whole imported history (was 60)
 TAIL_TAU_H = 1.5              # decay beyond the learned curve
 RATIO_RANGE = (0.3, 3.0)
 RAMP_H = 1.0                  # 0.107.0: with fire_forecast_ramp the measured share counts fully from this age on
+RELIT_SHARE = 0.2             # 0.108.2: rise above the lowest share that makes a warm stove a new fire
 HOLD_H = 24.0                 # 0.74.1: the last valid temperature carries on this long while unavailable
 # mean share curve of the owner's 16 fires (t0 48 °C, every 30 min from the start), until 3 are learned
 DEFAULT_CURVE_30MIN = (0.48, 1.0, 1.05, 0.85, 0.68, 0.53, 0.41, 0.27, 0.12, 0.05, 0.0)
@@ -129,16 +130,30 @@ def curve(st: Optional[Dict[str, Any]] = None) -> List[float]:
 # -- runtime -------------------------------------------------------------------------------------
 def track(run: Dict[str, Any], now: float, temp: Optional[float], st: Optional[Dict[str, Any]] = None
           ) -> Dict[str, Any]:
-    """Follow the burning fire (start, last interval above t0); ``run`` is kept in the state."""
+    """Follow the burning fire (start, last interval above t0); ``run`` is kept in the state.
+
+    0.108.2: a fire starts when the temperature *crosses* t0.  When the nightly learning lowers t0 below
+    the temperature of a stove that is still warm, the old fire goes on (its last bit of heat); before, it
+    was a new one, and the plan expected the heat of a whole fire (7–33 kWh).  ``low`` is the lowest share
+    since then: a clear rise above it is a fire lit again."""
     st = load() if st is None else st
     t0 = t0_of(st)
     s = share(temp, t0) if temp is not None else 0.0
+    last = run.get("temp") if now - float(run.get("seen") or 0) <= GAP_H * 3600.0 else None
     if s > 0:
-        if not run.get("start") or now - float(run.get("last_on") or 0) > GAP_H * 3600.0:
-            run.clear()
-            run.update(start=now, peak=0.0)
+        if run.get("low") is not None:
+            run["low"] = min(float(run["low"]), s)
+        relit = run.get("low") is not None and s >= float(run["low"]) + RELIT_SHARE
+        if relit or not run.get("start") or now - float(run.get("last_on") or 0) > GAP_H * 3600.0:
+            if not relit and last is not None and float(last) > t0:
+                run.update(start=run.get("start") or now - CURVE_H * 3600.0, low=s)
+            else:
+                run.clear()
+                run.update(start=now, peak=0.0)
         run["last_on"] = now
         run["peak"] = max(float(run.get("peak") or 0.0), s)
+    if temp is not None and (run or s > 0):
+        run.update(temp=float(temp), seen=now)
     burning = s > 0
     age = (now - float(run["start"])) / 3600.0 if burning and run.get("start") else None
     return {"temp": temp, "share": round(s, 3), "burning": burning, "age_h": None if age is None else round(age, 2),
@@ -244,6 +259,15 @@ def fetch(ha_client: Any, now: Optional[datetime] = None, reset: bool = False) -
     if not configured():
         return {"status": "skipped", "reason": "fireplace_temp_entity not set"}
     now = now or datetime.now(timezone.utc)
+    st = load()
+    if st.get("entity") != str(config.FIREPLACE_TEMP_ENTITY):
+        if st.get("entity"):           # 0.108.2: another sensor – not mixed with the old one's temperatures
+            LOGGER.info("Fireplace: sensor changed (%s → %s), its history is read afresh", st["entity"],
+                        config.FIREPLACE_TEMP_ENTITY)
+            reset = True
+            st["fires"] = []
+        st["entity"] = str(config.FIREPLACE_TEMP_ENTITY)
+        save(st)
     temps = load_temps()
     if reset:
         temps = temps.iloc[0:0]

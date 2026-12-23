@@ -8,7 +8,9 @@ FloorTwin depends on nothing there.  Plan and phases: `plans/ROADMAP.md`; releas
 knowledge: `memory-bank/`.
 
 ## Cycle
-1. Read all states. Legacy lock first (0.56.0): when `outputs.legacy_active(states)` the publisher
+1. Read all states. After the health check `_hold_status` (0.108.2) puts the last value of unavailable on/off
+   entities into `states` for up to `STATUS_HOLD_S` (30 min), so every reader sees the same (also
+   `blocking_changed`). Legacy lock first (0.56.0): when `outputs.legacy_active(states)` the publisher
    turns inactive before any path that publishes (off, cooling, blocking, missing sensors). Climate
    mode from `heating_control_entity` (heat/auto → heating, cool → cooling; empty → always heating,
    0.56.0). A missing outdoor temperature takes `forecast.outdoor_now` (the weather forecast's
@@ -22,7 +24,9 @@ knowledge: `memory-bank/`.
    Prediction tracking and the report's "FloorTwin vs running heating" use it.
 2. Observer update every cycle (Kalman filter on room, screed, disturbance;
    interval-mean thermal power from HA history; DHW minutes = 0 apart from a defrost's negative heat,
-   0.77.0). It also keeps `dist_slow`, an
+   0.77.0). `Measurement.missing` (0.108.2) names configured inputs without a value; for the interval after such
+   a reading `observe` keeps the disturbance and `dist_slow`. `_note_sensors` calls `Observer.new_sensor` when the
+   room or return entity is another one. It also keeps `dist_slow`, an
    EWMA of the disturbance over `two_node_disturbance_slow_hours` (0.41.3, reset with `rebase`);
    `forecast.horizon_inputs(carry=True)` adds `observer.disturbance_series`: the slow part (same
    sign, at most the current value) over the whole horizon plus the rest fading with the decay

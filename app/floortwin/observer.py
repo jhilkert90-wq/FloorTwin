@@ -15,9 +15,10 @@ from __future__ import annotations
 
 import logging
 import math
+import time
 from dataclasses import dataclass, fields
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -36,6 +37,9 @@ REPLAY_H = 72.0               # 0.108.1: log hours recomputed with a new paramet
 REPLAY_MIN_H = 12.0           # … and the least that is enough
 STATS_KEEP_S = 48 * 3600.0
 MAX_OBS_GAP_S = 45 * 60.0
+DAYLIGHT = 0.1                # 0.108.2: sine of the sun's height from which a silent PV sensor is an outage
+NEW_SENSOR_DIST_KW = 0.1      # 0.108.2: error of the disturbance after another sensor; 0.3 took an airing for heat
+HEAT_UNKNOWN_KW = 2.0         # 0.108.2: how far the heat may be from the assumed one while nothing measures it
 SIGMA_ROOM = 0.02                # room sensor noise [K]
 SIGMA_RETURN = 0.3               # return temperature as screed measurement [K]
 Q_ROOM = 0.005                   # process noise per 10 min [K]
@@ -116,6 +120,7 @@ class Measurement:
     valve_open: Optional[List[float]] = None  # 0.53.0: 1 / 0 per switched circuit (for the dashboard)
     wind: Optional[float] = None        # 0.76.0: wind speed [m/s] (None = no sensor)
     sun_est_kw: Optional[float] = None  # 0.106.0: estimated sun without a PV sensor (heat, never electricity)
+    missing: Optional[List[str]] = None  # 0.108.2: configured inputs without a value now ("heat", "pv")
 
     @property
     def sun_kw(self) -> float:
@@ -137,6 +142,8 @@ class Measurement:
                 "valve_open": self.valve_open, "wind": rnd(self.wind, 1)}
         if self.sun_est_kw is not None:
             out["sun_est_kw"] = rnd(self.sun_est_kw)
+        if self.missing:
+            out["missing"] = list(self.missing)
         return out
 
 
@@ -146,7 +153,22 @@ def logged_sun_kw(meas: Dict[str, Any]) -> Optional[float]:
     return num(meas.get("pv_kw")) if est is None else est
 
 
-def read_measurement(ha: Any, states: Dict[str, Any]) -> Measurement:
+def _missing(now: Optional[float], power: Optional[float], dhw: bool, pv: Optional[float]) -> List[str]:
+    """0.108.2: the configured heat inputs that have no value now.
+
+    What they would have measured is not unexplained heat, so the observer keeps its disturbance meanwhile
+    (:meth:`Observer.observe`).  A silent PV sensor counts only by daylight: many inverters sleep at night."""
+    out = []
+    if power is None and not dhw and (config.THERMAL_POWER_ENTITY
+                                      or (config.OUTLET_TEMP_ENTITY and config.INLET_TEMP_ENTITY)):
+        out.append("heat")
+    if pv is None and config.PV_POWER_ENTITY and not solar.estimated() \
+            and float(solar.position(time.time() if now is None else now)[0]) > DAYLIGHT:
+        out.append("pv")
+    return out
+
+
+def read_measurement(ha: Any, states: Dict[str, Any], now: Optional[float] = None) -> Measurement:
     def val(entity: str) -> Optional[float]:
         return num(ha.get_state(entity, states)) if entity else None
 
@@ -180,6 +202,7 @@ def read_measurement(ha: Any, states: Dict[str, Any]) -> Measurement:
         sun=1.0 if flag(config.SUN_PROTECTION_ENTITY) else 0.0,
         fireplace=fire,
         dhw=dhw, fire_temp=fire_temp, **_valve_state(ha, states), wind=_wind_now(ha, states),
+        missing=_missing(now, power, dhw, pv) or None,
     )
 
 
@@ -271,7 +294,9 @@ class Observer:
     @staticmethod
     def fresh() -> Dict[str, Any]:
         return {"t": None, "x": None, "P": None, "last_input": None, "dist_slow": 0.0, "valve_t": None,
-                "dip": None, "rt_skip": False, "obs": [], "pending": [], "stats": [], "settle_t": None}
+                "dip": None, "rt_skip": False, "obs": [], "pending": [], "stats": [], "settle_t": None,
+                # 0.108.2: kept over a restart too – without fire_t the room's fall after a fire was airing
+                "fire_t": None, "dip_ended": False, "dip_timeout": False}
 
     @property
     def in_dip(self) -> bool:
@@ -344,9 +369,15 @@ class Observer:
         power, source = num(interval_power_kw), "interval_mean"
         if power is None:
             power, source = num(inp.get("power_kw")), "held_reading"
-        power = power if power is not None else 0.0
+        # 0.108.2: an input was missing during this interval – its heat must not become unexplained heat
+        gone = [k for k in (inp.get("missing") or []) if k != "heat"]
+        if power is None and "heat" in (inp.get("missing") or []):
+            gone.append("heat")
         valve_prev = num(inp.get("valve")) or 0.0
-        power -= p.kv * valve_prev                    # 0.42.0: heat a return valve takes from the loop
+        if "heat" in gone:                            # assumed: as much as the floor gives off, the screed keeps
+            power = max(0.0, (x[1] - x[0]) / p.r)
+        else:                                         # 0.42.0: less the heat a return valve takes from the loop
+            power = (power if power is not None else 0.0) - p.kv * valve_prev
         gain = float(tn.gains_kw(p, logged_sun_kw(inp) or 0.0, inp.get("sun", 0.0), inp.get("fireplace", 0.0),
                                  afternoon_share=tn.afternoon(last_t), season=solar.season(last_t)))
         if p.uw > 0 and num(inp.get("wind")) is not None:        # 0.76.0: wind heat loss
@@ -385,27 +416,39 @@ class Observer:
             x = x + k @ innovation
             cov = (np.eye(3) - k @ h) @ cov
             cov = 0.5 * (cov + cov.T)
-        timed_out = bool(self.state.pop("dip_timeout", False))
-        if self.in_dip or timed_out:                  # 0.43.0: airing is no heat the model lacks
+        timed_out, self.state["dip_timeout"] = bool(self.state.get("dip_timeout")), False
+        if self.in_dip or timed_out or gone:          # 0.43.0: airing is no heat the model lacks
             x[2] = dist_before
-        if not self.in_dip and self.state.pop("dip_ended", False) and m.room is not None:
-            x[0] = float(m.room)                      # back on the measured room after the dip
-            cov[0, :] = 0.0
-            cov[:, 0] = 0.0
+        if "heat" in gone:                            # less and less sure of the screed: the room, then the
+            cov[1, 1] = (math.sqrt(max(0.0, cov[1, 1]))                     # return correct it, not the disturbance
+                         + HEAT_UNKNOWN_KW * (now - last_t) / 3600.0 / p.cs) ** 2
+        elif gone and room_ok and not self.in_dip:    # sunshine nobody measured: the room as measured, or its
+            x[0] = float(m.room)                      # lag became unexplained heat after the outage
+            cov[0, :], cov[:, 0] = 0.0, 0.0
             cov[0, 0] = SIGMA_ROOM ** 2
+        if not self.in_dip and self.state.get("dip_ended"):
+            self.state["dip_ended"] = False
+            if m.room is not None:
+                x[0] = float(m.room)                  # back on the measured room after the dip
+                cov[0, :] = 0.0
+                cov[:, 0] = 0.0
+                cov[0, 0] = SIGMA_ROOM ** 2
         x[2] = float(np.clip(x[2], -3.0, 3.0))
         # 0.97.0: the heat this correction stands for [kW] – logged only (floortwin.missingheat)
         dt_all = (now - last_t) / 3600.0
         settle_t = num(self.state.get("settle_t"))
-        settled = settle_t is None or now - settle_t > SETTLE_S
-        tau = float(config.TWO_NODE_DISTURBANCE_SLOW_HOURS or 0.0)
+        settled = (settle_t is None or now - settle_t > SETTLE_S) and not gone
+        # 0.108.2: followed with the default while the option is 0, or a value of days ago came back with it
+        tau = float(config.TWO_NODE_DISTURBANCE_SLOW_HOURS or 0.0) \
+            or float(config.DEFAULTS["two_node_disturbance_slow_hours"])
         slow = self.slow_dist
-        if tau > 0 and not self.in_dip:
+        if not self.in_dip and not gone:
             a = 1.0 - math.exp(-((now - last_t) / 3600.0) / tau)
             slow += a * (x[2] - slow)
         self.state.update(t=float(now), x=x.tolist(), P=cov.tolist(), last_input=m.as_log(), dist_slow=slow)
         self._record_obs(now, m)
-        return {"status": "ok", "power_kw": rnd(power), "power_source": source,
+        return {"status": "ok", "power_kw": None if "heat" in gone else rnd(power),
+                "power_source": source, **({"input_missing": gone} if gone else {}),
                 "screed_measured": bool(return_ok), "room_measured": bool(room_ok or timed_out),
                 "valve_return_corr_k": rnd(shift, 3) if return_ok and (switching or shift) else None,
                 "airing": self.in_dip,
@@ -494,6 +537,39 @@ class Observer:
         LOGGER.info("Observer: disturbance reset from %+.2f kW to %+.2f kW (%s)", old, dist_kw, reason)
         return True
 
+    def new_sensor(self, m: Measurement, p: tn.TwoNodeParams, which: str) -> bool:
+        """Another sensor for the ``room`` or the ``return`` (0.108.2): its reading holds from now on.
+
+        Before, a sensor that reads 0.5 K more was heat from nowhere, and the lasting part was wrong for days.
+        Now the difference of the two readings moves the room or the screed, and the disturbance takes over what
+        this difference means for the model's heat (floor to room, loss) – the house needs the same as before.
+        Only the part of the moment: the lasting part follows, so a sensor that is warmer for an hour (sun)
+        leaves nothing behind.  False while the new sensor has no value (the caller tries again)."""
+        new = m.room if which == "room" else m.inlet
+        if not self.ready or new is None:
+            return False
+        room, screed, dist = (float(v) for v in self.state["x"])
+        inp = dict(self.state.get("last_input") or {})
+        cov = np.array(self.state["P"], dtype=float)
+        if which == "room":
+            last = num(inp.get("room"))                       # an airing goes on with the new sensor
+            d = float(new) - (room if last is None else last)
+            room, dist = room + d, dist + d * (1.0 / p.r + p.u)
+            inp["room"] = rnd(new)
+            dip = self.state.get("dip")
+            self.state.update(obs=[[t, v + d] for t, v in self.state["obs"]], pending=[], last_input=inp,
+                              dip=dict(dip, ref=float(dip["ref"]) + d) if isinstance(dip, dict) else dip)
+        elif m.heating_floor:                                 # only then the return measures the screed
+            d = float(new) - _return_shift(m) + p.s0 - screed
+            screed, dist = screed + d, dist - d / p.r
+        cov[2, :], cov[:, 2] = 0.0, 0.0
+        cov[2, 2] = NEW_SENSOR_DIST_KW ** 2
+        self.state.update(x=[room, screed, float(np.clip(dist, -3.0, 3.0))], P=cov.tolist(),
+                          settle_t=self.state.get("t"))
+        LOGGER.info("Observer: another %s sensor – its reading holds from now on (room %.2f °C, screed %.2f °C, "
+                    "disturbance %+.2f kW)", which, room, screed, dist)
+        return True
+
     def transfer(self, old: tn.TwoNodeParams, new: tn.TwoNodeParams, reason: str) -> bool:
         """Carry the disturbance over to a new parameter set (0.99.0, ``two_node_disturbance_keep``);
         since 0.108.1 only where :meth:`replay` has too little log.
@@ -540,13 +616,14 @@ class Observer:
         return dict(meas, fireplace=rnd(float(fireplace.share(temp, fireplace.t0_of())), 3))
 
     def replay(self, rows: List[Dict[str, Any]], old: tn.TwoNodeParams, new: tn.TwoNodeParams,
-               reason: str) -> Optional[float]:
+               reason: str, sets: Sequence[Tuple[float, tn.TwoNodeParams]] = ()) -> Optional[float]:
         """The disturbance the new set would have now, had it been in charge all along (0.108.1).
 
         ``rows``: the logged cycles of the last ``REPLAY_H`` hours (``planeval.read_rows``).  A second
         filter starts from the oldest row's state (:meth:`transfer`) and runs through the same
         measurements and heat with the new set.  So it does not matter whether the change comes while
-        the floor heats, a fire burns or the sun shines.  Returns the hours replayed, None without
+        the floor heats, a fire burns or the sun shines.  ``sets`` (0.108.2): (time, set) of the changes
+        before, because after two changes the oldest row's state is not that of ``old``.  Returns the hours replayed, None without
         enough log (the caller then uses :meth:`transfer`)."""
         t_now = num(self.state.get("t"))
         if not self.ready or t_now is None:
@@ -555,10 +632,18 @@ class Observer:
                 and all(num((r.get("state") or {}).get(k)) is not None for k in ("room", "screed", "dist_kw"))]
         if len(rows) < 2 or rows[-1]["_t"] - rows[0]["_t"] < REPLAY_MIN_H * 3600.0 or t_now - rows[-1]["_t"] > 1800.0:
             return None
+        # 0.108.2: hours with another source of the sun (PV sensor or estimate) are in another unit
+        source = [num((r.get("meas") or {}).get("sun_est_kw")) is not None for r in rows]
+        other = [i for i, s in enumerate(source) if s != source[-1]]
+        if other:
+            rows = rows[other[-1] + 1:]
+            if len(rows) < 2 or rows[-1]["_t"] - rows[0]["_t"] < REPLAY_MIN_H * 3600.0:
+                return None
         while (rows[0].get("observer") or {}).get("airing") and len(rows) > 2:      # a dip's start is not logged
             rows.pop(0)
         first = rows[0]
         st = first["state"]
+        old = next((p for t, p in reversed(sets) if t <= first["_t"] + 1.0), old)
         # as sure of the disturbance as the filter was then: after a restart it still learned fast
         cov = np.array(self.state["P"], dtype=float)
         sd = num(st.get("sd_dist"))

@@ -48,6 +48,13 @@ def bias_state() -> Dict[str, Any]:
             pass
         _BIAS.setdefault("long_k", 0.0)
         _BIAS.setdefault("now_k", 0.0)
+    # 0.108.2: the error belongs to one sensor and one weather service – with another it starts again
+    source = [str(config.OUTDOOR_TEMP_ENTITY or ""), str(config.OPENWEATHERMAP_TEMP_ENTITY or "")]
+    if _BIAS.get("source") not in (None, source):
+        LOGGER.info("Outdoor forecast: another sensor or weather service – its error is learned again")
+        _BIAS.clear()
+        _BIAS.update(long_k=0.0, now_k=0.0)
+    _BIAS["source"] = source
     return _BIAS
 
 
@@ -98,13 +105,17 @@ def sigma_k() -> float:
     return max(0.0, min(BIAS_MAX_K, math.sqrt(max(0.0, float(st.get("var_k2", 0.0))))))
 
 
-def bias_k(h: float) -> float:
-    """Correction for forecast hour ``h`` (0 when switched off or unknown)."""
+def bias_k(h: float, now_ts: Optional[float] = None) -> float:
+    """Correction for forecast hour ``h`` (0 when switched off or unknown).
+
+    0.108.2: with ``now_ts`` the error of the moment also fades while the outdoor sensor is missing."""
     if not config.OUTDOOR_FORECAST_BIAS_CORRECTION:
         return 0.0
     st = bias_state()
     if st.get("t") is None:
         return 0.0
+    if now_ts is not None:
+        h += max(0.0, (now_ts - float(st["t"])) / 3600.0 - BIAS_MAX_GAP_H)
     tau = max(0.1, float(config.OUTDOOR_FORECAST_BIAS_DECAY_HOURS))
     lasting = float(st["long_k"])
     corr = lasting + (float(st["now_k"]) - lasting) * math.exp(-h / tau)
@@ -119,6 +130,9 @@ def outdoor_hourly(ha: Any, n: int, now_value: Optional[float],
     to now + h, whatever hour the weather entity starts with and however old the
     cache is.  Without timestamps the entries are taken as +1 h, +2 h, ...
     """
+    weather = str(config.OPENWEATHERMAP_TEMP_ENTITY or "")
+    if _WEATHER_CACHE.get("entity") not in (None, weather):          # 0.108.2: another weather service
+        _WEATHER_CACHE.update(t=0.0, values=[], points=[], humidity=[], wind=[], sky=[], entity=None)
     if time.time() - _WEATHER_CACHE["t"] > WEATHER_CACHE_S or not (_WEATHER_CACHE["values"]
                                                                     or _WEATHER_CACHE["points"]):
         points, values = [], []
@@ -156,7 +170,7 @@ def outdoor_hourly(ha: Any, n: int, now_value: Optional[float],
             LOGGER.debug("Cloud forecast failed", exc_info=True)
         if points or values:
             _WEATHER_CACHE.update(t=time.time(), values=values, points=points, humidity=humidity, wind=wind_pts,
-                                  sky=sky)
+                                  sky=sky, entity=weather)
     now_ts = (now or datetime.now(timezone.utc)).timestamp()
     points = _WEATHER_CACHE.get("points") or []
     if points:
@@ -164,7 +178,7 @@ def outdoor_hourly(ha: Any, n: int, now_value: Optional[float],
         ys = np.array([v for _, v in points], dtype=float)
         order = np.argsort(xs)
         xs, ys = xs[order], ys[order]
-        fc = [float(np.interp(now_ts + h * 3600.0, xs, ys)) + bias_k(h) for h in range(1, n + 1)]
+        fc = [float(np.interp(now_ts + h * 3600.0, xs, ys)) + bias_k(h, now_ts) for h in range(1, n + 1)]
     else:
         fc = list(_WEATHER_CACHE["values"][:n])
     first = now_value if now_value is not None else (fc[0] if fc else 5.0)
@@ -178,7 +192,10 @@ def outdoor_now(ha: Any, now: Optional[datetime] = None) -> Optional[float]:
     """Outdoor temperature now from the weather forecast, None without a forecast (0.56.0).
 
     Used when the outdoor sensor is missing; unlike :func:`outdoor_hourly` it never falls back
-    to a fixed value, so a missing outdoor temperature stays visible."""
+    to a fixed value, so a missing outdoor temperature stays visible.
+
+    0.108.2: the forecast for *now* with the learned correction.  Before, it was the one for +1 h, and the
+    correction learned from it in turn: up to 5 K off after some hours of a morning."""
     try:
         first = outdoor_hourly(ha, 1, None, now)[0]
     except Exception:
@@ -186,7 +203,9 @@ def outdoor_now(ha: Any, now: Optional[datetime] = None) -> Optional[float]:
         return None
     if not (_WEATHER_CACHE.get("values") or _WEATHER_CACHE.get("points")):
         return None
-    return float(first)
+    ts = (now or datetime.now(timezone.utc)).timestamp()
+    at = _forecast_at(ts)
+    return float(first) if at is None else at + bias_k(0.0, ts)
 
 
 def wind_steps(n: int, now_ms: Optional[float], now: Optional[datetime] = None) -> Optional[np.ndarray]:
@@ -276,7 +295,9 @@ def sun_steps(m: Measurement, states: Dict[str, Any], n: int, hours: int,
         times = t0 + (np.arange(n) + 0.5) * tn.STEP_H * 3600.0
         return sunestimate.forecast_kw(times, t0, sunestimate.clearness_now(states, t0)[0],
                                        _WEATHER_CACHE.get("sky"))
-    pv_h = [m.pv_kw * 1000.0] + (pv_hourly_w(states, hours, now) + [0.0] * hours)[:hours]
+    ahead = (pv_hourly_w(states, hours, now) + [0.0] * hours)[:hours]
+    # 0.108.2: a missing PV sensor is no hour without sun
+    pv_h = [ahead[0] if ahead and "pv" in (getattr(m, "missing", None) or []) else m.pv_kw * 1000.0] + ahead
     return tn.hourly_to_steps([max(0.0, v) for v in pv_h], n) / 1000.0
 
 

@@ -121,6 +121,8 @@ def read_rows(log_path: str, since: float) -> Dict[str, np.ndarray]:
                     continue
                 st, obs = r.get("state") or {}, r.get("observer") or {}
                 m = {**m, "pv_kw": logged_sun_kw(m)}          # 0.106.0: the estimate without a PV sensor
+                if "pv" in (m.get("missing") or []):          # 0.108.2: no reading, not 0 kW
+                    m["pv_kw"] = None
                 out.append([t] + [_num(m.get(k)) for k in cols[1:8]]
                            + [_num((r.get("energy") or {}).get("heat_kwh"))]
                            + [_num(st.get(k)) for k in ("room", "screed", "dist_kw", "dist_slow_kw")]

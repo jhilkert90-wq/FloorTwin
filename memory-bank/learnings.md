@@ -1140,3 +1140,14 @@
 - 09.12.–22.12.: all 72 planned frost hours in the bad range were shared with hot water.
 - The start estimate sensor reads `unknown` while the compressor runs; the setup check judges it by its
   attributes `gm_now` and `gm_start`, not by the state (0.102.0).
+
+## Edge cases (0.108.2)
+- After an outage the *lag* of the filter matters as much as the disturbance: with x[2] frozen but the room only corrected by
+  the gain, the room's lag became 0.8–1.1 kWh of heat after the outage. PV missing: take the room as measured. Heat missing:
+  widen the screed's variance by 2 kW · h / Cs and do not touch the room, its innovation finds the screed.
+- Heat unknown: assuming the floor's own emission keeps the screed twice as well as assuming 0 kW (0.15 against 0.30 K after 1 h).
+- A wide disturbance variance is no free "learn fast": it takes the next airing or sunny hour for heat. Convert what is known
+  instead, then a small variance.
+- Closed-loop comparisons need a start near the final disturbance, else learning progress looks like an error; 1 kWh over 24 h
+  is only 0.04 kW, the filter's own noise is about half of that.
+- `FakeHA` tests with artificial times: `blocking_changed` reads the real clock; replace `cycle.time`.

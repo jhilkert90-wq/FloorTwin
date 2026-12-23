@@ -57,6 +57,7 @@ class DayWindows:
         t = np.array([x.timestamp() for x in g.index])
         pm = tn.afternoon(t) if n else np.empty(0)
         bad = ~(np.isfinite(col["RT"]) & np.isfinite(col["AT"]) & np.isfinite(col["P"]))
+        bad |= ~np.isfinite(col["PV"]) | tdd.pv_outage(g)            # 0.108.2: sunshine nobody measured
         if "dip" in g:
             bad |= g["dip"].to_numpy(dtype=bool)
         holes = np.concatenate([[0], np.cumsum(bad)])
@@ -71,7 +72,7 @@ class DayWindows:
         self.starts = i
         for key, x in col.items():                    # the few holes left inside: interpolated, or 0
             ok = np.isfinite(x)
-            col[key] = np.interp(t, t[ok], x[ok]) if key in ("RT", "AT", "P") and ok.any() else np.nan_to_num(x)
+            col[key] = np.interp(t, t[ok], x[ok]) if key in ("RT", "AT", "P", "PV") and ok.any() else np.nan_to_num(x)
         self.w = tdd.Windows(g.assign(**{k: col[k] for k in ("RT", "AT", "P", "valve")}), i)
 
         def take(key: str) -> np.ndarray:

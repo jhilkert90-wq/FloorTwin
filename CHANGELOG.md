@@ -8,6 +8,30 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.108.2] - 2026-12-23
+
+### Fixed
+Review of what happens when a sensor fails, is exchanged, or a parameter changes in mid-operation. Without such an event
+the control is unchanged.
+
+- **Outdoor sensor missing:** FloorTwin used the forecast for one hour ahead and learned the forecast's correction from it,
+  up to 5 K wrong after some hours. Now it is the forecast for now, and only real measurements teach the correction.
+- **Fireplace:** when the nightly learning lowered the base temperature below that of a stove still warm, the plan expected
+  a whole new fire (up to 7 kWh in the check, more in rare cases). Now a fire starts only when the temperature rises.
+- **PV sensor or heat pump values missing:** the heat nobody measured became unexplained heat and stayed in the plan (2 to
+  5 kWh after 8 hours). Now the unexplained heat keeps its value until the sensor is back.
+- **Another room or return sensor:** its reading is converted at once instead of being learned over days.
+- **Hot water, defrost and fireplace status:** a status that is unavailable keeps its last value for 30 minutes. Before, a
+  charge was counted twice and the second charge of the day was dropped.
+- **Keep the unexplained heat** (under trial): wind, sun protection and return valve values and the base temperature of the
+  fireplace now count as a parameter change too. Two changes within three days are both taken into account.
+- **Nightly fit and PV correction:** hours in which the PV sensor or the hot-water status was missing are left out.
+- **Options file:** a file that cannot be read for a moment no longer puts a running control back to the defaults.
+- **Another sensor or source** for a room, the fireplace, the outdoor temperature, the household or the prices: its values
+  are no longer mixed with those of the old one.
+- **Household profile:** without the heat pump's power reading its electricity was learned as the household's.
+- **Restart shortly after a fire:** the falling room temperature could be taken for airing.
+
 ## [0.108.1] - 2026-12-23
 
 ### Added
@@ -2486,7 +2510,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.108.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.108.2...HEAD
+[0.108.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.108.1...v0.108.2
 [0.108.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.108.0...v0.108.1
 [0.108.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.107.0...v0.108.0
 [0.107.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.106.2...v0.107.0

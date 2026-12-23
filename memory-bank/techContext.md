@@ -66,7 +66,8 @@
   (not recorded in history).
 - **Tests:** `python -m pytest -q`. `pyproject.toml` puts `app/` on the path. They include a
   closed loop against a simulated house (`tests/fake_ha.py`) and the web API tests
-  (`tests/test_web.py`, FastAPI `TestClient`).
+  (`tests/test_web.py`, FastAPI `TestClient`). `tests/test_edge_cases.py` (0.108.2) lets sensors fail and
+  parameters change in a closed loop; the warm state is computed once and copied (0.7 s per case).
 - **CI** (`.github/workflows/build.yaml`):
   - tests run for every push and PR, after `ruff check app scripts` (0.92.3; rules in
     `pyproject.toml`: F, B, E9, PLE without B905/B007; ruff pinned in the workflow);

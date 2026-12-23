@@ -609,6 +609,18 @@ aussetzen.
   bis zu 6 Stunden den letzten Messwert (unter „Warum?“ steht *Außentemperatur fehlt*). Danach gilt sie als
   fehlend.
 - **Sollwert:** Es wird nichts gesendet.
+- **PV-Sensor am Tag oder Werte der Wärmepumpe (0.108.2):** Die Regelung läuft weiter. Die unerklärte Wärme behält
+  ihren Wert, bis der Sensor wieder da ist, denn nicht gemessene Wärme ist keine unerklärte Wärme.
+- **Status von Warmwasser, Abtauung oder Kamin (0.108.2):** Der letzte Wert gilt 30 Minuten weiter, damit eine Ladung
+  nicht doppelt zählt. Danach gilt der Status als aus.
+
+**Einen Sensor austauschen (0.108.2).** Trage die neue Entität in den Einstellungen ein, mehr ist nicht nötig. FloorTwin
+bemerkt den Wechsel:
+- **Raum und Rücklauf:** Der Unterschied der beiden Messwerte wird sofort umgerechnet. Der dauerhafte Anteil der
+  unerklärten Wärme zieht innerhalb etwa eines Tages nach.
+- **Ein Raum der Heizkreise, Kamin, Außentemperatur, Wetterdienst, Haushalt oder Preise:** Was vom alten Sensor
+  gelernt ist, wird verworfen, wo es in die Irre führen würde, und aus Home Assistant neu gelernt.
+- **Wärmepumpen- und Abtauprofil** bleiben: Ein umbenannter Sensor soll dich nicht ihre Historie kosten.
 
 **Schnell wieder da.** Sensoren, die über die REST-Schnittstelle geschrieben werden, verschwinden beim Neustart
 von Home Assistant. FloorTwin prüft jede Minute, ob sein Vorlauf-Sollwert (oder sein Status) noch da ist, und

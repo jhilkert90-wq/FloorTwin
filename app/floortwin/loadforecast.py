@@ -63,14 +63,16 @@ def _hold(events: List[tuple], t: float) -> Optional[float]:
     return value
 
 
-def interval_energies(ha: Any, since: float, until: float) -> Optional[Dict[str, float]]:
+def interval_energies(ha: Any, since: float, until: float, dhw_unknown: Optional[bool] = None
+                      ) -> Optional[Dict[str, float]]:
     """Exact energies over [since, until) from the held HA history.
 
     Returns ``heat_mean_kw`` (heat into the floor, DHW = 0 apart from defrosts; observer input),
     ``heat_kwh``, ``el_heat_kwh`` (electricity while space heating),
     ``el_dhw_kwh``, ``el_idle_kwh`` (standby), ``el_kwh`` (all),
     ``heat_hours`` and ``hours``.  None when the thermal power is unknown for
-    more than half of the interval.
+    more than half of the interval.  ``dhw_unknown`` (0.108.2): what counts while the hot-water status is
+    unavailable since before ``since`` (its last value) – as "off" the heat of a charge went into the floor.
     """
     if not config.THERMAL_POWER_ENTITY or until - since < 60 or until - since > 2 * 3600:
         return None
@@ -91,7 +93,7 @@ def interval_energies(ha: Any, since: float, until: float) -> Optional[Dict[str,
     except Exception:
         LOGGER.debug("Interval history unavailable", exc_info=True)
         return None
-    return energies_from_events(ev, since, until)
+    return energies_from_events(ev, since, until, dhw_unknown)
 
 
 def _by_time(row: Tuple[float, Any]) -> float:
@@ -99,7 +101,8 @@ def _by_time(row: Tuple[float, Any]) -> float:
     return row[0]
 
 
-def energies_from_events(ev: Mapping[str, list], since: float, until: float) -> Optional[Dict[str, float]]:
+def energies_from_events(ev: Mapping[str, list], since: float, until: float,
+                         dhw_unknown: Optional[bool] = None) -> Optional[Dict[str, float]]:
     series = {k: sorted(((_epoch(t), v) for t, v in (ev.get(k) or [])), key=_by_time) for k in ("power_w", "dhw", "el_w")}
     if not series["power_w"]:
         return None
@@ -113,6 +116,8 @@ def energies_from_events(ev: Mapping[str, list], since: float, until: float) -> 
         p = _hold(series["power_w"], a)
         d = _hold(series["dhw"], a)
         e = _hold(series["el_w"], a)
+        if d is None:                              # 0.108.2: unavailable – the last value before it
+            d = next((v for ts, v in reversed(series["dhw"]) if ts <= a and v is not None), dhw_unknown)
         dhw = d is not None and d > 0.5
         if p is not None and math.isfinite(p):
             # signed: negative while defrosting – 0.77.0: also during DHW (the floor gives that heat)

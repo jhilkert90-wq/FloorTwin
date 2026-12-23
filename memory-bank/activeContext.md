@@ -1,6 +1,14 @@
 # Active context
 
-_Last updated: 2026-12-23 (0.108.1)_
+_Last updated: 2026-12-23 (0.108.2)_
+
+## 0.108.2 (2026-12-23) – edge cases: failed sensors, exchanged sensors, new parameters
+- The owner asked for a deeper review of cases like 0.108.1 ("examine all possibilities, fix all bugs"). 15 fixes approved
+  as a plan, straight to their place, no new options. Control identical to 0.108.1 without such an event (40 cycles).
+- `tests/test_edge_cases.py` is the standing check (closed loop, outage × moment, parameter × moment). A new sensor input
+  or learned value belongs into it.
+- On his export (23 Dec 15:15) the first cycle does only the one-time repair of 0.108.1 (−0.42 to −0.03 kW), nothing new.
+- Next: unchanged – the owner installs 0.108.2 and sends an export after the first night (points under 0.108.1).
 
 ## 0.108.1 (2026-12-23) – unexplained heat after a parameter change
 - The owner asked why the heating curve was cheaper again (3.27 € against a plan of 3.89 €). Cause: "apply choice" of 0.108.0

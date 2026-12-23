@@ -65,6 +65,8 @@ OBSERVER_DIP_MAX_STEPS = 6
 RT_JUMP_K = 0.15
 RT_JUMP_STEPS = 3
 MIN_KNOWN_SHARE = 0.5
+STATUS_HOLD_MIN = 30      # 0.108.2: an unavailable hot-water status keeps its last value this long
+PV_GAP_W = 200.0          # 0.108.2: a gap of the PV sensor next to this much power hides sunshine
 
 
 def grid_columns() -> List[str]:
@@ -131,6 +133,24 @@ def minutes_to_grid(series: pd.Series, index: pd.DatetimeIndex) -> Tuple[pd.Seri
     return mean, share.fillna(0.0)
 
 
+def _after_first(events: Sequence[Tuple[pd.Timestamp, Optional[float]]], index: pd.DatetimeIndex) -> np.ndarray:
+    """Minutes from the first state change on: before it the sensor did not exist, which is no outage."""
+    if not len(events):
+        return np.zeros(len(index), dtype=bool)
+    return np.asarray(index >= min(utc(t) for t, _ in events))
+
+
+def pv_gaps(pv: pd.Series) -> pd.Series:
+    """Minutes without a PV reading that hide sunshine (0.108.2): by daylight, with ``PV_GAP_W`` or more
+    right before or after the gap.  Inverters that sleep at night or in the dusk are no gap."""
+    gone = pv.isna()
+    if not gone.any():
+        return gone
+    beside = np.fmax(pv.ffill().to_numpy(dtype=float), pv.bfill().to_numpy(dtype=float))
+    light = np.asarray(solar.position(np.array([t.timestamp() for t in pv.index]))[0]) > 0.1
+    return gone & (np.nan_to_num(beside, nan=0.0) >= PV_GAP_W) & light
+
+
 def grid_from_events(
     events: Dict[str, Sequence[Tuple[pd.Timestamp, Optional[float]]]], start, end,
 ) -> pd.DataFrame:
@@ -146,6 +166,10 @@ def grid_from_events(
     hi = idx[-1] if len(idx) else utc(end)
     m = {k: events_to_minutes(v, lo, hi) for k, v in events.items()}
     dhw_min = m.get("dhw")
+    dhw_gone = None
+    if dhw_min is not None:                      # 0.108.2: an outage in mid-charge is not "off"
+        dhw_min = m["dhw"] = dhw_min.ffill(limit=STATUS_HOLD_MIN)
+        dhw_gone = dhw_min.isna() & _after_first(events["dhw"], dhw_min.index)
     if "power_w" in m:
         power = m["power_w"] / 1000.0
     else:
@@ -155,6 +179,7 @@ def grid_from_events(
         power = flow * tn.kj_per_l_k() / 60.0 * (m["outlet"] - m["inlet"])
     if dhw_min is not None:
         power = power.where(~(dhw_min.fillna(0.0) > 0.5) | (power < 0), 0.0)
+        power = power.mask(dhw_gone & (power > 0.0))          # floor or tank? not known, not learned from
     g = pd.DataFrame(index=idx)
     shares = []
     for col, key in (("RT", "room"), ("AT", "outdoor"), ("VLT", "outlet"), ("RLT", "inlet")):
@@ -164,6 +189,9 @@ def grid_from_events(
     shares.append(share)
     pv, _ = minutes_to_grid(m["pv_w"].clip(lower=0.0), idx) if "pv_w" in m else (pd.Series(0.0, index=idx), None)
     g["PV"] = pv.fillna(0.0)
+    if "pv_w" in m:                              # 0.108.2: 0 kW in the sunshine teaches a wrong sun heat
+        hidden, _ = minutes_to_grid(pv_gaps(m["pv_w"]).astype(float), idx)
+        g.loc[hidden.to_numpy(dtype=float) > 1.0 - MIN_KNOWN_SHARE, "PV"] = np.nan
     for col in ("dhw", "fireplace", "sun", "wind"):
         if col in m:
             g[col], _ = minutes_to_grid(m[col], idx)

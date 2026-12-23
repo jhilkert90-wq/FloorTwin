@@ -3,7 +3,8 @@
 Every calculation reads the history through ``get_history_bulk`` / ``get_attribute_history`` of
 the HA client.  :func:`floortwin.ha.create_ha_client` wraps the client in :class:`HistoryOverlay`
 when an import was applied (:mod:`floortwin.influx_import`).  For an entity whose sensor is in the
-import, the overlay answers from the import inside the time it covers and from HA outside it;
+import, the overlay answers from the import inside the time it covers and from HA outside it.  Where HA
+has values of its own it comes first (0.106.1, :mod:`floortwin.import_ha`): the import ends at the first one;
 days that are not suitable for heating (summer) are served as "unavailable" unless a calculation
 asks for them (:func:`day_classes`, 0.41.0).  The sensor is
 resolved through the current configuration, so the import follows a renamed entity.
@@ -145,6 +146,21 @@ def _apply_excluded(t: np.ndarray, v: np.ndarray, excl: np.ndarray) -> Tuple[np.
     return t2[last], v2[last]
 
 
+def _handover(st: Dict[str, Any], target: str) -> float:
+    """Time of the first value Home Assistant has itself (inf = none known, or found for another entity)."""
+    h = (st["manifest"].get("ha") or {}).get(target) or {}
+    return float(h["from"]) if h.get("from") and h.get("entity") == _entity_of(target) else float("inf")
+
+
+def _range(st: Dict[str, Any], target: str) -> Optional[Tuple[float, float]]:
+    """Time the import serves: to its end, or to just before Home Assistant's first value (0.106.1)."""
+    t = st["arrays"][target][0]
+    if not len(t):
+        return None
+    lo, hi = float(t[0]), min(float(t[-1]), _handover(st, target) - 1e-3)
+    return (lo, hi) if hi >= lo else None
+
+
 def imported(target: str, start: float, end: float) -> Optional[List[Tuple[float, float]]]:
     """(epoch s, value) of the import for [start, end] (with the state at ``start``), None when
     the target is not imported; NaN = unavailable."""
@@ -152,9 +168,10 @@ def imported(target: str, start: float, end: float) -> Optional[List[Tuple[float
     if not st or target not in st["arrays"]:
         return None
     t, v = st["arrays"][target]
-    if not len(t):
+    served = _range(st, target)
+    if served is None:
         return None
-    lo, hi = float(t[0]), float(t[-1])
+    lo, hi = served
     a, b = max(start, lo), min(end, hi)
     if a > b:
         return []
@@ -172,10 +189,9 @@ def imported(target: str, start: float, end: float) -> Optional[List[Tuple[float
 
 def coverage(target: str) -> Optional[Tuple[float, float]]:
     st = _state()
-    if not st or target not in st["arrays"] or not len(st["arrays"][target][0]):
+    if not st or target not in st["arrays"]:
         return None
-    t = st["arrays"][target][0]
-    return float(t[0]), float(t[-1])
+    return _range(st, target)
 
 
 def _state_str(v: float, binary: bool) -> str:

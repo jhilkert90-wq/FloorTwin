@@ -1,5 +1,18 @@
 # Learnings
 
+## The import disagreed with the sensors (2026-12-23, owner's data)
+- The CSV import (applied 2026-12-05) had PV without the second inverter: 319 W on average against 508 W in Home Assistant
+  (15 Nov to 3 Dec); clear 14 Nov 18.7 against 34.3 kWh. Up to the extension in April/May 2026 it was right.
+  `sensor.pv_leistung_gefiltert` itself measures 10 and 5 kWp. The conclusion of 0.105.0 that the sensor misses the
+  modules was wrong: it came from the store, not from the sensor. **Compare the store with the sensor first.**
+- The imported room was 0.26 K below the configured sensor; outdoor, supply and return were equal.
+- The evaluations of 0.104.0 to 0.106.0 stay valid: they used the store and 5 and 5 kWp throughout.
+- With Home Assistant alone from 14 Nov (40 days) the nightly fit gives gpv 1.24 (mixed data: 1.32) and the same error
+  on the validation days (0.085 K after 4 h). With a weak prior gpv falls to 1.04 and December is predicted
+  0.15 K too cold in sunny hours: two errors had partly cancelled out.
+- Home Assistant's history export gives older times as hourly means stamped with the **end** of the hour (6 Oct against
+  the clear-sky course: 0.44 kW off with the end, 1.07 kW with the start).
+
 ## Sun without a PV sensor (2026-12-22, owner's data October and November 2026)
 - Weather codes alone remove most of the error of a model without sun (sunny hours, 8 h ahead: 0.34 → 0.22 K); the
   owner's brightness sensor is as good as PV (0.16 against 0.17 K).
@@ -12,11 +25,9 @@
 ## Sun heat per kW PV changes over the year (2026-12-22, owner's data and geometry)
 - With gpv learned on 60 days, the next month's room is predicted too warm in spring (+0.23 K in March) and too cold
   in November (−0.23 K). The geometric course removes most of it: error in sunny hours 0.208 → 0.160 K.
-- The sizes must be those the PV sensor measures. 5 kWp south and 5 kWp north give 0.160 K, 10 and 5 0.164 K, south only
-  0.175 K. On clear days from November to January the sensor matches 5 and 5 within 3 % (2 Dec 2025: 16.1 against 15.8 kWh).
+- The sizes must be those of the PV data used (here the store, see 0.106.1 above). 5 kWp south and 5 kWp north give 0.160 K, 10 and 5 0.164 K, south only
+  0.175 K. On clear days from November to January the store matches 5 and 5 within 3 % (2 Dec 2025: 16.1 against 15.8 kWh).
 - Windows only to the south overcorrect in May; half of them to the east and west fits best.
-- The PV sensor did not rise after the extension in spring 2026 (clear day in November: 18.7 against 20.6 kWh the
-  year before). Compare a sensor with the geometry before believing a size.
 - 222 of 553 days in the store have PV 0 all day; 15 of them (April, May 2026) counted as valid days without sun.
 
 ## Computing needs (2026-12-22, measured in a container with the owner's state)

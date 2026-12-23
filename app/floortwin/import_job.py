@@ -3,7 +3,8 @@
 The dashboard only writes a flag file (``import/apply.flag``: ``apply`` or ``remove``); the control
 loop calls :func:`maybe_start`, which runs the steps in a thread:
 
-1. build the applied import from the saved mapping (or remove it);
+1. build the applied import from the saved mapping (or remove it), then find where Home Assistant's own
+   values begin – they come first – and compare both (0.106.1, :mod:`floortwin.import_ha`);
 2. relearn the profiles from the whole import (compressor, defrost, COP map, DHW with all days,
    fireplace); every day counts the same (0.41.0);
 3. last (the fit run also updates the profiles, so it must not overlap step 2): ask the fit for a store rebuild and the window comparison (60 days against all heating days).
@@ -87,6 +88,8 @@ def run(ha_client: Any, action: str = "apply") -> Dict[str, Any]:
             status.update(state="error", finished=_now())
             ii._write_json(spath, status)
             return status
+        from . import import_ha
+        step("ha", lambda: import_ha.update(ha_client))
         if res.get("from"):
             since = datetime.fromtimestamp(float(res["from"]), tz=timezone.utc)
     from . import history_overlay

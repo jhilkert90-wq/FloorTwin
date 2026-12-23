@@ -86,7 +86,9 @@ alles Nötige und wirkt ab dem nächsten Zyklus.
    Bodenbelag). Daraus entstehen die ersten Modellwerte; der nächtliche Fit verfeinert sie. Lass
    diesen Schritt nicht aus: Bis zum ersten Fit würde FloorTwin sonst mit dem Referenzhaus rechnen.
    Alte Messwerte (InfluxDB, der Verlauf von Home Assistant, breite Tabellen oder ein Fit-Raster von
-   FloorTwin) kommen auf derselben Seite in **Alte Messwerte importieren**.
+   FloorTwin) kommen auf derselben Seite in **Alte Messwerte importieren**. Eigene Werte von Home Assistant
+   haben immer Vorrang; der Import füllt nur die Zeit davor. Die Seite warnt, wenn beide nicht zusammenpassen,
+   zum Beispiel weil einem alten Export ein zweiter Wechselrichter fehlt.
 4. **Beobachte ein paar Tage.** Vergleiche `sensor.floortwin_outlet` mit deiner Heizkurve. Die Seite
    **Diagnose → Modell & Fit** zeigt, wie gut das Modell den Raum vorhersagt.
 5. **Schalte auf aktiv.** Setze `mode: active`. FloorTwin schreibt dann den Vorlauf-Sollwert in den

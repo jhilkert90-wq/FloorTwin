@@ -15,7 +15,8 @@ Layouts detected:
 * InfluxDB 2.x annotated CSV: ``#datatype`` lines, ``_time,_value,_field,_measurement,entity_id``;
 * wide CSV (e.g. Grafana, or the legacy add-on's ``sensordaten`` / ``RT`` exports): one time
   column and one column per series (read with pandas in chunks, 0.41.0);
-* Home Assistant history export: ``entity_id,state,last_changed`` (0.41.0).
+* Home Assistant history export: ``entity_id,state,last_changed`` (0.41.0).  Older times are hourly means
+  stamped with the end of the hour (0.106.1).
 
 Files: ``<data_dir>/import/files`` (uploads, or copied there by hand for large exports).
 """
@@ -421,6 +422,20 @@ def _read_wide(stream: io.TextIOBase, header: List[str], add) -> None:
                 add(h, t[ok], v[ok], None)
 
 
+def _hourly_means(t: np.ndarray) -> np.ndarray:
+    """Rows of a Home Assistant export that are hourly means, not single readings (0.106.1): neighbours in
+    time that both stand exactly on the hour, in a run with at least one step of one hour.  A sensor with
+    readings in between keeps its times.  Unchanged values are left out of the export."""
+    out = np.zeros(len(t), dtype=bool)
+    order = np.argsort(t, kind="stable")
+    s = t[order]
+    on = np.mod(s, 3600.0) == 0.0
+    edges = np.flatnonzero(np.diff(np.concatenate([[0], on.astype(int), [0]])))
+    for a, b in zip(edges[::2], edges[1::2]):             # runs of rows on the hour
+        out[order[a:b]] = bool((np.diff(s[a:b]) == 3600.0).any())
+    return out
+
+
 def _read_ha_history(stream: io.TextIOBase, header: List[str], add) -> None:
     """HA history export ``entity_id,state,last_changed``: one series per entity."""
     header = [h.strip() for h in header]
@@ -434,7 +449,8 @@ def _read_ha_history(stream: io.TextIOBase, header: List[str], add) -> None:
         ents = chunk[low["entity_id"]].to_numpy()
         for e in pd.unique(ents[ok]):
             sel = ok & (ents == e)
-            add(str(e).strip(), t[sel], v[sel], None)
+            ts = t[sel]
+            add(str(e).strip(), np.where(_hourly_means(ts), ts - 3600.0, ts), v[sel], None)
 
 
 def read_files(paths: Iterable[str]) -> Tuple[Dict[str, Dict[str, Any]], Dict[str, str]]:

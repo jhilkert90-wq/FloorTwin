@@ -235,6 +235,8 @@ above the target. A steady screed below the room only means "gains exceed losses
 - `ha.create_ha_client()` always wraps the client in `HistoryOverlay`; without an applied import
   (`import/manifest.json`) it passes through. Inside an imported sensor's coverage the history
   comes from the import, outside from HA; the sensor is resolved through the current config.
+- (0.106.1) The coverage ends at the first value Home Assistant has itself (`manifest["ha"]`, searched once by
+  `import_ha.update`): Home Assistant always wins, the import fades out as the recorder's history grows.
 - Applying or removing an import goes through a flag and a background thread (`import_job`), like
   the other history jobs; the fit rebuild reuses the 0.39.0 sensor-change path
   (`rebuild_requested`). Profiles accept `since` / `reset`; old data are learned first and scaled

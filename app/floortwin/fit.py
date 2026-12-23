@@ -1064,6 +1064,12 @@ def run(do_ingest: bool = True, do_fit: bool = True, ha_client: Any = None) -> D
             from .ha import create_ha_client
 
             ha_client = create_ha_client()
+        if not len(store) and import_start() is not None and not meta.get("rebuild_requested"):
+            try:                                # 0.106.1: a sensor changed – where does its own history begin?
+                from . import import_ha
+                import_ha.update(ha_client)
+            except Exception:  # pragma: no cover - logged, never fatal
+                LOGGER.exception("History import: hand-over to Home Assistant not updated")
         store, info = ingest(ha_client, store)
         summary["ingest"] = info
     if seeds or do_ingest:

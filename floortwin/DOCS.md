@@ -79,7 +79,8 @@ shadow and active. The switch checks everything needed first and works from the 
    the first model values; the nightly fit refines them. Do not skip this step: until the first fit
    FloorTwin would compute with the reference house. Old measurements (InfluxDB, the Home
    Assistant history, wide tables or a FloorTwin fit grid) go into **Alte Messwerte importieren**
-   on the same page.
+   on the same page. Home Assistant's own values always come first; the import only fills the time before.
+   The page warns when both do not fit, for example because an old export lacks a second inverter.
 4. **Watch for a few days.** Compare `sensor.floortwin_outlet` with your heating curve. The page
    **Diagnose → Modell & Fit** shows how well the model predicts the room.
 5. **Go active.** Set `mode: active`. FloorTwin then writes the supply setpoint to the sensor

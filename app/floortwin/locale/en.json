@@ -2047,5 +2047,16 @@
  "PV gemessen": "PV measured",
  "Sonnenwärme ohne PV": "Sun heat without PV",
  "Für Häuser ohne PV-Anlage: FloorTwin schätzt die Sonne aus Sonnenstand und Bewölkung oder aus einem Helligkeitssensor. Bisher kennt es dort keine Sonne. Die geschätzte Sonne zählt nur als Wärme, nie als Strom. Mit einem PV-Sensor ändert sich nichts.": "For houses without a PV system: FloorTwin estimates the sun from its position and the clouds or from a brightness sensor. So far it knows no sun there. The estimated sun only counts as heat, never as electricity. With a PV sensor nothing changes.",
- "Nachgerechnet mit den Daten eines Hauses im Oktober und November: Fehler der Raumtemperatur in sonnigen Stunden nach 8 h 0,34 K ohne Sonne, 0,22 K mit Wetter, 0,16 K mit Helligkeitssensor, 0,17 K mit PV.": "Computed with the data of one house in October and November: error of the room temperature in sunny hours after 8 h 0.34 K without sun, 0.22 K with the weather, 0.16 K with a brightness sensor, 0.17 K with PV."
+ "Nachgerechnet mit den Daten eines Hauses im Oktober und November: Fehler der Raumtemperatur in sonnigen Stunden nach 8 h 0,34 K ohne Sonne, 0,22 K mit Wetter, 0,16 K mit Helligkeitssensor, 0,17 K mit PV.": "Computed with the data of one house in October and November: error of the room temperature in sunny hours after 8 h 0.34 K without sun, 0.22 K with the weather, 0.16 K with a brightness sensor, 0.17 K with PV.",
+ "Abgleich mit Home Assistant": "Comparison with Home Assistant",
+ "{name}: Der Import liegt {share} % unter deinem Sensor.": "{name}: the import is {share} % below your sensor.",
+ "{name}: Der Import liegt {share} % über deinem Sensor.": "{name}: the import is {share} % above your sensor.",
+ "Fehlt im Import ein Teil der Anlage, etwa ein zweiter Wechselrichter?": "Does the import lack a part of the system, such as a second inverter?",
+ "{name}: Der Import liegt im Mittel {ti} °C, dein Sensor {th} °C.": "{name}: the import averages {ti} °C, your sensor {th} °C.",
+ "Mittelt dein Sensor andere Räume?": "Does your sensor average other rooms?",
+ "Diese Werte passen in der gemeinsamen Zeit nicht zu Home Assistant:": "In the common time these values do not fit Home Assistant:",
+ "Ist der Import falsch, wähle bei der Reihe „nicht übernehmen“ und übernimm neu.": "If the import is wrong, choose “do not import” for that series and apply again.",
+ "Home Assistant ab": "Home Assistant from",
+ "Sobald Home Assistant eigene Werte hat, zählen nur noch diese. Der Import füllt die Zeit davor.": "As soon as Home Assistant has values of its own, only those count. The import fills the time before.",
+ "Dieser Import wurde vor Version 0.106.1 übernommen und hat noch Vorrang vor Home Assistant. Übernimm ihn neu, damit Home Assistant Vorrang bekommt.": "This import was applied before version 0.106.1 and still comes before Home Assistant. Apply it again so that Home Assistant comes first."
 }

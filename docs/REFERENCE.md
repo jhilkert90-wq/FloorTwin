@@ -1585,7 +1585,8 @@ listed in the same card and the analysis skips such files.
      influx -database homeassistant -format csv -execute 'SELECT * FROM "°C","W" WHERE time > now() - 400d GROUP BY entity_id' > rt.csv
      ```
    - InfluxDB 2 annotated CSV;
-   - Home Assistant's history export (`entity_id,state,last_changed`);
+   - Home Assistant's history export (`entity_id,state,last_changed`). Older times come as hourly means
+     stamped with the end of the hour; FloorTwin puts them into their hour (0.106.1);
    - also as `.csv.gz` and `.zip`.
    Upload the files on the page (up to 1 GB each), or copy large ones to
    `addon_configs/<slug>/floortwin/import/files` (Samba or File editor) and press **Analysieren**.
@@ -1613,6 +1614,18 @@ listed in the same card and the analysis skips such files.
      compares the two windows (see "Fit window comparison" below). The fit keeps
      `two_node_fit_window_days` until you decide otherwise.
    The page shows each step's result.
+   - **Home Assistant comes first** (0.106.1): from a sensor's first real value in Home Assistant's own history
+     (two days in a row), only Home Assistant counts; the import fills the time before. The column
+     **Home Assistant ab** shows the date per sensor. An import applied with an older version keeps its
+     priority until you press **Übernehmen** again.
+   - **Comparison:** over the newest common days (at most 10, at least 24 hours) the page warns when the
+     energy of PV, heat or electricity differs by 15 % or more, or the mean room, outdoor, supply or return
+     temperature by 0.15 K or more. If the import ends before Home Assistant's history begins, there is
+     nothing to compare.
+   - **System extended?** If you added modules, an inverter or a room and the old export lacks it, set its
+     column to *— nicht übernehmen —* and press **Übernehmen** again. Days without any PV value do not count
+     in the fit, so nothing wrong is learned from them; compressor, defrost and hot water profiles keep the
+     old data.
 5. **Import entfernen** forgets the import and relearns everything from Home Assistant alone.
 
 **All data count the same** (0.41.0)

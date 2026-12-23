@@ -14,8 +14,8 @@ gives the ratio from geometry alone:
   (:mod:`floortwin.sunseason`).
 
 "South" and "north" mean towards and away from the equator, so the southern hemisphere works too.
-Checked against the owner's house, whose PV sensor measures 5 kWp south and 5 kWp north (see
-:mod:`floortwin.sunseason`): with the yearly course every one of 8 months is predicted better.
+Checked against the owner's house with the stored PV of 5 kWp south and 5 kWp north (the plant before its
+extension; see :mod:`floortwin.sunseason`): with the yearly course every one of 8 months is predicted better.
 """
 
 from __future__ import annotations

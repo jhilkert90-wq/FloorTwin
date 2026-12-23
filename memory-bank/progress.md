@@ -1,5 +1,9 @@
 # Progress
 
+## Changed (0.106.1)
+- History import: Home Assistant first (`import_ha.py`), hand-over date and comparison on the page, hourly means of an
+  export in their hour. Checked with the owner's raw history: the rebuilt store equals the Home Assistant one.
+
 ## Added (0.106.0)
 - `sun_without_pv` (under trial): `sunestimate.py`, `irradiance_entity`, own field `sun_est_kw`, nightly collection of the
   clearness, comparison with a PV sensor on the card.

@@ -155,7 +155,7 @@ def _month_classes(day_classes: Dict[str, str]) -> Dict[str, Any]:
 def import_view() -> Dict[str, Any]:
     from .. import import_job
     from .. import influx_import as ii
-    from ..import_texts import DERIVE, LABELS, STEP_DE, _dt, option_label
+    from ..import_texts import DERIVE, LABELS, STEP_DE, _dt, check_texts, option_label
     analysis = ii.load_analysis() or {}
     mapping = ii.load_mapping() if analysis.get("series") else {}
     assign = mapping.get("assign") or {}
@@ -198,13 +198,18 @@ def import_view() -> Dict[str, Any]:
                      "agreement": {"hours": _f(ag["minutes"] / 60, 0), "agree_pct": _f(100 * ag["agree"], 0),
                                    "open_real_pct": _f(100 * ag["open_real"], 0),
                                    "open_derived_pct": _f(100 * ag["open_derived"], 0)} if ag else None}
+        ha = man.get("ha") or {}                          # 0.106.1: from here on Home Assistant itself
+        ha = {tg: float(h["from"]) for tg, h in ha.items()
+              if h.get("from") and h.get("entity") == ii.option_entity(tg)}
         out["manifest"] = {
             "from": _dt(man.get("from")), "to": _dt(man.get("to")), "days_heating": man.get("days_heating", 0),
             "days_cooling": man.get("days_cooling", 0), "days_neutral": man.get("days_neutral", 0),
             "targets": [{"name": t(LABELS.get(tg, tg)), "entity": info.get("entity") or "", "from": _dt(info.get("from")),
                          "to": _dt(info.get("to")), "points": info.get("points"),
+                         "ha_from": _dt(ha[tg]) if tg in ha else "",
                          "source": t(info["derived_from"]) if info.get("derived_from") else ", ".join(info.get("columns") or []),
                          "outliers": info.get("outliers", 0)} for tg, info in sorted((man.get("targets") or {}).items())],
+            "ha_known": "ha" in man, "check": check_texts(man.get("check") or {}),
             "valve": valve, "months": _month_classes(man.get("day_classes") or {})}
     return out
 

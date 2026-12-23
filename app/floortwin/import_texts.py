@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Dict
+from typing import Any, Dict, List
 
 from . import influx_import as ii
-from .i18n import N_, t
+from .i18n import N_, num, t
 
 # German names of the targets (the add-on image has no translations folder)
 LABELS: Dict[str, str] = {
@@ -46,7 +46,30 @@ DERIVE = {"defrost": N_("Abtauung aus negativer Wärmeleistung bzw. BT16 ableite
           "valve": N_("Rücklauf-Ventil aus der Kellertemperatur ableiten (kalt oder schneller Abfall = offen)")}
 STEP_DE = {"build": N_("Aufbereiten"), "remove": N_("Entfernen"), "fit": N_("Fit (Neuaufbau angefordert)"),
            "hpprofile": N_("Verdichterprofil"), "dfprofile": N_("Abtauprofil"), "copmap": N_("COP-Kennfeld"),
-           "dhw_calib": N_("Warmwasser-Kalibrierung"), "fireplace": N_("Kamin")}
+           "dhw_calib": N_("Warmwasser-Kalibrierung"), "fireplace": N_("Kamin"),
+           "ha": N_("Abgleich mit Home Assistant")}
+
+
+def check_texts(check: Dict[str, Dict[str, Any]]) -> List[str]:
+    """A sentence per sensor whose import does not fit Home Assistant in the common time (0.106.1)."""
+    out = []
+    for target, c in sorted((check or {}).items()):
+        if not c.get("differs"):
+            continue
+        name = t(LABELS.get(target, target))
+        if c.get("kind") == "power":
+            share = num(abs(100.0 * c["rel"]), 0)
+            text = (t("{name}: Der Import liegt {share} % unter deinem Sensor.", name=name, share=share) if c["rel"] < 0
+                    else t("{name}: Der Import liegt {share} % über deinem Sensor.", name=name, share=share))
+            if target == "pv_power_entity" and c["rel"] < 0:
+                text += " " + t("Fehlt im Import ein Teil der Anlage, etwa ein zweiter Wechselrichter?")
+        else:
+            text = t("{name}: Der Import liegt im Mittel {ti} °C, dein Sensor {th} °C.", name=name,
+                     ti=num(c["import"], 2), th=num(c["ha"], 2))
+            if target == "indoor_temp_entity":
+                text += " " + t("Mittelt dein Sensor andere Räume?")
+        out.append(text)
+    return out
 
 
 def option_label(target: str) -> str:

@@ -1202,7 +1202,7 @@ def test_balance_import_flow(ing, monkeypatch):
     assert not _act(ing, "balimp_analyse")["ok"]                 # no setup yet
     _balance_with_sensors()
     csv = "entity_id,state,last_changed\n" + "".join(
-        f"sensor.ta,{21 + i / 10},2026-12-0{1 + i // 4}T0{i % 4}:00:00Z\nsensor.xx,{5 + i},2026-12-0{1 + i // 4}T0{i % 4}:00:00Z\n"
+        f"sensor.ta,{21 + i / 10},2026-12-0{1 + i // 4}T0{i % 4}:00:07Z\nsensor.xx,{5 + i},2026-12-0{1 + i // 4}T0{i % 4}:00:07Z\n"
         for i in range(8))
     r = ing.post("/api/upload/balance?name=verlauf.csv", content=csv.encode(), headers=hdr).json()
     assert r["ok"] and "Dateien einlesen" in r["message"]

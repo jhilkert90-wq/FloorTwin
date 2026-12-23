@@ -180,4 +180,5 @@ Facts stated by the user unless marked otherwise.
 - PV pre-heating always stays on, whatever band is chosen for grid prices (owner, 2026-12-20).
 - **PV system (owner, 2026-12-22):** 15 kWp, two thirds to the south, one third to the north. The owner wants
   the north roof included: it matters for cooling in summer. In April/May 2026 the south side was extended by
-  5 kWp, from 10 to 15 kWp.
+  5 kWp, from 10 to 15 kWp, with a second inverter. `sensor.pv_leistung_gefiltert` is the sum of both roofs (owner,
+  2026-12-23); the imported CSV data may lack the second inverter (they do).

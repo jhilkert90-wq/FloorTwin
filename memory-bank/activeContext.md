@@ -1,20 +1,23 @@
 # Active context
 
-_Last updated: 2026-12-22 (0.106.0)_
+_Last updated: 2026-12-23 (0.106.1)_
+
+## 0.106.1 (2026-12-23) – Home Assistant comes before the import
+- The owner asked to decouple the CSV data from the model. Now each sensor uses Home Assistant from its first own
+  value on (owner: 14 Nov 2026, recorder keeps 10 years), the import only before; the page warns on differences.
+- The owner still has to: set the PV column to "do not import", press apply once, enter 10 and 5 kWp. Best before
+  switching on `two_node_disturbance_keep` and `two_node_fit_heat_balance`, so that their comparison sees right data.
+- After that the store has PV only from 14 Nov; `sun_season` months before that disappear from its table.
 
 ## 0.106.0 (2026-12-22) – sun heat without PV, under trial
 - `sun_without_pv` on the page "Entwicklung", off. The owner has PV: switched on, only the comparison on the card is of
   interest, the control is identical (checked over 40 cycles).
 - With this the four packages of the review are done. Five features wait for the owner's release:
   `two_node_disturbance_keep`, `two_node_fit_heat_balance`, `setup_guide`, `pv_forecast_formats`, `sun_season`; plus this one.
-- Next: export about a week after the 0.99.0 features were switched on; whole December for the README in January;
-  answer on the PV sensor (below).
+- Next: export about a week after the 0.99.0 features were switched on; whole December for the README in January.
 
 ## 0.105.0 (2026-12-22) – yearly course of the sun heat, under trial
 - `sun_season` on the page "Entwicklung", off. Better in each of 8 months on the owner's data; no data for summer.
-- **Open question to the owner:** the PV was extended by 5 kWp to the south in April/May 2026, but
-  `sensor.pv_leistung_gefiltert` still shows what 5 kWp south and 5 kWp north deliver. Does the sensor miss the new
-  modules? For the options the sizes the sensor measures count (5 and 5 now).
 - The owner switches it on only after the comparison of the 0.99.0 features; release at the earliest after spring.
 
 ## 0.104.0 (2026-12-22) – PV size in the assistant, hardware, honest savings

@@ -358,7 +358,7 @@ def test_run_rebuilds_fit_and_relearns_from_import_start(applied, monkeypatch):
     monkeypatch.setattr(fireplace, "fetch", lambda ha, reset=False: calls.setdefault("fire", reset))
     st = import_job.run(FakeHA(), "apply")
     assert st["state"] == "done" and not st["ok"]        # dhw_calib failed, the others ran
-    assert [s["step"] for s in st["steps"]] == ["build", "hpprofile", "dfprofile", "copmap", "dhw_calib",
+    assert [s["step"] for s in st["steps"]] == ["build", "ha", "hpprofile", "dfprofile", "copmap", "dhw_calib",
                                                  "fireplace", "fit"]
     assert calls["hp"] == (T0, True) and calls["cop"] == T0 and calls["fire"] is True
     meta = fit._read_json(fit._path(fit.META_FILE))
@@ -502,7 +502,9 @@ def test_dhw_calibration_sees_all_days(applied, monkeypatch):
         seen["rows"] = history_overlay.imported("outdoor_temp_entity", summer, summer + 3600)
         return {"status": "ok"}
     monkeypatch.setattr(dhw_calib, "calibrate", calib)
-    import_job.run(FakeHA(), "apply")
+    ha = FakeHA()
+    ha.get_history_bulk = lambda *a, **k: []               # Home Assistant itself knows nothing that old
+    import_job.run(ha, "apply")
     assert seen["rows"] and all(v == pytest.approx(22.0) for _, v in seen["rows"])
 
 

@@ -761,8 +761,14 @@ of the first fit.
   value comes back at each such run's end. A request wholly inside the coverage makes no HA call.
   `get_attribute_history` serves `openweathermap_temp_entity#humidity`. Arrays are cached per
   process and reloaded when the manifest's mtime changes.
+- `import_ha.update(client)` (0.106.1; after `build`, and in `fit.run` when a changed sensor empties the store) asks
+  Home Assistant itself, day by day, for each imported sensor's first real value (confirmed by the next day) and
+  writes `manifest["ha"][target] = {entity, from}`. The overlay's range (`_range`) ends just before it, only while
+  the entity is still the configured one. `manifest["check"]` holds the comparison of the newest common days
+  (`compare`: energies 15 %, temperatures 0.15 K; days on which the sensor stands still are left out), shown by
+  `import_texts.check_texts`. Manifests without `ha` behave as before.
 - `import_job`: the page writes `import/apply.flag` (`apply` / `remove`); the cycle's
-  `maybe_start` runs a thread: build (or remove), `hpprofile.update` / `dfprofile.update`
+  `maybe_start` runs a thread: build (or remove), `import_ha.update`, `hpprofile.update` / `dfprofile.update`
   (`since`, `reset`), `copmap_job.relearn(since)`, `dhw_calib.calibrate(since)` inside
   `day_classes(ALL_CLASSES)`, `fireplace.fetch(reset)` – every day with weight 1 (0.41.0) – and
   last `fit.request_rebuild()` + `fit.request_compare()` (meta flags + fit flag; `fit.run` treats

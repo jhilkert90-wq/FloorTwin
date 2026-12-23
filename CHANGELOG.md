@@ -8,6 +8,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.106.1] - 2026-12-23
+
+### Changed
+- **History import:** Home Assistant's own values now come before imported ones. From a sensor's first value in
+  Home Assistant only Home Assistant counts, the import fills the time before. Press *Übernehmen* once on
+  *Einstellungen → Alte Messwerte importieren* to use this for an import you already have.
+
+### Added
+- **History import:** the page shows from when on Home Assistant takes over, and warns when the import does not fit
+  your sensor, for example because an old export lacks a second inverter or averages other rooms.
+
+### Fixed
+- **History import:** hourly means in an export from Home Assistant's history were read one hour late.
+
 ## [0.106.0] - 2026-12-22
 
 ### Added
@@ -2418,7 +2432,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.106.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.106.1...HEAD
+[0.106.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.106.0...v0.106.1
 [0.106.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.105.0...v0.106.0
 [0.105.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.104.0...v0.105.0
 [0.104.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.103.0...v0.104.0

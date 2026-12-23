@@ -1,5 +1,22 @@
 # Learnings
 
+## Fireplace in rooms and plan (2026-12-23, owner's export, 23 fires since October)
+- Extra warming against the same clock time on days without a fire after 1 / 4 / 6 h: WZ 0.66 / 1.16 / 0.92, Küche 0.27 /
+  0.68 / 0.54, Flur EG 0.11 / 0.36 / 0.30, Flur OG 0.06 / 0.21 / 0.18, K1 to K3 and AZ up to 0.1 after 4 to 6 h, SZ none,
+  reference 0.13 / 0.33 / 0.29 K.
+- An own delay per room (one or two extra time constants, leave-one-fire-out) made WZ and Küche better but not the weighted
+  mean the plan uses (0.059 to 0.060 against 0.058 K over 12 h). **Not worth building again.**
+- `sensor.rt_mittelwert` follows the mean of Flur EG and Flur OG (difference 0.005 ± 0.04 K in December); the CSV import
+  holds about the mean of all 11 rooms: 0.26 K colder, weaker reaction to a fire. The same fires (14 Nov to 5 Dec) give
+  k 1.8 kW with the import and 2.9 kW with the sensor (t0 36 °C). A changed reference sensor changes k, not only the level.
+- 0.106.1 had not taken effect in the owner's store: room, outdoor, supply still came from the import where Home Assistant has
+  values. The export could not show why (manifest and job status were missing).
+- Effect of the wrong history: reference about 0.06 K too cold 4 to 8 h into a fire, deviation of the rooms 0.05 K too warm;
+  both cancel in the weighted mean. Expected after the hand-over: k about 2.7 kW at t0 36 °C.
+- Rooms with on/off against strength of the fire: WZ 0.281 to 0.260 K after 3 h, weighted mean unchanged.
+- Rest of a fire at its start: 23 Dec 09:53 forecast 15.2 kWh, ten minutes later 8.8; the plan switched to 0 kW for one
+  cycle. Scaling the mean course by one early reading is worse than the mean course alone during the first 50 minutes.
+
 ## Why the expected saving fell (2026-12-23, owner's export 20 to 23 Dec)
 - Forecast PV for 22 Dec about 19 kWh, measured 11: the plan had waited for the sun, the room fell to 22.1 °C at a target
   of 22.3. Reheating (up to 70 kWh in 24 h) against the heating curve's 63 kWh made that comparison negative (down to

@@ -54,6 +54,7 @@ MIN_FIRE_WINDOWS = 20
 KEEP_FIRES = 1000             # 0.43.2: the whole imported history (was 60)
 TAIL_TAU_H = 1.5              # decay beyond the learned curve
 RATIO_RANGE = (0.3, 3.0)
+RAMP_H = 1.0                  # 0.107.0: with fire_forecast_ramp the measured share counts fully from this age on
 HOLD_H = 24.0                 # 0.74.1: the last valid temperature carries on this long while unavailable
 # mean share curve of the owner's 16 fires (t0 48 °C, every 30 min from the start), until 3 are learned
 DEFAULT_CURVE_30MIN = (0.48, 1.0, 1.05, 0.85, 0.68, 0.53, 0.41, 0.27, 0.12, 0.05, 0.0)
@@ -145,8 +146,12 @@ def track(run: Dict[str, Any], now: float, temp: Optional[float], st: Optional[D
 
 
 def forecast_share(run: Dict[str, Any], now: float, temp: Optional[float], n: int,
-                   st: Optional[Dict[str, Any]] = None) -> np.ndarray:
-    """Share per 10-min step over the next ``n`` steps while a fire burns (zeros otherwise)."""
+                   st: Optional[Dict[str, Any]] = None, ramp: Optional[bool] = None) -> np.ndarray:
+    """Share per 10-min step over the next ``n`` steps while a fire burns (zeros otherwise).
+
+    ``ramp`` (None: option ``fire_forecast_ramp``, 0.107.0): a young fire says little about the whole one.
+    The factor on the mean course starts at 1 and moves to measured ÷ mean within ``RAMP_H``."""
+    ramp = bool(getattr(config, "FIRE_FORECAST_RAMP", False)) if ramp is None else ramp
     st = load() if st is None else st
     s = share(temp, t0_of(st)) if temp is not None else 0.0
     out = np.zeros(n)
@@ -155,8 +160,11 @@ def forecast_share(run: Dict[str, Any], now: float, temp: Optional[float], n: in
     c = curve(st)
     a = int(round((now - float(run["start"])) / 3600.0 / STEP_H))
     ref = c[a] if 0 <= a < len(c) else 0.0
-    if ref > 0.05:
-        r = float(np.clip(s / ref, *RATIO_RANGE))
+    young = ramp and 0 <= a * STEP_H < RAMP_H and a < len(c)
+    if ref > 0.05 or young:
+        r = float(np.clip(s / ref, *RATIO_RANGE)) if ref > 0.05 else 1.0
+        if young:
+            r = 1.0 + (r - 1.0) * a * STEP_H / RAMP_H
         steps = np.arange(a + 1, a + n + 1)
         tail = c[-1] * np.exp(-(steps - (len(c) - 1)) * STEP_H / TAIL_TAU_H)   # beyond the curve
         ext = np.where(steps < len(c), np.asarray(c + [0.0])[np.minimum(steps, len(c))], tail)
@@ -203,6 +211,9 @@ def summary(run: Dict[str, Any], now: float, temp: Optional[float], st: Optional
         info["remaining_kwh"] = round(float(fc.sum()) * k * STEP_H, 1)
         on = np.nonzero(fc > 0.02)[0]
         info["remaining_h"] = round(float((on[-1] + 1) * STEP_H), 1) if len(on) else 0.0
+        if info["age_h"] < RAMP_H:                # 0.107.0: both forecasts, for the comparison under trial
+            for key, ramp in (("remaining_plain_kwh", False), ("remaining_ramp_kwh", True)):
+                info[key] = round(float(forecast_share(run, now, temp, CURVE_H * 6, st, ramp).sum()) * k * STEP_H, 1)
     return info
 
 

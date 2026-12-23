@@ -56,6 +56,23 @@ STATE_FILES = [
 ]
 
 
+IMPORT_FILES = {"manifest.json": "History import: covered time per sensor, where Home Assistant takes over (ha), "
+                                 "comparison of both (check)",
+                "status.json": "History import: steps of the last apply"}
+MANIFEST_KEYS = ("from", "to", "ha", "check", "days_heating", "days_cooling", "days_neutral")
+
+
+def _import_part(name: str) -> Optional[Dict[str, Any]]:
+    from . import influx_import as ii
+    data = ii._read_json(os.path.join(ii.import_dir(), name))
+    if not data or name != "manifest.json":
+        return data
+    out = {k: data[k] for k in MANIFEST_KEYS if k in data}
+    out["targets"] = {tg: {k: i.get(k) for k in ("entity", "from", "to", "points")}
+                      for tg, i in (data.get("targets") or {}).items()}
+    return out
+
+
 def _data_dir() -> str:
     return str(config.DATA_DIR)
 
@@ -185,6 +202,11 @@ def build_zip(days: Optional[float] = 7) -> bytes:
             if path:
                 zf.write(path, f"state/{name}")
                 readme.append(f"  {name}: {what}. Used by: {used}.")
+        for name in IMPORT_FILES:                         # 0.107.0: hand-over and comparison, no raw data
+            data = _import_part(name)
+            if data:
+                zf.writestr(f"state/import_{name}", json.dumps(data, indent=1, default=str))
+                readme.append(f"  import_{name}: {IMPORT_FILES[name]}. Used by: history import.")
         opts = {k: getattr(config, k.upper(), v) for k, v in config.DEFAULTS.items()}
         for k in config.SECRET_OPTIONS:                  # 0.88.0: never in the export
             opts[k] = "***" if opts.get(k) else ""

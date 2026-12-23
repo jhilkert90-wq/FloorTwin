@@ -438,6 +438,11 @@ Mit `pv_forecast_entity` plant FloorTwin die Sonne im Voraus.
             watts: "{{ forecast.watts }}"
   ```
 
+- **Ruhiger Start der Kaminprognose (0.107.0, in Erprobung):** Aus den ersten Minuten eines Feuers lässt sich kaum
+  ablesen, wie viel Wärme noch kommt. Schalte **Entwicklung → Ruhiger Start der Kaminprognose** ein (braucht
+  `fireplace_temp_entity`). Zu Beginn zählt der gelernte mittlere Verlauf, nach einer Stunde nur die gemessene
+  Temperatur. Die Tabelle dort vergleicht beide Prognosen mit der Wärme deiner letzten Feuer, auch solange die
+  Funktion aus ist.
 - **Sonnenwärme ohne PV-Anlage (0.106.0, in Erprobung):** Ohne PV-Sensor kennt FloorTwin keine Sonne und heizt an
   sonnigen Tagen zu viel. Schalte **Entwicklung → Sonnenwärme ohne PV** ein. FloorTwin schätzt die Sonne dann aus
   Sonnenstand und Bewölkung von `openweathermap_temp_entity`, besser aus einem Helligkeits- oder Strahlungssensor

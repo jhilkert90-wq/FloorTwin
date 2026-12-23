@@ -125,6 +125,13 @@ def compare(kind: str, imp: Tuple[np.ndarray, np.ndarray], ha: Tuple[np.ndarray,
     return out
 
 
+def known() -> bool:
+    """Whether the hand-over was searched already (0.107.0); an import applied before 0.106.1, or a search
+    Home Assistant did not answer, has none and is searched again every night.  True without an import."""
+    man = ii.load_manifest()
+    return not man or not man.get("from") or "ha" in man
+
+
 def update(client: Any, progress: Optional[Callable[[], None]] = None) -> Dict[str, Any]:
     """Search the hand-over of every imported sensor, compare the common days, keep both in the manifest."""
     man = ii.load_manifest()
@@ -166,4 +173,5 @@ def update(client: Any, progress: Optional[Callable[[], None]] = None) -> Dict[s
     differs = sorted(tg for tg, c in man["check"].items() if c["differs"])
     LOGGER.info("History import: Home Assistant takes over for %d of %d sensors%s", len(found), len(targets),
                 f"; import differs: {', '.join(differs)}" if differs else "")
-    return {"status": "ok", "targets": len(found), "differs": differs}
+    return {"status": "ok", "targets": len(found), "differs": differs,
+            "replaced": sum(t < targets[tg]["to"] for tg, t in found.items())}

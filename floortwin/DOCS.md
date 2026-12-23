@@ -425,6 +425,10 @@ FloorTwin plans the sun ahead with `pv_forecast_entity`.
             watts: "{{ forecast.watts }}"
   ```
 
+- **Calm start of the fire forecast (0.107.0, under trial):** the first minutes of a fire say little about how much
+  heat is still to come. Switch on **Entwicklung → Ruhiger Start der Kaminprognose** (needs `fireplace_temp_entity`).
+  At first the learned mean course counts, after an hour the measured temperature alone. The table there compares
+  both forecasts with the heat of your last fires, also while it is off.
 - **Sun heat without a PV system (0.106.0, under trial):** without a PV sensor FloorTwin knows no sun and heats too
   much on sunny days. Switch on **Entwicklung → Sonnenwärme ohne PV**. FloorTwin then estimates the sun from its
   position and the clouds of `openweathermap_temp_entity`, or better from a brightness or irradiance sensor

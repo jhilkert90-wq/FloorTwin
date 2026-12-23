@@ -656,6 +656,16 @@ def bound_hits(p: tn.TwoNodeParams, names: List[str], fire: "tdd.Windows", fixed
     return [h for h in hits if not (h == "kv" and p.kv <= tdd.FIT_LB["kv"] + 1e-3)]
 
 
+def _with_fire_share(store: pd.DataFrame) -> pd.DataFrame:
+    """0.107.0: the store with the fire's strength from its temperature, as the control uses it live."""
+    try:
+        from . import fireplace
+        return fireplace.apply(store) if fireplace.configured() else store
+    except Exception:  # pragma: no cover - logged, never fatal
+        LOGGER.warning("Fireplace temperature not applied to the room models", exc_info=True)
+        return store
+
+
 def window_grid(store: pd.DataFrame, now: pd.Timestamp) -> Tuple[pd.DataFrame, bool, Optional[float]]:
     """``(grid, fire_temp, kv_anchor)``: the fit window with everything the fits need."""
     g = store[store.index >= now - pd.Timedelta(days=window_days(now))]
@@ -1031,6 +1041,28 @@ def load_compare() -> Optional[Dict[str, Any]]:
 # ---------------------------------------------------------------------------
 # Run (subprocess entry point)
 # ---------------------------------------------------------------------------
+def _search_handover(ha_client: Any) -> Tuple[Any, Optional[Dict[str, Any]]]:
+    """0.107.0: an import without a known hand-over to Home Assistant gets it now: ``(client, result)``.
+
+    The result is None when there is nothing to search.  Without an answer nothing changes and the next
+    night tries again."""
+    from . import import_ha
+    if import_ha.known():
+        return ha_client, None
+    try:
+        if ha_client is None:
+            from .ha import create_ha_client
+            ha_client = create_ha_client()
+        res = import_ha.update(ha_client)
+    except Exception as exc:  # pragma: no cover - logged, never fatal
+        LOGGER.exception("History import: hand-over to Home Assistant not searched")
+        res = {"status": "error", "reason": str(exc)}
+    if res.get("status") == "error":
+        LOGGER.warning("History import: where Home Assistant's own values begin is still unknown (%s); "
+                       "next try with the next nightly run", res.get("reason"))
+    return ha_client, res
+
+
 def run(do_ingest: bool = True, do_fit: bool = True, ha_client: Any = None) -> Dict[str, Any]:
     os.makedirs(data_dir(), exist_ok=True)
     started = _now()
@@ -1041,6 +1073,12 @@ def run(do_ingest: bool = True, do_fit: bool = True, ha_client: Any = None) -> D
     changed = sensor_changes(meta) if do_ingest else {}
     if do_ingest and meta.get("rebuild_requested") and not changed:
         changed = {"history_import": [None, "rebuild"]}      # 0.40.0: rebuild through the import
+    if do_ingest:
+        ha_client, handover = _search_handover(ha_client)
+        if handover is not None:
+            summary["import_handover"] = handover
+            if handover.get("replaced") and not changed:
+                changed = {"history_import": [None, "home_assistant"]}
     if changed:
         # 0.39.0: ingest only appends after the newest row, so the old sensor would stay in the
         # window for up to 60 days and mix with the new one.  Rebuild from HA history instead
@@ -1064,7 +1102,8 @@ def run(do_ingest: bool = True, do_fit: bool = True, ha_client: Any = None) -> D
             from .ha import create_ha_client
 
             ha_client = create_ha_client()
-        if not len(store) and import_start() is not None and not meta.get("rebuild_requested"):
+        if not len(store) and import_start() is not None and not meta.get("rebuild_requested") \
+                and "import_handover" not in summary:
             try:                                # 0.106.1: a sensor changed – where does its own history begin?
                 from . import import_ha
                 import_ha.update(ha_client)
@@ -1170,7 +1209,7 @@ def run(do_ingest: bool = True, do_fit: bool = True, ha_client: Any = None) -> D
         if do_ingest:
             try:                                # 0.84.0: room models against the reference room
                 from . import rooms
-                summary["room_models"] = rooms.nightly(ha_client, store)
+                summary["room_models"] = rooms.nightly(ha_client, _with_fire_share(store))
             except Exception as exc:  # pragma: no cover - logged, never fatal
                 LOGGER.exception("Room models failed")
                 summary["room_models"] = {"status": "error", "reason": str(exc)}

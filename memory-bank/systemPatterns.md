@@ -237,6 +237,10 @@ above the target. A steady screed below the room only means "gains exceed losses
   comes from the import, outside from HA; the sensor is resolved through the current config.
 - (0.106.1) The coverage ends at the first value Home Assistant has itself (`manifest["ha"]`, searched once by
   `import_ha.update`): Home Assistant always wins, the import fades out as the recorder's history grows.
+- (0.107.0) A one-time migration that depends on an answer from outside needs a retry: the nightly run searches the
+  hand-over as long as the manifest has none (`import_ha.known`).
+- (0.107.0) Learning and live use must read the same input: the raw store holds the fireplace as on/off, every learner
+  that models fire heat takes `fireplace.apply(store)` (house fit `window_grid`, rooms `_with_fire_share`).
 - Applying or removing an import goes through a flag and a background thread (`import_job`), like
   the other history jobs; the fit rebuild reuses the 0.39.0 sensor-change path
   (`rebuild_requested`). Profiles accept `since` / `reset`; old data are learned first and scaled

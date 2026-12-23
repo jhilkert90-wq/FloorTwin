@@ -180,6 +180,69 @@ def test_sensor_change_searches_again(imported, monkeypatch):
     assert len(seen) == 1
 
 
+def _run(monkeypatch, ha):
+    """One nightly run without a fit; returns (summary, rows of the store that ingest was given)."""
+    given = []
+    monkeypatch.setattr(fit, "ingest", lambda ha, store, **k: (given.append(len(store)) or store, {"status": "ok"}))
+    return fit.run(do_fit=False, ha_client=ha), given[0]
+
+
+def _store_with_rows():
+    from floortwin import data as tdd
+    idx = tdd.grid_index(T0, T0 + timedelta(hours=6))
+    store = fit.empty_store().reindex(idx)
+    store["RT"] = 21.0
+    fit.save_store(store)
+    return len(fit.load_store())
+
+
+def test_an_old_import_gets_its_hand_over_at_night(imported, monkeypatch):
+    n = _store_with_rows()
+    assert n and not import_ha.known()
+    res, given = _run(monkeypatch, HA(dict(SAME)))
+    assert given == 0 and res["import_handover"]["replaced"] == 4                # rebuilt from Home Assistant
+    assert res["sensor_change"] == {"history_import": [None, "home_assistant"]} and import_ha.known()
+    _store_with_rows()
+    res, given = _run(monkeypatch, HA(dict(SAME)))                                # known: no second search
+    assert given == n and "import_handover" not in res and "sensor_change" not in res
+
+
+def test_a_failed_search_keeps_the_store_and_tries_again(imported, monkeypatch):
+    n = _store_with_rows()
+    for _ in range(2):
+        ha = HA(dict(SAME), silent=True)
+        res, given = _run(monkeypatch, ha)
+        assert given == n and res["import_handover"]["status"] == "error" and ha.calls
+        assert "sensor_change" not in res and not import_ha.known()
+
+
+def test_nothing_in_home_assistant_yet_needs_no_rebuild(imported, monkeypatch):
+    n = _store_with_rows()
+    ha = HA({})
+    ha.get_attribute_history = lambda *a, **k: []
+    res, given = _run(monkeypatch, ha)
+    assert given == n and res["import_handover"]["replaced"] == 0 and import_ha.known()
+
+
+def test_no_import_no_search(monkeypatch):
+    assert import_ha.known()
+    res, _ = _run(monkeypatch, HA(dict(SAME)))
+    assert "import_handover" not in res
+
+
+def test_the_export_shows_the_hand_over(imported):
+    import io
+    import json
+    import zipfile
+
+    from floortwin import export
+    import_ha.update(HA(dict(SAME)))
+    zf = zipfile.ZipFile(io.BytesIO(export.build_zip()))
+    man = json.loads(zf.read("state/import_manifest.json"))
+    assert man["ha"]["indoor_temp_entity"]["entity"] == "sensor.room" and "check" in man
+    assert set(man["targets"]["pv_power_entity"]) == {"entity", "from", "to", "points"}
+
+
 # -- older times in a Home Assistant export -----------------------------------------------------------
 def read(tmp_path, lines):
     p = tmp_path / "history.csv"

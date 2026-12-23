@@ -55,6 +55,7 @@ PATH_CLIP_K = 3.0              # forecast deviation never moves more than this f
 RECENT_HALFLIFE_D = 14.0       # 0.86.0: fit weight halves every 14 days back
 SPLIT_MARGIN = 0.98            # PV split morning/afternoon only if its 3-h error is ≥ 2 % lower
 ACCEPT_MARGIN = 0.98           # a model only counts if its 3-h error is ≥ 2 % below "stays as now"
+FIRE_MAX = 2.0                 # 0.107.0: the fire's share as in the control (fireplace.SHARE_MAX), not on/off
 BALANCE_DAYS = 21              # 0.87.0: days of corrected daily room temperatures kept for the balancing
 BALANCE_MIN_ROWS = 72          # ... a day counts with at least 12 h of usable rows
 
@@ -231,7 +232,7 @@ def features(house: pd.DataFrame, model: Optional[Dict[str, Any]] = None) -> pd.
     share = sun_share(np.array([t.timestamp() for t in house.index]), model) if (model or {}).get("sun_window") else 1.0
     fire = house["fireplace"].fillna(0.0) if "fireplace" in house else pd.Series(0.0, index=house.index)
     return pd.DataFrame({
-        "fire": fire.clip(0.0, 1.0),
+        "fire": fire.clip(0.0, FIRE_MAX),
         "pv": house["PV"].fillna(0.0).clip(lower=0.0) / 1000.0 * share if "PV" in house else 0.0,
         "heat": house["P"].fillna(0.0).clip(lower=0.0) if "P" in house else 0.0,
         "dout": house["AT"] - house["RT"],

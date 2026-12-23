@@ -323,6 +323,9 @@ configuration:
   sun_without_pv:
     name: '[PV] Sonnenwärme ohne PV-Anlage (in Erprobung)'
     description: 'Ohne PV-Sensor schätzt FloorTwin die Sonne aus Sonnenstand und Bewölkung oder aus irradiance_entity. Mit einem PV-Sensor ändert die Option nichts. Seite „Entwicklung“ im Dashboard. Standard: aus.'
+  fire_forecast_ramp:
+    name: '[Kamin] Ruhiger Start der Kaminprognose (in Erprobung)'
+    description: 'In der ersten Stunde eines Feuers zählt überwiegend der gelernte mittlere Verlauf, die gemessene Kamintemperatur erst nach und nach. Braucht fireplace_temp_entity. Seite „Entwicklung“ im Dashboard. Standard: aus.'
   setup_guide:
     name: '[Betrieb] Geführte Einrichtung (in Erprobung)'
     description: 'Zeigt oben auf der Seite „Einstellungen“ sechs Schritte von den Sensoren bis zum Einschalten, mit fertiger Automation und Umschalter zwischen Schatten und Aktiv. Seite „Entwicklung“ im Dashboard. Standard: aus.'

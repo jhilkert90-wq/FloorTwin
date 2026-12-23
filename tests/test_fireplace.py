@@ -1,13 +1,13 @@
 """Fireplace heat and course from its temperature (0.35.0)."""
 
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from floortwin import config, fireplace, forecast
+from floortwin import config, fireplace, fit, forecast
 from floortwin import model as tn
 from floortwin.observer import active_params, read_measurement
 
@@ -262,3 +262,72 @@ def test_cold_hold_gives_way_to_the_status_entity():
     ha.values["binary_sensor.fire"] = "off"
     row = ft.run_cycle(t0 + 1200)
     assert row["fire_temp_held"]["temp"] == 25.0 and row["meas"]["fireplace"] == 0.0
+
+
+# -- 0.107.0: calm start of the forecast ----------------------------------------------------------
+CURVE = [0.27, 0.56, 0.72, 0.87, 0.96, 0.95, 0.96, 0.96, 0.9, 0.8, 0.6, 0.4, 0.2, 0.1, 0.05, 0.0]
+LEARNED = {"k": 2.0, "t0": 36.0, "curve": CURVE, "fires_learned": 5}
+
+
+def test_a_young_fire_follows_the_mean_course():
+    t = 1_800_000_000.0
+    run = {"start": t, "last_on": t}
+    plain, ramp = (fireplace.forecast_share(run, t, 56.0, 72, LEARNED, r) for r in (False, True))
+    mean = sum(CURVE[1:])
+    assert ramp.sum() == pytest.approx(mean) and plain.sum() > 1.9 * mean        # 0.83 measured, 0.27 usual
+    half = [fireplace.forecast_share(run, t + 1800, 48.0, 72, LEARNED, r).sum() for r in (False, True)]
+    assert half[0] < half[1] < sum(CURVE[4:])                                      # half way to the measurement
+    hour = [fireplace.forecast_share(run, t + 3600, 48.0, 72, LEARNED, r) for r in (False, True)]
+    assert np.allclose(*hour)
+    assert not fireplace.forecast_share(run, t, 30.0, 72, LEARNED, True).any()    # no fire: nothing
+    flat = dict(LEARNED, curve=[0.0] + CURVE[1:])                                  # the mean starts at zero
+    assert fireplace.forecast_share(run, t, 40.0, 72, flat, True).sum() == pytest.approx(mean)
+
+
+def test_the_option_switches_the_calm_start():
+    t = 1_800_000_000.0
+    run = {"start": t, "last_on": t}
+    fireplace.save(LEARNED)
+    off = fireplace.summary(run, t, 56.0)
+    assert off["remaining_kwh"] == off["remaining_plain_kwh"] > off["remaining_ramp_kwh"]
+    config.set_option("fire_forecast_ramp", True)
+    on = fireplace.summary(run, t, 56.0)
+    assert on["remaining_kwh"] == on["remaining_ramp_kwh"] and on["remaining_plain_kwh"] == off["remaining_kwh"]
+    assert "remaining_plain_kwh" not in fireplace.summary(dict(run, last_on=t + 7000), t + 7200, 56.0)     # only in the first hour
+
+
+def test_the_page_compares_both_forecasts(monkeypatch):
+    import json
+    import os
+
+    from floortwin import development
+    monkeypatch.setattr(development, "_FIRES", {})
+    config.set_option("fireplace_temp_entity", "sensor.bt53")
+    assert development.fire_results()["rows"] == []
+    start = datetime.now(timezone.utc) - timedelta(hours=6)
+    lines = []
+    for i in range(13):                                                            # two hours with 2 kW
+        fire = {"burning": True, "age_h": round(i / 6, 2), "kw": 2.0}
+        if i < 6:
+            fire.update(remaining_plain_kwh=15.0, remaining_ramp_kwh=5.0)
+        lines.append(json.dumps({"ts": (start + timedelta(minutes=10 * i)).isoformat(), "fire": fire}))
+    os.makedirs(config.DATA_DIR, exist_ok=True)
+    with open(os.path.join(config.DATA_DIR, "floortwin_log.jsonl"), "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
+    development._FIRES.clear()
+    res = development.fire_results()
+    assert len(res["rows"]) == 1 and [x.split()[0].replace(",", ".") for x in res["rows"][0][1:]] == ["15.0", "5.0", "4.0"]
+
+
+def test_rooms_learn_from_the_strength_of_the_fire(monkeypatch):
+    from floortwin import rooms
+    idx = pd.date_range("2026-12-01", periods=3, freq="10min", tz="UTC")
+    store = pd.DataFrame({"fireplace": [0.0, 1.0, 1.0], "RT": 22.0, "AT": 0.0}, index=idx)
+    config.set_option("fireplace_temp_entity", "")
+    assert fit._with_fire_share(store) is store                                    # on/off as before
+    config.set_option("fireplace_temp_entity", "sensor.bt53")
+    fireplace.save({"k": 2.0, "t0": 40.0})
+    fireplace.save_temps(pd.Series([50.0, 70.0], index=idx[:2]))
+    fire = rooms.features(fit._with_fire_share(store))["fire"]
+    assert list(fire) == [0.5, 1.5, 1.0] and list(store["fireplace"]) == [0.0, 1.0, 1.0]
+    assert rooms.FIRE_MAX == fireplace.SHARE_MAX

@@ -25,7 +25,7 @@ from datetime import datetime, timedelta
 from typing import Any, Callable, Dict, List, Optional
 
 from . import config
-from .i18n import N_, num, t
+from .i18n import N_, current, num, t
 
 
 LOGGER = logging.getLogger(__name__)
@@ -204,7 +204,63 @@ def estimate_results() -> Optional[Dict[str, Any]]:
             + ([t("PV gemessen")] if pv else [])}
 
 
+FIRE_ROWS = 8                   # fires shown on the page
+_FIRES: Dict[str, Any] = {}
+
+
+def _fires(path: str) -> List[Dict[str, Any]]:
+    """Fires in the cycle log: start, both forecasts of the first cycle and the heat that came after it [kWh]."""
+    out: List[Dict[str, Any]] = []
+    for name in (path + ".1", path):
+        try:
+            fh = open(name, encoding="utf-8")
+        except OSError:
+            continue
+        with fh:
+            for line in fh:
+                if '"burning": true' not in line:
+                    continue
+                try:
+                    r = json.loads(line)
+                    fire, ts = r["fire"], datetime.fromisoformat(str(r["ts"])).timestamp()
+                    age, kw = float(fire["age_h"]), float(fire["kw"] or 0.0)
+                except (ValueError, KeyError, TypeError):
+                    continue
+                if not out or age < out[-1]["age"]:                  # the age starts again: a new fire
+                    out.append({"ts": ts, "last": ts, "kw": kw, "kwh": 0.0, "age": age, "first": age,
+                                "plain": fire.get("remaining_plain_kwh"), "ramp": fire.get("remaining_ramp_kwh")})
+                f = out[-1]
+                f["kwh"] += (f["kw"] + kw) / 2.0 * (ts - f["last"]) / 3600.0
+                f.update(last=ts, kw=kw, age=age)
+    return [f for f in out if f["plain"] is not None and f["ramp"] is not None and f["first"] < 0.5]
+
+
+def fire_results() -> Optional[Dict[str, Any]]:
+    """Both forecasts at the start of the last fires against the heat that came (0.107.0)."""
+    from . import fireplace, location
+    if not fireplace.configured():
+        return {"text": t("Kein Kaminsensor eingetragen (fireplace_temp_entity)."), "columns": [], "rows": []}
+    now = time.time()
+    if now - float(_FIRES.get("at") or 0.0) > 600.0:
+        _FIRES.update(at=now, fires=_fires(os.path.join(str(config.DATA_DIR), "floortwin_log.jsonl")))
+    done = [f for f in _FIRES["fires"] if now - f["last"] > 3600.0 * fireplace.GAP_H]
+    if not done:
+        return {"text": t("Der Vergleich beginnt mit dem nächsten Feuer."), "columns": [], "rows": []}
+    fmt = "%d.%m. %H:%M" if current() == "de" else "%m-%d %H:%M"
+    rows = [[datetime.fromtimestamp(f["ts"], location.tz()).strftime(fmt)]
+            + [f"{num(f[k], 1)} kWh" for k in ("plain", "ramp", "kwh")] for f in reversed(done[-FIRE_ROWS:])]
+    err = [sum(abs(f[k] - f["kwh"]) for f in done) / len(done) for k in ("plain", "ramp")]
+    return {"text": t("Erwartete Wärme zu Beginn des Feuers und was danach kam. Mittlerer Fehler aus {n} Feuern: bisher {a} kWh, mit dieser Funktion {b} kWh.",
+                      n=len(done), a=num(err[0], 1), b=num(err[1], 1)),
+            "columns": [t("Beginn"), t("bisher"), t("neu"), t("gekommen")], "rows": rows}
+
+
 FEATURES: List[Feature] = [
+    Feature(option="fire_forecast_ramp", name=N_("Ruhiger Start der Kaminprognose"),
+            text=N_("Aus den ersten Minuten eines Feuers lässt sich kaum ablesen, wie viel Wärme noch kommt. Bisher rechnet FloorTwin den ersten Messwert auf das ganze Feuer hoch, und der Plan springt. Eingeschaltet zählt zu Beginn der gelernte mittlere Verlauf, nach einer Stunde ganz die Messung."),
+            since="0.107.0", place=N_("Einstellungen → Experteneinstellungen → Modell und Fit"),
+            measured=N_("Nachgerechnet an 23 Feuern eines Hauses: Fehler der erwarteten Restwärme zu Beginn 1,5 statt 6,1 kWh, nach 20 Minuten 1,9 statt 3,7 kWh, ab einer Stunde gleich."),
+            results=fire_results),
     Feature(option="sun_without_pv", name=N_("Sonnenwärme ohne PV"),
             text=N_("Für Häuser ohne PV-Anlage: FloorTwin schätzt die Sonne aus Sonnenstand und Bewölkung oder aus einem Helligkeitssensor. Bisher kennt es dort keine Sonne. Die geschätzte Sonne zählt nur als Wärme, nie als Strom. Mit einem PV-Sensor ändert sich nichts."),
             since="0.106.0", place=N_("Einstellungen → Experteneinstellungen → PV- und Wetterprognose"),

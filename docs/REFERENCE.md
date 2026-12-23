@@ -43,6 +43,12 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
   24 h without the sensor the on/off entity is the backup again (without one: off). Übersicht: card "Kamin"
   with the button *Kamin neu lernen* (starts the nightly fit now, which relearns the fireplace
   first); otherwise it relearns every night at `two_node_fit_time`.
+  **Calm start (`fire_forecast_ramp`, 0.107.0, under trial, off):** the first reading of a young fire says little
+  about its size. Switched on, the factor on the mean course starts at 1 and moves to measured ÷ mean within
+  the first hour. Over 23 fires of the reference house (each left out of the learned course) the error of the
+  expected remaining heat was 1.5 instead of 6.1 kWh at the start, 1.8 / 5.1 after 10, 1.9 / 3.7 after
+  20 and 1.6 / 1.7 after 50 minutes, the same later. The log holds both forecasts in the first hour
+  (`fire.remaining_plain_kwh`, `fire.remaining_ramp_kwh`); the page *Entwicklung* compares them with the heat that came.
   On the reference data the temperature model predicted the room better than BT53 ≥ 55 °C
   (0.086 vs 0.094 K mean error over 0–8 h) and the rest of a fire to about ±3 kWh after one hour.
 - **Fireplace on/off (backup):** while it burns, the expected fireplace heat counts for the remaining burn time:
@@ -1620,8 +1626,9 @@ listed in the same card and the analysis skips such files.
    The page shows each step's result.
    - **Home Assistant comes first** (0.106.1): from a sensor's first real value in Home Assistant's own history
      (two days in a row), only Home Assistant counts; the import fills the time before. The column
-     **Home Assistant ab** shows the date per sensor. An import applied with an older version keeps its
-     priority until you press **Übernehmen** again.
+     **Home Assistant ab** shows the date per sensor. While these dates are unknown (import applied before 0.106.1,
+     or Home Assistant did not answer), the import keeps its priority; the nightly run searches them every night
+     (0.107.0) and then rebuilds the data store once. **Übernehmen** does it right away.
    - **Comparison:** over the newest common days (at most 10, at least 24 hours) the page warns when the
      energy of PV, heat or electricity differs by 15 % or more, or the mean room, outdoor, supply or return
      temperature by 0.15 K or more. If the import ends before Home Assistant's history begins, there is

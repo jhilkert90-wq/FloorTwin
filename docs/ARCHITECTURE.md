@@ -766,7 +766,10 @@ of the first fit.
   writes `manifest["ha"][target] = {entity, from}`. The overlay's range (`_range`) ends just before it, only while
   the entity is still the configured one. `manifest["check"]` holds the comparison of the newest common days
   (`compare`: energies 15 %, temperatures 0.15 K; days on which the sensor stands still are left out), shown by
-  `import_texts.check_texts`. Manifests without `ha` behave as before.
+  `import_texts.check_texts`. Manifests without `ha` behave as before; `fit._search_handover` (0.107.0) searches it at
+  the start of every nightly run (`import_ha.known`) and rebuilds the store (`sensor_change.history_import =
+  "home_assistant"`) when Home Assistant replaces a part (`replaced` > 0). An error changes nothing. Result in
+  `fit_status.json: import_handover`; the export holds `state/import_manifest.json` (reduced) and `import_status.json`.
 - `import_job`: the page writes `import/apply.flag` (`apply` / `remove`); the cycle's
   `maybe_start` runs a thread: build (or remove), `import_ha.update`, `hpprofile.update` / `dfprofile.update`
   (`since`, `reset`), `copmap_job.relearn(since)`, `dhw_calib.calibrate(since)` inside

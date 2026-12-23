@@ -1,6 +1,14 @@
 # Active context
 
-_Last updated: 2026-12-23 (0.106.2)_
+_Last updated: 2026-12-23 (0.107.0)_
+
+## 0.107.0 (2026-12-23) – fireplace learned and planned right
+- The owner asked whether the fireplace's heat is learned per room correctly, above all for the plan. Cause found: the
+  store still used the import's room temperature up to 5 Dec, because the hand-over of 0.106.1 was never searched there.
+- Next: the owner sends an export after the first night. Check `import_handover`, `state/import_manifest.json`, k (expected
+  about 2.7 kW), and that room, outdoor and supply equal Home Assistant from 13 Nov on.
+- `fire_forecast_ramp` waits for the owner's release after some fires; advised to switch it on.
+- The new data rebuild falls into the comparison of the 0.99.0 features: compare only days after it.
 
 ## 0.106.2 (2026-12-23) – expected savings always for 24 h
 - The owner asked why the expected saving had turned negative and decided: savings are always computed and shown for

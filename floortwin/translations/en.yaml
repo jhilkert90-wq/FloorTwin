@@ -328,6 +328,9 @@ configuration:
   sun_without_pv:
     name: '[PV] Sun heat without a PV system (under trial)'
     description: 'Without a PV sensor FloorTwin estimates the sun from its position and the clouds or from irradiance_entity. With a PV sensor the option changes nothing. Dashboard page "Entwicklung". Default off.'
+  fire_forecast_ramp:
+    name: '[Fireplace] Calm start of the fire forecast (under trial)'
+    description: 'In the first hour of a fire the learned mean course counts most, the measured fireplace temperature only step by step. Needs fireplace_temp_entity. Dashboard page "Entwicklung". Default off.'
   setup_guide:
     name: '[Operation] Guided setup (under trial)'
     description: 'Shows six steps on top of the dashboard page "Einstellungen", from the sensors to switching on, with a ready automation and the switch between shadow and active. Dashboard page "Entwicklung". Default off.'

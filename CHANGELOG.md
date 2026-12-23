@@ -8,6 +8,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.107.0] - 2026-12-23
+
+### Added
+- **Entwicklung → Ruhiger Start der Kaminprognose** (`fire_forecast_ramp`, under trial, off): in the first hour of a
+  fire the storage plan relies on the learned mean course and only step by step on the measured temperature. So far
+  the first reading was scaled up to the whole fire and the plan jumped. The page compares both for your fires.
+- **Export:** the history import's hand-over dates, comparison and last steps are included.
+
+### Fixed
+- **History import:** an import applied before 0.106.1, or while Home Assistant did not answer, kept its priority over
+  Home Assistant. The nightly run now searches where Home Assistant's own values begin and rebuilds the data once.
+  Learned values such as the fireplace heat can change after that.
+- **Rooms:** the room models learned the fireplace as on or off, while the control used its strength from the
+  temperature. Both now use the strength.
+
 ## [0.106.2] - 2026-12-23
 
 ### Changed
@@ -2444,7 +2459,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.106.2...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.107.0...HEAD
+[0.107.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.106.2...v0.107.0
 [0.106.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.106.1...v0.106.2
 [0.106.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.106.0...v0.106.1
 [0.106.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.105.0...v0.106.0

@@ -1,5 +1,10 @@
 # Progress
 
+## Added / fixed (0.107.0)
+- `fire_forecast_ramp` (under trial): calm start of the fire forecast, both forecasts logged, comparison on the card.
+- Nightly search of the import's hand-over until it is known, store rebuild once; reduced manifest and job status in the export.
+- Room models learn from the fire's strength instead of on/off.
+
 ## Fixed (0.106.2)
 - Plan costs and savings cover the first 24 h; the stored heat difference at that point is part of the saving
   (`stored_diff_kwh`, `stored_diff_eur`). The savings chart converts older 48-h rows.

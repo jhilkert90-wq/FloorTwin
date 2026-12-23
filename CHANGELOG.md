@@ -8,6 +8,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.108.0] - 2026-12-23
+
+### Added
+- **Entwicklung → CSV-Import je Bereich** (`import_areas`, under trial, off): a checklist at the import keeps or
+  separates house model, PV, heat pump, hot water, fireplace and statistics one by one. A separated area learns from
+  Home Assistant alone, at most 60 days back. Only the changed areas learn anew, and every choice can be taken back.
+
+### Changed
+- **History import:** the nightly fit and the relearning after an import no longer run at the same time.
+
+### Fixed
+- **History import:** "Import entfernen" left the fires of the import in the learned course of the fireplace.
+- **Statistics and defrost profile:** learning anew with an import asked for the history since 1970 instead of the import's
+  start, which took very long.
+
 ## [0.107.0] - 2026-12-23
 
 ### Added
@@ -2459,7 +2474,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.107.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.108.0...HEAD
+[0.108.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.107.0...v0.108.0
 [0.107.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.106.2...v0.107.0
 [0.106.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.106.1...v0.106.2
 [0.106.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.106.0...v0.106.1

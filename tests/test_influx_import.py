@@ -579,7 +579,7 @@ def test_copmap_relearn_starts_at_the_import(tmp_path, monkeypatch):
             starts.append(start)
             return []
     now = datetime(2026, 12, 5, tzinfo=timezone.utc)
-    monkeypatch.setattr(fit, "import_start", lambda: pd.Timestamp("2025-06-19", tz="UTC"))
+    monkeypatch.setattr(fit, "import_start", lambda *_a: pd.Timestamp("2025-06-19", tz="UTC"))
     res = copmap_job.relearn(HA(), now=now)
     assert res["status"] == "ok" and res["from"].startswith("2025-06-19")
     assert min(starts) < datetime(2025, 6, 19, tzinfo=timezone.utc)

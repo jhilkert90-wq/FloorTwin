@@ -326,6 +326,9 @@ configuration:
   fire_forecast_ramp:
     name: '[Kamin] Ruhiger Start der Kaminprognose (in Erprobung)'
     description: 'In der ersten Stunde eines Feuers zählt überwiegend der gelernte mittlere Verlauf, die gemessene Kamintemperatur erst nach und nach. Braucht fireplace_temp_entity. Seite „Entwicklung“ im Dashboard. Standard: aus.'
+  import_areas:
+    name: '[Fit] CSV-Import je Bereich (in Erprobung)'
+    description: 'Zeigt beim Import eine Checkliste: Hausmodell, PV, Wärmepumpe, Warmwasser, Kamin und Statistik einzeln behalten oder trennen. Getrennte Bereiche lernen nur aus Home Assistant, höchstens two_node_fit_window_days zurück. Seite „Entwicklung“ im Dashboard. Standard: aus.'
   setup_guide:
     name: '[Betrieb] Geführte Einrichtung (in Erprobung)'
     description: 'Zeigt oben auf der Seite „Einstellungen“ sechs Schritte von den Sensoren bis zum Einschalten, mit fertiger Automation und Umschalter zwischen Schatten und Aktiv. Seite „Entwicklung“ im Dashboard. Standard: aus.'

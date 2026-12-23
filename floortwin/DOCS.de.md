@@ -89,6 +89,8 @@ alles Nötige und wirkt ab dem nächsten Zyklus.
    FloorTwin) kommen auf derselben Seite in **Alte Messwerte importieren**. Eigene Werte von Home Assistant
    haben immer Vorrang; der Import füllt nur die Zeit davor. Die Seite warnt, wenn beide nicht zusammenpassen,
    zum Beispiel weil einem alten Export ein zweiter Wechselrichter fehlt.
+   Mit `import_areas` (in Erprobung, Seite *Entwicklung*) wählst du, wofür der Import zählt: Hausmodell, PV,
+   Wärmepumpe, Warmwasser, Kamin, Statistik. Ein getrennter Bereich lernt nur aus Home Assistant, höchstens 60 Tage zurück.
 4. **Beobachte ein paar Tage.** Vergleiche `sensor.floortwin_outlet` mit deiner Heizkurve. Die Seite
    **Diagnose → Modell & Fit** zeigt, wie gut das Modell den Raum vorhersagt.
 5. **Schalte auf aktiv.** Setze `mode: active`. FloorTwin schreibt dann den Vorlauf-Sollwert in den

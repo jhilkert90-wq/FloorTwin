@@ -32,12 +32,12 @@ import os
 import threading
 import time
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
 
-from . import config
+from . import config, history_overlay
 from . import data as tdd
 
 LOGGER = logging.getLogger(__name__)
@@ -211,15 +211,11 @@ def _mode_events(raw: Any, entity_id: str) -> List[Tuple[pd.Timestamp, Optional[
 
 def start_of_history() -> Optional[pd.Timestamp]:
     """The applied history import's start, else None (then the fit window)."""
-    try:
-        from . import influx_import
-        v = (influx_import.load_manifest() or {}).get("from")
-        return pd.Timestamp(v).tz_convert("UTC") if v and pd.Timestamp(v).tzinfo else (
-            pd.Timestamp(v, tz="UTC") if v else None)
-    except Exception:                                    # noqa: BLE001
-        return None
+    from .fit import import_start
+    return import_start("statistics")
 
 
+@history_overlay.area("statistics")
 def update(ha_client: Any, now: Optional[datetime] = None, since: Optional[datetime] = None,
            reset: bool = False) -> Dict[str, Any]:
     """Fetch the history since the last run (first run: the import start or the fit window) and
@@ -270,6 +266,23 @@ def update(ha_client: Any, now: Optional[datetime] = None, since: Optional[datet
     return info
 
 
+def forget_import(end: float) -> Dict[str, Any]:
+    """0.108.0: drop the hours the import gave (until ``end``); Home Assistant's own hours stay."""
+    st = load()
+    first = import_first()
+    lo, hi = hour_key(pd.Timestamp(first or 0.0, unit="s", tz="UTC")), hour_key(pd.Timestamp(end, unit="s", tz="UTC"))
+    gone = [k for k in st["hours"] if lo <= k <= hi]
+    for k in gone:
+        del st["hours"][k]
+    _write(STORE_FILE, st)
+    return {"status": "ok", "hours_removed": len(gone)}
+
+
+def import_first() -> Optional[float]:
+    from . import influx_import
+    return (influx_import.load_manifest() or {}).get("from")
+
+
 _LOCK = threading.Lock()
 _THREAD: Optional[threading.Thread] = None
 _LAST: Optional[float] = None
@@ -285,6 +298,24 @@ def request_relearn() -> None:
 
 def running() -> bool:
     return _THREAD is not None and _THREAD.is_alive()
+
+
+def exclusive(fn: Callable[[], Any], wait_s: float = 600.0) -> Any:
+    """0.108.0: run ``fn`` in this thread while the hourly update stays away (both rewrite the store)."""
+    global _THREAD
+    until = time.monotonic() + wait_s
+    while True:
+        with _LOCK:
+            if not running():
+                _THREAD = threading.current_thread()
+                break
+        if time.monotonic() > until:
+            return {"status": "error", "reason": "statistics update still running"}
+        time.sleep(0.5)
+    try:
+        return fn()
+    finally:
+        _THREAD = None
 
 
 def maybe_update(ha_client: Any, now: Optional[float] = None) -> bool:

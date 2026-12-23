@@ -241,6 +241,10 @@ above the target. A steady screed below the room only means "gains exceed losses
   hand-over as long as the manifest has none (`import_ha.known`).
 - (0.107.0) Learning and live use must read the same input: the raw store holds the fireplace as on/off, every learner
   that models fire heat takes `fireplace.apply(store)` (house fit `window_grid`, rooms `_with_fire_share`).
+- (0.108.0) What uses the import is decided per calculation, not per sensor: every reader of the history runs inside
+  `history_overlay.area(...)`; a new reader must name its area. Choice in the mapping, applied state in the manifest, and
+  the control loop makes both equal (`import_job.areas_open`), so switching the option off needs no extra code.
+- (0.108.0) Learned stores that merge old and new entries need a way to forget the import (`forget_import`).
 - Applying or removing an import goes through a flag and a background thread (`import_job`), like
   the other history jobs; the fit rebuild reuses the 0.39.0 sensor-change path
   (`rebuild_requested`). Profiles accept `since` / `reset`; old data are learned first and scaled

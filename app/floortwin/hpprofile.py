@@ -34,7 +34,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
-from . import config
+from . import config, history_overlay
 from . import data as tdd
 
 LOGGER = logging.getLogger(__name__)
@@ -324,6 +324,7 @@ def min_heat_hint(s: Dict[str, Any], temp_c: Optional[float]) -> Optional[float]
 # ---------------------------------------------------------------------------
 # Learning from the Home Assistant history (with the nightly fit, or on demand)
 # ---------------------------------------------------------------------------
+@history_overlay.area("heat_pump")
 def update(ha_client: Any, now: Optional[datetime] = None, since: Optional[datetime] = None,
            reset: bool = False) -> Dict[str, Any]:
     """Fetch the history since the last run (first run: the fit window) and learn from it.

@@ -1,6 +1,15 @@
 # Active context
 
-_Last updated: 2026-12-23 (0.107.0)_
+_Last updated: 2026-12-23 (0.108.0)_
+
+## 0.108.0 (2026-12-23) – CSV import per area, under trial
+- The owner wants to keep the import for the heat pump and separate the rest; what is separated must learn from existing
+  Home Assistant data within the 60 days only. `import_areas` on the page "Entwicklung", off.
+- Advised: switch it on, keep heat pump, hot water and statistics, separate house model, PV and fireplace; do not press
+  "Import entfernen" (it drops the long heat-pump history).
+- Next: export after the first night. Check `separated` and `pending` in `state/import_manifest.json`, the store's start
+  (13/14 Nov), the number of fires (about 11) and that the heat-pump profiles kept their hours.
+- The separation rebuilds the store once more: the comparison of the 0.99.0 features counts from after it.
 
 ## 0.107.0 (2026-12-23) – fireplace learned and planned right
 - The owner asked whether the fireplace's heat is learned per room correctly, above all for the plan. Cause found: the

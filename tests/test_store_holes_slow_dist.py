@@ -39,7 +39,7 @@ def sensors():
 
 
 def test_rebuild_from_an_unaligned_start_has_no_holes(sensors, monkeypatch):
-    monkeypatch.setattr(fit, "import_start", lambda: None)
+    monkeypatch.setattr(fit, "import_start", lambda *_a: None)
     store, info = fit.ingest(StepHA(), fit.empty_store(), now=NOW.to_pydatetime())
     assert info["status"] == "ok" and info["chunks"] >= 4
     gaps = store.index.to_series().diff().dropna()
@@ -153,7 +153,7 @@ def test_dhw_calibration_starts_at_the_import_and_sees_all_days(monkeypatch, tmp
     from floortwin import dhw_calib, history_overlay
     monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
     config.set_option("dhw_status_entity", "binary_sensor.ww")
-    monkeypatch.setattr(fit, "import_start", lambda: pd.Timestamp("2026-11-01", tz="UTC"))
+    monkeypatch.setattr(fit, "import_start", lambda *_a: pd.Timestamp("2026-11-01", tz="UTC"))
     seen = []
 
     class HA:
@@ -170,7 +170,7 @@ def test_fireplace_reads_the_whole_import(monkeypatch, tmp_path):
     from floortwin import fireplace
     monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
     config.set_option("fireplace_temp_entity", "sensor.bt53")
-    monkeypatch.setattr(fit, "import_start", lambda: pd.Timestamp("2025-06-19", tz="UTC"))
+    monkeypatch.setattr(fit, "import_start", lambda *_a: pd.Timestamp("2025-06-19", tz="UTC"))
     starts = []
 
     class HA:

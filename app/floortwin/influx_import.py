@@ -76,6 +76,9 @@ TARGETS: Dict[str, str] = {
     "helper:cooling_heat": "power",                        # cooling heat removed, positive (day classes)
     "helper:basement_temp": "room",                        # 0.43.1: basement room -> return valve substitute
 }
+# 0.108.0: areas that use the import or are separated from it (only Home Assistant).  "pv" is the one sensor
+# wherever it is read; the others are the calculations of that area, because they share most sensors.
+AREAS = ("house", "pv", "heat_pump", "dhw", "fireplace", "statistics")
 HELPERS = ("helper:dhw_heat", "helper:heating_heat", "helper:cooling_heat", "helper:basement_temp")
 # Column names of the legacy add-on's CSV exports ("sensordaten", "RT"; data.py) -> target (0.41.0)
 NAME_HINTS: Dict[str, str] = {
@@ -693,6 +696,7 @@ def load_mapping() -> Dict[str, Any]:
     base["derive"].update(m.get("derive") or {})
     base["valve"].update({k: v for k, v in (m.get("valve") or {}).items() if k in VALVE_DEFAULTS})
     base["saved_at"] = m.get("saved_at")
+    base["separated"] = [a for a in AREAS if a in (m.get("separated") or ())]
     return base
 
 
@@ -700,6 +704,34 @@ def save_mapping(mapping: Dict[str, Any]) -> None:
     m = dict(mapping)
     m["saved_at"] = datetime.now(timezone.utc).isoformat()
     _write_json(_p("mapping.json"), m)
+
+
+def wanted_separated() -> List[str]:
+    """0.108.0: areas the owner separated from the import; none while the option is off."""
+    if not config.IMPORT_AREAS:
+        return []
+    off = (_read_json(_p("mapping.json")) or {}).get("separated") or ()
+    return [a for a in AREAS if a in off]
+
+
+def save_separated(areas: Iterable[str]) -> None:
+    """Keep the choice next to the column mapping (used at the next "Übernehmen" too)."""
+    m = _read_json(_p("mapping.json")) or {}             # as saved: the analysis may be gone
+    off = set(areas)
+    m["separated"] = [a for a in AREAS if a in off]
+    _write_json(_p("mapping.json"), m)
+
+
+def update_manifest(**keys: Any) -> Optional[Dict[str, Any]]:
+    """Change some keys of the applied import; None without one."""
+    man = load_manifest()
+    if not man:
+        return None
+    man.update(keys)
+    _write_json(_p("manifest.json"), man)
+    from . import history_overlay
+    history_overlay.reset_cache()
+    return man
 
 
 # -- build (Übernehmen) -------------------------------------------------------------------------------
@@ -1107,7 +1139,7 @@ def build(mapping: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
                 "days_heating": counts["heating"], "days_cooling": counts["cooling"],
                 "days_neutral": counts["neutral"], "days_not_suitable": counts["cooling"] + counts["neutral"],
                 "day_classes": classes["days"], "classification": classes["method"],
-                "rt_method": mapping.get("rt_method", "mean"),
+                "rt_method": mapping.get("rt_method", "mean"), "separated": wanted_separated(),
                 "from": min((x["from"] for x in targets.values()), default=None),
                 "to": max((x["to"] for x in targets.values()), default=None)}
     _write_json(_p("manifest.json"), manifest)

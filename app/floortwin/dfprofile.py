@@ -41,7 +41,7 @@ from typing import Any, Dict, List, Optional, Sequence
 import numpy as np
 import pandas as pd
 
-from . import config
+from . import config, history_overlay
 from . import data as tdd
 from . import hpprofile
 from . import units
@@ -143,8 +143,8 @@ def relearn_since(st: Dict[str, Any]) -> Optional[datetime]:
         found.append(ts.tz_localize("UTC") if ts.tzinfo is None else ts.tz_convert("UTC"))
 
     try:
-        from . import influx_import
-        add((influx_import.load_manifest() or {}).get("from"))
+        from .fit import import_start
+        add(import_start("heat_pump"))
     except Exception:                                    # noqa: BLE001 – no import: the store alone
         LOGGER.debug("No import manifest", exc_info=True)
     ev = st.get("events") or []
@@ -820,6 +820,7 @@ def _humidity(ha_client: Any, start, end) -> Optional[list]:
             for t, v in raw]
 
 
+@history_overlay.area("heat_pump")
 def update(ha_client: Any, now: Optional[datetime] = None, since: Optional[datetime] = None,
            reset: bool = False) -> Dict[str, Any]:
     """Fetch the history since the last run (first run: the fit window) and learn the cycles.

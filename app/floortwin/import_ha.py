@@ -168,8 +168,7 @@ def update(client: Any, progress: Optional[Callable[[], None]] = None) -> Dict[s
             res = compare(CHECKED[tg], arrays[tg], tuple(np.asarray(x) for x in zip(*sorted(hist))), start, end)
             if res:
                 man["check"][tg] = res
-    ii._write_json(ii._p("manifest.json"), man)
-    ho.reset_cache()
+    ii.update_manifest(ha=man["ha"], check=man["check"])      # the areas may have changed meanwhile (0.108.0)
     differs = sorted(tg for tg, c in man["check"].items() if c["differs"])
     LOGGER.info("History import: Home Assistant takes over for %d of %d sensors%s", len(found), len(targets),
                 f"; import differs: {', '.join(differs)}" if differs else "")

@@ -2279,6 +2279,23 @@ function collectMapping(b) {
 COLLECT.import_save = collectMapping;
 COLLECT.import_apply = collectMapping;
 
+/* 0.108.0: which calculations keep the import, which learn from Home Assistant alone (app/floortwin/import_areas.py) */
+COLLECT.import_areas = () => ({ keep: [...document.querySelectorAll("#impareas [data-area]:checked")].map((el) => el.dataset.area) });
+function areasHTML(A, ing) {
+  if (!A) return "";
+  const rows = A.rows.map((r) => `<div class="mt"><label class="cb"><input type="checkbox" data-area="${r.key}"${r.keep ? " checked" : ""}${ing ? "" : " disabled"}> <b>${esc(r.name)}</b>${r.open ? ` <span class="pill warn">${tr("wird neu gelernt")}</span>` : ""}</label>
+    <div class="sub">${esc(r.text)}<br>${tr("Quelle")}: ${esc(r.source)}${r.amount ? ` · ${tr("Gelernt aus")}: ${esc(r.amount)}` : ""}</div></div>`).join("");
+  return `<div class="form mt" id="impareas"><h4>${tr("Wofür der Import zählt")}</h4>
+    <p class="sub">${tr("Haken gesetzt: Der Bereich nutzt die CSV-Daten. Ohne Haken lernt er nur aus Home Assistant und nur aus den letzten {0} Tagen. Neu gelernt wird nur, was du änderst; die CSV-Daten bleiben gespeichert, du kannst sie jederzeit wieder dazunehmen.", [A.window_days])}</p>
+    ${rows}
+    ${ing ? `<div class="mt"><button type="button" class="btn sm" data-areas-all="1">${tr("Alle behalten")}</button> <button type="button" class="btn sm" data-areas-all="">${tr("Alles trennen")}</button> ${actionBtn("import_areas", tr("Auswahl anwenden"), { primary: true, reload: true, confirm: tr("Auswahl anwenden? Die geänderten Bereiche lernen dann neu.") })}<span class="act-msg sub"></span></div>` : ingOnly()}</div>`;
+}
+function wireAreas(root) {
+  root.querySelectorAll("[data-areas-all]").forEach((b) => b.addEventListener("click", () => {
+    root.querySelectorAll("#impareas [data-area]").forEach((el) => { el.checked = !!b.dataset.areasAll; });
+    S.dirty = true; showDirty();
+  }));
+}
 function importHTML(I, ing) {
   const forget = I.cop_half_life_days > 0
     ? `<p class="msgbox info">${tr("Das COP-Kennfeld vergisst alte Daten noch (Halbwertszeit {0} Tage). Bei unveränderter Wärmepumpe und unverändertem Haus können alle Daten gleich zählen.", [num(I.cop_half_life_days)])} ${actionBtn("forget_off", tr("Vergessen abschalten"), { confirm: tr("cop_half_life_days auf 0 setzen?"), reload: true })}<span class="act-msg sub"></span></p>` : "";
@@ -2318,6 +2335,7 @@ function importHTML(I, ing) {
         ${M.check.length ? `<div class="warnbox"><p>${tr("Diese Werte passen in der gemeinsamen Zeit nicht zu Home Assistant:")}</p><ul class="lines">${M.check.map((x) => `<li>${esc(x)}</li>`).join("")}</ul><p>${tr("Ist der Import falsch, wähle bei der Reihe „nicht übernehmen“ und übernimm neu.")}</p></div>` : ""}
         ${recTable({ columns: [tr("Sensor"), tr("Entität"), tr("Von"), tr("Bis"), ...(M.ha_known ? [tr("Home Assistant ab")] : []), tr("Punkte"), tr("Quelle"), tr("Ausreißer")], rows: M.targets.map((t) => [t.name, t.entity, t.from, t.to, ...(M.ha_known ? [t.ha_from || "–"] : []), t.points, t.source, t.outliers]) })}
         <p class="sub">${M.ha_known ? tr("Sobald Home Assistant eigene Werte hat, zählen nur noch diese. Der Import füllt die Zeit davor.") : tr("Ab wann Home Assistant eigene Werte hat, ist für diesen Import noch nicht bekannt; bis dahin hat er Vorrang. FloorTwin sucht das jede Nacht. Mit „Übernehmen“ geht es sofort.")}</p>
+        ${areasHTML(M.areas, ing)}
         ${va ? `<p class="sub">${tr("Rücklauf-Ventil aus der Kellertemperatur: im Mittel {0} % offen.", [fmt(va.open_pct, 0)])}${va.agreement ? ` ${tr("Abgleich mit der Ventil-Spalte ({0} h gemeinsam): {1} % gleich, offen {2} % (echt) gegen {3} % (abgeleitet).", [fmt(va.agreement.hours, 0), fmt(va.agreement.agree_pct, 0), fmt(va.agreement.open_real_pct, 0), fmt(va.agreement.open_derived_pct, 0)])}` : ""}</p>${va.mostly_open ? `<p class="warnbox">${tr("Das Ventil ist laut Kellertemperatur meist offen. Dann lässt sich der Abzweig nicht von der Grundwärme trennen und wird im Fit festgehalten – bitte die Grenze ({0} °C) prüfen.", [num(va.cold_c)])}</p>` : ""}` : ""}
         ${M.months.months.length ? `<h4 class="mt">${tr("Tage je Monat")}</h4><div id="imp-months" class="chart" style="height:${chartH(220)}px"></div>` : ""}`;
     }
@@ -2564,6 +2582,7 @@ function renderSettings(root) {
   const up = $("#impup");
   if (up) up.addEventListener("click", () => { const f = $("#impfile").files; if (f.length) uploadFiles("import", Array.from(f), $("#impmsg")); });
   wireSetup(root);
+  wireAreas(root);
   wireGuide(root);
   wireExpert(root);
   const mel = $("#imp-months");

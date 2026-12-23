@@ -1,5 +1,10 @@
 # Progress
 
+## Added / fixed (0.108.0)
+- `import_areas` (under trial): checklist at the import, per area kept or separated; only changed areas relearn, retry
+  every hour, fits and import job no longer overlap.
+- Fires of the import are forgotten with it; the statistics start at the import instead of 1970.
+
 ## Added / fixed (0.107.0)
 - `fire_forecast_ramp` (under trial): calm start of the fire forecast, both forecasts logged, comparison on the card.
 - Nightly search of the import's hand-over until it is known, store rebuild once; reduced manifest and job status in the export.

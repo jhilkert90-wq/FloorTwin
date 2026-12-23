@@ -1,5 +1,15 @@
 # Learnings
 
+## Import per area (2026-12-23)
+- The owner's house fit already used no imported day: his PV column is not imported, and days without any PV value do not
+  count since 0.105.0 (`data.pv_outage`). A fit over 60 days with the rows before 14 Nov equals the fit from 14 Nov on.
+- What still came from the import: room models, valve and sun protection profiles, about half of the fires, and the long
+  heat-pump profiles he wants to keep.
+- 22 fires since 11 Oct, 11 of them since 14 Nov: enough for the learned course (at least 3).
+- `pd.Timestamp(seconds, tz=...)` without `unit="s"` reads nanoseconds: `stats.start_of_history` and
+  `dfprofile.relearn_since` gave 1970; the test used an ISO text the manifest never holds and hid it.
+- A generator argument used inside a comprehension's condition is empty after the first round (`set(areas)` belongs before it).
+
 ## Fireplace in rooms and plan (2026-12-23, owner's export, 23 fires since October)
 - Extra warming against the same clock time on days without a fire after 1 / 4 / 6 h: WZ 0.66 / 1.16 / 0.92, Küche 0.27 /
   0.68 / 0.54, Flur EG 0.11 / 0.36 / 0.30, Flur OG 0.06 / 0.21 / 0.18, K1 to K3 and AZ up to 0.1 after 4 to 6 h, SZ none,

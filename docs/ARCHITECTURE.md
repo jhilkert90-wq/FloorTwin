@@ -723,7 +723,7 @@ s0 from observer consistency). `tests/test_addon_config.py` keeps the three in s
 `two_node_params_source: auto` (default since 0.98.0) they are only the fallback and the start point
 of the first fit.
 
-## History import (`influx_import.py`, `history_overlay.py`, `import_job.py`, `import_texts.py`, 0.40.0 / 0.41.0)
+## History import (`influx_import.py`, `history_overlay.py`, `import_job.py`, `import_areas.py`, `import_texts.py`, 0.40.0 / 0.41.0)
 - Uploads: up to 1 GB per file through the web upload (`POST /api/upload/import`);
   `influx_import.save_upload` copies the uploaded file object to `files/` in 1 MB blocks via a
   `.part` file, which `list_files` hides.
@@ -770,7 +770,18 @@ of the first fit.
   the start of every nightly run (`import_ha.known`) and rebuilds the store (`sensor_change.history_import =
   "home_assistant"`) when Home Assistant replaces a part (`replaced` > 0). An error changes nothing. Result in
   `fit_status.json: import_handover`; the export holds `state/import_manifest.json` (reduced) and `import_status.json`.
-- `import_job`: the page writes `import/apply.flag` (`apply` / `remove`); the cycle's
+- **Areas** (0.108.0, option `import_areas`; `influx_import.AREAS`: house, pv, heat_pump, dhw, fireplace, statistics).
+  Every reader names its area with `history_overlay.area(...)` (decorator of `fit.ingest`, `hpprofile.update`,
+  `dfprofile.update`, `copmap_job.relearn`, `fireplace.fetch`, `stats.update`; context in `dhw_calib.calibrate`; without
+  one: house). For an area in `manifest["separated"]` the overlay passes everything through; `pv` hides the PV sensor for
+  all. `fit.import_start(area)` is None there, so every start falls back to the fit window. The choice is
+  `mapping["separated"]` (`wanted_separated()`, empty while the option is off), the applied state the manifest's.
+  `import_job.areas_open()` compares both every cycle and starts action `areas` (`run_areas`): only changed areas
+  relearn, `manifest["pending"]` holds the failed ones (next try after `RETRY_S`). Separating the fireplace drops the
+  import's fires from its state (`fireplace.forget_import`; also after "remove"), separating the statistics drops the
+  import's hours (`stats.forget_import`), Home Assistant's own hours stay. Texts and amounts: `import_areas.py`.
+  The job waits for a running fit and the fit for the job, because both write the same profiles.
+- `import_job`: the page writes `import/apply.flag` (`apply` / `remove` / `areas`); the cycle's
   `maybe_start` runs a thread: build (or remove), `import_ha.update`, `hpprofile.update` / `dfprofile.update`
   (`since`, `reset`), `copmap_job.relearn(since)`, `dhw_calib.calibrate(since)` inside
   `day_classes(ALL_CLASSES)`, `fireplace.fetch(reset)` – every day with weight 1 (0.41.0) – and

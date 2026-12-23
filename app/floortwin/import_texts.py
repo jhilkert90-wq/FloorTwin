@@ -47,7 +47,7 @@ DERIVE = {"defrost": N_("Abtauung aus negativer Wärmeleistung bzw. BT16 ableite
 STEP_DE = {"build": N_("Aufbereiten"), "remove": N_("Entfernen"), "fit": N_("Fit (Neuaufbau angefordert)"),
            "hpprofile": N_("Verdichterprofil"), "dfprofile": N_("Abtauprofil"), "copmap": N_("COP-Kennfeld"),
            "dhw_calib": N_("Warmwasser-Kalibrierung"), "fireplace": N_("Kamin"),
-           "ha": N_("Abgleich mit Home Assistant")}
+           "stats": N_("Statistik"), "ha": N_("Abgleich mit Home Assistant")}
 
 
 def check_texts(check: Dict[str, Dict[str, Any]]) -> List[str]:

@@ -211,6 +211,8 @@ def import_view() -> Dict[str, Any]:
                          "outliers": info.get("outliers", 0)} for tg, info in sorted((man.get("targets") or {}).items())],
             "ha_known": "ha" in man, "check": check_texts(man.get("check") or {}),
             "valve": valve, "months": _month_classes(man.get("day_classes") or {})}
+        from .. import import_areas
+        out["manifest"]["areas"] = import_areas.view()
     return out
 
 
@@ -266,6 +268,8 @@ def import_save(body: Optional[Dict[str, Any]], apply: bool = False) -> Dict[str
     from .. import import_job
     from .. import influx_import as ii
     m = mapping_from_body(body or {})
+    if m is not None:
+        m["separated"] = ii.load_mapping().get("separated") or []          # 0.108.0: chosen in its own list
     if m is None:
         return {"ok": False, "message": t("Zuordnung passt nicht zur Analyse – bitte neu analysieren.")}
     if apply and not (body or {}).get("confirm"):
@@ -284,6 +288,24 @@ def import_remove() -> Dict[str, Any]:
         return {"ok": False, "message": t("Es ist kein Import übernommen.")}
     import_job.request_apply("remove")
     return {"ok": True, "message": t("Entfernen angefordert.")}
+
+
+def import_areas_save(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """0.108.0: keep or separate the import per area; the control loop relearns what changed."""
+    from .. import import_job
+    from .. import influx_import as ii
+    keep = (body or {}).get("keep")
+    if not config.IMPORT_AREAS:
+        return {"ok": False, "message": t("Zuerst unter Entwicklung „CSV-Import je Bereich“ einschalten.")}
+    if not isinstance(keep, list) or not set(map(str, keep)) <= set(ii.AREAS):
+        return {"ok": False, "message": t("Unbekannter Bereich.")}
+    if not ii.load_manifest():
+        return {"ok": False, "message": t("Es ist kein Import übernommen.")}
+    ii.save_separated(a for a in ii.AREAS if a not in keep)
+    if not import_job.areas_open():
+        return {"ok": True, "message": t("Keine Änderung.")}
+    import_job.request_apply("areas")
+    return {"ok": True, "message": t("Auswahl gespeichert. Nur die geänderten Bereiche lernen jetzt neu.")}
 
 
 def import_analyse() -> Dict[str, Any]:

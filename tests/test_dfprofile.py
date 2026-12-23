@@ -374,12 +374,12 @@ def test_v3_store_is_relearned_from_the_import_start(tmp_path, monkeypatch):
     assert st["version"] == dp.VERSION == 4 and st["relearn"] and st["bins"] == old["bins"]
     monkeypatch.setattr(influx_import, "load_manifest", lambda: None)
     assert dp.relearn_since(st) == datetime(2026, 10, 13, 4, tzinfo=timezone.utc)
-    monkeypatch.setattr(influx_import, "load_manifest", lambda: {"from": "2026-03-29T00:00:00+00:00"})
+    monkeypatch.setattr(influx_import, "load_manifest", lambda: {"from": 1774742400.0})
     assert dp.relearn_since(st) == datetime(2026, 3, 29, tzinfo=timezone.utc)
     assert dp.relearn_since(dp.empty()) == datetime(2026, 3, 29, tzinfo=timezone.utc)
     monkeypatch.setattr(influx_import, "load_manifest", lambda: {"from": "garbage"})
     assert dp.relearn_since(dp.empty()) is None
-    monkeypatch.setattr(influx_import, "load_manifest", lambda: {"from": "2026-03-29T00:00:00+00:00"})
+    monkeypatch.setattr(influx_import, "load_manifest", lambda: {"from": 1774742400.0})
     config.set_option("hp_compressor_frequency_entity", "sensor.cpr_hz")
     calls = []
     monkeypatch.setattr(dp, "update", lambda ha, **kw: calls.append(kw))

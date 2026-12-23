@@ -30,7 +30,7 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 import pandas as pd
 
-from . import config, location
+from . import config, history_overlay, location
 
 LOGGER = logging.getLogger(__name__)
 
@@ -85,6 +85,8 @@ def known_from() -> Optional[pd.Timestamp]:
     basement temperature before the valve column begins (0.43.1); those rows teach nothing."""
     try:
         from . import influx_import
+        if "house" in history_overlay.separated():        # 0.108.0: the store holds Home Assistant alone
+            return None
         man = influx_import.load_manifest() or {}
     except Exception:  # pragma: no cover - never fatal
         return None

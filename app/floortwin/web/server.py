@@ -116,6 +116,7 @@ ACTIONS = {"dhw_manual": _action_dhw_manual, "dhw_manual_cancel": _action_dhw_ma
            "import_save": lambda b: settings.import_save(b),
            "import_apply": lambda b: settings.import_save(b, apply=True),
            "import_remove": lambda b: settings.import_remove(),
+           "import_areas": settings.import_areas_save,
            "import_delete_file": lambda b: settings.remove_file(b),
            "seed_delete_file": lambda b: settings.remove_file(b, seed=True),
            "forget_off": lambda b: settings.forget_off(),

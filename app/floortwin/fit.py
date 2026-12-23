@@ -38,7 +38,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
-from . import config, location, solar
+from . import config, history_overlay, location, solar
 from . import data as tdd
 from . import model as tn
 
@@ -164,11 +164,14 @@ def fill_single_holes(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def import_start() -> Optional[pd.Timestamp]:
-    """Start of the applied history import (0.40.0), None without one."""
+def import_start(area: str = "house") -> Optional[pd.Timestamp]:
+    """Start of the applied history import (0.40.0) for this area; None without one, and when the area is
+    separated from it (0.108.0) – then the fit window counts."""
     try:
         from . import influx_import
         man = influx_import.load_manifest()
+        if man and area in (man.get("separated") or ()):
+            return None
     except Exception:  # pragma: no cover - never fatal
         return None
     if not man or not man.get("from"):
@@ -176,10 +179,10 @@ def import_start() -> Optional[pd.Timestamp]:
     return pd.Timestamp(float(man["from"]), unit="s", tz="UTC").floor(tdd.GRID)
 
 
-def history_days(now: Optional[datetime] = None) -> int:
+def history_days(now: Optional[datetime] = None, area: str = "house") -> int:
     """Days of history the store holds: the fit window, or the whole import (0.41.0)."""
     days = int(config.TWO_NODE_FIT_WINDOW_DAYS)
-    start = import_start()
+    start = import_start(area)
     if start is not None:
         days = max(days, int(np.ceil((pd.Timestamp(now or _now()) - start).total_seconds() / 86400.0)) + 1)
     return days
@@ -213,14 +216,20 @@ def save_store(df: pd.DataFrame, fresh_fit_pending: bool = False) -> None:
     })
 
 
+def request_run() -> None:
+    """Start the fit within one cycle."""
+    os.makedirs(data_dir(), exist_ok=True)
+    with open(flag_file(), "w", encoding="utf-8") as fh:
+        fh.write(_now().isoformat())
+
+
 def request_rebuild() -> None:
     """Rebuild the store from the history at the next run and start that run now (0.40.0)."""
     os.makedirs(data_dir(), exist_ok=True)
     meta = _read_json(_path(META_FILE)) or {}
     meta["rebuild_requested"] = True
     _write_json(_path(META_FILE), meta)
-    with open(flag_file(), "w", encoding="utf-8") as fh:
-        fh.write(_now().isoformat())
+    request_run()
 
 
 def sensor_changes(meta: Dict[str, Any]) -> Dict[str, List[Optional[str]]]:
@@ -342,6 +351,7 @@ def parse_history(raw: List[List[Dict[str, Any]]], entities: Dict[str, str]) -> 
     return {key: by_entity.get(eid, []) for key, eid in entities.items()}
 
 
+@history_overlay.area("house")
 def ingest(ha_client: Any, store: pd.DataFrame, now: Optional[datetime] = None) -> Tuple[pd.DataFrame, Dict[str, Any]]:
     now = now or _now()
     entities = entity_map()
@@ -1030,8 +1040,7 @@ def request_compare() -> None:
     meta = _read_json(_path(META_FILE)) or {}
     meta["compare_requested"] = True
     _write_json(_path(META_FILE), meta)
-    with open(flag_file(), "w", encoding="utf-8") as fh:
-        fh.write(_now().isoformat())
+    request_run()
 
 
 def load_compare() -> Optional[Dict[str, Any]]:
@@ -1093,8 +1102,9 @@ def run(do_ingest: bool = True, do_fit: bool = True, ha_client: Any = None) -> D
     elif meta and meta.get("version") != tdd.DATA_RULES_VERSION:
         LOGGER.info("Two-node store: data rules changed, rebuilding from HA and seeds")
         store = empty_store()
-        for path in glob.glob(os.path.join(_path("seed"), "imported", "*.csv*")):
-            shutil.copy(path, _path("seed"))
+        if "house" not in history_overlay.separated():       # 0.108.0: the seeds are imported data too
+            for path in glob.glob(os.path.join(_path("seed"), "imported", "*.csv*")):
+                shutil.copy(path, _path("seed"))
     store, seeds = import_seeds(store)
     summary["seeds"] = seeds
     if do_ingest:
@@ -1255,6 +1265,11 @@ def _due(now_local: datetime, last: Optional[Dict[str, Any]]) -> bool:
     return not last or last.get("date") != now_local.date().isoformat()
 
 
+def running() -> bool:
+    """The nightly run is at work (only known to the process that started it)."""
+    return _PROC is not None and _PROC.poll() is None
+
+
 def needs_s0_migration() -> bool:
     """True while the auto set was not produced by a FloorTwin fit with s0 consistency.
 
@@ -1280,6 +1295,9 @@ def maybe_start(now_local: Optional[datetime] = None) -> Optional[str]:
             return None
         LOGGER.info("Two-node nightly fit finished (rc=%s)", code)
         _PROC = None
+    from . import import_job
+    if import_job.running():                    # 0.108.0: both write the profiles and the store's request
+        return None
     now_local = now_local or datetime.now().astimezone()
     last = _read_json(_path(LAST_RUN_FILE))
     forced = os.path.exists(flag_file())

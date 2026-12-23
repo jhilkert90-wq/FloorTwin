@@ -35,7 +35,7 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 import pandas as pd
 
-from . import config
+from . import config, history_overlay
 
 LOGGER = logging.getLogger(__name__)
 
@@ -235,6 +235,7 @@ def save_temps(s: pd.Series) -> None:
     os.replace(path + ".tmp", path)
 
 
+@history_overlay.area("fireplace")
 def fetch(ha_client: Any, now: Optional[datetime] = None, reset: bool = False) -> Dict[str, Any]:
     """Add the fireplace temperature history (10-min means) since the last run (``reset``, 0.40.0:
     read the whole window again, e.g. after a history import)."""
@@ -248,7 +249,8 @@ def fetch(ha_client: Any, now: Optional[datetime] = None, reset: bool = False) -
         temps = temps.iloc[0:0]
     end = pd.Timestamp(now).tz_convert("UTC").floor("10min")
     from .fit import history_days
-    window = pd.Timedelta(days=history_days(now) + 7)      # 0.41.3: the whole import too
+    spare = 0 if "fireplace" in history_overlay.separated() else 7        # 0.108.0: the fit window, no more
+    window = pd.Timedelta(days=history_days(now, "fireplace") + spare)    # 0.41.3: the whole import too
     start = max(temps.index.max() - pd.Timedelta(hours=1) if len(temps) else end - window, end - window)
     ents = {"temp": str(config.FIREPLACE_TEMP_ENTITY)}
     t, chunks, parts = start, 0, []
@@ -275,6 +277,16 @@ def fetch(ha_client: Any, now: Optional[datetime] = None, reset: bool = False) -
     save_temps(temps)
     return {"status": "ok" if t >= end else "error", "from": start.isoformat(), "to": t.isoformat(),
             "chunks": chunks, "rows": int(len(temps))}
+
+
+def forget_import(end: float) -> Dict[str, Any]:
+    """0.108.0: drop the learned fires the import gave (until ``end``); ``learn`` kept them for good."""
+    st = load()
+    cut = pd.Timestamp(end, unit="s", tz="UTC").isoformat()
+    old = st.get("fires") or []
+    st["fires"] = [f for f in old if str(f.get("start") or "") > cut]
+    save(st)
+    return {"status": "ok", "fires_removed": len(old) - len(st["fires"])}
 
 
 def apply(g: pd.DataFrame, temps: Optional[pd.Series] = None, t0: Optional[float] = None) -> pd.DataFrame:
@@ -347,6 +359,8 @@ def learn(store: pd.DataFrame, p: Any, now: Optional[datetime] = None, balance: 
     st = load()
     from .fit import window_days
     g = store[store.index >= now - pd.Timedelta(days=window_days(now))] if len(store) else store
+    if "fireplace" in history_overlay.separated() and len(g):       # 0.108.0: no fire from before its own history
+        g = g[g.index >= temps.index.min()]
     result: Dict[str, Any] = {"status": "ok", "t0_previous": st.get("t0"), "k_previous": st.get("k")}
     if len(g) > tdd.HORIZON + tdd.WARMUP + 50:
         widest = apply(g, temps, min(T0_GRID))

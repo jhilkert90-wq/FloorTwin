@@ -81,6 +81,8 @@ shadow and active. The switch checks everything needed first and works from the 
    Assistant history, wide tables or a FloorTwin fit grid) go into **Alte Messwerte importieren**
    on the same page. Home Assistant's own values always come first; the import only fills the time before.
    The page warns when both do not fit, for example because an old export lacks a second inverter.
+   With `import_areas` (under trial, page *Entwicklung*) you choose what the import counts for: house model, PV,
+   heat pump, hot water, fireplace, statistics. A separated area learns from Home Assistant alone, at most 60 days back.
 4. **Watch for a few days.** Compare `sensor.floortwin_outlet` with your heating curve. The page
    **Diagnose → Modell & Fit** shows how well the model predicts the room.
 5. **Go active.** Set `mode: active`. FloorTwin then writes the supply setpoint to the sensor

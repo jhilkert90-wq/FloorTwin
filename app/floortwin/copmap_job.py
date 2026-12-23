@@ -25,7 +25,7 @@ from typing import Any, Dict, List, Optional
 
 import pandas as pd
 
-from . import config
+from . import config, history_overlay
 from . import loadforecast as lf
 
 LOGGER = logging.getLogger(__name__)
@@ -105,6 +105,7 @@ def bins_from_events(events: Dict[str, list], since: float, until: float) -> Dic
     return {"bins": state.get("cop_map", {}), "intervals": intervals}
 
 
+@history_overlay.area("heat_pump")
 def relearn(ha_client: Any, now: Optional[datetime] = None, since: Optional[datetime] = None) -> Dict[str, Any]:
     """Rebuild the map from the history of the fit window; writes the result file.
 
@@ -118,7 +119,7 @@ def relearn(ha_client: Any, now: Optional[datetime] = None, since: Optional[date
     start = win_start
     if since is None:                                 # dashboard button / first start: the whole import too
         from .fit import import_start
-        since = import_start()
+        since = import_start("heat_pump")
     if since is not None:
         s0 = pd.Timestamp(since)
         start = min(start, (s0.tz_convert("UTC") if s0.tzinfo else s0.tz_localize("UTC")).floor("10min"))

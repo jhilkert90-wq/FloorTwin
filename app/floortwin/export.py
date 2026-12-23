@@ -59,7 +59,8 @@ STATE_FILES = [
 IMPORT_FILES = {"manifest.json": "History import: covered time per sensor, where Home Assistant takes over (ha), "
                                  "comparison of both (check)",
                 "status.json": "History import: steps of the last apply"}
-MANIFEST_KEYS = ("from", "to", "ha", "check", "days_heating", "days_cooling", "days_neutral")
+MANIFEST_KEYS = ("from", "to", "ha", "check", "days_heating", "days_cooling", "days_neutral",
+                 "separated", "pending")
 
 
 def _import_part(name: str) -> Optional[Dict[str, Any]]:

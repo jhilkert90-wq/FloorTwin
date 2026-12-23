@@ -72,7 +72,9 @@ def compare_view() -> Dict[str, Any]:
     cmp = tf.load_compare()
     short_days = int(config.TWO_NODE_FIT_WINDOW_DAYS)
     uses = bool(config.TWO_NODE_FIT_USE_IMPORT)
-    out: Dict[str, Any] = {"available": bool(cmp) or tf.import_start() is not None,
+    from .. import history_overlay
+    imported = "house" not in history_overlay.separated()          # 0.108.0: without the import there is no choice
+    out: Dict[str, Any] = {"available": imported and (bool(cmp) or tf.import_start() is not None),
                            "short_days": short_days, "uses_long": uses,
                            "current_label": t("ganzer Zeitraum") if uses else t("{n} Tage", n=short_days),
                            "status": (cmp or {}).get("status"), "reason": (cmp or {}).get("reason"),

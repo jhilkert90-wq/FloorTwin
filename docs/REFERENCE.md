@@ -1637,7 +1637,26 @@ listed in the same card and the analysis skips such files.
      column to *— nicht übernehmen —* and press **Übernehmen** again. Days without any PV value do not count
      in the fit, so nothing wrong is learned from them; compressor, defrost and hot water profiles keep the
      old data.
-5. **Import entfernen** forgets the import and relearns everything from Home Assistant alone.
+   - **Per area** (`import_areas`, 0.108.0, under trial, off): the checklist *Wofür der Import zählt* keeps or separates
+     each area. Many sensors serve several areas, so the choice is made per calculation, not per column:
+
+     | Area | Learned from it |
+     |---|---|
+     | Hausmodell | house fit, pattern of the unexplained heat, room models, return valve, sun protection |
+     | PV | the PV power, wherever it is used |
+     | Wärmepumpe | compressor profile, defrosting, COP map |
+     | Warmwasser | duration of the charges, cooling of the tank |
+     | Kamin | course, energy and times of the fires, fireplace heat |
+     | Statistik | heat and electricity of past months (no effect on the control) |
+
+     A separated area learns only from what Home Assistant has, starting at most `two_node_fit_window_days` (60) back.
+     **Auswahl anwenden** relearns only the areas you changed; the others keep their profiles untouched. The CSV data stay
+     stored, so an area can use them again later. If a relearn fails, FloorTwin tries again every hour. The present
+     parameters are the start values of the new house fit. With PV separated but the house kept, the days before Home
+     Assistant's PV values do not count in the fit: nobody knows whether the sun was shining. Archived start data
+     (fit grids) do not return into a separated house model. Switching the option off gives the import back to all areas.
+5. **Import entfernen** forgets the import and relearns everything from Home Assistant alone, the heat pump's long
+   history included.
 
 **All data count the same** (0.41.0)
 - The compressor and defrost profiles no longer forget old data: `profile_half_life_days` is 0 by

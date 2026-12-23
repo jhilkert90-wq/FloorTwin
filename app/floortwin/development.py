@@ -255,7 +255,18 @@ def fire_results() -> Optional[Dict[str, Any]]:
             "columns": [t("Beginn"), t("bisher"), t("neu"), t("gekommen")], "rows": rows}
 
 
+def area_results() -> Optional[Dict[str, Any]]:
+    """Which area uses the history import, from when on and how much it learned from (0.108.0)."""
+    from . import import_areas
+    return import_areas.results()
+
+
 FEATURES: List[Feature] = [
+    Feature(option="import_areas", name=N_("CSV-Import je Bereich"),
+            text=N_("Alte Messwerte aus CSV-Dateien nutzen bisher alle Berechnungen. Eingeschaltet erscheint beim Import eine Checkliste: Hausmodell, PV, Wärmepumpe, Warmwasser, Kamin und Statistik lassen sich einzeln behalten oder trennen. Was getrennt ist, lernt nur aus Home Assistant und nur aus den letzten 60 Tagen. Ausgeschaltet nutzen wieder alle Bereiche den Import; getrennte lernen dann neu."),
+            since="0.108.0", place=N_("Einstellungen → Alte Messwerte importieren"),
+            measured=N_("Geprüft mit nachgebildeten Messwerten: Bleibt nur die Wärmepumpe beim Import, ändern sich ihre Profile nicht, und der Hausfit sieht nur noch Home Assistant."),
+            results=area_results),
     Feature(option="fire_forecast_ramp", name=N_("Ruhiger Start der Kaminprognose"),
             text=N_("Aus den ersten Minuten eines Feuers lässt sich kaum ablesen, wie viel Wärme noch kommt. Bisher rechnet FloorTwin den ersten Messwert auf das ganze Feuer hoch, und der Plan springt. Eingeschaltet zählt zu Beginn der gelernte mittlere Verlauf, nach einer Stunde ganz die Messung."),
             since="0.107.0", place=N_("Einstellungen → Experteneinstellungen → Modell und Fit"),

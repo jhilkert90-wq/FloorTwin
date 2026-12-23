@@ -6,7 +6,8 @@ when an import was applied (:mod:`floortwin.influx_import`).  For an entity whos
 import, the overlay answers from the import inside the time it covers and from HA outside it.  Where HA
 has values of its own it comes first (0.106.1, :mod:`floortwin.import_ha`): the import ends at the first one;
 days that are not suitable for heating (summer) are served as "unavailable" unless a calculation
-asks for them (:func:`day_classes`, 0.41.0).  The sensor is
+asks for them (:func:`day_classes`, 0.41.0).  0.108.0: a calculation names its area (:func:`area`); an area the
+owner separated from the import (``separated`` in the manifest) sees Home Assistant alone.  The sensor is
 resolved through the current configuration, so the import follows a renamed entity.
 """
 
@@ -17,7 +18,7 @@ import os
 import contextlib
 import threading
 from datetime import datetime, timezone
-from typing import Any, Dict, Iterable, Iterator, List, Optional, Tuple
+from typing import Any, Dict, FrozenSet, Iterable, Iterator, List, Optional, Tuple
 
 import numpy as np
 
@@ -28,6 +29,7 @@ _CACHE: Dict[str, Any] = {}
 _LOCK = threading.Lock()
 _CTX = threading.local()
 ALL_CLASSES = frozenset(("heating", "cooling", "neutral"))
+PV_TARGET = "pv_power_entity"
 
 
 @contextlib.contextmanager
@@ -40,6 +42,29 @@ def day_classes(classes: Iterable[str]) -> Iterator[None]:
         yield
     finally:
         _CTX.classes = prev
+
+
+@contextlib.contextmanager
+def area(name: str) -> Iterator[None]:
+    """0.108.0: the reads of this thread belong to this area (``influx_import.AREAS``; default: the house)."""
+    prev = getattr(_CTX, "area", None)
+    _CTX.area = name
+    try:
+        yield
+    finally:
+        _CTX.area = prev
+
+
+def separated() -> FrozenSet[str]:
+    """Areas that do not use the import at present."""
+    st = _state()
+    return frozenset((st["manifest"].get("separated") or ()) if st else ())
+
+
+def _hidden(st: Dict[str, Any], target: str) -> bool:
+    """Whether this thread must not see the imported ``target``: its area, or the PV as a whole."""
+    off = st["manifest"].get("separated") or ()
+    return bool(off) and ((getattr(_CTX, "area", None) or "house") in off or (target == PV_TARGET and "pv" in off))
 
 
 def _excluded(st: Dict[str, Any]) -> np.ndarray:
@@ -165,7 +190,7 @@ def imported(target: str, start: float, end: float) -> Optional[List[Tuple[float
     """(epoch s, value) of the import for [start, end] (with the state at ``start``), None when
     the target is not imported; NaN = unavailable."""
     st = _state()
-    if not st or target not in st["arrays"]:
+    if not st or target not in st["arrays"] or _hidden(st, target):
         return None
     t, v = st["arrays"][target]
     served = _range(st, target)
@@ -189,9 +214,17 @@ def imported(target: str, start: float, end: float) -> Optional[List[Tuple[float
 
 def coverage(target: str) -> Optional[Tuple[float, float]]:
     st = _state()
-    if not st or target not in st["arrays"]:
+    if not st or target not in st["arrays"] or _hidden(st, target):
         return None
     return _range(st, target)
+
+
+def import_ends(targets: Iterable[str]) -> Optional[float]:
+    """0.108.0: until when the import can have been used for these sensors, whatever the areas say; None
+    when none of them is imported."""
+    st = _state()
+    ends = [r[1] for r in (_range(st, tg) for tg in targets if tg in st["arrays"]) if r] if st else []
+    return max(ends) if ends else None
 
 
 def _state_str(v: float, binary: bool) -> str:
@@ -217,7 +250,7 @@ class HistoryOverlay:
             return {}
         out = {}
         for target in st["arrays"]:
-            if "#" in target:
+            if "#" in target or _hidden(st, target):
                 continue
             eid = _entity_of(target)
             if eid and eid in entity_ids:
@@ -271,7 +304,7 @@ class HistoryOverlay:
         target = None
         if st:
             target = next((tg for tg in st["arrays"] if "#" in tg and tg.split("#")[1] == attribute
-                           and _entity_of(tg) == entity_id), None)
+                           and _entity_of(tg) == entity_id and not _hidden(st, tg)), None)
         if target is None:
             return self._client.get_attribute_history(entity_id, attribute, start_time, end_time, timeout=timeout)
         start = _ts(start_time)

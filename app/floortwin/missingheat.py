@@ -46,6 +46,7 @@ MAX_GAP_STEPS = 3
 BETTER_SHARE = 0.95          # the error 12 and 24 h ahead must fall by 5 % …
 COLDER_K, COLDER_OK_K = 0.05, 0.15   # … and the worst 5 % (room colder than expected) must stay within
                              # 0.15 K or not grow by more than 0.05 K
+SETS = ("ordinary", "balance", "weather", "balance_weather")      # fit.set_name()
 _CACHE: Dict[str, Any] = {}
 
 
@@ -84,15 +85,16 @@ def reset() -> None:
 def current_kw() -> Optional[float]:
     """The learned missing heat [kW], None without enough data or when another set is in charge (0.99.0:
     it is what *one* parameter set lacks)."""
-    if bool(state().get("balance")) != _balance():
+    if float(state().get("balance") or 0.0) != _set():
         return None
     v = state().get("kw")
     return float(v) if isinstance(v, (int, float)) else None
 
 
-def _balance() -> bool:
+def _set() -> float:
+    """Number of the parameter set in charge, as the rows of the log are marked (0.111.0: four of them)."""
     from . import fit
-    return fit.balance_active()
+    return float(SETS.index(fit.set_name()))
 
 
 def _num(v: Any) -> float:
@@ -129,7 +131,7 @@ def read_rows(log_path: str, since: float) -> Dict[str, np.ndarray]:
                            + [_num(st.get(k)) for k in ("room", "screed", "dist_kw", "dist_slow_kw")]
                            + [_num(obs.get("corr_screed_kw")), _num(obs.get("corr_room_kw")),
                               _num(obs.get("corr_h")), _num(r.get("missing_heat_kw")),
-                              1.0 if r.get("params_set") == "balance" else 0.0, _num(st.get("profile_kw"))])
+                              float(SETS.index(r["params_set"])) if r.get("params_set") in SETS else 0.0, _num(st.get("profile_kw"))])
     out.sort(key=lambda v: v[0])
     a = np.array(out, dtype=float).reshape(-1, len(cols))
     return {k: a[:, i] for i, k in enumerate(cols)}
@@ -175,6 +177,8 @@ def evaluate(rows: Dict[str, np.ndarray], p: tn.TwoNodeParams) -> Dict[str, Any]
     bad = (near > GAP_S) | ~np.isfinite(rows["heat_kwh"][i])     # row i holds the energy of this step
     gain = np.asarray(tn.gains_kw(p, pv, sun, fire, afternoon_share=tn.afternoon(grid + dt_s / 2.0),
                                   season=solar.season(grid)))
+    if p.lag_h > 0:                               # 0.111.0
+        gain = gain + tn.lag_gain(p, tn.lagged(outdoor, p.lag_h), outdoor)
     coef = gains._coef()
     if coef is not None:
         gain = gain + gains.basis(((grid + dt_s / 2.0) / 3600.0) % 24.0) @ coef
@@ -238,13 +242,13 @@ def maybe_learn(log_path: str, now: Optional[float] = None, force: bool = False)
     """Learn and check at most once a day (cheap otherwise)."""
     now_dt = datetime.fromtimestamp(now, tz=timezone.utc) if now is not None else datetime.now(timezone.utc)
     day = now_dt.strftime("%Y-%m-%d")
-    second = _balance()
-    if not force and state().get("day") == day and bool(state().get("balance")) == second:
+    second = _set()
+    if not force and state().get("day") == day and float(state().get("balance") or 0.0) == second:
         return None
     from .observer import active_params
     ts = now_dt.timestamp()
     rows = read_rows(log_path, ts - EVAL_DAYS * 86400.0)
-    same = rows["balance"] == float(second)                 # 0.99.0: only what the set in charge lacked
+    same = rows["balance"] == second                 # 0.99.0: only what the set in charge lacked
     rows["corr_h"] = np.where(same, rows["corr_h"], np.nan)
     rows["missing_kw"] = np.where(same, rows["missing_kw"], np.nan)
     recent = rows["t"] >= ts - LEARN_DAYS * 86400.0

@@ -88,6 +88,14 @@ def _wind_now(p: tn.TwoNodeParams, m: Any) -> float:
         return 0.0
     return float(tn.wind_gain(p, w, m.room, m.outdoor))
 
+
+def _walls_now(p: tn.TwoNodeParams, m: Any) -> float:
+    """Heat [kW] the walls' delay of the outdoor temperature stands for now (0.111.0)."""
+    if p.lag_h <= 0 or m.outdoor_lag is None or m.outdoor is None:
+        return 0.0
+    return float(tn.lag_gain(p, m.outdoor_lag, m.outdoor))
+
+
 class _Active:
     """Publisher stand-in for the minute loop: it only writes while the last cycle was sending."""
     active = True
@@ -478,6 +486,28 @@ class FloorTwin:
             LOGGER.warning("Recomputing the unexplained heat failed", exc_info=True)
             return None
 
+    def _start_walls(self, p: tn.TwoNodeParams, m: Any, now: float) -> None:
+        """0.111.0: the outdoor temperature behind the walls for a new delay, from the logged outdoor temperatures;
+        without a log the walls are taken as settled at the outdoor temperature of now."""
+        if p.lag_h <= 0 or m.outdoor is None:
+            return
+        have = self.observer.state.get("outdoor_lag")
+        if isinstance(have, dict) and abs(float(have.get("h") or 0.0) - p.lag_h) < 1e-6:
+            return
+        value = float(m.outdoor)
+        try:
+            from . import planeval
+            rows = planeval.read_rows(self.log_path, keys=("meas",),
+                                      since=datetime.fromtimestamp(now - 5.0 * p.lag_h * 3600.0, tz=timezone.utc))
+            seen = [(r["_t"], num((r.get("meas") or {}).get("outdoor"))) for r in rows]
+            seen = [(ts, v) for ts, v in seen if v is not None and ts < now]
+            if seen:
+                dt = np.diff([ts for ts, _v in seen] + [now]) / 3600.0       # each value holds until the next one
+                value = float(tn.lagged([v for _ts, v in seen], p.lag_h, dt_h=dt)[-1])
+        except Exception:
+            LOGGER.warning("Outdoor temperature behind the walls not read from the log", exc_info=True)
+        self.observer.set_outdoor_lag(p, value)
+
     def _save(self) -> None:
         self.state["observer"] = self.observer.state
         self.state["controller"] = self.ctrl
@@ -662,6 +692,8 @@ class FloorTwin:
         signature = [p_source] + [round(getattr(p, k), 4) for k in ("cr", "cs", "r", "u", "gpv", "bl", "gfp", "q0", "s0", "eta")]
         if p.sun_ref:
             signature.append(round(p.sun_ref, 4))         # 0.105.0
+        if p.lag_h:
+            signature.append([round(p.lag_h, 2), round(p.uw, 4)])      # 0.111.0
         self._note_sensors(m, p, now, row)
         self.observer.profile = gains.observer_coef()         # 0.109.0: None unless switched on
         others = self._other_params_changed(p)
@@ -698,10 +730,11 @@ class FloorTwin:
             if self.observer.rebase(reason, start):
                 row_rebased = reason if not start else f"{reason}, start {start:+.2f} kW"
             self.state["params_signature"] = signature
+        self._start_walls(p, m, now)
         self.state["params_used"] = p.as_dict()
         self._log_params(p, now)
-        if p_source == "auto" and fit.balance_active():
-            row["params_set"] = "balance"            # 0.99.0: the set fitted with the heat balance
+        if p_source == "auto" and fit.set_name() != "ordinary":
+            row["params_set"] = fit.set_name()       # 0.99.0: the set fitted with the heat balance, 0.111.0: weather
         LOGGER.debug("Inputs: room=%s outdoor=%s supply=%s return=%s heat=%s kW pv=%.2f kW sun=%s fire=%s dhw=%s "
                      "mode=%s (%s=%r) params=%s %s", m.room, m.outdoor, m.outlet, m.inlet, m.power_kw, m.pv_kw, m.sun,
                      m.fireplace, m.dhw, mode, config.HEATING_CONTROL_ENTITY, raw_mode, p_source, signature[1:])
@@ -745,6 +778,7 @@ class FloorTwin:
                         "; %.2f kWh not repaid in time (controller C replaces it via the screed)" % dfr["rest_kwh"] if dfr.get("rest_kwh") else "")
         prev_supply = num((self.observer.state.get("last_input") or {}).get("outlet"))   # interval start
         obs_info = self.observer.observe(now, m, p, ip)
+        m.outdoor_lag = self.observer.outdoor_lag
         if energies and last_t:
             sup = [v for v in (prev_supply, m.outlet) if v is not None]
             loadforecast.learn(self.load, float(last_t), now, energies, m.outdoor, mode,
@@ -771,7 +805,7 @@ class FloorTwin:
                 if b_mode == "cooling" else config.TARGET_INDOOR_TEMP_ENTITY
             gain_now = float(tn.gains_kw(p, m.sun_kw, m.sun, m.fireplace, x[2] if x else 0.0,
                                          afternoon_share=tn.afternoon(now), season=solar.season(now))) \
-                + gains.value_at(self.observer.profile, now) + _wind_now(p, m)
+                + gains.value_at(self.observer.profile, now) + _wind_now(p, m) + _walls_now(p, m)
             b = building.publish(pub, p, num(self.ha.get_state(b_entity, states)), m.outdoor, b_mode,
                                  gain_now, p_source)
             if b is not None:
@@ -1019,7 +1053,7 @@ class FloorTwin:
         if outside_hours or not ready:
             gain_now = float(tn.gains_kw(p, m.sun_kw, m.sun, m.fireplace, afternoon_share=tn.afternoon(now),
                                          season=solar.season(now))) \
-                + _wind_now(p, m)
+                + _wind_now(p, m) + _walls_now(p, m)
             raw = controller.emergency_curve(p, target_eff, m.outdoor, gain_now)
             c = dict(c) if ready else {}
             c.update(outlet_c=c.get("outlet_raw"), outlet_raw=rnd(raw, 2))

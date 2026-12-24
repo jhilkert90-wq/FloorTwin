@@ -76,6 +76,7 @@ class TwoNodeParams:
     kv: float = 0.0         # heat taken from the floor loop while a return valve is open [kW] (0.42.0)
     dpv: float = 0.0        # extra room heat per kW PV after solar noon [kW/kW] (0.43.0)
     uw: float = 0.0         # extra heat loss per K indoor-outdoor and m/s wind [kW/(K·m/s)] (0.76.0)
+    lag_h: float = 0.0      # time constant of the walls: the loss follows the outdoor temperature this late [h] (0.111.0)
     sun_ref: float = 0.0    # solar.season() the gpv stands for; 0 = gpv is the same all year (0.105.0)
     flow_lpm: float = 13.2  # heating circuit flow [l/min]
     p_max: float = 8.0      # maximum heat pump output [kW]
@@ -104,7 +105,7 @@ class TwoNodeParams:
         ) and min(self.cr, self.cs, self.r, self.u) > 0
 
     def as_dict(self) -> Dict[str, float]:
-        return {k: float(v) for k, v in asdict(self).items() if k != "sun_ref" or v}
+        return {k: float(v) for k, v in asdict(self).items() if k not in ("sun_ref", "lag_h") or v}
 
     def with_sun_ref(self, ref: float) -> "TwoNodeParams":
         """The same sun heat with ``gpv`` and ``dpv`` standing for another season (0.105.0)."""
@@ -154,6 +155,31 @@ def wind_gain(p: TwoNodeParams, wind_ms: Any, room: Any, outdoor: Any) -> Any:
     gave about +0.08 kW per m/s at a typical 18 K.  Missing wind (NaN) counts as calm."""
     w = np.nan_to_num(np.asarray(wind_ms, dtype=float), nan=0.0)
     return -p.uw * np.maximum(0.0, w) * (np.asarray(room, dtype=float) - np.asarray(outdoor, dtype=float))
+
+
+def lagged(values: Any, lag_h: float, start: Optional[float] = None, dt_h: Any = STEP_H) -> np.ndarray:
+    """The outdoor temperature as the walls pass it on (0.111.0): first order with the time constant ``lag_h``.
+
+    ``values[k]`` holds during step ``k`` of ``dt_h`` hours (scalar or per step); the result is the value at its
+    end.  A missing value (NaN) keeps the state.  ``start`` None: the first known value."""
+    x = np.asarray(values, dtype=float)
+    if lag_h <= 0.0:
+        return x.copy()
+    share = 1.0 - np.exp(-np.broadcast_to(np.asarray(dt_h, dtype=float), x.shape) / float(lag_h))
+    y = float("nan") if start is None else float(start)
+    out = np.empty(x.shape)
+    for k, (v, a) in enumerate(zip(x.tolist(), share.tolist())):
+        if v == v:                                    # not NaN
+            y = y + a * (v - y) if y == y else v
+        out[k] = y
+    return out
+
+
+def lag_gain(p: TwoNodeParams, outdoor_lagged: Any, outdoor: Any) -> Any:
+    """Room heat [kW] that turns the loss ``u · (room − outdoor)`` into ``u · (room − lagged outdoor)`` (0.111.0).
+
+    As a gain, so everything that needs the real outdoor temperature (COP, defrost, compressor limits) keeps it."""
+    return p.u * (np.asarray(outdoor_lagged, dtype=float) - np.asarray(outdoor, dtype=float))
 
 
 def planned_power(p: TwoNodeParams, outlet: Any, ts: Any, heating: Any = 1.0) -> Any:

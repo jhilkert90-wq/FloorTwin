@@ -440,6 +440,12 @@ Mit `pv_forecast_entity` plant FloorTwin die Sonne im Voraus.
             watts: "{{ forecast.watts }}"
   ```
 
+- **Verzögerung der Wände und Wind (0.111.0, in Erprobung):** Eine Änderung der Außentemperatur kommt erst Stunden
+  später innen an, und Wind kostet zusätzlich Wärme. Schalte **Entwicklung → Verzögerung der Wände und Wind** ein.
+  FloorTwin findet selbst heraus, wie groß die Verzögerung in deinem Haus ist und ob der Wind zählt (braucht
+  `wind_speed_entity`). Es nutzt beides nur, wenn die Vorhersage deiner Raumtemperatur damit nachweislich besser wird,
+  und prüft das jede Woche neu. Einzustellen gibt es nichts. Nötig sind mindestens 21 Tage Heizbetrieb; die Tabelle
+  dort zeigt das Ergebnis, auch solange die Funktion aus ist.
 - **Ruhiger Start der Kaminprognose (0.107.0, in Erprobung):** Aus den ersten Minuten eines Feuers lässt sich kaum
   ablesen, wie viel Wärme noch kommt. Schalte **Entwicklung → Ruhiger Start der Kaminprognose** ein (braucht
   `fireplace_temp_entity`). Zu Beginn zählt der gelernte mittlere Verlauf, nach einer Stunde nur die gemessene

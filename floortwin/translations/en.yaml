@@ -314,6 +314,12 @@ configuration:
     description: >-
       Counts the daily profile also while learning the unexplained heat, which then no longer depends
       on the time of day. Off: as before. Switch and results on the page "Development".
+  two_node_weather_loss:
+    name: '[Model] Delay of the walls and wind (under trial)'
+    description: >-
+      Learns how late the outdoor temperature arrives inside and how much heat the wind costs, and uses both
+      only when they demonstrably predict this house's room temperature better. Off: as before.
+      Switch and results on the page "Development".
   two_node_airing_drop_k:
     name: '[Model] Detect airing from a fall of (K)'
     description: >-

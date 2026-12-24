@@ -350,6 +350,37 @@ def defrost_results() -> Optional[Dict[str, Any]]:
                       f"{num(d['taken'], 1)} kWh"] for d in reversed(found[-DEFROST_ROWS:])]}
 
 
+def weather_results() -> Optional[Dict[str, Any]]:
+    """What the last check of the walls' delay and the wind found (0.111.0), also while switched off."""
+    from . import weatherloss
+    r = weatherloss.record()
+    if r is None:
+        return None
+    if r.get("status") != "ok":
+        return {"text": t("Noch zu wenige Messwerte: FloorTwin braucht mindestens {n} Tage Heizbetrieb.",
+                          n=int(weatherloss.MIN_DAYS)), "columns": [], "rows": []}
+    c, plain, why = r["choice"], r["without"], r["why"]
+    if r["used"]:
+        text = t("FloorTwin nutzt beides, weil die Vorhersage damit nachweislich besser ist.") if c["wind"] and c["lag_h"] else (
+            t("FloorTwin nutzt den Wind, weil die Vorhersage damit nachweislich besser ist. Eine Verzögerung hilft hier nicht.") if c["wind"]
+            else t("FloorTwin nutzt die Verzögerung, weil die Vorhersage damit nachweislich besser ist. Der Wind bringt hier keinen Vorteil oder es fehlt ein Windsensor."))
+        if not config.TWO_NODE_WEATHER_LOSS:
+            text = t("Eingeschaltet:") + " " + text
+    elif why in ("implausible", "bounds", "disturbance"):
+        text = t("FloorTwin nutzt nichts davon, weil die gelernten Werte nicht plausibel sind. Es prüft morgen neu.")
+    elif why == "noise":
+        text = t("FloorTwin nutzt nichts davon: Der Vorteil ist noch nicht sicher genug. Es prüft jede Woche neu.")
+    else:
+        text = t("FloorTwin nutzt nichts davon: Die Vorhersage wird in diesem Haus damit nicht besser. Es prüft jede Woche neu.")
+    rows = [[t("Verzögerung der Außentemperatur"), "–", f"{num(c['lag_h'], 0)} h" if c["lag_h"] else t("keine")],
+            [t("Wärmeverlust durch Wind"), "–", f"{num(1000.0 * c['uw'], 1)} W/K je m/s" if c["wind"] else t("keiner")]]
+    rows += [[name, f"{num(plain[k], 3)} K", f"{num(c[k], 3)} K"]
+             for name, k in ((t("Fehler der Raumtemperatur nach 8 h"), "mae_8h"),
+                             (t("Fehler der Raumtemperatur nach 24 h"), "mae_24h"))]
+    return {"text": text + " " + t("Geprüft mit {n} Tagen, jeweils an Tagen, die beim Lernen fehlten.", n=num(r["days"], 0)),
+            "columns": ["", t("bisher"), t("beste gefundene Wahl")], "rows": rows}
+
+
 def area_results() -> Optional[Dict[str, Any]]:
     """Which area uses the history import, from when on and how much it learned from (0.108.0)."""
     from . import import_areas
@@ -357,6 +388,11 @@ def area_results() -> Optional[Dict[str, Any]]:
 
 
 FEATURES: List[Feature] = [
+    Feature(option="two_node_weather_loss", name=N_("Verzögerung der Wände und Wind"),
+            text=N_("Eine Änderung der Außentemperatur kommt durch die Wände erst Stunden später innen an, und Wind kostet zusätzlich Wärme. Bisher rechnet FloorTwin mit der Außentemperatur des Augenblicks. Eingeschaltet findet es selbst heraus, wie groß die Verzögerung in deinem Haus ist und ob der Wind zählt. Es nutzt beides nur, wenn die Vorhersage damit nachweislich besser wird, sonst bleibt alles wie bisher. Gelernt wird jede Nacht, auch ausgeschaltet."),
+            since="0.111.0", place=N_("Einstellungen → Experteneinstellungen → Modell und Fit"),
+            measured=N_("Nachgerechnet mit 40 Tagen eines Hauses: Fehler der Raumtemperatur nach 24 h 0,14 statt 0,19 K, nach 8 h kaum anders. In 14 simulierten Häusern ohne diese Effekte blieb die Funktion jedes Mal ungenutzt, in 8 mit beiden Effekten wurde sie jedes Mal genutzt."),
+            results=weather_results),
     Feature(option="storage_defrost_due", name=N_("Nächste Abtauung im Plan"),
             text=N_("Eine Abtauung holt Wärme aus dem Estrich. Der Plan kennt das bisher nur als Durchschnitt und hält den Estrich kurz vor einer Abtauung für zu voll. Dann plant er zum Beispiel eine Pause, die er nach der Abtauung wieder streicht. Eingeschaltet zieht er die Wärme ab, die die nächste Abtauung voraussichtlich kostet."),
             since="0.110.0", place=N_("Einstellungen → Experteneinstellungen → Speicher und Preise"),

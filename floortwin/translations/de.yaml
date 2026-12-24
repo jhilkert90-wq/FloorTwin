@@ -307,6 +307,12 @@ configuration:
     description: >-
       Rechnet das Tagesprofil auch beim Lernen der unerklärten Wärme mit, die damit nicht mehr von der
       Uhrzeit abhängt. Aus: wie bisher. Schalter und Auswertung auf der Seite „Entwicklung“.
+  two_node_weather_loss:
+    name: '[Modell] Verzögerung der Wände und Wind (in Erprobung)'
+    description: >-
+      Lernt, wie spät die Außentemperatur innen ankommt und wie viel Wärme der Wind kostet, und nutzt beides
+      nur, wenn es die Raumtemperatur dieses Hauses nachweislich besser vorhersagt. Aus: wie bisher.
+      Schalter und Auswertung auf der Seite „Entwicklung“.
   two_node_airing_drop_k:
     name: '[Modell] Lüften erkennen ab Abfall (K)'
     description: >-

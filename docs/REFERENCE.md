@@ -324,6 +324,24 @@ The forecast is only a little better; the gain is a plan that stays. Log rows ca
 `state.profile_kw`, and the table on the card compares the range of the planned unexplained heat within a day. Without
 an active daily profile the option changes nothing. The fit and the learning of the profile are unchanged.
 
+**Delay of the walls and wind** (`two_node_weather_loss`, 0.111.0, off). The model loses heat to the outdoor
+temperature of the moment. Real walls pass a change on hours later, and wind takes heat on top. How much of either
+matters depends on the house, so there is nothing to set:
+- **Delay:** the loss follows a smoothed outdoor temperature. Its time constant (0 to 24 h) is searched in your data.
+- **Wind:** only with `wind_speed_entity`, and only if it improves the forecast by at least 2 % more.
+- **Whether it is used:** the last weeks (`two_node_fit_window_days`, at least 21 days) are cut into 5 periods, each
+  predicted by a model learned from the other four. The best choice is used only when the room temperature 24 h ahead is
+  at least 5 % better, by more than the scatter between two-day blocks (1.6 standard errors), and not worse 8 h ahead.
+- The choice is made again every 7 days. Once in use it stays while it is not worse, and changes only for something at
+  least 2 % better. In between only the parameters follow, night by night, with the usual limits.
+- The result is a parameter set of its own (`params_weather.json`, with its own daily pattern). It builds on the set in
+  charge without it, the ordinary one or that of the heat balance. After switching `two_node_fit_heat_balance` it pauses
+  until the next night. It is learned while the option is off, too; the control then does not use it.
+- COP, defrosts and all limits keep using the real outdoor temperature.
+- 40 days of one house, mean error of the room temperature 24 h ahead: 0.14 instead of 0.19 K (0.14 instead of 0.175 K
+  with the heat balance), 8 h ahead hardly different. A single month cannot tell delays of 6 to 16 h apart well.
+  Simulated houses: with a delay of 8 h and wind loss, 8 of 8 were recognised; without both, 0 of 14 used it.
+
 **Heat balance in the fit** (`two_node_fit_heat_balance`, 0.99.0, off). The ordinary fit sees supply
 and room only. If the model puts too much heat into the floor, it learns a heat loss that is too high
 and the two errors cancel at the supply – not in the storage plan, which counts kWh. A second set is

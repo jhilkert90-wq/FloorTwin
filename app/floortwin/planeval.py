@@ -220,6 +220,14 @@ def hourly_inputs(rows: List[Dict[str, Any]], p: tn.TwoNodeParams) -> Optional[D
     keys = ("ta", "gain", "price", "pv", "target")
     out = {k: [] for k in keys}
     last = {"ta": 5.0, "gain": p.q0, "price": None, "pv": 0.0, "target": 21.0}
+    walls: Dict[float, float] = {}                               # 0.111.0: heat of the walls' delay per row
+    if p.lag_h > 0:
+        known = [r for r in rows if (r.get("meas") or {}).get("outdoor") is not None]
+        ta_r = np.array([float(r["meas"]["outdoor"]) for r in known])
+        dt = np.diff([r["_t"] for r in known], prepend=known[0]["_t"]) / 3600.0 if known else np.empty(0)
+        walls = dict(zip((r["_t"] for r in known),
+                         tn.lag_gain(p, tn.lagged(ta_r, p.lag_h, (known[0]["meas"].get("outdoor_lag") if known else None),
+                                                  dt), ta_r).tolist()))
     for b in buckets:
         vals = {k: [] for k in keys}
         for r in b:
@@ -232,6 +240,7 @@ def hourly_inputs(rows: List[Dict[str, Any]], p: tn.TwoNodeParams) -> Optional[D
             g += float(stt.get("profile_kw") or 0.0)              # 0.109.0: then not in dist_kw
             if p.uw and m.get("wind") is not None and m.get("room") is not None and m.get("outdoor") is not None:
                 g += float(tn.wind_gain(p, float(m["wind"]), float(m["room"]), float(m["outdoor"])))   # 0.76.0
+            g += walls.get(r["_t"], 0.0)
             vals["gain"].append(g)
             if sto.get("price"):
                 vals["price"].append(float(sto["price"][0]))

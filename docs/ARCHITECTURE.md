@@ -1303,6 +1303,23 @@ prediction state of the live observer stay. Without 12 h of log: `Observer.trans
 `d' = d + lasting(old, Ts) − lasting(new, Ts + Δs0)` with `lasting = (Ts−Tr)/R − U·(Tr−Ta) + q0 + wind`; sun and fire
 are left out on purpose. `state["dist_replay_01090"]`: the one-time recomputation after the update.
 
+### Delay of the walls and wind (`weatherloss.py`, `two_node_weather_loss`, 0.111.0)
+- **Model:** `TwoNodeParams.lag_h`; `model.lagged` is the first-order lag of the outdoor temperature (value at the end of
+  the step, NaN keeps it). It enters as a gain, `model.lag_gain = U·(Ta_lagged − Ta)`, so `ta` stays the real one everywhere.
+  `lag_h` 0 is left out of `as_dict`, and everything computes as before.
+- **Selection** (`choose`, every `CHOOSE_DAYS`): `FOLDS` blocked periods; training windows that reach into the held-out
+  one, warm-up included, are left out. Lags `LAGS_H`, then halfway to the neighbours of the best one; with wind the best lag,
+  half of it and none. Each fit is followed by its own daily pattern, or the delay would be credited with what the pattern
+  explains. Fires are left out of the comparison when enough windows remain. `PRIOR_WEIGHT` is weak: the set in charge was
+  learned from the held-out days too.
+- **Set:** `params_weather.json` = choice, comparison (`tried`), `used`, `why`, `balance` (which set it was built on), and
+  while used `params`. `fit.weather_active()` decides; `fit.set_name()` names the set in charge (`params_set` in the log,
+  `missingheat.SETS`). Daily pattern in `gain_profile_weather.json`; the fire heat is that of the set underneath.
+- **Runtime:** the observer keeps `outdoor_lag` `{h, v}` in its state and moves it with every sub-step; a new `h` starts from
+  the logged outdoor temperatures of the last 5·`h` (`_start_walls`). The cycle puts the value into `m.outdoor_lag` (logged),
+  `forecast.horizon_inputs` continues it over the forecast. Whoever computes gains from logged weather has to add it
+  (`planeval.hourly_inputs`, `missingheat.evaluate`, `data.Windows.lag_gain`).
+
 ### Fewer stops (`storage_defrost_due`, `storage_min_pause_hours`, `hp_gm_no_step_limit`, 0.110.0)
 - `defrostdue.update` is called once per cycle by `FloorTwin._defrost_due`, before the plan, with the interval's mean heat;
   state in `state["defrost_due"]`. Factor and typical cycle loss: `dfprofile.net_factor` / `cycle_loss_kwh` at the present

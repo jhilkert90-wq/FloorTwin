@@ -518,8 +518,7 @@
   GM floor.
 
 ## Known issues
-- Observer disturbance stays around −0.9 kW in daytime (2026-12-03/04); cause not yet known
-  (PV gain suspected).
+- Observer disturbance around −0.9 kW in daytime (2026-12-03/04): gone in the later evaluation (see learnings.md).
 
 ## Works (0.37.0)
 - DHW: GM steered during the charge when heat follows (seamless switch to heating); compressor
@@ -713,7 +712,6 @@
 - Screed as storage: phases 1, 2, 4, 5 done (active since 0.10.0); open: 3 (offline replay on real
   prices), 6 (COP vs supply), real-house validation of active.
 - Later: cooling control.
-- The dashboard UI is German only.
 
 ## Backlog
 - Dashboard: label the screed as a model value and show the return temperature next to it (see

@@ -187,7 +187,9 @@ pump: FloorTwin's own when active, the legacy outlet in shadow.
   heat, so the drive asks for the gross heat of that frequency.
 - 0.37.0 planning reserve: `storage.plan` raises the lower band of the room constraint by
   `storage_comfort_reserve_k` (≤ `price_expensive_offset_k`); `band` reports `low`, `low_planned`,
-  `reserve_k` (0.91.0: per hour, see the uncertainty reserve under statistics).
+  `reserve_k` (0.91.0: per hour, see the uncertainty reserve under statistics). 0.109.1: the constraint still has the
+  planning line `low_plan`, but `status` and `band_violation_kh` are judged against `low` (the slack of the constraint is
+  not the violation); `below_band_k`, `reserve_used_kh`.
 
 ## Fireplace from its temperature (`fireplace.py`, 0.35.0)
 - `read_measurement`: `fireplace` = share = clip((T − t0)/(60 − t0), 0, 2) from

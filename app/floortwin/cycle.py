@@ -1291,13 +1291,15 @@ class FloorTwin:
                                    "gm_at_announce": (prev.get("gm_at_announce") if prev.get("start_announced")
                                                       else est_plan.get("gm_now")) if announced else None}
         keys = ("status", "savings_eur", "savings_eur_per_day", "plan_cost_eur", "baseline_cost_eur",
-                "band_violation_kh", "prices_known_hours", "solve_ms", "solver", "plan_starts",
+                "band_violation_kh", "below_band_k", "reserve_used_kh",
+                "prices_known_hours", "solve_ms", "solver", "plan_starts",
                 "plan_longest_run_h", "baseline_starts", "baseline_longest_run_h", "min_heat_kw",
                 "start_cost_eur", "min_run_hours", "heat_limits_source", "running_now",
                 "plan_change_kwh", "plan_change_eur_per_kwh", "run_hours_left", "track_c_hours",
                 "fire_heat_kwh", "fire_el_kwh", "fire_saving_eur",
                 "curve_heat_kwh", "curve_el_kwh", "curve_cost_eur", "savings_vs_curve_eur",
-                "stored_diff_kwh", "stored_diff_eur")              # 0.106.2
+                "stored_diff_kwh", "stored_diff_eur",              # 0.106.2
+                "band")                                            # 0.109.1: the limits in force, for the export
         row["storage"] = {k: result.get(k) for k in keys}
         row["storage"]["start_withdrawn"] = withdrawn
         row["storage"]["unexplained_kwh"] = rnd(unexplained, 2)

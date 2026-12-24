@@ -182,3 +182,4 @@ Facts stated by the user unless marked otherwise.
   the north roof included: it matters for cooling in summer. In April/May 2026 the south side was extended by
   5 kWp, from 10 to 15 kWp, with a second inverter. `sensor.pv_leistung_gefiltert` is the sum of both roofs (owner,
   2026-12-23); the imported CSV data may lack the second inverter (they do).
+- **Comfort band (owner, 2026-12-24):** he changed the lower limit ("Absenken") from 0.2 to 0.1 K on 23 Dec 2026.

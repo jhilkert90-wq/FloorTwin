@@ -8,6 +8,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.109.1] - 2026-12-24
+
+### Fixed
+- **"The plan violates the comfort band" without a violation:** the plan keeps a planning reserve above the lower edge of
+  the band (0.05 K by default), and FloorTwin reported a violation as soon as the plan used a little of it. With a small
+  lowering of 0.1 K that happened in normal operation. Now only leaving the band itself counts, and the page says by how
+  much: "in the plan the room is up to 0.07 K below the comfort band". The control is unchanged.
+- **Diagnose:** the share of plans that could not keep the comfort band counts only real violations, from this version on.
+
+### Added
+- **Log and export:** each cycle holds the band limits in force, how far the plan goes below the band and how much of the
+  reserve it uses.
+
 ## [0.109.0] - 2026-12-24
 
 ### Added
@@ -2523,7 +2536,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.109.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.109.1...HEAD
+[0.109.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.109.0...v0.109.1
 [0.109.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.108.2...v0.109.0
 [0.108.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.108.1...v0.108.2
 [0.108.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.108.0...v0.108.1

@@ -637,6 +637,11 @@ comfort band in which the storage planner may move the room:
 this much above the lower edge, so a disturbance the plan cannot foresee (airing, a longer hot
 water charge) does not take the room below the band at once. It applies to the planning only and
 is never larger than `price_expensive_offset_k`; 0 plans right to the edge as before.
+Using the reserve is not a violation of the band (0.109.1): `status` is `band_violated` only when the planned room
+leaves the band itself by more than 0.01 K · h in total. `below_band_k` says how far the plan goes below the lower edge at
+most, `band_violation_kh` how much in total (upper limits included), `reserve_used_kh` how much of the reserve it uses.
+Until 0.109.0 the use of the reserve was reported as a violation too. Each cycle row holds the limits in force
+(`storage.band`).
 
 **Uncertainty reserve (0.91.0):** `storage_reserve_k_per_k` (expert, default 0 = off) raises the
 reserve inside a stretch of hours above the mean price: reserve = `storage_comfort_reserve_k` +

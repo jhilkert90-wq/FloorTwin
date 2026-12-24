@@ -143,6 +143,68 @@ def test_infeasible_start_is_reported_not_crashing():
     assert r["status"] == "band_violated" and r["band_violation_kh"] > 0
 
 
+@pytest.mark.parametrize("shift", [None, 0.2])
+def test_the_planning_reserve_is_no_band_violation(shift):
+    """0.109.1, owner's nights 23./24.12.2026: the plan started 0.002 K below its planning line (0.05 K above the
+    band's edge), never left the band, and the dashboard said "the comfort band is violated"."""
+    ss = tn.steady_state(P, 22.3, 0.0, P.q0)
+    ta, gain, s = np.zeros(N), np.full(N, P.q0), shift or 0.0
+
+    def plan(room):
+        base = lf.simulate_heat(P, room + s, ss["slab"], ta, gain, 22.3 + s)
+        return storage.plan(P, room=room + s, screed=ss["slab"], ta=ta, gain=gain, target=22.3, prices=[0.40] * H,
+                            pv_surplus_kw=[0.0] * H, cop=[4.6] * H, baseline_heat=base,
+                            target_shift=None if shift is None else [s] * N)
+
+    r = plan(22.22)                                         # planning line 22.25, edge 22.20
+    assert r["status"] == "ok" and r["band_violation_kh"] == 0.0 and r["below_band_k"] == 0.0
+    assert r["reserve_used_kh"] >= storage.VIOLATION_REPORT_KH
+    assert "violated" not in storage.summary_line(r) and "planning reserve used" in storage.summary_line(r)
+    r = plan(22.12)                                         # really below
+    assert r["status"] == "band_violated" and 0.05 < r["below_band_k"] < 0.1
+    assert 0 < r["band_violation_kh"] < r["below_band_k"] * H
+    assert "K below it" in storage.summary_line(r)
+    r = plan(22.3)
+    assert r["status"] == "ok" and r["reserve_used_kh"] < storage.VIOLATION_REPORT_KH
+    assert "reserve" not in storage.summary_line(r)
+
+
+def test_the_page_says_how_far_below_the_band():
+    from floortwin import i18n
+    from floortwin.web import why
+    row = {"ts": "2026-12-24T00:07:00+00:00", "C": {"source": "storage"},
+           "storage": {"status": "band_violated", "heat_kw": [3.0] * H, "below_band_k": 0.067}}
+
+    def text(lang, **sto):
+        token = i18n.set_lang(lang)
+        try:
+            return why._plan_sentence({**row, "storage": {**row["storage"], **sto}})["text"]
+        finally:
+            i18n.LANG.reset(token)
+
+    assert "bis zu 0,07 K unter dem Komfortband" in text("de") and "up to 0.07 K below the comfort band" in text("en")
+    assert "0,01 K" in text("de", below_band_k=0.003)
+    assert "Komfortband wird im Plan verletzt" in text("de", below_band_k=0.0)       # only an upper limit
+    assert "Komfortband" not in text("de", status="ok", reserve_used_kh=0.06, below_band_k=0.0)
+
+
+def test_the_evaluation_counts_only_real_violations(tmp_path):
+    """Rows before 0.109.1 also say ``band_violated`` when only the planning reserve was used."""
+    import json
+    from floortwin import report
+
+    def share(*plans):
+        path = tmp_path / "log.jsonl"
+        path.write_text("".join(json.dumps(
+            {"type": "cycle", "ts": f"2026-12-24T0{i}:00:00+00:00", "status": 2, "target": 22.3, "meas": {"room": 22.3},
+             "storage": {"savings_eur_per_day": 0.1, **p}}) + "\n" for i, p in enumerate(plans)), encoding="utf-8")
+        return report.summarize_floortwin(*report.load_log(str(path)))["storage"]["violated_share"]
+
+    old, ok = {"status": "band_violated"}, {"status": "ok", "below_band_k": 0.0}
+    assert share(old, old) == 0.0
+    assert share(old, ok, {"status": "band_violated", "below_band_k": 0.05}) == pytest.approx(0.5)
+
+
 def test_convex_electricity_segments():
     segs = storage._segments(3.0, 4.0, 0.92, 8.0, 0.025)
     assert segs[0] == (3.0, 0.25)
@@ -179,6 +241,8 @@ def test_shadow_cycle_publishes_plan_and_logs(caplog):
     assert attrs["savings_eur"] >= -0.02 and value == attrs["heat_kw"][0]
     assert row["storage"]["status"] in ("ok", "band_violated") and len(row["storage"]["heat_kw"]) == 24
     assert len(row["storage"]["pv_kw"]) == 24              # 0.76.1: gross PV for the charts
+    assert row["storage"]["below_band_k"] is not None and row["storage"]["reserve_used_kh"] is not None
+    assert row["storage"]["band"]["low"] == pytest.approx(22.2, abs=0.02)      # 0.109.1: the limits in force
     assert "Storage plan (24h" in caplog.text
     # shadow does not change control: same outlet as without the planner
     config.set_option("storage_mode", "off")

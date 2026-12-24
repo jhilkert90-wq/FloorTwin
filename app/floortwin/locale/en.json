@@ -57,6 +57,7 @@
  " – Rücklauf gerade um {k} K korrigiert": " – return currently corrected by {k} K",
  " – Speicherplan ungültig, Regler C ohne Offsets": " – storage plan invalid, controller C without offsets",
  " – das Komfortband wird im Plan verletzt": " – the plan violates the comfort band",
+ " – der Raum liegt im Plan bis zu {k} K unter dem Komfortband": " – in the plan the room is up to {k} K below the comfort band",
  " – der Kamin heizt": " – the fireplace is heating",
  " – holt {kw} kW aus dem Estrich zurück": " – taking {kw} kW back from the screed",
  " – {kw} statt {base} kW": " – {kw} instead of {base} kW",

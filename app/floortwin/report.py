@@ -141,6 +141,7 @@ def load_log(path: str, since: Optional[pd.Timestamp] = None,
         "fireplace": (r.get("meas") or {}).get("fireplace"),
         "storage_savings_day": (r.get("storage") or {}).get("savings_eur_per_day"),
         "storage_status": (r.get("storage") or {}).get("status"),
+        "storage_below_k": (r.get("storage") or {}).get("below_band_k"),
     } for r in rows if r.get("type") == "cycle"])
     for df in (res, cyc):
         if len(df):
@@ -468,9 +469,11 @@ def summarize_floortwin(res: pd.DataFrame, cyc: pd.DataFrame) -> Dict[str, Any]:
     if "storage_savings_day" in cyc:
         sav = pd.to_numeric(cyc.storage_savings_day, errors="coerce").dropna()
         if len(sav):
+            # 0.109.1: older rows also count plans that only used the planning reserve
+            real = cyc.storage_status[cyc.storage_below_k.notna()] if "storage_below_k" in cyc else cyc.storage_status[:0]
             out["storage"] = {"mean_eur_day": float(sav.mean()), "max_eur_day": float(sav.max()),
                               "plans": int(len(sav)),
-                              "violated_share": float((cyc.storage_status == "band_violated").mean())}
+                              "violated_share": float((real == "band_violated").mean()) if len(real) else 0.0}
     pub = pd.to_numeric(cyc.published, errors="coerce")
     jumps = pub.diff().abs().dropna()
     if len(jumps):

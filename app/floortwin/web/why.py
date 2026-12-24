@@ -72,7 +72,9 @@ def _plan_sentence(row: Dict[str, Any]) -> Optional[Dict[str, str]]:
             parts.append(t("Pause {a}–{b} Uhr", a=a, b=b))
     text = ", ".join(parts)
     if status == "band_violated":
-        text += t(" – das Komfortband wird im Plan verletzt")
+        below = sto.get("below_band_k")                 # 0.109.1; 0: only an upper limit
+        text += (t(" – der Raum liegt im Plan bis zu {k} K unter dem Komfortband", k=_de(max(below, 0.01), 2)) if below
+                 else t(" – das Komfortband wird im Plan verletzt"))
     if c.get("source") != "storage":
         text += t(" (Plan rechnet nur mit, Regler C regelt)")
     return _item("Speicherplan", text + ".")

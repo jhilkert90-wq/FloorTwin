@@ -1162,3 +1162,47 @@
 - Closed-loop comparisons need a start near the final disturbance, else learning progress looks like an error; 1 kWh over 24 h
   is only 0.04 kW, the filter's own noise is about half of that.
 - `FakeHA` tests with artificial times: `blocking_changed` reads the real clock; replace `cycle.time`.
+
+## Does moving the room pay? (0.109.1, replay of 2 to 23 Dec 2026)
+- Owner's weather, sun, fires and prices, heat demand matched to the measured heat per day; perfect forecast, no hot water.
+  Savings against even heating at 22.3 °C (113 €); lowering / raising / PV raising in K:
+
+| Band | 2–8 Dec (cold) | 9–23 Dec (mild) | Total | Hours more than 0.1 K below the target |
+|---|---|---|---|---|
+| 0 / 0 / 0 | 2.1 € | −0.4 € | 1.6 € | 2 |
+| 0 / 0 / 0.5 | 8.2 € | 5.5 € | 13.7 € | 0 |
+| 0 / 0.2 / 0.5 | 9.8 € | 5.8 € | 15.6 € | 0 |
+| 0.2 / 0 / 0.5 | 9.6 € | 8.4 € | 18.0 € | 68 |
+| 0.1 / 0.2 / 0.5 | 10.7 € | 7.1 € | 17.9 € | 0 |
+| 0.2 / 0.2 / 0.5 | 11.1 € | 8.8 € | 19.9 € | 45 |
+
+- PV in the screed is three quarters of what is possible. The heat demand is the same in all variants (within 1 %): the
+  band moves heat, it does not save any. 0.1 K of room temperature is about 2.5 kWh.
+- Measured in the same time: 4.02 € against C (timing +8.07, quantity −4.07) at 124.16 € heating cost; the plans expected
+  21.78 €. In the cold week the same heat took 7 % more electricity than C would have.
+- Quiet running allowance: 0 % instead of the owner's 5 % brings 0.8 € more in the cold week and nothing from 18 to 23 Dec.
+- A replay with the logged gains alone overestimates the heat demand; match it to the measured heat of each day first.
+
+## Pause during a fire (0.109.1, all 7 fires of December 2026)
+| Fire | Pause | Restart | Room at the restart | Screed below demand | Lowest in 12 h after | Same, restart only at the target |
+|---|---|---|---|---|---|---|
+| 3 Dec | over 5 h | at the end | +0.23 K | 2.1 K | −0.28 K (second pause at 98 ct, hot water) | −0.41 K |
+| 6 Dec | 4.2 h | 3.7 h before the end | +0.26 K | 2.0 K | −0.24 K (second pause) | −0.59 K |
+| 11 Dec | 11.2 h | 1.1 h after | +0.38 K | 1.8 K | −0.04 K | −0.28 K |
+| 12 Dec | 5.3 h | 2.8 h after | +0.38 K | 1.4 K | −0.03 K | −0.30 K |
+| 13 Dec | 7.3 h | at the end | +0.20 K | 1.5 K | +0.04 K | −0.12 K |
+| 16 Dec | 6.5 h | 0.2 h before the end | +0.14 K | 1.8 K | −0.11 K | −0.19 K |
+| 23 Dec | 2.8 h | 2.2 h before the end | +0.21 K | 0.8 K | −0.08 K | −0.19 K |
+
+- The planned room during the fires was off by 0.09 K on average, 0.37 K at worst. A fire brings 8 to 13 kWh (about 0.8 to
+  1.8 €), only if the heat pump heats less for it.
+- Rooms against days without a fire: living room +0.67 K, upstairs bathroom −0.42 K at the end and −0.39 K 6 h later (about
+  0.3 K below its target, up to 0.75 K on 6 and 16 Dec), K3 −0.30 K but at its target. The weighted room mode (bathroom
+  counts double, since 19 Dec) did not visibly help on 23 Dec. The lever would be a higher weight.
+
+## Checking a plan offline (0.109.1)
+- The 40-cycle comparison used until 0.109.0 (`FakeHA` with `BASE` names on the owner's state) never had a storage plan: the
+  script did not set the entity options that `tests/conftest.py` sets, so every cycle ended at "no room temperature". Use the
+  configured entity names, set prices, and count the cycles with a plan. Repeated that way, 0.108.2 against 0.109.0 is identical as well (feature off).
+- 23 Dec 10:03, room 0.05 K below the edge after the change of the band: about 0.01 K·h, right at the reporting limit,
+  because the plan is back in the band within 30 minutes. From 10:13 on it is no violation.

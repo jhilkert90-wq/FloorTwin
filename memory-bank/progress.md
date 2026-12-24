@@ -1,5 +1,9 @@
 # Progress
 
+## Fixed (0.109.1)
+- `band_violated` is judged against the band's edge, not the planning line; `below_band_k`, `reserve_used_kh` and `band` in
+  the cycle row; the sentence names the amount; the evaluation skips rows without the new key.
+
 ## Added / fixed (0.109.0)
 - `two_node_profile_observer` (under trial): the daily pattern is known heat for the observer, `state.profile_kw` in the log,
   range of the planned unexplained heat on the card.

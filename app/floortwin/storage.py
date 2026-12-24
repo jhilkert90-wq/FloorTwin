@@ -802,7 +802,10 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
                      for h in range(H)])           # heat beyond the plan's maximum at the last slope
     pv_c = np.minimum(surplus, el_c)
     curve_cost_v = float(np.sum((price * (el_c - pv_c) + feed_in * pv_c)[:D]))
-    viol = float(np.sum(x[iLo:iLo + 4 * n]) * dt)
+    # 0.109.1: violated is the band itself; until then a plan that only used its planning reserve counted too
+    below = np.maximum(0.0, low + sh - tr_plan)
+    viol = float((np.sum(below) + np.sum(x[iG:iG + 3 * n])) * dt)
+    reserve_used = float(np.sum(np.maximum(0.0, np.minimum(low_plan - low, low_plan + sh - tr_plan))) * dt)
     ts_start = np.concatenate([[screed], ts_plan[STEPS_PER_H - 1::STEPS_PER_H][:H - 1]])
     end_idx = np.arange(STEPS_PER_H - 1, n, STEPS_PER_H)
     dhw_out: Dict[str, Any] = {}
@@ -856,7 +859,8 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         "curve_heat_kw": [rnd(v, 3) for v in curve_q], "curve_heat_kwh": round(float(np.sum(curve_q[:D])), 2),
         "curve_el_kwh": round(float(np.sum(el_c[:D])), 2), "curve_cost_eur": round(curve_cost_v, 3),
         "savings_vs_curve_eur": round(curve_cost_v - plan_cost, 3),
-        "band_violation_kh": round(viol, 3), "track_c_hours": len(track_h),
+        "band_violation_kh": round(viol, 3), "below_band_k": round(float(np.max(below)), 3),
+        "reserve_used_kh": round(reserve_used, 3), "track_c_hours": len(track_h),
         "deviation_cost_eur_per_kwh": rnd(dev_eur, 4), "deviation_cost_hours": len(grad_h),
         "deviation_from_c_kwh": rnd(float(np.sum(np.abs(q - base_h)))),
         "heat_changes_kw": rnd(float(np.sum(np.abs(np.diff(q))))),
@@ -1118,6 +1122,13 @@ def curve_cost(result: Dict[str, Any], u: float, q0: float, target: float) -> Di
     return out
 
 
+def _band_text(r: Dict[str, Any]) -> str:
+    if r.get("status") == "band_violated":
+        return "; band violated %.2f K·h, room up to %.2f K below it" % (r["band_violation_kh"], r.get("below_band_k") or 0.0)
+    used = r.get("reserve_used_kh") or 0.0
+    return "; planning reserve used %.2f K·h" % used if used >= VIOLATION_REPORT_KH else ""
+
+
 def summary_line(r: Dict[str, Any]) -> str:
     if r.get("status") not in ("ok", "band_violated"):
         return f"Storage plan: {r.get('status')} ({r.get('message', '')})"
@@ -1125,6 +1136,4 @@ def summary_line(r: Dict[str, Any]) -> str:
     return ("Storage plan (%dh, %s ms): heat next hours %s kW (baseline %s), PV part %s kW; cost %.2f € vs %.2f € "
             "without storage → %+.2f €/day%s" % (r["hours"], r["solve_ms"], heat, r["baseline_heat_kw"][:8],
                                                 r["heat_pv_kw"][:8], r["plan_cost_eur"], r["baseline_cost_eur"],
-                                                r["savings_eur_per_day"],
-                                                "; band violated %.2f K·h" % r["band_violation_kh"]
-                                                if r["status"] == "band_violated" else ""))
+                                                r["savings_eur_per_day"], _band_text(r)))

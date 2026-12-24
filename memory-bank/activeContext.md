@@ -1,6 +1,20 @@
 # Active context
 
-_Last updated: 2026-12-24 (0.109.0)_
+_Last updated: 2026-12-24 (0.109.1)_
+
+## 0.109.1 (2026-12-24) – band message only for the band; does the band pay, fires, features under trial
+- The owner asked about the band violations reported at 23:52 and 01:07. False alarm: the plan had used 0.004 to 0.02 K·h
+  of its planning reserve and stayed 0.03 to 0.04 K above the edge. Status, texts, log and evaluation corrected, plan and
+  control unchanged. He had changed the lowering from 0.2 to 0.1 K on 23 Dec, which brought the planning line to 0.05 K.
+- He asked whether lowering and raising make sense at all: yes, but small, and most of it is PV (tables in learnings).
+  Advice: keep 0.1 / 0.2 / 0.5.
+- He asked whether the features under trial are set correctly: yes. Only `two_node_profile_observer` is to be switched on
+  after the update; the rest stays unchanged for about a week.
+- He asked whether pausing during a fire makes sense and the restart is in time: yes, on all 7 fires of December (table in
+  learnings). Weak point: the upstairs bathroom gets colder. Nothing changed; look again after two or three more fires.
+- Next, with the export in about a week: where the gain between plan (21.78 €) and measurement (4.02 €) is lost (forecast,
+  higher compressor power, execution); new fires (upstairs bathroom, `fire_forecast_ramp`); ask for the releases
+  (`import_areas` is ready from the data's point of view).
 
 ## 0.109.0 (2026-12-24) – unexplained heat: 14 days of replay, daily pattern in the observer
 - The owner sent the export of 21 to 24 Dec and asked how well the last improvements work. Working: start sensor (his new

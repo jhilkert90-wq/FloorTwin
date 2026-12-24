@@ -756,6 +756,7 @@ def thresholds(st: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     starts = [c.get("value") for c in st.get("cd_starts") or []]
     return {
         "defrosts": len(ev),
+        "defrosts_full": len(ev) >= MAX_EVENTS,     # only the last MAX_EVENTS are stored
         "countdown_below_c": _median([c.get("bt16") for c in cds]),
         "countdown_starts": len(cds),
         "countdown_start_min": _median(starts),

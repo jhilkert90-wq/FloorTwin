@@ -465,8 +465,27 @@ def test_learned_25_hz_does_not_block_the_20_25_hz_range():
     lim = {"min_kw": [1.0, 1.0, 1.0], "max_kw": [6.0] * 3, "f_min_hz": [25.0] * 3}
     out = freqlimit.adjust_limits(lim, [0.4, 2.0, -2.0], st, prof)
     assert out["f_min_hz"] == [20, 20, 28]
-    st["floor"]["0"] = 28                                      # a real floor above the cap keeps its effect
-    assert freqlimit.floor_hz(0.0, st) == 28.0
+    st["floor"]["0"] = 28                                      # 0.111.1: nothing learned counts there
+    assert freqlimit.floor_hz(0.0, st) == 20.0
+
+
+def test_the_chart_line_shows_the_step_at_the_threshold():
+    """0.111.1, owner 2026-12-24: −2 °C 25 Hz joined to 6 °C 20 Hz showed 24 Hz at 0 °C."""
+    config.set_option("hp_freq_limit_low_zone_above_c", 0.0)
+    try:
+        st = {"floor": {"-5": 31, "-2": 25, "6": 20}}
+        assert freqlimit.learned_floors(st) == {"-5": 31, "-2": 25}
+        line = freqlimit.floor_line(st)
+        assert line[0] == (-5.0, 31.0) and line[-3:] == [(0.0, 25.0), (0.0, 20.0), (6.0, 20.0)]
+        assert [t for t, _ in line] == sorted(t for t, _ in line)
+        assert all(hz == freqlimit.floor_hz(t, st) for t, hz in line if t < 0)
+        assert freqlimit.floor_line({}) == []
+        config.set_option("hp_freq_limit_low_min_hz", 25)      # no 20–25 Hz range: learned everywhere
+        assert freqlimit.learned_floors(st) == st["floor"]
+        assert freqlimit.floor_line(st)[-1][0] == 7.0
+    finally:
+        config.set_option("hp_freq_limit_low_min_hz", 20)
+        config.set_option("hp_freq_limit_low_zone_above_c", 1.0)
 
 
 def test_floor_is_learned_only_once_the_cap_has_held():
@@ -491,11 +510,11 @@ def test_gm_rise_fast_only_in_the_20_25_hz_range():
     assert hpdrive.gm_steer(28.0, -289.0, -220.0, mode="cap")[1] == pytest.approx(-hpdrive.RUN_FLOOR_BELOW_K)
 
 
-def test_25_hz_entries_are_dropped_in_the_20_25_hz_range():
+def test_learned_entries_are_dropped_in_the_20_25_hz_range():
     config.set_option("hp_freq_limit_low_zone_above_c", -1.0)
     st = {"floor": {"-5": 31, "-2": 25, "-1": 25, "0": 25, "1": 28}}
     assert freqlimit.low_zone(st, 0.2)
-    assert st["floor"] == {"-5": 31, "-2": 25, "1": 28}                     # below the threshold kept
+    assert st["floor"] == {"-5": 31, "-2": 25}                     # below the threshold kept (0.111.1: all others go)
 
 
 def test_lagging_needs_cap_mode_a_clear_gap_and_short_heat():

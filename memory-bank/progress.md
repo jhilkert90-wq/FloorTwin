@@ -1,5 +1,9 @@
 # Progress
 
+## Fixed (0.111.1)
+- Smallest frequency: nothing learned from `hp_freq_limit_low_zone_above_c` up, the set minimum holds (`learned_floors`,
+  `floor_is_set`); chart draws `floor_line` with the step; the defrost card names the limit of 400 stored defrosts.
+
 ## Added (0.111.0)
 - Under trial: `two_node_weather_loss` (`weatherloss.py`): `lag_h` in the parameter set, blocked cross-validation chooses delay
   and wind and decides whether they are used, `params_weather.json`, card with the result.

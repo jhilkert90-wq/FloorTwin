@@ -259,6 +259,9 @@
   price over 19 days gives no clear effect. The relation is in the model; no change needed.
 
 ## Pitfalls found
+- 0.111.1 (owner screenshot 2026-12-24): the clean-up of 0.55.2 removed learned steps `<= min_hz` instead of `== min_hz`
+  from the threshold up, so a real 20 Hz was learned and deleted 16 times in two hours at 5 °C. The chart then joined
+  −2 °C/25 Hz and 6 °C/20 Hz. A line between learned points hides gaps: draw what the plan uses.
 - 0.87.3 (owner export 2026-12-18 23:34Z): after a defrost the NIBE passes the cap (25 Hz) while
   ramping up, then runs ~48 Hz for about 10 min. The minute loop's recovery (2 ticks at the cap)
   ended at the pass, so 48 Hz was learned as floor[0 °C] next to 25 Hz at −2 °C. A wrong floor

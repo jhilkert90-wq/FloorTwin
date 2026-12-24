@@ -8,6 +8,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.111.1] - 2026-12-24
+
+### Fixed
+- Compressor limit: from the outdoor temperature `hp_freq_limit_low_zone_above_c` up, the minimum frequency set in the
+  heat pump (`hp_freq_limit_low_min_hz`) always applies and nothing is learned there any more. Before, FloorTwin learned
+  the 20 Hz again and again and deleted them each time.
+- Wärmepumpe → Kleinste Frequenz je Außentemperatur: the chart joined the remaining points with a slope and showed about
+  24 Hz at 0 °C. It now draws the frequency the plan uses, with the step at the threshold; the points are the learned values.
+- Wärmepumpe → Abtauung: the card says that only the last 400 defrosts are stored, so that the number no longer seems to
+  contradict the number of defrost cycles.
+
 ## [0.111.0] - 2026-12-24
 
 ### Added
@@ -2559,7 +2570,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.111.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.111.1...HEAD
+[0.111.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.111.0...v0.111.1
 [0.111.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.110.0...v0.111.0
 [0.110.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.109.1...v0.110.0
 [0.109.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.109.0...v0.109.1

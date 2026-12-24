@@ -1,6 +1,16 @@
 # Active context
 
-_Last updated: 2026-12-24 (0.109.1)_
+_Last updated: 2026-12-24 (0.110.0)_
+
+## 0.110.0 (2026-12-24) – the heat pump must not stop for nothing
+- The owner asked why the supply was cut to 22 °C at 09:31 and wants the heat pump not to stop because of a low setpoint or
+  a defrost. Cause: the plan paused for one hour (surplus after the one-time jump of the unexplained heat at the update to
+  0.109.0, minimum run over at 09:25); the defrost at 09:47 took the surplus away and the pause was dropped.
+- He pointed out that the add-on should foresee the screed's drop in a defrost: right, the plan knew only the average.
+- Approved and built, three options under trial, off: `storage_defrost_due`, `storage_min_pause_hours`,
+  `hp_gm_no_step_limit`. Standing rule of the owner: always merge the pull request and wait for the build.
+- Next: he switches them on; next export: compare expected and taken heat on the card, count pauses under 3 h and rows
+  with `step` while the GM should fall; then ask for the release.
 
 ## 0.109.1 (2026-12-24) – band message only for the band; does the band pay, fires, features under trial
 - The owner asked about the band violations reported at 23:52 and 01:07. False alarm: the plan had used 0.004 to 0.02 K·h

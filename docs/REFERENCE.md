@@ -772,6 +772,30 @@ solved within a few seconds, the plan of before (without on/off) is used (`solve
 While heat is wanted, the heat pump drive does not steer the degree minutes to the stop any more
 (setpoint at least supply − 0.5 K, at the supply close to GM 0), also without the storage plan.
 
+**No short pauses (`storage_min_pause_hours`, 0.110.0, under trial, default 0 = off, switched on 3):** a pause that begins
+in the plan lasts at least this many hours. After "no heat" the degree minutes need about 40 minutes to reach the stop
+and up to an hour back to the start, so a planned hour without heat is hardly one. The rule covers a pause beginning now while
+the compressor runs; a compressor that already stands may start at any time, hot water may interrupt a pause, and the last
+hours of the horizon may hold the beginning of one.
+
+**The next defrost (`storage_defrost_due`, 0.110.0, under trial, off):** the plan counts defrosts as an average, every
+planned kWh times the net factor of the defrost profile. The screed of the observer follows the measured heat: between
+two defrosts it is fuller than that average path. FloorTwin books the difference, (1 − net factor) × delivered heat, at
+most 1.5 typical cycle losses and 2.5 kWh. The defrost pays it back, its end and a standing compressor clear it. Switched
+on, the plan and its baseline start from the screed minus this heat / Cs. It is booked and logged (`defrost_due.kwh`,
+`at_start_kwh` during a defrost) also while switched off. Export of 23/24 December 2026, defrosts while heating:
+
+| Defrost | expected | taken from the floor |
+|---|---|---|
+| 23 Dec 16:50 | 0.50 kWh | 0.49 kWh |
+| 23 Dec 20:32 | 1.10 kWh | 2.17 kWh |
+| 23 Dec 23:55 | 1.33 kWh | 0.70 kWh |
+| 24 Dec 01:19 | 1.14 kWh | 0.81 kWh |
+| 24 Dec 04:15 | 1.05 kWh | 1.02 kWh |
+| 24 Dec 09:47 | 1.28 kWh | 1.27 kWh |
+
+At 09:31 that day the plan wanted a pause of one hour. Recomputed with the 1.23 kWh still due it runs through.
+
 **Goals instead of weights (0.82.0, `storage_objective: goals`, the default):** the plan no longer
 adds artificial € weights. It solves three short MILPs in a row:
 1. the cheapest plan C* – electricity only, on the measured net-COP curve per power and outdoor
@@ -859,6 +883,13 @@ FloorTwin adapts the outlet of controller C (or of the storage plan) to this (0.
   start is near. The step limit does not slow these two moves (`gm_direct` in the safety chain):
   a lower setpoint while stopping and a higher one up to the supply while standing only steer the
   degree minutes the wanted way.
+- **Degree minutes without the step limit (`hp_gm_no_step_limit`, 0.110.0, under trial, off):** with the frequency limit
+  the setpoint steers the degree minutes to a target. A target below the present value needs a setpoint above the supply,
+  but the upward step limit (`max_step_up_k`) could keep it below: on 24 December 2026 at 06:35 27.1 instead of 32.9 °C
+  at 29.1 °C supply, and the GM rose from −204 to −179. Switched on, the limit does not apply in this case
+  (`gm_direct`); at most 6 K above the supply and `clamp_max_abs` stay. It also covers a defrost that begins while "no
+  heat" is sent: when the plan wants heat again before the defrost ends, the supply the plan expects is sent
+  (`blocking_setpoint: defrost_resume`) instead of holding screed − `off_margin_k`.
 - **Defrost as a ± energy balance:** the defrost signal opens an event. FloorTwin books the
   signed heat into the floor (positive before and after, negative while the heat pump takes heat
   from the floor) against the heat wanted when the defrost began. The event closes as soon as the

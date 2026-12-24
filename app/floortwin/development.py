@@ -297,6 +297,59 @@ def fire_results() -> Optional[Dict[str, Any]]:
             "columns": [t("Beginn"), t("bisher"), t("neu"), t("gekommen")], "rows": rows}
 
 
+DEFROST_ROWS = 8                # defrosts shown on the page
+_DEFROSTS: Dict[str, Any] = {}
+
+
+def _defrosts(path: str, since: float) -> List[Dict[str, float]]:
+    """Defrosts in the cycle log: heat expected before (``defrostdue``) and heat taken from the floor [kWh]."""
+    out: List[Dict[str, float]] = []
+    start = None
+    for name in (path + ".1", path):
+        try:
+            fh = open(name, encoding="utf-8")
+        except OSError:
+            continue
+        with fh:
+            for line in fh:
+                if start is None and '"at_start_kwh"' not in line:
+                    continue
+                try:
+                    r = json.loads(line)
+                    if r.get("type") != "cycle":
+                        continue
+                    ts, due = datetime.fromisoformat(str(r["ts"])).timestamp(), r.get("defrost_due") or {}
+                    if due.get("at_start_kwh") is not None:
+                        start = start or {"ts": ts, "expected": float(due["at_start_kwh"])}
+                        continue
+                    done, start, ev = start, None, r.get("defrost") or {}
+                    # a second defrost in the same balance would count the first one's heat again
+                    if done and ev.get("taken_kwh") is not None and int(ev.get("defrosts") or 1) == 1:
+                        out.append(dict(done, taken=float(ev["taken_kwh"])))
+                except (ValueError, KeyError, TypeError):
+                    continue
+    return [d for d in out if d["ts"] >= since]
+
+
+def defrost_results() -> Optional[Dict[str, Any]]:
+    """Expected and taken heat of the last defrosts (0.110.0), also while switched off."""
+    from . import location
+    now = time.time()
+    if now - float(_DEFROSTS.get("at") or 0.0) > 600.0:
+        path = os.path.join(str(config.DATA_DIR), "floortwin_log.jsonl")
+        _DEFROSTS.update(at=now, rows=_defrosts(path, now - RESET_DAYS * 86400.0))
+    found = _DEFROSTS["rows"]
+    if not found:
+        return {"text": t("Der Vergleich beginnt mit der nächsten Abtauung."), "columns": [], "rows": []}
+    fmt = "%d.%m. %H:%M" if current() == "de" else "%m-%d %H:%M"
+    mean = [sum(d[k] for d in found) / len(found) for k in ("expected", "taken")]
+    return {"text": t("Wärme, die der Plan für die nächste Abtauung erwartet hat, und was sie dem Estrich entzogen hat. Mittel aus {n} Abtauungen: {a} kWh erwartet, {b} kWh entzogen.",
+                      n=len(found), a=num(mean[0], 1), b=num(mean[1], 1)),
+            "columns": [t("Beginn"), t("erwartet"), t("entzogen")],
+            "rows": [[datetime.fromtimestamp(d["ts"], location.tz()).strftime(fmt), f"{num(d['expected'], 1)} kWh",
+                      f"{num(d['taken'], 1)} kWh"] for d in reversed(found[-DEFROST_ROWS:])]}
+
+
 def area_results() -> Optional[Dict[str, Any]]:
     """Which area uses the history import, from when on and how much it learned from (0.108.0)."""
     from . import import_areas
@@ -304,6 +357,20 @@ def area_results() -> Optional[Dict[str, Any]]:
 
 
 FEATURES: List[Feature] = [
+    Feature(option="storage_defrost_due", name=N_("Nächste Abtauung im Plan"),
+            text=N_("Eine Abtauung holt Wärme aus dem Estrich. Der Plan kennt das bisher nur als Durchschnitt und hält den Estrich kurz vor einer Abtauung für zu voll. Dann plant er zum Beispiel eine Pause, die er nach der Abtauung wieder streicht. Eingeschaltet zieht er die Wärme ab, die die nächste Abtauung voraussichtlich kostet."),
+            since="0.110.0", place=N_("Einstellungen → Experteneinstellungen → Speicher und Preise"),
+            measured=N_("Nachgerechnet an 6 Abtauungen eines Tages: im Mittel 1,1 kWh erwartet, 1,1 kWh entnommen, einzeln bis 1,1 kWh daneben. Die kurze Pause vom 24.12. um 09:31 entfällt."),
+            results=defrost_results),
+    Feature(option="storage_min_pause_hours", name=N_("Keine kurzen Pausen"),
+            text=N_("Bis die Wärmepumpe wirklich stoppt und wieder startet, vergeht oft über eine Stunde. Eine geplante Pause von einer Stunde spart deshalb kaum etwas. Eingeschaltet dauert jede Pause, die der Speicherplan beginnt, mindestens 3 Stunden. Ist das zu lang, läuft die Wärmepumpe durch."),
+            since="0.110.0", place=N_("Einstellungen → Experteneinstellungen → Speicher und Preise"),
+            measured=N_("Nachgerechnet am Plan vom 24.12. um 09:31: keine einstündige Pause mehr, die Kosten bleiben etwa gleich."),
+            on=3, off=0),
+    Feature(option="hp_gm_no_step_limit", name=N_("Gradminuten schneller nachführen"),
+            text=N_("Der Vorlauf darf bisher höchstens 3 K je Schritt steigen, auch wenn die Gradminuten bei laufendem Verdichter fallen sollen. Und wollte der Plan erst während einer Abtauung wieder Wärme, blieb der niedrige Vorlauf für „keine Wärme“ stehen. In beiden Fällen steigen die Gradminuten in Richtung Stopp. Eingeschaltet folgt der Vorlauf sofort. Die Grenzen für den Vorlauf gelten weiter."),
+            since="0.110.0", place=N_("Einstellungen → Experteneinstellungen → Wärmepumpe"),
+            measured=N_("Im Protokoll eines Tages bremste die Schrittgrenze 8-mal. Am 24.12. um 06:35 wurden 27,1 statt 32,9 °C gesendet, und die Gradminuten stiegen von −204 auf −179.")),
     Feature(option="import_areas", name=N_("CSV-Import je Bereich"),
             text=N_("Alte Messwerte aus CSV-Dateien nutzen bisher alle Berechnungen. Eingeschaltet erscheint beim Import eine Checkliste: Hausmodell, PV, Wärmepumpe, Warmwasser, Kamin und Statistik lassen sich einzeln behalten oder trennen. Was getrennt ist, lernt nur aus Home Assistant und nur aus den letzten 60 Tagen. Ausgeschaltet nutzen wieder alle Bereiche den Import; getrennte lernen dann neu."),
             since="0.108.0", place=N_("Einstellungen → Alte Messwerte importieren"),

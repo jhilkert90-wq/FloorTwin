@@ -431,6 +431,11 @@ FloorTwin plans the sun ahead with `pv_forecast_entity`.
   heat is still to come. Switch on **Entwicklung → Ruhiger Start der Kaminprognose** (needs `fireplace_temp_entity`).
   At first the learned mean course counts, after an hour the measured temperature alone. The table there compares
   both forecasts with the heat of your last fires, also while it is off.
+- **Fewer unnecessary stops of the heat pump (0.110.0, under trial):** three switches under **Entwicklung**.
+  *Nächste Abtauung im Plan* takes the heat of the coming defrost into account, so the plan does not see a surplus that
+  is gone minutes later (needs `defrost_status_entity` and a learned defrost profile). *Keine kurzen Pausen* plans pauses
+  of at least 3 hours. *Gradminuten schneller nachführen* raises the supply at once when the degree minutes of the
+  running compressor should fall (NIBE).
 - **Daily pattern in the observer (0.109.0, under trial):** FloorTwin learns at which time of day the house is
   regularly warmer or cooler than expected. So far this pattern moved the unexplained heat in the plan with the time
   of day, by several kWh. Switch on **Entwicklung → Tagesmuster im Beobachter**, and the plan stays calmer. The table

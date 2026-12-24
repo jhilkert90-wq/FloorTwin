@@ -20,7 +20,7 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
-from . import balance_job, import_job, blocking, comfortguard, copmap_job, building, config, dfprofile, freqctl, freqlimit, hpdrive, hpprofile, controller, cooling, fit, fireplace, forecast, loadforecast, outputs, dhw, dhw_calib, pricefill, pricing, rooms, storage
+from . import balance_job, import_job, blocking, comfortguard, copmap_job, building, config, dfprofile, freqctl, freqlimit, hpdrive, hpprofile, controller, cooling, defrostdue, fit, fireplace, forecast, loadforecast, outputs, dhw, dhw_calib, pricefill, pricing, rooms, storage
 from . import model as tn
 from . import gains, health, household, missingheat, solar, stats, sunestimate
 from . import state as state_store
@@ -101,6 +101,7 @@ class FloorTwin:
         self.state = state_store.load()
         self.observer = Observer(self.state.get("observer"))
         self.load = self.state.setdefault("load_forecast", {})
+        self.defrost_due_kwh = 0.0                   # 0.110.0: heat the next defrost will take
         self.plan_now: Optional[Dict[str, Any]] = None     # valid storage plan of this cycle
         self.plan_missing: Optional[str] = None              # why there is none (storage_mode active)
         self._delivered: Optional[float] = None
@@ -822,6 +823,11 @@ class FloorTwin:
         except Exception:
             self.dhw_prep = None
             LOGGER.warning("DHW planning failed", exc_info=True)
+        try:                                          # 0.110.0: heat the next defrost will take
+            self._defrost_due(now, last_t, states, m, x, row)
+        except Exception:
+            self.defrost_due_kwh = 0.0
+            LOGGER.warning("Heat due for the next defrost failed", exc_info=True)
         self.room_shift = None                        # 0.84.0: weighted room mean (rooms.py)
         if mode == "heating" and x is not None and m.room is not None and rooms.mode() != "off":
             try:
@@ -1028,10 +1034,12 @@ class FloorTwin:
             # minutes, so the upward step limit does not apply (it would delay the start)
             phase = (c.get("hp") or {}).get("phase")
             surplus = hpdrive.too_much(c.get("hp") or {})
-            free = hpdrive.step_limit_free(phase, raw, base, surplus=surplus)
+            gm_down = bool(config.HP_GM_NO_STEP_LIMIT) and hpdrive.gm_pulled_down(c.get("hp") or {})
+            free = hpdrive.step_limit_free(phase, raw, base, surplus=surplus, gm_down=gm_down)
             final = controller.finalize(raw, None if free else base, bounds)
             if free:
                 final["steps"] = final["steps"] + ["start_push" if phase == "waiting_for_start" else
+                                                   "gm_direct" if phase == "running" and raw > base else
                                                    "stage_down" if phase == "running" else "gm_direct"]
             if (c.get("hp") or {}).get("comfort_start"):
                 final["steps"] = final["steps"] + ["comfort_start"]
@@ -1201,12 +1209,16 @@ class FloorTwin:
         # 0.30.0: the plan starts from the observer's filtered room – the raw sensor's 0.01-K steps and
         # jumps of up to 0.06 K moved the next hours by kilowatts from one cycle to the next
         room = float(x[0]) if x is not None and x[0] is not None else m.room
+        # 0.110.0: without the heat the next defrost will take, both runs start from the average path
+        screed = float(x[1])
+        if config.STORAGE_DEFROST_DUE and self.defrost_due_kwh > 0 and p.cs > 0:
+            screed -= self.defrost_due_kwh / float(p.cs)
         valve = forecast.valve_steps(p, m, hours, now_dt)                     # 0.92.3: at the screed
         shift = None
         if self.room_shift is not None and len(self.room_shift):        # 0.84.0: weighted room mean
             shift = [round(float(v), 3) for v in self.room_shift[:len(ta)]]
         # 0.95.5: the baseline ("ohne Speicher", savings) holds the same shifted target as the plan
-        base = loadforecast.simulate_heat(p, room, x[1], ta, gain, target, float(self.ctrl.get("i") or 0.0),
+        base = loadforecast.simulate_heat(p, room, screed, ta, gain, target, float(self.ctrl.get("i") or 0.0),
                                           (float(config.CLAMP_MIN_ABS), float(config.CLAMP_MAX_ABS)), valve=valve,
                                           target_shift=shift)
         curve = loadforecast.cop_curve(self.load, now_dt)
@@ -1237,7 +1249,7 @@ class FloorTwin:
         loss = [loadforecast.supply_loss_per_k(supply_fit, c) for c in cop]
         hum = forecast.humidity_hourly(hours, now_dt)[:hours]                  # 0.28.0: defrost profile
         limits = self._heat_limits(storage.hourly_means(ta, hours), states, humidity=hum)   # 0.26.0
-        self.plan_args = dict(room=room, screed=x[1], ta=ta, gain=gain, target=target,
+        self.plan_args = dict(room=room, screed=screed, ta=ta, gain=gain, target=target,
                               prices=prices, pv_surplus_kw=surplus, cop=cop, baseline_heat=base,
                               running_now=running, cop_per_k=loss, heat_limits=limits,
                               prev_heat=prev_heat, run_hours_left=run_left,
@@ -1251,7 +1263,7 @@ class FloorTwin:
         result = storage.plan(p, dhw=self.dhw_prep, **self.plan_args)
         # inputs of this plan for the dashboard's what-if simulation (0.18.0)
         storage.save_inputs(dict(ts=now_dt.isoformat(timespec="seconds"), params=p.as_dict(), room=room,
-                                 screed=float(x[1]), ta=[float(v) for v in ta], gain=[float(v) for v in gain],
+                                 screed=screed, ta=[float(v) for v in ta], gain=[float(v) for v in gain],
                                  target=float(target), prices=list(prices), pv_surplus_kw=list(surplus),
                                  cop=[float(v) for v in cop], baseline_heat=[float(v) for v in base],
                                  running_now=bool(running), cop_per_k=loss, heat_limits=limits,
@@ -1294,7 +1306,7 @@ class FloorTwin:
                 "band_violation_kh", "below_band_k", "reserve_used_kh",
                 "prices_known_hours", "solve_ms", "solver", "plan_starts",
                 "plan_longest_run_h", "baseline_starts", "baseline_longest_run_h", "min_heat_kw",
-                "start_cost_eur", "min_run_hours", "heat_limits_source", "running_now",
+                "start_cost_eur", "min_run_hours", "min_pause_hours", "heat_limits_source", "running_now",
                 "plan_change_kwh", "plan_change_eur_per_kwh", "run_hours_left", "track_c_hours",
                 "fire_heat_kwh", "fire_el_kwh", "fire_saving_eur",
                 "curve_heat_kwh", "curve_el_kwh", "curve_cost_eur", "savings_vs_curve_eur",
@@ -1554,6 +1566,33 @@ class FloorTwin:
         floor = float(gm_start) - float(config.HP_GM_AUX_START_DIFFERENCE)
         return {"target": max(float(gm_start) - GM_STEER_BELOW, floor + GM_FLOOR_MARGIN), "floor": floor}
 
+    def _defrost_due(self, now: float, last_t, states: Dict[str, Any], m, x, row: Dict[str, Any]) -> None:
+        """Heat still due for the next defrost (0.110.0, ``defrostdue``): booked and logged always,
+        used by the plan with ``storage_defrost_due``."""
+        self.defrost_due_kwh = 0.0
+        if x is None or m.outdoor is None or not self._defrost_net() or not config.DEFROST_STATUS_ENTITY:
+            return
+        freq = self._freq_now(states)
+        rh = (forecast.humidity_hourly(1, datetime.fromtimestamp(now, tz=timezone.utc)) or [None])[0]
+        run = freq is not None and freq > 5.0
+        factor = dfprofile.net_factor(freq, float(m.outdoor), rh) if run else None
+        loss = dfprofile.cycle_loss_kwh(freq, float(m.outdoor), rh) if run else None
+        st = self.state.setdefault("defrost_due", {})
+        self.defrost_due_kwh = defrostdue.update(
+            st, (now - float(last_t)) / 3600.0 if last_t else 0.0, self._delivered, defrost=self._defrost_on,
+            running=run or bool(m.dhw), factor=factor, cycle_loss_kwh=loss)
+        row["defrost_due"] = {"kwh": rnd(self.defrost_due_kwh, 3), "used": bool(config.STORAGE_DEFROST_DUE),
+                              **({"at_start_kwh": st.get("at_start_kwh")} if self._defrost_on else {})}
+
+    def _resume_setpoint(self, base: Optional[float], m) -> Optional[float]:
+        """Supply the plan expects now, for a defrost that began with an "off" setpoint (0.110.0)."""
+        plan = self.plan_now or {}
+        for key in ("supply_gross_expected", "supply_expected"):
+            v = num((plan.get(key) or [None])[0])
+            if v is not None:
+                return max(v, base if base is not None else v)
+        return m.outlet if base is None else base
+
     def _blocking_setpoint(self, pub, row, states, m, x, extra: Dict[str, Any]) -> None:
         """During DHW / defrost: show the heat pump what FloorTwin wants (0.19.1).
 
@@ -1568,6 +1607,8 @@ class FloorTwin:
           measured supply + (GM − target) / ``GM_STEER_MIN`` (the GM change by setpoint − supply per
           minute), at most ±``GM_STEER_MAX_K``; during a defrost inside the charge it is held;
         * heat wanted, no GM known: the measured heating supply – GM-neutral;
+        * heat wanted again, but "off" was sent before the defrost (0.110.0, ``hp_gm_no_step_limit``): the
+          supply the plan expects, so the GM do not go on rising to the stop;
         * heat wanted, defrost only: the setpoint from before the defrost stays – the supply falls
           fast (down towards clamp_min) and recovers right after; following it would leave a low
           setpoint behind and let the GM rise after the defrost.
@@ -1601,6 +1642,10 @@ class FloorTwin:
             phase = "off"
             raw = (float(x[1]) - float(config.OFF_MARGIN_K)) if x else (
                 m.outlet - float(config.OFF_MARGIN_K) if m.outlet is not None else None)
+        elif defrost_only and config.HP_GM_NO_STEP_LIMIT and src == "storage" and hp.get("last_demand_kw") == 0.0:
+            # 0.110.0: the setpoint from before is an "off" (screed − margin) and the plan wants heat again:
+            # holding it let the GM go on rising towards the stop (owner 2026-12-24 09:57)
+            phase, raw = "defrost_resume", self._resume_setpoint(base, m)
         elif defrost_only:
             phase, raw = "hold_defrost", base
         elif dhw_on and gm_now is not None and gm_start is not None and m.outlet is not None:
@@ -1620,7 +1665,7 @@ class FloorTwin:
             return
         bounds = (float(config.CLAMP_MIN_ABS), float(config.CLAMP_MAX_ABS))
         # shutting down / steering the GM: no step limit
-        free = (phase == "off" and base is not None and raw < base) or phase == "gm_steer"
+        free = (phase == "off" and base is not None and raw < base) or phase in ("gm_steer", "defrost_resume")
         final = controller.finalize(raw, None if free else base, bounds)
         outlet = float(final["outlet"])
         info = {"phase": phase, "demand_kw": rnd(demand, 3), "demand_source": src,
@@ -1643,6 +1688,7 @@ class FloorTwin:
                 digits=int(config.OUTLET_ROUND_DIGITS))
         pub.shared(config.TARGET_OUTLET_TEMP_ENTITY, outlet, digits=int(config.OUTLET_ROUND_DIGITS))
         text = {"off": "no heat: let the GM rise above 0", "hold_defrost": "defrost: setpoint kept",
+                "defrost_resume": "defrost: heat wanted again, setpoint back from off",
                 "gm_neutral": "GM-neutral (actual supply)",
                 "gm_steer": "GM %s → target %s (gm_start %s, floor %s), supply %s %s" % (
                     gm.get("gm_now"), rnd(gm.get("target"), 0), gm.get("gm_start"), rnd(gm.get("floor"), 0),

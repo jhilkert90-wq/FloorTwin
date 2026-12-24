@@ -8,6 +8,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.110.0] - 2026-12-24
+
+### Added
+Three features under trial against unnecessary stops of the heat pump, all off. Switched off, the control is unchanged.
+
+- **Entwicklung → Nächste Abtauung im Plan** (`storage_defrost_due`): the plan knew defrosts only as an average and took
+  the screed for too full shortly before one. It could then plan a pause and drop it after the defrost. Switched on, it
+  takes off the heat the next defrost is likely to cost. The card compares expected and taken heat, also while switched off.
+- **Entwicklung → Keine kurzen Pausen** (`storage_min_pause_hours`, switched on: 3 hours): a pause the storage plan begins
+  lasts at least this long, or the heat pump keeps running. A pause of one hour saves hardly anything.
+- **Entwicklung → Gradminuten schneller nachführen** (`hp_gm_no_step_limit`): the supply setpoint follows at once when the
+  degree minutes of the running compressor should fall, instead of by at most 3 K per step. When the plan wants heat
+  again during a defrost, the low setpoint for "no heat" no longer stays. The outlet limits still apply.
+
 ## [0.109.1] - 2026-12-24
 
 ### Fixed
@@ -2536,7 +2550,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.109.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.110.0...HEAD
+[0.110.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.109.1...v0.110.0
 [0.109.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.109.0...v0.109.1
 [0.109.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.108.2...v0.109.0
 [0.108.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.108.1...v0.108.2

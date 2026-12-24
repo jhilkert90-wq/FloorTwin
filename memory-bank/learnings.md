@@ -1206,3 +1206,11 @@
   configured entity names, set prices, and count the cycles with a plan. Repeated that way, 0.108.2 against 0.109.0 is identical as well (feature off).
 - 23 Dec 10:03, room 0.05 K below the edge after the change of the band: about 0.01 K·h, right at the reporting limit,
   because the plan is back in the band within 30 minutes. From 10:13 on it is no violation.
+
+## Short pause and defrost (0.110.0, export of 24 Dec 2026)
+- 24 Dec 09:31: "no heat" (22.0 °C) with GM −227 rising 4.5 to 5.8 per minute; the stop would have come at about 10:13. The
+  defrost at 09:47 prevented it. On 23 Dec the same way took from −210 at 11:43 to −10 at 12:23.
+- Which hour of a day with a small surplus is left out costs only cents, so the plan may take the first one.
+- Five defrosts with heat wanted ended at GM −296 to −299: a held setpoint is safe. Held "off" setpoint: −116.
+- The upward step limit held the setpoint back 8 times in 24 h while the GM should fall.
+- The defrost profile is read from `two_node_data/` below the data folder; an offline replay on an export needs the files there.

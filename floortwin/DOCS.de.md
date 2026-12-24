@@ -445,6 +445,11 @@ Mit `pv_forecast_entity` plant FloorTwin die Sonne im Voraus.
   `fireplace_temp_entity`). Zu Beginn zählt der gelernte mittlere Verlauf, nach einer Stunde nur die gemessene
   Temperatur. Die Tabelle dort vergleicht beide Prognosen mit der Wärme deiner letzten Feuer, auch solange die
   Funktion aus ist.
+- **Weniger unnötige Stopps der Wärmepumpe (0.110.0, in Erprobung):** drei Schalter unter **Entwicklung**.
+  *Nächste Abtauung im Plan* berücksichtigt die Wärme der kommenden Abtauung. Der Plan sieht dann keinen Überschuss, der
+  Minuten später weg ist (braucht `defrost_status_entity` und ein gelerntes Abtauprofil). *Keine kurzen Pausen* plant
+  Pausen von mindestens 3 Stunden. *Gradminuten schneller nachführen* hebt den Vorlauf sofort an, wenn die Gradminuten
+  bei laufendem Verdichter fallen sollen (NIBE).
 - **Tagesmuster im Beobachter (0.109.0, in Erprobung):** FloorTwin lernt, zu welcher Uhrzeit das Haus regelmäßig
   wärmer oder kühler ist als erwartet. Bisher hat dieses Muster die unerklärte Wärme im Plan je nach Uhrzeit um
   mehrere kWh verschoben. Schalte **Entwicklung → Tagesmuster im Beobachter** ein, dann bleibt der Plan ruhiger. Die

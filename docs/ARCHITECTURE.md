@@ -1303,6 +1303,15 @@ prediction state of the live observer stay. Without 12 h of log: `Observer.trans
 `d' = d + lasting(old, Ts) − lasting(new, Ts + Δs0)` with `lasting = (Ts−Tr)/R − U·(Tr−Ta) + q0 + wind`; sun and fire
 are left out on purpose. `state["dist_replay_01090"]`: the one-time recomputation after the update.
 
+### Fewer stops (`storage_defrost_due`, `storage_min_pause_hours`, `hp_gm_no_step_limit`, 0.110.0)
+- `defrostdue.update` is called once per cycle by `FloorTwin._defrost_due`, before the plan, with the interval's mean heat;
+  state in `state["defrost_due"]`. Factor and typical cycle loss: `dfprofile.net_factor` / `cycle_loss_kwh` at the present
+  frequency. `_storage_plan` lowers the start screed of plan **and** baseline (and of `plan_inputs.json`); the outlet, the
+  comfort start and the observer keep the real screed.
+- Minimum pause in `storage.plan`: `on_{h−1} − on_h + on_k ≤ 1` for k < h + n, relaxed where hot water touches h…k.
+- `hpdrive.gm_pulled_down(info)` (running, frequency limit, push > 0) frees the step limit upwards through
+  `step_limit_free(gm_down=…)`; `_blocking_setpoint` has the phase `defrost_resume` (`last_demand_kw` 0 = "off" was sent).
+
 ### Daily pattern in the observer (`two_node_profile_observer`, 0.109.0)
 `Observer.profile` holds the coefficients of `gains` (None: switched off, no active curve, or a reader without it such as
 `fit.observer_disturbance_series`). The cycle sets it from `gains.observer_coef()` before anything else touches the

@@ -211,6 +211,9 @@ DEFAULTS: Dict[str, Any] = {
     "storage_smoothing_eur_per_kw": 0.03,   # 0.54.0: was 0.002 – steadier heat, fewer 70–80-Hz phases
     "storage_start_cost_eur": 0.15,         # € per compressor start in the plan (fewer starts)
     "storage_min_run_hours": 3,             # a run started by the plan lasts at least this long
+    "storage_min_pause_hours": 0,           # 0.110.0 (under trial): a planned pause lasts at least this long; 0 = off
+    "storage_defrost_due": False,           # 0.110.0 (under trial): the plan expects the heat the next defrost will take
+    "hp_gm_no_step_limit": False,           # 0.110.0 (under trial): degree minutes without the step limit, heat again in a defrost
     "storage_comfort_reserve_k": 0.05,      # planning reserve above the lower band edge (0.37.0)
     "storage_reserve_k_per_k": 0.0,         # 0.91.0: extra reserve per K of outdoor forecast error and hour into a dear stretch (0 = off)
     "storage_plan_change_eur_per_kwh": 0.03,  # € per kWh the new plan deviates from the previous one (0.30.0)

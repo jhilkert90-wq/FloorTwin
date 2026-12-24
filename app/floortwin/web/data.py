@@ -116,7 +116,7 @@ def hp_state(row: Dict[str, Any]) -> str:
     from ..hpprofile import DEFROST_NEG_KW, RUNNING_HZ
     if (config.DEFROST_STATUS_ENTITY and config.DEFROST_STATUS_ENTITY in blk) \
             or (fl.get("status") == "held" and fl.get("reason") == "defrost") \
-            or (row.get("blocking_setpoint") or {}).get("phase") == "hold_defrost" \
+            or (row.get("blocking_setpoint") or {}).get("phase") in ("hold_defrost", "defrost_resume") \
             or (heat is not None and float(heat) < DEFROST_NEG_KW and (hz or 0) > RUNNING_HZ):
         return "defrost"
     if m.get("dhw") or (config.DHW_STATUS_ENTITY and config.DHW_STATUS_ENTITY in blk):

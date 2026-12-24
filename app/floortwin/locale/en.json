@@ -2116,5 +2116,20 @@
  "mit dieser Funktion": "with this feature",
  "kleinster Wert": "lowest value",
  "größter Wert": "highest value",
- "Schwankung": "range"
+ "Schwankung": "range",
+ "Nächste Abtauung im Plan": "Next defrost in the plan",
+ "Eine Abtauung holt Wärme aus dem Estrich. Der Plan kennt das bisher nur als Durchschnitt und hält den Estrich kurz vor einer Abtauung für zu voll. Dann plant er zum Beispiel eine Pause, die er nach der Abtauung wieder streicht. Eingeschaltet zieht er die Wärme ab, die die nächste Abtauung voraussichtlich kostet.": "A defrost takes heat out of the screed. So far the plan knows this only as an average and takes the screed for too full shortly before a defrost. Then it plans a pause, for example, and drops it again after the defrost. Switched on, it takes off the heat the next defrost is likely to cost.",
+ "Nachgerechnet an 6 Abtauungen eines Tages: im Mittel 1,1 kWh erwartet, 1,1 kWh entnommen, einzeln bis 1,1 kWh daneben. Die kurze Pause vom 24.12. um 09:31 entfällt.": "Recomputed for 6 defrosts of one day: 1.1 kWh expected on average, 1.1 kWh taken, single ones up to 1.1 kWh off. The short pause of 24 Dec at 09:31 disappears.",
+ "Keine kurzen Pausen": "No short pauses",
+ "Bis die Wärmepumpe wirklich stoppt und wieder startet, vergeht oft über eine Stunde. Eine geplante Pause von einer Stunde spart deshalb kaum etwas. Eingeschaltet dauert jede Pause, die der Speicherplan beginnt, mindestens 3 Stunden. Ist das zu lang, läuft die Wärmepumpe durch.": "It often takes more than an hour until the heat pump really stops and starts again. A planned pause of one hour therefore saves hardly anything. Switched on, every pause the storage plan begins lasts at least 3 hours. If that is too long, the heat pump keeps running.",
+ "Nachgerechnet am Plan vom 24.12. um 09:31: keine einstündige Pause mehr, die Kosten bleiben etwa gleich.": "Recomputed for the plan of 24 Dec at 09:31: no one-hour pause any more, the cost stays about the same.",
+ "Gradminuten schneller nachführen": "Degree minutes follow faster",
+ "Der Vorlauf darf bisher höchstens 3 K je Schritt steigen, auch wenn die Gradminuten bei laufendem Verdichter fallen sollen. Und wollte der Plan erst während einer Abtauung wieder Wärme, blieb der niedrige Vorlauf für „keine Wärme“ stehen. In beiden Fällen steigen die Gradminuten in Richtung Stopp. Eingeschaltet folgt der Vorlauf sofort. Die Grenzen für den Vorlauf gelten weiter.": "So far the supply setpoint may rise by at most 3 K per step, even when the degree minutes of the running compressor should fall. And when the plan wanted heat again only during a defrost, the low setpoint for \"no heat\" stayed. In both cases the degree minutes rise towards the stop. Switched on, the setpoint follows at once. The limits of the supply temperature still apply.",
+ "Im Protokoll eines Tages bremste die Schrittgrenze 8-mal. Am 24.12. um 06:35 wurden 27,1 statt 32,9 °C gesendet, und die Gradminuten stiegen von −204 auf −179.": "In the log of one day the step limit held the setpoint back 8 times. On 24 Dec at 06:35 27.1 instead of 32.9 °C was sent, and the degree minutes rose from −204 to −179.",
+ "Wärme, die der Plan für die nächste Abtauung erwartet hat, und was sie dem Estrich entzogen hat. Mittel aus {n} Abtauungen: {a} kWh erwartet, {b} kWh entzogen.": "Heat the plan expected the next defrost to take, and what it took out of the screed. Mean of {n} defrosts: {a} kWh expected, {b} kWh taken.",
+ "Der Vergleich beginnt mit der nächsten Abtauung.": "The comparison begins with the next defrost.",
+ "erwartet": "expected",
+ "entzogen": "taken",
+ "Einstellungen → Experteneinstellungen → Speicher und Preise": "Settings → Expert settings → Storage and prices",
+ "Einstellungen → Experteneinstellungen → Wärmepumpe": "Settings → Expert settings → Heat pump"
 }

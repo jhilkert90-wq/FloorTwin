@@ -1,5 +1,9 @@
 # Progress
 
+## Added (0.110.0)
+- Under trial: `storage_defrost_due` (heat of the next defrost off the plan's start screed, logged always),
+  `storage_min_pause_hours`, `hp_gm_no_step_limit` (step limit and "off" setpoint held in a defrost).
+
 ## Fixed (0.109.1)
 - `band_violated` is judged against the band's edge, not the planning line; `below_band_k`, `reserve_used_kh` and `band` in
   the cycle row; the sentence names the amount; the evaluation skips rows without the new key.

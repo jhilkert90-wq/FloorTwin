@@ -43,6 +43,7 @@ airing windows left out); the store is not changed.
 - A new observer state key belongs into `Observer.fresh()`, else it is lost at every restart (`fire_t` was).
 - Parameter changes: signature (without `kv`, `dpv`, `uw`) for the reset, `_other_params_changed` for the replay;
   `params_log` holds the sets of the last 14 days (`REPLAY_H`).
+- The plan's start screed may be below `x[1]` (0.110.0, `storage_defrost_due`): use `plan_args["screed"]` to repeat a plan, `x[1]` for the outlet.
 - `x[2]` may be the deviation from the daily pattern (0.109.0, `Observer.profile`): a new reader that means all unknown heat
   adds `gains.value_at(profile, t)`; a reader of the log adds `state.profile_kw` when present.
 

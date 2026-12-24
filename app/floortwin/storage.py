@@ -435,6 +435,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     p_min = float(pmin_h[0]) if H else 0.0
     start_cost = max(0.0, opt("start_cost", config.STORAGE_START_COST_EUR))
     min_run = max(0, int(round(opt("min_run_hours", config.STORAGE_MIN_RUN_HOURS))))
+    min_pause = max(0, int(round(opt("min_pause_hours", config.STORAGE_MIN_PAUSE_HOURS))))
     on_before = 1.0 if running_now else 0.0
     goals = str(band.get("objective") or config.STORAGE_OBJECTIVE) != "weights"
     tol = max(0.0, opt("tolerance_pct", config.STORAGE_COST_TOLERANCE_PCT)) / 100.0
@@ -591,6 +592,15 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
             r = np.zeros(nv)
             r[iSt + h] = 1.0; r[iOn + k] = -1.0
             extra_A.append(r); extra_b.append(0.0)
+    for h in range(H):                                    # 0.110.0: a pause begun at h lasts min_pause hours
+        for k in range(h + 1, min(H, h + min_pause)):     # on_h−1 − on_h + on_k ≤ 1, free around hot water
+            r = np.zeros(nv)
+            r[iOn + h] = -1.0; r[iOn + k] = 1.0
+            r[iZ:iZ + nZ] = -np.max(dhw_in[:, h:k + 1], axis=1) if nZ else 0.0
+            if h > 0:
+                r[iOn + h - 1] = 1.0
+            extra_A.append(r)
+            extra_b.append(1.0 - (0.0 if h > 0 else on_before) + float(np.max(fixed_in[h:k + 1])))
     ramp_A, ramp_b = [], []                               # 0.82.0: soft start (kept apart: may be relaxed)
     if ramp > 0:
         for h in range(H):
@@ -877,7 +887,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         "defrost_factor_max_h": list(lim.get("defrost_factor_max") or [])[:H],
         "gross_max_heat_kw_h": [rnd(min(float(p.p_max), float(v)), 2) for v in (lim.get("gross_max_kw") or [])[:H]],
         "humidity": list(lim.get("humidity") or [])[:H], "outdoor": [rnd(v, 1) for v in hourly_means(ta, H)], "start_cost_eur": rnd(start_cost, 3),
-        "min_run_hours": min_run, "running_now": bool(running_now), "start_hold": bool(start_hold),
+        "min_run_hours": min_run, "min_pause_hours": min_pause, "running_now": bool(running_now), "start_hold": bool(start_hold),
         "objective": "goals" if goals else "weights", "ramp_kw_per_h": rnd(ramp, 2) if ramp_used else None,
         "soft_start_relaxed": bool(ramp_A) and not ramp_used, **stage_info,
         "plan_change_eur_per_kwh": rnd(change, 4), "run_hours_left": rnd(float(run_hours_left) if running_now else 0.0, 2),

@@ -107,15 +107,21 @@ def minutes_to_start(est: Optional[Dict[str, Any]], supply: Optional[float], set
 SURPLUS_KW = 0.3            # running: delivered this much above the wanted heat = "too much"
 
 
-def step_limit_free(phase: Optional[str], raw: float, base: Optional[float], surplus: bool = False) -> bool:
+def step_limit_free(phase: Optional[str], raw: float, base: Optional[float], surplus: bool = False,
+                    gm_down: bool = False) -> bool:
     """The step limit is not applied where the new setpoint only steers the degree minutes the
     wanted way (0.19.2): start push up while waiting, stopping down while the compressor runs,
     soft off up towards the supply while it stands, and (0.26.3) down while the compressor runs
     and delivers too much – a lower setpoint only brings the stage down; the run floor still
-    keeps it from stopping."""
+    keeps it from stopping.
+
+    ``gm_down`` (0.110.0, ``hp_gm_no_step_limit``): the compressor runs and the degree minutes stand above
+    their target – up without the limit, or the setpoint stays below the supply and they rise further
+    (owner 2026-12-24 06:35: 27.1 instead of 32.9 °C at 29.1 °C supply, GM −204 → −179)."""
     if base is None:
         return False
     return ((phase == "waiting_for_start" and raw > base) or (phase == "stopping" and raw < base)
+            or (phase == "running" and gm_down and raw > base)
             or (phase == "off" and raw > base) or (phase == "running" and surplus and raw < base))
 
 
@@ -129,6 +135,11 @@ def at_gm_floor(est: Optional[Dict[str, Any]]) -> bool:
         return False
     floor = float(est["gm_start"]) - float(config.HP_GM_AUX_START_DIFFERENCE)
     return float(est["gm_now"]) <= floor + GM_FLOOR_NEAR
+
+
+def gm_pulled_down(info: Dict[str, Any]) -> bool:
+    """Drive info: the setpoint pulls the degree minutes of the running compressor down to their target."""
+    return info.get("phase") == "running" and bool(info.get("freq_mode")) and (info.get("gm_push_k") or 0.0) > 0.0
 
 
 def too_much(info: Dict[str, Any]) -> bool:

@@ -499,6 +499,15 @@ def net_factor(f: float, t: float, rh: Optional[float] = None, st: Optional[Dict
     return float(min(FACTOR_RANGE[1], max(FACTOR_RANGE[0], agg["heat_kwh"] / steady_kwh)))
 
 
+def cycle_loss_kwh(f: float, t: float, rh: Optional[float] = None) -> Optional[float]:
+    """Heat one typical defrost cycle loses against steady running (0.110.0; None = unknown)."""
+    if f is None or t is None or t > FROST_MAX_C:
+        return None
+    agg = _select_smooth(load(), f, t, rh)               # blended to one cycle (weight 1)
+    steady = _steady_kwh(agg, hpprofile.fit(hpprofile.load())) if agg else None
+    return max(0.0, float(steady - agg["heat_kwh"]) / max(float(agg["w"]), 1e-9)) if steady else None
+
+
 def net_cop(f: float, t: float, rh: Optional[float] = None, st: Optional[Dict[str, Any]] = None) -> Optional[float]:
     st = st if st is not None else load()
     agg = _select_smooth(st, f, t, rh)

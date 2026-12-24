@@ -155,7 +155,7 @@ Facts stated by the user unless marked otherwise.
 - (2026-12-09) The owner wants the plan to price high power with the measured net COP per frequency
   from the defrost data.
 - 2026-12-09: the owner set `hp_freq_limit_low_zone_above_c` from +1 to −1 °C (the NIBE runs
-  20–25 Hz itself from there).
+  20–25 Hz itself from there). Since then 0 °C (export 2026-12-24). 2026-12-25: from there up no minimum is to be learned.
 - (2026-12-17) Both bathrooms face north; Bad OG has shower and bath jumps and is aired.
 - (2026-12-17) The owner wants control on a weighted mean of the rooms, weights chosen on the
   dashboard; for the first test every room except SZ and Ankleide/WF. New things go on their own

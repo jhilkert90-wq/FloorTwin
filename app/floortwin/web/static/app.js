@@ -1031,7 +1031,7 @@ function freqlimitHTML(F) {
     ${(F.checks || []).length ? chartCard("fl-check", tr("Profil gegen Messung"), chartH(280), tr("Jeder Punkt ein Abgleich aus 5 eingeschwungenen Minuten im Zeitraum. Auf der Linie stimmt das Profil; größere Abweichungen verschieben die Korrektur des Temperaturbereichs um ein Fünftel.")) : ""}
     ${(F.ice_samples || []).length >= 5 ? chartCard("fl-ice", tr("Vereisung → Leistung"), chartH(280), tr("Jeder Punkt 5 eingeschwungene Minuten. Die Steigung nutzt die Grenze, um bei Eis nachzuregeln.")) : ""}
     ${(F.offset || []).length ? chartCard("fl-off", tr("Korrektur je 2-K-Bereich"), chartH(240), tr("Negativ: die Wärmepumpe liefert weniger als das Profil.")) : ""}
-    ${(F.floor || []).length ? chartCard("fl-floor", tr("Kleinste Frequenz je Außentemperatur"), chartH(240), `${tr("Darunter läuft die Wärmepumpe bei dieser Temperatur nicht; der Plan rechnet dort mit dieser Frequenz als kleinster Dauerleistung.")}${F.min_hz > F.low_min_hz && F.low_zone_above_c != null ? ` ${tr("Ab {0} °C darf sie bis {1} Hz hinab und regelt dort selbst (FloorTwin führt nur die Gradminuten).", [fmt(F.low_zone_above_c, 1), F.low_min_hz])}` : ""}`) : ""}
+    ${(F.floor || []).length ? chartCard("fl-floor", tr("Kleinste Frequenz je Außentemperatur"), chartH(240), `${tr("Punkte: gelernt. Linie: kleinste Frequenz, mit der der Plan als kleinster Dauerleistung rechnet.")}${F.min_hz > F.low_min_hz && F.low_zone_above_c != null ? ` ${tr("Ab {0} °C gilt fest die eingestellte Mindestfrequenz {1} Hz: dort lernt FloorTwin nichts, die Wärmepumpe regelt selbst (FloorTwin führt nur die Gradminuten).", [fmt(F.low_zone_above_c, 1), F.low_min_hz])}` : ""}`) : ""}
   </div>`);
   return parts.join("");
 }
@@ -1120,7 +1120,8 @@ function drawFreqlimit(F) {
       animation: false, grid: { left: 48, right: 14, top: 14, bottom: 40 },
       tooltip: itemTip((p) => `${p.data[0]} °C: ${fmt(p.data[1], 1)} Hz`),
       xAxis: valueAxis(tr("Außentemperatur °C")), yAxis: valueAxis("Hz", { min: (v) => Math.floor(Math.min(v.min, F.min_hz) / 5) * 5, max: (v) => Math.ceil((v.max + 1) / 5) * 5 }),
-      series: [{ type: "line", data: f.map((r) => [r.temp_c, r.hz]), symbolSize: 8, lineStyle: { color: css("--plan"), width: 2 }, itemStyle: { color: css("--plan") },
+      series: [{ type: "scatter", data: f.map((r) => [r.temp_c, r.hz]), symbolSize: 9, z: 3, itemStyle: { color: css("--plan") } },
+        { type: "line", data: F.floor_line || [], showSymbol: false, lineStyle: { color: css("--plan"), width: 2 }, itemStyle: { color: css("--plan") },
         markLine: { symbol: "none", silent: true, lineStyle: { color: css("--mu"), type: "dashed" }, label: { color: css("--mu"), fontSize: 10, formatter: (p) => p.name, position: "insideEndTop" }, data: marks } }],
     });
   }
@@ -1141,7 +1142,7 @@ function defrostHTML(D) {
     + rows.map((r) => `<tr><td>${r.freq_hz}–${r.freq_hz + 10}</td><td>${fmt(r.temp_c, 0)}…${fmt(r.temp_c + 2, 0)}</td><td>${esc(HUM_DE[r.humidity] || r.humidity)}</td><td>${fmt(r.cycles, 0)}</td><td>${r.run_min}</td><td>${fmt(r.defrost_min, 1)}</td>`
       + `<td>${fmt(r.net_kw, 2)}</td><td>${fmt(r.steady_kw, 2)}</td><td>${fmt(r.net_factor, 2)}</td><td>${fmt(r.steady_cop, 2)}</td><td>${fmt(r.net_cop, 2)}</td></tr>`).join("") + "</tbody></table></div>" : "";
   return `<div class="card mt"><h3>${tr("Abtauung: was netto ankommt")}</h3>
-    <div class="grid g-4">${kpi(tr("Abtauzyklen"), fmt(D.cycles, 0))}${kpi(tr("Abtauungen"), String(th.defrosts || 0))}${kpi(tr("Dauer einer Abtauung"), th.defrost_minutes != null ? `${fmt(th.defrost_minutes, 0)} <small>min</small>` : "–")}${next}</div>
+    <div class="grid g-4">${kpi(tr("Abtauzyklen"), fmt(D.cycles, 0))}${kpi(tr("Abtauungen"), String(th.defrosts || 0), th.defrosts_full ? tr("nur die letzten {0} gespeichert", [th.defrosts]) : "")}${kpi(tr("Dauer einer Abtauung"), th.defrost_minutes != null ? `${fmt(th.defrost_minutes, 0)} <small>min</small>` : "–")}${next}</div>
     ${parts.length ? `<p class="sub">${parts.join("; ")}.</p>` : ""}
     ${rows.length ? `<div id="df-net" class="chart" style="height:${chartH(280)}px"></div><p class="sub">${tr("Anteil der stationären Verdichterwärme, der über ganze Abtauzyklen (Abtauende bis Abtauende, Abtauung und Erholung eingeschlossen) netto ankommt; eine Linie je 2-K-Bereich außen, Punktgröße = Zyklen.")}${D.net_heat_in_plan ? tr(" Der Speicherplan rechnet je Stunde mit dieser Netto-Wärme.") : ""}</p>`
       : tr("<p class=\"sub\">Noch keine Abtauzyklen – das erste Lernen aus dem Verlauf läuft im Hintergrund. Ein Zyklus zählt von Abtauende zu Abtauende, wenn der Verdichter dazwischen durchläuft.</p>")}

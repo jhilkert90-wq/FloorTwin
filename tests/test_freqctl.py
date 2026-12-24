@@ -172,19 +172,16 @@ def test_main_loop_calls_the_tick_and_survives_its_errors():
     assert ft.ticks >= 30
 
 
-def test_low_mode_learns_the_floor_below_25_and_leaves_the_range_when_heat_is_short():
-    """0.48.0: 20–25 Hz – the NIBE runs 21 Hz at +3 °C with shallow GM: floor 21; at −5 °C never below 25."""
+def test_low_mode_learns_no_floor_and_leaves_the_range_when_heat_is_short():
+    """0.48.0: 20–25 Hz – the NIBE runs 21 Hz at +3 °C with shallow GM. 0.111.1 (owner): nothing is
+    learned there, the set minimum (20 Hz) holds."""
     prof = _profile()
     st = {}
     want = _heat(22, 3.0)
     ctx = _ctx(mode="low", hz=25, temp=3.0, wanted_kw=want)
     res = _run(st, prof, ctx, 30, 21.0, _heat(21, 3.0) + 0.1)
-    assert st["floor"]["3"] == 21 and not any(r.get("cap") for r in res)
-    assert freqlimit.floor_hz(3.0, st) == 21
-    _run(st, prof, ctx, 10, 20.0, _heat(20, 3.0), t0=1800.0)               # it went lower: the floor follows
-    assert st["floor"]["3"] == 20
-    _run(st, prof, ctx, 10, 23.0, _heat(23, 3.0), t0=2400.0)               # higher with the GM: no change
-    assert st["floor"]["3"] == 20
+    assert not st.get("floor") and not any(r.get("floor") or r.get("cap") for r in res)
+    assert freqlimit.floor_hz(3.0, st) == 20
     # at the lowest cap and still short of heat: back to the cap (above 25 Hz), no return for 30 min
     st2 = {}
     want = _heat(30, 3.0)
@@ -240,6 +237,24 @@ def test_following_the_lowest_cap_in_the_20_25_hz_range_removes_the_entry():
         st = {"floor": {"-5": 39}}                                         # below the range: as before
         _run(st, prof, _ctx(mode="cap", hz=25, temp=-5.0), 30, 25.0, _heat(25, -5.0))
         assert st["floor"]["-5"] == 25
+    finally:
+        config.set_option("hp_freq_limit_low_zone_above_c", 1.0)
+
+
+def test_nothing_is_learned_from_the_threshold_up():
+    """0.111.1, owner 2026-12-24: a learned 20 Hz was deleted every cycle and learned again. From the
+    threshold up the minimum set in the heat pump holds; stored steps there go."""
+    config.set_option("hp_freq_limit_low_zone_above_c", 0.0)
+    try:
+        prof = _profile()
+        for temp, hz, mode in ((5.0, 20.0, "low"), (5.0, 31.0, "cap"), (0.0, 31.0, "cap"), (-0.3, 21.0, "low"),
+                               (-0.3, 31.0, "smallest")):
+            st = {"floor": {"-5": 31, "-2": 25, "6": 20}}
+            res = _run(st, prof, _ctx(mode=mode, hz=25, temp=temp), 30, hz, _heat(hz, temp))
+            assert st["floor"] == {"-5": 31, "-2": 25} and not any(r.get("floor") for r in res)
+            for k in range(8):
+                freqlimit.learn(st, 90000.0 + 600.0 * k, hz, _heat(hz, temp), temp, False, prof=prof, cap=25.0)
+            assert st["floor"] == {"-5": 31, "-2": 25}
     finally:
         config.set_option("hp_freq_limit_low_zone_above_c", 1.0)
 

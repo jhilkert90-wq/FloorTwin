@@ -215,7 +215,7 @@
  "= kein eigener Kreis, nur beobachten.": "= no circuit of its own, only observe.",
  "= nur etwas wärmer, wenn Durchfluss übrig ist ·": "= only a little warmer if flow is left over ·",
  "Ab diesem Tag waren die Ventile so eingestellt wie im ersten Stand. Ältere Nächte werden angezeigt, aber nicht verwendet.": "From this day on the valves were set as in the first state. Older nights are shown but not used.",
- "Ab {0} °C darf sie bis {1} Hz hinab und regelt dort selbst (FloorTwin führt nur die Gradminuten).": "From {0} °C it may go down to {1} Hz and controls itself there (FloorTwin only steers the degree minutes).",
+ "Ab {0} °C gilt fest die eingestellte Mindestfrequenz {1} Hz: dort lernt FloorTwin nichts, die Wärmepumpe regelt selbst (FloorTwin führt nur die Gradminuten).": "From {0} °C the set minimum frequency of {1} Hz always applies: FloorTwin learns nothing there, the heat pump controls itself (FloorTwin only steers the degree minutes).",
  "Abgedeckt: {0} Tage, außen {1} … {2} °C (Ø {3}), PV-Überschuss {4} kWh, Preisspanne Ø {5} ct pro Tag.": "Covered: {0} days, outdoor {1} … {2} °C (mean {3}), PV surplus {4} kWh, mean price spread {5} ct per day.",
  "Abgeglichen": "Balanced",
  "Abgeglichen – Überwachung läuft": "Balanced – monitoring",
@@ -340,7 +340,7 @@
  "CSV laden (Abschnitte [Räume], [Verteiler], [Heizkreise], [Einstellungen] – oder nur eine Heizkreisliste):": "Load CSV (sections for rooms, manifolds, heating circuits and settings – or just a circuit list):",
  "CSV zu groß.": "CSV too large.",
  "CSV-Dateien mit dem Verlauf der Raum-, Rücklauf- und Vorlauffühler (HA-Verlaufsexport": "CSV files with the history of the room, return and supply sensors (HA history export",
- "Darunter läuft die Wärmepumpe bei dieser Temperatur nicht; der Plan rechnet dort mit dieser Frequenz als kleinster Dauerleistung.": "Below it the heat pump does not run at this temperature; the plan uses this frequency as the smallest continuous output there.",
+ "Punkte: gelernt. Linie: kleinste Frequenz, mit der der Plan als kleinster Dauerleistung rechnet.": "Points: learned. Line: the smallest frequency the plan uses as smallest continuous output.",
  "Das COP-Kennfeld vergisst alte Daten noch (Halbwertszeit {0} Tage). Bei unveränderter Wärmepumpe und unverändertem Haus können alle Daten gleich zählen.": "The COP map still forgets old data (half-life {0} days). With an unchanged heat pump and an unchanged house, all data can count equally.",
  "Das Nachspielen läuft schon.": "The replay is already running.",
  "Das Ventil ist laut Kellertemperatur meist offen. Dann lässt sich der Abzweig nicht von der Grundwärme trennen und wird im Fit festgehalten – bitte die Grenze ({0} °C) prüfen.": "According to the basement temperature the valve is mostly open. Then the branch cannot be separated from the base heat and is held fixed in the fit – please check the limit ({0} °C).",
@@ -2148,5 +2148,6 @@
  "Fehler der Raumtemperatur nach 8 h": "Error of the room temperature after 8 h",
  "Geprüft mit {n} Tagen, jeweils an Tagen, die beim Lernen fehlten.": "Checked with {n} days, always on days that were left out of the learning.",
  "beste gefundene Wahl": "best choice found",
- "{v} W/K je m/s": "{v} W/K per m/s"
+ "{v} W/K je m/s": "{v} W/K per m/s",
+ "nur die letzten {0} gespeichert": "only the last {0} are stored"
 }

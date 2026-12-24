@@ -159,7 +159,7 @@ def freqlimit_view(hours: float = 24.0) -> Dict[str, Any]:
     samples = [{"gap": _f(s[1]), "loss_pct": _f(s[2] * 100.0, 1)} for s in ice.get("samples") or []
                if isinstance(s, (list, tuple)) and len(s) >= 3]
     offs = fst.get("offset") or {}
-    floors = fst.get("floor") or {}
+    floors = freqlimit.learned_floors(fst)
     heat_all = [e for e in fst.get("log") or [] if isinstance(e, dict) and e.get("kind") == "heat"]
     return {
         "enabled": True, "series": series, "checks": checks, "ice_samples": samples,
@@ -168,6 +168,7 @@ def freqlimit_view(hours: float = 24.0) -> Dict[str, Any]:
         "offset": [{"from_c": _f(float(k), 0), "to_c": _f(float(k) + freqlimit.TEMP_BIN_K, 0), "kw": _f(offs[k])}
                    for k in sorted(offs, key=float)],
         "floor": [{"temp_c": int(k), "hz": _f(floors[k], 1)} for k in sorted(floors, key=int)],
+        "floor_line": [[_f(t, 1), _f(hz, 1)] for t, hz in freqlimit.floor_line(fst)],
         "min_hz": freqlimit.min_hz(), "low_min_hz": freqlimit.low_min_hz(),
         "low_zone_above_c": _f(getattr(config, "HP_FREQ_LIMIT_LOW_ZONE_ABOVE_C", None), 1),
         "status": fst.get("last_status"),

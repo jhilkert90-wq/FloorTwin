@@ -1058,13 +1058,9 @@ maximum). With the frequency limit FloorTwin publishes the cap for the wanted he
   This concerns only 20–25 Hz: as soon as more heat is wanted than at 25 Hz, the mode goes back to
   the cap (deep GM, cap sets the power). The minute loop also leaves the range when the heat pump
   already runs at 25 Hz and the measured heat stays more than 0.2 kW short: it writes a cap above
-  25 Hz and the next cycles stay in cap mode for 30 min. The lowest frequency the heat pump runs in
-  this range is learned per °C (never below the minimum); the plan's smallest heat above the
-  threshold is the heat at that frequency (20 Hz until learned). A value of exactly 25 Hz learned
-  while that temperature was still below the threshold (it only says "ran at the 25-Hz cap") is
-  ignored in this range (0.55.1), so moving the threshold down takes effect at once; since 0.55.2
-such entries are removed, and following the 25-Hz cap there removes an entry instead of writing
-25 Hz. When the degree minutes are deeper than the range's shallow target, the setpoint goes up to
+  25 Hz and the next cycles stay in cap mode for 30 min. 0.111.1: in this range nothing is learned.
+  The set minimum always holds, for the mode and for the plan's smallest heat; steps learned there
+  earlier are ignored and removed. When the degree minutes are deeper than the range's shallow target, the setpoint goes up to
 3 K below the supply (the target in about 20 min; at 0.5 K the GM rose only 0.8 GM/min, 70 GM took
 1.5 h); the cap modes keep the slow 0.5 K rise. Attributes: `mode` `low`,
   `low_zone`, `low_min_hz`, `low_cap_kw` (heat at 25 Hz).
@@ -1111,7 +1107,8 @@ such entries are removed, and following the 25-Hz cap there removes an entry ins
   (export 2026-12-07: 25 Hz cap → 28–29 Hz at −3 °C, 26 Hz cap → 33 Hz at −6 °C). When it runs
   settled at least 2.5 Hz above a cap of at most 40 Hz, that frequency is learned for that 1-°C
   step (whole Hz, then 1 Hz per further observation); running at a cap below the learned value
-  lowers it. The smallest-stage mode and the plan's smallest continuous heat use it. 0.87.3: a
+  lowers it. The smallest-stage mode and the plan's smallest continuous heat use it. 0.111.1: only
+  below `hp_freq_limit_low_zone_above_c`; from there up `hp_freq_limit_low_min_hz` holds. 0.87.3: a
   step more than 6 Hz above a colder step within 5 K is implausible and skipped (a defrost's
   ramp-up had taught 48 Hz at 0 °C next to 25 Hz at −2 °C, and the plan paused the night).
 - **Learning gates since 0.46.0:** the open defrost balance no longer blocks the learning (at
@@ -2362,7 +2359,8 @@ German column names; the import also reads the English ones (`room`, `sensor`, `
     wanted / predicted / measured heat, (0.72.0) "Plan-Hz" (the plan's frequency for the current
     hour) in the limit-against-real-frequency chart, icing and the minute controller's trim, profile against
     measurement, icing against heat, the correction per 2-K range and the smallest frequency per
-    outdoor temperature;
+    outdoor temperature (0.111.1: points = learned, line = what the plan uses, with the step at
+    `hp_freq_limit_low_zone_above_c`);
   - defrost (air source): cycles, defrosts, duration, countdown, the learned thresholds, the net
     factor per frequency and outdoor range, and the full table.
   - "Lernen und Zurücksetzen" (0.70.0, through Home Assistant only): "Verdichterprofil jetzt aus

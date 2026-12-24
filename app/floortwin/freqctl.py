@@ -15,7 +15,8 @@ three live sensors (compressor frequency, thermal power, evaporator) once a minu
 * **leaves the 20–25 Hz range** (0.48.0, low mode: the NIBE sets the frequency, FloorTwin only the
   shallow GM) – settled at the lowest cap with the measured heat more than the deadband below the
   wanted heat: it writes a cap above the lowest one and the next cycles decide in cap mode (deep
-  GM) for ``freqlimit.LOW_BLOCK_MIN``; the lowest frequency it runs in low mode is learned as floor;
+  GM) for ``freqlimit.LOW_BLOCK_MIN``;
+  no smallest frequency is learned in this range (0.111.1), the set one holds;
 * **learns from settled minutes** – one sample per 5 settled minutes (instant heat with instant
   evaporator gap) for the icing slope and the per-bin offset.
 
@@ -152,29 +153,25 @@ def tick(st: Dict[str, Any], now: float, *, ctx: Dict[str, Any], freq: Optional[
         _log_rejected(st, now, {"temp_c": int(k), "floor_hz": int(st["floor"].pop(k))})
     after_defrost = (c.get("defrost_at") is not None
                      and now - float(c["defrost_at"]) < freqlimit.DEFROST_RECOVERY_MIN * 60.0)
-    if cap_ok and not after_defrost and float(cap) <= freqlimit.min_hz() + FLOOR_CAP_RANGE_HZ:
+    freqlimit.drop_set_floors(st)
+    if cap_ok and f_med <= float(cap) + 0.5 and not after_defrost \
+            and float(cap) <= freqlimit.min_hz() + FLOOR_CAP_RANGE_HZ:
+        freqlimit.note_at_cap(st, temp, now, f_med)                         # 0.87.3: it can go this low here
+    # 0.111.1: in the 20–25 Hz range the set minimum holds, nothing is learned
+    learns = ctx.get("mode") != "low" and not freqlimit.floor_is_set(temp)
+    if cap_ok and learns and not after_defrost and float(cap) <= freqlimit.min_hz() + FLOOR_CAP_RANGE_HZ:
         fl = st.setdefault("floor", {})
         k = freqlimit._fkey(temp)
         old = fl.get(k)
         new = None
-        if f_med <= float(cap) + 0.5:
-            freqlimit.note_at_cap(st, temp, now, f_med)                     # 0.87.3: it can go this low here
         if f_med >= float(cap) + FLOOR_ABOVE_HZ:
             if now - float(ctx.get("cap_since") or now) >= FLOOR_CAP_SINCE_MIN * 60.0:
                 new = int(round(f_med))
                 if not freqlimit.floor_plausible(fl, temp, new) or freqlimit.recently_at_cap(st, temp, now, new):  # 0.87.3
                     _log_rejected(st, now, {"temp_c": int(k), "floor_hz": new, "freq_hz": new, "cap_hz": int(cap)})
                     new = None
-        elif ctx.get("mode") == "low" and f_med <= float(cap) - 0.5:
-            # 0.48.0: 20–25 Hz, the NIBE sets the frequency with shallow GM – the lowest it runs
-            # is its smallest frequency here (never below its configured minimum)
-            low = int(max(round(f_med), freqlimit.low_min_hz()))
-            new = low if old is None or low < int(old) else None
         elif old is not None and f_med <= float(cap) + 0.5 and float(cap) < float(old):
             new = int(max(float(cap), freqlimit.min_hz()))
-            if new <= freqlimit.min_hz() and freqlimit.low_zone_at(temp):
-                new = None                               # 0.55.2: in the 20–25 Hz range 25 is no floor
-                fl.pop(k, None)
         if new is not None and new != old:
             fl[k] = int(new)
             out["floor"] = {"temp_c": int(k), "floor_hz": int(new), "freq_hz": int(round(f_med)), "cap_hz": int(cap)}

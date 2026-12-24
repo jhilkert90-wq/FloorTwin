@@ -1008,6 +1008,10 @@ the image (pyyaml was missing 0.81.0–0.88.0).
   4-min heat > 0.2 kW short → `mode_switch="cap"`, cap ≤ min + 4 Hz, `low_block_until` = now +
   `LOW_BLOCK_MIN` 30; `freq_tick` writes it and sets `_fl_ctx["mode"]`. `adjust_limits`: plan min
   heat = heat at `floor_hz` per hour.
+- 0.111.1: no learning in the 20–25 Hz range. `floor_hz` returns `low_min_hz()` there;
+  `learned_floors(st)` filters the steps from the threshold up, `drop_set_floors` removes them,
+  `floor_is_set(temp)` stops both learners. `floor_line(st)` feeds the chart. This replaces the
+  special cases of 0.48.0 (floor learned in `low`), 0.55.1 and 0.55.2 (25-Hz entries).
 - 0.55.1: `floor_hz` ignores a learned value of exactly `min_hz` inside the zone (it was learned at
   the 25-Hz cap before the threshold moved). A floor above the cap is learned only when the cap has
   held `freqctl.FLOOR_CAP_SINCE_MIN` 10 (minute loop) / `SETTLE_MIN` (`learn`, `st["cap_since"]`).

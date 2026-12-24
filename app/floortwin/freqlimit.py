@@ -128,10 +128,27 @@ def low_zone(st: Dict[str, Any], temp: Optional[float]) -> bool:
     thr = float(config.HP_FREQ_LIMIT_LOW_ZONE_ABOVE_C)
     on = float(temp) >= (thr - LOW_ZONE_HYST_K if st.get("low_zone") else thr)
     st["low_zone"] = bool(on)
-    fl = st.get("floor") or {}
-    for k in [k for k, v in fl.items() if int(k) >= thr - 1e-9 and int(v) <= min_hz()]:
-        fl.pop(k)                                         # 0.55.2: learned at the 25-Hz cap, no floor here
+    drop_set_floors(st)
     return bool(on)
+
+
+def floor_is_set(temp: Optional[float]) -> bool:
+    """0.111.1 (owner): in the 20–25 Hz range the smallest frequency is the set one
+    (``hp_freq_limit_low_min_hz``), nothing is learned there – judged by the temperature and by its
+    1-°C step."""
+    return temp is not None and (low_zone_at(temp) or low_zone_at(int(round(float(temp)))))
+
+
+def learned_floors(st: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """The learned smallest frequencies that count: the 1-°C steps below the 20–25 Hz range.  Steps
+    inside it (learned before 0.111.1 or before the threshold was moved) are ignored."""
+    return {k: v for k, v in ((st or {}).get("floor") or {}).items() if not low_zone_at(int(k))}
+
+
+def drop_set_floors(st: Dict[str, Any]) -> None:
+    """Remove the stored steps inside the 20–25 Hz range."""
+    if st.get("floor"):
+        st["floor"] = learned_floors(st)
 
 
 # ---------------------------------------------------------------------------
@@ -286,17 +303,34 @@ def floor_hz(temp: Optional[float] = None,
              st: Optional[Dict[str, Any]] = None, low: Optional[bool] = None) -> float:
     """The lowest reachable frequency (0.48.0): below ``hp_freq_limit_low_zone_above_c`` the lowest
     settable cap – or the smallest frequency learned at this temperature (in frost the NIBE runs
-    28–33 Hz with a 25-Hz cap); from there up the NIBE's own minimum ``hp_freq_limit_low_min_hz``
-    or the learned smallest frequency.  ``low`` overrides the threshold test (hysteresis of
+    28–33 Hz with a 25-Hz cap); from there up always the NIBE's own set minimum
+    ``hp_freq_limit_low_min_hz`` (0.111.1: nothing learned there).  ``low`` overrides the threshold test (hysteresis of
     :func:`decide`)."""
     zone = low_zone_at(temp) if low is None else bool(low)
-    lo = float(low_min_hz()) if zone else float(min_hz())
+    if zone:
+        return float(low_min_hz())
+    lo = float(min_hz())
     learned = floor_learned(st, temp)
-    if zone and learned is not None and abs(learned - float(min_hz())) < 0.5:
-        learned = None          # 0.55.1: a value at the 25-Hz cap says nothing about 20–25 Hz
     if learned is not None and learned > lo:
         return float(round(learned))
     return lo
+
+
+def floor_line(st: Optional[Dict[str, Any]]) -> List[Tuple[float, float]]:
+    """Points (outdoor °C, Hz) of the smallest frequency the plan uses, for the chart: from the
+    coldest learned step up, with the step at ``hp_freq_limit_low_zone_above_c``."""
+    keys = [int(k) for k in learned_floors(st)]
+    if not keys:
+        return []
+    thr = float(config.HP_FREQ_LIMIT_LOW_ZONE_ABOVE_C)
+    zone = low_zone_at(thr)
+    end = max(max(keys) + 1.0, thr) if zone else max(keys) + 1.0
+    temps = [t for t in np.arange(min(keys), end + 1e-9, 0.5) if not (zone and t >= thr - 1e-9)]
+    pts = [(round(float(t), 1), floor_hz(float(t), st, low=False)) for t in temps]
+    if zone:
+        pts += [(thr, floor_hz(thr - 0.01, st, low=False)), (thr, float(low_min_hz())),
+                (thr + 6.0, float(low_min_hz()))]
+    return pts
 
 
 def adjust_limits(lim: Optional[Dict[str, Any]], temps: List[float], st: Optional[Dict[str, Any]] = None,
@@ -437,7 +471,7 @@ def floor_learned(st: Optional[Dict[str, Any]], temp: Optional[float]) -> Option
     """The NIBE's own smallest frequency near ``temp`` (learned where it ran above a lower cap):
     the 1-°C bin, else interpolated between the nearest learned bins within ``FLOOR_NEAR_K``.
     Implausible bins (:func:`floor_plausible`) are skipped (0.87.3)."""
-    fl = dict((st or {}).get("floor") or {})
+    fl = learned_floors(st)
     for k in implausible_floors(fl):
         fl.pop(k, None)
     if temp is None or not fl:
@@ -459,7 +493,8 @@ def _learn_floor(st: Dict[str, Any], temp: float, freq: float, cap: float,
                  now: Optional[float] = None) -> Optional[Dict[str, Any]]:
     """The heat pump ran settled above the cap → it cannot go lower here; it ran at a cap below the
     learned value → the learned value was too high."""
-    if cap > float(min_hz()) + FLOOR_CAP_RANGE_HZ:
+    drop_set_floors(st)
+    if cap > float(min_hz()) + FLOOR_CAP_RANGE_HZ or floor_is_set(temp):
         return None
     fl = st.setdefault("floor", {})
     k = _fkey(temp)
@@ -470,9 +505,6 @@ def _learn_floor(st: Dict[str, Any], temp: float, freq: float, cap: float,
             return None
     elif old is not None and freq <= cap + 0.5 and cap < int(old):
         obs = int(max(cap, min_hz()))
-        if obs <= min_hz() and low_zone_at(temp):       # 0.55.2: in the 20–25 Hz range no 25-Hz floor
-            fl.pop(k, None)
-            return None
     else:
         return None
     new = obs                                     # whole Hz, taken at once (0.47.0: owner – far too slow)
@@ -632,7 +664,7 @@ def learn_status(st: Dict[str, Any], now: float) -> Dict[str, Any]:
     ice = st.get("ice") or {}
     out: Dict[str, Any] = {"blocked": lt.get("blocked"), "last": st.get("last_learn"),
                            "ice_slope": round(ice_slope(st), 4), "ice_learned": "a" in ice,
-                           "floor": dict(sorted(((st.get("floor") or {}).items()), key=lambda kv: int(kv[0]))),
+                           "floor": dict(sorted(learned_floors(st).items(), key=lambda kv: int(kv[0]))),
                            "last_floor": st.get("last_floor"), "last_defrost": st.get("last_defrost")}
     if lt.get("blocked") == "start" and st.get("run_since") is not None:
         out["start_left_min"] = round(max(0.0, START_MIN - (now - float(st["run_since"])) / 60.0), 0)
@@ -762,7 +794,7 @@ def decide(st: Dict[str, Any], now: float, *, on: bool, sending: bool, demand_kw
     out.update(mode=mode, wanted_kw=round(float(demand_kw), 3), would_hz=hz, source=r["source"],
                predicted_kw=round(q_floor if mode in ("smallest", "low") else (heat_at(hz, float(temp), st, prof) or 0.0) * fac, 3),
                floor_hz=int(round(fl)), floor_kw=round(q_floor, 3), offset_kw=round(offset_kw(st, float(temp)), 3),
-               floor_learned=floor_learned(st, float(temp)) is not None and fl > float(low_min_hz() if zone else min_hz()),
+               floor_learned=not zone and floor_learned(st, float(temp)) is not None and fl > float(min_hz()),
                low_zone=bool(zone), low_min_hz=low_min_hz() if zone else None,
                low_cap_kw=None if q_cap_low is None else round(q_cap_low, 3),
                ice_factor=round(fac, 3), ice_extra_hz=extra, trim_kw=round(trim, 3),

@@ -8,6 +8,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.109.0] - 2026-12-24
+
+### Added
+- **Entwicklung → Tagesmuster im Beobachter** (`two_node_profile_observer`, under trial, off): the heat FloorTwin cannot
+  explain moved in the plan with the time of day, by up to 10 kWh within a night. The plan then heated too little in the
+  cheapest hours and had to catch up. Switched on, the learned daily pattern is known heat and the plan stays calm. The
+  table on the card compares the last day of each setting.
+
+### Fixed
+- **Keep the unexplained heat** (under trial): after a parameter change the last 14 days are recomputed instead of 72 hours.
+  With 72 hours more than half of the old value stayed in the result. The first start after the update recomputes the value
+  once; it may jump by some tenths of a kW.
+
 ## [0.108.2] - 2026-12-23
 
 ### Fixed
@@ -2510,7 +2523,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.108.2...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.109.0...HEAD
+[0.109.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.108.2...v0.109.0
 [0.108.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.108.1...v0.108.2
 [0.108.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.108.0...v0.108.1
 [0.108.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.107.0...v0.108.0

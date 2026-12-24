@@ -29,7 +29,7 @@
   from the dashboard); page code in `app/floortwin/web/circuits.py` and `balance_csv.py`;
   0.52.0 heating-circuit CSV import in `/config/floortwin/balance_import/` (`balance_import.py`).
   `app/floortwin/valves.py` (0.42.0): return valves (entities, open share, hourly profile).
-  `app/floortwin/gains.py` (0.43.0): daily gain curve (harmonics fit, validation gate, forecast).
+  `app/floortwin/gains.py` (0.43.0): daily gain curve (harmonics fit, validation gate, forecast, for the observer).
   `app/floortwin/freqlimit.py` (0.44.0): compressor frequency cap (profile inverse, learned offset, decision).
   `app/floortwin/comfortguard.py` (0.83.0): comfort start and start hold.
 - **Expected HP power samples:** `floortwin_state.json` → `hp_power_samples` ([epoch, W]); restored

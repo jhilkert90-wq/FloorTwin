@@ -1837,7 +1837,7 @@
  "mittlerer Sprung": "Mean jump",
  "größter Sprung": "Largest jump",
  "Unerklärte Wärme behalten": "Keep the unexplained heat",
- "Die unerklärte Wärme gleicht aus, was das Modell nicht kennt. Bisher fing sie bei jedem neuen Parametersatz wieder bei null an, auch bei winzigen Änderungen. Eingeschaltet rechnet FloorTwin die letzten drei Tage mit den neuen Werten nach, sie bleibt also erhalten.": "The unexplained heat makes up for what the model does not know. So far it started from zero again with every new parameter set, even after tiny changes. Switched on, FloorTwin recomputes the last three days with the new values, so it is kept.",
+ "Die unerklärte Wärme gleicht aus, was das Modell nicht kennt. Bisher fing sie bei jedem neuen Parametersatz wieder bei null an, auch bei winzigen Änderungen. Eingeschaltet rechnet FloorTwin die letzten zwei Wochen mit den neuen Werten nach, sie bleibt also erhalten.": "The unexplained heat makes up for what the model does not know. So far it started from zero again with every new parameter set, even after tiny changes. Switched on, FloorTwin recomputes the last two weeks with the new values, so it is kept.",
  "Einstellungen → Experteneinstellungen → Modell und Fit": "Settings → Expert settings → Model and fit",
  "Nachgerechnet mit den Daten eines Hauses: Fehler der Raumtemperatur nach 8 h 0,124 statt 0,138 K, Sprünge fünfmal kleiner. Seit 0.108.1 auch richtig, wenn sich etwas ändert, während der Kamin brennt oder die Sonne scheint.": "Replayed on the data of one house: room temperature error after 8 h 0.124 instead of 0.138 K, jumps five times smaller. Since 0.108.1 also right when something changes while the fireplace burns or the sun shines.",
  "Wärmebilanz im Fit": "Heat balance in the fit",
@@ -2107,5 +2107,13 @@
  "{n} Ladungen": "{n} charges",
  "{n} Tage im Speicher des Fits": "{n} days in the fit's store",
  "Im Plan stecken {0} kWh unerklärter Wärmeverlust, den die Heizkurve nicht kennt. Das verteuert ihn in diesem Vergleich.": "The plan contains {0} kWh of unexplained heat loss the heating curve does not know. This makes it dearer in this comparison.",
- "Der Plan rechnet mit {0} kWh unerklärter Wärme, die die Heizkurve nicht kennt. Das verbilligt ihn in diesem Vergleich.": "The plan counts on {0} kWh of unexplained heat the heating curve does not know. This makes it cheaper in this comparison."
+ "Der Plan rechnet mit {0} kWh unerklärter Wärme, die die Heizkurve nicht kennt. Das verbilligt ihn in diesem Vergleich.": "The plan counts on {0} kWh of unexplained heat the heating curve does not know. This makes it cheaper in this comparison.",
+ "Tagesmuster im Beobachter": "Daily pattern in the observer",
+ "FloorTwin lernt, zu welcher Uhrzeit das Haus regelmäßig wärmer oder kühler ist als erwartet. Bisher zieht die Vorhersage den Wert der aktuellen Stunde von der unerklärten Wärme ab, obwohl diese ihn kaum enthält. Dadurch ändert sich die eingeplante Wärme mit der Uhrzeit. Eingeschaltet gilt das Muster überall als bekannte Wärme, und die unerklärte Wärme ist nur noch die Abweichung davon.": "FloorTwin learns at which time of day the house is regularly warmer or cooler than expected. So far the forecast takes the value of the current hour out of the unexplained heat, although that hardly contains it. So the heat in the plan changes with the time of day. Switched on, the pattern is known heat everywhere, and the unexplained heat is only the deviation from it.",
+ "Nachgerechnet mit 40 Tagen eines Hauses: Fehler der Raumtemperatur nach 12 h 0,143 statt 0,150 K, nach 24 h 0,182 statt 0,188 K. Die eingeplante unerklärte Wärme ändert sich je Stunde um 0,1 statt 0,9 kWh.": "Recomputed with 40 days of one house: error of the room temperature after 12 h 0.143 instead of 0.150 K, after 24 h 0.182 instead of 0.188 K. The unexplained heat in the plan changes by 0.1 instead of 0.9 kWh per hour.",
+ "Unerklärte Wärme, mit der der Speicherplan für 24 Stunden rechnet, jeweils am letzten Tag mit dieser Einstellung. Ein ruhiger Wert ist besser.": "Unexplained heat the storage plan expects for 24 hours, on the last day with each setting. A steady value is better.",
+ "mit dieser Funktion": "with this feature",
+ "kleinster Wert": "lowest value",
+ "größter Wert": "highest value",
+ "Schwankung": "range"
 }

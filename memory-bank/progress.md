@@ -1,5 +1,11 @@
 # Progress
 
+## Added / fixed (0.109.0)
+- `two_node_profile_observer` (under trial): the daily pattern is known heat for the observer, `state.profile_kw` in the log,
+  range of the planned unexplained heat on the card.
+- Replay after a parameter change over 14 days, from 7 days on with at least 0.1 kW uncertainty; `kv` of the set in charge per
+  row; one-time recomputation (`dist_replay_01090`).
+
 ## Fixed (0.108.2)
 - Outages: outdoor value and its bias, PV and heat-pump values (disturbance frozen), status entities held 30 min, store rows
   unknown instead of 0, PV correction, household profile, options file.

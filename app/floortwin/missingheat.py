@@ -102,7 +102,8 @@ def _num(v: Any) -> float:
 def read_rows(log_path: str, since: float) -> Dict[str, np.ndarray]:
     """The columns this module needs from the cycle log and its rotated part, sorted by time."""
     cols = ("t", "room", "outdoor", "pv_kw", "sun", "fireplace", "valve", "wind", "heat_kwh",
-            "x_room", "x_screed", "dist", "dist_slow", "corr_screed", "corr_room", "corr_h", "missing_kw", "balance")
+            "x_room", "x_screed", "dist", "dist_slow", "corr_screed", "corr_room", "corr_h", "missing_kw", "balance",
+            "profile_kw")
     out: List[List[float]] = []
     for path in (log_path + ".1", log_path):
         try:
@@ -128,7 +129,7 @@ def read_rows(log_path: str, since: float) -> Dict[str, np.ndarray]:
                            + [_num(st.get(k)) for k in ("room", "screed", "dist_kw", "dist_slow_kw")]
                            + [_num(obs.get("corr_screed_kw")), _num(obs.get("corr_room_kw")),
                               _num(obs.get("corr_h")), _num(r.get("missing_heat_kw")),
-                              1.0 if r.get("params_set") == "balance" else 0.0])
+                              1.0 if r.get("params_set") == "balance" else 0.0, _num(st.get("profile_kw"))])
     out.sort(key=lambda v: v[0])
     a = np.array(out, dtype=float).reshape(-1, len(cols))
     return {k: a[:, i] for i, k in enumerate(cols)}
@@ -194,6 +195,7 @@ def evaluate(rows: Dict[str, np.ndarray], p: tn.TwoNodeParams) -> Dict[str, Any]
     g_w = g_now = gain[idx]
     if forecast.carry_in_plan():                 # today's forecast carries the disturbance on
         now_part = np.zeros(len(gs)) if coef is None else gains.basis((t[ks] / 3600.0) % 24.0) @ coef
+        now_part = np.where(np.isfinite(rows["profile_kw"][ks]), 0.0, now_part)      # 0.109.0: not in the disturbance
         g_now = g_w + np.stack([disturbance_series(np.nan_to_num(rows["dist"][k]), rows["dist_slow"][k], n,
                                                  profile_now=float(v)) for k, v in zip(ks, now_part)])
     kw = rows["missing_kw"][ks]

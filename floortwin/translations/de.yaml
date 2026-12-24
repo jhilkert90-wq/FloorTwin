@@ -302,6 +302,11 @@ configuration:
     description: >-
       Lernt, wie sich die unerklärte Wärme (Personen, Kochen, Duschen) über den Tag wiederholt,
       und rechnet sie in die Vorhersagen ein.
+  two_node_profile_observer:
+    name: '[Modell] Tagesmuster im Beobachter (in Erprobung)'
+    description: >-
+      Rechnet das Tagesprofil auch beim Lernen der unerklärten Wärme mit, die damit nicht mehr von der
+      Uhrzeit abhängt. Aus: wie bisher. Schalter und Auswertung auf der Seite „Entwicklung“.
   two_node_airing_drop_k:
     name: '[Modell] Lüften erkennen ab Abfall (K)'
     description: >-

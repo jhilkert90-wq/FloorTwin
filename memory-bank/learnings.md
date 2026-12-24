@@ -1,5 +1,16 @@
 # Learnings
 
+## A slow filter remembers (2026-12-24, owner's export 21 to 24 Dec)
+- With `two_node_disturbance_sigma_kw` 0.001 the disturbance's own error settles at 0.030 to 0.039 kW: whatever it starts from
+  is still there by 55 % after 72 h, by 28 % after 7 days, by 10 % after 14 days. My tests of 0.108.1 compared with "the new
+  set all along" from the same start and could not see it. **Test a replay with a wrong start value.**
+- Owner's log with the final code: 23 Dec 17:03 logged +0.26 kW, over 14 days +0.06; 24 Dec 03:33 −0.04 against +0.15; 08:05
+  −0.05 against +0.12. A start 0.4 kW off changes the 14-day value by at most 0.01 kW, the 72-h value by 0.2 kW.
+- Anything periodic within a day is not in x[2]. The pattern (range 1.8 kW since 23 Dec, before 1.1) subtracted from it made
+  the planned unexplained heat run from −1.7 to +8.4 kWh within ten hours: 2.3 instead of about 5 kW in the 17-ct hours.
+  Night re-planned (23:52 to 03:13): 0.108.2 +2.9 to +8.4 kWh, longer replay alone −0.2 to +3.3, both +1.6 to +1.7 kWh.
+- 14 days of the owner's log are 27 to 30 MB (13.4 kB per row); read slim they cost 40 MB and 0.7 to 1.1 s on the test machine.
+
 ## Changing parameters under a running observer (2026-12-23)
 - Unexplained heat over 24 h after a change, error against "the new set had been in charge all along" (owner's log 8 to
   22 Dec, mean / worst kWh). Fire heat 2.02 to 2.68 kW during a fire: difference of the moment 11.1 / 18.3, lasting

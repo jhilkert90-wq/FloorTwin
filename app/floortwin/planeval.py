@@ -34,10 +34,10 @@ def _ts(row: Dict[str, Any]) -> Optional[float]:
         return None
 
 
-def read_rows(path: str, since: Optional[datetime] = None,
-              until: Optional[datetime] = None) -> List[Dict[str, Any]]:
+def read_rows(path: str, since: Optional[datetime] = None, until: Optional[datetime] = None,
+              keys: Optional[Sequence[str]] = None) -> List[Dict[str, Any]]:
     """Cycle rows of the log and its rotated part ``.1`` (oldest first), from ``since`` to ``until``
-    (0.48.0; the rotated part since 0.77.1)."""
+    (0.48.0; the rotated part since 0.77.1).  ``keys`` (0.109.0): only these entries, for long periods."""
     t0 = since.timestamp() if since else None
     t1 = until.timestamp() if until else None
     out = []
@@ -54,6 +54,8 @@ def read_rows(path: str, since: Optional[datetime] = None,
                     t = _ts(row)
                     if t is None or (t0 is not None and t < t0) or (t1 is not None and t > t1):
                         continue
+                    if keys is not None:
+                        row = {k: row[k] for k in keys if k in row}
                     row["_t"] = t
                     out.append(row)
         except OSError:
@@ -227,6 +229,7 @@ def hourly_inputs(rows: List[Dict[str, Any]], p: tn.TwoNodeParams) -> Optional[D
             g = float(tn.gains_kw(p, float(logged_sun_kw(m) or 0.0), float(m.get("sun") or 0.0),
                                   float(m.get("fireplace") or 0.0), float(stt.get("dist_kw") or 0.0),
                                   afternoon_share=tn.afternoon(r["_t"]), season=solar.season(r["_t"])))
+            g += float(stt.get("profile_kw") or 0.0)              # 0.109.0: then not in dist_kw
             if p.uw and m.get("wind") is not None and m.get("room") is not None and m.get("outdoor") is not None:
                 g += float(tn.wind_gain(p, float(m["wind"]), float(m["room"]), float(m["outdoor"])))   # 0.76.0
             vals["gain"].append(g)

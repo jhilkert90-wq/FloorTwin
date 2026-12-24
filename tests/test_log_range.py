@@ -29,4 +29,6 @@ def test_readers_take_an_end(tmp_path):
     assert len(cyc) == 4
     rows = planeval.read_rows(path, s, e)
     assert [r["meas"]["room"] for r in rows] == [22.0, 23.0]
+    slim = planeval.read_rows(path, s, e, keys=("meas", "state"))                # 0.109.0: two weeks fit in memory
+    assert [sorted(r) for r in slim] == [["_t", "meas"]] * 2 and slim[0]["_t"] == rows[0]["_t"]
 

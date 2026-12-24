@@ -369,7 +369,9 @@ def disturbance_steps(n: int, disturbance_kw: float, disturbance_slow_kw: Option
                       now: Optional[datetime] = None) -> np.ndarray:
     """The disturbance carried into the forecast per step (without the daily profile's share)."""
     from . import gains                                # 0.43.0: daily pattern of the unexplained heat
-    return disturbance_series(disturbance_kw, disturbance_slow_kw, n, profile_now=gains.value_now(now))
+    # 0.109.0: with the pattern in the observer the disturbance does not contain it
+    now_part = 0.0 if gains.in_observer() else gains.value_now(now)
+    return disturbance_series(disturbance_kw, disturbance_slow_kw, n, profile_now=now_part)
 
 
 def horizon_inputs(p: tn.TwoNodeParams, m: Measurement, ha: Any, states: Dict[str, Any],

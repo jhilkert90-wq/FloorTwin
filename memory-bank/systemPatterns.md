@@ -14,6 +14,7 @@ Cs·dTs/dt = P − kv·valve − (Ts − Tr)/R          (kv: return valves, 0.42
 Cr·dTr/dt = (Ts − Tr)/R − U·(Tr − Ta) + (gpv + dpv·pm)·PV_kW·(1 − bl·sun) + gfp·fire + q0 + q_dist
             pm = 1 after solar noon (11:30 UTC), dpv learned (0.43.0)
 forecasts:  q_dist(k) = slow + (dist − slow − curve(now))·decay(k) + curve(k)   (daily gain curve, 0.43.0)
+            with two_node_profile_observer: the filter knows curve(t), q_dist(k) = slow + (dist − slow)·decay(k) + curve(k)
 P (planning) = η·ṁcp·max(0, outlet − Ts)   capped at p_max;  ṁcp = 13.2·4.186/60 kW/K
 P (observer) = measured thermal power, DHW → 0, defrost negative (exact time-weighted mean)
 steady state: power = U(target − Ta) − gains + sink; screed = target + (power − sink)·R; outlet = screed + power/(η·ṁcp)
@@ -41,7 +42,9 @@ airing windows left out); the store is not changed.
   change; the first run after an update only notes it. Exceptions by decision: compressor, defrost profile, statistics.
 - A new observer state key belongs into `Observer.fresh()`, else it is lost at every restart (`fire_t` was).
 - Parameter changes: signature (without `kv`, `dpv`, `uw`) for the reset, `_other_params_changed` for the replay;
-  `params_log` holds the sets of the last 72 h.
+  `params_log` holds the sets of the last 14 days (`REPLAY_H`).
+- `x[2]` may be the deviation from the daily pattern (0.109.0, `Observer.profile`): a new reader that means all unknown heat
+  adds `gains.value_at(profile, t)`; a reader of the log adds `state.profile_kw` when present.
 
 - On a parameter change (signature of source + parameters stored in the state, including the
   first start after an import), the disturbance is reset to 0 with variance 0.3², keeping room and

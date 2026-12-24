@@ -431,6 +431,10 @@ FloorTwin plans the sun ahead with `pv_forecast_entity`.
   heat is still to come. Switch on **Entwicklung → Ruhiger Start der Kaminprognose** (needs `fireplace_temp_entity`).
   At first the learned mean course counts, after an hour the measured temperature alone. The table there compares
   both forecasts with the heat of your last fires, also while it is off.
+- **Daily pattern in the observer (0.109.0, under trial):** FloorTwin learns at which time of day the house is
+  regularly warmer or cooler than expected. So far this pattern moved the unexplained heat in the plan with the time
+  of day, by several kWh. Switch on **Entwicklung → Tagesmuster im Beobachter**, and the plan stays calmer. The table
+  there compares the last day of each setting.
 - **Sun heat without a PV system (0.106.0, under trial):** without a PV sensor FloorTwin knows no sun and heats too
   much on sunny days. Switch on **Entwicklung → Sonnenwärme ohne PV**. FloorTwin then estimates the sun from its
   position and the clouds of `openweathermap_temp_entity`, or better from a brightness or irradiance sensor

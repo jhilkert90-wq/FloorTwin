@@ -309,6 +309,11 @@ configuration:
     description: >-
       Learns how the unexplained heat (people, cooking, showers) repeats over the day and adds it
       to the predictions.
+  two_node_profile_observer:
+    name: '[Model] Daily pattern in the observer (under trial)'
+    description: >-
+      Counts the daily profile also while learning the unexplained heat, which then no longer depends
+      on the time of day. Off: as before. Switch and results on the page "Development".
   two_node_airing_drop_k:
     name: '[Model] Detect airing from a fall of (K)'
     description: >-

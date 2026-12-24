@@ -280,19 +280,49 @@ from June to October, so summer and cooling are not checked. The share of side w
 **Keep the unexplained heat** (`two_node_disturbance_keep`, 0.99.0, off). Whenever the parameter set
 changes, the observer starts the unexplained heat again (at 0 or at the value the fit replayed), also
 when only the learned fireplace heat moved by 0.001 kW. Switched on, FloorTwin recomputes it (0.108.1):
-the logged cycles of the last 72 hours run once more through the observer with the new set, so the value
-is the one the new set would have had all along. It does not matter who changed a parameter (nightly fit,
+the logged cycles of the last 14 days (0.109.0; before 72 hours) run once more through the observer with the new set,
+so the value is the one the new set would have had all along. It does not matter who changed a parameter (nightly fit,
 learning after an import, wizard, by hand) or whether the floor heats, the fire burns or the sun shines.
 The fire's share is read again from the logged fireplace temperature, because heat and base temperature are
 learned together. With less than 12 hours of log only the lasting difference of the two sets (loss, screed to
 room, s0, base load, wind) is carried over, never that of fire or sun. Until 0.108.0 the difference of the
 moment was carried over: new fireplace heat learned during a fire stayed in the plan as a loss for the whole
 day. Since 0.108.2 `kv`, `dpv` and `uw` and the fireplace's base temperature count as a change too, and
-`params_log` in the state tells which set was in charge when, so two changes within the 72 hours are both taken into
-account. The first start with 0.108.1 recomputes the value once. The first start of all is as before. The table
+`params_log` in the state tells which set was in charge when, so two changes within the 14 days are both taken into
+account. The first start with 0.108.1 and with 0.109.0 recomputes the value once. The first start of all is as before. The table
 counts the changes of the last 14 days and the jumps of the value. Log rows carry `observer_transfer`
 (`from`, `to`, `hours` recomputed) instead of `observer_rebased`. Not covered: a new parameter that fits
 worse leaves real unexplained heat, which the observer learns as always.
+
+*Why 14 days (0.109.0).* The observer adapts slowly by design, so what the recomputation starts from lasts. A
+start value 0.4 kW off, 40 days of one house, what is left of it at the end:
+
+| Log | start as sure as logged (±0.035 kW) | start with ±0.1 kW |
+|---|---|---|
+| 3 days | 0.22 kW | 0.06 kW, up to 0.29 kW |
+| 7 days | 0.11 kW | 0.03 kW, up to 0.10 kW |
+| 14 days | 0.04 kW | **0.01 kW, up to 0.02 kW** |
+
+With at least 7 days of log the filter therefore starts with ±0.1 kW, with less as sure as it was then. A log younger
+than 14 days is used as far as it reaches. The log keeps 20 MB and one older part, about 10 to 19 days.
+
+**Daily pattern in the observer** (`two_node_profile_observer`, 0.109.0, off). The daily profile (see *Daily profile*
+under `two_node_gain_profile`) tells at which hours the house is regularly warmer or cooler than expected. Without
+this option the forecast takes the profile's value of the current hour out of the unexplained heat, as if the observer
+had taken it up. It has not: it adapts over days. So the heat in the plan moved through the day with the mirror image
+of the profile; on 24 December 2026 it went from −1.7 kWh at 17:00 to +8.4 kWh at 03:00 with nearly the same
+unexplained heat, and the plan heated too little in the cheapest hours. Switched on, the observer counts the profile
+as known heat, the unexplained heat is only the deviation from it, and nothing is taken out. 40 days of one house, the
+profile learned on other days, measured heat, mean error of the room temperature:
+
+| | 4 h | 8 h | 12 h | 24 h | change of the planned unexplained heat per hour |
+|---|---|---|---|---|---|
+| off | 0.103 K | 0.134 K | 0.150 K | 0.188 K | 0.87 kWh |
+| on | 0.100 K | 0.128 K | 0.143 K | 0.182 K | 0.08 kWh |
+
+The forecast is only a little better; the gain is a plan that stays. Log rows carry the profile's value as
+`state.profile_kw`, and the table on the card compares the range of the planned unexplained heat within a day. Without
+an active daily profile the option changes nothing. The fit and the learning of the profile are unchanged.
 
 **Heat balance in the fit** (`two_node_fit_heat_balance`, 0.99.0, off). The ordinary fit sees supply
 and room only. If the model puts too much heat into the floor, it learns a heat loss that is too high
@@ -1841,7 +1871,8 @@ every day. Three additions:
 - **Daily profile** (`two_node_gain_profile`, default on): a smooth daily curve of extra heat
   (24-h, 12-h and 8-h waves, no daily mean) is fitted every night to the forecast errors of the
   fit data and added to the forecasts. It is only used when it lowers the forecast error on the
-  validation days by at least 1 %; the page Modell & Fit ("Gelernte Einflüsse") shows the curve and whether it is used. On the
+  validation days by at least 1 %; the page Modell & Fit ("Gelernte Einflüsse") shows the curve and whether it is used
+  (see also *Daily pattern in the observer*, 0.109.0, under trial). On the
   owner's data it is about +0.9 kW in the evening, +0.3 kW in the morning and −0.5 kW at night.
 - **Afternoon sun** (`two_node_dpv`, learned): extra room heat per kW PV after solar noon
   (12:00 − longitude / 15 in UTC from Home Assistant; 11:30 UTC without it), for houses whose windows face east and west differently. It is learned only when

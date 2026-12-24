@@ -1069,7 +1069,8 @@ the image (pyyaml was missing 0.81.0–0.88.0).
   ridge); `learn_profile` (nightly in `fit.run`, after the fit) checks the validation MAE 4 h
   (`MIN_GAIN` 1 %) and writes `two_node_data/gain_profile.json` (`coef`, `hourly_kw`, `active`).
   `forecast.horizon_inputs` adds `expected_steps` and passes `value_now` to
-  `observer.disturbance_series(profile_now=)`, which takes it out of the fading part.
+  `observer.disturbance_series(profile_now=)`, which takes it out of the fading part (not with
+  `two_node_profile_observer`, see *Daily pattern in the observer*).
   A first version from observer innovations swung by 2–7 kW (room sensor resolution) and was
   replaced.
 - Model: `dpv` and `model.afternoon(epoch)` (1 after `SOLAR_NOON_UTC_H` 11.5); `gains_kw(...,
@@ -1290,13 +1291,24 @@ of the 8-h windows `HeatRows`). Without `extra` the ordinary fit is bit-identica
 ### Change of the parameter set (`cycle.py`, 0.99.0)
 `state["params_used"]` keeps the full set of the last cycle. On a new signature the observer either
 starts again (`rebase`, default) or, with `two_node_disturbance_keep`, is recomputed (0.108.1):
-`_replay_observer` reads the last `REPLAY_H` = 72 h of cycles (`planeval.read_rows`) and `Observer.replay` runs a
+`_replay_observer` reads the last `REPLAY_H` = 336 h of cycles (0.109.0; before 72 h; `planeval.read_rows` with `keys=`, so
+that 30 MB of log need 40 MB of memory and about a second) and `Observer.replay` runs a
 second filter with the new set through them, from the oldest row's state (`sd_dist` in `state` scales the
-covariance to the filter's certainty then; leading airing rows are skipped). Heat of an interval =
-`observer.power_kw + kv(old)·valve`, because the log holds it without the valve's share. Room, airing and
+covariance to the filter's certainty then, from `REPLAY_FREE_H` = 168 h of rows on to at least `REPLAY_START_KW` = 0.1 kW;
+leading airing rows are skipped). Heat of an interval =
+`observer.power_kw + kv(set of that row)·valve`, because the log holds it without the valve's share. Room, airing and
 prediction state of the live observer stay. Without 12 h of log: `Observer.transfer`,
 `d' = d + lasting(old, Ts) − lasting(new, Ts + Δs0)` with `lasting = (Ts−Tr)/R − U·(Tr−Ta) + q0 + wind`; sun and fire
-are left out on purpose. `state["dist_replay_01081"]`: the one-time recomputation after the update.
+are left out on purpose. `state["dist_replay_01090"]`: the one-time recomputation after the update.
+
+### Daily pattern in the observer (`two_node_profile_observer`, 0.109.0)
+`Observer.profile` holds the coefficients of `gains` (None: switched off, no active curve, or a reader without it such as
+`fit.observer_disturbance_series`). The cycle sets it from `gains.observer_coef()` before anything else touches the
+observer; `observe` adds `gains.value_at(profile, middle of the sub-step)` to the room's gains, the replay hands it to its
+inner filter. It is not part of the observer's saved state. Everyone who uses `x[2]` as "all heat the model does not
+know" has to add `value_at(profile, now)`: the cycle's current gains for the building load do, `forecast.disturbance_steps`
+and `missingheat.evaluate` instead take nothing out, `planeval.hourly_inputs` adds the row's `state.profile_kw`. That key is
+in the row only while the option is on, so old and new rows can stand side by side.
 
 ## Heartbeat (`heartbeat.py`, 0.98.0)
 `__main__.run_forever` calls `beat()` around every cycle; `heartbeat.Watch` in the web process

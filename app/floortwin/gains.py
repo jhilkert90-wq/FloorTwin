@@ -13,6 +13,12 @@ validation MAE 4 h by ``MIN_GAIN``.  An estimate from single steps (observer inn
 tried first: the room sensor's resolution made it swing by 2–7 kW.  The forecast adds the curve
 per step and takes the current value out of the fading part of the disturbance
 (:func:`floortwin.observer.disturbance_series`).
+
+0.109.0 (``two_node_profile_observer``, under trial): the observer takes the curve as known heat, so
+the disturbance is the deviation from it and nothing is taken out.  Without it the filter hardly
+follows a course within the day (it adapts over days), and taking the current value out put its
+mirror image into the plan: on the owner's log of 24.12.2026 the heat expected for the next 24 h
+went from −1.7 kWh at 17 h to +8.4 kWh at 3 h with the same disturbance.
 """
 
 from __future__ import annotations
@@ -145,6 +151,21 @@ def _coef() -> Optional[np.ndarray]:
     if prof is None or not prof.get("active"):
         return None
     return np.asarray(prof["coef"], dtype=float)
+
+
+def in_observer() -> bool:
+    """Whether the observer counts the curve as known heat (0.109.0)."""
+    return enabled() and bool(getattr(config, "TWO_NODE_PROFILE_OBSERVER", False))
+
+
+def observer_coef() -> Optional[np.ndarray]:
+    """Coefficients for ``Observer.profile``: None while switched off or without an active curve."""
+    return _coef() if in_observer() else None
+
+
+def value_at(coef: Optional[np.ndarray], t: float) -> float:
+    """Curve value [kW] at epoch ``t`` (0 without coefficients)."""
+    return 0.0 if coef is None else float(basis((t / 3600.0) % 24.0) @ coef)
 
 
 def _hour(now: Optional[datetime]) -> float:

@@ -1,5 +1,8 @@
 """0.43.0: airing dips, room dropouts, daily gain profile, afternoon PV gain, kv by open hours."""
 
+import json
+import math
+import time
 from dataclasses import replace
 from datetime import datetime, timezone
 
@@ -7,7 +10,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from floortwin import config, fit, gains
+from floortwin import config, fit, forecast, gains
 from floortwin import data as tdd
 from floortwin import model as tn
 from floortwin.observer import Measurement, Observer, disturbance_series
@@ -294,6 +297,85 @@ def test_forecast_adds_the_curve_and_takes_its_current_value_out(data_dir, monke
         assert gains.value_now(now) == 0.0 and not gains.expected_steps(6, now=now).any()
     finally:
         config.set_option("two_node_gain_profile", True)
+
+
+PATTERN = [-0.3, 0.2, 0.0, -0.6, 0.1, 0.0]                    # kW, like the owner's of 24 Dec 2026: 1.3 kW range
+
+
+def _pattern(monkeypatch, on):
+    config.set_option("two_node_profile_observer", on)
+    monkeypatch.setattr(gains, "load_profile", lambda: {"coef": PATTERN, "active": True})
+
+
+@pytest.mark.parametrize("on", [False, True])
+def test_the_expected_heat_does_not_depend_on_the_hour(data_dir, monkeypatch, on):
+    """0.109.0: a house with a daily pattern the model knows, two weeks.  Without the option the plan's
+    unexplained heat runs through the day with the pattern's mirror image."""
+    from .test_heatbalance import FIRE, _all_along, _house
+    _pattern(monkeypatch, on)
+    states, rows = _all_along(_house(14, np.array(PATTERN)), FIRE, gains.observer_coef())
+    kwh = [float(np.sum(forecast.disturbance_steps(144, s["x"][2], s["dist_slow"],
+                                                   datetime.fromtimestamp(r["_t"], timezone.utc)))) / 6.0
+           for s, r in zip(states[-144:], rows[-144:])]
+    assert (max(kwh) - min(kwh) < 1.0) if on else (max(kwh) - min(kwh) > 3.0)
+    late = [s["x"][2] for s in states[-144:]]
+    assert max(late) - min(late) < 0.1
+
+
+def test_the_option_reaches_cycle_log_and_evaluations(data_dir, monkeypatch, tmp_path):
+    from floortwin import cycle, missingheat, planeval
+    from .fake_ha import BASE, FakeHA
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path / "w"))
+    t0, got, net = datetime(2026, 12, 1, 3, tzinfo=timezone.utc).timestamp(), {}, {}
+    for on in (False, True):
+        _pattern(monkeypatch, on)
+        ft = cycle.FloorTwin(FakeHA(dict(BASE, **{"sensor.room": 22.3, "input_number.target": 22.3})))
+        row = [ft.run_cycle(t0 + 600 * k) for k in range(6)][-1]
+        got[on] = row
+        net[on] = ft.ha.written["sensor.floortwin_building_load_kw"][1]["current_gains_kw"] - row["state"]["dist_kw"]
+        assert (ft.observer.profile is None) != on and "profile" not in ft.observer.state
+    assert "profile_kw" not in got[False]["state"]                              # off: the log as before
+    now = got[True]["state"]["profile_kw"]
+    assert now == pytest.approx(gains.value_at(np.array(PATTERN), t0 + 3000), abs=1e-3) and abs(now) > 0.3
+    assert net[True] - net[False] == pytest.approx(now, abs=2e-3)                # the building load's gains of now
+    # the replay of a period and the missing heat know that dist_kw does not contain it
+    ts = [datetime.fromtimestamp(t0 + 600 * k, timezone.utc).isoformat() for k in range(48)]
+    base = {"type": "cycle", "meas": {"room": 22.0, "outdoor": 3.0}, "target": 22.0, "energy": {"heat_kwh": 0.5},
+            "storage": {"price": [0.3], "pv_surplus_kw": [0.0]}, "missing_heat_kw": 0.0}
+    rows = {n: [dict(base, ts=t, _t=t0 + 600 * k, state=dict({"room": 22.0, "screed": 24.0, "dist_kw": 0.1,
+                                                              "dist_slow_kw": 0.1}, **more))
+                for k, t in enumerate(ts)] for n, more in (("old", {}), ("new", {"profile_kw": 0.4}))}
+    p = tn.TwoNodeParams()
+    gain = {n: planeval.hourly_inputs(r, p)["gain"][0] for n, r in rows.items()}
+    assert gain["new"] - gain["old"] == pytest.approx(0.4)
+    seen = []
+    monkeypatch.setattr("floortwin.observer.disturbance_series",
+                        lambda d, s, n, profile_now=0.0: seen.append(profile_now) or np.zeros(n))
+    for n, r in rows.items():
+        path = tmp_path / f"{n}.jsonl"
+        path.write_text("".join(json.dumps(x) + "\n" for x in r))
+        seen.clear()
+        missingheat.evaluate(missingheat.read_rows(str(path), 0.0), p)
+        assert seen and (not any(seen)) == (n == "new")
+
+
+def test_the_card_compares_the_last_day_of_each_way(monkeypatch, tmp_path):
+    from floortwin import development
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
+    development._EXPECTED.clear()
+    assert development.profile_results() is None
+    now, log = time.time(), []
+    for k in range(96):                                                          # two days before, two days after
+        new = k >= 48
+        kwh = round(1.0 + (0.2 if new else 5.0) * math.sin(k / 24 * 2 * math.pi), 2)
+        log.append({"type": "cycle", "ts": datetime.fromtimestamp(now - (96 - k) * 3600, timezone.utc).isoformat(),
+                    "state": dict({"dist_kw": 0.1}, **({"profile_kw": 0.3} if new else {})),
+                    "storage": {"unexplained_kwh": kwh}})
+    (tmp_path / "floortwin_log.jsonl").write_text("".join(json.dumps(r) + "\n" for r in log) + "broken\n")
+    development._EXPECTED.clear()
+    rows = development.profile_results()["rows"]
+    assert [r[3] for r in rows] == ["10,0 kWh", "0,4 kWh"] and rows[0][1] == "\u22124,0 kWh"
+    development._EXPECTED.clear()
 
 
 def test_no_airing_within_two_hours_after_a_fire():

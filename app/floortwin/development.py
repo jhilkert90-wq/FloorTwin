@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -45,6 +46,8 @@ class Feature:
 
 
 RESET_DAYS = 14
+_TS = re.compile(r'"ts": "([^"]+)"')
+_KWH = re.compile(r'"unexplained_kwh": (-?[0-9.]+)')
 _RESETS: Dict[str, Any] = {}
 
 
@@ -111,6 +114,45 @@ def keep_results() -> Optional[Dict[str, Any]]:
     return {"text": t("Wechsel des Parametersatzes in den letzten {n} Tagen und der Sprung der unerklärten Wärme dabei.",
                       n=RESET_DAYS),
             "columns": ["", t("Anzahl"), t("mittlerer Sprung"), t("größter Sprung")], "rows": rows}
+
+
+_EXPECTED: Dict[str, Any] = {}
+
+
+def _expected(path: str, since: float) -> List[Dict[str, float]]:
+    """The heat nobody accounts for in the storage plan [kWh/24 h] per cycle, with and without the pattern
+    in the observer (0.109.0).  Reads the few numbers out of the line: 14 days of log are 30 MB."""
+    out = []
+    for name in (path + ".1", path):
+        try:
+            fh = open(name, encoding="utf-8")
+        except OSError:
+            continue
+        with fh:
+            for line in fh:
+                kwh, ts = _KWH.search(line), _TS.search(line)
+                if kwh and ts:
+                    out.append({"ts": datetime.fromisoformat(ts.group(1)).timestamp(), "kwh": float(kwh.group(1)),
+                                "new": 1.0 if '"profile_kw"' in line else 0.0})
+    return [r for r in out if r["ts"] >= since]
+
+
+def profile_results() -> Optional[Dict[str, Any]]:
+    """How far the heat expected in the storage plan moved within the last day of each way."""
+    now = time.time()
+    if now - float(_EXPECTED.get("at") or 0.0) > 600.0:
+        path = os.path.join(str(config.DATA_DIR), "floortwin_log.jsonl")
+        _EXPECTED.update(at=now, rows=_expected(path, now - RESET_DAYS * 86400.0))
+    rows = []
+    for new, name in ((0.0, t("bisher")), (1.0, t("mit dieser Funktion"))):
+        r = [x for x in _EXPECTED["rows"] if x["new"] == new]
+        v = [x["kwh"] for x in r if x["ts"] >= r[-1]["ts"] - 86400.0]
+        if len(v) > 1:
+            rows.append([name, f"{num(min(v), 1)} kWh", f"{num(max(v), 1)} kWh", f"{num(max(v) - min(v), 1)} kWh"])
+    if not rows:
+        return None
+    return {"text": t("Unerklärte Wärme, mit der der Speicherplan für 24 Stunden rechnet, jeweils am letzten Tag mit dieser Einstellung. Ein ruhiger Wert ist besser."),
+            "columns": ["", t("kleinster Wert"), t("größter Wert"), t("Schwankung")], "rows": rows}
 
 
 def pv_results() -> Optional[Dict[str, Any]]:
@@ -292,10 +334,15 @@ FEATURES: List[Feature] = [
             measured=N_("Geprüft mit nachgebildeten Sensoren, noch nicht mit einem echten Solcast-Konto."),
             results=pv_results),
     Feature(option="two_node_disturbance_keep", name=N_("Unerklärte Wärme behalten"),
-            text=N_("Die unerklärte Wärme gleicht aus, was das Modell nicht kennt. Bisher fing sie bei jedem neuen Parametersatz wieder bei null an, auch bei winzigen Änderungen. Eingeschaltet rechnet FloorTwin die letzten drei Tage mit den neuen Werten nach, sie bleibt also erhalten."),
+            text=N_("Die unerklärte Wärme gleicht aus, was das Modell nicht kennt. Bisher fing sie bei jedem neuen Parametersatz wieder bei null an, auch bei winzigen Änderungen. Eingeschaltet rechnet FloorTwin die letzten zwei Wochen mit den neuen Werten nach, sie bleibt also erhalten."),
             since="0.99.0", place=N_("Einstellungen → Experteneinstellungen → Modell und Fit"),
             measured=N_("Nachgerechnet mit den Daten eines Hauses: Fehler der Raumtemperatur nach 8 h 0,124 statt 0,138 K, Sprünge fünfmal kleiner. Seit 0.108.1 auch richtig, wenn sich etwas ändert, während der Kamin brennt oder die Sonne scheint."),
             results=keep_results),
+    Feature(option="two_node_profile_observer", name=N_("Tagesmuster im Beobachter"),
+            text=N_("FloorTwin lernt, zu welcher Uhrzeit das Haus regelmäßig wärmer oder kühler ist als erwartet. Bisher zieht die Vorhersage den Wert der aktuellen Stunde von der unerklärten Wärme ab, obwohl diese ihn kaum enthält. Dadurch ändert sich die eingeplante Wärme mit der Uhrzeit. Eingeschaltet gilt das Muster überall als bekannte Wärme, und die unerklärte Wärme ist nur noch die Abweichung davon."),
+            since="0.109.0", place=N_("Einstellungen → Experteneinstellungen → Modell und Fit"),
+            measured=N_("Nachgerechnet mit 40 Tagen eines Hauses: Fehler der Raumtemperatur nach 12 h 0,143 statt 0,150 K, nach 24 h 0,182 statt 0,188 K. Die eingeplante unerklärte Wärme ändert sich je Stunde um 0,1 statt 0,9 kWh."),
+            results=profile_results),
     Feature(option="two_node_fit_heat_balance", name=N_("Wärmebilanz im Fit"),
             text=N_("Das Modell lernt bisher nur aus Vorlauf und Raumtemperatur. Eingeschaltet gilt ein zweiter Parametersatz, der auch zur gemessenen Wärme passt. Er wird jede Nacht mitgelernt, auch ausgeschaltet."),
             since="0.99.0", place=N_("Einstellungen → Experteneinstellungen → Modell und Fit"),

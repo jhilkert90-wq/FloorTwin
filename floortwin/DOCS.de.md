@@ -445,6 +445,10 @@ Mit `pv_forecast_entity` plant FloorTwin die Sonne im Voraus.
   `fireplace_temp_entity`). Zu Beginn zählt der gelernte mittlere Verlauf, nach einer Stunde nur die gemessene
   Temperatur. Die Tabelle dort vergleicht beide Prognosen mit der Wärme deiner letzten Feuer, auch solange die
   Funktion aus ist.
+- **Tagesmuster im Beobachter (0.109.0, in Erprobung):** FloorTwin lernt, zu welcher Uhrzeit das Haus regelmäßig
+  wärmer oder kühler ist als erwartet. Bisher hat dieses Muster die unerklärte Wärme im Plan je nach Uhrzeit um
+  mehrere kWh verschoben. Schalte **Entwicklung → Tagesmuster im Beobachter** ein, dann bleibt der Plan ruhiger. Die
+  Tabelle dort vergleicht jeweils den letzten Tag mit jeder Einstellung.
 - **Sonnenwärme ohne PV-Anlage (0.106.0, in Erprobung):** Ohne PV-Sensor kennt FloorTwin keine Sonne und heizt an
   sonnigen Tagen zu viel. Schalte **Entwicklung → Sonnenwärme ohne PV** ein. FloorTwin schätzt die Sonne dann aus
   Sonnenstand und Bewölkung von `openweathermap_temp_entity`, besser aus einem Helligkeits- oder Strahlungssensor

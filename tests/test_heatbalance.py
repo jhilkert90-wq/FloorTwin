@@ -174,15 +174,15 @@ STEP = 600.0
 FIRE = replace(HOUSE, gfp=2.0, kv=0.1)
 
 
-@pytest.fixture(scope="module")
-def house():
-    """Five days of a house: heating with pauses, sun, three fires, hot water, airing, a return valve."""
+def _house(days, pattern=None):
+    """Days of a house: heating with pauses, sun, fires, hot water, airing, a return valve; ``pattern``: heat
+    that comes every day at the same hours (coefficients of ``gains``)."""
     rng = np.random.default_rng(3)
     true = replace(FIRE, u=FIRE.u * 1.04, q0=0.1)
     out, room, screed = [], 22.3, 24.5
-    for i in range(5 * 144):
+    for i in range(days * 144):
         h = (i % 144) / 6.0
-        day = i // 144
+        day = i // 144 % 5
         fire = 0.8 if day in (1, 3, 4) and 17 <= h < 21 else 0.0
         pv = 4.0 * max(0.0, np.sin((h - 8) / 8 * np.pi)) if 8 <= h < 16 and day != 2 else 0.0
         dhw, heating = 3 <= h < 4, not 10 <= h < 15
@@ -195,13 +195,20 @@ def house():
                                    inlet=inlet, power_kw=kw, flow_lpm=15.0, pv_kw=pv, sun=0.0, fireplace=fire, dhw=dhw,
                                    valve=valve, valve_ret_k=0.0), kw))
         gain = float(tn.gains_kw(true, pv, 0.0, fire, afternoon_share=tn.afternoon(t)))
+        gain += gains.value_at(pattern, t + STEP / 2)
         room, screed = tn.step(true, room, screed, ta, gain, kw - true.kv * valve, 1 / 6)
     return out
 
 
-def _all_along(house, p):
+@pytest.fixture(scope="module")
+def house():
+    return _house(5)
+
+
+def _all_along(house, p, profile=None):
     """The observer with one set from the start: (states, log rows)."""
     o, states, rows = Observer(), [], []
+    o.profile = profile
     for k, (t, m, _) in enumerate(house):
         info = o.observe(t, m, p, house[k - 1][2] if k else None)
         rows.append({"_t": t, "meas": m.as_log(), "observer": info,
@@ -260,6 +267,41 @@ def test_replay_needs_enough_log(house):
     assert run(rows[:20] + rows[60:]) == pytest.approx(16.5)    # a gap of hours in between
     assert run([dict(r, state=None) for r in rows]) is None
     assert Observer().replay(rows, FIRE, new, "test") is None
+
+
+def test_replay_forgets_the_value_it_starts_from():
+    """0.109.0: the owner's log of three days ended at +0.26 kW, because the first row said +0.6 kW."""
+    states, rows = _all_along(_house(15), FIRE)
+    new = replace(FIRE, u=FIRE.u * 0.95)
+    right = _all_along(_house(15), new)[0][-1]["x"][2]
+
+    def left(rs, off):
+        first = dict(rs[0], state=dict(rs[0]["state"], dist_kw=rs[0]["state"]["dist_kw"] + off,
+                                       dist_slow_kw=rs[0]["state"]["dist_slow_kw"] + off))
+        o = Observer(copy.deepcopy(states[-1]))
+        assert o.replay([first] + rs[1:], FIRE, new, "test")
+        return o.x[2] - right
+    two_weeks, three_days = rows[-2016:], rows[-432:]
+    assert max(abs(left(two_weeks, off)) for off in (-0.4, 0.0, 0.4)) < 0.05
+    assert left(three_days, 0.4) - left(three_days, -0.4) > 0.2                 # why it reads two weeks
+
+
+def test_replay_takes_the_valve_of_the_set_in_charge(house, reference):
+    """The log holds the heat without the return valve's share: of the set of that time, not of the first one."""
+    first, second = replace(FIRE, kv=0.6), replace(FIRE, kv=0.0)
+    o, rows = Observer(), []
+    for k, (t, m, _) in enumerate(house):
+        if k == 300:
+            o.transfer(first, second, "test")
+        info = o.observe(t, m, first if k < 300 else second, house[k - 1][2] if k else None)
+        rows.append({"_t": t, "meas": m.as_log(), "observer": info,
+                     "state": {"room": o.x[0], "screed": o.x[1], "dist_kw": o.x[2], "dist_slow_kw": o.slow_dist,
+                               "sd_dist": o.dist_sd()}})
+    sets = [(house[0][0], first), (house[300][0], second)]
+    known, unknown = Observer(copy.deepcopy(o.state)), Observer(copy.deepcopy(o.state))
+    assert known.replay(rows, second, FIRE, "test", sets) and unknown.replay(rows, first, FIRE, "test")
+    error, wrong = (abs(_kwh(s.state) - _kwh(reference[-1])) for s in (known, unknown))
+    assert error < 0.3 and error < 0.5 * wrong
 
 
 def test_replay_reads_the_fire_with_the_new_t0(house, monkeypatch):
@@ -343,13 +385,13 @@ def test_the_wrong_value_is_repaired_once_after_the_update(monkeypatch, tmp_path
     assert "observer_transfer" not in row and ft.observer.slow_dist < good - 0.4         # only after an update
     ft.observer.state["dist_slow"] = good
     ft.observer.state["x"][2] = good
-    del ft.state["dist_replay_01081"]
+    del ft.state["dist_replay_01090"]
     spoil()
     row = ft.run_cycle(t0 + 600 * 77)
     assert row["observer_transfer"]["hours"] > 12 and abs(ft.observer.slow_dist - good) < 0.1
     config.set_option("two_node_disturbance_keep", False)                                # off: nothing is touched
-    del ft.state["dist_replay_01081"]
-    assert "observer_transfer" not in ft.run_cycle(t0 + 600 * 78) and ft.state["dist_replay_01081"]
+    del ft.state["dist_replay_01090"]
+    assert "observer_transfer" not in ft.run_cycle(t0 + 600 * 78) and ft.state["dist_replay_01090"]
 
 
 # ------------------------------------------------------------------ the page

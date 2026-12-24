@@ -22,7 +22,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
-from . import config, solar
+from . import config, gains, solar
 from . import model as tn
 
 LOGGER = logging.getLogger(__name__)
@@ -33,8 +33,10 @@ FIRE_ON_SHARE = 0.05               # 0.80.0: fireplace share above this counts a
 AIRING_AFTER_FIRE_H = 2.0          # 0.80.0: no airing detection within this time after a fire
 OBS_KEEP_S = 9.5 * 3600.0
 SETTLE_S = 3.0 * 3600.0       # 0.97.0: after a (re)start or new parameters the corrections are not logged
-REPLAY_H = 72.0               # 0.108.1: log hours recomputed with a new parameter set …
+REPLAY_H = 336.0              # 0.108.1: log hours recomputed with a new parameter set (0.109.0: 14 days, was 72 h) …
 REPLAY_MIN_H = 12.0           # … and the least that is enough
+REPLAY_FREE_H = 168.0         # 0.109.0: from this length on the start value of the disturbance is forgotten …
+REPLAY_START_KW = 0.1         # … because the filter starts at least this unsure of it
 STATS_KEEP_S = 48 * 3600.0
 MAX_OBS_GAP_S = 45 * 60.0
 DAYLIGHT = 0.1                # 0.108.2: sine of the sun's height from which a silent PV sensor is an outage
@@ -282,6 +284,9 @@ class Observer:
     """Kalman filter with prediction tracking.  ``state`` is a plain dict."""
 
     def __init__(self, state: Optional[Dict[str, Any]] = None):
+        # 0.109.0 (``two_node_profile_observer``): coefficients of the daily pattern (``gains``) that is known
+        # heat for the filter; the disturbance is then the deviation from it.  Set by the cycle, never saved.
+        self.profile: Optional[np.ndarray] = None
         self.state = self.fresh()
         if isinstance(state, dict):
             for key in self.state:
@@ -386,7 +391,8 @@ class Observer:
         while remaining > 1e-9:
             dt = min(tn.STEP_H, remaining)
             f, q = self._matrices(p, dt, num(inp.get("wind")) or 0.0)
-            tr, ts = tn.step(p, x[0], x[1], ta, gain + x[2], power, dt)
+            pattern = gains.value_at(self.profile, now - (remaining - 0.5 * dt) * 3600.0)
+            tr, ts = tn.step(p, x[0], x[1], ta, gain + pattern + x[2], power, dt)
             x = np.array([tr, ts, x[2]])
             cov = f @ cov @ f.T + q
             remaining -= dt
@@ -623,8 +629,14 @@ class Observer:
         filter starts from the oldest row's state (:meth:`transfer`) and runs through the same
         measurements and heat with the new set.  So it does not matter whether the change comes while
         the floor heats, a fire burns or the sun shines.  ``sets`` (0.108.2): (time, set) of the changes
-        before, because after two changes the oldest row's state is not that of ``old``.  Returns the hours replayed, None without
-        enough log (the caller then uses :meth:`transfer`)."""
+        before, because after two changes the oldest row's state is not that of ``old``.
+
+        0.109.0: the filter is slow by design (its error is about 0.035 kW), so after 72 h still 55 % of the
+        first row's disturbance was left: owner's log 23.12.2026, +0.26 kW instead of +0.03 kW.  Now the rows
+        reach back 14 days, and from ``REPLAY_FREE_H`` on the filter starts at least ``REPLAY_START_KW`` unsure
+        (a start 0.4 kW off: 0.01 kW left; with 72 h the wider start only made the result noisy).
+
+        Returns the hours replayed, None without enough log (the caller then uses :meth:`transfer`)."""
         t_now = num(self.state.get("t"))
         if not self.ready or t_now is None:
             return None
@@ -643,15 +655,23 @@ class Observer:
             rows.pop(0)
         first = rows[0]
         st = first["state"]
-        old = next((p for t, p in reversed(sets) if t <= first["_t"] + 1.0), old)
+        last = old                                   # (not logged: before the first change that is)
+
+        def in_charge(t: float) -> tn.TwoNodeParams:
+            return next((p for since, p in reversed(sets) if since <= t + 1.0), sets[0][1] if sets else last)
+
+        old = in_charge(first["_t"])
         # as sure of the disturbance as the filter was then: after a restart it still learned fast
         cov = np.array(self.state["P"], dtype=float)
         sd = num(st.get("sd_dist"))
+        if t_now - first["_t"] >= REPLAY_FREE_H * 3600.0:
+            sd = max(sd or math.sqrt(max(0.0, cov[2, 2])), REPLAY_START_KW)
         if sd is not None and sd > 0 and cov[2, 2] > 0:
             scale = np.diag([1.0, 1.0, sd / math.sqrt(cov[2, 2])])
             cov = scale @ cov @ scale
         slow = num(st.get("dist_slow_kw"))
         sim = Observer()
+        sim.profile = self.profile
         sim.state.update(t=first["_t"], x=[float(st["room"]), float(st["screed"]), float(st["dist_kw"])],
                          P=cov.tolist(), last_input=first["meas"],
                          dist_slow=float(slow if slow is not None else st["dist_kw"]))
@@ -664,7 +684,7 @@ class Observer:
                 meas = self._relearned_fire(r["meas"])
                 m = Measurement(**{"flow_lpm": new.flow_lpm, **{k: v for k, v in meas.items() if k in known}})
                 kw = num((r.get("observer") or {}).get("power_kw"))      # logged without the valve's share
-                sim.observe(r["_t"], m, new, kw + old.kv * valve if kw is not None else None)
+                sim.observe(r["_t"], m, new, kw + in_charge(r["_t"]).kv * valve if kw is not None else None)
                 valve = m.valve or 0.0
         finally:
             LOGGER.disabled = quiet

@@ -22,7 +22,7 @@ import numpy as np
 
 from . import balance_job, import_job, blocking, comfortguard, copmap_job, building, config, dfprofile, freqctl, freqlimit, hpdrive, hpprofile, controller, cooling, fit, fireplace, forecast, loadforecast, outputs, dhw, dhw_calib, pricefill, pricing, rooms, storage
 from . import model as tn
-from . import health, household, missingheat, solar, stats, sunestimate
+from . import gains, health, household, missingheat, solar, stats, sunestimate
 from . import state as state_store
 from .observer import LEADS_H, MAX_GAP_S, REPLAY_H, Observer, active_params, iso, num, read_measurement, rnd
 from .price import get_hp_power_tracker
@@ -469,7 +469,8 @@ class FloorTwin:
             return None
         try:
             since = max(t - REPLAY_H * 3600.0, num(self.state.get("sensor_since")) or 0.0)    # 0.108.2: this sensor only
-            rows = planeval.read_rows(self.log_path, since=datetime.fromtimestamp(since, tz=timezone.utc))
+            rows = planeval.read_rows(self.log_path, since=datetime.fromtimestamp(since, tz=timezone.utc),
+                                      keys=("meas", "state", "observer"))
             sets = [(float(e["t"]), tn.TwoNodeParams(**e["params"])) for e in self.state.get("params_log") or []]
             return self.observer.replay(rows, old, new, reason, sets)
         except Exception:
@@ -661,6 +662,7 @@ class FloorTwin:
         if p.sun_ref:
             signature.append(round(p.sun_ref, 4))         # 0.105.0
         self._note_sensors(m, p, now, row)
+        self.observer.profile = gains.observer_coef()         # 0.109.0: None unless switched on
         others = self._other_params_changed(p)
         if self.state.get("params_signature") != signature or others:
             reason = ("first start / legacy import" if self.state.get("params_signature") is None
@@ -678,14 +680,16 @@ class FloorTwin:
                 row["observer_transfer"] = {"from": rnd(old_dist, 3), "to": rnd(self.observer.x[2], 3),
                                             "hours": rnd(hours, 1)}
                 self.state["params_signature"] = signature
-        elif config.TWO_NODE_DISTURBANCE_KEEP and not self.state.get("dist_replay_01081"):
-            # one-time (0.108.1): a change during a fire or sunshine had put its heat into the lasting part
+        elif config.TWO_NODE_DISTURBANCE_KEEP and not self.state.get("dist_replay_01090"):
+            # one-time (0.108.1): a change during a fire or sunshine had put its heat into the lasting part;
+            # again with 0.109.0, because the 72 h of 0.108.1 kept half of the value they started from
             old_dist = self.observer.x[2] if self.observer.ready else None
             hours = self._replay_observer(p, p, "once after the update")
             if hours is not None:
                 row["observer_transfer"] = {"from": rnd(old_dist, 3), "to": rnd(self.observer.x[2], 3),
                                             "hours": rnd(hours, 1)}
-        self.state["dist_replay_01081"] = True
+        self.state["dist_replay_01090"] = True
+        self.state.pop("dist_replay_01081", None)
         if self.state.get("params_signature") != signature:
             if p_source == "auto" and self.state.get("params_signature") is not None:
                 from . import fit as tf          # 0.78.2: start from the disturbance the new set needs
@@ -753,7 +757,9 @@ class FloorTwin:
                    state={"room": rnd(x[0]), "screed": rnd(x[1]), "dist_kw": rnd(x[2], 4),
                           "dist_slow_kw": rnd(self.observer.slow_dist, 4),
                           "sd_screed": rnd(self.observer.screed_sd(), 3),
-                          "sd_dist": rnd(self.observer.dist_sd(), 4)} if x else None,
+                          "sd_dist": rnd(self.observer.dist_sd(), 4),
+                          **({} if self.observer.profile is None            # 0.109.0: known heat besides dist_kw
+                             else {"profile_kw": rnd(gains.value_at(self.observer.profile, now), 4)})} if x else None,
                    blocking=reasons or None, grace=grace,
                    published_outlet=num(self.ha.get_state(config.TARGET_OUTLET_TEMP_ENTITY, states)))
         row["missing_heat_kw"] = missingheat.current_kw()        # 0.97.0: logged only, used nowhere
@@ -764,7 +770,7 @@ class FloorTwin:
                 if b_mode == "cooling" else config.TARGET_INDOOR_TEMP_ENTITY
             gain_now = float(tn.gains_kw(p, m.sun_kw, m.sun, m.fireplace, x[2] if x else 0.0,
                                          afternoon_share=tn.afternoon(now), season=solar.season(now))) \
-                + _wind_now(p, m)
+                + gains.value_at(self.observer.profile, now) + _wind_now(p, m)
             b = building.publish(pub, p, num(self.ha.get_state(b_entity, states)), m.outdoor, b_mode,
                                  gain_now, p_source)
             if b is not None:

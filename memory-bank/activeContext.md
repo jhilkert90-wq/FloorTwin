@@ -1,6 +1,19 @@
 # Active context
 
-_Last updated: 2026-12-23 (0.108.2)_
+_Last updated: 2026-12-24 (0.109.0)_
+
+## 0.109.0 (2026-12-24) – unexplained heat: 14 days of replay, daily pattern in the observer
+- The owner sent the export of 21 to 24 Dec and asked how well the last improvements work. Working: start sensor (his new
+  template), import separation, fire heat, room forecast (0.02 to 0.06 K after 8 h since 0.108.1). Two errors in the
+  unexplained heat: the 72-h replay of 0.108.1 kept 55 % of its start value (my design error), and the daily pattern is
+  taken out of an estimate that never contained it (since 0.43.0).
+- Fixed: replay over 14 days with a freer start (straight, belongs to `two_node_disturbance_keep`). New under trial:
+  `two_node_profile_observer`.
+- Advised: update, switch on *Entwicklung → Tagesmuster im Beobachter*, send an export after about a week. The unexplained
+  heat jumps once from about −0.06 to +0.11 kW, intended.
+- Next: compare the 0.99.0 features only with days after this update, then ask for the release of each feature under trial.
+  Look at the pattern as delayed sun heat (it helps on sunny days, 4 h 0.115 against 0.122 K, and hurts on cloudy ones, 8 h
+  0.146 against 0.136 K). `disturbance_forecast` = `off` was better partly because of the error above; judge it again later.
 
 ## 0.108.2 (2026-12-23) – edge cases: failed sensors, exchanged sensors, new parameters
 - The owner asked for a deeper review of cases like 0.108.1 ("examine all possibilities, fix all bugs"). 15 fixes approved

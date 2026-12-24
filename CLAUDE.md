@@ -2,7 +2,8 @@
 
 ## Start of every session
 Read `memory-bank/` first: `activeContext.md` and `progress.md` always, and the other files as the
-task needs. Treat the memory bank as the project's long-term memory.
+task needs. Treat the memory bank as the project's long-term memory. `activeContext-archive.md` is
+history: search it when needed, do not read it at the start.
 
 ## Definition of done (every change)
 1. **Tests:** `python -m pytest -q` passes; new behaviour has tests.
@@ -10,6 +11,8 @@ task needs. Treat the memory bank as the project's long-term memory.
    hook in `.claude/settings.json` and CI):
    - always: `activeContext.md` (focus, next steps, open questions) and, when something landed or
      broke, `progress.md`;
+   - keep `activeContext.md` below 15 KB: replace outdated text instead of adding a section per
+     release, and move finished blocks unchanged to the top of `activeContext-archive.md`;
    - decisions → `decisions.md` (date, what, why, alternatives);
    - non-obvious findings, numbers and pitfalls → `learnings.md`;
    - facts about the installation → `productContext.md`, only what the user stated;

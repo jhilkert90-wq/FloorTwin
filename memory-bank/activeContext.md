@@ -6,7 +6,7 @@ Only what a new session needs. Keep this file below 15 KB: replace outdated text
 release, and move finished blocks unchanged to the top of `activeContext-archive.md`.
 
 ## Current state
-- FloorTwin 0.111.0 is the newest version; it controls the owner's heating (`mode: active`, storage plan active, weighted room control active since
+- FloorTwin (newest version 0.111.0) controls the owner's heating (`mode: active`, storage plan active, weighted room control active since
   2026-12-19). `productContext.md` describes the installation.
 - 0.110.0 (24 Dec): three options against unnecessary stops of the heat pump, under trial. Reason: on 24 Dec at 09:31 the
   plan paused for one hour and dropped the pause after a defrost.
@@ -17,7 +17,8 @@ release, and move finished blocks unchanged to the top of `activeContext-archive
   sensor input or learned value belongs into it.
 - 0.108.0 (23 Dec): CSV import per area, under trial.
 
-- 0.111.0 (24 Dec): delay of the walls and wind loss (`weatherloss.py`), under trial. The owner asked for a general
+- 0.111.0 (24 Dec): delay of the walls and wind loss (`weatherloss.py`), under trial. On the owner's
+  data the supply rises by 0.6 to 0.9 K at −10 °C, 0 to 0.4 K at 0 °C. The owner asked for a general
   solution: FloorTwin finds the delay itself and decides itself whether to use it.
 
 ## Features under trial (page "Entwicklung", all off by default)

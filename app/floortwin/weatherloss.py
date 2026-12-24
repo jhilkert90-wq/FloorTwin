@@ -49,6 +49,7 @@ GAIN_Z = 1.6                         # ... and this many standard errors of the 
 KEEP_GAIN = 0.0                      # once in use it stays as long as it is not worse
 CHANGE_GAIN = 0.02                   # another delay, or the wind on top, must be better by this share
 TOLERANCE_8H = 1.02
+MAX_CURVE_K = 2.0                    # the heating curve may differ by this much from that of the set underneath
 UW_START = 0.001                     # [kW/(K·m/s)] the search starts here, 0 is a bound
 # Weak on purpose: the set in charge was learned from the same days, so holding on to it would let the model
 # without delay and wind know the days it is checked on.  The nightly set uses the weight the check used.
@@ -194,6 +195,8 @@ def _learn(g: pd.DataFrame, base: tn.TwoNodeParams, fixed: set, balance: bool, r
         new, _ = tf.limit_curve(new, before)
     taus = tdd.eigen_time_constants(new)
     if not new.valid() or not (0.3 <= taus[0] and taus[1] <= 500.0):
+        return None, "implausible"
+    if tf.curve_change(replace(new, lag_h=0.0), base) > MAX_CURVE_K:
         return None, "implausible"
     names = [n for n in tdd.FIT_NAMES if n not in set(fixed) | {"kv", "dpv", "uw"}]
     if tf.bound_hits(new, names, tdd.Windows(g, np.empty(0, dtype=int)), {"gfp"}):

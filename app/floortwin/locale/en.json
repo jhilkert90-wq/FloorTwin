@@ -2147,5 +2147,6 @@
  "keiner": "none",
  "Fehler der Raumtemperatur nach 8 h": "Error of the room temperature after 8 h",
  "Geprüft mit {n} Tagen, jeweils an Tagen, die beim Lernen fehlten.": "Checked with {n} days, always on days that were left out of the learning.",
- "beste gefundene Wahl": "best choice found"
+ "beste gefundene Wahl": "best choice found",
+ "{v} W/K je m/s": "{v} W/K per m/s"
 }

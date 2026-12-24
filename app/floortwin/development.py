@@ -373,7 +373,7 @@ def weather_results() -> Optional[Dict[str, Any]]:
     else:
         text = t("FloorTwin nutzt nichts davon: Die Vorhersage wird in diesem Haus damit nicht besser. Es prüft jede Woche neu.")
     rows = [[t("Verzögerung der Außentemperatur"), "–", f"{num(c['lag_h'], 0)} h" if c["lag_h"] else t("keine")],
-            [t("Wärmeverlust durch Wind"), "–", f"{num(1000.0 * c['uw'], 1)} W/K je m/s" if c["wind"] else t("keiner")]]
+            [t("Wärmeverlust durch Wind"), "–", t("{v} W/K je m/s", v=num(1000.0 * c["uw"], 1)) if c["wind"] else t("keiner")]]
     rows += [[name, f"{num(plain[k], 3)} K", f"{num(c[k], 3)} K"]
              for name, k in ((t("Fehler der Raumtemperatur nach 8 h"), "mae_8h"),
                              (t("Fehler der Raumtemperatur nach 24 h"), "mae_24h"))]

@@ -337,6 +337,7 @@ matters depends on the house, so there is nothing to set:
 - The result is a parameter set of its own (`params_weather.json`, with its own daily pattern). It builds on the set in
   charge without it, the ordinary one or that of the heat balance. After switching `two_node_fit_heat_balance` it pauses
   until the next night. It is learned while the option is off, too; the control then does not use it.
+- A learned set whose heating curve differs by more than 2 K from that of the set underneath is not used.
 - COP, defrosts and all limits keep using the real outdoor temperature.
 - 40 days of one house, mean error of the room temperature 24 h ahead: 0.14 instead of 0.19 K (0.14 instead of 0.175 K
   with the heat balance), 8 h ahead hardly different. A single month cannot tell delays of 6 to 16 h apart well.

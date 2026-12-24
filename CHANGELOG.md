@@ -8,6 +8,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.111.0] - 2026-12-24
+
+### Added
+- **Entwicklung → Verzögerung der Wände und Wind** (`two_node_weather_loss`, under trial, off): a change of the outdoor
+  temperature arrives inside only hours later, and wind costs extra heat. FloorTwin now finds out from your own data how
+  long the delay is and whether the wind matters. It uses them only when they demonstrably improve the forecast of the
+  room temperature on days left out of the learning, and checks that every week. There is nothing to set. It needs at least
+  21 days of heating. The card shows the result, also while switched off. Switched off, the control is unchanged.
+
 ## [0.110.0] - 2026-12-24
 
 ### Added
@@ -2550,7 +2559,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.110.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.111.0...HEAD
+[0.111.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.110.0...v0.111.0
 [0.110.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.109.1...v0.110.0
 [0.109.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.109.0...v0.109.1
 [0.109.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.108.2...v0.109.0

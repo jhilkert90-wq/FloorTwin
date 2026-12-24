@@ -428,7 +428,7 @@ EXPERT_GROUPS: List[Tuple[str, Tuple[str, ...], Tuple[str, ...]]] = [
      ("two_node_fit_validation_days", "two_node_fit_max_step", "two_node_fit_airing_drop_k",
       "two_node_fit_heat_balance", "two_node_disturbance_keep", "two_node_disturbance_sigma_kw",
       "two_node_disturbance_decay_hours", "two_node_disturbance_slow_hours", "disturbance_forecast",
-      "two_node_gain_profile", "two_node_profile_observer", "two_node_airing_drop_k", "two_node_airing_window_min",
+      "two_node_gain_profile", "two_node_profile_observer", "two_node_weather_loss", "two_node_airing_drop_k", "two_node_airing_window_min",
       "floor_min_spread_k", "two_node_horizon_hours", "two_node_cr", "two_node_cs", "two_node_r", "two_node_u", "two_node_gpv", "two_node_bl",
       "two_node_gfp", "two_node_q0", "two_node_s0", "two_node_eta", "two_node_kv", "two_node_dpv", "two_node_uw")),
     (N_("Zusätzliche Sensoren"),                          # easier with the picker in "Einrichtung prüfen"

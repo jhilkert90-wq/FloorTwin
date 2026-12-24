@@ -1,5 +1,19 @@
 # Learnings
 
+## Delay of the walls and wind (2026-12-24, owner's grid 13 Nov to 24 Dec)
+- Error 24 h ahead, 5 held-out periods, daily pattern refitted: ordinary set 0.188 K, delay 12 h 0.155, wind 0.164, delay 12 h
+  with wind 0.143 (gain 0.044 ± 0.018). With the heat balance 0.175, 0.145, 0.155 and 0.140 (gain 0.036 ± 0.013). 8 h ahead
+  0.111 to 0.108 only: an 8-h fit cannot see it.
+- **The weight of the prior decides the result.** With the ordinary 0.05, prior = the set in charge, "none" was as good as
+  anything (balance: 0.143 against 0.135, not significant; ordinary: no gain at all). That set was learned from the held-out
+  days, so the comparison was unfair; 0.003 gives both sides the same knowledge. But it also makes "none" worse (0.143 to
+  0.165 with 4 periods). The true gain over the set in charge is therefore less certain than the numbers above.
+- The parameters have to be refitted with the delay; put on top of an existing set it helped hardly (0.185 to 0.180 K).
+- The minimum over the delay is flat from 8 to 16 h; with 4 instead of 5 periods 6 h with wind came out.
+- Simulated houses (35 days, weather with fronts, unknown heat 0.15 kW): neither effect: 0 of 14 used it; both (8 h,
+  0.003 kW/(K·m/s)): 8 of 8, delay found 8 to 12 h; wind alone: 2 of 6, the check is careful there.
+- A simulated PV course must not have whole days of 0: `pv_outage` drops them.
+
 ## A slow filter remembers (2026-12-24, owner's export 21 to 24 Dec)
 - With `two_node_disturbance_sigma_kw` 0.001 the disturbance's own error settles at 0.030 to 0.039 kW: whatever it starts from
   is still there by 55 % after 72 h, by 28 % after 7 days, by 10 % after 14 days. My tests of 0.108.1 compared with "the new

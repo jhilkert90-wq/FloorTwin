@@ -122,6 +122,7 @@ class Measurement:
     valve_open: Optional[List[float]] = None  # 0.53.0: 1 / 0 per switched circuit (for the dashboard)
     wind: Optional[float] = None        # 0.76.0: wind speed [m/s] (None = no sensor)
     sun_est_kw: Optional[float] = None  # 0.106.0: estimated sun without a PV sensor (heat, never electricity)
+    outdoor_lag: Optional[float] = None  # 0.111.0: outdoor temperature as the walls pass it on (set by the cycle)
     missing: Optional[List[str]] = None  # 0.108.2: configured inputs without a value now ("heat", "pv")
 
     @property
@@ -144,6 +145,8 @@ class Measurement:
                 "valve_open": self.valve_open, "wind": rnd(self.wind, 1)}
         if self.sun_est_kw is not None:
             out["sun_est_kw"] = rnd(self.sun_est_kw)
+        if self.outdoor_lag is not None:
+            out["outdoor_lag"] = rnd(self.outdoor_lag, 2)
         if self.missing:
             out["missing"] = list(self.missing)
         return out
@@ -301,7 +304,9 @@ class Observer:
         return {"t": None, "x": None, "P": None, "last_input": None, "dist_slow": 0.0, "valve_t": None,
                 "dip": None, "rt_skip": False, "obs": [], "pending": [], "stats": [], "settle_t": None,
                 # 0.108.2: kept over a restart too – without fire_t the room's fall after a fire was airing
-                "fire_t": None, "dip_ended": False, "dip_timeout": False}
+                "fire_t": None, "dip_ended": False, "dip_timeout": False,
+                # 0.111.0: {"h": time constant, "v": outdoor temperature behind the walls}, None without a delay
+                "outdoor_lag": None}
 
     @property
     def in_dip(self) -> bool:
@@ -325,6 +330,26 @@ class Observer:
     def age_s(self, now: float) -> Optional[float]:
         t = self.state.get("t")
         return None if t is None else now - float(t)
+
+    @property
+    def outdoor_lag(self) -> Optional[float]:
+        lag = self.state.get("outdoor_lag")
+        return num(lag.get("v")) if isinstance(lag, dict) else None
+
+    def set_outdoor_lag(self, p: tn.TwoNodeParams, value: float) -> None:
+        self.state["outdoor_lag"] = {"h": float(p.lag_h), "v": float(value)}
+
+    def _follow_outdoor(self, p: tn.TwoNodeParams, outdoor: Optional[float], dt_h: float) -> Optional[float]:
+        """Move the delayed outdoor temperature on by ``dt_h`` (0.111.0)."""
+        if p.lag_h <= 0.0:
+            self.state["outdoor_lag"] = None
+            return None
+        v = self.outdoor_lag
+        if outdoor is not None:
+            v = float(tn.lagged([outdoor], p.lag_h, v, max(0.0, dt_h))[0])
+        if v is not None:
+            self.set_outdoor_lag(p, v)
+        return v
 
     def _matrices(self, p: tn.TwoNodeParams, dt_h: float, wind_ms: float = 0.0):
         # 0.79.0: the wind loss −uw·wind·(room − outdoor) also depends on the room (Jacobian term)
@@ -351,6 +376,8 @@ class Observer:
         # state – a restart after a gap (add-on / HA restart, sensor outage) starts from it instead
         # of 0, which made the plan too optimistic (same failure as after a new fit set, 0.78.2)
         slow = float(np.clip(self.slow_dist, -3.0, 3.0))
+        last = num(self.state.get("t"))
+        self._follow_outdoor(p, m.outdoor, 0.0 if last is None else (now - last) / 3600.0)
         self.state.update(t=float(now), x=[float(m.room), float(screed), slow], dist_slow=slow,
                           P=np.diag([SIGMA_ROOM ** 2, var, 0.3 ** 2]).tolist(), last_input=m.as_log(),
                           settle_t=float(now))
@@ -392,7 +419,9 @@ class Observer:
             dt = min(tn.STEP_H, remaining)
             f, q = self._matrices(p, dt, num(inp.get("wind")) or 0.0)
             pattern = gains.value_at(self.profile, now - (remaining - 0.5 * dt) * 3600.0)
-            tr, ts = tn.step(p, x[0], x[1], ta, gain + pattern + x[2], power, dt)
+            behind = self._follow_outdoor(p, ta, dt)
+            walls = 0.0 if behind is None else float(tn.lag_gain(p, behind, ta))
+            tr, ts = tn.step(p, x[0], x[1], ta, gain + pattern + walls + x[2], power, dt)
             x = np.array([tr, ts, x[2]])
             cov = f @ cov @ f.T + q
             remaining -= dt
@@ -690,7 +719,8 @@ class Observer:
             LOGGER.disabled = quiet
         x, was = sim.state["x"], float(self.state["x"][2])
         self.state.update(x=[float(self.state["x"][0]), float(x[1]), float(x[2])], P=sim.state["P"],
-                          dist_slow=sim.slow_dist, last_input=sim.state["last_input"])
+                          dist_slow=sim.slow_dist, last_input=sim.state["last_input"],
+                          outdoor_lag=sim.state["outdoor_lag"])
         if abs(float(x[2]) - was) > 0.05:          # a real change: the corrections after it are not logged
             self.state["settle_t"] = t_now
         hours = (rows[-1]["_t"] - first["_t"]) / 3600.0

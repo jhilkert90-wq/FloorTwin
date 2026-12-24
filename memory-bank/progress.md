@@ -1,5 +1,9 @@
 # Progress
 
+## Added (0.111.0)
+- Under trial: `two_node_weather_loss` (`weatherloss.py`): `lag_h` in the parameter set, blocked cross-validation chooses delay
+  and wind and decides whether they are used, `params_weather.json`, card with the result.
+
 ## Added (0.110.0)
 - Under trial: `storage_defrost_due` (heat of the next defrost off the plan's start screed, logged always),
   `storage_min_pause_hours`, `hp_gm_no_step_limit` (step limit and "off" setpoint held in a defrost).

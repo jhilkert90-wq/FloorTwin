@@ -334,7 +334,8 @@ data in the settings, options in their expert group, analysis under "Diagnose". 
 docs go straight to their place.
 
 Learned sets (0.99.0): `fit.balance_active()` is the only place that decides between
-`params_auto.json` and `params_balance.json`. Read the set in charge through `load_auto_params` /
+`params_auto.json` and `params_balance.json`; `fit.weather_active()` (0.111.0) puts `params_weather.json` on top, and
+`fit.set_name()` names the set in charge. Read the set in charge through `load_auto_params` /
 `auto_info`; use `load_set(file)` only inside the fits. Anything learned relative to a set needs its
 own value per set.
 

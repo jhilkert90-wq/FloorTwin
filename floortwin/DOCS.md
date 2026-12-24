@@ -427,6 +427,11 @@ FloorTwin plans the sun ahead with `pv_forecast_entity`.
             watts: "{{ forecast.watts }}"
   ```
 
+- **Delay of the walls and wind (0.111.0, under trial):** a change of the outdoor temperature arrives inside only
+  hours later, and wind costs extra heat. Switch on **Entwicklung → Verzögerung der Wände und Wind**. FloorTwin finds
+  out itself how long the delay is in your house and whether the wind matters (needs `wind_speed_entity`). It uses
+  them only when they demonstrably improve the forecast of your room temperature, and checks that again every week.
+  There is nothing to set. It needs at least 21 days of heating; the table there shows the result, also while it is off.
 - **Calm start of the fire forecast (0.107.0, under trial):** the first minutes of a fire say little about how much
   heat is still to come. Switch on **Entwicklung → Ruhiger Start der Kaminprognose** (needs `fireplace_temp_entity`).
   At first the learned mean course counts, after an hour the measured temperature alone. The table there compares

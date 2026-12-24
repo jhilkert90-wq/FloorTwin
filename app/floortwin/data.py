@@ -376,6 +376,7 @@ class Windows:
             g = g.assign(valve=0.0)
         self.valve = take("valve", 1, HORIZON)
         # 0.76.0: wind [m/s] (unknown = calm) and the measured room at the start of each step
+        self._outdoor = (times, g.AT.to_numpy(float), {})      # 0.111.0: for lag_gain
         self.wind = np.nan_to_num(take("wind", 1, HORIZON), nan=0.0) if "wind" in g else np.zeros_like(self.ta)
         self.rt_prev = take("RT", 0, HORIZON)
         self.w_valve = take("valve", -WARMUP + 1, WARMUP)
@@ -393,6 +394,19 @@ class Windows:
         self.w_rlt0 = np.where(ok, rlt[np.maximum(j, 0)], np.nan) if len(i0) else np.empty(0)
         self.w_age_h = np.where(ok, (i0 - j) * tn.STEP_H, np.nan) if len(i0) else np.empty(0)
         self.w_rt_start = g.RT.to_numpy(float)[i0] if len(i0) else np.empty(0)
+
+    def lag_gain(self, p: tn.TwoNodeParams, n: int = HORIZON) -> "np.ndarray | float":
+        """:func:`floortwin.model.lag_gain` per window and step (0.111.0), 0 without a delay."""
+        if p.lag_h <= 0.0 or not len(self):
+            return 0.0
+        times, at, cache = self._outdoor
+        key = (float(p.lag_h), n)
+        if key not in cache:
+            dt = np.diff(times, prepend=times[0] - tn.STEP_H * 3600.0) / 3600.0
+            diff = np.nan_to_num(tn.lagged(at, p.lag_h, dt_h=dt) - at, nan=0.0)
+            cache.clear()                             # a search tries many, one is enough to keep
+            cache[key] = np.stack([diff[i + 1:i + 1 + n] for i in self.starts])
+        return p.u * cache[key]
 
     def __len__(self):
         return len(self.starts)
@@ -412,7 +426,7 @@ def screed_at_start(p: tn.TwoNodeParams, w: Windows) -> np.ndarray:
 
 
 def predict(p: tn.TwoNodeParams, w: Windows, extra_gain: Optional[np.ndarray] = None) -> np.ndarray:
-    gain = tn.gains_kw(p, w.pv, w.sun, w.fire, afternoon_share=w.pm, season=w.season)
+    gain = tn.gains_kw(p, w.pv, w.sun, w.fire, afternoon_share=w.pm, season=w.season) + w.lag_gain(p)
     if extra_gain is not None:
         gain = gain + extra_gain
     # 0.79.0: the wind loss at the predicted room (before: the measured one – future information)

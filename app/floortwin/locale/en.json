@@ -2131,5 +2131,22 @@
  "erwartet": "expected",
  "entzogen": "taken",
  "Einstellungen → Experteneinstellungen → Speicher und Preise": "Settings → Expert settings → Storage and prices",
- "Einstellungen → Experteneinstellungen → Wärmepumpe": "Settings → Expert settings → Heat pump"
+ "Einstellungen → Experteneinstellungen → Wärmepumpe": "Settings → Expert settings → Heat pump",
+ "Verzögerung der Wände und Wind": "Delay of the walls and wind",
+ "Eine Änderung der Außentemperatur kommt durch die Wände erst Stunden später innen an, und Wind kostet zusätzlich Wärme. Bisher rechnet FloorTwin mit der Außentemperatur des Augenblicks. Eingeschaltet findet es selbst heraus, wie groß die Verzögerung in deinem Haus ist und ob der Wind zählt. Es nutzt beides nur, wenn die Vorhersage damit nachweislich besser wird, sonst bleibt alles wie bisher. Gelernt wird jede Nacht, auch ausgeschaltet.": "A change of the outdoor temperature arrives inside only hours later, because the walls delay it, and wind costs extra heat. So far FloorTwin calculates with the outdoor temperature of the moment. Switched on, it finds out itself how long the delay is in your house and whether the wind matters. It uses both only when they demonstrably improve the forecast, otherwise everything stays as before. It learns every night, also while switched off.",
+ "Nachgerechnet mit 40 Tagen eines Hauses: Fehler der Raumtemperatur nach 24 h 0,14 statt 0,19 K, nach 8 h kaum anders. In 14 simulierten Häusern ohne diese Effekte blieb die Funktion jedes Mal ungenutzt, in 8 mit beiden Effekten wurde sie jedes Mal genutzt.": "Recalculated with 40 days of one house: error of the room temperature after 24 h 0.14 instead of 0.19 K, after 8 h hardly different. In 14 simulated houses without these effects the feature stayed unused every time, in 8 with both effects it was used every time.",
+ "Noch zu wenige Messwerte: FloorTwin braucht mindestens {n} Tage Heizbetrieb.": "Not enough measurements yet: FloorTwin needs at least {n} days of heating.",
+ "FloorTwin nutzt beides, weil die Vorhersage damit nachweislich besser ist.": "FloorTwin uses both, because they demonstrably improve the forecast.",
+ "FloorTwin nutzt den Wind, weil die Vorhersage damit nachweislich besser ist. Eine Verzögerung hilft hier nicht.": "FloorTwin uses the wind, because it demonstrably improves the forecast. A delay does not help here.",
+ "FloorTwin nutzt die Verzögerung, weil die Vorhersage damit nachweislich besser ist. Der Wind bringt hier keinen Vorteil oder es fehlt ein Windsensor.": "FloorTwin uses the delay, because it demonstrably improves the forecast. The wind brings no advantage here, or there is no wind sensor.",
+ "Eingeschaltet:": "Switched on:",
+ "FloorTwin nutzt nichts davon, weil die gelernten Werte nicht plausibel sind. Es prüft morgen neu.": "FloorTwin uses none of it, because the learned values are not plausible. It checks again tomorrow.",
+ "FloorTwin nutzt nichts davon: Der Vorteil ist noch nicht sicher genug. Es prüft jede Woche neu.": "FloorTwin uses none of it: the advantage is not certain enough yet. It checks again every week.",
+ "FloorTwin nutzt nichts davon: Die Vorhersage wird in diesem Haus damit nicht besser. Es prüft jede Woche neu.": "FloorTwin uses none of it: the forecast does not get better with it in this house. It checks again every week.",
+ "Verzögerung der Außentemperatur": "Delay of the outdoor temperature",
+ "keiner": "none",
+ "Fehler der Raumtemperatur nach 8 h": "Error of the room temperature after 8 h",
+ "Geprüft mit {n} Tagen, jeweils an Tagen, die beim Lernen fehlten.": "Checked with {n} days, always on days that were left out of the learning.",
+ "beste gefundene Wahl": "best choice found",
+ "{v} W/K je m/s": "{v} W/K per m/s"
 }

@@ -48,6 +48,7 @@ STORE_FILE = "grid.csv.gz"
 META_FILE = "store_meta.json"
 PARAMS_FILE = "params_auto.json"
 BALANCE_FILE = "params_balance.json"     # 0.99.0: the second set, fitted with the heat balance (heatbalance.py)
+WEATHER_FILE = "params_weather.json"     # 0.111.0: the set with the walls' delay and the wind (weatherloss.py)
 HISTORY_FILE = "fit_history.jsonl"
 STATUS_FILE = "fit_status.json"
 LAST_RUN_FILE = "fit_last_run.json"
@@ -499,6 +500,7 @@ def load_set(name: str) -> Optional[tn.TwoNodeParams]:
         base = config_params()
         p = replace(base, **{k: float(data["params"][k]) for k in tdd.PARAM_KEYS
                              if k in data["params"] or k not in tdd.NEW_PARAM_KEYS})   # older sets lack them
+        p = replace(p, lag_h=max(0.0, float(data["params"].get("lag_h") or 0.0)))      # 0.111.0
         # 0.105.0: the season the learned sun heat stands for (0 while ``sun_season`` is off)
         p = replace(p, sun_ref=solar.reference(data.get("data_from"), data.get("data_to")))
         if bool(data.get("sun_estimated")) != solar.estimated():
@@ -516,8 +518,27 @@ def balance_active() -> bool:
             and load_set(BALANCE_FILE) is not None)
 
 
+def weather_active() -> bool:
+    """0.111.0: the control uses the set with the walls' delay and the wind (``two_node_weather_loss``).
+
+    Only while FloorTwin's own check found that it predicts this house better, and only when it was learned
+    from the set that would be in charge without it."""
+    if not config.TWO_NODE_WEATHER_LOSS or str(config.TWO_NODE_PARAMS_SOURCE) != "auto":
+        return False
+    data = _read_json(_path(WEATHER_FILE)) or {}
+    return bool(data.get("used")) and bool(data.get("balance")) == balance_active() and load_set(WEATHER_FILE) is not None
+
+
+def set_name() -> str:
+    """Name of the learned set in charge, as the cycle log marks it (``params_set``)."""
+    name = [n for n, on in (("balance", balance_active()), ("weather", weather_active())) if on]
+    return "_".join(name) or "ordinary"
+
+
 def active_file() -> str:
     """File of the learned set in charge.  Every reader except the fits themselves goes through here."""
+    if weather_active():
+        return WEATHER_FILE
     return BALANCE_FILE if balance_active() else PARAMS_FILE
 
 
@@ -1216,6 +1237,12 @@ def run(do_ingest: bool = True, do_fit: bool = True, ha_client: Any = None) -> D
         except Exception as exc:  # pragma: no cover - logged, never fatal
             LOGGER.exception("Gain profile failed")
             summary["gain_profile"] = {"status": "error", "reason": str(exc)}
+        try:                                    # 0.111.0: the walls' delay and the wind, on top of the set in charge
+            from . import weatherloss
+            summary["weather_loss"] = weatherloss.nightly(store, fresh=fresh)
+        except Exception as exc:  # pragma: no cover - logged, never fatal
+            LOGGER.exception("Fit of the walls' delay and the wind failed")
+            summary["weather_loss"] = {"status": "error", "reason": str(exc)}
         if do_ingest:
             try:                                # 0.84.0: room models against the reference room
                 from . import rooms

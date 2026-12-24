@@ -49,7 +49,7 @@ HISTORY_NIGHTS = 14
 class DayWindows:
     """24-h windows with the measured heat; every step needs room, outdoor and heat."""
 
-    def __init__(self, g: pd.DataFrame, t_from: Any, t_to: Any, every: int):
+    def __init__(self, g: pd.DataFrame, t_from: Any, t_to: Any, every: int, only: Optional[np.ndarray] = None):
         n, w = len(g), tdd.WARMUP
         col = {k: g[k].to_numpy(dtype=float) for k in ("RT", "AT", "P", "PV", "sun", "fireplace")}
         col["valve"] = g["valve"].to_numpy(dtype=float) if "valve" in g else np.zeros(n)
@@ -69,6 +69,8 @@ class DayWindows:
             few = (holes[i + DAY + 1] - holes[i - w]) <= DAY // 12
             inside = (t[i] >= pd.Timestamp(t_from).timestamp()) & (t[i + DAY] <= pd.Timestamp(t_to).timestamp())
             i = i[whole & ends & few & inside]
+        if only is not None:                          # 0.111.0: a selection of the starts
+            i = i[np.isin(i, only)]
         self.starts = i
         for key, x in col.items():                    # the few holes left inside: interpolated, or 0
             ok = np.isfinite(x)
@@ -89,12 +91,13 @@ class DayWindows:
     def __len__(self) -> int:
         return len(self.starts)
 
-    def errors(self, p: tn.TwoNodeParams) -> np.ndarray:
-        """Measured − simulated room at ``DAY_LEADS`` with the measured heat [K]."""
+    def errors(self, p: tn.TwoNodeParams, extra: Any = None) -> np.ndarray:
+        """Measured − simulated room at ``DAY_LEADS`` with the measured heat [K]; ``extra``: gain per step [kW]."""
         if not len(self):
             return np.empty((0, len(DAY_LEADS)))
         room, _ = tn.simulate(p, self.w.rt0, tdd.screed_at_start(p, self.w), self.ta,
-                              tn.gains_kw(p, self.pv, self.sun, self.fire, afternoon_share=self.pm, season=self.season),
+                              tn.gains_kw(p, self.pv, self.sun, self.fire, afternoon_share=self.pm, season=self.season)
+                              + self.w.lag_gain(p, DAY) + (0.0 if extra is None else extra),
                               power=self.heat, valve=self.valve, wind=self.wind)
         return (self.room - room)[:, DAY_LEADS - 1]
 
@@ -117,7 +120,8 @@ class HeatRows:
         if not len(w):
             return np.empty(0)
         start = tdd.screed_at_start(p, w)
-        _, ts = tn.simulate(p, w.rt0, start, w.ta, tn.gains_kw(p, w.pv, w.sun, w.fire, afternoon_share=w.pm, season=w.season),
+        _, ts = tn.simulate(p, w.rt0, start, w.ta, tn.gains_kw(p, w.pv, w.sun, w.fire, afternoon_share=w.pm, season=w.season)
+                            + w.lag_gain(p),
                             outlet=w.outlet, heating=w.heating, valve=w.valve, wind=w.wind)
         heat = tn.planned_power(p, w.outlet, np.column_stack([start, ts[:, :-1]]), w.heating)
         return np.where(self.ok, heat.mean(axis=1) - self.measured, 0.0)

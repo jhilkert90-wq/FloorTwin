@@ -51,10 +51,15 @@ def enabled() -> bool:
     return bool(getattr(config, "TWO_NODE_GAIN_PROFILE", True))
 
 
+PROFILE_FILE_WEATHER = "gain_profile_weather.json"    # 0.111.0: ... and of the set of weatherloss.py
+
+
 def _path(balance: Optional[bool] = None) -> str:
     """0.99.0: each learned set has its own pattern (it is what that set leaves unexplained);
     ``balance`` None: the one of the set in charge."""
-    from .fit import balance_active, data_dir
+    from .fit import balance_active, data_dir, weather_active
+    if balance is None and weather_active():
+        return os.path.join(data_dir(), PROFILE_FILE_WEATHER)
     second = balance_active() if balance is None else balance
     return os.path.join(data_dir(), PROFILE_FILE_BALANCE if second else PROFILE_FILE)
 
@@ -87,10 +92,10 @@ def fit_coefficients(p: tn.TwoNodeParams, w: Any) -> np.ndarray:
 
 
 def learn_profile(store: pd.DataFrame, p: tn.TwoNodeParams, now: Optional[datetime] = None,
-                  balance: bool = False) -> Dict[str, Any]:
+                  balance: bool = False, file: Optional[str] = None) -> Dict[str, Any]:
     """Fit, check and save the curve on the fit window; returns a summary for the fit status."""
     from . import data as tdd
-    from .fit import prepare_fit_grid, stride, window_days
+    from .fit import data_dir, prepare_fit_grid, stride, window_days
 
     if store is None or not len(store):
         return {"status": "skipped", "reason": "no data"}
@@ -121,7 +126,7 @@ def learn_profile(store: pd.DataFrame, p: tn.TwoNodeParams, now: Optional[dateti
            "val_mae_4h": round(float(mae_with), 4), "val_mae_4h_without": round(float(mae_without), 4),
            "updated_at": now_ts.isoformat()}
     try:
-        path = _path(balance)
+        path = os.path.join(data_dir(), file) if file else _path(balance)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path + ".tmp", "w", encoding="utf-8") as fh:
             json.dump(out, fh)

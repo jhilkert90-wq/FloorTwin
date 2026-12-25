@@ -1912,7 +1912,9 @@ every day. Three additions:
   lasting deficit). On the owner's log (6.–13.12., 0.07 K in 20 min) 7 of 10 dips ran the full 3
   hours with a model room up to 0.26 K above the measured one, and the room fell to 0.26 K below the
   target; with the one-hour limit the gap stays below 0.15 K. A threshold as low as 0.07 K also takes
-  normal cooling as airing; 0.15–0.25 K is safer. The Übersicht shows a card "Gerade gelüftet".
+  normal cooling as airing. Replayed over the owner's 41 days (25 Dec 2026) it still forecast best:
+  mean error over 1, 2, 4 and 8 h 0.087 K with 0.07 K in 20 min, 0.089 K with 0.15 K in 20 min and
+  0.090 K without the detection; 0.10 to 0.12 K in 60 min is as good as 0.07 K in 20 min. The Übersicht shows a card "Gerade gelüftet".
 - **Airing in the nightly fit** (0.60.0, `two_node_fit_airing_drop_k`, default 0.25 K, 0 = off):
   the fit leaves out time windows in which the room fell this much **within one hour**. Until
   0.59.0 it used the observer's setting above. With the owner's sensitive observer setting

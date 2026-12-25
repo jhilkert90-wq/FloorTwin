@@ -1,12 +1,12 @@
 # Active context
 
-_Last updated: 2026-12-25 (0.111.2)_
+_Last updated: 2026-12-25 (0.111.3)_
 
 Only what a new session needs. Keep this file below 15 KB: replace outdated text instead of adding a section per
 release, and move finished blocks unchanged to the top of `activeContext-archive.md`.
 
 ## Current state
-- FloorTwin (newest version 0.111.2) controls the owner's heating (`mode: active`, storage plan active, weighted room control active since
+- FloorTwin (newest version 0.111.3) controls the owner's heating (`mode: active`, storage plan active, weighted room control active since
   2026-12-19). `productContext.md` describes the installation.
 - 0.111.3 (25 Dec): the charts draw the coming comfort band around the shifted target (`target_shift_k` is logged now).
 - 0.111.2 (25 Dec): all defrosts stored, at most 200 per 10 Hz × 2 °C. Confirmed in the export of 25 Dec 09:29:
@@ -35,7 +35,7 @@ Each one needs the owner's explicit release (rule in `CLAUDE.md`). The owner's s
 | `storage_defrost_due` | 0.110.0 | owner switches it on; expected against taken heat in an export |
 | `storage_min_pause_hours` | 0.110.0 | owner switches it on; no pauses under 3 h in an export |
 | `hp_gm_no_step_limit` | 0.110.0 | owner switches it on; no rows with `step` while the degree minutes should fall |
-| `two_node_profile_observer` | 0.109.0 | owner switches it on; about a week of data |
+| `two_node_profile_observer` | 0.109.0 | is on (export of 25 Dec); about a week of data |
 | `import_areas` | 0.108.0 | ready from the data's point of view; ask the owner |
 | `fire_forecast_ramp` | 0.107.0 | some more fires |
 | `sun_without_pv` | 0.106.0 | a real house without PV; the owner has PV, only the comparison on the card counts |
@@ -46,7 +46,7 @@ Each one needs the owner's explicit release (rule in `CLAUDE.md`). The owner's s
 | `two_node_fit_heat_balance` | 0.99.0 | the same; also supply in frost (+0.5 to +0.9 K at −10 °C expected) |
 
 ## Next steps
-1. The owner updates to 0.111.2 and switches on the three options of 0.110.0, `two_node_weather_loss` and `two_node_profile_observer`; the other switches stay
+1. The owner updates to 0.111.3. The three options of 0.110.0 and `two_node_weather_loss` are on since 24 Dec, `two_node_profile_observer` is on too; the switches stay
    unchanged for about a week.
 2. The owner sends an export after a few days up to a week. Check the open questions 1 to 8 with it.
 3. Ask the owner for the release of each feature that is ready.

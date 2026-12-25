@@ -1,5 +1,9 @@
 # Progress
 
+## Fixed (0.111.2)
+- Defrost profile: events and countdown starts limited per class (200 per 10 Hz × 2 °C) instead of 400 in all; older ones
+  added once from the history (`add_old_events`), bins untouched.
+
 ## Fixed (0.111.1)
 - Smallest frequency: nothing learned from `hp_freq_limit_low_zone_above_c` up, the set minimum holds (`learned_floors`,
   `floor_is_set`); chart draws `floor_line` with the step; the defrost card names the limit of 400 stored defrosts.

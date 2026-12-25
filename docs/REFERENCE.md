@@ -1188,6 +1188,11 @@ dem Verlauf lernen*):
   So the COP in the plan and on the chart "Außentemperatur und COP" changes smoothly with the
   forecast. Before, it jumped by about 0.5 at every bin edge (e.g. 2.0 °C). Between 6 and 7 °C
   the profile COP fades into the COP line used above 7 °C.
+- **Stored defrosts (0.111.2):** every defrost and countdown start is stored, at most the newest 200 per class of
+  10 Hz × 2 °C. Before, only the last 400 in all were kept. After the update the older ones are added once in the
+  background from the history (import included). They feed the thresholds, the duration and the numbers on the card;
+  the cycle bins, which the plan uses, always held every cycle and stay unchanged. The card shows the number of all
+  defrosts and, once the limit applies, how many are stored.
 - Per bin the page shows the runtime to the defrost, the defrost duration, net and steady heat,
   the **factor** net / steady and the **net COP**. On the owner's installation at −2 °C: factor
   about 0.8 at 20–30 Hz and 0.65–0.7 above 65 Hz (4.0–4.5 kW net instead of 6.4 kW).

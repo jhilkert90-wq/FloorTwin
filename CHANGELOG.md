@@ -8,6 +8,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.111.2] - 2026-12-25
+
+### Fixed
+- Wärmepumpe → Abtauung: all defrosts are stored now, at most the newest 200 per 10 Hz and 2 °C, instead of only the last
+  400 in all. After the update FloorTwin adds the older ones once from the history, in the background. The thresholds on the
+  card (countdown, early defrosts, duration) then rest on all of them. The storage plan does not change: it always used every
+  defrost cycle.
+
 ## [0.111.1] - 2026-12-24
 
 ### Fixed
@@ -2570,7 +2578,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.111.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.111.2...HEAD
+[0.111.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.111.1...v0.111.2
 [0.111.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.111.0...v0.111.1
 [0.111.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.110.0...v0.111.0
 [0.110.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.109.1...v0.110.0

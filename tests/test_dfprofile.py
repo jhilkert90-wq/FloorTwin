@@ -176,6 +176,71 @@ def test_update_from_history_once_then_incrementally():
     assert dp.summary()["calibrated"]
 
 
+def _old_store(tmp_path, monkeypatch):
+    """A store from before 0.111.2: all cycles in the bins, but only the last 3 defrosts."""
+    calibrate_compressor()
+    ids = {"freq": "sensor.cpr_hz", "power_w": "sensor.pth", "el_w": "sensor.el", "outdoor": "sensor.outdoor",
+           "dhw": "binary_sensor.dhw", "defrost": "binary_sensor.defrost", "bt16": "sensor.bt16", "cd": "sensor.cd"}
+    for opt, eid in (("hp_compressor_frequency_entity", "sensor.cpr_hz"), ("power_consumption_entity", "sensor.el"),
+                     ("hp_evaporator_temperature_entity", "sensor.bt16"), ("hp_time_to_defrost_entity", "sensor.cd"),
+                     ("two_node_fit_window_days", 3)):
+        config.set_option(opt, eid)
+    monkeypatch.setattr(dp, "_path", lambda: str(tmp_path / "defrost_profile.json"))
+    ev, end = defrost_events([(25.0, -2.0, 75, 8), (75.0, -2.0, 30, 8)], t0=end_minus(3))
+    ha, now = HistoryHA(ev, ids), (end + pd.Timedelta(minutes=10)).to_pydatetime()
+    dp.update(ha, now=now)
+    full = dp.load()
+    old = {k: v for k, v in full.items() if k not in ("events_full", "defrosts")}
+    dp.save(dict(old, events=full["events"][-3:], cd_starts=full["cd_starts"][-3:]))
+    return ha, now, full
+
+
+def test_older_defrosts_are_added_once_and_the_bins_stay(tmp_path, monkeypatch):
+    """0.111.2, owner 2026-12-25: all defrosts are stored, not only the last 400."""
+    ha, now, full = _old_store(tmp_path, monkeypatch)
+    assert len(full["events"]) >= 14 and full["events_full"] and full["defrosts"] == len(full["events"])
+    assert not dp.thresholds()["events_full"] and dp.thresholds()["defrosts"] == 3
+    info = dp.add_old_events(ha, now=now)
+    st = dp.load()
+    assert info["status"] == "ok" and st["events"] == full["events"] and st["cd_starts"] == full["cd_starts"]
+    assert st["bins"] == full["bins"] and st["cycles"] == full["cycles"] and st["last_ts"] == full["last_ts"]
+    assert st["defrosts"] == full["defrosts"] and st["events_full"]
+    calls = ha.calls
+    assert dp.add_old_events(ha, now=now)["status"] == "skipped" and ha.calls == calls
+
+
+def test_a_failed_fetch_leaves_the_store_and_is_tried_again(tmp_path, monkeypatch):
+    ha, now, full = _old_store(tmp_path, monkeypatch)
+    before = dp.load()
+    monkeypatch.setattr(ha, "get_history_bulk", lambda *a, **k: None)
+    assert dp.add_old_events(ha, now=now)["status"] == "error" and dp.load() == before
+    ran = []
+    monkeypatch.setattr(dp, "add_old_events", lambda h: ran.append("old"))
+    monkeypatch.setattr(dp, "update", lambda *a, **k: ran.append("update"))
+    monkeypatch.setattr(dp, "_LAST_TRY", None)
+    monkeypatch.setattr(dp, "_THREAD", None)
+    assert dp.maybe_backfill(ha)
+    dp._THREAD.join(5)
+    assert ran == ["old"]
+    dp.save(dict(before, events_full=True))
+    monkeypatch.setattr(dp, "_LAST_TRY", None)
+    assert not dp.maybe_backfill(ha)
+
+
+def test_the_limit_counts_per_frequency_and_temperature(tmp_path, monkeypatch):
+    rows = [{"t": i, "f": 25.0, "at": -1.0} for i in range(dp.MAX_PER_CLASS + 50)]
+    rare = [{"t": -2, "f": 75.0, "at": -9.0}, {"t": -1, "f": None, "at": -9.0}]
+    kept = dp.keep_per_class(rare + rows)
+    assert kept[:2] == rare and len(kept) == dp.MAX_PER_CLASS + 2
+    assert kept[2]["t"] == 50 and kept[-1] == rows[-1]                 # the newest stay, in order
+    # the total goes on counting beyond the limit
+    ha, now, full = _old_store(tmp_path, monkeypatch)
+    monkeypatch.setattr(dp, "MAX_PER_CLASS", 2)
+    dp.add_old_events(ha, now=now)
+    th = dp.thresholds()
+    assert th["defrosts"] == full["defrosts"] and th["defrosts_stored"] == 4 and th["max_per_class"] == 2
+
+
 def end_minus(hours):
     return pd.Timestamp("2026-12-03T00:00:00Z") - pd.Timedelta(hours=hours * 24 / 3 * 0.5)
 

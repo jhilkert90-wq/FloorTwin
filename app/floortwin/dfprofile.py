@@ -65,7 +65,8 @@ EARLY_CD_MIN = 5.0          # countdown still ≥ this at the defrost start = ea
 FACTOR_RANGE = (0.3, 1.1)
 MIN_BIN_WEIGHT = 1.5        # cycles (faded) a bin needs to count on its own
 POOL_WEIGHT = 12.0          # 0.55.1: a thinner humidity-class bin is topped up with all classes
-MAX_EVENTS = 400
+MAX_PER_CLASS = 200         # 0.111.2 (owner): stored defrosts per 10 Hz × 2 °C, the newest (was 400 in all)
+MAX_UNCLASSED = 400         # ... of those without a frequency or temperature
 LOOKBACK_H = MAX_CYCLE_H + 1.0
 
 
@@ -79,7 +80,7 @@ def _path() -> str:
 
 def empty() -> Dict[str, Any]:
     return {"version": VERSION, "last_ts": None, "bins": {}, "events": [], "cd_starts": [],
-            "cycles": 0.0, "updated_at": None}
+            "defrosts": 0, "events_full": True, "cycles": 0.0, "updated_at": None}
 
 
 def load() -> Dict[str, Any]:
@@ -160,6 +161,20 @@ def save(st: Dict[str, Any]) -> None:
     with open(path + ".tmp", "w", encoding="utf-8") as fh:
         json.dump(st, fh, indent=1, default=float)
     os.replace(path + ".tmp", path)
+
+
+def keep_per_class(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """0.111.2: the newest ``MAX_PER_CLASS`` rows per frequency and outdoor temperature class, in
+    order of time – a cold, busy week no longer pushes out the rare classes."""
+    count: Dict[Any, int] = {}
+    out = []
+    for r in reversed(rows):
+        f, at = r.get("f"), r.get("at")
+        key = None if f is None or at is None else (_fbin(float(f)), _tbin(float(at)))
+        count[key] = count.get(key, 0) + 1
+        if count[key] <= (MAX_UNCLASSED if key is None else MAX_PER_CLASS):
+            out.append(r)
+    return out[::-1]
 
 
 def entities() -> Dict[str, str]:
@@ -290,11 +305,12 @@ def cycles(df: pd.DataFrame, lo, hi) -> Dict[str, list]:
         prev = cd.shift()
         mask = (cd < COUNTDOWN_IDLE) & (prev >= COUNTDOWN_IDLE) & (df.index >= lo) & (df.index < hi)
         for t in df.index[mask.fillna(False)]:
-            cd_starts.append({"t": t.isoformat(), "bt16": _f(df["bt16"].loc[t]), "value": _f(cd.loc[t])})
+            cd_starts.append({"t": t.isoformat(), "bt16": _f(df["bt16"].loc[t]), "value": _f(cd.loc[t]),
+                              "at": _f(df["at"].loc[t]), "f": _f(df["freq"].loc[t])})
         restart = (cd < COUNTDOWN_IDLE) & (cd > 0) & (prev == 0) & (df.index >= lo) & (df.index < hi)
         for t in df.index[restart.fillna(False)]:
             cd_starts.append({"t": t.isoformat(), "bt16": _f(df["bt16"].loc[t]), "value": _f(cd.loc[t]),
-                              "after_defrost": True})
+                              "at": _f(df["at"].loc[t]), "f": _f(df["freq"].loc[t]), "after_defrost": True})
     return {"cycles": out_cycles, "events": out_events, "cd_starts": cd_starts}
 
 
@@ -755,8 +771,10 @@ def thresholds(st: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     timer = [e for e in ev if e.get("cd_before") is not None and not e.get("early")]
     starts = [c.get("value") for c in st.get("cd_starts") or []]
     return {
-        "defrosts": len(ev),
-        "defrosts_full": len(ev) >= MAX_EVENTS,     # only the last MAX_EVENTS are stored
+        "defrosts": max(int(st.get("defrosts") or 0), len(ev)),      # all seen
+        "defrosts_stored": len(ev),
+        "max_per_class": MAX_PER_CLASS,
+        "events_full": bool(st.get("events_full")),     # False: the older ones are still to be added
         "countdown_below_c": _median([c.get("bt16") for c in cds]),
         "countdown_starts": len(cds),
         "countdown_start_min": _median(starts),
@@ -830,6 +848,64 @@ def _humidity(ha_client: Any, start, end) -> Optional[list]:
             for t, v in raw]
 
 
+def _chunk(ha_client: Any, ents: Dict[str, str], t, t_end, with_humidity: bool = True) -> Optional[Dict[str, list]]:
+    """:func:`cycles` of the history in [t, t_end); {} without data, None when the fetch failed."""
+    from .fit import parse_history
+    back = pd.Timedelta(hours=LOOKBACK_H)
+    raw = ha_client.get_history_bulk(list(ents.values()), (t - back).to_pydatetime(), t_end.to_pydatetime(),
+                                     timeout=300)
+    if raw is None:
+        return None
+    events = parse_history(raw, ents)
+    if not (events.get("freq") and events.get("power_w") and events.get("outdoor")):
+        return {}
+    hum = _humidity(ha_client, t - back, t_end) if with_humidity else None
+    return cycles(minute_frame(events, t - back, t_end, hum), t, t_end)
+
+
+@history_overlay.area("heat_pump")
+def add_old_events(ha_client: Any, now: Optional[datetime] = None) -> Dict[str, Any]:
+    """0.111.2, once: add the defrosts and countdown starts older than the stored ones (only the last
+    400 were kept).  The bins, and with them the plan, stay as they are."""
+    st = load()
+    end = {k: pd.Timestamp(st[k][0]["t"]) for k in ("events", "cd_starts") if st.get(k)}
+    ents = entities()
+    if st.get("events_full"):
+        return {"status": "skipped"}
+    if not end:                                    # never saw a defrost: nothing older either
+        st["events_full"] = True
+        save(st)
+        return {"status": "ok", "defrosts": 0, "stored": 0}
+    now_ts = pd.Timestamp(now or datetime.now(timezone.utc)).tz_convert("UTC")
+    start = now_ts - pd.Timedelta(days=int(config.TWO_NODE_FIT_WINDOW_DAYS))
+    known = relearn_since(st)
+    t = (min(start, pd.Timestamp(known)) if known else start).floor("min")
+    stop = max(end.values()).ceil("min")
+    found: Dict[str, list] = {"events": [], "cd_starts": []}
+    while t < stop:
+        t_end = min(stop, t + pd.Timedelta(days=1))
+        res = _chunk(ha_client, ents, t, t_end, with_humidity=False)
+        if res is None:
+            return {"status": "error", "to": t.isoformat()}        # tried again later
+        for k in found:
+            found[k] += res.get(k) or []
+        t = t_end
+    st = load()                                    # the daily update may have saved in between
+    for k, rows in found.items():
+        cur = st.get(k) or []
+        first = pd.Timestamp(cur[0]["t"]) if cur else None
+        # a defrost one minute off (another source of the same history) is the same one
+        old = [r for r in rows if first is None or pd.Timestamp(r["t"]) < first - pd.Timedelta(minutes=5)]
+        if k == "events":
+            st["defrosts"] = len(old) + len(cur)
+        st[k] = keep_per_class(old + cur)
+    st["events_full"] = True
+    save(st)
+    info = {"status": "ok", "defrosts": st["defrosts"], "stored": len(st["events"])}
+    LOGGER.info("Defrost profile, older defrosts added: %s", info)
+    return info
+
+
 @history_overlay.area("heat_pump")
 def update(ha_client: Any, now: Optional[datetime] = None, since: Optional[datetime] = None,
            reset: bool = False) -> Dict[str, Any]:
@@ -852,28 +928,22 @@ def update(ha_client: Any, now: Optional[datetime] = None, since: Optional[datet
                     else pd.Timestamp(since, tz="UTC")).floor("min")
     if st.get("last_ts"):
         fade(st, (end - pd.Timestamp(st["last_ts"])).total_seconds() / 86400.0)
-    from .fit import parse_history
     added, chunks, t = 0, 0, start
-    back = pd.Timedelta(hours=LOOKBACK_H)
     while t < end:
         t_end = min(end, t + pd.Timedelta(days=1))
-        raw = ha_client.get_history_bulk(list(ents.values()), (t - back).to_pydatetime(), t_end.to_pydatetime(),
-                                         timeout=300)
-        if raw is None:
+        res = _chunk(ha_client, ents, t, t_end)
+        if res is None:
             break
-        events = parse_history(raw, ents)
-        if events.get("freq") and events.get("power_w") and events.get("outdoor"):
-            hum = _humidity(ha_client, t - back, t_end)
-            df = minute_frame(events, t - back, t_end, hum)
-            res = cycles(df, t, t_end)
+        if res:
             added += add_cycles(st, res["cycles"])
+            st["defrosts"] = max(int(st.get("defrosts") or 0), len(st.get("events") or [])) + len(res["events"])
             st["events"] = (st.get("events") or []) + res["events"]
             st["cd_starts"] = (st.get("cd_starts") or []) + res["cd_starts"]
         chunks += 1
         st["last_ts"] = t_end.isoformat()
         t = t_end
-    st["events"] = st["events"][-MAX_EVENTS:]
-    st["cd_starts"] = st["cd_starts"][-MAX_EVENTS:]
+    st["events"] = keep_per_class(st.get("events") or [])
+    st["cd_starts"] = keep_per_class(st.get("cd_starts") or [])
     st["updated_at"] = datetime.now(timezone.utc).isoformat()
     info = {"status": "ok" if t >= end else "error", "from": start.isoformat(), "to": t.isoformat(),
             "chunks": chunks, "cycles_added": added}
@@ -890,12 +960,14 @@ RETRY_S = 3600.0
 
 
 def maybe_backfill(ha_client: Any) -> bool:
-    """First start: learn the defrost cycles of the old history right away (background)."""
+    """First start: learn the defrost cycles of the old history right away (background).  0.111.2: a
+    store that kept only the last 400 defrosts gets the older ones once."""
     global _THREAD, _LAST_TRY
     st0 = load() if configured() else {}
     relearn = bool(st0.get("relearn"))                 # 0.73.0: old store → learn afresh once ...
     since = relearn_since(st0) if relearn else None    # 0.73.1: ... from the start of the history
-    if not configured() or (st0.get("last_ts") and not relearn) or (_THREAD is not None and _THREAD.is_alive()):
+    old_events = bool(st0.get("last_ts")) and not relearn and not st0.get("events_full")
+    if not configured() or (st0.get("last_ts") and not relearn and not old_events) or (_THREAD is not None and _THREAD.is_alive()):
         return False
     now = datetime.now(timezone.utc).timestamp()
     if _LAST_TRY is not None and now - _LAST_TRY < RETRY_S:
@@ -907,7 +979,10 @@ def maybe_backfill(ha_client: Any) -> bool:
 
         def _run():
             try:
-                update(ha_client, since=since, reset=relearn)
+                if old_events:
+                    add_old_events(ha_client)
+                else:
+                    update(ha_client, since=since, reset=relearn)
             except Exception:                    # pragma: no cover - logged, never fatal
                 LOGGER.exception("Defrost profile backfill failed")
 

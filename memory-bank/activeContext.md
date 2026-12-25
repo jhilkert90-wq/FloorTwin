@@ -1,13 +1,15 @@
 # Active context
 
-_Last updated: 2026-12-24 (0.111.1)_
+_Last updated: 2026-12-25 (0.111.2)_
 
 Only what a new session needs. Keep this file below 15 KB: replace outdated text instead of adding a section per
 release, and move finished blocks unchanged to the top of `activeContext-archive.md`.
 
 ## Current state
-- FloorTwin (newest version 0.111.1) controls the owner's heating (`mode: active`, storage plan active, weighted room control active since
+- FloorTwin (newest version 0.111.2) controls the owner's heating (`mode: active`, storage plan active, weighted room control active since
   2026-12-19). `productContext.md` describes the installation.
+- 0.111.2 (25 Dec): all defrosts stored, at most 200 per 10 Hz × 2 °C; older ones are added once from the import. Check in
+  the next export: `events_full` true and `defrosts` at least the 1329 cycles.
 - 0.111.1 (25 Dec): no smallest frequency is learned from `hp_freq_limit_low_zone_above_c` (owner: 0 °C) up; the set 20 Hz
   hold. The plan already used 20 Hz there, so the control does not change.
 - 0.110.0 (24 Dec): three options against unnecessary stops of the heat pump, under trial. Reason: on 24 Dec at 09:31 the
@@ -43,7 +45,7 @@ Each one needs the owner's explicit release (rule in `CLAUDE.md`). The owner's s
 | `two_node_fit_heat_balance` | 0.99.0 | the same; also supply in frost (+0.5 to +0.9 K at −10 °C expected) |
 
 ## Next steps
-1. The owner updates to 0.111.1 and switches on the three options of 0.110.0, `two_node_weather_loss` and `two_node_profile_observer`; the other switches stay
+1. The owner updates to 0.111.2 and switches on the three options of 0.110.0, `two_node_weather_loss` and `two_node_profile_observer`; the other switches stay
    unchanged for about a week.
 2. The owner sends an export after a few days up to a week. Check the open questions 1 to 8 with it.
 3. Ask the owner for the release of each feature that is ready.

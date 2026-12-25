@@ -2149,5 +2149,7 @@
  "Geprüft mit {n} Tagen, jeweils an Tagen, die beim Lernen fehlten.": "Checked with {n} days, always on days that were left out of the learning.",
  "beste gefundene Wahl": "best choice found",
  "{v} W/K je m/s": "{v} W/K per m/s",
- "nur die letzten {0} gespeichert": "only the last {0} are stored"
+ "ältere werden noch nachgetragen": "older ones are still being added",
+ "davon {0} gespeichert, höchstens {1} je 10 Hz und 2 °C": "{0} of them stored, at most {1} per 10 Hz and 2 °C",
+ "alle gespeichert": "all stored"
 }

@@ -610,6 +610,9 @@ and humidity in the plan output); `_min_heat_now` keeps the gross minimum. `_pla
 `_plan_for_drive` convert the net plan to gross with `gross_for_net`. Thresholds from the
 evaporator/countdown events: `thresholds()`; live values: `row["defrost_live"]`.
 `hpprofile.reset_frequencies()` clears `hist` only.
+0.111.2: `keep_per_class` limits `events` and `cd_starts` to `MAX_PER_CLASS` (200) per 10 Hz × 2 °C; `defrosts` counts
+all. A store without `events_full` gets its older events once (`add_old_events`, started by `maybe_backfill`; bins untouched,
+store reloaded before the merge, a failed fetch is tried again).
 
 ## Outdoor forecast bias (`forecast.py`, 0.27.0)
 `update_bias(measured, now)` (once per cycle, before the plan) books e = measured − forecast(now)

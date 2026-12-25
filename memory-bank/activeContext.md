@@ -92,8 +92,7 @@ Each one needs the owner's explicit release (rule in `CLAUDE.md`). The owner's s
 10. Will he set `household_power_entity`, the battery options and `hp_supply_setpoint_entity`?
 11. Does `dhw_boost_heater_entity` point at the immersion heater, or is it empty?
 12. Are WZ and Küche the same sensor (identical values on 17 Dec)? Is the Ankleide/WF sensor right (−3.6 K)?
-13. Shorten the observer's airing freeze (`OBSERVER_DIP_MAX_STEPS`, 1 h) to 10 min, as a trial option? His 0.07 K / 20 min
-    stay: the replay of 25 Dec refutes the advice of 13 Dec (0.15–0.25 K), numbers in learnings.
+13. (answered 25 Dec: airing stays at 0.07 K / 20 min with a freeze of 1 h, see decisions)
 14. Should short sensor outages (below one cycle) be pushed or only counted?
 15. Set `fixed_price_eur_kwh` for the months before 2026-12-01?
 16. Does he want a second manual hot-water charge on the same day, or a light theme toggle?

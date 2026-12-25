@@ -313,6 +313,12 @@ configuration:
       Lernt, wie spät die Außentemperatur innen ankommt und wie viel Wärme der Wind kostet, und nutzt beides
       nur, wenn es die Raumtemperatur dieses Hauses nachweislich besser vorhersagt. Aus: wie bisher.
       Schalter und Auswertung auf der Seite „Entwicklung“.
+  lowering_log:
+    name: '[Modell] Absenk-Protokoll (in Erprobung)'
+    description: >-
+      Hält zu jeder Absenkung des Speicherplans fest, ob der Raum wie geplant ankam, wie viel Wärme dazukam
+      und welche Ursache dahintersteckt. Es beobachtet nur, die Regelung ändert sich nicht. Schalter und
+      Auswertung auf der Seite „Entwicklung“.
   two_node_airing_drop_k:
     name: '[Modell] Lüften erkennen ab Abfall (K)'
     description: >-

@@ -324,6 +324,18 @@ The forecast is only a little better; the gain is a plan that stays. Log rows ca
 `state.profile_kw`, and the table on the card compares the range of the planned unexplained heat within a day. Without
 an active daily profile the option changes nothing. The fit and the learning of the profile are unchanged.
 
+**Lowering log** (`lowering_log`, 0.112.0, off, observation only). A lowering starts when the plan lets the room fall by
+at least 0.08 K to a low point 3 to 12 h ahead, without rising before, and the last 4 hours before it are dearer than the
+plan's mean. FloorTwin keeps that plan and compares it, once a day, with the measured room and heat:
+- **Room against plan** and **heat against plan** are measured. **Room at planned heat** takes out what the added heat did,
+  computed with the house model. **Unexplained** is what remains after sun, outdoor temperature, return valves and the room
+  at the start. The share of the return valves is known only for plans from 0.112.0 on; before, it is in the unexplained part.
+- One plan every two hours is judged the same way 6 h ahead, whether it lowers or not. The text above the table compares
+  the hours between 7 and 11 with the rest of the day, to tell an error of the time of day from one of the pause.
+- Lowerings with a fire (or one up to 6 h before) are listed but left out of the means. Means are over days, with the
+  standard error. Visitors are not recognised. A gap of more than one hour in the data: not judged.
+- One line each in `lowering_log.jsonl`, kept for 400 days and part of the export. The first run reads the whole cycle log.
+
 **Delay of the walls and wind** (`two_node_weather_loss`, 0.111.0, off). The model loses heat to the outdoor
 temperature of the moment. Real walls pass a change on hours later, and wind takes heat on top. How much of either
 matters depends on the house, so there is nothing to set:

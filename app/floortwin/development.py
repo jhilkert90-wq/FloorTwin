@@ -381,6 +381,45 @@ def weather_results() -> Optional[Dict[str, Any]]:
             "columns": ["", t("bisher"), t("beste gefundene Wahl")], "rows": rows}
 
 
+LOWERING_ROWS = 10              # lowerings shown on the page
+
+
+def lowering_results() -> Optional[Dict[str, Any]]:
+    """The last planned lowerings and what they really cost (0.112.0)."""
+    from . import location, lowering
+    found = [r for r in lowering.records() if r.get("kind") == "lowering"]
+    if not found:
+        return {"text": t("Das Protokoll beginnt mit dem Einschalten. Es wertet dann auch die Absenkungen aus, die noch in den gespeicherten Regelzyklen stehen."),
+                "columns": [], "rows": []}
+
+    def signed(v: Any, digits: int, unit: str) -> str:
+        v = round(float(v), digits) + 0.0
+        return ("+" if v > 0 else "") + f"{num(v, digits)} {unit}"
+
+    def mean(m: Dict[str, float], digits: int, unit: str) -> str:
+        return f"{signed(m['mean'], digits, unit)} (± {num(m['se'], digits)})"
+
+    s, parts = lowering.summary(), []
+    if s["diff_k"]:
+        parts.append(t("Mittel aus {n} Absenkungen an {d} Tagen, ohne Kamin: Raum gegen Plan {a}, zusätzliche Wärme {b}. Mit der geplanten Wärme wären es {c}.",
+                       n=s["count"], d=s["diff_k"]["days"], a=mean(s["diff_k"], 2, "K"),
+                       b=mean(s["extra_kwh"], 1, "kWh"), c=mean(s["at_plan_heat_k"], 2, "K")))
+    if s["morning"] and s["other"]:
+        parts.append(t("Nicht erklärter Fehler 6 Stunden voraus, alle Pläne: zwischen 7 und 11 Uhr {a}, sonst {b}.",
+                       a=mean(s["morning"], 2, "K"), b=mean(s["other"], 2, "K")))
+    parts.append(t("Minus heißt kälter als geplant."))
+    fmt = "%d.%m. %H:%M" if current() == "de" else "%m-%d %H:%M"
+    rows = []
+    for r in reversed(found[-LOWERING_ROWS:]):
+        marks = [name for key, name in (("fire", t("Kamin")), ("airing", t("Lüften"))) if r.get(key)]
+        rows.append([datetime.fromtimestamp(r["_t"], location.tz()).strftime(fmt), f"{num(r['hours'], 0)} h",
+                     signed(r["diff_k"], 2, "K"), signed(r["extra_kwh"], 1, "kWh"), signed(r["at_plan_heat_k"], 2, "K"),
+                     signed(r["rest_k"], 2, "K"), ", ".join(marks)])
+    return {"text": " ".join(parts), "rows": rows,
+            "columns": [t("Beginn"), t("Dauer"), t("Raum gegen Plan"), t("Wärme gegen Plan"), t("Raum bei geplanter Wärme"),
+                        t("davon nicht erklärt"), t("Störung")]}
+
+
 def area_results() -> Optional[Dict[str, Any]]:
     """Which area uses the history import, from when on and how much it learned from (0.108.0)."""
     from . import import_areas
@@ -388,6 +427,10 @@ def area_results() -> Optional[Dict[str, Any]]:
 
 
 FEATURES: List[Feature] = [
+    Feature(option="lowering_log", name=N_("Absenk-Protokoll"),
+            text=N_("In teuren Stunden lässt der Speicherplan den Raum absinken. Weil er alle 10 Minuten neu rechnet, heizt er einen Fehler der Vorhersage unbemerkt weg. Eingeschaltet hält FloorTwin den Plan vom Beginn jeder Absenkung fest und vergleicht ihn einmal am Tag mit dem, was kam: Raum, zusätzliche Wärme und die Ursachen. An der Regelung ändert das nichts."),
+            since="0.112.0", place=N_("Diagnose → Modell & Fit"),
+            measured=N_("Nachgerechnet mit 12 Tagen eines Hauses, 7 Absenkungen ohne Kamin: Der Raum lag im Mittel 0,01 K unter dem Plan, mit der geplanten Wärme wären es 0,04 K gewesen, einzeln von 0,22 K darunter bis 0,12 K darüber."), results=lowering_results),
     Feature(option="two_node_weather_loss", name=N_("Verzögerung der Wände und Wind"),
             text=N_("Eine Änderung der Außentemperatur kommt durch die Wände erst Stunden später innen an, und Wind kostet zusätzlich Wärme. Bisher rechnet FloorTwin mit der Außentemperatur des Augenblicks. Eingeschaltet findet es selbst heraus, wie groß die Verzögerung in deinem Haus ist und ob der Wind zählt. Es nutzt beides nur, wenn die Vorhersage damit nachweislich besser wird, sonst bleibt alles wie bisher. Gelernt wird jede Nacht, auch ausgeschaltet."),
             since="0.111.0", place=N_("Einstellungen → Experteneinstellungen → Modell und Fit"),

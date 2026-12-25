@@ -1,5 +1,14 @@
 # Learnings
 
+## Hidden error of the lowering (2026-12-25, owner's log 14 to 25 Dec)
+- The result depends on how plans are chosen. All plans aimed below the target in dear hours, pooled per day: at the planned
+  heat −0.10 ± 0.03 K after 7 to 12 h (5 days). One plan per lowering, taken when the fall starts (`lowering.py`): −0.04 ± 0.05 K
+  (7 lowerings, +0.12 to −0.22 K). So the size is open; do not tune the model to the first number.
+- Unexplained part per lowering: +0.04 ± 0.05 K before 20 Dec (4), −0.14 ± 0.03 K since (3). The basement valve is open since
+  20 Dec. A suspicion only; 6-h checks of all plans show no such step (+0.04 ± 0.01 before, +0.02 ± 0.05 K since).
+- All plans 6 h ahead, unexplained: −0.03 ± 0.03 K between 7 and 11, +0.04 ± 0.03 K otherwise.
+- The airing flag stands in most lowerings (0.07 K / 20 min), so it cannot be used to leave them out.
+
 ## A chart test with a hand-made row hides a missing key (2026-12-25)
 - The band per hour (0.95.5) was tested with `target_shift_k` written into the test row; the cycle never logged it. Test the
   key at the row `run_cycle` returns too.

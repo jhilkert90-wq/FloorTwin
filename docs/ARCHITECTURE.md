@@ -1142,6 +1142,15 @@ the image (pyyaml was missing 0.81.0–0.88.0).
   State `missing_heat.json`. `web/model.missing_heat_view` → card on the fit page.
 - Nothing reads `current_kw()` except the log row (`tests/test_missingheat.py`).
 
+## Lowering log (`lowering.py`, `lowering_log`, 0.112.0, observation only)
+- `maybe_update(log_path, now)` from `FloorTwin._log`, once per UTC day while switched on: `read_log` (only from the last known
+  entry on) → `collect` → `judge`; appended to `lowering_log.jsonl` in the fit's data folder. `low_point(row)` decides whether a plan
+  starts a lowering. The next lowering starts after the low point of the last one; an unfinished one waits for the next day.
+- `judge` uses that `model.simulate` is linear: the effect of a cause is the simulation of its difference (measured − planned)
+  from zero. `kind` is `lowering` or `check` (one plan per 2 h, 6 h ahead).
+- `storage.valve_share` (24 hourly means of the expected open share) is in the cycle row for it.
+- The dashboard runs in its own process and only reads the file (`records`, again when it changed).
+
 ## Sun protection course and household profile (`sunprofile.py`, `household.py`, 0.95.0)
 - `sunprofile.hourly_share(store, now)`: per local hour of day Σ(PV·sun)/Σ PV over the fit store's
   last 28 days (`PROFILE_DAYS`); None where the hour of day had < 1 kWh PV (`MIN_PV_KWH`).

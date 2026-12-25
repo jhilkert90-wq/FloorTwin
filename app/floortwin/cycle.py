@@ -22,7 +22,7 @@ import numpy as np
 
 from . import balance_job, import_job, blocking, comfortguard, copmap_job, building, config, dfprofile, freqctl, freqlimit, hpdrive, hpprofile, controller, cooling, defrostdue, fit, fireplace, forecast, loadforecast, outputs, dhw, dhw_calib, pricefill, pricing, rooms, storage
 from . import model as tn
-from . import gains, health, household, missingheat, solar, stats, sunestimate
+from . import gains, health, household, lowering, missingheat, solar, stats, sunestimate
 from . import state as state_store
 from .observer import LEADS_H, MAX_GAP_S, REPLAY_H, Observer, active_params, iso, num, read_measurement, rnd
 from .price import get_hp_power_tracker
@@ -186,6 +186,10 @@ class FloorTwin:
             missingheat.maybe_learn(self.log_path, float(getattr(self, "_now", time.time())))
         except Exception:
             LOGGER.debug("Missing heat not learned", exc_info=True)
+        try:                                     # 0.112.0: planned lowerings against what followed, once a day
+            lowering.maybe_update(self.log_path, float(getattr(self, "_now", time.time())))
+        except Exception:
+            LOGGER.warning("Lowering log not updated", exc_info=True)
 
     def _heat_limits(self, outdoor_h, states: Dict[str, Any], net: bool = True,
                      humidity=None) -> Optional[Dict[str, Any]]:
@@ -1366,6 +1370,10 @@ class FloorTwin:
                   "target_shift_k"):                       # 0.111.3: the charts draw the band with it
             if result.get(k):
                 row["storage"][k] = result[k][:24]
+        if valve is not None:                          # 0.112.0: expected open share per hour (lowering log)
+            row["storage"]["valve_share"] = [round(float(v), 3) for v in
+                                             np.asarray(valve[:24 * storage.STEPS_PER_H], dtype=float)
+                                             .reshape(-1, storage.STEPS_PER_H).mean(axis=1)]
         if result.get("dhw_start_h") is not None:      # 0.36.0: the dashboard shades the charge from here
             row["storage"]["dhw_start_h"] = result["dhw_start_h"]
         try:                                           # 0.72.0: the compressor frequency each hour needs

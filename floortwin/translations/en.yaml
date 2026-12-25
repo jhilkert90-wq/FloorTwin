@@ -320,6 +320,12 @@ configuration:
       Learns how late the outdoor temperature arrives inside and how much heat the wind costs, and uses both
       only when they demonstrably predict this house's room temperature better. Off: as before.
       Switch and results on the page "Development".
+  lowering_log:
+    name: '[Model] Lowering log (under trial)'
+    description: >-
+      Records for every lowering of the storage plan whether the room landed as planned, how much heat was
+      added and which cause was behind it. Observation only, the control does not change. Switch and results
+      on the page "Development".
   two_node_airing_drop_k:
     name: '[Model] Detect airing from a fall of (K)'
     description: >-

@@ -1,5 +1,33 @@
 # Learnings
 
+## A chart test with a hand-made row hides a missing key (2026-12-25)
+- The band per hour (0.95.5) was tested with `target_shift_k` written into the test row; the cycle never logged it. Test the
+  key at the row `run_cycle` returns too.
+
+## Eight visitors on 24 Dec (owner's export 25 Dec, local times)
+- Room at the reference sensor 22.47 to 23.26 °C (18:17), WZ 24.9, Küche 25.1 °C. The observer's room correction adds up to
+  about 11 kWh from 15:27 to 19:19, on top of the daily pattern; the household electricity was about 1 kW above the day before.
+  The forecast 3 h ahead was up to 0.6 K too low: visitors are not foreseen.
+- The room was above the band from 16:17, but the minimum run of 3 h (start 15:27 after hot water) held the heat pump until
+  18:27, the degree minutes until about 19:20.
+- Afterwards the forecast was 0.2 to 0.4 K too warm: three "airings" (`two_node_airing_drop_k` 0.07 K) froze the room at the
+  old value for 50 min each. The start came right after the third one (01:14); then hot water until about 03:05. Lowest room
+  22.32 °C at 06:15, 0.01 K below the band; weighted mean 22.06 °C.
+- The disturbance rose from 0.15 to 0.27 kW and stayed; the plan's unexplained heat went from 3.0 to 6.1 kWh per day. The
+  daily pattern hardly changed (up to 0.07 kW).
+
+## Airing threshold, window and freeze (2026-12-25, observer replayed over the owner's grid, 41 days)
+- 5560 forecast starts, measured weather and heat, set and daily pattern of 25 Dec, mean absolute error over 1, 2, 4 and 8 h:
+  0.07 K / 20 min 0.0868 K, 0.06 / 20 0.0866, 0.10 / 60 and 0.12 / 60 0.0866, 0.10 / 20 0.0877, 0.15 / 20 0.0888, 0.25 / 10
+  (default) and off 0.0899. The best pairs lie on a ridge (0.07 K per 20 to 30 min, 0.10 to 0.12 K per 60 min) and differ
+  by less than the noise (0.3 mK); choosing the pair on 4 of 5 blocks does not beat 0.07 / 20 on the fifth (0.0871).
+- **The advice of 13 and 25 Dec to raise the threshold to 0.15–0.25 K was wrong:** 1.9 ± 0.8 mK worse, 8 h 0.134 instead of
+  0.127 K. The gain of the detection is that a fast fall does not become lasting unexplained heat.
+- **The freeze of 1 h is what costs:** with 10 min 0.0854 K (1.5 ± 0.6 mK better, in all 5 blocks), 30 min 0.0858. In the
+  1.5 h after a fast fall the 1-h error falls from 0.085 to 0.068 K; model room more than 0.1 K off 0.9 instead of 2.8 % of
+  the time. Only 15 of 60 falls came back within the hour.
+- Limits: hindsight for weather and heat, parameters learned on the same days, winter only, one house.
+
 ## Delay of the walls and wind (2026-12-24, owner's grid 13 Nov to 24 Dec)
 - Error 24 h ahead, 5 held-out periods, daily pattern refitted: ordinary set 0.188 K, delay 12 h 0.155, wind 0.164, delay 12 h
   with wind 0.143 (gain 0.044 ± 0.018). With the heat balance 0.175, 0.145, 0.155 and 0.140 (gain 0.036 ± 0.013). 8 h ahead

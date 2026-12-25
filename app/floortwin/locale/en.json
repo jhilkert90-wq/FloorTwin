@@ -716,6 +716,7 @@
  "Kleinste Frequenz je Außentemperatur": "Smallest frequency per outdoor temperature",
  "Kleinste und größte Leistung je Stunde aus dem Verdichterprofil bei der vorhergesagten Außentemperatur (Seite Wärmepumpe).": "The smallest and largest output per hour from the compressor profile at the forecast outdoor temperature (page Heat pump).",
  "Kleinste und größte Leistung je Stunde aus dem Verdichterprofil bei der vorhergesagten Außentemperatur, **netto nach Abtauen** (Abtauprofil, Seite Wärmepumpe): damit rechnet der Planer. „Brutto“ ist die höchste gehaltene Frequenz ohne Abtauverluste – so viel liefert der Verdichter, während er heizt; im Mittel über die Abtauzyklen kommt nur „netto“ an.": "The smallest and largest output per hour from the compressor profile at the forecast outdoor temperature, **net after defrosting** (defrost profile, page Heat pump): the planner uses these. \"Gross\" is the highest held frequency without defrost losses – this is what the compressor delivers while it heats; averaged over the defrost cycles only \"net\" arrives.",
+ "Komfortband (−{0} / +{1} K)": "Comfort band (−{0} / +{1} K)",
  "Kompromiss": "Compromise",
  "Konnte das Neulernen nicht anfordern: {e}": "Could not request the relearning: {e}",
  "Konnte den Fit nicht anfordern: {exc}": "Could not request the fit: {exc}",

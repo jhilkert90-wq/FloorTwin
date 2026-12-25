@@ -1912,7 +1912,9 @@ every day. Three additions:
   lasting deficit). On the owner's log (6.–13.12., 0.07 K in 20 min) 7 of 10 dips ran the full 3
   hours with a model room up to 0.26 K above the measured one, and the room fell to 0.26 K below the
   target; with the one-hour limit the gap stays below 0.15 K. A threshold as low as 0.07 K also takes
-  normal cooling as airing; 0.15–0.25 K is safer. The Übersicht shows a card "Gerade gelüftet".
+  normal cooling as airing. Replayed over the owner's 41 days (25 Dec 2026) it still forecast best:
+  mean error over 1, 2, 4 and 8 h 0.087 K with 0.07 K in 20 min, 0.089 K with 0.15 K in 20 min and
+  0.090 K without the detection; 0.10 to 0.12 K in 60 min is as good as 0.07 K in 20 min. The Übersicht shows a card "Gerade gelüftet".
 - **Airing in the nightly fit** (0.60.0, `two_node_fit_airing_drop_k`, default 0.25 K, 0 = off):
   the fit leaves out time windows in which the room fell this much **within one hour**. Until
   0.59.0 it used the observer's setting above. With the owner's sensitive observer setting
@@ -2271,7 +2273,9 @@ German column names; the import also reads the English ones (`room`, `sensor`, `
 - **Plan**
   - the last 24 h and the next 24 h on one time axis: room with the comfort band (target minus
     `price_expensive_offset_k` to target plus `price_cheap_offset_k`), the planned room and the
-    room without storage, heat (measured as area, planned as bars) and price;
+    room without storage, heat (measured as area, planned as bars) and price. With the weighted room
+    control the band follows the shifted target of each hour, past and coming (0.111.3); up to
+    `pv_offset_k` it is yellow in hours with PV surplus;
   - the expected PV surplus (0.70.0) as a yellow line in the heat chart and a column "PV kW" in
     the hourly table; "Heute geplant" on Übersicht marks those hours with a yellow stroke;
   - hot water (0.63.1): the planned charge as a light-blue bar plus a shaded window labelled

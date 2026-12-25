@@ -8,6 +8,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.111.3] - 2026-12-25
+
+### Fixed
+- Plan & Speicher: with the weighted room control active, both room charts drew the comfort band of the coming hours around
+  the set target instead of the shifted one, so the band jumped at the present moment. It now is the band the plan really
+  keeps, hour by hour, including the PV band in hours with PV surplus. The plan itself was right all along. The legend names
+  the band with its limits.
+
 ## [0.111.2] - 2026-12-25
 
 ### Fixed
@@ -2578,7 +2586,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.111.2...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.111.3...HEAD
+[0.111.3]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.111.2...v0.111.3
 [0.111.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.111.1...v0.111.2
 [0.111.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.111.0...v0.111.1
 [0.111.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.110.0...v0.111.0

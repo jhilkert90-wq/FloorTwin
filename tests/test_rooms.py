@@ -315,6 +315,15 @@ def test_cycle_active_shifts_the_target():
     assert row["target_eff"] == pytest.approx(row["rooms"]["target_ref"], abs=0.01) and row["target_eff"] > 22.3
 
 
+def test_cycle_logs_the_shift_the_plan_used():
+    """0.111.3: without it the charts drew the future band around the plain target."""
+    config.set_option("storage_mode", "active")
+    row, _ = _cycle("active", {"sensor.wz": 22.8, "sensor.bad": 22.0, "sensor.sz": 19.0})
+    shift = row["storage"]["target_shift_k"]
+    assert len(shift) == len(row["storage"]["heat_kw"])
+    assert shift[0] == pytest.approx(row["rooms"]["shift_k"], abs=0.02) and shift[0] > 0
+
+
 def test_cycle_off_has_no_room_block():
     row, ha = _cycle("off", {"sensor.wz": 22.8, "sensor.bad": 22.0})
     assert "rooms" not in row and "sensor.floortwin_room_weighted" not in ha.written

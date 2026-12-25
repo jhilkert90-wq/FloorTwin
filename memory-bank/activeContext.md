@@ -8,8 +8,9 @@ release, and move finished blocks unchanged to the top of `activeContext-archive
 ## Current state
 - FloorTwin (newest version 0.111.2) controls the owner's heating (`mode: active`, storage plan active, weighted room control active since
   2026-12-19). `productContext.md` describes the installation.
-- 0.111.2 (25 Dec): all defrosts stored, at most 200 per 10 Hz × 2 °C; older ones are added once from the import. Check in
-  the next export: `events_full` true and `defrosts` at least the 1329 cycles.
+- 0.111.3 (25 Dec): the charts draw the coming comfort band around the shifted target (`target_shift_k` is logged now).
+- 0.111.2 (25 Dec): all defrosts stored, at most 200 per 10 Hz × 2 °C. Confirmed in the export of 25 Dec 09:29:
+  `events_full` true, 1726 defrosts.
 - 0.111.1 (25 Dec): no smallest frequency is learned from `hp_freq_limit_low_zone_above_c` (owner: 0 °C) up; the set 20 Hz
   hold. The plan already used 20 Hz there, so the control does not change.
 - 0.110.0 (24 Dec): three options against unnecessary stops of the heat pump, under trial. Reason: on 24 Dec at 09:31 the
@@ -81,12 +82,18 @@ Each one needs the owner's explicit release (rule in `CLAUDE.md`). The owner's s
    `two_node_weather_loss`: which delay did FloorTwin choose (offline 6 to 12 h with wind), does it stay the same from
    week to week, and is the real forecast 12 and 24 h ahead better?
 
+   State on 25 Dec (first day, too early to judge): all switches of 0.110.0 and 0.111.0 on since 24 Dec. `two_node_weather_loss`
+   found 16 h with little wind, not used yet (gain 0.036 ± 0.025 K at 24 h, needs 1.6 standard errors). One defrost: 1.9 kWh
+   expected, 1.3 taken. `two_node_fit_heat_balance`: three nights, 24 h better (0.16 against 0.18 K in the last), 8 h slightly
+   worse. Visitors on 24 Dec: see `learnings.md`.
+
 ### For the owner
 9. Has he replaced the heat pump automation (current example in `DOCS.md`) and switched on the add-on's Watchdog?
 10. Will he set `household_power_entity`, the battery options and `hp_supply_setpoint_entity`?
 11. Does `dhw_boost_heater_entity` point at the immersion heater, or is it empty?
 12. Are WZ and Küche the same sensor (identical values on 17 Dec)? Is the Ankleide/WF sensor right (−3.6 K)?
-13. Raise `two_node_airing_drop_k` from his 0.07 K to 0.15–0.25 K, as advised on 13 Dec? 0.07 K catches normal cooling.
+13. Raise `two_node_airing_drop_k` from his 0.07 K to 0.15–0.25 K, as advised on 13 Dec? 0.07 K catches normal cooling; on
+    24 Dec it delayed the restart after the visit.
 14. Should short sensor outages (below one cycle) be pushed or only counted?
 15. Set `fixed_price_eur_kwh` for the months before 2026-12-01?
 16. Does he want a second manual hot-water charge on the same day, or a light theme toggle?

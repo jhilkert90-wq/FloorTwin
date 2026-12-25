@@ -406,7 +406,7 @@ function renderPlan(root) {
   }
   root.innerHTML = `
     <div class="card"><h3>${tr("24 h zurück · {0} h Plan", [(tl.plan || []).length || 24])}</h3><div id="tl" class="chart" style="height:560px"></div>
-      <div class="legend"><span><i style="background:${css("--room")}"></i>${tr("Raum")}</span><span><i class="dash" style="color:${css("--room")}"></i>${tr("Raum Plan")}</span><span><i class="dot" style="color:${css("--mu")}"></i>${tr("ohne Speicher")}</span>${(tl.band || {}).pv_k > ((tl.band || {}).above_k || 0) + 0.001 ? `<span><i style="background:${css("--warn")};opacity:.4;height:8px"></i>${tr("Vorheizen mit PV bis")}</span>` : ""}
+      <div class="legend"><span><i style="background:${css("--room")}"></i>${tr("Raum")}</span><span><i class="dash" style="color:${css("--room")}"></i>${tr("Raum Plan")}</span><span><i class="dot" style="color:${css("--mu")}"></i>${tr("ohne Speicher")}</span><span><i style="background:${css("--room")};opacity:.25;height:8px"></i>${tr("Komfortband (−{0} / +{1} K)", [num((tl.band || {}).below_k || 0), num((tl.band || {}).above_k || 0)])}</span>${(tl.band || {}).pv_k > ((tl.band || {}).above_k || 0) + 0.001 ? `<span><i style="background:${css("--warn")};opacity:.4;height:8px"></i>${tr("Vorheizen mit PV bis")}</span>` : ""}
       <span><i style="background:${css("--heat")}"></i>${tr("Wärme")}</span><span><i style="background:${css("--dhw")}"></i>${tr("Warmwasser")}</span>${(tl.plan || []).some((p) => (p.pv || 0) > 0.01) ? `<span><i style="background:${css("--warn")}"></i>${tr("PV-Überschuss (kW el)")}</span>` : ""}${(tl.history || []).some((r) => (r.pv || 0) > 0.01) || (tl.plan || []).some((p) => (p.pv_fc || 0) > 0.01) ? `<span><i style="background:${css("--cheap")}"></i>${tr("PV (kW el, gestrichelt: Prognose)")}</span>` : ""}${(tl.plan || []).some((p) => p.hz != null) ? `<span><i style="background:${css("--plan")}"></i>${tr("Verdichter Hz (Plan, laut Profil)")}</span>` : ""}${fireLegend()}<span><i style="background:${css("--cheap")}"></i>${tr("günstig")}</span><span><i style="background:${css("--price")}"></i>${tr("mittel")}</span><span><i style="background:${css("--exp")}"></i>${tr("teuer")}</span></div></div>
     ${isExpert() ? `<div class="card mt"><h3>${tr("Plan je Stunde")}</h3><div id="ptab" class="scroll"></div></div>` : ""}`;
   const el = $("#tl");
@@ -1487,8 +1487,10 @@ function drawStorage(D) {
   const tgh = show.t.map((_, i) => (tg == null ? null : tg + ((show.shift || plan.shift || [])[i] || 0)));
   if (tg != null && band) {
     const x = (i) => new Date(show.t[i]).getTime();
-    room[0].markArea = { silent: true, itemStyle: { color: css("--room"), opacity: 0.08 },
-      data: tgh.map((t, i) => [{ xAxis: x(i), yAxis: t - band.expensive_k }, { xAxis: x(i) + H_MS, yAxis: t + band.cheap_k }]) };
+    room.push({ name: tr("Komfortband (−{0} / +{1} K)", [num(band.expensive_k), num(band.cheap_k)]), type: "line", data: [], silent: true,
+      itemStyle: { color: css("--room"), opacity: 0.35 }, lineStyle: { width: 0 },
+      markArea: { silent: true, itemStyle: { color: css("--room"), opacity: 0.08 },
+        data: tgh.map((t, i) => [{ xAxis: x(i), yAxis: t - band.expensive_k }, { xAxis: x(i) + H_MS, yAxis: t + band.cheap_k }]) } });
     if (band.pv_k > band.cheap_k + 0.001) {
       const pvh = tgh.map((t, i) => [t, (show.pv || [])[i] || 0, i]).filter(([, v]) => v > 0.05);
       if (pvh.length) room.push({ name: tr("Vorheizen mit PV bis"), type: "line", data: [], silent: true, itemStyle: { color: css("--warn") }, lineStyle: { width: 0 },

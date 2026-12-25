@@ -1362,7 +1362,8 @@ class FloorTwin:
                                                            "min_heat_kw_h",
                                                            "max_heat_kw_h", "outdoor", "cop")})
         for k in ("defrost_factor_min_h", "defrost_factor_max_h", "gross_max_heat_kw_h", "humidity",
-                  "fire_kw", "dhw_heat_kw", "dhw_occ", "curve_heat_kw", "pv_kw"):
+                  "fire_kw", "dhw_heat_kw", "dhw_occ", "curve_heat_kw", "pv_kw",
+                  "target_shift_k"):                       # 0.111.3: the charts draw the band with it
             if result.get(k):
                 row["storage"][k] = result[k][:24]
         if result.get("dhw_start_h") is not None:      # 0.36.0: the dashboard shades the charge from here

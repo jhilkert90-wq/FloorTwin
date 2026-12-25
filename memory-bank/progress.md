@@ -1,5 +1,9 @@
 # Progress
 
+## Fixed (0.111.3)
+- `target_shift_k` was never copied into the cycle row, so both room charts drew the coming band around the plain target;
+  the tests used rows with the key. Legend entry for the band.
+
 ## Fixed (0.111.2)
 - Defrost profile: events and countdown starts limited per class (200 per 10 Hz × 2 °C) instead of 400 in all; older ones
   added once from the history (`add_old_events`), bins untouched.

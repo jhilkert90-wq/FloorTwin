@@ -2271,7 +2271,9 @@ German column names; the import also reads the English ones (`room`, `sensor`, `
 - **Plan**
   - the last 24 h and the next 24 h on one time axis: room with the comfort band (target minus
     `price_expensive_offset_k` to target plus `price_cheap_offset_k`), the planned room and the
-    room without storage, heat (measured as area, planned as bars) and price;
+    room without storage, heat (measured as area, planned as bars) and price. With the weighted room
+    control the band follows the shifted target of each hour, past and coming (0.111.3); up to
+    `pv_offset_k` it is yellow in hours with PV surplus;
   - the expected PV surplus (0.70.0) as a yellow line in the heat chart and a column "PV kW" in
     the hourly table; "Heute geplant" on Übersicht marks those hours with a yellow stroke;
   - hot water (0.63.1): the planned charge as a light-blue bar plus a shaded window labelled

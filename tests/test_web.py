@@ -1708,3 +1708,4 @@ def test_timeline_pv_band_inputs(client, monkeypatch):
     assert client.get("/api/storage").json()["series"]["shift"][:2] == [0.2, 0.1]
     js = _app_js()
     assert "data: pvBandAreas(hist, plan," in js and 'tr("Vorheizen mit PV bis")' in js
+    assert js.count('tr("Komfortband (−{0} / +{1} K)"') == 2             # 0.111.3: legend of both room charts

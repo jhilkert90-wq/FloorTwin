@@ -126,6 +126,7 @@ DEFAULTS: Dict[str, Any] = {
     "two_node_gain_profile": True,              # 0.43.0: daily pattern of the unexplained heat in forecasts
     "two_node_profile_observer": False,         # 0.109.0 (under trial): this pattern is known heat for the observer
     "two_node_weather_loss": False,             # 0.111.0 (under trial): learned delay of the walls and wind loss
+    "lowering_log": False,                      # 0.112.0 (under trial): what planned lowerings really cost, observation only
     "two_node_airing_drop_k": 0.25,             # 0.43.0: room fall that counts as airing; 0 = off
     "two_node_airing_window_min": 10,           # 0.46.0: ... within this many minutes (10–60; was 60)
     "two_node_fit_airing_drop_k": 0.25,         # 0.60.0: the fit's own airing filter (fall in 60 min); 0 = off

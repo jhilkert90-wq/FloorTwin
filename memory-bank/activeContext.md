@@ -1,13 +1,14 @@
 # Active context
 
-_Last updated: 2026-12-25 (0.111.3)_
+_Last updated: 2026-12-25 (0.112.0)_
 
 Only what a new session needs. Keep this file below 15 KB: replace outdated text instead of adding a section per
 release, and move finished blocks unchanged to the top of `activeContext-archive.md`.
 
 ## Current state
-- FloorTwin (newest version 0.111.3) controls the owner's heating (`mode: active`, storage plan active, weighted room control active since
+- FloorTwin (newest version 0.112.0) controls the owner's heating (`mode: active`, storage plan active, weighted room control active since
   2026-12-19). `productContext.md` describes the installation.
+- 0.112.0 (25 Dec): lowering log, first step of the owner's plan against hidden errors of the lowering. Observation only.
 - 0.111.3 (25 Dec): the charts draw the coming comfort band around the shifted target (`target_shift_k` is logged now).
 - 0.111.2 (25 Dec): all defrosts stored, at most 200 per 10 Hz × 2 °C. Confirmed in the export of 25 Dec 09:29:
   `events_full` true, 1726 defrosts.
@@ -31,6 +32,7 @@ Each one needs the owner's explicit release (rule in `CLAUDE.md`). The owner's s
 
 | Option | Since | Missing for the release |
 |---|---|---|
+| `lowering_log` | 0.112.0 | owner switches it on; about 20 lowerings; then decide on the corrections (question 8b) |
 | `two_node_weather_loss` | 0.111.0 | owner switches it on; the choice stays about the same over some weeks; error after 24 h |
 | `storage_defrost_due` | 0.110.0 | owner switches it on; expected against taken heat in an export |
 | `storage_min_pause_hours` | 0.110.0 | owner switches it on; no pauses under 3 h in an export |
@@ -46,7 +48,7 @@ Each one needs the owner's explicit release (rule in `CLAUDE.md`). The owner's s
 | `two_node_fit_heat_balance` | 0.99.0 | the same; also supply in frost (+0.5 to +0.9 K at −10 °C expected) |
 
 ## Next steps
-1. The owner updates to 0.111.3. The three options of 0.110.0 and `two_node_weather_loss` are on since 24 Dec, `two_node_profile_observer` is on too; the switches stay
+1. The owner updates to 0.112.0 and switches `lowering_log` on. The three options of 0.110.0 and `two_node_weather_loss` are on since 24 Dec, `two_node_profile_observer` is on too; the switches stay
    unchanged for about a week.
 2. The owner sends an export after a few days up to a week. Check the open questions 1 to 8 with it.
 3. Ask the owner for the release of each feature that is ready.
@@ -86,6 +88,11 @@ Each one needs the owner's explicit release (rule in `CLAUDE.md`). The owner's s
    found 16 h with little wind, not used yet (gain 0.036 ± 0.025 K at 24 h, needs 1.6 standard errors). One defrost: 1.9 kWh
    expected, 1.3 taken. `two_node_fit_heat_balance`: three nights, 24 h better (0.16 against 0.18 K in the last), 8 h slightly
    worse. Visitors on 24 Dec: see `learnings.md`.
+
+8b. Hidden error of the lowering (`lowering_log.jsonl`): is the room at the planned heat really colder, and is it the time of
+   day (7 to 11), the basement valve (always open since 20 Dec, `kv` 0.237 in use against 0.44 measured) or the pause?
+   Corrections waiting for it: `kv` relearned with the valve open, morning part of the daily pattern, start delay of the
+   compressor in the plan, comfort start from the measured room. Also `fit.py`: a `kv` kept as weak skips `kv_only`.
 
 ### For the owner
 9. Has he replaced the heat pump automation (current example in `DOCS.md`) and switched on the add-on's Watchdog?

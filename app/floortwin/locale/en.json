@@ -2152,5 +2152,18 @@
  "{v} W/K je m/s": "{v} W/K per m/s",
  "ältere werden noch nachgetragen": "older ones are still being added",
  "davon {0} gespeichert, höchstens {1} je 10 Hz und 2 °C": "{0} of them stored, at most {1} per 10 Hz and 2 °C",
- "alle gespeichert": "all stored"
+ "alle gespeichert": "all stored",
+ "Das Protokoll beginnt mit dem Einschalten. Es wertet dann auch die Absenkungen aus, die noch in den gespeicherten Regelzyklen stehen.": "The log starts when you switch it on. It then also evaluates the lowerings that are still in the stored control cycles.",
+ "Mittel aus {n} Absenkungen an {d} Tagen, ohne Kamin: Raum gegen Plan {a}, zusätzliche Wärme {b}. Mit der geplanten Wärme wären es {c}.": "Mean of {n} lowerings on {d} days, without fires: room against plan {a}, added heat {b}. With the planned heat it would be {c}.",
+ "Nicht erklärter Fehler 6 Stunden voraus, alle Pläne: zwischen 7 und 11 Uhr {a}, sonst {b}.": "Unexplained error 6 hours ahead, all plans: between 7 and 11 o'clock {a}, otherwise {b}.",
+ "Minus heißt kälter als geplant.": "Minus means colder than planned.",
+ "Raum gegen Plan": "Room against plan",
+ "Wärme gegen Plan": "Heat against plan",
+ "Raum bei geplanter Wärme": "Room at planned heat",
+ "davon nicht erklärt": "of it unexplained",
+ "Absenk-Protokoll": "Lowering log",
+ "In teuren Stunden lässt der Speicherplan den Raum absinken. Weil er alle 10 Minuten neu rechnet, heizt er einen Fehler der Vorhersage unbemerkt weg. Eingeschaltet hält FloorTwin den Plan vom Beginn jeder Absenkung fest und vergleicht ihn einmal am Tag mit dem, was kam: Raum, zusätzliche Wärme und die Ursachen. An der Regelung ändert das nichts.": "In dear hours the storage plan lets the room cool down. Because it computes anew every 10 minutes, it heats away an error of the forecast unnoticed. Switched on, FloorTwin keeps the plan from the start of every lowering and compares it once a day with what followed: room, added heat and the causes. The control does not change.",
+ "Nachgerechnet mit 12 Tagen eines Hauses, 7 Absenkungen ohne Kamin: Der Raum lag im Mittel 0,01 K unter dem Plan, mit der geplanten Wärme wären es 0,04 K gewesen, einzeln von 0,22 K darunter bis 0,12 K darüber.": "Recomputed with 12 days of one house, 7 lowerings without a fire: the room was 0.01 K below the plan on average, with the planned heat it would have been 0.04 K, single ones from 0.22 K below to 0.12 K above.",
+ "Diagnose → Modell & Fit": "Diagnostics → Model & fit",
+ "Dauer": "Duration"
 }

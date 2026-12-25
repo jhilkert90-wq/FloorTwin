@@ -440,6 +440,12 @@ Mit `pv_forecast_entity` plant FloorTwin die Sonne im Voraus.
             watts: "{{ forecast.watts }}"
   ```
 
+- **Absenk-Protokoll (0.112.0, in Erprobung):** In teuren Stunden lässt der Plan den Raum absinken. Er rechnet alle
+  10 Minuten neu und heizt einen Fehler der Vorhersage deshalb weg, bevor du ihn siehst. Schalte
+  **Entwicklung → Absenk-Protokoll** ein. Einmal am Tag vergleicht FloorTwin den Plan vom Beginn jeder Absenkung mit dem,
+  was kam: den Raum, die zusätzliche Wärme und den Anteil von Sonne, Außentemperatur, Rücklaufventilen und Startwert. Die
+  Tabelle zeigt die letzten 10 Absenkungen. Es beobachtet nur, die Regelung ändert sich nicht. Beim Einschalten wertet es
+  auch die gespeicherten Regelzyklen aus.
 - **Verzögerung der Wände und Wind (0.111.0, in Erprobung):** Eine Änderung der Außentemperatur kommt erst Stunden
   später innen an, und Wind kostet zusätzlich Wärme. Schalte **Entwicklung → Verzögerung der Wände und Wind** ein.
   FloorTwin findet selbst heraus, wie groß die Verzögerung in deinem Haus ist und ob der Wind zählt (braucht

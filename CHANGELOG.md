@@ -8,6 +8,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.112.0] - 2026-12-25
+
+### Added
+- Entwicklung → **Absenk-Protokoll** (`lowering_log`, under trial, off by default): for every lowering of the storage plan
+  FloorTwin records whether the room landed as planned, how much heat was added on the way, where the room would have been
+  with the planned heat, and the share of sun, outdoor temperature, return valves and start. It only observes; the control
+  does not change. After switching on it also evaluates the stored control cycles. The file `lowering_log.jsonl` is part of
+  the export.
+
 ## [0.111.3] - 2026-12-25
 
 ### Fixed
@@ -2586,7 +2595,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.111.3...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.112.0...HEAD
+[0.112.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.111.3...v0.112.0
 [0.111.3]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.111.2...v0.111.3
 [0.111.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.111.1...v0.111.2
 [0.111.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.111.0...v0.111.1

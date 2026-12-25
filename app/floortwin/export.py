@@ -33,6 +33,8 @@ STATE_FILES = [
      "page 'Entwicklung'; the model users above with two_node_weather_loss"),
     ("gain_profile_weather.json", "Daily pattern for params_weather.json (0.111.0)", "forecasts"),
     ("missing_heat.json", "Learned missing heat (observation only)", "page 'Modell'"),
+    ("lowering_log.jsonl", "Planned lowerings against what followed, split into the causes (0.112.0, observation only)",
+     "page 'Entwicklung'"),
     ("fit_status.json", "Result and quality of the last nightly fit", "page 'Nächtlicher Fit'"),
     ("fit_last_run.json", "Time of the last fit run", "page 'Nächtlicher Fit'"),
     ("fit_history.jsonl", "Every fit run with parameters and errors", "page 'Nächtlicher Fit'"),

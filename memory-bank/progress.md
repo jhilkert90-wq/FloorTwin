@@ -1,5 +1,9 @@
 # Progress
 
+## Added (0.113.0)
+- Under trial: `comfort_start_after_fall` (`comfortguard.expected_low`, `observe`, `note`): further trigger of the comfort start
+  from the measured room, its fall and the learned after-fall; learned, logged and shown also while off.
+
 ## Added (0.112.0)
 - Under trial: `lowering_log` (`lowering.py`), observation only: plan at the start of a lowering against what followed, split
   into the causes, `lowering_log.jsonl`, table on the card, `storage.valve_share` in the cycle row.

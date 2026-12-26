@@ -222,6 +222,7 @@ DEFAULTS: Dict[str, Any] = {
     "storage_objective": "goals",           # 0.82.0: goals (cost → starts → run hours) | weights (before 0.82.0)
     "storage_cost_tolerance_pct": 3.0,      # 0.82.0: extra cost allowed for fewer starts and longer runs
     "storage_ramp_kw_per_h": 0.8,           # 0.82.0: soft start – rise of the heat per hour (0 = off)
+    "comfort_start_after_fall": False,      # 0.113.0 (under trial): measured room, its fall and the fall after a start
     "comfort_start_enabled": True,          # 0.83.0: start before the room leaves the band (comfortguard)
     "room_control_mode": "shadow",          # 0.84.0: off | shadow | active – weighted room mean (rooms.py)
     "room_control_max_shift_k": 0.5,        # 0.84.0: limit of the reference target shift

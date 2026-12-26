@@ -1847,20 +1847,35 @@ class FloorTwin:
         free, _ = tn.simulate(p, room, x[1], ta[:n], gain[:n], power=np.zeros(n),
                               valve=None if valve is None else valve[:n])
         acts = self.storage_active()
+        # 0.113.0: the measured room, its fall and what it falls after a start; learned and logged also while off
+        no_model = bool(self.observer.in_dip) or float((row.get("fire") or {}).get("kw") or 0.0) > 0.05 \
+            or float(m.fireplace or 0.0) > 0.05
+        comfortguard.observe(st, now, room=m.room, running=running, disturbed=no_model or bool(m.dhw))
+        blocked = bool(m.dhw or self._defrost_on)
+        low = None if no_model or blocked or m.room is None else comfortguard.expected_low(st, wait)
+        usual = room is not None and (room < edge_c
+                                      or comfortguard.below_in(free, edge_c, tn.STEP_H * 60.0, wait) is not None)
+        comfortguard.note(st, now, room=m.room, running=running, low=low, edge_c=edge_c, usual=usual)
         cs = comfortguard.update(st, now, enabled=bool(config.COMFORT_START_ENABLED) and acts, running=running,
-                                 blocked=bool(m.dhw or self._defrost_on), room=room, edge_c=edge_c,
-                                 room_free=[float(v) for v in free], step_min=tn.STEP_H * 60.0, wait_min=wait)
+                                 blocked=blocked, room=room, edge_c=edge_c,
+                                 room_free=[float(v) for v in free], step_min=tn.STEP_H * 60.0, wait_min=wait,
+                                 low=low if config.COMFORT_START_AFTER_FALL else None,
+                                 after_k=comfortguard.after_fall_k(st))
         if not acts and bool(config.COMFORT_START_ENABLED) and not running and room is not None:
-            would = room < edge_c or comfortguard.below_in(free, edge_c, tn.STEP_H * 60.0, wait) is not None
-            cs["would_start"] = bool(would)
+            cs["would_start"] = bool(usual or (config.COMFORT_START_AFTER_FALL and low is not None and low < edge_c))
         if cs.get("started_now"):
             LOGGER.warning("Comfort start: room %.2f °C would fall below the band edge %.2f °C within %s min "
                            "(start delay %.0f min) – heat pump on, setpoint to the maximum until it runs",
                            room, edge_c, cs.get("falls_in_min") if cs.get("reason") == "forecast" else 0, wait)
+            if cs.get("reason") == "after_fall":
+                LOGGER.info("Comfort start early: lowest room %.2f °C expected with the fall after the start", low)
         elif cs.get("ended"):
             LOGGER.info("Comfort start ended: %s", cs["ended"])
         row["comfort_start"] = {k: (rnd(v, 2) if isinstance(v, float) else v) for k, v in cs.items()
                                 if k not in ("since", "started_now")}
+        if not running:
+            row["comfort_start"]["after_fall"] = {"fall_k_per_h": rnd(comfortguard.fall_k_per_h(st), 3),
+                                                  "after_k": rnd(comfortguard.after_fall_k(st), 3), "low": rnd(low, 2)}
         if cs.get("active"):
             return "comfort_start"
         if not acts:

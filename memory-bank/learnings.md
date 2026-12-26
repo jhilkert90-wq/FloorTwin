@@ -1,5 +1,14 @@
 # Learnings
 
+## Earlier comfort start (2026-12-26, owner's log 15 to 25 Dec replayed through `comfortguard`)
+- After-fall of 12 starts out of a falling room: 0 to 0.18 K, 75th percentile 0.11 K. Starts out of a steady room must be left
+  out: with them the percentile is 0.05 K and the trigger comes too late.
+- 5 triggers at least 10 min before the compressor, 4 of them before a real fall below the edge. 25 Dec: 13:12 instead of a run at
+  14:42; the old rule never came. Gain by the model only about 0.02 K, because the start itself still takes about 35 min.
+- Simplified replay 1 to 25 Dec, after-fall 0.10 K, not during fires: 38.0 instead of 41.2 h below 22.2 °C (−8 %); with fires
+  included no gain. The planning reserve helps more.
+- With the reserve of 0.10 K the plan's low lies about at the trigger's level, so it may come around the planned start; check.
+
 ## Hidden error of the lowering (2026-12-25, owner's log 14 to 25 Dec)
 - The result depends on how plans are chosen. All plans aimed below the target in dear hours, pooled per day: at the planned
   heat −0.10 ± 0.03 K after 7 to 12 h (5 days). One plan per lowering, taken when the fall starts (`lowering.py`): −0.04 ± 0.05 K

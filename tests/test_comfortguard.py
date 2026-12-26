@@ -155,3 +155,122 @@ def test_cycle_in_shadow_only_reports_it():
     ft, row = _cold_cycle("shadow")
     assert not row["comfort_start"]["active"] and row["comfort_start"]["would_start"]
     assert "start_hold" not in row["storage"]
+
+
+# ------------------------------------------------------------------ after-fall (0.113.0)
+def _fall(st, per_h, start=22.35, minutes=60, t0=T0, **kw):
+    """Cycles of a standing heat pump with the room falling by ``per_h``; returns the last time."""
+    kw = {"running": False, "disturbed": False, **kw}
+    for k in range(minutes // 10 + 1):
+        cg.observe(st, t0 + 600 * k, room=start - per_h * k / 6.0, **kw)
+    return t0 + 600 * (minutes // 10)
+
+
+def test_expected_low_is_room_minus_fall_minus_after_fall():
+    st = {}
+    _fall(st, 0.06)
+    assert cg.fall_k_per_h(st) == pytest.approx(0.06, abs=1e-6)
+    # last two readings 22.30 and 22.29 (mean 22.295), 40 min at 0.06 K/h, 0.10 K not learned yet
+    assert cg.expected_low(st, 40.0) == pytest.approx(22.295 - 0.04 - 0.10, abs=1e-6)
+    assert cg.expected_low({}, 40.0) is None
+    for per_h in (0.0, -0.1):                                   # steady or getting warmer
+        st = {}
+        _fall(st, per_h)
+        assert cg.expected_low(st, 40.0) is None
+    st = {}
+    _fall(st, 1.0)                                              # rather an open window: limited
+    assert cg.expected_low(st, 60.0) > np.mean([r[1] for r in st["rooms"][-2:]]) - cg.FALL_MAX_K_H - 0.101
+
+
+def test_old_readings_do_not_count():
+    st = {}
+    now = _fall(st, 0.1)
+    cg.observe(st, now + 7200, room=22.2, running=False, disturbed=False)
+    assert len(st["rooms"]) == 1 and cg.fall_k_per_h(st) is None
+
+
+def _start(st, t0, after, **kw):
+    now = _fall(st, 0.06, t0=t0)
+    room = st["rooms"][-1][1]
+    for k in range(1, 21):
+        cg.observe(st, now + 600 * k, room=room - after * min(1.0, k / 6.0), running=True, disturbed=False, **kw)
+    return now + 600 * 21
+
+
+def test_the_after_fall_is_learned_from_falling_starts():
+    st, t = {}, T0
+    for k in range(cg.AFTER_STARTS):
+        assert cg.after_fall_k(st) == cg.AFTER_DEFAULT_K
+        t = _start(st, t, 0.15)
+    assert len(st["falls"]) == cg.AFTER_STARTS and cg.after_fall_k(st) == pytest.approx(0.15 * 5 / 6, abs=0.002)      # the first cycle already fell
+    st["falls"] = [0.5] * 10
+    assert cg.after_fall_k(st) == cg.AFTER_MAX_K
+    st["falls"] = [0.0] * 10
+    assert cg.after_fall_k(st) == cg.AFTER_MIN_K
+
+
+def test_a_steady_room_a_disturbance_or_a_gap_teaches_nothing():
+    st = {}
+    now = _fall(st, 0.0)
+    cg.observe(st, now + 600, room=22.35, running=True, disturbed=False)
+    assert "start" not in st
+    for bad in ({"disturbed": True}, {"gap": True}):
+        st = {}
+        now = _fall(st, 0.06)
+        cg.observe(st, now + 600, room=22.28, running=True, disturbed=False)
+        assert "start" in st
+        cg.observe(st, now + (6000 if "gap" in bad else 1200), room=22.2, running=True, disturbed="disturbed" in bad)
+        assert "start" not in st and not st.get("falls")
+
+
+def test_the_after_fall_triggers_only_when_given_and_does_not_flap():
+    kw = dict(enabled=True, blocked=False, edge_c=22.2, room_free=[22.3] * 9, step_min=STEP, wait_min=40.0)
+    assert not cg.update({}, T0, running=False, room=22.3, **kw)["active"]
+    st = {}
+    out = cg.update(st, T0, running=False, room=22.31, low=22.19, after_k=0.1, **kw)
+    assert out["active"] and out["reason"] == "after_fall"
+    # 22.31 is above edge + RECOVER_K: without the after-fall in the recovery it would end at once
+    assert cg.update(st, T0 + 600, running=False, room=22.31, low=None, after_k=0.1, **kw)["active"]
+    assert cg.update(st, T0 + 1200, running=False, room=22.41, low=None, after_k=0.1, **kw)["ended"] == "recovered"
+    for off in (dict(running=True), dict(running=False, blocked=True), dict(running=False, enabled=False)):
+        assert not cg.update({}, T0, room=22.3, low=22.1, after_k=0.1, **{**kw, **off})["active"]
+
+
+def test_the_page_lists_early_triggers():
+    from floortwin import development, state
+    st = {}
+    a = dict(edge_c=22.2)
+    cg.note(st, T0, room=22.3, running=False, low=22.18, usual=False, **a)
+    cg.note(st, T0 + 1800, room=22.25, running=False, low=22.1, usual=True, **a)
+    cg.note(st, T0 + 3600, room=22.2, running=True, low=None, usual=False, **a)
+    cg.note(st, T0 + 7200, room=22.12, running=True, low=None, usual=False, **a)
+    cg.note(st, T0 + 3600 + 3 * 3600, room=22.3, running=True, low=None, usual=False, **a)
+    assert "event" not in st and st["events"][0]["min"] == 22.12
+    state.save({"comfort_start": st})
+    res = development.guard_results()
+    assert len(res["rows"]) == 1 and len(res["rows"][0]) == len(res["columns"])
+    assert res["rows"][0][4:6] == ["30 min später", "60 min später"]
+    st = {}                                                      # the compressor was starting anyway
+    cg.note(st, T0, room=22.3, running=False, low=22.18, usual=False, **a)
+    for k in (300, 300 + 3 * 3600):
+        cg.note(st, T0 + k, room=22.3, running=True, low=None, usual=False, **a)
+    assert "event" not in st and not st.get("events")
+
+
+@pytest.mark.parametrize("on", [False, True])
+def test_cycle_uses_the_after_fall_only_when_switched_on(monkeypatch, on):
+    config.set_option("storage_mode", "active")
+    config.set_option("comfort_start_after_fall", on)
+    ha = FakeHA(dict(BASE, **{"sensor.room": 22.24, "input_number.target": 22.3, "sensor.supply": 24.0,
+                              "sensor.pth": 0.0}))
+    ft = cycle.FloorTwin(ha)
+    ft.observer.state.update(t=T0 - 600, x=[22.24, 24.5, 0.0], P=[[4e-4, 0, 0], [0, 0.05, 0], [0, 0, 1e-4]])
+    st = ft.state.setdefault("comfort_start", {})
+    _fall(st, 0.08, start=22.32, t0=T0 - 3600 - 600)
+    monkeypatch.setattr(cg, "below_in", lambda *a, **k: None)     # the rules without the after-fall see nothing
+    row = ft.run_cycle(T0)
+    cs = row["comfort_start"]
+    assert cs["after_fall"]["low"] < cs["edge"] < 22.2
+    assert bool(cs["active"]) is on and (row["storage"].get("start_hold") == "comfort_start") is on
+    if on:
+        assert cs["reason"] == "after_fall"

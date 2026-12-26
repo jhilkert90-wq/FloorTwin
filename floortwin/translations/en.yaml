@@ -662,6 +662,9 @@ configuration:
   comfort_start_enabled:
     name: '[Storage] Comfort start before the room leaves the band (default on)'
     description: 'If the room would fall below the lower band edge without heating within the heat pump''s start delay, FloorTwin starts at once: supply setpoint at the maximum until the compressor runs, then the soft start. A start under way is no longer withdrawn.'
+  comfort_start_after_fall:
+    name: '[Storage] Earlier comfort start with the fall after the start (under trial)'
+    description: 'The comfort start also looks at the measured room, how fast it falls and how far it usually keeps falling after the compressor starts. The heat pump then starts earlier. Off: as before. Switch and results on the page "Development".'
   room_control_mode:
     name: '[Rooms] Control on the weighted room mean (default shadow)'
     description: 'off = as before (reference sensor only). shadow = learn the room models and show the weighted mean under Diagnose → Rooms without controlling on it. active = shift the reference sensor''s target so that the weighted room mean holds the target. Weights under Diagnose → Rooms.'

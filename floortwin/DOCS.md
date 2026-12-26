@@ -427,6 +427,11 @@ FloorTwin plans the sun ahead with `pv_forecast_entity`.
             watts: "{{ forecast.watts }}"
   ```
 
+- **Earlier comfort start (0.113.0, under trial):** the comfort start (*Notstart*) looks ahead only to the start of the
+  compressor, but the room usually keeps falling after it. Switch on **Entwicklung → Früherer Notstart**. Then the measured
+  room temperature, its fall over the last hour and the fall after a start, learned from your heat pump's starts, count as
+  well, and the heat pump is called earlier, sometimes in a dear hour. The table shows when it would have come and what the
+  previous comfort start did, also while it is off.
 - **Lowering log (0.112.0, under trial):** in dear hours the plan lets the room cool down. It is renewed every 10 minutes,
   so an error of the forecast is heated away before you see it. Switch on **Entwicklung → Absenk-Protokoll**. Once a day
   FloorTwin compares the plan from the start of every lowering with what followed: the room, the added heat, and what sun,

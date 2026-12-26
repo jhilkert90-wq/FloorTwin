@@ -420,6 +420,34 @@ def lowering_results() -> Optional[Dict[str, Any]]:
                         t("davon nicht erklärt"), t("Störung")]}
 
 
+GUARD_ROWS = 8                  # early comfort starts shown on the page
+
+
+def guard_results() -> Optional[Dict[str, Any]]:
+    """When the comfort start with the after-fall would have come (0.113.0), also while switched off."""
+    from . import comfortguard, location, state
+    st = state.load().get("comfort_start") or {}
+    n = len(st.get("falls") or [])
+    text = (t("Nach dem Verdichterstart fällt der Raum hier noch um bis zu {k} K, gelernt aus {n} Starts.",
+              k=num(comfortguard.after_fall_k(st), 2), n=n) if n >= comfortguard.AFTER_STARTS else
+            t("Es rechnet noch mit {k} K Nachfallen, denn gelernt wird erst ab {m} Starts (bisher {n}).",
+              k=num(comfortguard.after_fall_k(st), 2), m=comfortguard.AFTER_STARTS, n=n))
+    events = st.get("events") or []
+    if not events:
+        return {"text": text + " " + t("Bisher hätte es keinen früheren Start gegeben."), "columns": [], "rows": []}
+    fmt = "%d.%m. %H:%M" if current() == "de" else "%m-%d %H:%M"
+
+    def later(v: Optional[float], at: float) -> str:
+        return t("gar nicht") if v is None else t("{n} min später", n=num((v - at) / 60.0, 0))
+
+    rows = [[datetime.fromtimestamp(e["at"], location.tz()).strftime(fmt), f"{num(e['room'], 2)} °C", f"{num(e['low'], 2)} °C",
+             f"{num(e['edge'], 2)} °C", later(e.get("usual_at"), e["at"]), later(e["run_at"], e["at"]),
+             f"{num(e['min'], 2)} °C"] for e in reversed(events[-GUARD_ROWS:])]
+    return {"text": text + " " + t("Zeitpunkte, zu denen der frühere Notstart auslöst. Solange die Funktion aus ist, bleibt es beim bisherigen."),
+            "columns": [t("Zeit"), t("Raum"), t("erwarteter Tiefpunkt"), t("Bandgrenze"), t("bisheriger Notstart"),
+                        t("Verdichter lief"), t("tiefster Raum")], "rows": rows}
+
+
 def area_results() -> Optional[Dict[str, Any]]:
     """Which area uses the history import, from when on and how much it learned from (0.108.0)."""
     from . import import_areas
@@ -427,6 +455,10 @@ def area_results() -> Optional[Dict[str, Any]]:
 
 
 FEATURES: List[Feature] = [
+    Feature(option="comfort_start_after_fall", name=N_("Früherer Notstart"),
+            text=N_("Der Notstart ruft die Wärmepumpe, bevor der Raum unter das Komfortband fällt. Er rechnet bisher nur bis zum Verdichterstart, aber danach fällt der Raum meist noch weiter, weil die Wärme erst durch den Estrich muss. Eingeschaltet zählen zusätzlich die gemessene Raumtemperatur, wie schnell sie fällt und das gelernte Nachfallen. Die Wärmepumpe startet dann früher, manchmal in einer teuren Stunde. Bei Feuer und beim Lüften gilt nur der bisherige Notstart. Er muss eingeschaltet sein (comfort_start_enabled)."),
+            since="0.113.0", place=N_("Einstellungen → Experteneinstellungen → Räume und Komfort"),
+            measured=N_("Nachgespielt mit 10 Tagen eines Hauses: 5-mal hätte er früher ausgelöst, bei 4 davon fiel der Raum danach wirklich unter das Band. Nachgerechnet über 25 Tage gab es etwa 8 % weniger Stunden unter dem Band, der Gewinn ist also klein."), results=guard_results),
     Feature(option="lowering_log", name=N_("Absenk-Protokoll"),
             text=N_("In teuren Stunden lässt der Speicherplan den Raum absinken. Weil er alle 10 Minuten neu rechnet, heizt er einen Fehler der Vorhersage unbemerkt weg. Eingeschaltet hält FloorTwin den Plan vom Beginn jeder Absenkung fest und vergleicht ihn einmal am Tag mit dem, was kam: Raum, zusätzliche Wärme und die Ursachen. An der Regelung ändert das nichts."),
             since="0.112.0", place=N_("Diagnose → Modell & Fit"),

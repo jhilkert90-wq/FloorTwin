@@ -8,6 +8,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.114.0] - 2026-12-26
+
+### Added
+- Entwicklung → **Anwesenheit** (`presence_entities`, under trial, off by default): FloorTwin reads `zone.home`, learns how much
+  heat is missing while nobody is at home, and uses it in the forecasts only when they get demonstrably better. The plan can
+  then heat earlier instead of catching up in the evening. The record starts when you switch it on, so put all phones into
+  `zone.home` first. The card shows the error with and without the signal.
+
 ## [0.113.1] - 2026-12-26
 
 ### Changed
@@ -2617,7 +2625,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.113.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.114.0...HEAD
+[0.114.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.113.1...v0.114.0
 [0.113.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.113.0...v0.113.1
 [0.113.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.112.0...v0.113.0
 [0.112.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.111.3...v0.112.0

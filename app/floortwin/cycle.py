@@ -20,7 +20,7 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
-from . import balance_job, import_job, blocking, comfortguard, copmap_job, building, config, dfprofile, freqctl, freqlimit, hpdrive, hpprofile, controller, cooling, defrostdue, fit, fireplace, forecast, loadforecast, outputs, dhw, dhw_calib, pricefill, pricing, rooms, storage
+from . import balance_job, import_job, blocking, comfortguard, copmap_job, building, config, dfprofile, freqctl, freqlimit, hpdrive, hpprofile, controller, cooling, defrostdue, fit, fireplace, forecast, loadforecast, outputs, dhw, dhw_calib, pricefill, presence, pricing, rooms, storage
 from . import model as tn
 from . import gains, health, household, lowering, missingheat, solar, stats, sunestimate
 from . import state as state_store
@@ -699,6 +699,13 @@ class FloorTwin:
         if p.lag_h:
             signature.append([round(p.lag_h, 2), round(p.uw, 4)])      # 0.111.0
         self._note_sensors(m, p, now, row)
+        if presence.configured():                             # 0.114.0: nobody at home (under trial)
+            try:
+                presence.begin(now)
+                m.away = presence.away_now(states)
+                m.presence_kw = presence.heat_kw(m.away, now)
+            except Exception:
+                LOGGER.warning("Presence not used", exc_info=True)
         self.observer.profile = gains.observer_coef()         # 0.109.0: None unless switched on
         others = self._other_params_changed(p)
         if self.state.get("params_signature") != signature or others:
@@ -809,7 +816,8 @@ class FloorTwin:
                 if b_mode == "cooling" else config.TARGET_INDOOR_TEMP_ENTITY
             gain_now = float(tn.gains_kw(p, m.sun_kw, m.sun, m.fireplace, x[2] if x else 0.0,
                                          afternoon_share=tn.afternoon(now), season=solar.season(now))) \
-                + gains.value_at(self.observer.profile, now) + _wind_now(p, m) + _walls_now(p, m)
+                + gains.value_at(self.observer.profile, now) + _wind_now(p, m) + _walls_now(p, m) \
+                + (m.presence_kw or 0.0)
             b = building.publish(pub, p, num(self.ha.get_state(b_entity, states)), m.outdoor, b_mode,
                                  gain_now, p_source)
             if b is not None:

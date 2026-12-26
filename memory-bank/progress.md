@@ -1,5 +1,9 @@
 # Progress
 
+## Added (0.114.0)
+- Under trial: `presence_entities` (`presence.py`): record of `zone.home` from switching on, missing heat learned nightly, used
+  only when the forecast from an empty house gets better on left-out days; observer, forecast, card, export.
+
 ## Changed (0.113.1)
 - Page "Einstellungen": expert settings first, 17 groups in five areas (`EXPERT_AREAS`), setup, start values and import
   folded below; edits of expert options count as unsaved changes (before, the automatic refresh could drop them).

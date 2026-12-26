@@ -703,3 +703,21 @@ def test_the_replay_leaves_out_another_source_of_the_sun(house):  # noqa: F811
     rows = [dict(r, meas=dict(r["meas"], sun_est_kw=1.0) if k < 380 else r["meas"]) for k, r in enumerate(rows)]
     o = Observer(copy.deepcopy(states[-1]))
     assert o.replay(rows, FIRE, replace(FIRE, gfp=1.0), "test") is None and o.state == states[-1]
+
+
+def test_presence_that_is_not_known_is_a_usual_day(tmp_path):
+    """0.114.0: zone.home unavailable (restart of Home Assistant) must not look like an empty house."""
+    from floortwin import fit, presence
+    config.set_option("presence_entities", "zone.home")
+    presence._CACHE.clear()
+    ft = cycle.FloorTwin(FakeHA(dict(BASE, **{"zone.home": "0"})))
+    row = ft.run_cycle(T0)
+    assert row["meas"]["away"] == 1.0 and "presence_kw" not in row["meas"]            # nothing learned yet
+    fit._write_json(presence._file(presence.FILE), {"entities": ["zone.home"], "used": True, "kw": 0.8,
+                                                    "usual": [0.25] * 24, "persist": [1.0] + [0.0] * 24})
+    seen = []
+    for k, state in enumerate(("0", "2", "unavailable"), 1):
+        ft.ha.values["zone.home"] = state
+        m = ft.run_cycle(T0 + k * STEP)["meas"]
+        seen.append((m.get("away"), m.get("presence_kw")))
+    assert seen == [(1.0, pytest.approx(-0.6)), (0.0, pytest.approx(0.2)), (None, 0.0)]

@@ -2186,5 +2186,20 @@
  "System": "System",
  "Einstellungen → Experteneinstellungen → Gradminuten und Abtauung": "Settings → Expert settings → Degree minutes and defrost",
  "Einstellungen → Experteneinstellungen → Verdichter": "Settings → Expert settings → Compressor",
- "Einstellungen → Experteneinstellungen → Unerklärte Wärme und Lüften": "Settings → Expert settings → Unexplained heat and airing"
+ "Einstellungen → Experteneinstellungen → Unerklärte Wärme und Lüften": "Settings → Expert settings → Unexplained heat and airing",
+ "Anwesenheit": "Presence",
+ "Menschen, Kochen und Geräte heizen mit. Das gelernte Tagesmuster rechnet damit auch dann, wenn niemand da ist. Der Plan hält das Haus dann für zu warm, heizt zu spät und holt es abends mit hoher Leistung nach. Eingeschaltet liest FloorTwin zone.home, also ob jemand zu Hause ist, und lernt, wie viel Wärme bei leerem Haus fehlt. Es nutzt das nur, wenn die Vorhersage damit nachweislich besser wird. In zone.home müssen die Handys aller Bewohner stehen, sonst gilt das Haus zu oft als leer. Aufgezeichnet wird erst ab dem Einschalten. Andere Entitäten trägst du in der Option presence_entities ein.": "People, cooking and devices heat the house too. The learned daily pattern counts on that even when nobody is there. The plan then takes the house for too warm, heats too late and catches up with high power in the evening. Switched on, FloorTwin reads zone.home, that is whether somebody is at home, and learns how much heat is missing in an empty house. It uses that only when the forecast gets demonstrably better. The phones of everybody living there must be in zone.home, otherwise the house counts as empty too often. The record starts only when you switch this on. Enter other entities in the option presence_entities.",
+ "Die Aufzeichnung läuft. FloorTwin prüft jede Nacht, ob die Daten reichen: mindestens {d} Tage und {n} Abwesenheiten von je {h} Stunden oder länger.": "The record is running. FloorTwin checks every night whether there is enough data: at least {d} days and {n} absences of {h} hours or longer each.",
+ "Bisher sind es {d} Tage und {n} Abwesenheiten.": "So far there are {d} days and {n} absences.",
+ "FloorTwin nutzt das Signal, weil die Vorhersage bei leerem Haus damit nachweislich besser ist.": "FloorTwin uses the signal, because the forecast with an empty house is demonstrably better with it.",
+ "FloorTwin nutzt das Signal noch nicht: Der Vorteil ist noch nicht sicher genug. Es prüft jede Nacht neu.": "FloorTwin does not use the signal yet: the advantage is not certain enough so far. It checks again every night.",
+ "FloorTwin nutzt das Signal nicht: Die Vorhersage wird damit nicht besser. Es prüft jede Nacht neu.": "FloorTwin does not use the signal: the forecast does not get better with it. It checks again every night.",
+ "FloorTwin nutzt das Signal nicht, weil die gelernte Wärme nicht plausibel ist. Es prüft jede Nacht neu.": "FloorTwin does not use the signal, because the learned heat is not plausible. It checks again every night.",
+ "Fehlende Wärme bei leerem Haus": "Missing heat with an empty house",
+ "Fehler nach 8 h, wenn beim Start niemand da ist": "Error after 8 h, when nobody is there at the start",
+ "Fehler nach 8 h, alle Vorhersagen": "Error after 8 h, all forecasts",
+ "ohne Signal": "without the signal",
+ "mit Signal": "with the signal",
+ "Nachgespielt mit einem Tag eines Hauses, 6 Stunden niemand da, angenommen 0,6 kW weniger Wärme: Der Plan heizte nachmittags mehr und abends mit 2,2 bis 2,6 statt 2,6 bis 3,8 kW. Über 25 Tage war die Vorhersage nicht besser, damals stand aber nur ein Handy in zone.home. Deshalb prüft FloorTwin selbst, ob es das Signal nutzt.": "Replayed with one day of one house, nobody there for 6 hours, 0.6 kW less heat assumed: the plan heated more in the afternoon and in the evening with 2.2 to 2.6 instead of 2.6 to 3.8 kW. Over 25 days the forecast was not better, but then only one phone was in zone.home. That is why FloorTwin checks itself whether it uses the signal.",
+ "Einstellungen → Experteneinstellungen → Zusätzliche Sensoren": "Settings → Expert settings → Additional sensors"
 }

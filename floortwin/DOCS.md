@@ -434,6 +434,12 @@ FloorTwin plans the sun ahead with `pv_forecast_entity`.
             watts: "{{ forecast.watts }}"
   ```
 
+- **Presence (0.114.0, under trial):** people, cooking and devices heat the house too, and the learned daily pattern counts
+  on that even when nobody is there. Switch on **Entwicklung → Anwesenheit**. FloorTwin then reads `zone.home`, learns how
+  much heat is missing in an empty house, and uses it only when the forecast gets demonstrably better with it. The phones of
+  everybody living there must be in `zone.home`, so add them first: the record starts when you switch this on. It needs at
+  least 14 days and 5 absences of 2 hours or longer. The card shows both errors. For other persons, phones or switches enter
+  them in `presence_entities`, separated with commas; the house counts as empty when all of them are away.
 - **Earlier comfort start (0.113.0, under trial):** the comfort start (*Notstart*) looks ahead only to the start of the
   compressor, but the room usually keeps falling after it. Switch on **Entwicklung → Früherer Notstart**. Then the measured
   room temperature, its fall over the last hour and the fall after a start, learned from your heat pump's starts, count as

@@ -1,5 +1,16 @@
 # Learnings
 
+## Presence and the planning reserve (2026-12-26, owner's export)
+- High compressor power in a dear evening had two causes: the plan treats the reserve like the band (same penalty), and the room
+  was forecast 0.3 K too warm 8 h ahead, because nobody was at home for 6 h: 1.4 to 2 kW less heat than expected.
+- Replay of that day with 0.6 kW less known from the start of the absence: 2.2 to 2.6 instead of 2.6 to 3.8 kW in the evening.
+- A reserve that grows from 0 now to full in 8 h: over 11 days about 0.10 € a day less, but the same evening power (1.9 kW) and
+  21.6 instead of 20.1 h below the band. Not built.
+- `presence.py` on 25 days with only one phone in `zone.home`: 0.5 kW, but the error from an empty house 0.111 against 0.106 K, so
+  it stays unused. One phone says "nobody" too often; that is why the record starts at the switch.
+- Simulated houses, 30 days: without the effect used 0 of 12 times, with 0.3 and 0.6 kW 12 of 12 times.
+- Judge a signal on the windows it changes: over all windows the gain is watered down by the hours somebody is there.
+
 ## Earlier comfort start (2026-12-26, owner's log 15 to 25 Dec replayed through `comfortguard`)
 - After-fall of 12 starts out of a falling room: 0 to 0.18 K, 75th percentile 0.11 K. Starts out of a steady room must be left
   out: with them the percentile is 0.05 K and the trigger comes too late.

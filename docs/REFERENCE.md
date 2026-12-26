@@ -339,6 +339,19 @@ plan's mean. FloorTwin keeps that plan and compares it, once a day, with the mea
   standard error. Visitors are not recognised. A gap of more than one hour in the data: not judged.
 - One line each in `lowering_log.jsonl`, kept for 400 days and part of the export. The first run reads the whole cycle log.
 
+**Presence** (`presence_entities`, 0.114.0, empty = off; the switch enters `zone.home`). While nobody is at home the heat of
+people, cooking and devices is missing, but the daily pattern counts on it.
+- **State:** a zone counts persons (0 = nobody); persons, phones and switches count as there with `home` or `on`. Several
+  entities, separated with commas: nobody is there when all say so. `unavailable` counts as a usual day.
+- **Heat:** −kW × (away now − usual share of being away at this local hour). Only the deviation counts, because the usual
+  share is already in the daily pattern. The observer takes it as known heat.
+- **Forecast:** nobody knows when you come back. The deviation fades as it did in your data; after that the usual day counts.
+- **Learning:** every night with the fit. The record starts when the option is set, never earlier. It needs 14 days and 5
+  absences of 2 h or longer.
+- **Used only if** the forecast 8 h ahead, started while nobody was there, is better by 2 % and by 1.6 standard errors on days
+  it was not learned from (at least 5 two-day blocks), and all forecasts after 8 h and 24 h are at most 2 % worse.
+- Files `presence.json` and `presence_history.json`, both in the export. Log: `meas.away`, `meas.presence_kw` (once used).
+
 **Delay of the walls and wind** (`two_node_weather_loss`, 0.111.0, off). The model loses heat to the outdoor
 temperature of the moment. Real walls pass a change on hours later, and wind takes heat on top. How much of either
 matters depends on the house, so there is nothing to set:

@@ -131,6 +131,8 @@ and its own previous calculation in shadow.
   GM half way; `plan_prev` stores `announced_at` and `gm_at_announce`). Active storage only.
   Under trial (0.113.0, `comfort_start_after_fall`): measured room − fall × delay − learned after-fall below the edge.
 - Shadow only (no effect on control).
+- Known heat besides the model's sun and fire: daily pattern (`gains`), walls' delay, wind, presence (0.114.0, `presence.py`,
+  under trial). Each one enters the observer AND `forecast.horizon_inputs`; a replay takes it from the logged `meas`.
 
 ## Nightly fit
 - Least squares on multi-step room predictions (planning model, 12-h power-driven warm-up) for

@@ -1243,6 +1243,13 @@ def run(do_ingest: bool = True, do_fit: bool = True, ha_client: Any = None) -> D
         except Exception as exc:  # pragma: no cover - logged, never fatal
             LOGGER.exception("Fit of the walls' delay and the wind failed")
             summary["weather_loss"] = {"status": "error", "reason": str(exc)}
+        try:                                    # 0.114.0: heat missing while nobody is at home (under trial)
+            from . import presence
+            if presence.configured() and len(store):
+                summary["presence"] = presence.nightly(ha_client if do_ingest else None, store)
+        except Exception as exc:  # pragma: no cover - logged, never fatal
+            LOGGER.exception("Presence failed")
+            summary["presence"] = {"status": "error", "reason": str(exc)}
         if do_ingest:
             try:                                # 0.84.0: room models against the reference room
                 from . import rooms

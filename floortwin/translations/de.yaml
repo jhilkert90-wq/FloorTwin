@@ -96,6 +96,9 @@ configuration:
       Sensor mit der Windgeschwindigkeit (m/s, km/h, mph oder kn – die Einheit wird erkannt; optional).
       Wind kühlt das Haus zusätzlich aus. FloorTwin lernt den Effekt im nächtlichen Fit und nutzt
       dann die Windvorhersage der Wetter-Entität. Leer = ohne Wind.
+  presence_entities:
+    name: '[Core] Jemand zu Hause (in Erprobung)'
+    description: 'zone.home oder mehrere Personen, Handys oder Schalter, mit Komma getrennt. Ist niemand zu Hause, fehlt die Wärme von Menschen, Kochen und Geräten. FloorTwin lernt, wie viel, und nutzt es nur, wenn die Vorhersage damit besser wird. Leer: wie bisher. Schalter und Auswertung auf der Seite „Entwicklung“.'
   return_valve_entities:
     name: '[Kern] Geschaltete Kreise (Rücklauf-Ventile, Raumthermostate)'
     description: >-

@@ -456,6 +456,7 @@ EXPERT_AREAS: List[Tuple[str, List[Tuple[str, Tuple[str, ...], Tuple[str, ...]]]
          ("legacy_lock_minutes", "data_dir")),
         (N_("Zusätzliche Sensoren"),                      # easier with the picker in "Einrichtung prüfen"
          ("wind_speed_entity", "irradiance_entity", "sun_protection_entity", "return_valve_entities", "household_power_entity",
+          "presence_entities",
           "battery_soc_entity", "price_forecast_entity", "dhw_load_temp_entity", "dhw_top_temp_entity",
           "hp_supply_setpoint_entity", "hp_compressor_frequency_entity", "hp_start_estimate_entity"),
          ("fireplace_status_entity", "disinfection_status_entity", "dhw_boost_heater_entity",

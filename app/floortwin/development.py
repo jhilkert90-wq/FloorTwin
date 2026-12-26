@@ -454,7 +454,41 @@ def area_results() -> Optional[Dict[str, Any]]:
     return import_areas.results()
 
 
+def presence_results() -> Optional[Dict[str, Any]]:
+    """What nobody at home costs and whether knowing it helps (0.114.0)."""
+    from . import presence
+    if not presence.configured():
+        return None
+    r = presence.record() or {}
+    if r.get("status") != "ok":
+        text = t("Die Aufzeichnung läuft. FloorTwin prüft jede Nacht, ob die Daten reichen: mindestens {d} Tage und {n} Abwesenheiten von je {h} Stunden oder länger.",
+                 d=int(presence.MIN_DAYS), n=presence.MIN_ABSENCES, h=int(presence.MIN_ABSENCE_H))
+        if r.get("days") is not None:
+            text += " " + t("Bisher sind es {d} Tage und {n} Abwesenheiten.", d=num(r["days"], 0), n=r["absences"])
+        return {"text": text, "columns": [], "rows": []}
+    if r["used"]:
+        text = t("FloorTwin nutzt das Signal, weil die Vorhersage bei leerem Haus damit nachweislich besser ist.")
+    elif r["why"] == "implausible":
+        text = t("FloorTwin nutzt das Signal nicht, weil die gelernte Wärme nicht plausibel ist. Es prüft jede Nacht neu.")
+    elif r["why"] == "noise":
+        text = t("FloorTwin nutzt das Signal noch nicht: Der Vorteil ist noch nicht sicher genug. Es prüft jede Nacht neu.")
+    else:
+        text = t("FloorTwin nutzt das Signal nicht: Die Vorhersage wird damit nicht besser. Es prüft jede Nacht neu.")
+    rows = [[t("Fehlende Wärme bei leerem Haus"), "–", f"{num(r['kw'], 2)} kW"]]
+    rows += [[name] + ["–" if v is None else f"{num(v, 3)} K" for v in r[k]]
+             for name, k in ((t("Fehler nach 8 h, wenn beim Start niemand da ist"), "mae_8h"),
+                             (t("Fehler nach 8 h, alle Vorhersagen"), "all_8h"),
+                             (t("Fehler der Raumtemperatur nach 24 h"), "mae_24h"))]
+    return {"text": text + " " + t("Bisher sind es {d} Tage und {n} Abwesenheiten.", d=num(r["days"], 0), n=r["absences"]),
+            "columns": ["", t("ohne Signal"), t("mit Signal")], "rows": rows}
+
+
 FEATURES: List[Feature] = [
+    Feature(option="presence_entities", name=N_("Anwesenheit"),
+            text=N_("Menschen, Kochen und Geräte heizen mit. Das gelernte Tagesmuster rechnet damit auch dann, wenn niemand da ist. Der Plan hält das Haus dann für zu warm, heizt zu spät und holt es abends mit hoher Leistung nach. Eingeschaltet liest FloorTwin zone.home, also ob jemand zu Hause ist, und lernt, wie viel Wärme bei leerem Haus fehlt. Es nutzt das nur, wenn die Vorhersage damit nachweislich besser wird. In zone.home müssen die Handys aller Bewohner stehen, sonst gilt das Haus zu oft als leer. Aufgezeichnet wird erst ab dem Einschalten. Andere Entitäten trägst du in der Option presence_entities ein."),
+            since="0.114.0", place=N_("Einstellungen → Experteneinstellungen → Zusätzliche Sensoren"),
+            measured=N_("Nachgespielt mit einem Tag eines Hauses, 6 Stunden niemand da, angenommen 0,6 kW weniger Wärme: Der Plan heizte nachmittags mehr und abends mit 2,2 bis 2,6 statt 2,6 bis 3,8 kW. Über 25 Tage war die Vorhersage nicht besser, damals stand aber nur ein Handy in zone.home. Deshalb prüft FloorTwin selbst, ob es das Signal nutzt."),
+            on="zone.home", off="", results=presence_results),
     Feature(option="comfort_start_after_fall", name=N_("Früherer Notstart"),
             text=N_("Der Notstart ruft die Wärmepumpe, bevor der Raum unter das Komfortband fällt. Er rechnet bisher nur bis zum Verdichterstart, aber danach fällt der Raum meist noch weiter, weil die Wärme erst durch den Estrich muss. Eingeschaltet zählen zusätzlich die gemessene Raumtemperatur, wie schnell sie fällt und das gelernte Nachfallen. Die Wärmepumpe startet dann früher, manchmal in einer teuren Stunde. Bei Feuer und beim Lüften gilt nur der bisherige Notstart. Er muss eingeschaltet sein (comfort_start_enabled)."),
             since="0.113.0", place=N_("Einstellungen → Experteneinstellungen → Räume und Komfort"),

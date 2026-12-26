@@ -123,6 +123,8 @@ class Measurement:
     wind: Optional[float] = None        # 0.76.0: wind speed [m/s] (None = no sensor)
     sun_est_kw: Optional[float] = None  # 0.106.0: estimated sun without a PV sensor (heat, never electricity)
     outdoor_lag: Optional[float] = None  # 0.111.0: outdoor temperature as the walls pass it on (set by the cycle)
+    away: Optional[float] = None         # 0.114.0: 1 = nobody at home, None = unknown or not read
+    presence_kw: Optional[float] = None  # 0.114.0: heat against a usual day at this hour, None = not used
     missing: Optional[List[str]] = None  # 0.108.2: configured inputs without a value now ("heat", "pv")
 
     @property
@@ -147,6 +149,10 @@ class Measurement:
             out["sun_est_kw"] = rnd(self.sun_est_kw)
         if self.outdoor_lag is not None:
             out["outdoor_lag"] = rnd(self.outdoor_lag, 2)
+        if self.away is not None:
+            out["away"] = self.away
+        if self.presence_kw is not None:
+            out["presence_kw"] = rnd(self.presence_kw)
         if self.missing:
             out["missing"] = list(self.missing)
         return out
@@ -414,6 +420,7 @@ class Observer:
                                  afternoon_share=tn.afternoon(last_t), season=solar.season(last_t)))
         if p.uw > 0 and num(inp.get("wind")) is not None:        # 0.76.0: wind heat loss
             gain += float(tn.wind_gain(p, num(inp.get("wind")), x[0], ta))
+        gain += num(inp.get("presence_kw")) or 0.0               # 0.114.0: nobody at home (or somebody, unusually)
         remaining = (now - last_t) / 3600.0
         while remaining > 1e-9:
             dt = min(tn.STEP_H, remaining)

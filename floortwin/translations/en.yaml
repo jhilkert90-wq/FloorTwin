@@ -103,6 +103,9 @@ configuration:
       Wind speed sensor (m/s, km/h, mph or kn – the unit is detected; optional). Wind cools the
       house down faster. FloorTwin learns the effect in the nightly fit and then uses the weather
       entity's wind forecast. Empty = no wind.
+  presence_entities:
+    name: '[Core] Somebody at home (under trial)'
+    description: 'zone.home, or several persons, phones or switches separated with commas. While nobody is at home the heat of people, cooking and devices is missing. FloorTwin learns how much and uses it only when the forecast gets better. Empty: as before. Switch and results on the page "Development".'
   return_valve_entities:
     name: '[Core] Switched circuits (return valves, room thermostats)'
     description: >-

@@ -105,7 +105,7 @@ def read_rows(log_path: str, since: float) -> Dict[str, np.ndarray]:
     """The columns this module needs from the cycle log and its rotated part, sorted by time."""
     cols = ("t", "room", "outdoor", "pv_kw", "sun", "fireplace", "valve", "wind", "heat_kwh",
             "x_room", "x_screed", "dist", "dist_slow", "corr_screed", "corr_room", "corr_h", "missing_kw", "balance",
-            "profile_kw")
+            "profile_kw", "presence_kw")
     out: List[List[float]] = []
     for path in (log_path + ".1", log_path):
         try:
@@ -131,7 +131,8 @@ def read_rows(log_path: str, since: float) -> Dict[str, np.ndarray]:
                            + [_num(st.get(k)) for k in ("room", "screed", "dist_kw", "dist_slow_kw")]
                            + [_num(obs.get("corr_screed_kw")), _num(obs.get("corr_room_kw")),
                               _num(obs.get("corr_h")), _num(r.get("missing_heat_kw")),
-                              float(SETS.index(r["params_set"])) if r.get("params_set") in SETS else 0.0, _num(st.get("profile_kw"))])
+                              float(SETS.index(r["params_set"])) if r.get("params_set") in SETS else 0.0, _num(st.get("profile_kw")),
+                              _num(m.get("presence_kw"))])
     out.sort(key=lambda v: v[0])
     a = np.array(out, dtype=float).reshape(-1, len(cols))
     return {k: a[:, i] for i, k in enumerate(cols)}
@@ -179,6 +180,7 @@ def evaluate(rows: Dict[str, np.ndarray], p: tn.TwoNodeParams) -> Dict[str, Any]
                                   season=solar.season(grid)))
     if p.lag_h > 0:                               # 0.111.0
         gain = gain + tn.lag_gain(p, tn.lagged(outdoor, p.lag_h), outdoor)
+    gain = gain + held("presence_kw", 0.0)        # 0.114.0
     coef = gains._coef()
     if coef is not None:
         gain = gain + gains.basis(((grid + dt_s / 2.0) / 3600.0) % 24.0) @ coef

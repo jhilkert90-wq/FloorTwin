@@ -401,6 +401,9 @@ def horizon_inputs(p: tn.TwoNodeParams, m: Measurement, ha: Any, states: Dict[st
             gain = gain + tn.wind_gain(p, w, m.room, ta)
     if getattr(p, "lag_h", 0.0) > 0 and getattr(m, "outdoor_lag", None) is not None:      # 0.111.0: the walls' delay
         gain = gain + tn.lag_gain(p, tn.lagged(ta, p.lag_h, m.outdoor_lag), ta)
+    if getattr(m, "presence_kw", None):                # 0.114.0: nobody at home, fading into the usual day
+        from . import presence
+        gain = gain + presence.expected_steps(n, m.presence_kw)
     # 0.92.3: the heat the return valves take (kv · valve) leaves the screed, not the room – it is
     # no longer subtracted here; callers pass valve_steps() to the simulation (``valve=``), the
     # controller and the storage plan.

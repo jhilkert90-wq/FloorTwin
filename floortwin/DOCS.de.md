@@ -447,6 +447,13 @@ Mit `pv_forecast_entity` plant FloorTwin die Sonne im Voraus.
             watts: "{{ forecast.watts }}"
   ```
 
+- **Anwesenheit (0.114.0, in Erprobung):** Menschen, Kochen und Geräte heizen mit, und das gelernte Tagesmuster rechnet
+  damit auch dann, wenn niemand da ist. Schalte **Entwicklung → Anwesenheit** ein. FloorTwin liest dann `zone.home`, lernt,
+  wie viel Wärme bei leerem Haus fehlt, und nutzt es nur, wenn die Vorhersage damit nachweislich besser wird. In
+  `zone.home` müssen die Handys aller Bewohner stehen, nimm sie also vorher auf: Aufgezeichnet wird erst ab dem
+  Einschalten. Nötig sind mindestens 14 Tage und 5 Abwesenheiten von 2 Stunden oder länger. Die Karte zeigt beide Fehler.
+  Andere Personen, Handys oder Schalter trägst du mit Komma getrennt in `presence_entities` ein; leer ist das Haus, wenn
+  alle weg sind.
 - **Früherer Notstart (0.113.0, in Erprobung):** Der Notstart schaut nur bis zum Verdichterstart voraus, danach fällt der
   Raum aber meist noch weiter. Schalte **Entwicklung → Früherer Notstart** ein. Dann zählen auch die gemessene
   Raumtemperatur, ihr Fallen in der letzten Stunde und das Nachfallen, das FloorTwin aus den Starts deiner Wärmepumpe

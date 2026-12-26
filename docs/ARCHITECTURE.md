@@ -1321,6 +1321,14 @@ prediction state of the live observer stay. Without 12 h of log: `Observer.trans
 `d' = d + lasting(old, Ts) − lasting(new, Ts + Δs0)` with `lasting = (Ts−Tr)/R − U·(Tr−Ta) + q0 + wind`; sun and fire
 are left out on purpose. `state["dist_replay_01090"]`: the one-time recomputation after the update.
 
+### Presence (`presence.py`, `presence_entities`, 0.114.0, under trial)
+- **Record:** `begin` (every cycle) starts `presence_history.json` when the option is new or names other entities; `ingest`
+  (nightly) appends the state changes from Home Assistant's history. Nothing from before the start is read.
+- **Learning:** `nightly` after the parameter sets: `fit_kw` (least squares of the windows' room errors on the deviation from the
+  usual share), `check` (5 blocks left out in turn; judged on windows that start while nobody is there), `_why` decides.
+- **Control:** `away_now` and `heat_kw` fill `Measurement.away` / `presence_kw`; `Observer.observe` adds the heat of the last
+  input, `forecast.horizon_inputs` adds `expected_steps` (learned persistence). Replays read it from the logged `meas`.
+
 ### Delay of the walls and wind (`weatherloss.py`, `two_node_weather_loss`, 0.111.0)
 - **Model:** `TwoNodeParams.lag_h`; `model.lagged` is the first-order lag of the outdoor temperature (value at the end of
   the step, NaN keeps it). It enters as a gain, `model.lag_gain = U·(Ta_lagged − Ta)`, so `ta` stays the real one everywhere.

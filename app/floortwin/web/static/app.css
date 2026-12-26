@@ -123,5 +123,12 @@ details.fine{margin-left:10px}
 /* 0.103.0: several sensors in the picker, guided setup */
 .pickMulti{max-height:260px;overflow:auto}
 .pickMulti label{display:block;padding:3px 0}
-#guide-setup+#setup{margin-top:12px}
 pre.yaml{background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:10px;font-size:12px;line-height:1.45;max-height:320px;overflow:auto;white-space:pre;margin:8px 0 0}
+/* 0.113.1: areas of the expert settings, folding cards */
+.exparea{margin-top:16px;padding-top:4px;border-top:1px solid var(--line)}
+.exparea>h4{margin:8px 0 0;color:var(--tx)}
+.exparea>details{margin-top:8px}
+details.sec>summary>h3{display:inline;margin:0}
+details.sec[open]>summary{margin-bottom:8px}
+#expgroups .scroll{max-width:780px}
+#dirty:not([hidden])~#expert .expsave{position:sticky;bottom:0;padding:8px 0;background:var(--card)}

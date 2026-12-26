@@ -344,6 +344,8 @@ own value per set.
 - `config.BASIC` is the HA options block; the schema covers all of `DEFAULTS`, non-basic types end
   in `?` (tests/test_addon_config.py). `web/settings.expert_view/save/cleanup` edit the rest via
   `supervisor.save_options` / `replace_options`; labels from `addon_translations` in the image.
+- 0.113.1: an expert option stands in the group of what it acts on (`EXPERT_AREAS`), not of the module that reads it.
+  Page "Einstellungen": settings first, one-time work (setup, start values, import) folded below; setup leads while unfinished.
 - Pages in app.js: `PAGES` with `diag` (Diagnose menu) and `feature` (from `/api/meta` features);
   `combo()` renders several old pages into one; `ROUTES` maps old hashes.
 - `price.parse_price_sensor` normalises sensor attributes to `{start_time, price}` for

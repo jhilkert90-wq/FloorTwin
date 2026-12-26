@@ -234,7 +234,7 @@ A link to a Diagnose page (e.g. *Heizkreise* from the settings) opens it in both
 | **Plan & Speicher** | the last 24 h and the plan on one time axis, the plan's saving and costs and the saving per plan; in *Experte* also the hourly table, heat, price and limits per hour, room band, screed, COP, a what-if simulation, planned against delivered and replays of past days |
 | **Statistik** | heat, electricity, performance factor (COP over the period) and cost per day, week, month and year; heating and hot water separately; savings against two references (below) |
 | **Wärmepumpe & Warmwasser** | the heat pump now, its frequency limit and today's defrosts, then the hot-water tank and plan (if set up); in *Experte* the learned power profile, the limit's and defrost's charts and the learning buttons |
-| **Einstellungen** | the setup check with the sensor picker, installation assistant (start values), import of old measurements; in *Experte* also the expert settings (see below) |
+| **Einstellungen** | in *Experte* first the expert settings (see below); then, folded, the setup check with the sensor picker, the installation assistant (start values) and the import of old measurements. While the setup is not finished it stands on top (0.113.1) |
 | **Entwicklung** | only in *Experte*: features under trial, each switched off until you switch it on (0.98.0), with a table of results from your house (0.99.0) |
 | **Diagnose → Verlauf** | all measured values over 6 h to 7 days |
 | **Diagnose → Heizkreise** | hydraulic balancing per circuit |
@@ -331,7 +331,7 @@ target − 0.1 K (0.92.0):
   `household_power_entity` (the house's use including the heat pump) FloorTwin learns the
   household per hour of day; with `battery_soc_entity` and `battery_capacity_kwh` the home
   battery is filled first (at most `battery_charge_max_kw` per hour). Pick the sensors under
-  "Einrichtung prüfen"; the values are expert options in the group "Speicher und Preise".
+  "Einrichtung prüfen"; the values are expert options in the group "Strompreis und Haushalt".
 - **Sun protection:** with `sun_protection_entity` the forecasts no longer keep the blinds' state
   of now for the whole day: after the first hour they take the learned share of each hour the
   blinds were closed while the sun shone (last 28 days).
@@ -366,9 +366,16 @@ configuration options*.
 
 ### Expert options
 **Einstellungen → Experteneinstellungen** on the dashboard lists every expert option in groups
-(operation, control, rooms and comfort, storage and prices, PV and weather forecast, hot water,
-heat pump, power forecast and COP, model and fit, further sensors, cooling, MQTT) with its help
-text, the current value and the default. The options used most stand on top of each group, the rest
+with its help text, the current value and the default. Since 0.113.1 options that act on the same
+thing stand together, in five areas:
+
+- **Raum und Vorlauf:** Räume und Komfort (with the comfort band), Regler C, Vorlauf
+- **Wärmepumpe:** Verdichter (frequency, power, run time, starts), Gradminuten und Abtauung, Warmwasser, Kühlung
+- **Speicherplan und Strom:** Speicherplan, Strompreis und Haushalt, PV- und Wetterprognose, Stromprognose und COP
+- **Hausmodell:** Modell und Fit, Unerklärte Wärme und Lüften, Modellwerte
+- **System:** Betrieb, Zusätzliche Sensoren, MQTT
+
+The options used most stand on top of each group, the rest
 below under *Feinabstimmung*; the search field finds an option by its name or help text, and
 *nur geänderte* shows only the values you changed (0.102.0). Change a value and press *Speichern*;
 FloorTwin writes it into the add-on configuration and picks it up in the next cycle.
@@ -542,7 +549,7 @@ PV heat that will not come. "Modell & Fit" lists the corrected hours. Option
 the option `disturbance_forecast` = `off` (default `fade`) the plan leaves it out. In tests that made
 the forecast 12–24 h ahead more accurate at the same cost, but on one cold morning the room was
 below the band a little longer. The comfort start and controller C always count it. The option is in the
-dashboard under Einstellungen → Experteneinstellungen → Modell und Fit (view Experte).
+dashboard under Einstellungen → Experteneinstellungen → Unerklärte Wärme und Lüften (view Experte).
 
 **Missing heat (0.97.0, observation only).** "Modell & Fit" shows how much heat the model lacks on
 average over the last 7 days and whether the forecast would be more accurate with it. It is only

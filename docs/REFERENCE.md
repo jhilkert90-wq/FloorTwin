@@ -200,12 +200,15 @@ a section that fails to load shows "Dieser Bereich konnte nicht geladen werden: 
 and the other sections still work. The full traceback is in the add-on log ("Einstellungen:
 section … failed").
 
-**Expert options (0.81.0, new order in 0.102.0).** Twelve groups: Betrieb, Regelung, Räume und Komfort,
-Speicher und Preise, PV- und Wetterprognose, Warmwasser, Wärmepumpe, Stromprognose und COP, Modell und
-Fit, Zusätzliche Sensoren, Kühlung, MQTT. The options used most stand on top of a group, the others
+**Expert options (0.81.0, new order in 0.113.1).** Seventeen groups in five areas: *Raum und Vorlauf* (Räume und
+Komfort, Regler C, Vorlauf), *Wärmepumpe* (Verdichter, Gradminuten und Abtauung, Warmwasser, Kühlung),
+*Speicherplan und Strom* (Speicherplan, Strompreis und Haushalt, PV- und Wetterprognose, Stromprognose und COP),
+*Hausmodell* (Modell und Fit, Unerklärte Wärme und Lüften, Modellwerte) and *System* (Betrieb, Zusätzliche
+Sensoren, MQTT). An option stands where it acts, whatever its name starts with: `storage_min_run_hours` is under
+Verdichter. The options used most stand on top of a group, the others
 collapsed below (*Feinabstimmung*). The search field looks in name, option key and help text; *nur
 geänderte* shows the options whose value differs from the default. Order and groups are
-`web/settings.EXPERT_GROUPS`; names and values of the options did not change.
+`web/settings.EXPERT_AREAS`; names and values of the options did not change.
 
 ## Page "Entwicklung" (0.98.0)
 Every new feature appears first on the page **Entwicklung** (view *Experte*) and is switched off.
@@ -2132,7 +2135,7 @@ In spring the course is as good as knowing the real state; in December the sun t
 ## Household and home battery (0.95.0)
 The storage plan may heat with the PV **surplus**: the PV forecast minus what the house uses.
 Up to 0.94.0 that was a fixed value (`household_power_offset_kw`) in every hour, and a home battery
-charging from the same PV was ignored. Three expert options (group "Speicher und Preise") refine
+charging from the same PV was ignored. Three expert options (group "Strompreis und Haushalt") refine
 it:
 - `household_power_entity`: the house's electricity use **including** the heat pump (W or kW,
   without battery charging). Each cycle learns the household without the heat pump
@@ -2439,6 +2442,8 @@ German column names; the import also reads the English ones (`room`, `sensor`, `
   and "Kamin neu lernen" (starts the nightly fit now). Without `fireplace_temp_entity` a short
   explanation.
 - **Einstellungen** (0.67.0)
+  - Order (0.113.1): the expert settings first (view *Experte*), then the cards below, folded; a card or group stays as
+    you left it, also after saving. While the setup check has open points or no fit exists yet, the setup comes first.
   - Einrichtung prüfen (0.94.0): the setup check with the sensor picker (see "Setup check");
   - Einrichtung: the house data form with a live preview (parameters new / current / fitted,
     plausibility checks, heating curve and heat load, step response); "Übernehmen" writes the

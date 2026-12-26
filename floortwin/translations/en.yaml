@@ -177,7 +177,7 @@ configuration:
     description: 'FloorTwin publishes the compressor frequency (Hz) that gives the wanted heat, learned from the compressor profile, to the output entity. Your automation passes it to the heat pump''s max. frequency setting. While limiting, the degree minutes are kept deep (high stage wanted) or, when the smallest stage is enough, shallow. Off = the output shows the max. value.'
   hp_freq_limit_switch_entity:
     name: '[HP] Frequency limit switch (optional)'
-    description: 'An input_boolean that switches the limit on and off live. Empty = the option above decides.'
+    description: 'An input_boolean that switches the limit on and off live. Empty = the option "Compressor frequency limit" decides.'
   hp_freq_limit_entity:
     name: '[HP] Frequency limit output entity'
     description: 'FloorTwin writes the cap in Hz here (whole numbers).'

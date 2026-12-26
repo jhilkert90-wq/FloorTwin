@@ -1,5 +1,9 @@
 # Progress
 
+## Changed (0.113.1)
+- Page "Einstellungen": expert settings first, 17 groups in five areas (`EXPERT_AREAS`), setup, start values and import
+  folded below; edits of expert options count as unsaved changes (before, the automatic refresh could drop them).
+
 ## Added (0.113.0)
 - Under trial: `comfort_start_after_fall` (`comfortguard.expected_low`, `observe`, `note`): further trigger of the comfort start
   from the measured room, its fall and the learned after-fall; learned, logged and shown also while off.

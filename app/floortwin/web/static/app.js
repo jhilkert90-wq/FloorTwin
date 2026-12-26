@@ -2314,7 +2314,7 @@ function importHTML(I, ing) {
   if (I.series.length) {
     const nRoom = I.series.filter((x) => x.target === "indoor_temp_entity").length;
     const v = I.valve;
-    mapping = `<div class="card mt form"><h3>${tr("2 · Spalten zuordnen")}</h3>
+    mapping = `<div class="mt form"><h4>${tr("2 · Spalten zuordnen")}</h4>
       <p class="sub">${tr("Nur Spalten mit Sensor werden übernommen. Faktor rechnet die Einheit um (z. B. kW → W = 1000). Gewicht gilt nur, wenn mehrere Spalten auf Raumtemperatur liegen.")}</p>
       ${ing ? editTable("imptab", IMP_COLS(I.targets), I.series) : recTable({ columns: [tr("Serie"), tr("Einheit"), tr("Von"), tr("Bis"), tr("Punkte"), tr("Sensor")], rows: I.series.map((x) => [x.id, x.unit, x.from, x.to, x.points, (I.targets.find((t) => t.key === x.target) || {}).label || "–"]) })}
       <div id="impopts" class="mt">
@@ -2346,14 +2346,14 @@ function importHTML(I, ing) {
         ${va ? `<p class="sub">${tr("Rücklauf-Ventil aus der Kellertemperatur: im Mittel {0} % offen.", [fmt(va.open_pct, 0)])}${va.agreement ? ` ${tr("Abgleich mit der Ventil-Spalte ({0} h gemeinsam): {1} % gleich, offen {2} % (echt) gegen {3} % (abgeleitet).", [fmt(va.agreement.hours, 0), fmt(va.agreement.agree_pct, 0), fmt(va.agreement.open_real_pct, 0), fmt(va.agreement.open_derived_pct, 0)])}` : ""}</p>${va.mostly_open ? `<p class="warnbox">${tr("Das Ventil ist laut Kellertemperatur meist offen. Dann lässt sich der Abzweig nicht von der Grundwärme trennen und wird im Fit festgehalten – bitte die Grenze ({0} °C) prüfen.", [num(va.cold_c)])}</p>` : ""}` : ""}
         ${M.months.months.length ? `<h4 class="mt">${tr("Tage je Monat")}</h4><div id="imp-months" class="chart" style="height:${chartH(220)}px"></div>` : ""}`;
     }
-    result = `<div class="card mt"><h3>${tr("3 · Übernommen")}</h3>${st}${man}</div>`;
+    result = `<div class="mt"><h4>${tr("3 · Übernommen")}</h4>${st}${man}</div>`;
   }
   const seeds = I.seed_files.length ? `<h4 class="mt">${tr("Startdaten für den nächtlichen Fit")}</h4><p class="sub">${tr("Fit-Raster – werden beim nächsten Fit übernommen.")}</p><ul class="lines">${I.seed_files.map((f) => `<li><code>${esc(f.name)}</code> – ${fmt(f.bytes / 1e6, 1)} MB ${actionBtn("seed_delete_file", tr("Löschen"), { body: { name: f.name }, confirm: `${f.name} ${tr("löschen?")}`, reload: true })}<span class="act-msg sub"></span></li>`).join("")}</ul>` : "";
-  return `<div class="card mt"><h3>${tr("Alte Messwerte importieren")}</h3>${forget}
+  return secCard("import", tr("Alte Messwerte importieren"), !!I.series.length && !I.manifest, `${forget}
       <h4>${tr("1 · Dateien")}</h4><p class="sub">${tr("Verlauf aus InfluxDB (1.x- und 2.x-CSV), aus dem Home-Assistant-Verlauf oder als breite Tabelle, auch als .csv.gz / .zip. Ein Fit-Raster von FloorTwin (two_node_seed.csv.gz) wird erkannt und direkt als Startdaten abgelegt. Große CSV-Dateien am besten vorher zippen (≈ 10× kleiner); bis 1 GB je Datei, sonst per Samba nach")} <code>addon_configs/&lt;slug&gt;/floortwin/import/files</code> ${tr("kopieren.")}</p>
       ${files}${up}
-      ${ing && I.files.length ? `<div class="mt">${actionBtn("import_analyse", tr("Analysieren"), { primary: true, reload: true })} <span class="act-msg sub"></span></div>` : ""}${ing ? "" : ingOnly()}${seeds}</div>
-    ${mapping}${result}`;
+      ${ing && I.files.length ? `<div class="mt">${actionBtn("import_analyse", tr("Analysieren"), { primary: true, reload: true })} <span class="act-msg sub"></span></div>` : ""}${ing ? "" : ingOnly()}${seeds}
+    ${mapping}${result}`);
 }
 /* 0.81.0: expert options – Home Assistant's configuration tab shows only the basic ones */
 function expertValue(o) {
@@ -2385,8 +2385,9 @@ function filterExpert(root) {
   [...root.querySelectorAll("#expgroups details")].reverse().forEach((d) => {
     const any = !!d.querySelector("tr[data-find]:not([hidden])");
     d.hidden = !any;
-    d.open = on && any;
+    d.open = on ? any : !!(S.secOpen || {})[d.dataset.keep];
   });
+  root.querySelectorAll("#expgroups .exparea").forEach((a) => { a.hidden = !a.querySelector("tr[data-find]:not([hidden])"); });
   root.querySelectorAll("#expgroups .scroll").forEach((t) => { t.hidden = !t.querySelector("tr[data-find]:not([hidden])"); });
   const none = root.querySelector("#expnone");
   if (none) none.hidden = hits > 0;
@@ -2396,12 +2397,6 @@ function wireExpert(root) {
 }
 function expertHTML(E, ing) {
   if (!E) return "";
-  const groups = E.groups.map((g) => {
-    const often = g.options.filter((o) => !o.fine), fine = g.options.filter((o) => o.fine), n = (l) => l.filter((o) => o.changed).length;
-    const mark = (l) => `<span class="sub">(${l.length}${n(l) ? ` · ${tr("{0} geändert", [n(l)])}` : ""})</span>`;
-    return `<details class="mt"><summary><b>${esc(g.name)}</b> ${mark(g.options)}</summary>${often.length ? expertRows(often, ing) : ""}
-      ${fine.length && often.length ? `<details class="mt fine"><summary>${tr("Feinabstimmung")} ${mark(fine)}</summary>${expertRows(fine, ing)}</details>` : fine.length ? expertRows(fine, ing) : ""}</details>`;
-  }).join("");
   const M = E.mqtt || {};
   const age = M.age_s != null ? ` ${tr("Stand: vor {0} min", [Math.round(M.age_s / 60)])}` : "";
   const mqttLine = M.via === "mqtt"
@@ -2409,13 +2404,22 @@ function expertHTML(E, ing) {
     : M.via === "rest"
       ? `<span class="pill warn">REST</span> ${M.enabled === false ? tr("MQTT-Discovery ist aus: die eigenen Sensoren laufen über die REST-API und haben in Home Assistant keine eindeutige ID.") : tr("Kein MQTT-Broker erreichbar: die eigenen Sensoren laufen über die REST-API ohne eindeutige ID. Broker unter MQTT eintragen (Adresse, Benutzer, Passwort) oder das Mosquitto-Add-on nutzen.")}${age}`
       : `<span class="pill">MQTT ?</span> ${tr("Die Regelschleife hat noch keinen Status gemeldet (sie startet gerade oder läuft nicht).")}`;
-  return `<div class="card mt"><h3>${tr("Experteneinstellungen")}</h3>
+  const one = (g) => {
+    const often = g.options.filter((o) => !o.fine), fine = g.options.filter((o) => o.fine), n = (l) => l.filter((o) => o.changed).length;
+    const mark = (l) => `<span class="sub">(${l.length}${n(l) ? ` · ${tr("{0} geändert", [n(l)])}` : ""})</span>`;
+    return `<details class="mt" data-keep="exp:${esc(g.name)}"><summary><b>${esc(g.name)}</b> ${mark(g.options)}</summary>${g.options.some((o) => o.key === "mqtt_host") && M.via !== "rest" ? `<p class="sub">${mqttLine}</p>` : ""}${often.length ? expertRows(often, ing) : ""}
+      ${fine.length && often.length ? `<details class="mt fine" data-keep="fine:${esc(g.name)}"><summary>${tr("Feinabstimmung")} ${mark(fine)}</summary>${expertRows(fine, ing)}</details>` : fine.length ? expertRows(fine, ing) : ""}</details>`;
+  };
+  // 0.113.1: the groups stand under areas (settings.EXPERT_AREAS)
+  const areas = [...new Set(E.groups.map((g) => g.area))];
+  const groups = areas.map((a) => `<section class="exparea"><h4>${esc(a)}</h4>${E.groups.filter((g) => g.area === a).map(one).join("")}</section>`).join("");
+  return `<div class="card mt" id="expert"><h3>${tr("Experteneinstellungen")}</h3>
     <p class="sub">${tr("Die Konfiguration in Home Assistant zeigt nur die Grundeinstellungen. Die übrigen {0} Optionen haben gute Standardwerte; hier kannst du sie ansehen und ändern.", [E.count])}</p>
-    <p class="sub">${mqttLine}</p>
+    ${M.via === "rest" ? `<p class="sub">${mqttLine}</p>` : ""}
     <div class="expbar"><input type="search" id="expfind" placeholder="${tr("Option suchen")}" aria-label="${tr("Option suchen")}"> <label class="cb inl"><input type="checkbox" id="expchanged"> ${tr("nur geänderte")}</label></div>
     <p class="sub" id="expnone" hidden>${tr("Keine Option gefunden.")}</p>
-    <div id="expgroups">${groups}</div>
-    ${ing ? `<div class="mt">${actionBtn("expert_save", tr("Speichern"), { primary: true, reload: true })} ${E.saved_defaults ? actionBtn("expert_cleanup", tr("Auf Standard aufräumen ({0})", [E.saved_defaults]), { reload: true, confirm: tr("Gespeicherte Expertenoptionen, die ihrem Standardwert entsprechen, entfernen? Geänderte Werte bleiben.") }) : ""} <span class="act-msg sub"></span></div>` : ingOnly()}</div>`;
+    <div id="expgroups" class="form">${groups}</div>
+    ${ing ? `<div class="mt expsave">${actionBtn("expert_save", tr("Speichern"), { primary: true, reload: true })} ${E.saved_defaults ? actionBtn("expert_cleanup", tr("Auf Standard aufräumen ({0})", [E.saved_defaults]), { reload: true, confirm: tr("Gespeicherte Expertenoptionen, die ihrem Standardwert entsprechen, entfernen? Geänderte Werte bleiben.") }) : ""} <span class="act-msg sub"></span></div>` : ingOnly()}</div>`;
 }
 COLLECT.expert_save = () => {
   const E = (S.settings || {}).expert;
@@ -2447,10 +2451,10 @@ function setupHTML(C, ing) {
   const head = n.bad ? tr("{0} offen", [n.bad]) : n.warn ? hints(n.warn) : tr("alles in Ordnung");
   const topics = (C.optional || []).map((g) => `<details class="mt topic" data-topic="${esc(g.key)}"${g.warn ? " open" : ""}><summary><b>${esc(g.name)}</b> <span class="sub">${tr("{0} von {1} eingetragen", [g.set, g.items.length])}</span>${g.warn ? ` <span class="pill warn">${hints(g.warn)}</span>` : ""}</summary>
     <ul class="checklist">${g.items.map((it) => setupRow(it, ing)).join("")}</ul></details>`).join("");
-  return `<div class="card" id="setup"><h3>${tr("Einrichtung prüfen")} <span class="pill ${n.bad ? "bad" : n.warn ? "warn" : "ok"}">${head}</span></h3>
+  return secCard("setup", `${tr("Einrichtung prüfen")} <span class="pill ${n.bad ? "bad" : n.warn ? "warn" : "ok"}">${head}</span>`, !!n.bad || !isExpert(), `
     <p class="sub">${C.live ? tr("Werte direkt aus Home Assistant.") : tr("Werte aus dem letzten Regelzyklus.")} ${tr("Die Sensoren lassen sich hier auswählen; sie landen in derselben Konfiguration wie im Konfigurationstab des Add-ons.")} <a href="${GUIDE}" target="_blank" rel="noopener">${tr("Anleitung")}</a></p>
     <ul class="checklist">${C.items.map((it) => setupRow(it, ing)).join("")}</ul>
-    ${topics ? `<h4 class="mt">${tr("Weitere Sensoren (freiwillig)")}</h4><p class="sub">${tr("FloorTwin läuft auch ohne sie. Jeder zusätzliche Sensor macht das Modell oder den Plan genauer.")}</p>${topics}` : ""}${ing ? "" : actionNote()}</div>`;
+    ${topics ? `<h4 class="mt">${tr("Weitere Sensoren (freiwillig)")}</h4><p class="sub">${tr("FloorTwin läuft auch ohne sie. Jeder zusätzliche Sensor macht das Modell oder den Plan genauer.")}</p>${topics}` : ""}${ing ? "" : actionNote()}`);
 }
 function pickOptions(j, needle) {
   const words = needle.toLowerCase().split(/\s+/).filter(Boolean);
@@ -2544,7 +2548,7 @@ function wireGuide(root) {
     if (d.dataset.step in S.stepOpen && !(d.open)) d.open = S.stepOpen[d.dataset.step];
     d.querySelector("summary").addEventListener("click", () => { S.stepOpen[d.dataset.step] = !d.open; });
   });
-  root.querySelectorAll("[data-goto]").forEach((b) => b.addEventListener("click", () => { const el = document.getElementById(b.dataset.goto); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }));
+  root.querySelectorAll("[data-goto]").forEach((b) => b.addEventListener("click", () => { const el = document.getElementById(b.dataset.goto); if (el && el.closest("details")) el.closest("details").open = true; if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }));
   root.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", async () => {
     const pre = document.getElementById(b.dataset.copy);
     try { await navigator.clipboard.writeText(pre.textContent); b.textContent = tr("Kopiert"); }
@@ -2561,25 +2565,41 @@ COLLECT.guide_limits = () => {
   return { min, max };
 };
 const secErr = (x) => `<div class="card mt"><p class="msgbox warning">${tr("Dieser Bereich konnte nicht geladen werden: {0}", [esc(x.error)])}</p></div>`;
+/* 0.113.1: a card that folds; data-keep = stays as the person left it, also after saving */
+function secCard(key, title, open, body) {
+  return `<details class="card mt sec" id="${key}" data-keep="${key}"${open ? " open" : ""}><summary><h3>${title}</h3></summary>${body}</details>`;
+}
+function wireKeep(root) {
+  S.secOpen = S.secOpen || {};
+  root.querySelectorAll("details[data-keep]").forEach((d) => {
+    if (d.dataset.keep in S.secOpen) d.open = S.secOpen[d.dataset.keep];
+    d.querySelector("summary").addEventListener("click", () => { S.secOpen[d.dataset.keep] = !d.open; });
+    d.addEventListener("toggle", () => { if (d.open) S.charts.forEach((c) => { if (d.contains(c.getDom())) c.resize(); }); });   // drawn while folded: no width yet
+  });
+}
 function renderSettings(root) {
   const D = S.settings || {}, W = D.wizard || {}, I = D.import || {};
   const ing = S.meta && S.meta.ingress;
-  root.innerHTML = `${dirtyNote()}
-    ${D.guide && D.guide.error ? secErr(D.guide) : guideHTML(D.guide, ing)}
-    ${D.setup && D.setup.error ? secErr(D.setup) : setupHTML(D.setup, ing)}
-    ${W.error ? secErr(W) : `<div class="card mt"><h3>${tr("Einrichtung – Startwerte aus den Hausdaten")}</h3>
+  // 0.113.1: the settings come first; what is needed once stands below, collapsed. While the setup is not finished it leads.
+  const fresh = !!((D.setup || {}).counts || {}).bad || W.has_fitted === false;
+  const setup = D.setup && D.setup.error ? secErr(D.setup) : setupHTML(D.setup, ing);
+  const house = W.error ? secErr(W) : secCard("house", tr("Einrichtung – Startwerte aus den Hausdaten"), W.has_fitted === false, `
       <p class="sub">${tr("Aus wenigen Hausdaten errechnet FloorTwin die ersten Modellparameter. Der nächtliche Fit verbessert sie danach aus den Messwerten – die Startwerte müssen nur ungefähr stimmen.")}</p>
       ${wzFormHTML(W)}
       <div id="wzprev" class="mt">${wzPreviewHTML(S.wzPrev)}</div>
       <p class="sub mt">${W.has_fitted ? tr("Es gibt bereits gefittete Werte. „Übernehmen“ schreibt die Startwerte in die Konfiguration und stellt <code>two_node_params_source</code> auf <code>auto</code>: FloorTwin rechnet weiter mit dem Fit, die Startwerte wirken erst, wenn du auf <code>config</code> umstellst oder der Fit zurückgesetzt wird.") : tr("„Übernehmen“ schreibt die Startwerte und stellt <code>two_node_params_source</code> auf <code>auto</code>: sobald der nächtliche Fit gelaufen ist, rechnet FloorTwin mit den gelernten Werten.")}</p>
-      ${ing ? `<div>${actionBtn("wizard_apply", tr("Übernehmen"), { primary: true, reload: true, confirm: tr("Die Startwerte in die Add-on-Optionen schreiben?") })} <span class="act-msg sub"></span></div>` : ingOnly()}</div>`}
+      ${ing ? `<div>${actionBtn("wizard_apply", tr("Übernehmen"), { primary: true, reload: true, confirm: tr("Die Startwerte in die Add-on-Optionen schreiben?") })} <span class="act-msg sub"></span></div>` : ingOnly()}`);
+  const expert = !isExpert() ? expertHint(tr("Die Experteneinstellungen (alle weiteren Optionen) zeigt die Ansicht Experte.")) : D.expert && D.expert.error ? secErr(D.expert) : expertHTML(D.expert, ing);
+  root.innerHTML = `${dirtyNote()}
+    ${D.guide && D.guide.error ? secErr(D.guide) : guideHTML(D.guide, ing)}
+    ${fresh ? setup + house + expert : expert + setup + house}
     ${I.error ? secErr(I) : importHTML(I, ing)}
-    ${!isExpert() ? expertHint(tr("Die Experteneinstellungen (alle weiteren Optionen) zeigt die Ansicht Experte.")) : D.expert && D.expert.error ? secErr(D.expert) : expertHTML(D.expert, ing)}
     <div class="card mt"><h3>${tr("Heizkreise")}</h3><p class="sub">${tr("Räume, Heizkreise, Verteiler, neue Ablesungen und gesperrte Nächte bearbeitest du auf der Seite")} <a href="#/heizkreise">${tr("Heizkreise")}</a>.</p></div>`;
   wireActions(root);
   wireForms(root);
   wireDiscard();
   wireExpertHint(root);
+  wireKeep(root);
   const form = $("#wzform");
   if (form) {
   form.addEventListener("input", () => { S.wz = wzValues(); clearTimeout(wzT); wzT = setTimeout(wzRefresh, 400); });

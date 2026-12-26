@@ -8,6 +8,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.113.1] - 2026-12-26
+
+### Changed
+- Einstellungen: the expert settings now come first (view *Experte*). Options that belong together stand together, in five
+  areas: room and supply, heat pump, storage plan and electricity, house model, system. For example frequency, power, run
+  time and starts of the compressor are in one group. The setup check, the start values and the import follow below, folded;
+  while the setup is not finished it stays on top. Values, names and defaults of the options did not change.
+- Einstellungen: groups stay open after saving, the values stand closer to their names, and *Speichern* stays in view while
+  there are unsaved changes.
+
+### Fixed
+- Einstellungen: a changed expert option that was not saved yet could be lost when the page refreshed itself. The page now
+  waits, as with the other forms.
+
 ## [0.113.0] - 2026-12-26
 
 ### Added
@@ -2603,7 +2617,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.113.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.113.1...HEAD
+[0.113.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.113.0...v0.113.1
 [0.113.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.112.0...v0.113.0
 [0.112.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.111.3...v0.112.0
 [0.111.3]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.111.2...v0.111.3

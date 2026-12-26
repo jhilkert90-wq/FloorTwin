@@ -245,7 +245,7 @@ Browser beginnt mit Standard. Ein Link auf eine Diagnoseseite (z. B. *Heizkreise
 | **Plan & Speicher** | die letzten 24 h und den Plan auf einer Zeitachse, Ersparnis und Kosten des Plans und die Ersparnis je Plan; in *Experte* auch die Stundentabelle, Wärme, Preis und Grenzen je Stunde, Raumband, Estrich, COP, eine Was-wäre-wenn-Simulation, geplant gegen geliefert und Nachrechnungen vergangener Tage |
 | **Statistik** | Wärme, Strom, Arbeitszahl (COP über den Zeitraum) und Kosten je Tag, Woche, Monat und Jahr; Heizen und Warmwasser getrennt; Ersparnis gegen zwei Vergleiche (unten) |
 | **Wärmepumpe & Warmwasser** | die Wärmepumpe jetzt, ihre Frequenzbegrenzung und die Abtauungen von heute, dann Warmwasserspeicher und Plan (falls eingerichtet); in *Experte* das gelernte Leistungsprofil, die Diagramme zu Begrenzung und Abtauung und die Lernknöpfe |
-| **Einstellungen** | die Prüfliste mit der Sensorauswahl, der Einrichtungsassistent (Startwerte), der Import alter Messwerte; in *Experte* auch die Experteneinstellungen (siehe unten) |
+| **Einstellungen** | in *Experte* zuerst die Experteneinstellungen (siehe unten); danach eingeklappt die Prüfliste mit der Sensorauswahl, der Einrichtungsassistent (Startwerte) und der Import alter Messwerte. Solange die Einrichtung nicht fertig ist, steht sie oben (0.113.1) |
 | **Entwicklung** | nur in *Experte*: Funktionen in Erprobung, jede aus, bis du sie einschaltest (0.98.0), mit einer Tabelle der Ergebnisse aus deinem Haus (0.99.0) |
 | **Diagnose → Verlauf** | alle Messwerte über 6 h bis 7 Tage |
 | **Diagnose → Heizkreise** | hydraulischer Abgleich je Heizkreis |
@@ -343,7 +343,7 @@ Sollwert − 0,1 K gezählt (0.92.0):
   (Verbrauch des Hauses einschließlich Wärmepumpe) lernt FloorTwin den Haushalt je Stunde des Tages; mit
   `battery_soc_entity` und `battery_capacity_kwh` lädt zuerst der Hausakku (höchstens
   `battery_charge_max_kw` je Stunde). Die Sensoren wählst du unter „Einrichtung prüfen“, die Werte stehen in
-  der Expertengruppe „Speicher und Preise“.
+  der Expertengruppe „Strompreis und Haushalt“.
 - **Sonnenschutz:** Mit `sun_protection_entity` übernehmen die Prognosen den Zustand der Jalousien von jetzt
   nicht mehr für den ganzen Tag: Nach der ersten Stunde gilt der gelernte Anteil jeder Stunde, in der die
   Jalousien bei Sonne geschlossen waren (letzte 28 Tage).
@@ -377,10 +377,17 @@ Konfigurationsoptionen anzeigen lässt.
 | `cooling_mode` | `off` oder `shadow` (Kühlen wird gerechnet, nicht geregelt) |
 
 ### Expertenoptionen
-**Einstellungen → Experteneinstellungen** im Dashboard zeigt alle Expertenoptionen in Gruppen (Betrieb,
-Regelung, Räume und Komfort, Speicher und Preise, PV- und Wetterprognose, Warmwasser, Wärmepumpe,
-Stromprognose und COP, Modell und Fit, Zusätzliche Sensoren, Kühlung, MQTT) mit Hilfetext, aktuellem Wert
-und Vorgabe. Oben in jeder Gruppe steht, was man am ehesten braucht, der Rest darunter unter
+**Einstellungen → Experteneinstellungen** im Dashboard zeigt alle Expertenoptionen in Gruppen
+mit Hilfetext, aktuellem Wert und Vorgabe. Seit 0.113.1 stehen Optionen, die dasselbe betreffen, zusammen, in
+fünf Bereichen:
+
+- **Raum und Vorlauf:** Räume und Komfort (mit dem Komfortband), Regler C, Vorlauf
+- **Wärmepumpe:** Verdichter (Frequenz, Leistung, Laufzeit, Starts), Gradminuten und Abtauung, Warmwasser, Kühlung
+- **Speicherplan und Strom:** Speicherplan, Strompreis und Haushalt, PV- und Wetterprognose, Stromprognose und COP
+- **Hausmodell:** Modell und Fit, Unerklärte Wärme und Lüften, Modellwerte
+- **System:** Betrieb, Zusätzliche Sensoren, MQTT
+
+Oben in jeder Gruppe steht, was man am ehesten braucht, der Rest darunter unter
 *Feinabstimmung*; das Suchfeld findet eine Option über Namen oder Hilfetext, und *nur geänderte* zeigt nur
 die Werte, die du geändert hast (0.102.0). Ändere einen Wert und drücke *Speichern*; FloorTwin schreibt ihn
 in die Konfiguration des Add-ons und nutzt ihn ab dem nächsten Zyklus.
@@ -556,7 +563,7 @@ Kochen, Gäste). Der Speicherplan nimmt an, dass das eine Weile anhält und dann
 `disturbance_forecast` = `off` (Vorgabe `fade`) lässt der Plan sie weg. In Tests war die Vorhersage für 12–24 h
 damit bei gleichen Kosten genauer, an einem kalten Morgen lag der Raum aber etwas länger unter dem Band. Der
 Notstart und der Regler C rechnen sie immer mit. Die Option steht im Dashboard unter Einstellungen →
-Experteneinstellungen → Modell und Fit (Ansicht Experte).
+Experteneinstellungen → Unerklärte Wärme und Lüften (Ansicht Experte).
 
 **Fehlende Wärme (0.97.0, nur Beobachtung).** „Modell & Fit“ zeigt, wie viel Wärme dem Modell im Mittel der
 letzten 7 Tage fehlt und ob die Vorhersage damit genauer wäre. Das wird nur protokolliert und ändert weder den

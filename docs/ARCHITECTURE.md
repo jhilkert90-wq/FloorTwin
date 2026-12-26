@@ -1367,7 +1367,8 @@ async and skips the language middleware, so it never waits for Home Assistant or
   `web/settings.py`: `expert_view()` groups the other keys (labels and help from the add-on
   translations, copied into the image as `addon_translations/`), `expert_save(body)` coerces and
   writes through `supervisor.save_options`, `expert_cleanup()` drops saved values equal to their
-  defaults with `supervisor.replace_options`.
+  defaults with `supervisor.replace_options`. 0.113.1: `EXPERT_AREAS` holds the groups by area (`EXPERT_GROUPS` is
+  derived), each group of the view carries `area`; `app.js` `secCard()` / `wireKeep()` fold cards and keep their state.
 - **Pages:** `app.js` `PAGES` holds five main pages and the `diag` pages of the Diagnose menu;
   `combo()` renders Plan + Speicher and Wärmepumpe + Warmwasser into one page; `ROUTES` maps the
   old hashes. `/api/meta` returns `features` (fireplace, dhw, nibe_gm, freqlimit, defrost, wind,

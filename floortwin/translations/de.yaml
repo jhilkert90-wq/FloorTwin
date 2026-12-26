@@ -170,7 +170,7 @@ configuration:
     description: 'FloorTwin gibt die Verdichterfrequenz (Hz), die die gewünschte Wärme liefert, aus dem gelernten Verdichterprofil auf die Ausgangs-Entität aus. Deine Automation gibt sie an die maximale Frequenz der Wärmepumpe weiter. Während der Begrenzung werden die Gradminuten tief gehalten (hohe Stufe gewünscht) bzw. flach, wenn die kleinste Stufe reicht. Aus = der Ausgang zeigt den Maximalwert.'
   hp_freq_limit_switch_entity:
     name: '[WP] Schalter Frequenzgrenze (optional)'
-    description: 'Ein input_boolean, das die Begrenzung live ein- und ausschaltet. Leer = die Option oben entscheidet.'
+    description: 'Ein input_boolean, das die Begrenzung live ein- und ausschaltet. Leer = die Option „Verdichter-Frequenzgrenze“ entscheidet.'
   hp_freq_limit_entity:
     name: '[WP] Ausgang Frequenzgrenze (Entität)'
     description: 'Hierhin schreibt FloorTwin die Grenze in Hz (ganze Zahlen).'

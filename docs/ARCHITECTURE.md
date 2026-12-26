@@ -55,7 +55,9 @@ the legacy `sensor.ml_heating_cost_offset` stays). `price.py` keeps the
    solved, the room without heat over the start delay is checked against the band edge; if it
    falls below, the plan's first hour is held on (`start_hold`) and the drive gets
    `push_to = clamp_max_abs` until the compressor runs. An announced start is held below the edge
-   or once the GM went half way to the start.
+   or once the GM went half way to the start. With `comfort_start_after_fall` (0.113.0) `expected_low` (measured room, its fall,
+   learned after-fall) is a further trigger; `observe` and `note` keep `rooms`, `falls`, `event(s)` in `state["comfort_start"]`
+   also while it is off, and the page *Entwicklung* reads them from the state file.
 5b. Heat pump drive (`floortwin/hpdrive.py`, 0.16.0): the outlet from C or the storage plan is
    adapted to the NIBE's degree-minute logic – start push (supply + GM gap / minutes left within
    `hp_start_max_delay_min`, longer for demands below `hp_min_heat_kw`; without the start sensor

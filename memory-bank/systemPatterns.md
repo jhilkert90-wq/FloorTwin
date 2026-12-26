@@ -129,6 +129,7 @@ and its own previous calculation in shadow.
   (target − max(expensive, 0.1)) → `start_hold` (plan row On_0 ≥ 1) and the drive's `push_to`
   = clamp max until the compressor runs. `hold_start` keeps an announced start (below the edge, or
   GM half way; `plan_prev` stores `announced_at` and `gm_at_announce`). Active storage only.
+  Under trial (0.113.0, `comfort_start_after_fall`): measured room − fall × delay − learned after-fall below the edge.
 - Shadow only (no effect on control).
 
 ## Nightly fit

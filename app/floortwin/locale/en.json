@@ -2165,5 +2165,20 @@
  "In teuren Stunden lässt der Speicherplan den Raum absinken. Weil er alle 10 Minuten neu rechnet, heizt er einen Fehler der Vorhersage unbemerkt weg. Eingeschaltet hält FloorTwin den Plan vom Beginn jeder Absenkung fest und vergleicht ihn einmal am Tag mit dem, was kam: Raum, zusätzliche Wärme und die Ursachen. An der Regelung ändert das nichts.": "In dear hours the storage plan lets the room cool down. Because it computes anew every 10 minutes, it heats away an error of the forecast unnoticed. Switched on, FloorTwin keeps the plan from the start of every lowering and compares it once a day with what followed: room, added heat and the causes. The control does not change.",
  "Nachgerechnet mit 12 Tagen eines Hauses, 7 Absenkungen ohne Kamin: Der Raum lag im Mittel 0,01 K unter dem Plan, mit der geplanten Wärme wären es 0,04 K gewesen, einzeln von 0,22 K darunter bis 0,12 K darüber.": "Recomputed with 12 days of one house, 7 lowerings without a fire: the room was 0.01 K below the plan on average, with the planned heat it would have been 0.04 K, single ones from 0.22 K below to 0.12 K above.",
  "Diagnose → Modell & Fit": "Diagnostics → Model & fit",
- "Dauer": "Duration"
+ "Dauer": "Duration",
+ "Früherer Notstart": "Earlier comfort start",
+ "Der Notstart ruft die Wärmepumpe, bevor der Raum unter das Komfortband fällt. Er rechnet bisher nur bis zum Verdichterstart, aber danach fällt der Raum meist noch weiter, weil die Wärme erst durch den Estrich muss. Eingeschaltet zählen zusätzlich die gemessene Raumtemperatur, wie schnell sie fällt und das gelernte Nachfallen. Die Wärmepumpe startet dann früher, manchmal in einer teuren Stunde. Bei Feuer und beim Lüften gilt nur der bisherige Notstart. Er muss eingeschaltet sein (comfort_start_enabled).": "The comfort start calls the heat pump before the room falls below the comfort band. So far it only looks ahead to the start of the compressor, but afterwards the room usually keeps falling, because the heat must first pass the screed. Switched on, the measured room temperature, how fast it falls and the learned fall after a start count as well. The heat pump then starts earlier, sometimes in a dear hour. During a fire and while airing only the previous comfort start applies. It must be switched on (comfort_start_enabled).",
+ "Nachgespielt mit 10 Tagen eines Hauses: 5-mal hätte er früher ausgelöst, bei 4 davon fiel der Raum danach wirklich unter das Band. Nachgerechnet über 25 Tage gab es etwa 8 % weniger Stunden unter dem Band, der Gewinn ist also klein.": "Replayed with 10 days of one house: it would have come earlier 5 times, and in 4 of them the room then really fell below the band. Recomputed over 25 days there were about 8 % fewer hours below the band, so the gain is small.",
+ "Nach dem Verdichterstart fällt der Raum hier noch um bis zu {k} K, gelernt aus {n} Starts.": "After the compressor starts the room here still falls by up to {k} K, learned from {n} starts.",
+ "Es rechnet noch mit {k} K Nachfallen, denn gelernt wird erst ab {m} Starts (bisher {n}).": "It still assumes a fall of {k} K after a start, because learning needs {m} starts (so far {n}).",
+ "Bisher hätte es keinen früheren Start gegeben.": "So far there would have been no earlier start.",
+ "gar nicht": "not at all",
+ "{n} min später": "{n} min later",
+ "Zeitpunkte, zu denen der frühere Notstart auslöst. Solange die Funktion aus ist, bleibt es beim bisherigen.": "Times at which the earlier comfort start comes. While the feature is off, the previous one stays in charge.",
+ "erwarteter Tiefpunkt": "expected lowest room",
+ "Bandgrenze": "Band edge",
+ "bisheriger Notstart": "previous comfort start",
+ "Verdichter lief": "compressor ran",
+ "tiefster Raum": "lowest room",
+ "Einstellungen → Experteneinstellungen → Räume und Komfort": "Settings → Expert settings → Rooms and comfort"
 }

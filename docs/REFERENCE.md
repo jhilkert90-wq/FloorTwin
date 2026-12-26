@@ -699,6 +699,17 @@ It ends when the compressor runs (the plan's minimum run keeps it going), when t
 above the edge again with no fall predicted, or after 180 min. In shadow mode the row only notes
 `would_start`. Log: `comfort_start` in each cycle row.
 
+**Earlier comfort start** (`comfort_start_after_fall`, 0.113.0, off, needs `comfort_start_enabled`). In addition to the rules
+above the comfort start begins when this expected lowest room is below the edge: measured room (mean of the last two readings)
+− its fall per hour over the last 60 min × the start delay − the after-fall.
+- The fall counts at most 0.15 K/h; below 0.02 K/h the room holds and nothing is triggered.
+- After-fall: room at the start − lowest room in the 3 h after it, from the last 40 starts out of a falling room, without fire,
+  airing or hot water. The value covers three of four starts, limited to 0.05–0.20 K; 0.10 K until 8 starts are known.
+- Not during a fire, an airing, hot water or a defrost; there the rules above apply alone.
+- It ends like the other, but on recovery only above the edge + 0.1 K + the after-fall. The reason in the log is `after_fall`.
+- Learning, the log (`comfort_start.after_fall` while the compressor is off) and the table run while it is off, too. The table
+  leaves out cases in which the compressor started within 10 min anyway.
+
 **No withdrawal of a start under way (0.83.0):** a start the plan announced (heat in hour 0 with
 the compressor off) stays held while the room is below the edge, or once the degree minutes have
 gone half the way from their value at the announcement to the start value (owner's night: withdrawn

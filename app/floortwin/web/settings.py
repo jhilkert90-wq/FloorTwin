@@ -392,7 +392,7 @@ EXPERT_GROUPS: List[Tuple[str, Tuple[str, ...], Tuple[str, ...]]] = [
      ("cascade_i_zone_k", "outlet_round_digits", "off_margin_k", "fallback_room_missing_min",
       "heating_min_thermal_power_kw", "defrost_recovery_grace_minutes")),
     (N_("Räume und Komfort"),
-     ("comfort_start_enabled", "room_control_mode", "room_control_max_shift_k"),
+     ("comfort_start_enabled", "comfort_start_after_fall", "room_control_mode", "room_control_max_shift_k"),
      ("balance_room_source",)),
     (N_("Speicher und Preise"),
      ("price_cheap_offset_k", "price_expensive_offset_k", "pv_offset_k", "fixed_price_eur_kwh",

@@ -8,6 +8,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.113.0] - 2026-12-26
+
+### Added
+- Entwicklung → **Früherer Notstart** (`comfort_start_after_fall`, under trial, off by default): the comfort start also
+  counts the measured room temperature, how fast it falls and how far it usually keeps falling after the compressor starts,
+  learned from your own starts. The heat pump is then called earlier when the room would leave the comfort band. The table on
+  the card shows when it would have come, also while it is off.
+
 ## [0.112.0] - 2026-12-25
 
 ### Added
@@ -2595,7 +2603,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.112.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.113.0...HEAD
+[0.113.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.112.0...v0.113.0
 [0.112.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.111.3...v0.112.0
 [0.111.3]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.111.2...v0.111.3
 [0.111.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.111.1...v0.111.2

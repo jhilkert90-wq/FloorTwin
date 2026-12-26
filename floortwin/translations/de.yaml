@@ -654,6 +654,9 @@ configuration:
   comfort_start_enabled:
     name: '[Speicher] Notstart vor dem Verlassen des Bands (Standard an)'
     description: 'Würde der Raum ohne Heizen innerhalb der Startverzögerung der Wärmepumpe unter die untere Bandgrenze fallen, startet FloorTwin sofort: Vorlauf-Anforderung auf das Maximum, bis der Verdichter läuft, dann Sanftanlauf. Ein begonnener Start wird nicht mehr zurückgezogen.'
+  comfort_start_after_fall:
+    name: '[Speicher] Früherer Notstart mit Nachfallen (in Erprobung)'
+    description: 'Der Notstart achtet auch auf die gemessene Raumtemperatur, wie schnell sie fällt und wie weit sie nach dem Verdichterstart meist noch weiterfällt. Die Wärmepumpe startet dann früher. Aus: wie bisher. Schalter und Auswertung auf der Seite „Entwicklung“.'
   room_control_mode:
     name: '[Räume] Regelung auf das gewichtete Raummittel (Standard shadow)'
     description: 'off = wie bisher (nur der Referenzfühler). shadow = Raummodelle lernen und das gewichtete Mittel unter Diagnose → Räume zeigen, ohne zu regeln. active = das Ziel des Referenzfühlers so verschieben, dass das gewichtete Mittel der Räume das Ziel hält. Gewichte unter Diagnose → Räume.'

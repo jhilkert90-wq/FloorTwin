@@ -440,6 +440,11 @@ Mit `pv_forecast_entity` plant FloorTwin die Sonne im Voraus.
             watts: "{{ forecast.watts }}"
   ```
 
+- **Früherer Notstart (0.113.0, in Erprobung):** Der Notstart schaut nur bis zum Verdichterstart voraus, danach fällt der
+  Raum aber meist noch weiter. Schalte **Entwicklung → Früherer Notstart** ein. Dann zählen auch die gemessene
+  Raumtemperatur, ihr Fallen in der letzten Stunde und das Nachfallen, das FloorTwin aus den Starts deiner Wärmepumpe
+  lernt. Die Wärmepumpe wird früher gerufen, manchmal in einer teuren Stunde. Die Tabelle zeigt, wann er gekommen wäre und
+  was der bisherige Notstart tat, auch solange die Funktion aus ist.
 - **Absenk-Protokoll (0.112.0, in Erprobung):** In teuren Stunden lässt der Plan den Raum absinken. Er rechnet alle
   10 Minuten neu und heizt einen Fehler der Vorhersage deshalb weg, bevor du ihn siehst. Schalte
   **Entwicklung → Absenk-Protokoll** ein. Einmal am Tag vergleicht FloorTwin den Plan vom Beginn jeder Absenkung mit dem,

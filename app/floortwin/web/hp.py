@@ -147,7 +147,7 @@ def windows_view(fst: Dict[str, Any], since=None) -> List[Dict[str, Any]]:
     return [{"t": datetime.fromtimestamp(float(w["end"]), tz=timezone.utc).isoformat(timespec="minutes"),
              "ended_by": w.get("ended_by"), "over": _f(-float(w["miss_kwh"])), "carry": _f(-float(w["carry_kwh"])), "minutes": _f(w["minutes"], 0),
              "expected": w.get("expected_min"), "hz": _f(w["hz"], 0), "temp": _f(w["temp"], 1), "changes": w["changes"],
-             "used": bool(w.get("used"))} for w in rows[-n:] + ([now] if now else [])]
+             "used": bool(w.get("used")), "loose": _f(w.get("loose_min"), 0)} for w in rows[-n:] + ([now] if now else [])]
 
 
 def freqlimit_view(hours: float = 24.0) -> Dict[str, Any]:

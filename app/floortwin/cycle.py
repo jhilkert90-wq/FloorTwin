@@ -20,7 +20,7 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
-from . import balance_job, import_job, blocking, comfortguard, copmap_job, building, config, dfprofile, freqctl, freqlimit, hpdrive, hpprofile, controller, cooling, defrostdue, fit, fireplace, forecast, heatwindow, loadforecast, outputs, dhw, dhw_calib, pricefill, presence, pricing, rooms, storage
+from . import balance_job, import_job, blocking, comfortguard, copmap_job, building, config, dfprofile, freqctl, freqlimit, hpdrive, hpprofile, controller, cooling, defrostdue, fit, fireplace, forecast, heatwindow, loadforecast, loosefix, outputs, dhw, dhw_calib, pricefill, presence, pricing, rooms, storage
 from . import model as tn
 from . import gains, health, household, lowering, missingheat, solar, stats, sunestimate
 from . import state as state_store
@@ -265,13 +265,20 @@ class FloorTwin:
                 freqlimit.fit_correction(st)         # the correction per frequency follows a relearned profile
         except Exception:
             LOGGER.debug("Correction per frequency failed", exc_info=True)
+        try:
+            loosefix.once(st, self.log_path)             # 0.119.0: old values, one time
+        except Exception:
+            LOGGER.warning("One-time correction of the learned values failed", exc_info=True)
         held = st.get("held") or {}
         cap = None                                   # 0.46.0: the cap in force since the last cycle
         if st.get("last_status") == "limiting" and held.get("hz") is not None \
                 and now - float(held.get("since") or now) >= 300.0:
             cap = float(held["hz"])
         try:
-            learned = freqlimit.learn(st, now, freq, self._delivered, temp, blocked, why=why, evap=evap, cap=cap)
+            if heatwindow.enabled() and not blocked and cap is not None and freq is not None and freq > cap + freqctl.LOOSE_HZ:
+                st["learn"], learned = {"t": float(now), "blocked": "freq_change"}, None   # 0.119.0: it ignores the limit
+            else:
+                learned = freqlimit.learn(st, now, freq, self._delivered, temp, blocked, why=why, evap=evap, cap=cap)
             if learned:
                 LOGGER.info("Frequency limit learned: %s", learned)
         except Exception:
@@ -287,7 +294,7 @@ class FloorTwin:
                     f_low = (lim or {}).get("f_min_hz", [None])[0]
                 info = freqlimit.decide(st, now, on=on, sending=bool(pub.active), demand_kw=float(demand_kw),
                                         temp=temp, dhw_on=dhw_on, f_low=f_low, evap=evap,
-                                        window=self._window(st, now, net_kw, temp, max_kw))
+                                        window=self._window(st, now, net_kw, temp, max_kw, states))
             except Exception:
                 LOGGER.warning("Frequency limit failed – released", exc_info=True)
                 info = {"enabled": on, "hz": freqlimit.max_hz(), "mode": None, "status": "error"}
@@ -332,7 +339,7 @@ class FloorTwin:
         return None if v is None else float(v)
 
     def _window(self, st: Dict[str, Any], now: float, net_kw: Optional[float], temp: Optional[float],
-                max_kw: Optional[float]):
+                max_kw: Optional[float], states: Optional[Dict[str, Any]] = None):
         """The heating window's plan for :func:`freqlimit.decide` (0.115.0), None = the usual limit."""
         if not heatwindow.enabled() or net_kw is None or net_kw <= 0.0 or temp is None:
             return None
@@ -346,8 +353,18 @@ class FloorTwin:
             held_kw = freqlimit.heat_at(float(held), float(temp), st) \
                 if held is not None and st.get("held_mode") == "cap" else None
             return heatwindow.plan(st, now, net_kw=float(net_kw), temp=float(temp), rh=self._humidity_now(), hz_for=hz_for,
-                                   max_kw=max_kw, held_kw=held_kw, history=self._window_history())
+                                   max_kw=max_kw, held_kw=held_kw, history=self._window_history(),
+                                   countdown=self._countdown(states or {}))
         return run
+
+    @staticmethod
+    def _countdown(states: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """The heat pump's countdown to the next defrost for the heating window, None without its sensor or a value."""
+        ent = config.HP_TIME_TO_DEFROST_ENTITY
+        if not ent or num((states.get(ent) or {}).get("state")) is None:
+            return None
+        return {"minutes": (dfprofile.live(states) or {}).get("minutes_to_defrost"),
+                "start": dfprofile.thresholds().get("countdown_start_min")}
 
     def _window_history(self) -> list:
         """Lengths of the earlier heating windows from the defrost history, read once per nightly update."""
@@ -390,7 +407,7 @@ class FloorTwin:
                                   net_kw=ctx.get("net_kw"), base_kw=base, temp=temp, rh=ctx.get("rh"),
                                   hz=ctx.get("hz") if ctx.get("status") == "limiting" else None,
                                   dhw=bool(ctx.get("dhw")), used=bool(ctx.get("window")),
-                                  setpoint=num(self.state.get("last_sent")))
+                                  setpoint=num(self.state.get("last_sent")), loose=bool(res.get("loose")))
         except Exception:
             LOGGER.warning("Account of the heating window failed", exc_info=True)
         cap = res.get("cap")
@@ -1360,7 +1377,7 @@ class FloorTwin:
                               running_now=running, cop_per_k=loss, heat_limits=limits,
                               prev_heat=prev_heat, run_hours_left=run_left,
                               prices_q=storage.quarter_prices(now_dt, hours, prices),    # 0.39.0
-                              heat_now_kw=self._delivered if running and self._delivered is not None
+                              heat_now_kw=self._heat_now(now, storage.hourly_means(ta, 1), hum) if running and self._delivered is not None
                               and self._delivered > 0 else None,                       # 0.82.0: soft start
                               start_hold=bool(hold),                                   # 0.83.0
                               target_shift=shift,                                      # 0.84.0
@@ -1836,6 +1853,20 @@ class FloorTwin:
             last["held"] = True
         m.fire_temp, m.fireplace = held["temp"], sh
         row["fire_temp_held"] = {"since": iso(held["since"]), "last_temp": held["last_temp"], "temp": held["temp"]}
+
+    def _heat_now(self, now: float, temps: Any, humidity: Any) -> float:
+        """The heat the plan's soft start begins with.  The plan is net of defrosts, the measurement is not; the calm
+        control (0.119.0) therefore starts from the net heat in force, or from the measured one times the net factor."""
+        kw = float(self._delivered)
+        if not heatwindow.enabled() or not self._defrost_net():
+            return kw
+        last = self.state.get("plan_q_applied") or {}
+        if float(last.get("kw") or 0.0) >= PLAN_OFF_KW and now - float(last.get("at") or 0.0) <= storage.PLAN_STEP_MAX_AGE_S:
+            return float(last["kw"])
+        temp, rh = _first(temps), _first(humidity)
+        r = freqlimit.hz_for_heat(kw, float(temp), self.state.get("freqlimit") or {}) if temp is not None else None
+        k = dfprofile.net_factor(r["hz"], float(temp), rh) if r else None
+        return kw * float(k) if k else kw
 
     def _soft_start(self, q: float, prev: Optional[float], plan: Dict[str, Any], occ0: Any,
                     c: Dict[str, Any]) -> float:

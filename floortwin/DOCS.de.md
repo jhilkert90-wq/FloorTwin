@@ -457,7 +457,9 @@ Mit `pv_forecast_entity` plant FloorTwin die Sonne im Voraus.
   Verdichtergrenze und die Sensoren für Verdichterfrequenz und thermische Leistung. Die Karte vergleicht beide Regelungen,
   auch solange die Funktion aus ist. Das Diagramm *Wärme je Heizfenster* ist die erste Karte der Seite *Wärmepumpe &
   Warmwasser* in der Ansicht *Experte*. Es zeigt auch das laufende Fenster und solche, die Warmwasser oder eine Pause beendet
-  hat.
+  hat. Seit 0.119.0 kommt die Dauer vom Abtau-Countdown der Wärmepumpe (`hp_time_to_defrost_entity`), sobald er läuft. Minuten
+  mehr als 10 Hz über der Grenze zählen als Wärme, FloorTwin lernt aber nicht daraus. Alte Werte werden nach dem
+  Update einmal korrigiert; der Stand davor bleibt in `freqlimit_before_0119.json` im Datenordner.
 - **Profilkorrektur je Frequenz (0.118.0, in Erprobung):** FloorTwin vergleicht die gemessene Wärme mit dem gelernten
   Verdichterprofil und korrigiert die Abweichung. Bisher gilt ein Wert je 2 °C Außentemperatur für alle Frequenzen. Schalte
   **Entwicklung → Profilkorrektur je Frequenz** ein. Dann wird die Korrektur auch je Frequenz gelernt und bei jedem neu

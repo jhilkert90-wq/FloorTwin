@@ -46,6 +46,8 @@ DEFAULT_LOST_HEAT = 0.3     # ... and the heat that arrives meanwhile (the recov
 KEEP = 300                  # windows kept
 HALF_LIFE_D = 45.0
 NEAR_K, NEAR_RH, NEAR_HZ = 1.5, 4.0, 8.0      # a similar window: distance that counts 1/e
+COUNTDOWN_AHEAD_MIN = 45.0  # no countdown yet: the defrost is at least this far away (start value of the countdown at most)
+LOOSE_LEARN_MIN = 10.0      # a window with more minutes above the limit teaches no length
 PRIOR_WEIGHT = 0.5          # weight of the start value: one similar window already counts double
 FACTOR_RANGE = (0.8, 1.2)
 MIN_LEARN_MIN = 10.0        # shorter windows teach nothing
@@ -121,7 +123,8 @@ def expect(st: Dict[str, Any], now: float, temp: float, rh: Optional[float], hz:
         p = [(float(r[key]), w) for r, w in rows if r.get(key) is not None]
         return (prior * PRIOR_WEIGHT + sum(v * w for v, w in p)) / (PRIOR_WEIGHT + sum(w for _, w in p))
 
-    length = [(float(r["minutes"]), w) for r, w in rows if r.get("full")]
+    length = [(float(r["minutes"]), w) for r, w in rows
+              if r.get("full") and float(r.get("loose_min") or 0.0) < LOOSE_LEARN_MIN]
     old = [(m, math.exp(-abs(t - temp) / NEAR_K - abs(f - hz) / NEAR_HZ)) for t, f, m in history or []]
     old = [(m, w) for m, w in old if w > 0.05]
     total = sum(w for _, w in old)
@@ -156,7 +159,7 @@ def running(st: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 def _open(w: Dict[str, Any], start: float, carry: float, full: bool) -> Dict[str, Any]:
     w["cur"] = {"start": float(start), "carry": round(carry, 3), "miss": carry, "full": full, "net": 0.0, "heat": 0.0,
                 "min": 0.0, "sf": 0.0, "st": 0.0, "srh": 0.0, "nrh": 0.0, "ctl_heat": 0.0, "ctl_base": 0.0,
-                "ctl_min": 0.0, "lost_min": 0.0, "lost_heat": 0.0, "changes": 0, "hz": None, "sp_changes": 0, "sp": None, "losing": False}
+                "ctl_min": 0.0, "lost_min": 0.0, "lost_heat": 0.0, "loose_min": 0.0, "changes": 0, "hz": None, "sp_changes": 0, "sp": None, "losing": False}
     return w["cur"]
 
 
@@ -166,15 +169,17 @@ def _finish(w: Dict[str, Any], now: float, end: str) -> None:
     w["cur"] = None
     if not cur or cur["min"] < MIN_LEARN_MIN:
         return
-    m = cur["min"]
+    m, loose = cur["min"], float(cur.get("loose_min") or 0.0)
     r: Dict[str, Any] = {
         "start": round(cur["start"]), "end": round(cur.get("heat_end") or now), "ended_by": end,
         "minutes": round(((cur.get("heat_end") or now) - cur["start"]) / 60.0, 1),
         "full": bool(cur["full"] and end == "defrost"), "temp": round(cur["st"] / m, 1),
-        "rh": round(cur["srh"] / cur["nrh"]) if cur["nrh"] else None, "hz": round(cur["sf"] / m, 1),
+        "rh": round(cur["srh"] / cur["nrh"]) if cur["nrh"] else None, "hz": round(cur["sf"] / (m - loose), 1) if m - loose >= 1.0 else float(cur["hz"] or 0.0),
         "net_kwh": round(cur["net"], 2), "heat_kwh": round(cur["heat"], 2), "carry_kwh": round(cur["carry"], 2),
         "miss_kwh": round(cur["miss"], 2), "changes": int(cur["changes"]), "sp_changes": int(cur["sp_changes"]), "expected_min": cur.get("expected_min"),
         "used": bool(cur.get("used"))}
+    if loose:
+        r["loose_min"] = round(loose, 1)
     if cur["ctl_min"] >= FACTOR_MIN and cur["ctl_base"] > 0:
         r["factor"] = round(float(np.clip(cur["ctl_heat"] / cur["ctl_base"], *FACTOR_RANGE)), 3)
     if end == "defrost":
@@ -185,9 +190,10 @@ def _finish(w: Dict[str, Any], now: float, end: str) -> None:
 def minute(st: Dict[str, Any], now: float, *, phase: str, freq: Optional[float], power_kw: Optional[float],
            net_kw: Optional[float], base_kw: Optional[float] = None, temp: Optional[float] = None,
            rh: Optional[float] = None, hz: Optional[float] = None, dhw: bool = False, used: bool = False,
-           setpoint: Optional[float] = None) -> None:
+           setpoint: Optional[float] = None, loose: bool = False) -> None:
     """Book one tick of the minute loop.  ``phase``: the phase of :func:`floortwin.freqctl.tick`,
-    ``net_kw``: the planned net heat, ``base_kw``: the compressor profile at the measured frequency."""
+    ``net_kw``: the planned net heat, ``base_kw``: the compressor profile at the measured frequency,
+    ``loose`` (0.119.0): the heat pump does not keep to the limit – the heat counts, the minute teaches nothing."""
     w = _store(st)
     last = w.get("t")
     w["t"] = float(now)
@@ -232,7 +238,10 @@ def minute(st: Dict[str, Any], now: float, *, phase: str, freq: Optional[float],
     if temp is None or freq is None or power_kw is None or dt <= 0:
         return
     cur["min"] += dt
-    cur["sf"] += freq * dt
+    if loose:
+        cur["loose_min"] = float(cur.get("loose_min") or 0.0) + dt
+    else:
+        cur["sf"] += freq * dt
     cur["st"] += temp * dt
     if rh is not None:
         cur["srh"] += rh * dt
@@ -240,7 +249,7 @@ def minute(st: Dict[str, Any], now: float, *, phase: str, freq: Optional[float],
     cur["net"] += net_kw * dt / 60.0
     cur["heat"] += power_kw * dt / 60.0
     cur["miss"] += (net_kw - power_kw) * dt / 60.0
-    if phase == "settled" and base_kw:
+    if phase == "settled" and base_kw and not loose:
         cur["ctl_min"] += dt
         cur["ctl_heat"] += power_kw * dt
         cur["ctl_base"] += base_kw * dt
@@ -251,11 +260,13 @@ def minute(st: Dict[str, Any], now: float, *, phase: str, freq: Optional[float],
 # ---------------------------------------------------------------------------
 def plan(st: Dict[str, Any], now: float, *, net_kw: float, temp: float, rh: Optional[float],
          hz_for: Callable[[float], float], max_kw: Optional[float] = None, held_kw: Optional[float] = None,
-         history: Optional[List[Tuple[float, float, float]]] = None) -> Dict[str, Any]:
+         history: Optional[List[Tuple[float, float, float]]] = None,
+         countdown: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """The mean heat the compressor has to give for the rest of the window.
 
     ``hz_for``: frequency for a heat [kW] of the compressor profile, ``held_kw``: the profile's heat at
-    the limit in force.  Returns ``kw`` (heat wanted), ``profile_kw`` (what the profile must show for it),
+    the limit in force.  ``countdown`` (0.119.0): the heat pump's own countdown to the defrost, ``minutes`` (None =
+    not running) and ``start`` (its usual start value).  Returns ``kw`` (heat wanted), ``profile_kw`` (what the profile must show for it),
     ``hold`` (the limit in force still fits) and the parts for the dashboard."""
     w = _store(st)
     cur = w.get("cur")
@@ -272,7 +283,13 @@ def plan(st: Dict[str, Any], now: float, *, net_kw: float, temp: float, rh: Opti
         e = expect(st, now, temp, rh, hz, history)
         frost = temp <= FROST_C
         elapsed = max(0.0, now - start) / 60.0
-        rest = float(np.clip(e["minutes"] - elapsed, MIN_REST_MIN, MAX_REST_MIN)) if frost else MILD_REST_MIN
+        left = e["minutes"] - elapsed
+        if countdown is not None and not (cur and cur["losing"]):
+            if countdown.get("minutes") is not None:                    # the heat pump knows it
+                left = float(countdown["minutes"])
+            else:                                                       # it would have started otherwise
+                left = max(left, min(COUNTDOWN_AHEAD_MIN, float(countdown.get("start") or COUNTDOWN_AHEAD_MIN)))
+        rest = float(np.clip(left, MIN_REST_MIN, MAX_REST_MIN)) if frost else MILD_REST_MIN
         loss = max(0.0, net_kw * e["lost_min"] / 60.0 - e["lost_heat"]) if frost else 0.0
         factor = e["factor"]
         if ratio and ratio["ctl_base"] > 0:                # this window's own measurement joins in
@@ -299,7 +316,8 @@ def plan(st: Dict[str, Any], now: float, *, net_kw: float, temp: float, rh: Opti
     return {"kw": round(h["kw"], 3), "profile_kw": h["profile_kw"], "factor": round(factor, 3), "hold": hold,
             "net_kw": round(net_kw, 3), "loss_kwh": round(loss, 2), "miss_kwh": round(miss, 2),
             "end_miss_kwh": None if end_miss is None else round(end_miss, 2),
-            "minutes": round(e["minutes"]) if frost else None, "elapsed_min": round(elapsed),
+            "need_kw": round(kw, 3), "countdown": bool(frost and countdown and countdown.get("minutes") is not None),
+            "minutes": round(elapsed + max(left, 0.0)) if frost else None, "elapsed_min": round(elapsed),
             "rest_min": round(rest), "similar": e["similar"], "carry_kwh": round(float(cur["carry"]), 2) if cur and not cur["losing"]
             else round(miss, 2), "since": h["at"]}
 

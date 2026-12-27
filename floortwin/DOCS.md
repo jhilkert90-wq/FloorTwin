@@ -443,7 +443,10 @@ FloorTwin plans the sun ahead with `pv_forecast_entity`.
   fit, and the heat pump no longer speeds up before hot water. It needs the frequency limit and the sensors for compressor
   frequency and thermal power. The card compares both ways of control, also while it is off. The chart *Wärme je Heizfenster*
   is the first card of the page *Wärmepumpe & Warmwasser* in the view *Experte*. It also shows the window that is still
-  running and those that hot water or a pause ended.
+  running and those that hot water or a pause ended. Since 0.119.0 the length comes from the heat pump's countdown to the
+  next defrost (`hp_time_to_defrost_entity`) as soon as it runs. Minutes more than 10 Hz above the limit count as heat, but
+  FloorTwin does not learn from them. Old values are corrected once after the update; the state before is kept in
+  `freqlimit_before_0119.json` in the data folder.
 - **Profile correction per frequency (0.118.0, under trial):** FloorTwin compares the measured heat with the learned
   compressor profile and corrects the difference. So far one value per 2 °C of outdoor temperature holds for all frequencies.
   Switch on **Entwicklung → Profilkorrektur je Frequenz**. The correction is then learned per frequency too, and converted

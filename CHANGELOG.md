@@ -8,6 +8,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.119.0] - 2026-12-27
+
+### Changed
+- **Ruhige Regelung je Heizfenster** (`hp_freq_limit_window`, under trial) uses the heat pump's own countdown to the next defrost
+  (`hp_time_to_defrost_entity`) for the length of the window, instead of its estimate alone.
+- With it, minutes in which the heat pump runs more than 10 Hz above the limit count as heat but teach nothing: neither the
+  window's frequency, heat and length nor the correction of the compressor profile. This is seen from the frequency, not the clock.
+- The explanation of the frequency says why the limit differs from the plan, and how much heat is needed now.
+- At the first start with the calm control on, FloorTwin corrects its old values once: profile comparisons above the limit are
+  taken out again, the correction per frequency learns from the whole cycle log, and recorded heating windows get their
+  frequency without these minutes. Measured values and heat accounts stay. The state before is kept in `freqlimit_before_0119.json`.
+
+### Fixed
+- With the calm control, the storage plan's soft start began with the full compressor heat although the plan is net of
+  defrosts. The first hour of the plan was too high in frost, for example 68 instead of 59 Hz.
+
 ## [0.118.0] - 2026-12-27
 
 ### Added
@@ -2669,7 +2685,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.118.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.119.0...HEAD
+[0.119.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.118.0...v0.119.0
 [0.118.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.117.0...v0.118.0
 [0.117.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.116.0...v0.117.0
 [0.116.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.115.0...v0.116.0

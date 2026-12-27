@@ -2313,5 +2313,15 @@
  "neu, auch je Frequenz": "new, per frequency too",
  "Profilkorrektur je Frequenz": "Profile correction per frequency",
  "FloorTwin vergleicht die gemessene Wärme mit dem gelernten Verdichterprofil und merkt sich die Abweichung. Bisher gilt ein Wert je 2 °C Außentemperatur für alle Frequenzen. Liefert die Wärmepumpe bei 20 Hz weniger und bei 60 Hz mehr als das Profil, wandert dieser Wert hin und her. Und wird das Profil neu gelernt, bleibt die alte Korrektur stehen, obwohl sie nicht mehr passt. Eingeschaltet lernt FloorTwin die Korrektur auch je Frequenz und rechnet sie bei jedem neuen Profil um. Gelernt wird auch ausgeschaltet.": "FloorTwin compares the measured heat with the learned compressor profile and remembers the deviation. So far one value per 2 °C of outdoor temperature holds for all frequencies. If the heat pump gives less than the profile at 20 Hz and more at 60 Hz, this value wanders back and forth. And when the profile is relearned, the old correction stays although it no longer fits. Switched on, FloorTwin learns the correction per frequency too and converts it with every new profile. It also learns while switched off.",
- "Nachgespielt mit 13 Tagen eines Hauses: Fehler der erwarteten Wärme 0,08 statt 0,09 kW, bei 20 bis 24 Hz 0,07 statt 0,09 kW. Der Gewinn ist also klein.": "Replayed with 13 days of one house: error of the expected heat 0.08 instead of 0.09 kW, at 20 to 24 Hz 0.07 instead of 0.09 kW. So the gain is small."
+ "Nachgespielt mit 13 Tagen eines Hauses: Fehler der erwarteten Wärme 0,08 statt 0,09 kW, bei 20 bis 24 Hz 0,07 statt 0,09 kW. Der Gewinn ist also klein.": "Replayed with 13 days of one house: error of the expected heat 0.08 instead of 0.09 kW, at 20 to 24 Hz 0.07 instead of 0.09 kW. So the gain is small.",
+ "die Wärme steigt langsam an, jetzt {a} statt {b} kW": "the heat rises slowly, now {a} instead of {b} kW",
+ "es kamen schon {kwh} kWh zu viel": "{kwh} kWh too much have come already",
+ "es fehlen noch {kwh} kWh": "{kwh} kWh are still missing",
+ "die Grenze bleibt stehen, solange am Ende weniger als {b} kWh abweichen": "the limit stays as long as the difference at the end is below {b} kWh",
+ ". Die Grenze ({cap} Hz) liegt {n} Hz darunter": ". The limit ({cap} Hz) is {n} Hz below",
+ ". Die Grenze ({cap} Hz) liegt {n} Hz darüber": ". The limit ({cap} Hz) is {n} Hz above",
+ "**4. Frequenz:** im Mittel sind jetzt {need} kW nötig. Die Grenze von {hz} Hz wurde für {kw} kW gewählt.": "**4. Frequency:** on average {need} kW are needed now. The limit of {hz} Hz was chosen for {kw} kW.",
+ " Die Dauer kommt vom Abtau-Countdown der Wärmepumpe.": " The length comes from the heat pump's defrost countdown.",
+ " (laut Abtau-Countdown der Wärmepumpe).": " (according to the heat pump's defrost countdown).",
+ "{0} min über der Grenze, zählen nicht beim Lernen": "{0} min above the limit, not used for learning"
 }

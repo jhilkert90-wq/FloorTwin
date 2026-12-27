@@ -1340,6 +1340,9 @@ are left out on purpose. `state["dist_replay_01090"]`: the one-time recomputatio
   `hpdrive.drive(setpoint=…)` keeps the setpoint (`setpoint_kept`), `_plan_outlet` caps the rate before hot water
   (`plan_rate_full_kw` = the rate it would have had).
 
+- **0.119.0:** `cycle._countdown` → `plan(countdown=)`; `freqctl.tick` sets `loose` (`LOOSE_HZ`), `minute(loose=)` books heat only;
+  `loosefix.once` corrects the state one time (backup first, restored on an error);
+  `cycle._heat_now` gives `storage.plan` the net heat (`plan_q_applied`, else measured × `dfprofile.net_factor`).
 - **Display:** `running(st)` gives the open window like a finished one without closing it; `web/hp.windows_view` adds it.
 
 ### Correction per frequency (`heatcorr.py`, `hp_freq_limit_correction_by_hz`, 0.118.0, under trial)

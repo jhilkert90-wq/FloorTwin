@@ -1,5 +1,9 @@
 # Learnings
 
+## Overshoot after a heating stop, 14 to 27 Dec (2026-12-27, owner's export, `overshoot.py`)
+- 14 stops without a fire: mean rise 0.05 K, 7 rose by 0.03 K or more; mean 0.02 K more than planned. The largest, 0.23 K in
+  2 h on 26 Dec (plan 0.01 K), came without sun after 2.5 kW. On 17 Dec 0.20 K were the sun and planned.
+
 ## Times outside the band, 14 to 27 Dec (2026-12-27, owner's export, `violations.py`)
 - Below: 4 times, 26 h, 23 h avoidable. On 16, 22 and 23 Dec the plan expected the room below the edge at the latest reaction
   (2 to 3 h before; on 23 Dec only by about 0.03 K) and paused or heated little: the planning reserve was 0 or 0.05 K then.

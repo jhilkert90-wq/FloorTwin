@@ -441,6 +441,26 @@ def violation_table(found: List[Dict[str, Any]], total: Dict[str, Dict[str, Any]
                         t("spätestens reagieren"), t("Grund"), t("Störung")]}
 
 
+def overshoot_table(found: List[Dict[str, Any]], s: Dict[str, Any]) -> Dict[str, Any]:
+    """How far the room still rose after the heating stopped."""
+    from . import overshoot
+    title = t("Überschwinger nach dem Heizende")
+    if not s["count"]:
+        return {"title": title, "text": t("Bisher kein abgeschlossenes Heizende."), "columns": [], "rows": []}
+    text = t("{n}-mal hörte die Wärmepumpe für mindestens eine Stunde auf zu heizen, ohne Kamin. {m}-mal stieg der Raum danach noch um mindestens 0,03 K, im Mittel aller Heizenden um {a} K, höchstens um {b} K.",
+             n=s["count"], m=s["risen"], a=num(s["rise_k"], 2), b=num(s["max_k"], 2))
+    if s["extra_k"] is not None:
+        text += " " + t("Gegen den Plan beim Heizende waren es im Mittel {c}.", c=_signed(s["extra_k"], 2, "K"))
+    listed = [r for r in found if r["rise_k"] >= overshoot.SHOW_K][-LOWERING_ROWS:]
+    rows = [[_begin(r), f"{num(r['rise_k'], 2)} K", f"{num(r['hours'], 1)} h",
+             "–" if r["planned_k"] is None else f"{num(r['planned_k'], 2)} K",
+             "–" if r["extra_k"] is None else _signed(r["extra_k"], 2, "K"), f"{num(r['sun_k'], 2)} K",
+             f"{num(r['peak_c'], 2)} °C", _marks(r)] for r in reversed(listed)]
+    return {"title": title, "text": text, "rows": rows,
+            "columns": [t("Heizende"), t("Anstieg danach"), t("Dauer"), t("laut Plan"), t("mehr als geplant"), t("Beitrag der Sonne"),
+                        t("höchster Wert"), t("Störung")]}
+
+
 def lowering_results() -> Optional[Dict[str, Any]]:
     """The last planned lowerings and raises and what they really cost (0.112.0), the times outside the band (0.116.0)."""
     from . import lowering
@@ -474,7 +494,8 @@ def lowering_results() -> Optional[Dict[str, Any]]:
     return {"text": " ".join(parts), "rows": rows,
             "columns": [t("Beginn"), t("Art"), t("Dauer"), t("Raum gegen Plan"), t("Wärme gegen Plan"),
                         t("Raum bei geplanter Wärme"), t("davon nicht erklärt"), t("Störung")],
-            "more": [violation_table([r for r in known if r.get("kind") == "violation"], s["violations"])]}
+            "more": [violation_table([r for r in known if r.get("kind") == "violation"], s["violations"]),
+                     overshoot_table([r for r in known if r.get("kind") == "overshoot"], s["overshoot"])]}
 
 
 GUARD_ROWS = 8                  # early comfort starts shown on the page
@@ -585,7 +606,7 @@ FEATURES: List[Feature] = [
             since="0.113.0", place=N_("Einstellungen → Experteneinstellungen → Räume und Komfort"),
             measured=N_("Nachgespielt mit 10 Tagen eines Hauses: 5-mal hätte er früher ausgelöst, bei 4 davon fiel der Raum danach wirklich unter das Band. Nachgerechnet über 25 Tage gab es etwa 8 % weniger Stunden unter dem Band, der Gewinn ist also klein."), results=guard_results),
     Feature(option="lowering_log", name=N_("Absenk-Protokoll"),
-            text=N_("In teuren Stunden lässt der Speicherplan den Raum absinken. Weil er alle 10 Minuten neu rechnet, heizt er einen Fehler der Vorhersage unbemerkt weg. Eingeschaltet hält FloorTwin den Plan vom Beginn jeder Absenkung fest und vergleicht ihn einmal am Tag mit dem, was kam: Raum, zusätzliche Wärme und die Ursachen. Dasselbe gilt für Anhebungen mit PV oder günstigem Strom. Außerdem steht hier jede Zeit außerhalb des Komfortbands und ob sie vermeidbar war. An der Regelung ändert das nichts."),
+            text=N_("In teuren Stunden lässt der Speicherplan den Raum absinken. Weil er alle 10 Minuten neu rechnet, heizt er einen Fehler der Vorhersage unbemerkt weg. Eingeschaltet hält FloorTwin den Plan vom Beginn jeder Absenkung fest und vergleicht ihn einmal am Tag mit dem, was kam: Raum, zusätzliche Wärme und die Ursachen. Dasselbe gilt für Anhebungen mit PV oder günstigem Strom. Außerdem steht hier jede Zeit außerhalb des Komfortbands und ob sie vermeidbar war, und wie weit der Raum nach dem Heizende noch steigt. An der Regelung ändert das nichts."),
             since="0.112.0", place=N_("Diagnose → Modell & Fit"),
             measured=N_("Nachgerechnet mit 12 Tagen eines Hauses, 7 Absenkungen ohne Kamin: Der Raum lag im Mittel 0,01 K unter dem Plan, mit der geplanten Wärme wären es 0,04 K gewesen, einzeln von 0,22 K darunter bis 0,12 K darüber. In 13 Tagen war der Raum 4-mal unter dem Band (26 Stunden, 23 davon vermeidbar) und 9-mal darüber (41 Stunden, 16 davon vermeidbar)."), results=lowering_results),
     Feature(option="two_node_weather_loss", name=N_("Verzögerung der Wände und Wind"),

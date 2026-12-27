@@ -1,5 +1,8 @@
 # Progress
 
+## Added (0.117.0)
+- `lowering_log` (still under trial): overshoot after a heating stop (`overshoot.py`), third table on the card.
+
 ## Added (0.116.0)
 - `lowering_log` (still under trial): raises (`high_point`) and times outside the comfort band (`violations.py`) with verdict,
   reason, latest reaction and avoidable hours; second table on the card (`results["more"]`).

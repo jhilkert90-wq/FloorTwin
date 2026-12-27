@@ -13,7 +13,8 @@ This module keeps the plan of the moment a lowering starts and compares it with 
 
 Since 0.116.0 the raises for cheap grid power or PV are judged like the lowerings (``kind`` = ``raise``, ``source`` =
 ``grid`` or ``pv``), and every time outside the comfort band is listed with whether it could have been avoided
-(``kind`` = ``violation``, see ``violations``).
+(``kind`` = ``violation``, see ``violations``).  Since 0.117.0 also how far the room still rises after every heating end
+(``kind`` = ``overshoot``, see ``overshoot``).
 
 Once a day the finished ones are appended to ``lowering_log.jsonl``, one line each, because the cycle log
 forgets old plans.  **Nothing here reaches a plan, a forecast or a controller.**
@@ -29,7 +30,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
-from . import config, solar, violations
+from . import config, overshoot, solar, violations
 from . import model as tn
 from .observer import logged_sun_kw
 
@@ -48,7 +49,7 @@ MAX_GAP_S = 3600.0           # a longer gap in the log: not judged
 SMOOTH_S = 900.0             # measured room: mean of this time before and after
 FIRE_BEFORE_S = 6 * 3600.0   # a fire up to 6 h before the plan still warms the room
 READ_BEFORE_S = FIRE_BEFORE_S + (violations.MAX_REACT_H + 2.0) * 3600.0     # cycles needed before the first new entry
-KINDS = ("lowering", "raise", "check", "violation")
+KINDS = ("lowering", "raise", "check", "violation", "overshoot")
 MORNING = range(7, 11)       # local hours of the check of the time of day
 _STATE: Dict[str, Any] = {}
 
@@ -218,6 +219,12 @@ class _Log:
         return bool(getattr(self, key)[(self.t >= a) & (self.t <= b)].any())
 
 
+def sun_gain(p: tn.TwoNodeParams, log: _Log, mid: np.ndarray, pv: np.ndarray) -> np.ndarray:
+    """Heat of the sun for a PV power per step, with the measured sun protection."""
+    return np.asarray(tn.gains_kw(p, pv, np.nan_to_num(log.at("shade", mid)), afternoon_share=tn.afternoon(mid),
+                                  season=solar.season(mid)))
+
+
 def judge(row: Dict[str, Any], hours: int, log: _Log, p: tn.TwoNodeParams, kind: str) -> Optional[Dict[str, Any]]:
     """Plan of ``row`` against what followed ``hours`` later, split into the causes."""
     t0, t1 = row["t"], row["t"] + 3600.0 * hours
@@ -242,10 +249,8 @@ def judge(row: Dict[str, Any], hours: int, log: _Log, p: tn.TwoNodeParams, kind:
                                  power=np.nan_to_num(power), valve=valve)[0][-1])
 
     heat = np.diff(np.interp(edges, log.t, log.energy)) / tn.STEP_H
-    pm, season, shade = tn.afternoon(mid), solar.season(mid), np.nan_to_num(log.at("shade", mid))
     plan_sun = hourly("pv_kw")
-    sun = [np.asarray(tn.gains_kw(p, v, shade, afternoon_share=pm, season=season))
-           for v in (np.where(np.isfinite(plan_sun), log.at("sun", mid), 0.0), np.nan_to_num(plan_sun))]
+    sun = [sun_gain(p, log, mid, v) for v in (np.where(np.isfinite(plan_sun), log.at("sun", mid), 0.0), np.nan_to_num(plan_sun))]
     share = hourly("valve_share")
     causes = {"heat_k": effect(power=heat - hourly("heat_kw")),
               "sun_k": effect(gain=sun[0] - sun[1]),
@@ -296,6 +301,7 @@ def collect(rows: List[Dict[str, Any]], p: tn.TwoNodeParams, after: Dict[str, fl
                 found["source"] = source
             out.append(found)
     out += violations.collect(rows, log, p, after.get("violation", 0.0))
+    out += overshoot.collect(rows, log, p, after.get("overshoot", 0.0))
     return [r for r in out if r is not None]
 
 
@@ -346,5 +352,6 @@ def summary() -> Dict[str, Any]:
     return {**means([r for r in clean if r.get("kind") == "lowering"]),
             "raise": means([r for r in clean if r.get("kind") == "raise"]),
             "violations": violations.summary([r for r in records() if r.get("kind") == "violation"]),
+            "overshoot": overshoot.summary([r for r in records() if r.get("kind") == "overshoot"]),
             "morning": _mean([r for r, m in zip(checks, morning) if m], "rest_k"),
             "other": _mean([r for r, m in zip(checks, morning) if not m], "rest_k")}

@@ -1155,6 +1155,8 @@ the image (pyyaml was missing 0.81.0–0.88.0).
   (batched linear simulation: latest reaction `react_h`, hours saved from the start on) → `_judge` (plan of that time:
   `verdict` `yes`/`forecast`/`no`/`open`, `why`, `avoid_h`, the causes plus `target_k`). `hours` is a fraction there.
   A feature's `results` may have further tables in `more` (`renderDevelopment`).
+- 0.117.0: `overshoot.py`, `kind` = `overshoot`: `collect` finds the heating stops from `energy.heat_kwh` per cycle; a pause
+  still running waits for the next day. `hours` is the time to the highest room, `pause_h` the time looked at.
 - `storage.valve_share` (24 hourly means of the expected open share) is in the cycle row for it.
 - The dashboard runs in its own process and only reads the file (`records`, again when it changed).
 

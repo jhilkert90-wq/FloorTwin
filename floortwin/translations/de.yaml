@@ -321,7 +321,7 @@ configuration:
     description: >-
       Hält zu jeder Absenkung und Anhebung des Speicherplans fest, ob der Raum wie geplant ankam, wie viel Wärme
       dazukam und welche Ursache dahintersteckt, und zu jeder Zeit außerhalb des Komfortbands, ob sie vermeidbar
-      war. Es beobachtet nur, die Regelung ändert sich nicht. Schalter und
+      war, und wie weit der Raum nach dem Heizende noch steigt. Es beobachtet nur, die Regelung ändert sich nicht. Schalter und
       Auswertung auf der Seite „Entwicklung“.
   two_node_airing_drop_k:
     name: '[Modell] Lüften erkennen ab Abfall (K)'

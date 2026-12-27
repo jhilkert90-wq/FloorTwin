@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 import numpy as np
 import pytest
 
-from floortwin import config, cycle, development, forecast, lowering, observer, violations
+from floortwin import config, cycle, development, forecast, lowering, observer, overshoot, violations
 from floortwin import model as tn
 from floortwin.observer import active_params
 
@@ -260,3 +260,43 @@ def test_the_table_of_the_times_outside(tmp_path, heat, plan_k):
     _outside(tmp_path / "log.jsonl", heat, plan_k, start=22.4 if heat is WARM else 22.25)
     table = development.lowering_results()["more"][0]
     assert len(table["rows"]) == 1 and len(table["rows"][0]) == len(table["columns"]) and table["title"] and table["text"]
+
+
+# ------------------------------------------------------------------ 0.117.0: overshoot after a heating stop
+def _stops(path, heat, plan_k=0.0, **kw):
+    _run(path, _house(path, heat, plan_k, **kw))
+    return [r for r in lowering.records() if r["kind"] == "overshoot"]
+
+
+def test_the_rise_after_a_stop_inside_the_band(tmp_path):
+    r, = _stops(tmp_path / "log.jsonl", WARM, start=22.25)
+    assert datetime.fromisoformat(r["start"]).timestamp() == T0 + 17 * 3600.0            # the stop, not the first cycle without heat
+    assert r["rise_k"] > 0.03 and 0.5 < r["hours"] < r["pause_h"] == pytest.approx(5.0, abs=0.01) and r["peak_c"] < 22.5
+    assert r["extra_k"] == pytest.approx(0.0, abs=0.02) and r["sun_k"] == pytest.approx(0.0)
+    assert len(_stops(tmp_path / "log.jsonl", WARM, start=22.25)) == 1                    # not twice
+    table = development.lowering_results()["more"][1]
+    assert len(table["rows"]) == 1 and len(table["rows"][0]) == len(table["columns"])
+
+
+def test_more_than_the_plan_expected(tmp_path):
+    r, = _stops(tmp_path / "log.jsonl", WARM, plan_k=-0.5, start=22.25)
+    assert r["planned_k"] == 0.0 and r["extra_k"] == r["rise_k"]
+
+
+def test_a_stop_without_a_rise_is_counted_but_not_listed(tmp_path):
+    r, = _stops(tmp_path / "log.jsonl", [2.98] * 5 + [2.0] * 8 + [0.0] * 4 + [2.98] * 27)
+    assert r["rise_k"] < overshoot.SHOW_K and lowering.summary()["overshoot"]["count"] == 1
+    table = development.lowering_results()["more"][1]
+    assert table["rows"] == [] and table["text"]
+
+
+def test_a_running_pause_waits_and_a_gap_or_a_defrost_is_no_stop(tmp_path):
+    log = tmp_path / "log.jsonl"
+    assert _stops(log, [3.0] * 28 + [0.0] * 16) == []                       # 4 h without heat at the end of the log
+    assert _stops(log, WARM, drop=range(104, 116)) == []
+    p = active_params()[0]
+    rows = [dict(t=T0 + 600.0 * k, heat_kwh=-0.2 if k in (60, 61) else 0.5) for k in range(120)]
+    base = dict(room=22.3, outdoor=0.0, sun=0.0, shade=0.0, valve=0.0, fire=False, airing=False, low=22.2, grid_high=22.5,
+                pv_high=22.8, dhw=0.0, pv_surplus=0.0, max_kw=6.0, start=22.3, plan=None)
+    rows = [dict(base, **r) for r in rows]
+    assert overshoot.collect(rows, lowering._Log(rows), p, 0.0) == []

@@ -478,7 +478,8 @@ Mit `pv_forecast_entity` plant FloorTwin die Sonne im Voraus.
   heißt, dass rechtzeitiges Gegensteuern gereicht hätte und der Plan es kommen sah, oder dass andere Wärme kam als geplant.
   *Nur mit besserer Vorhersage* heißt, dass der Plan rechtzeitig noch gut aussah. *Zum Teil* heißt, dass volles
   Gegensteuern beim Verlassen des Bands mindestens eine Stunde gespart hätte. Eine vermeidbare Stunde kann trotzdem die
-  günstigere Wahl gewesen sein. Es beobachtet nur, die Regelung ändert sich nicht. Beim Einschalten wertet es
+  günstigere Wahl gewesen sein. Seit 0.117.0 zeigt eine dritte Tabelle, wie weit und wie lange der Raum nach dem Heizende
+  noch stieg, auch innerhalb des Bands, und was der Plan erwartet hatte. Es beobachtet nur, die Regelung ändert sich nicht. Beim Einschalten wertet es
   auch die gespeicherten Regelzyklen aus.
 - **Verzögerung der Wände und Wind (0.111.0, in Erprobung):** Eine Änderung der Außentemperatur kommt erst Stunden
   später innen an, und Wind kostet zusätzlich Wärme. Schalte **Entwicklung → Verzögerung der Wände und Wind** ein.

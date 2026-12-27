@@ -328,7 +328,7 @@ configuration:
     description: >-
       Records for every lowering and raise of the storage plan whether the room landed as planned, how much heat
       was added and which cause was behind it, and for every time outside the comfort band whether it could have
-      been avoided. Observation only, the control does not change. Switch and results
+      been avoided, and how far the room rises after the heating stops. Observation only, the control does not change. Switch and results
       on the page "Development".
   two_node_airing_drop_k:
     name: '[Model] Detect airing from a fall of (K)'

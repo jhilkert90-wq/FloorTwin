@@ -1,5 +1,16 @@
 # Learnings
 
+## Changes of the heat pump's parameters (2026-12-27, owner's export 14 to 27 Dec)
+- The frequency limit changed about 41 times a day while heating, the supply setpoint about 63 times. Causes over 7 days: plan
+  158, trim 84, icing 49. Before 10 of 16 hot-water charges the rate of the hour (0.73.1) drove the limit up to 69 Hz.
+- Windows in December: median 67 min, 42 % shorter than 60 min. Heat at the same frequency falls by about 5 % within a window. The
+  length is predictable to 16 % (median) from temperature, humidity and frequency; a quarter is more than 45 % off.
+- Replay with the real module: 45 → 10 changes a day, sum of steps 178 → 97 Hz, error over 6 h 1.50 → 1.37 kWh, mean
+  frequency 29.7 → 28.4 Hz. The learning adds little there (error 1.45 → 1.37), because the history already gives the length.
+- Without the higher rate before hot water 0.3 to 2.1 kWh come later; the room is at most 0.025 K lower.
+- Power snapshots of the log row overstate the heat error per cycle (0.66 kWh); `energy.heat_kwh` gives 0.07 kW. Use energies.
+- `config.set_option` applies all options again: attributes set directly on `config` before are lost. Set entities with it too.
+
 ## Presence and the planning reserve (2026-12-26, owner's export)
 - High compressor power in a dear evening had two causes: the plan treats the reserve like the band (same penalty), and the room
   was forecast 0.3 K too warm 8 h ahead, because nobody was at home for 6 h: 1.4 to 2 kW less heat than expected.

@@ -1321,6 +1321,18 @@ prediction state of the live observer stay. Without 12 h of log: `Observer.trans
 `d' = d + lasting(old, Ts) − lasting(new, Ts + Δs0)` with `lasting = (Ts−Tr)/R − U·(Tr−Ta) + q0 + wind`; sun and fire
 are left out on purpose. `state["dist_replay_01090"]`: the one-time recomputation after the update.
 
+### Calm control per heating window (`heatwindow.py`, `hp_freq_limit_window`, 0.115.0, under trial)
+- **State** `state["freqlimit"]["window"]`: `cur` (open window), `log` (finished ones). `minute` books every tick of
+  `freq_tick`, also while the option is off; `used` marks the windows of the calm control.
+- **Account:** `miss` = planned net − measured heat, defrost and recovery included, starting with the carry. `_carry` drops a
+  rest that was carried in already, because the plan sees the delivered heat too.
+- **Learning:** `expect` = weighted median of the length, weighted means of `factor` (heat / profile in settled minutes),
+  `lost_min`, `lost_heat`. None of them contains the plan or the carry. Start values and `dfprofile` events fill in.
+- **Control:** `cycle._window` hands `heatwindow.plan` as a callable to `freqlimit.decide`, which calls it only when a cap is
+  decided. `freqctl.tick` returns before low-mode switch and trim while `ctx["window"]`; floor and icing are still learned.
+  `hpdrive.drive(setpoint=…)` keeps the setpoint (`setpoint_kept`), `_plan_outlet` caps the rate before hot water
+  (`plan_rate_full_kw` = the rate it would have had).
+
 ### Presence (`presence.py`, `presence_entities`, 0.114.0, under trial)
 - **Record:** `begin` (every cycle) starts `presence_history.json` when the option is new or names other entities; `ingest`
   (nightly) appends the state changes from Home Assistant's history. Nothing from before the start is read.

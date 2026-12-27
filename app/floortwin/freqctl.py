@@ -207,6 +207,8 @@ def tick(st: Dict[str, Any], now: float, *, ctx: Dict[str, Any], freq: Optional[
                                     dict(sample, kind="heat", at=round(now), offset_now_kw=freqlimit.offset_kw(st, temp),
                                          ice_slope=round(freqlimit.ice_slope(st), 4)), freqlimit.LOG_KEEP)
         out["sample"] = sample
+    if ctx.get("window"):                                      # 0.115.0: the window's account corrects, not the minute
+        return out
     # -- low mode (0.48.0): back to the cap when the NIBE at the lowest cap gives too little --------
     wanted = ctx.get("wanted_kw")
     if ctx.get("mode") == "low":

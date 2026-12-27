@@ -1,0 +1,286 @@
+"""0.115.0: calm control per heating window (``hp_freq_limit_window``, under trial)."""
+
+import json
+import pytest
+
+from floortwin import config, development, freqctl, freqlimit, freqlimit_texts, heatwindow as hw, hpdrive
+from floortwin.web import hp as web_hp
+
+from .test_freqctl import _ctx, _run
+from .test_freqlimit import _heat, _profile
+
+T0 = 1_798_000_000.0
+
+
+@pytest.fixture(autouse=True)
+def _option():
+    new = {"thermal_power_entity": "sensor.heat", "hp_compressor_frequency_entity": "sensor.hz", "hp_freq_limit_enabled": True,
+           "hp_freq_limit_min_hz": 25, "hp_freq_limit_max_hz": 120, "hp_freq_limit_window": True}
+    old = {k: getattr(config, k.upper()) for k in new}
+    for k, v in new.items():
+        config.set_option(k, v)
+    yield
+    for k, v in old.items():
+        config.set_option(k, v)
+
+
+def hz_for(kw):
+    return round(kw * 10.0)                       # 0.1 kW per Hz
+
+
+def window(st, t, *, minutes=60, heat=3.0, net=2.5, base=3.0, hz=30, temp=0.0, rh=92.0, defrost=True, used=True):
+    """One heating window of ``minutes`` with constant heat, then 6 min defrost and 10 min recovery."""
+    for _ in range(minutes):
+        t += 60
+        hw.minute(st, t, phase="settled", freq=hz, power_kw=heat, net_kw=net, base_kw=base, temp=temp, rh=rh, hz=hz, used=used)
+    if defrost:
+        for i in range(16):
+            t += 60
+            hw.minute(st, t, phase="defrost" if i < 6 else "after_defrost", freq=60, power_kw=-6.0 if i < 6 else 5.0,
+                      net_kw=net, temp=temp, rh=rh, hz=hz, used=used)
+    return t
+
+
+def close(st, t):
+    hw.minute(st, t + 60, phase="off", freq=0, power_kw=0.0, net_kw=None)
+
+
+def plan(st, t, net=2.5, temp=0.0, **kw):
+    return hw.plan(st, t, net_kw=net, temp=temp, rh=92.0, hz_for=hz_for, **kw)
+
+
+def test_account_and_learning_of_a_window():
+    st = {}
+    t = window(st, window(st, T0))
+    close(st, t)
+    first, second = hw.windows(st)
+    assert not first["full"] and second["full"]                    # the first began in the middle
+    assert second["minutes"] == pytest.approx(71, abs=2)             # from the end of the defrost on
+    assert second["factor"] == pytest.approx(1.0)
+    assert second["lost_min"] == pytest.approx(16, abs=1)
+    assert second["lost_heat"] == pytest.approx(-6 * 6 / 60 + 5 * 10 / 60, abs=0.1)
+    # planned minus delivered, defrost included, plus what came in
+    want = second["carry_kwh"] + (2.5 - 3.0) * 1.0 + 2.5 * 16 / 60 - second["lost_heat"]
+    assert second["miss_kwh"] == pytest.approx(want, abs=0.08)
+
+
+def test_carried_heat_is_not_learned():
+    """Owner 2026-12-27: the heat carried over must not count for the learning."""
+    seen = []
+    for carry in (0.0, 0.9, -0.9):
+        st = {}
+        t = window(st, T0)
+        st["window"]["cur"]["miss"] = st["window"]["cur"]["carry"] + carry
+        close(st, window(st, t))
+        w = hw.windows(st)[-1]
+        assert w["carry_kwh"] == pytest.approx(carry)
+        seen.append({k: w[k] for k in ("minutes", "factor", "lost_min", "lost_heat", "temp", "rh", "hz")})
+        e = hw.expect(st, t, 0.0, 92.0, 30.0)
+        seen[-1].update(e)
+    assert seen[0] == seen[1] == seen[2]
+
+
+def test_carry_goes_on_once_only():
+    cur = {"miss": 0.8, "carry": 0.0}
+    assert hw._carry(cur) == pytest.approx(0.8)
+    assert hw._carry({"miss": 0.8, "carry": 0.8}) == 0.0           # still there: the plan's business now
+    assert hw._carry({"miss": 1.0, "carry": 0.7}) == pytest.approx(0.3)
+    assert hw._carry({"miss": -0.4, "carry": 0.7}) == pytest.approx(-0.4)
+    assert hw._carry({"miss": 5.0, "carry": 0.0}) == hw.CARRY_MAX_KWH
+
+
+def test_similar_window_starts_with_the_learned_frequency():
+    fresh = plan({}, T0)
+    st = {}
+    t = T0
+    for _ in range(4):                                             # 10 % less heat than the profile here
+        t = window(st, t, heat=2.7, base=3.0)
+    close(st, t)
+    learned = plan(st, t + 3600)
+    assert learned["factor"] == pytest.approx(0.9, abs=0.02)
+    assert learned["profile_kw"] > learned["kw"] * 1.08
+    assert hz_for(learned["profile_kw"]) > hz_for(fresh["profile_kw"])
+    far = plan({"window": {"log": hw.windows(st)}}, t + 3600, temp=-12.0)     # another situation: untouched
+    assert far["factor"] == pytest.approx(1.0, abs=0.01)
+
+
+def test_one_frequency_through_the_window():
+    """More heat at first and less at the end is planned for: no change."""
+    st = {}
+    t = window(st, T0)
+    first = plan(st, t)
+    assert not first["hold"]
+    q = first["profile_kw"]
+    for i in range(6):
+        heat = q * (1.04 - 0.016 * i)
+        for _ in range(10):
+            t += 60
+            hw.minute(st, t, phase="settled", freq=hz_for(q), power_kw=heat, net_kw=2.5, base_kw=q, temp=0.0, rh=92.0, hz=30)
+        p = plan(st, t, held_kw=q)
+        assert p["hold"] and p["kw"] == first["kw"]
+    assert st["window"]["cur"]["changes"] == 0
+
+
+def test_plan_change_and_big_miss_change_the_frequency():
+    st = {}
+    t = window(st, T0)
+    first = plan(st, t)
+    assert plan(st, t + 600, net=2.6, held_kw=first["profile_kw"])["hold"]
+    more = plan(st, t + 600, net=3.6, held_kw=first["profile_kw"])
+    assert not more["hold"] and more["kw"] > first["kw"] + 0.8
+    st["window"]["cur"].update(losing=False, miss=1.4)
+    assert plan(st, t + 700, net=3.6, held_kw=more["profile_kw"])["kw"] > more["kw"]
+
+
+def test_longer_window_is_planned_on():
+    """Past the expected end the heat for the defrost is not added again and again."""
+    st = {}
+    t = window(st, T0)
+    q = plan(st, t)["profile_kw"]
+    for _ in range(24):
+        for _ in range(10):
+            t += 60
+            hw.minute(st, t, phase="settled", freq=30, power_kw=q, net_kw=2.5, base_kw=q, temp=0.0, rh=92.0, hz=30)
+        p = plan(st, t, held_kw=q)
+        q = p["profile_kw"]
+        assert p["rest_min"] >= hw.MIN_REST_MIN
+    assert q == pytest.approx(2.5, abs=0.6)
+    assert -1.3 < st["window"]["cur"]["miss"] < 0.3                  # the defrost's heat is stored, no more
+
+
+def test_limits_mild_weather_and_history():
+    st = {"window": {"cur": None}}
+    w = plan(st, T0, net=2.0, temp=10.0)
+    assert w["minutes"] is None and w["loss_kwh"] == 0 and w["kw"] == pytest.approx(2.0)
+    assert plan({}, T0, net=5.0, max_kw=5.1)["kw"] <= 5.1
+    ev = [{"t": f"2026-12-01T{h:02d}:00:00+00:00", "dur_min": 10.0, "at": -2.0, "f": 30.0} for h in range(0, 20, 2)]
+    hist = hw.history_minutes(ev + [{"t": "x"}])
+    assert len(hist) == 9 and hist[0] == (-2.0, 30.0, 110.0)
+    assert hw.expect({}, T0, -2.0, None, 30.0, hist)["minutes"] == 110.0
+    assert hw.expect({}, T0, -2.0, None, 30.0)["minutes"] == hw.DEFAULT_MINUTES
+
+
+def test_restart_gap_hot_water_and_missing_values():
+    st = {}
+    t = window(st, T0, minutes=20, defrost=False)
+    miss = st["window"]["cur"]["miss"]
+    hw.minute(st, t + 7200, phase="settled", freq=30, power_kw=9.0, net_kw=2.5, base_kw=3.0, temp=0.0, hz=30)
+    assert st["window"]["cur"]["miss"] == miss                      # a gap is not booked
+    hw.minute(st, t + 7260, phase="settled", freq=30, power_kw=None, net_kw=2.5, temp=0.0, hz=30)
+    assert st["window"]["cur"]["miss"] == miss
+    hw.minute(st, t + 7320, phase="defrost", freq=60, power_kw=5.0, net_kw=2.5, temp=0.0, dhw=True)
+    assert st["window"]["cur"] is None and hw.windows(st)[-1]["ended_by"] == "dhw"
+    assert not hw.windows(st)[-1]["full"]
+
+
+def test_setpoint_stays_while_the_degree_minutes_fit():
+    assert hw.keep_setpoint(28.0, 28.4, -285.0, -280.0, "cap")
+    assert not hw.keep_setpoint(28.0, 23.0, -285.0, -280.0, "cap")    # just after a defrost: they would fall
+    assert not hw.keep_setpoint(28.0, 28.0, -250.0, -280.0, "cap")
+    assert not hw.keep_setpoint(None, 28.0, -280.0, -280.0, "cap")
+    assert not hw.keep_setpoint(28.0, 28.0, -235.0, -220.0, "low")
+    est = {"gm_now": -284.0, "gm_start": -200.0, "status": "running"}
+    kw = dict(supply=28.3, est=est, delivered_kw=2.5, now=T0, freq_mode="cap", gm_target=-280.0)
+    out, info = hpdrive.drive(30.0, 2.5, False, st={}, setpoint=28.0, **kw)
+    assert out == pytest.approx(28.0) and info["setpoint_kept"]
+    out, info = hpdrive.drive(30.0, 2.5, False, st={}, **kw)
+    assert out == pytest.approx(28.3) and "setpoint_kept" not in info
+    assert "setpoint_kept" not in hpdrive.drive(30.0, 2.5, False, st={}, setpoint=28.0, freq_lagging=True, **kw)[1]
+
+
+def test_no_spike_before_hot_water():
+    assert hw.rate_before_dhw(2.0, 6.2, [2.0, 2.2, 2.2, 2.2]) == 2.2
+    assert hw.rate_before_dhw(2.0, 2.1, [2.0, 3.0]) == 2.1
+    assert hw.rate_before_dhw(2.4, 4.8, [2.4, 0.0, None, 0.0]) == 2.4
+
+
+def test_decide_uses_the_window_and_holds():
+    t0, prof, st = T0, _profile(), {"trim_kw": 0.8}
+    win = {"kw": 4.0, "profile_kw": 4.0, "factor": 1.0, "hold": False}
+    args = dict(on=True, sending=True, demand_kw=9.0, temp=-5.0, dhw_on=False, f_low=None, prof=prof)
+    a = freqlimit.decide(st, t0, window=lambda: win, **args)
+    assert a["wanted_kw"] == 4.0 and a["window"]["kw"] == 4.0 and st["trim_kw"] == 0.0
+    assert a["hz"] == freqlimit.hz_for_heat(4.0, -5.0, st, prof)["hz"]
+    # a held limit stays, also after the usual 30 min and with ice
+    b = freqlimit.decide(st, t0 + 7200, evap=-20.0, window=lambda: dict(win, profile_kw=4.6, hold=True), **args)
+    assert b["hz"] == a["hz"] and b["kept"]
+    c = freqlimit.decide(st, t0 + 7800, window=lambda: dict(win, profile_kw=4.1), **args)
+    assert c["hz"] == freqlimit.hz_for_heat(4.1, -5.0, st, prof)["hz"]
+    # released: the window is not asked
+    r = freqlimit.decide(st, t0 + 8000, window=lambda: pytest.fail("asked"), **dict(args, dhw_on=True))
+    assert r["status"] == "released"
+
+
+def test_minute_loop_leaves_the_window_alone():
+    for win, changed in ((False, True), (True, False)):
+        out = _run({}, _profile(), _ctx(wanted_kw=_heat(60, -5.0), window=win), 40, 60.0, _heat(60, -5.0) - 0.8)
+        assert any("cap" in o for o in out) is changed
+
+
+def test_texts_view_and_results(monkeypatch):
+    st = {}
+    t = window(st, window(st, T0, used=False), used=False)
+    t = window(st, window(st, t))
+    close(st, t)
+    p = plan(st, t)
+    info = {"status": "limiting", "mode": "cap", "hz": 28, "wanted_kw": p["kw"], "predicted_kw": 2.8, "floor_hz": 25,
+            "window": dict(p, miss_kwh=-0.2, end_miss_kwh=0.1, hold=True), "gap_k": 8.0, "gap_ref_k": 5.0, "ice_factor": 0.9,
+            "freq_now_hz": 28, "delivered_kw": 2.7}
+    block = " ".join(freqlimit_texts.freqlimit_block(info))
+    assert "Heizfenster" in block and "Vereisung" not in block and "0,20 kWh mehr" in block
+    chain = freqlimit_texts.hz_chain({"freqlimit": info, "C": {}, "storage": {"freq_hz": [27], "heat_kw": [2.5], "outdoor": [0.0]}})
+    assert len(chain) == 6 and "Konto" in chain[2] and "Halten" in chain[4] and "Vereisung" not in " ".join(chain)
+    rows = web_hp.windows_view(st)
+    assert rows and {r["used"] for r in rows} == {True, False}
+    from floortwin import state
+    monkeypatch.setattr(state, "load", lambda: {"freqlimit": st})
+    r = development.window_results()
+    assert len(r["columns"]) == 3 and len(r["rows"]) == 5
+    monkeypatch.setattr(state, "load", lambda: {})
+    assert development.window_results()["rows"] == []
+
+
+def test_needs_the_two_sensors():
+    assert hw.enabled()
+    config.set_option("thermal_power_entity", "")
+    assert not hw.enabled()
+    assert development.window_results()["rows"] == []
+
+
+def test_phases_match_the_minute_loop():
+    """The account reads the phases of freqctl.tick by name."""
+    assert {"defrost", "after_defrost", "off", "settled"} <= set(freqlimit_texts.TICK_PHASE)
+    assert freqctl.TICK_S == 60.0
+
+
+def test_in_the_cycle_only_when_switched_on(monkeypatch):
+    """Off: the row looks as before, but the account runs.  On: one frequency through noise of the plan and the measurement."""
+    from floortwin import storage
+
+    from .test_dhw_gm import _fake_plan, _gm_ha, _t
+    monkeypatch.setattr(freqlimit.hpprofile, "load", lambda: _profile())
+    config.set_option("mode", "active")
+    config.set_option("heating_power_entity", "")
+    seen = {}
+    for on in (False, True):
+        config.set_option("hp_freq_limit_window", on)
+        t0 = _t(12)
+        ha, ft = _gm_ha(t0, [-300.0])
+        ha.values.update({"binary_sensor.dhw": "off", "sensor.hz": "55", "sensor.heat": "4600", "sensor.supply": "30"})
+        rows = []
+        for k in range(9):
+            heat = 4.0 + (0.25 if k % 2 else -0.25)
+            monkeypatch.setattr(storage, "plan", lambda *a, h=heat, **kw: _fake_plan([h]))
+            row = ft.run_cycle(t0 + 600 * k)
+            assert "failed" not in str(row.get("freqlimit", {}).get("status"))
+            rows.append(row)
+            hz = row["freqlimit"]["hz"]                                    # the compressor follows, the heat as in the profile
+            ha.values.update({"sensor.hz": str(hz), "sensor.heat": str(1000.0 * _heat(hz, row["meas"]["outdoor"]))})
+            for m in range(10):
+                ft.freq_tick(t0 + 600 * k + 60 * m + 1)
+        fl = [r["freqlimit"] for r in rows]
+        assert all(f["status"] == "limiting" and bool(f.get("window")) is on for f in fl)
+        assert ft.state["freqlimit"]["window"]["cur"]["min"] > 60          # booked in both cases
+        seen[on] = [f["hz"] for f in fl]
+        json.dumps(rows[-1])
+    assert len(set(seen[True])) <= 2 and len([1 for a, b in zip(seen[False], seen[False][1:]) if a != b]) > 4, seen

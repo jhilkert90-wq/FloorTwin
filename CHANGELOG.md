@@ -8,6 +8,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.115.0] - 2026-12-27
+
+### Added
+- Entwicklung → **Ruhige Regelung je Heizfenster** (`hp_freq_limit_window`, under trial, off by default): one compressor
+  frequency for the whole heating window between two defrosts instead of a new one every few minutes. It changes only when
+  more than 0.5 kWh would be missing or too much at the end of the window. What is left goes to the next window once.
+- FloorTwin learns from every heating window how long it lasted, how much heat came and what the defrost cost, per outdoor
+  temperature, humidity and frequency. When a similar window comes back, it starts with the right frequency at once. Heat
+  carried over from the window before does not count for the learning.
+- With the same switch the supply setpoint stays while the degree minutes fit, and the heat pump no longer speeds up before a
+  hot-water charge; the missing heat comes afterwards.
+- Wärmepumpe & Warmwasser (view *Experte*): new chart **Wärme je Heizfenster** with the heat against the plan and the length
+  of every window. The card on *Entwicklung* compares the usual and the calm control. Both record while the option is off.
+
 ## [0.114.0] - 2026-12-26
 
 ### Added
@@ -2625,7 +2639,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.114.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.115.0...HEAD
+[0.115.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.114.0...v0.115.0
 [0.114.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.113.1...v0.114.0
 [0.113.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.113.0...v0.113.1
 [0.113.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.112.0...v0.113.0

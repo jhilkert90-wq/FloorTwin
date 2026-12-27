@@ -20,7 +20,7 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
-from . import balance_job, import_job, blocking, comfortguard, copmap_job, building, config, dfprofile, freqctl, freqlimit, hpdrive, hpprofile, controller, cooling, defrostdue, fit, fireplace, forecast, loadforecast, outputs, dhw, dhw_calib, pricefill, presence, pricing, rooms, storage
+from . import balance_job, import_job, blocking, comfortguard, copmap_job, building, config, dfprofile, freqctl, freqlimit, hpdrive, hpprofile, controller, cooling, defrostdue, fit, fireplace, forecast, heatwindow, loadforecast, outputs, dhw, dhw_calib, pricefill, presence, pricing, rooms, storage
 from . import model as tn
 from . import gains, health, household, lowering, missingheat, solar, stats, sunestimate
 from . import state as state_store
@@ -117,6 +117,7 @@ class FloorTwin:
         self.dhw_el: Optional[List[float]] = None
         self.dhw_choice: Optional[Dict[str, Any]] = None
         self._defrost_on = False
+        self._win_hist: tuple = (None, [])                  # 0.115.0: lengths of earlier heating windows
         self._fl_ctx: Optional[Dict[str, Any]] = None        # 0.47.0: last cycle's cap decision for freq_tick
         self._fl_tick_t = 0.0
         self._fl_tick: Optional[Dict[str, Any]] = None
@@ -247,8 +248,12 @@ class FloorTwin:
 
     def _freqlimit(self, pub, row: Dict[str, Any], now: float, states: Dict[str, Any], *, demand_kw: float,
                    temp: Optional[float], dhw_on: bool, blocked: bool, hold: bool = False,
-                   why: Optional[str] = None) -> Dict[str, Any]:
-        """Compressor frequency limit (0.44.0): learn, decide, publish; returns the decision."""
+                   why: Optional[str] = None, net_kw: Optional[float] = None,
+                   max_kw: Optional[float] = None) -> Dict[str, Any]:
+        """Compressor frequency limit (0.44.0): learn, decide, publish; returns the decision.
+
+        ``net_kw`` (0.115.0): the planned heat that has to arrive, defrosts included – for the account of the
+        heating window (:mod:`floortwin.heatwindow`); None = not planned for heating."""
         st = self.state.setdefault("freqlimit", {})
         on = freqlimit.enabled(self.ha, states)
         freq = self._freq_now(states)
@@ -276,7 +281,8 @@ class FloorTwin:
                     lim = hpprofile.heat_limits([float(temp)])
                     f_low = (lim or {}).get("f_min_hz", [None])[0]
                 info = freqlimit.decide(st, now, on=on, sending=bool(pub.active), demand_kw=float(demand_kw),
-                                        temp=temp, dhw_on=dhw_on, f_low=f_low, evap=evap)
+                                        temp=temp, dhw_on=dhw_on, f_low=f_low, evap=evap,
+                                        window=self._window(st, now, net_kw, temp, max_kw))
             except Exception:
                 LOGGER.warning("Frequency limit failed – released", exc_info=True)
                 info = {"enabled": on, "hz": freqlimit.max_hz(), "mode": None, "status": "error"}
@@ -299,6 +305,8 @@ class FloorTwin:
         held = st.get("held") or {}
         self._fl_ctx = {"enabled": bool(on), "status": info.get("status"), "mode": info.get("mode"),
                         "hz": info.get("hz"), "cap_since": held.get("since") if held.get("hz") == info.get("hz") else now,
+                        "window": bool(info.get("window")), "dhw": bool(dhw_on), "rh": self._humidity_now(),
+                        "net_kw": net_kw if net_kw is not None or not hold else (self._fl_ctx or {}).get("net_kw"),
                         "wanted_kw": info.get("wanted_kw"), "temp": temp, "sending": bool(pub.active),
                         "blocking": bool(blocked and why in ("dhw", "defrost")) or bool(hold),
                         "attrs": {k: v for k, v in info.items() if k not in ("hz", "learn")}}
@@ -312,6 +320,39 @@ class FloorTwin:
             except Exception:
                 LOGGER.debug("Frequency limit publish failed", exc_info=True)
         return info
+
+    def _humidity_now(self) -> Optional[float]:
+        """Outdoor humidity of the current plan hour [%]."""
+        v = _first((self.plan_now or {}).get("humidity"))
+        return None if v is None else float(v)
+
+    def _window(self, st: Dict[str, Any], now: float, net_kw: Optional[float], temp: Optional[float],
+                max_kw: Optional[float]):
+        """The heating window's plan for :func:`freqlimit.decide` (0.115.0), None = the usual limit."""
+        if not heatwindow.enabled() or net_kw is None or net_kw <= 0.0 or temp is None:
+            return None
+
+        def hz_for(kw: float) -> float:
+            r = freqlimit.hz_for_heat(kw, float(temp), st)
+            return float(r["hz"]) if r else float(freqlimit.min_hz())
+
+        def run() -> Dict[str, Any]:
+            held = (st.get("held") or {}).get("hz")
+            held_kw = freqlimit.heat_at(float(held), float(temp), st) \
+                if held is not None and st.get("held_mode") == "cap" else None
+            return heatwindow.plan(st, now, net_kw=float(net_kw), temp=float(temp), rh=self._humidity_now(), hz_for=hz_for,
+                                   max_kw=max_kw, held_kw=held_kw, history=self._window_history())
+        return run
+
+    def _window_history(self) -> list:
+        """Lengths of the earlier heating windows from the defrost history, read once per nightly update."""
+        try:
+            stamp = os.path.getmtime(dfprofile._path())
+        except OSError:
+            return []
+        if self._win_hist[0] != stamp:
+            self._win_hist = (stamp, heatwindow.history_minutes(dfprofile.load().get("events") or []))
+        return self._win_hist[1]
 
     def freq_tick(self, now: float) -> Optional[Dict[str, Any]]:
         """The minute loop of the frequency limit (0.47.0, :mod:`floortwin.freqctl`), called from the
@@ -336,6 +377,17 @@ class FloorTwin:
             evap = num(self.ha.get_state(config.HP_EVAPORATOR_TEMPERATURE_ENTITY, states))
         st = self.state.setdefault("freqlimit", {})
         res = freqctl.tick(st, now, ctx=ctx, freq=freq, power_kw=None if pw is None else pw / 1000.0, evap=evap)
+        try:                                           # 0.115.0: the account of the heating window, also while off
+            if heatwindow.measured() and freq is not None:         # a sensor without a value is no pause
+                temp = ctx.get("temp")
+                base = freqlimit.heat_at(freq, float(temp), st) if temp is not None and res.get("phase") == "settled" else None
+                heatwindow.minute(st, now, phase=res["phase"], freq=freq, power_kw=None if pw is None else pw / 1000.0,
+                                  net_kw=ctx.get("net_kw"), base_kw=base, temp=temp, rh=ctx.get("rh"),
+                                  hz=ctx.get("hz") if ctx.get("status") == "limiting" else None,
+                                  dhw=bool(ctx.get("dhw")), used=bool(ctx.get("window")),
+                                  setpoint=num(self.state.get("last_sent")))
+        except Exception:
+            LOGGER.warning("Account of the heating window failed", exc_info=True)
         cap = res.get("cap")
         if cap is not None and ctx.get("sending") and ctx.get("status") == "limiting":
             st["held"] = {"hz": int(cap), "since": float(now)}
@@ -1005,7 +1057,9 @@ class FloorTwin:
             want = 0.0 if c.get("off") else float(c.get("power_kw") or 0.0)
             fl = self._freqlimit(pub, row, now, states, demand_kw=min(want, max_now) if max_now is not None else want,
                                  temp=self._source_temp(m.outdoor, states), dhw_on=bool(m.dhw),
-                                 blocked=bool(m.dhw), why="dhw")    # 0.46.0: not the whole defrost balance
+                                 blocked=bool(m.dhw), why="dhw",    # 0.46.0: not the whole defrost balance
+                                 net_kw=None if c.get("off") else num(c.get("plan_net_kw") if use_plan else c.get("power_kw")),
+                                 max_kw=max_now)
             lag = freqlimit.lagging(fl)     # 0.61.2: compressor below the cap – pull the GM faster
             raw, hp_info = hpdrive.drive(raw, float(c.get("power_kw") or 0.0), bool(c.get("off")),
                                          supply=m.outlet, est=est, delivered_kw=delivered,
@@ -1018,7 +1072,8 @@ class FloorTwin:
                                          gm_target=freqlimit.gm_target(est, fl["mode"], lagging=lag)
                                          if fl.get("mode") else None, freq_lagging=lag,
                                          push_to=float(config.CLAMP_MAX_ABS) if use_plan and self.comfort_push()
-                                         else None)                       # 0.83.0: comfort start
+                                         else None,                       # 0.83.0: comfort start
+                                         setpoint=base if fl.get("window") else None)
             hp_info["defrost"] = dfr
             hp_info["defrost_today"] = dict(self.ctrl.get("hp", {}).get("defrost_day") or {})
             c.update(outlet_raw=rnd(raw, 2), hp=hp_info)
@@ -1388,7 +1443,7 @@ class FloorTwin:
             hz = freqlimit.plan_freqs(result["heat_kw"][:24], (result.get("outdoor") or [])[:24],
                                       (result.get("humidity") or [])[:24],
                                       (self.state.get("freqlimit") or {}), off_kw=PLAN_OFF_KW,
-                                      occ=(result.get("dhw_occ") or [])[:24])
+                                      occ=None if heatwindow.enabled() else (result.get("dhw_occ") or [])[:24])
             if any(v is not None for v in hz):
                 row["storage"]["freq_hz"] = hz
                 row["storage"]["freq_hz_rate"] = True   # 0.73.1: hot-water hours at their rate
@@ -1812,6 +1867,11 @@ class FloorTwin:
             cap = _first(plan.get("max_heat_kw_h"))
             if cap is not None:
                 rate = min(rate, max(float(cap), q))
+            if heatwindow.enabled():               # 0.115.0: no spike before the charge, the rest comes after it
+                calm = heatwindow.rate_before_dhw(q, rate, plan["heat_kw"])
+                if calm < rate - 0.05:
+                    c.update(plan_rate_full_kw=rnd(rate))
+                rate = calm
             c.update(plan_mean_kw=rnd(q), plan_rate_kw=rnd(rate), dhw_occ0=rnd(float(occ0), 3))
             q = rate
         now = float(getattr(self, "_now", time.time()))

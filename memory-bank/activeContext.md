@@ -1,13 +1,15 @@
 # Active context
 
-_Last updated: 2026-12-26 (0.114.0)_
+_Last updated: 2026-12-27 (0.115.0)_
 
 Only what a new session needs. Keep this file below 15 KB: replace outdated text instead of adding a section per
 release, and move finished blocks unchanged to the top of `activeContext-archive.md`.
 
 ## Current state
-- FloorTwin (newest version 0.114.0) controls the owner's heating (`mode: active`, storage plan active, weighted room control active since
+- FloorTwin (newest version 0.115.0) controls the owner's heating (`mode: active`, storage plan active, weighted room control active since
   2026-12-19). `productContext.md` describes the installation.
+- 0.115.0 (27 Dec): calm control per heating window (`heatwindow.py`), the owner's idea, under trial. One frequency from defrost
+  to defrost, learning per situation, steady supply setpoint, no speeding up before hot water. Its account runs while off, too.
 - 0.114.0 (26 Dec): presence (`zone.home`), asked for by the owner, under trial. He switches it on once both phones are in the zone.
 - 0.113.1 (26 Dec): page "Einstellungen" tidied up (owner: settings far apart, should come first). Layout only.
 - 0.113.0 (26 Dec): earlier comfort start with the fall after the start, asked for by the owner, under trial.
@@ -35,6 +37,7 @@ Each one needs the owner's explicit release (rule in `CLAUDE.md`). The owner's s
 
 | Option | Since | Missing for the release |
 |---|---|---|
+| `hp_freq_limit_window` | 0.115.0 | owner switches it on; changes a day (45 → about 10?), heat off the plan, length error, room after hot water; about 9 January |
 | `presence_entities` | 0.114.0 | owner puts both phones into `zone.home` and switches it on; 14 days and 5 absences; does FloorTwin use it, and is the evening power lower? |
 | `comfort_start_after_fall` | 0.113.0 | owner switches it on; does it come before real falls below the band, and not needlessly with the 0.10 K reserve? |
 | `lowering_log` | 0.112.0 | owner switches it on; about 20 lowerings; then decide on the corrections (question 8b) |
@@ -53,7 +56,7 @@ Each one needs the owner's explicit release (rule in `CLAUDE.md`). The owner's s
 | `two_node_fit_heat_balance` | 0.99.0 | the same; also supply in frost (+0.5 to +0.9 K at −10 °C expected) |
 
 ## Next steps
-1. The owner updates to 0.114.0 and switches `presence_entities` on when both phones are in the zone (`lowering_log` and `comfort_start_after_fall` are on since 26 Dec). The three options of 0.110.0 and `two_node_weather_loss` are on since 24 Dec, `two_node_profile_observer` is on too; the switches stay
+1. The owner updates to 0.115.0, switches `hp_freq_limit_window` on when he likes, and has `presence_entities` on since 26 Dec (`lowering_log` and `comfort_start_after_fall` are on since 26 Dec). The three options of 0.110.0 and `two_node_weather_loss` are on since 24 Dec, `two_node_profile_observer` is on too; the switches stay
    unchanged for about a week.
 2. The owner sends an export after a few days up to a week. Check the open questions 1 to 8 with it.
 3. Ask the owner for the release of each feature that is ready.

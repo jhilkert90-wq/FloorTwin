@@ -11,10 +11,10 @@ The views only read; since 0.70.0 the learn, adopt and reset actions live at the
 from __future__ import annotations
 
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List
 
-from .. import config
+from .. import config, heatwindow
 from ..freqlimit_texts import freqlimit_block
 from .data import _f, _parse_ts, last_cycle, recent_cycles
 from ..i18n import t
@@ -128,10 +128,24 @@ def freqlimit_series(hours: float = 24.0) -> List[Dict[str, Any]]:
             "predicted": _f(fl.get("predicted_kw")) if live else None,
             "delivered": _f(delivered) if live and delivered is not None and delivered >= 0 else None,
             "gap": _f(fl.get("gap_k")) if live else None, "gap_ref": _f(fl.get("gap_ref_k")) if live else None,
-            "trim": _f(fl.get("trim_kw")),
+            "trim": _f(fl.get("trim_kw")), "window": bool(fl.get("window")),
             "plan_hz": ((r.get("storage") or {}).get("freq_hz") or [None])[0],   # 0.72.0
         })
     return out
+
+
+WINDOWS_MIN = 12            # windows on the chart, also from before its range
+
+
+def windows_view(fst: Dict[str, Any], since=None) -> List[Dict[str, Any]]:
+    """The finished heating windows (0.115.0): heat over (+) or under (−) the plan at the end, length, frequency."""
+    rows = [w for w in heatwindow.windows(fst) if w.get("full")]
+    t0 = since.timestamp() if since is not None else 0.0
+    n = max(WINDOWS_MIN, sum(1 for w in rows if float(w["end"]) >= t0))
+    return [{"t": datetime.fromtimestamp(float(w["end"]), tz=timezone.utc).isoformat(timespec="minutes"),
+             "over": _f(-float(w["miss_kwh"])), "carry": _f(-float(w["carry_kwh"])), "minutes": _f(w["minutes"], 0),
+             "expected": w.get("expected_min"), "hz": _f(w["hz"], 0), "temp": _f(w["temp"], 1), "changes": w["changes"],
+             "used": bool(w.get("used"))} for w in rows[-n:]]
 
 
 def freqlimit_view(hours: float = 24.0) -> Dict[str, Any]:
@@ -171,7 +185,8 @@ def freqlimit_view(hours: float = 24.0) -> Dict[str, Any]:
         "floor_line": [[_f(t, 1), _f(hz, 1)] for t, hz in freqlimit.floor_line(fst)],
         "min_hz": freqlimit.min_hz(), "low_min_hz": freqlimit.low_min_hz(),
         "low_zone_above_c": _f(getattr(config, "HP_FREQ_LIMIT_LOW_ZONE_ABOVE_C", None), 1),
-        "status": fst.get("last_status"),
+        "status": fst.get("last_status"), "windows": windows_view(fst, t0),       # 0.115.0
+        "budget_kwh": heatwindow.BUDGET_KWH,
         # 0.71.0: the paragraphs of the old status page (cap, icing, minute loop, comparison, floor)
         "now": freqlimit_block((last_cycle() or {}).get("freqlimit") or {}),
     }

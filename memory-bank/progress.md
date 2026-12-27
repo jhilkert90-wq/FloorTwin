@@ -1,5 +1,10 @@
 # Progress
 
+## Added (0.115.0)
+- Under trial: `hp_freq_limit_window` (`heatwindow.py`): one frequency per heating window, account and carry-over, learning of
+  length, heat factor and defrost loss per situation, steady setpoint, capped rate before hot water; texts, chart
+  "Wärme je Heizfenster", comparison on the card.
+
 ## Added (0.114.0)
 - Under trial: `presence_entities` (`presence.py`): record of `zone.home` from switching on, missing heat learned nightly, used
   only when the forecast from an empty house gets better on left-out days; observer, forecast, card, export.

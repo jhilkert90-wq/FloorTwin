@@ -483,7 +483,41 @@ def presence_results() -> Optional[Dict[str, Any]]:
             "columns": ["", t("ohne Signal"), t("mit Signal")], "rows": rows}
 
 
+def window_results() -> Optional[Dict[str, Any]]:
+    """Heating windows with the usual limit and with the calm control (0.115.0), also while switched off."""
+    from . import heatwindow, state
+    if not heatwindow.measured():
+        return {"text": t("Dafür braucht FloorTwin die Sensoren für die Verdichterfrequenz und die thermische Leistung."), "columns": [], "rows": []}
+    rows = [w for w in heatwindow.windows(state.load().get("freqlimit") or {}) if w.get("full")]
+    if not rows:
+        return {"text": t("Der Vergleich beginnt mit dem ersten Heizfenster zwischen zwei Abtauungen."), "columns": [], "rows": []}
+    both = [[w for w in rows if bool(w.get("used")) is u] for u in (False, True)]
+
+    def per_hour(ws: List[Dict[str, Any]], key: str) -> str:
+        hours = sum(float(w["minutes"]) for w in ws) / 60.0
+        return "–" if hours <= 0 else num(sum(int(w.get(key) or 0) for w in ws) / hours, 1)
+
+    def mean(ws: List[Dict[str, Any]], f: Callable[[Dict[str, Any]], Optional[float]], digits: int, unit: str) -> str:
+        v = [x for x in (f(w) for w in ws) if x is not None]
+        return "–" if not v else f"{num(sum(v) / len(v), digits)} {unit}"
+
+    def off_length(w: Dict[str, Any]) -> Optional[float]:
+        return None if w.get("expected_min") is None else abs(float(w["expected_min"]) - float(w["minutes"]))
+
+    return {"text": t("Bisher {n} Heizfenster gelernt. Kommt eine ähnliche Situation wieder, startet FloorTwin gleich mit der passenden Frequenz. Der Übertrag aus dem Fenster davor zählt beim Lernen nicht mit.", n=len(rows)),
+            "columns": ["", t("bisherige Regelung"), t("ruhige Regelung")],
+            "rows": [[t("Heizfenster")] + [str(len(ws)) for ws in both],
+                     [t("Änderungen der Frequenzgrenze je Heizstunde")] + [per_hour(ws, "changes") for ws in both],
+                     [t("Änderungen des Vorlauf-Sollwerts je Heizstunde")] + [per_hour(ws, "sp_changes") for ws in both],
+                     [t("Wärme neben dem Plan am Fensterende")] + [mean(ws, lambda w: abs(float(w["miss_kwh"])), 2, "kWh") for ws in both],
+                     [t("Fehler der erwarteten Fensterdauer")] + [mean(ws, off_length, 0, "min") for ws in both]]}
+
+
 FEATURES: List[Feature] = [
+    Feature(option="hp_freq_limit_window", name=N_("Ruhige Regelung je Heizfenster"),
+            text=N_("Bisher folgt die Frequenz jeder kleinen Schwankung. Mit dieser Funktion wählt FloorTwin eine Frequenz für das ganze Heizfenster zwischen zwei Abtauungen und ändert sie nur, wenn am Ende mehr als 0,5 kWh fehlen oder zu viel wären. Was übrig bleibt, geht einmal ins nächste Fenster. Aus jedem Fenster lernt FloorTwin Dauer, gelieferte Wärme und Abtauverlust je Außentemperatur, Feuchte und Frequenz. Der Vorlauf-Sollwert bleibt stehen, solange die Gradminuten passen, und vor dem Warmwasser dreht die Wärmepumpe nicht mehr hoch."),
+            since="0.115.0", place=N_("Einstellungen → Experteneinstellungen → Gradminuten und Abtauung"),
+            measured=N_("Nachgespielt mit 13 Tagen eines Hauses: etwa 10 statt 45 Änderungen der Frequenzgrenze am Tag bei gleicher Wärme. Ohne das Hochdrehen vor dem Warmwasser liegt der Raum danach höchstens 0,03 K tiefer."), results=window_results),
     Feature(option="presence_entities", name=N_("Anwesenheit"),
             text=N_("Menschen, Kochen und Geräte heizen mit. Das gelernte Tagesmuster rechnet damit auch dann, wenn niemand da ist. Der Plan hält das Haus dann für zu warm, heizt zu spät und holt es abends mit hoher Leistung nach. Eingeschaltet liest FloorTwin zone.home, also ob jemand zu Hause ist, und lernt, wie viel Wärme bei leerem Haus fehlt. Es nutzt das nur, wenn die Vorhersage damit nachweislich besser wird. In zone.home müssen die Handys aller Bewohner stehen, sonst gilt das Haus zu oft als leer. Aufgezeichnet wird erst ab dem Einschalten. Andere Entitäten trägst du in der Option presence_entities ein."),
             since="0.114.0", place=N_("Einstellungen → Experteneinstellungen → Zusätzliche Sensoren"),

@@ -1016,17 +1016,19 @@ function freqlimitHTML(F) {
   if (!F || !F.enabled) return "";
   const s = F.series || [];
   const anyTrim = s.some((r) => Math.abs(r.trim || 0) >= 0.05);
+  const anyWin = s.some((r) => r.window);              // 0.115.0: calm control per heating window
   const parts = [`<div class="card mt"><h3>${tr("Verdichtergrenze")} ${rangeChips()}</h3>
     <div class="grid g-4">${kpi(tr("Abgleiche"), String(F.checks_total), `${F.checks_changed} ${tr("übernommen")}`)}${kpi(tr("Verlust je K Vereisung"), `${fmt(F.ice_slope_pct, 1)} <small>%</small>`, F.ice_learned ? tr("gelernt") : tr("Startwert"))}
       ${kpi(tr("Mindestfrequenz gelernt"), `${(F.floor || []).length} <small>${tr("°C-Stufen")}</small>`)}${kpi(tr("Status"), esc(FL_STATUS[F.status] || F.status || "–"))}</div>
     ${(F.now || []).map((p) => `<p class="sub">${md(p)}</p>`).join("")}`];
   if (s.length) {
     parts.push(`<div id="fl-main" class="chart mt" style="height:${chartH(anyTrim ? 520 : 440)}px"></div>
-      <p class="sub">${tr("Oben: gesendete Grenze und tatsächliche Verdichterfrequenz")}${s.some((r) => r.plan_hz != null) ? tr(", gestrichelt die Frequenz, die der Speicherplan für die laufende Stunde erwartet") : ""} ${tr("– liegt die Ist-Frequenz dauerhaft über einer niedrigen Grenze, lernt FloorTwin daraus die kleinste Frequenz je °C. Mitte: gewünschte, laut Profil erwartete und gemessene Wärme. Unten: Vereisung (außen − Verdampfer) gegenüber dem Mittel")}${anyTrim ? tr(" und der Leistungsabgleich des Minutenreglers") : ""}.</p>`);
+      <p class="sub">${tr("Oben: gesendete Grenze und tatsächliche Verdichterfrequenz")}${s.some((r) => r.plan_hz != null) ? tr(", gestrichelt die Frequenz, die der Speicherplan für die laufende Stunde erwartet") : ""} ${tr("– liegt die Ist-Frequenz dauerhaft über einer niedrigen Grenze, lernt FloorTwin daraus die kleinste Frequenz je °C. Mitte: gewünschte, laut Profil erwartete und gemessene Wärme. Unten: Vereisung (außen − Verdampfer) gegenüber dem Mittel")}${anyTrim ? tr(" und der Leistungsabgleich des Minutenreglers") : ""}.${anyWin ? ` ${tr("Mit der ruhigen Regelung ist „gewünscht“ die mittlere Wärme des Heizfensters. Die gemessene Wärme liegt anfangs darüber und später darunter, das ist gewollt.")}` : ""}</p>`);
   } else {
     parts.push(tr("<p class=\"sub\">Im Zeitraum keine Zyklen mit Verdichtergrenze im Log.</p>"));
   }
   parts.push("</div>");
+  if ((F.windows || []).length >= 2) parts.push(`<div class="mt">${chartCard("fl-win", tr("Wärme je Heizfenster"), chartH(340), `${tr("Ein Heizfenster reicht von einer Abtauung zur nächsten. Oben: Wärme über oder unter dem Plan am Fensterende, Abtauung eingerechnet. Zwischen den gestrichelten Linien ändert die ruhige Regelung die Frequenz nicht.")} ${tr("Unten: Dauer des Fensters und die Dauer, mit der FloorTwin gerechnet hat. Kräftige Balken: ruhige Regelung, blasse: bisherige.")}`)}</div>`);
   parts.push(`<div class="grid g-why mt">
     ${(F.checks || []).length ? chartCard("fl-check", tr("Profil gegen Messung"), chartH(280), tr("Jeder Punkt ein Abgleich aus 5 eingeschwungenen Minuten im Zeitraum. Auf der Linie stimmt das Profil; größere Abweichungen verschieben die Korrektur des Temperaturbereichs um ein Fünftel.")) : ""}
     ${(F.ice_samples || []).length >= 5 ? chartCard("fl-ice", tr("Vereisung → Leistung"), chartH(280), tr("Jeder Punkt 5 eingeschwungene Minuten. Die Steigung nutzt die Grenze, um bei Eis nachzuregeln.")) : ""}
@@ -1070,6 +1072,27 @@ function drawFreqlimit(F) {
   const valueAxis = (name, extra = {}) => Object.assign({ type: "value", scale: true, name, nameLocation: "middle", nameGap: 26, nameTextStyle: { color: css("--mu"), fontSize: 11 },
     axisLabel: { color: css("--mu"), formatter: num }, splitLine: { lineStyle: { color: css("--line"), type: "dashed" } }, axisLine: { lineStyle: { color: css("--line") } } }, extra);
   const itemTip = (f) => ({ trigger: "item", backgroundColor: css("--card2"), borderColor: css("--line"), textStyle: { color: css("--tx"), fontSize: 12 }, formatter: f });
+  const we = $("#fl-win");
+  if (we) {
+    const W = F.windows || [], B = F.budget_kwh || 0.5;
+    const line = (v) => ({ yAxis: v, lineStyle: { color: css("--mu"), type: [5, 4], width: 1 }, label: { show: false } });
+    const cat = W.map((w) => w.t);
+    const clock = (v) => dayTime(v);
+    const x = (i, show) => ({ type: "category", gridIndex: i, data: cat, axisLabel: { show, color: css("--mu"), hideOverlap: true, formatter: clock }, axisTick: { show: false }, axisLine: { onZero: false, lineStyle: { color: css("--line") } } });
+    chart(we).setOption({
+      animation: false, legend: Object.assign(legendOpt(), { data: [tr("Dauer min"), tr("erwartet min")] }), axisPointer: { link: [{ xAxisIndex: "all" }] },
+      tooltip: tip({ formatter: (ps) => { const w = W[(Array.isArray(ps) ? ps[0] : ps).dataIndex]; return `${clock(w.t)}<br>${w.over >= 0 ? tr("{0} kWh mehr als geplant", [fmt(w.over, 2)]) : tr("{0} kWh weniger als geplant", [fmt(-w.over, 2)])}<br>${tr("davon übernommen: {0} kWh", [fmt(w.carry, 2)])}<br>${fmt(w.minutes, 0)} min${w.expected != null ? ` (${tr("erwartet {0} min", [w.expected])})` : ""} · ${fmt(w.hz, 0)} Hz · ${fmt(w.temp, 1)} °C<br>${tr("Frequenzänderungen: {0}", [w.changes])}`; } }),
+      grid: [{ left: 44, right: 14, top: 34, height: "42%" }, { left: 44, right: 14, top: "66%", height: "22%" }],
+      xAxis: [x(0, false), x(1, true)], yAxis: [axisY({ gridIndex: 0, scale: false }), axisY({ gridIndex: 1, scale: false, axisLabel: { color: css("--mu"), formatter: (v) => fmt(v, 0) } })],
+      series: [
+        { name: tr("Wärme über dem Plan kWh"), type: "bar", xAxisIndex: 0, yAxisIndex: 0, barMaxWidth: 26, data: W.map((w) => ({ value: w.over, itemStyle: { color: css(w.over >= 0 ? "--heat" : "--plan"), opacity: w.used ? 0.95 : 0.4 } })),
+          markLine: { silent: true, symbol: "none", data: [line(B), line(-B)] } },
+        { name: tr("Dauer min"), type: "bar", xAxisIndex: 1, yAxisIndex: 1, barMaxWidth: 26, data: W.map((w) => w.minutes), itemStyle: { color: css("--tx2"), opacity: 0.45 } },
+        { name: tr("erwartet min"), type: "scatter", symbol: "rect", symbolSize: [16, 3], xAxisIndex: 1, yAxisIndex: 1, data: W.map((w) => w.expected), itemStyle: { color: css("--warn") } },
+      ],
+      graphic: [{ type: "text", left: 14, top: 14, style: { text: "kWh", fill: css("--tx2"), fontSize: 11 } }, { type: "text", left: 20, top: "58.5%", style: { text: "min", fill: css("--tx2"), fontSize: 11 } }],
+    });
+  }
   const ce = $("#fl-check");
   if (ce) {
     const pts = F.checks || [];

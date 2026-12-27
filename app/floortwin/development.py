@@ -42,7 +42,7 @@ class Feature:
     measured: str = ""              # results so far
     on: Any = True                  # option value for on ...
     off: Any = False                # ... and off
-    results: Optional[Callable[[], Optional[Dict[str, Any]]]] = None     # live: {"text", "columns", "rows"}
+    results: Optional[Callable[[], Optional[Dict[str, Any]]]] = None     # live: {"text", "columns", "rows"}, "more": further tables with a "title"
 
 
 RESET_DAYS = 14
@@ -381,43 +381,100 @@ def weather_results() -> Optional[Dict[str, Any]]:
             "columns": ["", t("bisher"), t("beste gefundene Wahl")], "rows": rows}
 
 
-LOWERING_ROWS = 10              # lowerings shown on the page
+LOWERING_ROWS = 10              # lowerings and raises shown on the page, and as many times outside the band
+
+
+def _signed(v: Any, digits: int, unit: str) -> str:
+    v = round(float(v), digits) + 0.0
+    return ("+" if v > 0 else "") + f"{num(v, digits)} {unit}"
+
+
+def _begin(r: Dict[str, Any]) -> str:
+    from . import location
+    return datetime.fromtimestamp(r["_t"], location.tz()).strftime("%d.%m. %H:%M" if current() == "de" else "%m-%d %H:%M")
+
+
+def _marks(r: Dict[str, Any]) -> str:
+    return ", ".join(name for key, name in (("fire", t("Kamin")), ("airing", t("Lüften"))) if r.get(key))
+
+
+def _violation_reason(r: Dict[str, Any]) -> str:
+    """Why the room left the band, in words for the side it left on."""
+    below, why = r["side"] == "below", r.get("why")
+    if r["verdict"] == "open":
+        return t("Daten fehlen")
+    if r["verdict"] == "no":
+        return t("volle Heizleistung hätte nicht gereicht") if below else t("auch ohne Heizen zu warm")
+    names = {"known": t("der Plan sah es kommen"), "fire": t("Kamin"), "valve_k": t("Rücklaufventile"),
+             "start_k": t("Raum am Anfang falsch geschätzt"), "target_k": t("Ziel hat sich verschoben"),
+             "heat_k": t("weniger Wärme als geplant") if below else t("mehr Wärme als geplant"),
+             "sun_k": t("weniger Sonne als vorhergesagt") if below else t("mehr Sonne als vorhergesagt"),
+             "outdoor_k": t("draußen kälter als vorhergesagt") if below else t("draußen wärmer als vorhergesagt")}
+    return names.get(why, t("nicht erklärter Vorhersagefehler"))
+
+
+def violation_table(found: List[Dict[str, Any]], total: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
+    """Times outside the comfort band and whether they could have been avoided."""
+    parts = []
+    for side, name in (("below", t("unter dem Band")), ("above", t("über dem Band"))):
+        s = total[side]
+        if s["count"]:
+            parts.append(t("{n}-mal {side}, zusammen {h} h, davon {a} h vermeidbar.", n=s["count"], side=name,
+                           h=num(s["hours"], 0), a=num(s["avoid_h"], 0)))
+    if not parts:
+        return {"title": t("Außerhalb des Komfortbands"), "text": t("Bisher keine abgeschlossene Bandverletzung."),
+                "columns": [], "rows": []}
+    parts.append(t("„Ja“ heißt: Rechtzeitiges Gegensteuern hätte gereicht und der Plan sah es kommen, oder es kam andere Wärme als geplant. Bei „nur mit besserer Vorhersage“ sah der Plan rechtzeitig noch gut aus. „Zum Teil“ heißt: Ganz zu verhindern war es nicht, aber volles Gegensteuern beim Verlassen des Bands hätte mindestens eine Stunde gespart. Vermeidbare Stunden hätten manchmal teuren Strom gekostet."))
+    verdicts = {"yes": t("ja"), "forecast": t("nur mit besserer Vorhersage"), "no": t("nein"), "open": t("offen")}
+
+    def verdict(r: Dict[str, Any]) -> str:
+        partly = r["verdict"] in ("forecast", "no") and float(r.get("avoid_h") or 0.0) >= 1.0
+        return t("zum Teil") if partly else verdicts[r["verdict"]]
+
+    rows = [[_begin(r), t("zu kalt") if r["side"] == "below" else t("zu warm"), f"{num(r['hours'], 1)} h",
+             f"{num(r['depth_k'], 2)} K", verdict(r),
+             "–" if r.get("avoid_h") is None else f"{num(r['avoid_h'], 1)} h",
+             "–" if r.get("react_h") is None else t("{h} h vorher", h=num(r["react_h"], 1)), _violation_reason(r), _marks(r)]
+            for r in reversed(found[-LOWERING_ROWS:])]
+    return {"title": t("Außerhalb des Komfortbands"), "text": " ".join(parts), "rows": rows,
+            "columns": [t("Beginn"), t("Raum"), t("Dauer"), t("größte Abweichung"), t("Vermeidbar?"), t("davon vermeidbar"),
+                        t("spätestens reagieren"), t("Grund"), t("Störung")]}
 
 
 def lowering_results() -> Optional[Dict[str, Any]]:
-    """The last planned lowerings and what they really cost (0.112.0)."""
-    from . import location, lowering
-    found = [r for r in lowering.records() if r.get("kind") == "lowering"]
-    if not found:
+    """The last planned lowerings and raises and what they really cost (0.112.0), the times outside the band (0.116.0)."""
+    from . import lowering
+    known = lowering.records()
+    if not known:
         return {"text": t("Das Protokoll beginnt mit dem Einschalten. Es wertet dann auch die Absenkungen aus, die noch in den gespeicherten Regelzyklen stehen."),
                 "columns": [], "rows": []}
-
-    def signed(v: Any, digits: int, unit: str) -> str:
-        v = round(float(v), digits) + 0.0
-        return ("+" if v > 0 else "") + f"{num(v, digits)} {unit}"
+    found = [r for r in known if r.get("kind") in ("lowering", "raise")]
 
     def mean(m: Dict[str, float], digits: int, unit: str) -> str:
-        return f"{signed(m['mean'], digits, unit)} (± {num(m['se'], digits)})"
+        return f"{_signed(m['mean'], digits, unit)} (± {num(m['se'], digits)})"
 
     s, parts = lowering.summary(), []
     if s["diff_k"]:
         parts.append(t("Mittel aus {n} Absenkungen an {d} Tagen, ohne Kamin: Raum gegen Plan {a}, zusätzliche Wärme {b}. Mit der geplanten Wärme wären es {c}.",
                        n=s["count"], d=s["diff_k"]["days"], a=mean(s["diff_k"], 2, "K"),
                        b=mean(s["extra_kwh"], 1, "kWh"), c=mean(s["at_plan_heat_k"], 2, "K")))
+    up = s["raise"]
+    if up["diff_k"]:
+        parts.append(t("Mittel aus {n} Anhebungen an {d} Tagen, ohne Kamin: Raum gegen Plan {a}, zusätzliche Wärme {b}. Mit der geplanten Wärme wären es {c}.",
+                       n=up["count"], d=up["diff_k"]["days"], a=mean(up["diff_k"], 2, "K"),
+                       b=mean(up["extra_kwh"], 1, "kWh"), c=mean(up["at_plan_heat_k"], 2, "K")))
     if s["morning"] and s["other"]:
         parts.append(t("Nicht erklärter Fehler 6 Stunden voraus, alle Pläne: zwischen 7 und 11 Uhr {a}, sonst {b}.",
                        a=mean(s["morning"], 2, "K"), b=mean(s["other"], 2, "K")))
     parts.append(t("Minus heißt kälter als geplant."))
-    fmt = "%d.%m. %H:%M" if current() == "de" else "%m-%d %H:%M"
-    rows = []
-    for r in reversed(found[-LOWERING_ROWS:]):
-        marks = [name for key, name in (("fire", t("Kamin")), ("airing", t("Lüften"))) if r.get(key)]
-        rows.append([datetime.fromtimestamp(r["_t"], location.tz()).strftime(fmt), f"{num(r['hours'], 0)} h",
-                     signed(r["diff_k"], 2, "K"), signed(r["extra_kwh"], 1, "kWh"), signed(r["at_plan_heat_k"], 2, "K"),
-                     signed(r["rest_k"], 2, "K"), ", ".join(marks)])
+    kinds = {"pv": t("Anheben (PV)"), "grid": t("Anheben (günstiger Strom)")}
+    rows = [[_begin(r), kinds.get(r.get("source"), t("Absenken")), f"{num(r['hours'], 0)} h",
+             _signed(r["diff_k"], 2, "K"), _signed(r["extra_kwh"], 1, "kWh"), _signed(r["at_plan_heat_k"], 2, "K"),
+             _signed(r["rest_k"], 2, "K"), _marks(r)] for r in reversed(found[-LOWERING_ROWS:])]
     return {"text": " ".join(parts), "rows": rows,
-            "columns": [t("Beginn"), t("Dauer"), t("Raum gegen Plan"), t("Wärme gegen Plan"), t("Raum bei geplanter Wärme"),
-                        t("davon nicht erklärt"), t("Störung")]}
+            "columns": [t("Beginn"), t("Art"), t("Dauer"), t("Raum gegen Plan"), t("Wärme gegen Plan"),
+                        t("Raum bei geplanter Wärme"), t("davon nicht erklärt"), t("Störung")],
+            "more": [violation_table([r for r in known if r.get("kind") == "violation"], s["violations"])]}
 
 
 GUARD_ROWS = 8                  # early comfort starts shown on the page
@@ -528,9 +585,9 @@ FEATURES: List[Feature] = [
             since="0.113.0", place=N_("Einstellungen → Experteneinstellungen → Räume und Komfort"),
             measured=N_("Nachgespielt mit 10 Tagen eines Hauses: 5-mal hätte er früher ausgelöst, bei 4 davon fiel der Raum danach wirklich unter das Band. Nachgerechnet über 25 Tage gab es etwa 8 % weniger Stunden unter dem Band, der Gewinn ist also klein."), results=guard_results),
     Feature(option="lowering_log", name=N_("Absenk-Protokoll"),
-            text=N_("In teuren Stunden lässt der Speicherplan den Raum absinken. Weil er alle 10 Minuten neu rechnet, heizt er einen Fehler der Vorhersage unbemerkt weg. Eingeschaltet hält FloorTwin den Plan vom Beginn jeder Absenkung fest und vergleicht ihn einmal am Tag mit dem, was kam: Raum, zusätzliche Wärme und die Ursachen. An der Regelung ändert das nichts."),
+            text=N_("In teuren Stunden lässt der Speicherplan den Raum absinken. Weil er alle 10 Minuten neu rechnet, heizt er einen Fehler der Vorhersage unbemerkt weg. Eingeschaltet hält FloorTwin den Plan vom Beginn jeder Absenkung fest und vergleicht ihn einmal am Tag mit dem, was kam: Raum, zusätzliche Wärme und die Ursachen. Dasselbe gilt für Anhebungen mit PV oder günstigem Strom. Außerdem steht hier jede Zeit außerhalb des Komfortbands und ob sie vermeidbar war. An der Regelung ändert das nichts."),
             since="0.112.0", place=N_("Diagnose → Modell & Fit"),
-            measured=N_("Nachgerechnet mit 12 Tagen eines Hauses, 7 Absenkungen ohne Kamin: Der Raum lag im Mittel 0,01 K unter dem Plan, mit der geplanten Wärme wären es 0,04 K gewesen, einzeln von 0,22 K darunter bis 0,12 K darüber."), results=lowering_results),
+            measured=N_("Nachgerechnet mit 12 Tagen eines Hauses, 7 Absenkungen ohne Kamin: Der Raum lag im Mittel 0,01 K unter dem Plan, mit der geplanten Wärme wären es 0,04 K gewesen, einzeln von 0,22 K darunter bis 0,12 K darüber. In 13 Tagen war der Raum 4-mal unter dem Band (26 Stunden, 23 davon vermeidbar) und 9-mal darüber (41 Stunden, 16 davon vermeidbar)."), results=lowering_results),
     Feature(option="two_node_weather_loss", name=N_("Verzögerung der Wände und Wind"),
             text=N_("Eine Änderung der Außentemperatur kommt durch die Wände erst Stunden später innen an, und Wind kostet zusätzlich Wärme. Bisher rechnet FloorTwin mit der Außentemperatur des Augenblicks. Eingeschaltet findet es selbst heraus, wie groß die Verzögerung in deinem Haus ist und ob der Wind zählt. Es nutzt beides nur, wenn die Vorhersage damit nachweislich besser wird, sonst bleibt alles wie bisher. Gelernt wird jede Nacht, auch ausgeschaltet."),
             since="0.111.0", place=N_("Einstellungen → Experteneinstellungen → Modell und Fit"),

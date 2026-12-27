@@ -1150,6 +1150,11 @@ the image (pyyaml was missing 0.81.0–0.88.0).
   starts a lowering. The next lowering starts after the low point of the last one; an unfinished one waits for the next day.
 - `judge` uses that `model.simulate` is linear: the effect of a cause is the simulation of its difference (measured − planned)
   from zero. `kind` is `lowering` or `check` (one plan per 2 h, 6 h ahead).
+- 0.116.0: `high_point` finds raises (`kind` = `raise`, `source` = `pv` or `grid`), judged by the same `judge`.
+- 0.116.0: `violations.py`, `kind` = `violation`: `edges` (band of a cycle, `rooms.target_ref` + the offsets), `find` → `react`
+  (batched linear simulation: latest reaction `react_h`, hours saved from the start on) → `_judge` (plan of that time:
+  `verdict` `yes`/`forecast`/`no`/`open`, `why`, `avoid_h`, the causes plus `target_k`). `hours` is a fraction there.
+  A feature's `results` may have further tables in `more` (`renderDevelopment`).
 - `storage.valve_share` (24 hourly means of the expected open share) is in the cycle row for it.
 - The dashboard runs in its own process and only reads the file (`records`, again when it changed).
 

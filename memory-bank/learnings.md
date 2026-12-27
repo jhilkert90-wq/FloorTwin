@@ -1,5 +1,15 @@
 # Learnings
 
+## Times outside the band, 14 to 27 Dec (2026-12-27, owner's export, `violations.py`)
+- Below: 4 times, 26 h, 23 h avoidable. On 16, 22 and 23 Dec the plan expected the room below the edge at the latest reaction
+  (2 to 3 h before; on 23 Dec only by about 0.03 K) and paused or heated little: the planning reserve was 0 or 0.05 K then.
+  25 Dec was a forecast error (−0.39 K unexplained); reacting at the edge would have saved only 0.3 of 3.2 h.
+- Above: 9 times, 41 h, 16 h avoidable, none seen by the plan. The room was warmer than forecast without a known reason. On 26 Dec
+  the heat pump went on for about 5 h with 1.5 kW just above the grid edge; stopping would have saved 7.7 of 9.2 h.
+- Raises without a fire: 12 on 10 days, room −0.03 ± 0.10 K against the plan with 4.2 ± 1.4 kWh less heat.
+- The plan's edge moves with the room control. Compare a plan with the edge it expected, not with the later one; the PV edge must
+  not drop on the clock, or every PV evening counts as a violation.
+
 ## Changes of the heat pump's parameters (2026-12-27, owner's export 14 to 27 Dec)
 - The frequency limit changed about 41 times a day while heating, the supply setpoint about 63 times. Causes over 7 days: plan
   158, trim 84, icing 49. Before 10 of 16 hot-water charges the rate of the hour (0.73.1) drove the limit up to 69 Hz.

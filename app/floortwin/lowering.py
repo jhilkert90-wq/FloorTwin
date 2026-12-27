@@ -11,6 +11,10 @@ This module keeps the plan of the moment a lowering starts and compares it with 
 * the same split for one plan every two hours, 6 h ahead (``kind`` = ``check``), whether it lowers or not.
   It tells an error of the pause from one of the time of day.
 
+Since 0.116.0 the raises for cheap grid power or PV are judged like the lowerings (``kind`` = ``raise``, ``source`` =
+``grid`` or ``pv``), and every time outside the comfort band is listed with whether it could have been avoided
+(``kind`` = ``violation``, see ``violations``).
+
 Once a day the finished ones are appended to ``lowering_log.jsonl``, one line each, because the cycle log
 forgets old plans.  **Nothing here reaches a plan, a forecast or a controller.**
 """
@@ -21,11 +25,11 @@ import json
 import logging
 import os
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
-from . import config, solar
+from . import config, solar, violations
 from . import model as tn
 from .observer import logged_sun_kw
 
@@ -37,11 +41,14 @@ MIN_FALL_K = 0.08            # the plan lets the room fall by at least this ...
 MIN_H, MAX_H = 3, 12         # ... to a low point this many hours ahead
 DEAR_H = 4                   # ... with these last hours before it dearer than the plan's mean
 RISE_OK_K = 0.02             # ... without rising before
+PV_HEAT_KWH = 1.0            # a raise with more planned PV heat than this is one for PV
 CHECK_H = 6                  # lead of the regular checks
 CHECK_EVERY_S = 7200.0
 MAX_GAP_S = 3600.0           # a longer gap in the log: not judged
 SMOOTH_S = 900.0             # measured room: mean of this time before and after
 FIRE_BEFORE_S = 6 * 3600.0   # a fire up to 6 h before the plan still warms the room
+READ_BEFORE_S = FIRE_BEFORE_S + (violations.MAX_REACT_H + 2.0) * 3600.0     # cycles needed before the first new entry
+KINDS = ("lowering", "raise", "check", "violation")
 MORNING = range(7, 11)       # local hours of the check of the time of day
 _STATE: Dict[str, Any] = {}
 
@@ -111,12 +118,22 @@ def read_log(log_path: str, since: float) -> List[Dict[str, Any]]:
                     continue
                 sun = None if "pv" in (m.get("missing") or []) else logged_sun_kw(m)
                 s = r.get("storage") or {}
-                plan = {k: s[k] for k in ("room_end_of_hour", "heat_kw", "pv_kw", "outdoor", "valve_share", "price") if s.get(k)}
+                plan = {k: s[k] for k in ("room_end_of_hour", "heat_kw", "heat_pv_kw", "pv_kw", "outdoor", "valve_share", "price",
+                                         "target_shift_k") if s.get(k)}
+                ro = r.get("rooms") or {}
+                if plan and "target_shift_k" not in plan and ro.get("mode") == "active":      # before 0.111.3
+                    s0, s1, s3 = (_num(ro.get(k)) for k in ("shift_k", "shift_1h_k", "shift_3h_k"))
+                    if np.isfinite(s0 + s1 + s3):
+                        plan["target_shift_k"] = [s0, s1, (s1 + s3) / 2.0] + [s3] * (MAX_H * 2 - 3)
+                low, grid_high, pv_high = violations.edges(r)
                 out.append({"t": t, "room": _num(m.get("room")), "outdoor": _num(m.get("outdoor")), "sun": _num(sun),
                             "shade": _num(m.get("sun")), "valve": _num(m.get("valve")),
                             "fire": any(_num(v) > 0.05 for v in (m.get("fireplace"), (r.get("fire") or {}).get("kw"))),
                             "airing": bool((r.get("observer") or {}).get("airing")),
                             "heat_kwh": _num((r.get("energy") or {}).get("heat_kwh")),
+                            "low": low, "grid_high": grid_high, "pv_high": pv_high, "dhw": 1.0 if m.get("dhw") else 0.0,
+                            "pv_surplus": _num((s.get("pv_surplus_kw") or [None])[0]),
+                            "max_kw": _num((s.get("max_heat_kw_h") or [None])[0]),
                             "start": _num((r.get("state") or {}).get("room")),
                             "plan": plan if len(plan.get("heat_kw") or []) >= MIN_H
                             and len(plan.get("room_end_of_hour") or []) >= MIN_H else None})
@@ -141,12 +158,37 @@ def low_point(row: Dict[str, Any]) -> Optional[int]:
     return k + 1
 
 
+def high_point(row: Dict[str, Any]) -> Optional[Tuple[int, str]]:
+    """Hours until the high point and ``pv`` or ``grid`` if the plan of this cycle starts a raise now, else None."""
+    if row["plan"] is None or not np.isfinite(row["start"]):
+        return None
+    room = np.array([_num(v) for v in row["plan"]["room_end_of_hour"][:MAX_H]])
+    if not np.isfinite(room).all():
+        return None
+    k = int(np.argmax(room))
+    if k + 1 < MIN_H or room[k] - row["start"] < MIN_FALL_K or room[:k + 1].min() < row["start"] - RISE_OK_K:
+        return None
+
+    def first(key: str) -> np.ndarray:
+        return np.array([_num(v) for v in (row["plan"].get(key) or [])[:k + 1]])
+
+    if np.nansum(first("heat_pv_kw")) > PV_HEAT_KWH:
+        return k + 1, "pv"
+    heat, price = np.nan_to_num(first("heat_kw")), first("price")
+    if len(heat) != len(price) or not np.isfinite(price).all() or heat.sum() < 1.0:
+        return None                             # rising without heating: sun or a fire
+    if (heat * price).sum() / heat.sum() < np.nanmean([_num(v) for v in row["plan"]["price"]]) - 1e-6:
+        return k + 1, "grid"
+    return None                                 # rising for another reason, e.g. back into the band
+
+
 class _Log:
     """The cycles as arrays, read between two times."""
 
     def __init__(self, rows: List[Dict[str, Any]]):
         self.t = np.array([r["t"] for r in rows])
-        for k in ("room", "outdoor", "sun", "shade", "valve", "heat_kwh", "fire", "airing"):
+        for k in ("room", "outdoor", "sun", "shade", "valve", "heat_kwh", "fire", "airing", "low", "grid_high", "pv_high", "dhw",
+                  "pv_surplus", "max_kw"):
             setattr(self, k, np.array([r[k] for r in rows], dtype=float))
         self.energy = np.cumsum(np.nan_to_num(self.heat_kwh))
 
@@ -167,6 +209,10 @@ class _Log:
         near = self.room[np.abs(self.t - t) <= SMOOTH_S]
         near = near[np.isfinite(near)]
         return float(near.mean()) if len(near) else float(self.at("room", t))
+
+    def rate(self, a: float, b: float) -> float:
+        """Mean heat between two times in kW."""
+        return float(np.diff(np.interp([a, b], self.t, self.energy))[0] / (b - a) * 3600.0)
 
     def any(self, key: str, a: float, b: float) -> bool:
         return bool(getattr(self, key)[(self.t >= a) & (self.t <= b)].any())
@@ -220,11 +266,12 @@ def judge(row: Dict[str, Any], hours: int, log: _Log, p: tn.TwoNodeParams, kind:
 
 
 def collect(rows: List[Dict[str, Any]], p: tn.TwoNodeParams, after: Dict[str, float]) -> List[Dict[str, Any]]:
-    """The finished lowerings and checks in the cycles, ``after``: the last one known of each kind."""
+    """The finished lowerings, raises, checks and violations in the cycles, ``after``: the last one known of each kind."""
     if not rows:
         return []
     log, end, out = _Log(rows), rows[-1]["t"], []
-    busy, checked = after.get("lowering", 0.0), after.get("check", 0.0)
+    checked = after.get("check", 0.0)
+    busy = {k: after.get(k, 0.0) for k in ("lowering", "raise")}
     for r in rows:
         if r["plan"] is None:
             continue
@@ -233,16 +280,22 @@ def collect(rows: List[Dict[str, Any]], p: tn.TwoNodeParams, after: Dict[str, fl
                 and min(len(r["plan"][k]) for k in ("heat_kw", "room_end_of_hour")) >= CHECK_H:
             checked = r["t"]
             out.append(judge(r, CHECK_H, log, p, "check"))
-        if r["t"] < busy:
-            continue
-        h = low_point(r)
-        if h is None:
-            continue
-        if r["t"] + 3600.0 * h > end or len(r["plan"]["heat_kw"]) < h:
-            busy = np.inf                       # still running: the next day judges it
-            continue
-        busy = r["t"] + 3600.0 * h
-        out.append(judge(r, h, log, p, "lowering"))
+        for kind in busy:
+            if r["t"] < busy[kind]:
+                continue
+            point = low_point(r) if kind == "lowering" else high_point(r)
+            if point is None:
+                continue
+            h, source = point if isinstance(point, tuple) else (point, None)
+            if r["t"] + 3600.0 * h > end or len(r["plan"]["heat_kw"]) < h:
+                busy[kind] = np.inf             # still running: the next day judges it
+                continue
+            busy[kind] = r["t"] + 3600.0 * h
+            found = judge(r, h, log, p, kind)
+            if found is not None and source:
+                found["source"] = source
+            out.append(found)
+    out += violations.collect(rows, log, p, after.get("violation", 0.0))
     return [r for r in out if r is not None]
 
 
@@ -256,9 +309,9 @@ def maybe_update(log_path: str, now: float, force: bool = False) -> Optional[int
     _STATE["day"] = day
     from .observer import active_params
     known = records()
-    after = {k: max((r["_end" if k == "lowering" else "_t"] for r in known if r.get("kind") == k), default=0.0)
-             for k in ("lowering", "check")}
-    rows = read_log(log_path, min(after.values()) - FIRE_BEFORE_S - 3600.0)
+    after = {k: max((r["_t" if k == "check" else "_end"] for r in known if r.get("kind") == k), default=0.0)
+             for k in KINDS}
+    rows = read_log(log_path, min(after.values()) - READ_BEFORE_S)
     new = collect(rows, active_params()[0], after)
     if new:
         _save([r for r in known if r["_t"] >= now - KEEP_DAYS * 86400.0] + new)
@@ -283,9 +336,15 @@ def summary() -> Dict[str, Any]:
     """Means without fires (an airing stays in, false ones are frequent), and the unexplained part by the time of day."""
     from . import location
     clean = [r for r in records() if not r.get("fire")]
-    low = [r for r in clean if r.get("kind") == "lowering"]
+    keys = ("diff_k", "extra_kwh", "at_plan_heat_k", "rest_k")
+
+    def means(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+        return {"count": len(rows), **{k: _mean(rows, k) for k in keys}}
+
     checks = [r for r in clean if r.get("kind") == "check"]
     morning = [datetime.fromtimestamp(r["_end"], location.tz()).hour in MORNING for r in checks]
-    return {"count": len(low), **{k: _mean(low, k) for k in ("diff_k", "extra_kwh", "at_plan_heat_k", "rest_k")},
+    return {**means([r for r in clean if r.get("kind") == "lowering"]),
+            "raise": means([r for r in clean if r.get("kind") == "raise"]),
+            "violations": violations.summary([r for r in records() if r.get("kind") == "violation"]),
             "morning": _mean([r for r, m in zip(checks, morning) if m], "rest_k"),
             "other": _mean([r for r, m in zip(checks, morning) if not m], "rest_k")}

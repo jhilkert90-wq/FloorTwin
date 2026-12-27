@@ -32,7 +32,7 @@ def window_paragraph(fl: dict) -> str:
     if w.get("minutes") is not None:
         txt = t("**Heizfenster:** seit {a} min, erwartet sind etwa {b} min bis zur nächsten Abtauung", a=w["elapsed_min"],
                 b=w["minutes"])
-        txt += (t(" (gelernt aus ähnlichen Fenstern).") if float(w.get("similar") or 0.0) >= 0.5
+        txt += (t(" (laut Abtau-Countdown der Wärmepumpe).") if w.get("countdown") else t(" (gelernt aus ähnlichen Fenstern).") if float(w.get("similar") or 0.0) >= 0.5
                 else t(" (noch kein ähnliches Fenster gelernt)."))
     else:
         txt = t("**Heizfenster:** bei dieser Außentemperatur ohne Abtauung, FloorTwin rechnet immer eine Stunde voraus.")
@@ -405,9 +405,27 @@ def _measured_tail(row: dict, fl: dict) -> list:
         tail.append((t("Der Plan rechnet für die ganze Stunde mit {hz} Hz{basis}", hz=plan_hz, basis=basis) if fl.get("window") else
                      t("Der Plan rechnet für die ganze Stunde mit {hz} Hz{basis} – ohne Minutenregler und Vereisung",
                        hz=plan_hz, basis=basis))
-                    + (t("; die Grenze ({cap} Hz) gilt für die Wärme dieses Zyklus, daher {n} Hz Unterschied.",
-                         cap=cap, n=abs(diff)) if abs(diff) >= 2 else "."))
+                    + ("." if abs(diff) < 2 else _window_difference(row, fl, cap, diff) if fl.get("window") else
+                       t("; die Grenze ({cap} Hz) gilt für die Wärme dieses Zyklus, daher {n} Hz Unterschied.",
+                         cap=cap, n=abs(diff))))
     return [t("**Messung:** ") + " ".join(tail)] if tail else []
+
+
+def _window_difference(row: dict, fl: dict, cap: int, diff: int) -> str:
+    """0.119.0: why the limit of the calm control differs from the plan's frequency (owner: "26 Hz, is that right?")."""
+    w, c, why = fl["window"], row.get("C") or {}, []
+    if diff < 0 and c.get("soft_start") and c.get("soft_start_from_kw") is not None:
+        why.append(t("die Wärme steigt langsam an, jetzt {a} statt {b} kW", a=_f(c.get("soft_start_kw"), 2), b=_f(c["soft_start_from_kw"], 2)))
+    miss = float(w.get("miss_kwh") or 0.0)
+    if diff < 0 and miss <= -0.05:
+        why.append(t("es kamen schon {kwh} kWh zu viel", kwh=_f(-miss, 2)))
+    if diff > 0 and miss >= 0.05:
+        why.append(t("es fehlen noch {kwh} kWh", kwh=_f(miss, 2)))
+    if w.get("hold"):
+        why.append(t("die Grenze bleibt stehen, solange am Ende weniger als {b} kWh abweichen", b=_f(heatwindow_budget(), 1)))
+    txt = t(". Die Grenze ({cap} Hz) liegt {n} Hz darunter", cap=cap, n=-diff) if diff < 0 else \
+        t(". Die Grenze ({cap} Hz) liegt {n} Hz darüber", cap=cap, n=diff)
+    return txt + (": " + ", ".join(why) if why else "") + "."
 
 
 def _window_chain(fl: dict) -> list:
@@ -417,7 +435,7 @@ def _window_chain(fl: dict) -> list:
     if w.get("minutes") is not None:
         out.append(t("**2. Heizfenster:** es läuft seit {a} min und dauert etwa {b} min. Bei der Rechnung zählen die nächsten {c} min "
                      "und die {kwh} kWh, die Abtauung und Erholung kosten.", a=w["elapsed_min"], b=w["minutes"], c=w["rest_min"],
-                     kwh=_f(w["loss_kwh"], 2)))
+                     kwh=_f(w["loss_kwh"], 2)) + (t(" Die Dauer kommt vom Abtau-Countdown der Wärmepumpe.") if w.get("countdown") else ""))
     else:
         out.append(t("**2. Heizfenster:** bei dieser Außentemperatur taut die Wärmepumpe nicht ab, es zählen die nächsten {c} min.",
                      c=w["rest_min"]))
@@ -432,7 +450,10 @@ def _window_chain(fl: dict) -> list:
     if fl.get("mode") in ("low", "smallest"):
         txt = t("**4. Frequenz:** im Mittel sind {kw} kW nötig, dafür reicht die kleinste Stufe (Grenze {hz} Hz).", kw=_f(w["kw"], 2), hz=hz)
     else:
-        txt = t("**4. Frequenz:** im Mittel sind {kw} kW nötig, das sind {hz} Hz.", kw=_f(w["kw"], 2), hz=hz)
+        need = w.get("need_kw")                        # 0.119.0: what is needed now, not at the last choice
+        txt = t("**4. Frequenz:** im Mittel sind jetzt {need} kW nötig. Die Grenze von {hz} Hz wurde für {kw} kW gewählt.",
+                need=_f(need, 2), kw=_f(w["kw"], 2), hz=hz) if need is not None and abs(float(need) - float(w["kw"])) >= 0.05 else \
+            t("**4. Frequenz:** im Mittel sind {kw} kW nötig, das sind {hz} Hz.", kw=_f(w["kw"], 2), hz=hz)
     if abs(pct) >= 1.0:
         txt += t(" In ähnlichen Fenstern kam {sign}{pct} % Wärme gegenüber dem Profil, das ist berücksichtigt.", sign=_pm(pct),
                  pct=_f(abs(pct), 0))

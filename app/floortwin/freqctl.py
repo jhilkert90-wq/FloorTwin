@@ -49,6 +49,8 @@ RECOVER_TICKS = 2           # after a defrost: back at the cap for this many tic
 RECOVER_MAX_MIN = 25.0      # ... or at most this long
 FLOOR_ABOVE_HZ = 2.5        # settled this much above the cap = it cannot go lower (it overshoots by 1–2 Hz)
 FLOOR_CAP_RANGE_HZ = 15.0   # only caps up to min + this teach the floor
+LOOSE_HZ = 10.0             # 0.119.0: this far above a limit in force = the heat pump does something of its own (its
+                            # smallest frequency in frost lies up to 8 Hz above the limit)
 CAP_SINCE_MIN = 2.0         # the cap must be in force this long
 FLOOR_CAP_SINCE_MIN = 10.0  # 0.55.1: ... and this long before a frequency above it is a floor (the settled
                             # window reached back before a just-lowered cap: false floors 32/36/33 Hz)
@@ -136,6 +138,10 @@ def tick(st: Dict[str, Any], now: float, *, ctx: Dict[str, Any], freq: Optional[
     if now - float(c["run_since"]) < START_MIN * 60.0:
         out["phase"] = "start"
         return out
+    loose = (ctx.get("status") == "limiting" and cap is not None and f > float(cap) + LOOSE_HZ
+             and now - float(ctx.get("cap_since") or now) >= FLOOR_CAP_SINCE_MIN * 60.0)
+    if loose:
+        out["loose"] = True
     win = settled(c["buf"], now)
     if win is None:
         out["phase"] = "settling"
@@ -185,7 +191,7 @@ def tick(st: Dict[str, Any], now: float, *, ctx: Dict[str, Any], freq: Optional[
     base = freqlimit.heat_at(f_med, temp, st, prof)
     gaps = [b[3] for b in win if b[3] is not None]
     g = float(np.mean(gaps)) if gaps else None
-    if base and base > 0.3 and now - float(c.get("last_sample") or 0.0) >= SAMPLE_EVERY_MIN * 60.0:
+    if base and base > 0.3 and not (loose and ctx.get("window")) and now - float(c.get("last_sample") or 0.0) >= SAMPLE_EVERY_MIN * 60.0:
         p = float(np.mean(pw))
         c["last_sample"] = float(now)
         if g is not None:

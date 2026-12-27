@@ -974,6 +974,11 @@ FloorTwin adapts the outlet of controller C (or of the storage plan) to this (0.
   The supply setpoint is kept while the degree minutes stay +20/−15 around the target (±10 in the shallow modes). Before a
   hot-water charge the power rises only to the planned level of the following hours. Needs
   `hp_compressor_frequency_entity` and `thermal_power_entity`; without them the usual limit runs.
+  0.119.0: the remaining time is the heat pump's countdown (`hp_time_to_defrost_entity`) while it runs; before that at least
+  its usual start value, at most 45 min. Minutes more than 10 Hz above a limit in force for 10 min (`loose_min`) count in the
+  account only; a window with 10 or more of them teaches no length. The plan's soft start begins with the net heat in force.
+  `loosefix.py` corrects the old values once (`loose_fixed` in the state): comparisons and windows, from the 10-minute cycle log;
+  logged plans and the heat accounts stay as they were.
   Chart "Wärme je Heizfenster" (0.118.0: first card of the expert page, always shown): every window of at least 10 measured
   minutes, also those ended by hot water or a pause, and the running one with a dashed outline.
 - **Defrost as a ± energy balance:** the defrost signal opens an event. FloorTwin books the

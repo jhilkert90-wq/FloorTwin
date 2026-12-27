@@ -1,5 +1,14 @@
 # Learnings
 
+## First night of the calm control (2026-12-28, owner's export)
+- Plan heat is net of defrosts, the measured heat is gross. Never feed one into the other: `heat_now_kw` was gross (4.10 + 0.4 =
+  4.50 kW net = 68 Hz; from the net heat 59 Hz).
+- Countdown of the NIBE against the real defrost, 385 cycles in 14 days: median miss 3 min, 76 % within 15 min; the estimate from
+  similar windows 15 min and 50 %. It runs only for about the last 50 min.
+- Replay of 14 days: countdown 9.8 instead of 9.5 changes a day, error over 6 h 1.38 instead of 1.41 kWh: hardly any gain.
+- Defrost loss from `dfprofile.cycle_loss_kwh` fitted two windows exactly but was worse over 48: error of the heat meanwhile
+  0.53 against 0.39 kWh with the fixed start value, 12.9 changes a day. Two windows prove nothing.
+
 ## Correction of the compressor profile, 14 to 27 Dec (2026-12-27, owner's export)
 - 1323 comparisons: error with the correction 0.09 kW, without 0.14 kW, mean −0.01 kW. The correction is not the error, it does
   not go to 0. At 2 to 6 °C about −0.16 kW are needed at 20 Hz and +0.07 kW above 45 Hz.

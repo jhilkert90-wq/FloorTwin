@@ -1,5 +1,9 @@
 # Progress
 
+## Changed (0.119.0)
+- `hp_freq_limit_window` (still under trial): countdown for the length, `loose` minutes teach nothing, net start of the plan's soft
+  start (before: gross, the first hour too high in frost), texts with reasons. `loosefix.py`: one-time correction of old comparisons and windows.
+
 ## Added (0.118.0)
 - Under trial: `hp_freq_limit_correction_by_hz` (`heatcorr.py`): correction per 2 K × 5 Hz, converted at a relearned profile,
   comparison on the card. Chart "Korrektur je 2-K-Bereich": error left, green = fits. "Wärme je Heizfenster": first card, always.

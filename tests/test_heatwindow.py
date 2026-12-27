@@ -284,3 +284,75 @@ def test_in_the_cycle_only_when_switched_on(monkeypatch):
         seen[on] = [f["hz"] for f in fl]
         json.dumps(rows[-1])
     assert len(set(seen[True])) <= 2 and len([1 for a, b in zip(seen[False], seen[False][1:]) if a != b]) > 4, seen
+
+
+# ------------------------------------------------------------------ 0.119.0: countdown, minutes above the limit, net start
+def test_the_countdown_of_the_heat_pump_sets_the_length():
+    st = {}
+    t = window(st, window(st, T0), minutes=100, defrost=False)              # longer than expected
+    late = plan(st, t)
+    assert late["rest_min"] == hw.MIN_REST_MIN and not late["countdown"]
+    waiting = plan(st, t, countdown={"minutes": None, "start": 60.0})        # it has not even started
+    assert waiting["rest_min"] == hw.COUNTDOWN_AHEAD_MIN and not waiting["countdown"]
+    known = plan(st, t, countdown={"minutes": 50.0, "start": 60.0})
+    assert known["rest_min"] == 50 and known["countdown"] and known["minutes"] == known["elapsed_min"] + 50
+    assert plan(st, t, countdown={"minutes": 5.0, "start": 60.0})["rest_min"] == hw.MIN_REST_MIN
+    assert plan(st, t, temp=9.0, countdown={"minutes": None, "start": 60.0})["rest_min"] == hw.MILD_REST_MIN
+    assert "Countdown" in freqlimit_texts.window_paragraph({"window": known})
+
+
+def test_minutes_above_the_limit_count_as_heat_only():
+    st = {}
+    t = window(st, T0)
+    for loose in (False, True):
+        for _ in range(30):
+            t += 60
+            hw.minute(st, t, phase="settled", freq=70 if loose else 40, power_kw=6.0 if loose else 4.0, net_kw=3.0,
+                      base_kw=5.0 if loose else 4.0, temp=0.0, rh=92.0, hz=40, used=True, loose=loose)
+    cur = st["window"]["cur"]
+    assert cur["heat"] > 4.5                                                 # the heat is in the house
+    t = window(st, t, minutes=1)
+    close(st, t)
+    r = hw.windows(st)[-1] if hw.windows(st)[-1]["full"] else hw.windows(st)[-2]
+    assert r["loose_min"] == pytest.approx(30, abs=1.5) and r["hz"] == pytest.approx(40, abs=1) and r["factor"] == pytest.approx(1.0, abs=0.01)
+    assert hw.expect(st, t, 0.0, 92.0, 40)["minutes"] == hw.DEFAULT_MINUTES   # its length teaches nothing
+    assert web_hp.windows_view(st)[-1]["loose"] is not None
+
+
+def test_the_minute_loop_sees_when_the_limit_is_ignored():
+    prof = _profile()
+    for calm in (True, False):
+        st = {}
+        out = _run(st, prof, _ctx(window=calm, hz=42), 40, 71.0, _heat(71, -5.0))
+        assert all(o.get("loose") for o in out[21:]) and not out[5].get("loose")      # not in the start programme
+        assert any(o.get("sample") for o in out) is not calm                 # the usual control learns as before
+    assert not any(o.get("loose") for o in _run({}, prof, _ctx(hz=25), 40, 33.0, _heat(33, -5.0)))    # its smallest frequency
+    assert not any(o.get("loose") for o in _run({}, prof, _ctx(hz=42, cap_since=1500.0), 30, 71.0, 6.0))    # it follows slowly
+
+
+def test_the_plan_starts_from_net_heat(monkeypatch):
+    from floortwin import cycle, dfprofile
+    ft = cycle.FloorTwin.__new__(cycle.FloorTwin)
+    ft._delivered, ft.state = 4.1, {"plan_q_applied": {"kw": 3.6, "at": T0}}
+    monkeypatch.setattr(cycle.FloorTwin, "_defrost_net", staticmethod(lambda: True))
+    monkeypatch.setattr(dfprofile, "net_factor", lambda *a, **k: 0.75)
+    monkeypatch.setattr(freqlimit, "hz_for_heat", lambda *a, **k: {"hz": 42})
+    assert ft._heat_now(T0 + 600, [2.0], [95]) == 3.6                        # as the execution
+    assert ft._heat_now(T0 + 9000, [2.0], [95]) == pytest.approx(3.075)      # after a gap: the measurement, net
+    assert ft._heat_now(T0 + 9000, [], []) == 4.1
+    config.set_option("hp_freq_limit_window", False)
+    assert ft._heat_now(T0 + 600, [2.0], [95]) == 4.1
+
+
+def test_reasons_for_the_difference_to_the_plan():
+    w = {"kw": 3.97, "need_kw": 4.22, "factor": 1.0, "net_kw": 3.79, "loss_kwh": 1.23, "miss_kwh": -0.97, "end_miss_kwh": 0.14,
+         "minutes": 73, "elapsed_min": 40, "rest_min": 33, "hold": True, "countdown": True}
+    row = {"freqlimit": {"status": "limiting", "mode": "cap", "hz": 42, "window": w, "freq_now_hz": 42},
+           "C": {"soft_start": "ramp", "soft_start_from_kw": 4.5, "soft_start_kw": 3.79},
+           "storage": {"freq_hz": [68], "heat_kw": [4.5], "outdoor": [2.0]}}
+    text = " ".join(freqlimit_texts.hz_chain(row))
+    assert "26 Hz darunter" in text and "3,79 statt 4,50 kW" in text and "0,97 kWh zu viel" in text and "0,5 kWh" in text
+    assert "4,22 kW" in text and "Countdown" in text
+    row["storage"]["freq_hz"] = [30]
+    w["miss_kwh"] = 0.4
+    assert "12 Hz darüber: es fehlen noch 0,40 kWh" in " ".join(freqlimit_texts.hz_chain(row))

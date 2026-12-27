@@ -8,6 +8,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.118.0] - 2026-12-27
+
+### Added
+- Entwicklung → **Profilkorrektur je Frequenz** (`hp_freq_limit_correction_by_hz`, under trial, off by default): the correction
+  of the compressor profile is learned per outdoor temperature and frequency, and converted whenever the profile is relearned.
+  The card compares the error left with both ways, also while the option is off.
+
+### Changed
+- Wärmepumpe & Warmwasser (view *Experte*): **Wärme je Heizfenster** is now the first card and always visible. It shows the
+  running window and the ones hot water or a pause ended, with the mean frequency. Before, it stayed hidden until two windows
+  had run from defrost to defrost.
+- **Korrektur je 2-K-Bereich** shows the error that is left after the correction: green = fits (at most 0.15 kW), orange = more.
+  The learned correction itself is a neutral diamond. Before, red and green only meant negative and positive.
+
 ## [0.117.0] - 2026-12-27
 
 ### Added
@@ -2655,7 +2669,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.117.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.118.0...HEAD
+[0.118.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.117.0...v0.118.0
 [0.117.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.116.0...v0.117.0
 [0.116.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.115.0...v0.116.0
 [0.115.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.114.0...v0.115.0

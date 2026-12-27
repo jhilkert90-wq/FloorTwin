@@ -1,5 +1,9 @@
 # Progress
 
+## Added (0.118.0)
+- Under trial: `hp_freq_limit_correction_by_hz` (`heatcorr.py`): correction per 2 K × 5 Hz, converted at a relearned profile,
+  comparison on the card. Chart "Korrektur je 2-K-Bereich": error left, green = fits. "Wärme je Heizfenster": first card, always.
+
 ## Added (0.117.0)
 - `lowering_log` (still under trial): overshoot after a heating stop (`overshoot.py`), third table on the card.
 

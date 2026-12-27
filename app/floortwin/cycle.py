@@ -260,6 +260,11 @@ class FloorTwin:
         evap = None
         if freq is not None and freq > 5.0 and config.HP_EVAPORATOR_TEMPERATURE_ENTITY:
             evap = num(self.ha.get_state(config.HP_EVAPORATOR_TEMPERATURE_ENTITY, states))
+        try:
+            if hpprofile.configured():
+                freqlimit.fit_correction(st)         # the correction per frequency follows a relearned profile
+        except Exception:
+            LOGGER.debug("Correction per frequency failed", exc_info=True)
         held = st.get("held") or {}
         cap = None                                   # 0.46.0: the cap in force since the last cycle
         if st.get("last_status") == "limiting" and held.get("hz") is not None \

@@ -974,6 +974,8 @@ FloorTwin adapts the outlet of controller C (or of the storage plan) to this (0.
   The supply setpoint is kept while the degree minutes stay +20/−15 around the target (±10 in the shallow modes). Before a
   hot-water charge the power rises only to the planned level of the following hours. Needs
   `hp_compressor_frequency_entity` and `thermal_power_entity`; without them the usual limit runs.
+  Chart "Wärme je Heizfenster" (0.118.0: first card of the expert page, always shown): every window of at least 10 measured
+  minutes, also those ended by hot water or a pause, and the running one with a dashed outline.
 - **Defrost as a ± energy balance:** the defrost signal opens an event. FloorTwin books the
   signed heat into the floor (positive before and after, negative while the heat pump takes heat
   from the floor) against the heat wanted when the defrost began. The event closes as soon as the
@@ -1135,6 +1137,13 @@ maximum). With the frequency limit FloorTwin publishes the cap for the wanted he
   0.1-K step of the flow/return sensors is about 0.09 kW at 12.7 l/min, so single cycles would only
   learn the sensor steps. Deviations below 0.15 kW change nothing; larger ones move the offset by a
   fifth. The nightly profile learning adds the capped minutes to the bins as usual.
+- **Correction per frequency (`hp_freq_limit_correction_by_hz`, 0.118.0, under trial, off):** every comparison goes to a cell
+  of 2 K × 5 Hz that keeps the measured ice-free heat (mean of about the last 10). The correction at a frequency and
+  temperature is the mean deviation of the cells around it, weighted by comparisons and distance (1 K, 3 Hz), pulled to 0 where
+  nothing was learned. When the profile is relearned, the deviations are computed again from the measured heat; the correction
+  per 2 K keeps its old value. The cells learn while the option is off, too, and start from the kept comparisons (200).
+- **Error left (0.118.0):** measured − expected heat before the comparison is learned, averaged over about 30 comparisons per
+  2 K and per frequency range (below 25, 25–44, from 45 Hz), for both corrections.
 - **Minute loop (0.47.0):** between the 10-min cycles FloorTwin reads the compressor frequency,
   the thermal power (`thermal_power_entity`) and the evaporator once a minute. The 10-min cycle
   was too slow: on the night of 2026-12-08 (a defrost every ~50 min, the cap changing almost every
@@ -1185,7 +1194,8 @@ maximum). With the frequency limit FloorTwin publishes the cap for the wanted he
   frequency, wanted / predicted / measured heat and the evaporator gap (0.48.0: 24 h by default,
   or a chosen date / range), the icing
   relation (heat vs gap above the mean with the learned slope), profile vs measurement for every
-  comparison, the learned correction per 2-K bin and the smallest frequency per °C.
+  comparison, per 2-K bin the error left after the correction (0.118.0; green within 0.15 kW)
+  with the learned correction, and the smallest frequency per °C.
 - **Learning state (0.45.1):** the status line adds "Abgleich mit der Messung": the last
   comparison (time, measured vs profile heat at which Hz, deviation, "im Totband – nichts
   geändert" or "übernommen" with the new correction), and either how long the frequency has been

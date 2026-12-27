@@ -33,6 +33,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 import numpy as np
 
 from . import config
+from . import heatcorr
 from . import hpprofile
 
 STEADY_HZ = 2.5             # learning: frequency within this of the previous cycle's (0.46.0: was 1 Hz
@@ -194,9 +195,8 @@ def _fit_heat(temp: float, freq: float, prof: Dict[str, Any]) -> Optional[float]
     return hpprofile.heat_kw(res, freq, temp) if res.get("coef") else None
 
 
-def heat_at(freq: float, temp: float, st: Optional[Dict[str, Any]] = None,
-            prof: Optional[Dict[str, Any]] = None) -> Optional[float]:
-    """Heat [kW, gross] at ``freq`` and ``temp``, with the learned offset.  Beyond the bins the fit's
+def profile_heat(freq: float, temp: float, prof: Optional[Dict[str, Any]] = None) -> Optional[float]:
+    """Heat [kW, gross] of the profile alone, without a learned correction.  Beyond the bins the fit's
     frequency slope extends the curve (e.g. 25 Hz in frost, where the NIBE itself never goes)."""
     prof = prof if prof is not None else hpprofile.load()
     f, q, src = curve(temp, prof)
@@ -208,7 +208,15 @@ def heat_at(freq: float, temp: float, st: Optional[Dict[str, Any]] = None,
         edge_f, edge_q = (f[0], q[0]) if freq < f[0] else (f[-1], q[-1])
         a, b = _fit_heat(temp, freq, prof), _fit_heat(temp, edge_f, prof)
         base = edge_q + ((a - b) if a is not None and b is not None else 0.0)
-    return max(0.0, base + offset_kw(st or {}, temp))
+    return base
+
+
+def heat_at(freq: float, temp: float, st: Optional[Dict[str, Any]] = None,
+            prof: Optional[Dict[str, Any]] = None) -> Optional[float]:
+    """Heat [kW, gross] at ``freq`` and ``temp``, with the learned offset."""
+    prof = prof if prof is not None else hpprofile.load()
+    base = profile_heat(freq, temp, prof)
+    return None if base is None else max(0.0, base + offset_kw(st or {}, temp, freq, prof))
 
 
 def hz_for_heat(q_kw: float, temp: float, st: Optional[Dict[str, Any]] = None,
@@ -220,7 +228,8 @@ def hz_for_heat(q_kw: float, temp: float, st: Optional[Dict[str, Any]] = None,
         return None
     lo, hi = float(min_hz()), float(max_hz())
     grid = np.arange(lo, hi + 0.5, 1.0)
-    heat = np.array([heat_at(v, temp, st, prof) or 0.0 for v in grid])
+    base = np.array([profile_heat(v, temp, prof) for v in grid], dtype=float)
+    heat = np.maximum(np.nan_to_num(base + offsets_kw(st if st is not None else {}, temp, grid, prof)), 0.0)
     heat = np.maximum.accumulate(heat)
     idx = int(np.searchsorted(heat, float(q_kw) - 1e-9))
     hz = int(grid[min(idx, len(grid) - 1)])
@@ -293,7 +302,7 @@ def plan_freqs(heat_net: List[Optional[float]], temps: List[Optional[float]],
                     edge_f, edge_q = (f[0], qc[0]) if v < f[0] else (f[-1], qc[-1])
                     a, b = hpprofile.heat_kw(res, float(v), t), hpprofile.heat_kw(res, float(edge_f), t)
                     base[i] = edge_q + ((a - b) if a is not None and b is not None else 0.0)
-        heat = np.maximum.accumulate(np.maximum(base + offset_kw(st, t), 0.0))
+        heat = np.maximum.accumulate(np.maximum(base + offsets_kw(st, t, grid, prof), 0.0))
         idx = int(np.searchsorted(heat, q - 1e-9))
         out[h] = int(grid[min(idx, len(grid) - 1)])
     return out
@@ -515,8 +524,47 @@ def _learn_floor(st: Dict[str, Any], temp: float, freq: float, cap: float,
 # ---------------------------------------------------------------------------
 # Learned offset
 # ---------------------------------------------------------------------------
-def offset_kw(st: Dict[str, Any], temp: float) -> float:
+def offset_kw(st: Dict[str, Any], temp: float, freq: Optional[float] = None,
+              prof: Optional[Dict[str, Any]] = None) -> float:
+    """The correction of the profile in force: one value per 2 K, or with ``hp_freq_limit_correction_by_hz``
+    the one for this frequency (:mod:`floortwin.heatcorr`)."""
+    if freq is not None and heatcorr.enabled():
+        return float(offsets_kw(st, temp, [float(freq)], prof)[0])
     return float((st.get("offset") or {}).get(_tkey(temp), 0.0))
+
+
+def offsets_kw(st: Dict[str, Any], temp: float, freqs: Any, prof: Optional[Dict[str, Any]] = None) -> np.ndarray:
+    """:func:`offset_kw` at each of ``freqs``."""
+    if not heatcorr.enabled():
+        return np.full(len(freqs), offset_kw(st, temp))
+    fit_correction(st, prof)
+    return heatcorr.over(st, freqs, temp)
+
+
+def fit_correction(st: Dict[str, Any], prof: Optional[Dict[str, Any]] = None) -> None:
+    """Bring the correction per frequency to the present profile (also while the option is off)."""
+    prof = prof if prof is not None else hpprofile.load()
+    heatcorr.ensure(st, prof, lambda f, t: profile_heat(f, t, prof))
+
+
+def learn_offset(st: Dict[str, Any], freq: float, temp: float, err: float, weight: float, deadband: float,
+                 prof: Optional[Dict[str, Any]] = None) -> Tuple[bool, float]:
+    """One comparison for both corrections.  ``err``: ice-free heat measured − expected with the correction in
+    force [kW].  Returns whether that correction changed, and its new value."""
+    prof = prof if prof is not None else hpprofile.load()
+    fit_correction(st, prof)
+    base = profile_heat(freq, temp, prof) or 0.0
+    raw = float(err) + offset_kw(st, temp, freq, prof)                      # against the profile alone
+    err_bin = raw - offset_kw(st, temp)
+    heatcorr.note_error(st, freq, temp, {"bin": err_bin, "hz": raw - heatcorr.at(st, freq, temp)})
+    heatcorr.learn(st, prof, lambda f, t: profile_heat(f, t, prof), freq, temp, base + raw)
+    changed = abs(err_bin) > deadband
+    if changed:
+        offs, k = st.setdefault("offset", {}), _tkey(temp)
+        offs[k] = round(float(np.clip(float(offs.get(k, 0.0)) + weight * err_bin, -MAX_OFFSET_KW, MAX_OFFSET_KW)), 4)
+    if heatcorr.enabled():                                                  # every comparison counts
+        return True, round(offset_kw(st, temp, freq, prof), 4)
+    return changed, offset_kw(st, temp)
 
 
 def learn(st: Dict[str, Any], now: float, freq: Optional[float], delivered_kw: Optional[float],
@@ -605,14 +653,12 @@ def learn(st: Dict[str, Any], now: float, freq: Optional[float], delivered_kw: O
     out = {"freq_hz": int(freq), "temp_c": round(ta, 1), "measured_kw": round(raw, 3),
            "predicted_kw": round(pred_ice, 3), "error_kw": round(err, 3), "changed": False,
            "ice_factor": round(pred_ice / pred, 3) if pred > 0 else round(fac, 3)}
-    if abs(err) > DEADBAND_KW:
-        offs = st.setdefault("offset", {})
-        k = _tkey(ta)
-        offs[k] = round(float(np.clip(float(offs.get(k, 0.0)) + LEARN_WEIGHT * err, -MAX_OFFSET_KW, MAX_OFFSET_KW)), 4)
-        out.update(changed=True, offset_kw=offs[k])
+    changed, off = learn_offset(st, float(freq), ta, err, LEARN_WEIGHT, DEADBAND_KW, prof)
+    if changed:
+        out.update(changed=True, offset_kw=off)
     st["last_learn"] = dict(out, at=float(now))
     st["log"] = _keep(list(st.get("log") or []),
-                      dict(out, kind="heat", at=round(float(now)), offset_now_kw=round(offset_kw(st, ta), 4),
+                      dict(out, kind="heat", at=round(float(now)), offset_now_kw=round(off, 4),
                            ice_slope=round(ice_slope(st), 4)), LOG_KEEP)
     if floor:
         out["floor"] = floor
@@ -809,7 +855,7 @@ def decide(st: Dict[str, Any], now: float, *, on: bool, sending: bool, demand_kw
         st["held"] = {"hz": hz, "since": float(now)}
     out.update(mode=mode, wanted_kw=round(float(demand_kw), 3), would_hz=hz, source=r["source"],
                predicted_kw=round(q_floor if mode in ("smallest", "low") else (heat_at(hz, float(temp), st, prof) or 0.0) * fac, 3),
-               floor_hz=int(round(fl)), floor_kw=round(q_floor, 3), offset_kw=round(offset_kw(st, float(temp)), 3),
+               floor_hz=int(round(fl)), floor_kw=round(q_floor, 3), offset_kw=round(offset_kw(st, float(temp), fl if mode in ("smallest", "low") else hz, prof), 3),
                floor_learned=not zone and floor_learned(st, float(temp)) is not None and fl > float(min_hz()),
                low_zone=bool(zone), low_min_hz=low_min_hz() if zone else None,
                low_cap_kw=None if q_cap_low is None else round(q_cap_low, 3),

@@ -145,6 +145,14 @@ def _carry(cur: Dict[str, Any]) -> float:
     return float(np.clip(rest, -CARRY_MAX_KWH, CARRY_MAX_KWH))
 
 
+def running(st: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The window that is still open, like a finished one (``ended_by`` None); None in its first minutes."""
+    w = (st or {}).get("window") or {}
+    copy = {"cur": dict(w["cur"])} if w.get("cur") else {}
+    _finish(copy, float(w.get("t") or 0.0), "")
+    return dict(copy["log"][0], ended_by=None) if copy.get("log") else None
+
+
 def _open(w: Dict[str, Any], start: float, carry: float, full: bool) -> Dict[str, Any]:
     w["cur"] = {"start": float(start), "carry": round(carry, 3), "miss": carry, "full": full, "net": 0.0, "heat": 0.0,
                 "min": 0.0, "sf": 0.0, "st": 0.0, "srh": 0.0, "nrh": 0.0, "ctl_heat": 0.0, "ctl_base": 0.0,

@@ -1,5 +1,13 @@
 # Learnings
 
+## Correction of the compressor profile, 14 to 27 Dec (2026-12-27, owner's export)
+- 1323 comparisons: error with the correction 0.09 kW, without 0.14 kW, mean −0.01 kW. The correction is not the error, it does
+  not go to 0. At 2 to 6 °C about −0.16 kW are needed at 20 Hz and +0.07 kW above 45 Hz.
+- Replay with `heatcorr`: 0.080 instead of 0.091 kW; 20 to 24 Hz 0.070 / 0.092, 25 to 44 Hz 0.074 / 0.077, from 45 Hz 0.137 / 0.145.
+- The profile relearned on 14 Dec with the older import gave 2.18 instead of 2.02 kW at 20 Hz and 3.7 °C; the bars turned red then.
+- From 23:45 to 0:00 the limit does not act on the owner's heat pump. Known and fine; leave these minutes out of analyses.
+- A chart that waits for data must say so: "Wärme je Heizfenster" stayed hidden until two windows ran from defrost to defrost.
+
 ## Overshoot after a heating stop, 14 to 27 Dec (2026-12-27, owner's export, `overshoot.py`)
 - 14 stops without a fire: mean rise 0.05 K, 7 rose by 0.03 K or more; mean 0.02 K more than planned. The largest, 0.23 K in
   2 h on 26 Dec (plan 0.01 K), came without sun after 2.5 kW. On 17 Dec 0.20 K were the sun and planned.

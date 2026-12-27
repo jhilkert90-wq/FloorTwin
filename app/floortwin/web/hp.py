@@ -14,7 +14,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List
 
-from .. import config, heatwindow
+from .. import config, heatcorr, heatwindow
 from ..freqlimit_texts import freqlimit_block
 from .data import _f, _parse_ts, last_cycle, recent_cycles
 from ..i18n import t
@@ -138,14 +138,16 @@ WINDOWS_MIN = 12            # windows on the chart, also from before its range
 
 
 def windows_view(fst: Dict[str, Any], since=None) -> List[Dict[str, Any]]:
-    """The finished heating windows (0.115.0): heat over (+) or under (−) the plan at the end, length, frequency."""
-    rows = [w for w in heatwindow.windows(fst) if w.get("full")]
+    """The heating windows (0.115.0): heat over (+) or under (−) the plan at the end, length, frequency.  Since
+    0.118.0 also those that hot water or a pause ended, and the running one (``ended_by`` None)."""
+    rows = heatwindow.windows(fst)
     t0 = since.timestamp() if since is not None else 0.0
     n = max(WINDOWS_MIN, sum(1 for w in rows if float(w["end"]) >= t0))
+    now = heatwindow.running(fst)
     return [{"t": datetime.fromtimestamp(float(w["end"]), tz=timezone.utc).isoformat(timespec="minutes"),
-             "over": _f(-float(w["miss_kwh"])), "carry": _f(-float(w["carry_kwh"])), "minutes": _f(w["minutes"], 0),
+             "ended_by": w.get("ended_by"), "over": _f(-float(w["miss_kwh"])), "carry": _f(-float(w["carry_kwh"])), "minutes": _f(w["minutes"], 0),
              "expected": w.get("expected_min"), "hz": _f(w["hz"], 0), "temp": _f(w["temp"], 1), "changes": w["changes"],
-             "used": bool(w.get("used"))} for w in rows[-n:]]
+             "used": bool(w.get("used"))} for w in rows[-n:] + ([now] if now else [])]
 
 
 def freqlimit_view(hours: float = 24.0) -> Dict[str, Any]:
@@ -172,20 +174,20 @@ def freqlimit_view(hours: float = 24.0) -> Dict[str, Any]:
     ice = fst.get("ice") or {}
     samples = [{"gap": _f(s[1]), "loss_pct": _f(s[2] * 100.0, 1)} for s in ice.get("samples") or []
                if isinstance(s, (list, tuple)) and len(s) >= 3]
-    offs = fst.get("offset") or {}
     floors = freqlimit.learned_floors(fst)
     heat_all = [e for e in fst.get("log") or [] if isinstance(e, dict) and e.get("kind") == "heat"]
     return {
         "enabled": True, "series": series, "checks": checks, "ice_samples": samples,
         "ice_slope_pct": _f(freqlimit.ice_slope(fst) * 100.0, 1), "ice_learned": "a" in ice,
         "checks_total": len(heat_all), "checks_changed": sum(1 for e in heat_all if e.get("changed")),
-        "offset": [{"from_c": _f(float(k), 0), "to_c": _f(float(k) + freqlimit.TEMP_BIN_K, 0), "kw": _f(offs[k])}
-                   for k in sorted(offs, key=float)],
+        "offset": [{k: _f(v) for k, v in r.items()} for r in heatcorr.per_temperature(fst)],   # 0.118.0: with the error left
+        "offset_by_hz": heatcorr.enabled(), "offset_ok_kw": heatcorr.OK_KW,
         "floor": [{"temp_c": int(k), "hz": _f(floors[k], 1)} for k in sorted(floors, key=int)],
         "floor_line": [[_f(t, 1), _f(hz, 1)] for t, hz in freqlimit.floor_line(fst)],
         "min_hz": freqlimit.min_hz(), "low_min_hz": freqlimit.low_min_hz(),
         "low_zone_above_c": _f(getattr(config, "HP_FREQ_LIMIT_LOW_ZONE_ABOVE_C", None), 1),
         "status": fst.get("last_status"), "windows": windows_view(fst, t0),       # 0.115.0
+        "window_sensors": heatwindow.measured(),
         "budget_kwh": heatwindow.BUDGET_KWH,
         # 0.71.0: the paragraphs of the old status page (cap, icing, minute loop, comparison, floor)
         "now": freqlimit_block((last_cycle() or {}).get("freqlimit") or {}),

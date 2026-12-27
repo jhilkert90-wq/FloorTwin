@@ -24,7 +24,7 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
-from . import config, freqctl, freqlimit, heatcorr, heatwindow, hpprofile
+from . import config, freqctl, freqlimit, heatwindow, hpprofile
 
 LOGGER = logging.getLogger(__name__)
 BACKUP_FILE = "freqlimit_before_0119.json"

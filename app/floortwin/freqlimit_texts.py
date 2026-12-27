@@ -282,7 +282,6 @@ def hz_chain(row: dict) -> list:
     m = row.get("meas") or {}
     status = fl.get("status")
     temp = m.get("outdoor")
-    now_hz = fl.get("freq_now_hz")
     if status == "switched_off":
         return [t("**Verdichtergrenze aus:** FloorTwin begrenzt die Frequenz nicht, die Wärmepumpe regelt sie selbst.")]
     if status == "held":

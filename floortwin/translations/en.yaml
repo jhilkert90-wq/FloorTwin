@@ -649,6 +649,10 @@ configuration:
     name: '[HP] Calm control per heating window (under trial)'
     description: >-
       One frequency for the whole heating window between two defrosts, changed only for more than 0.5 kWh of deviation at its end. FloorTwin learns from every window. The supply setpoint stays while the degree minutes fit, and the heat pump no longer speeds up before hot water. Needs the compressor frequency and the thermal power. Off: as before. Switch and results on the page "Development".
+  hp_freq_limit_correction_by_hz:
+    name: '[HP] Profile correction per frequency (under trial)'
+    description: >-
+      The correction of the compressor profile is learned per outdoor temperature and frequency instead of per temperature only, and converted when the profile is relearned. Off: as before. Switch and results on the page "Development".
   storage_comfort_reserve_k:
     name: '[Storage] Planning reserve above the lower band K (default 0.05)'
     description: 'The plan keeps the room this much above the lower edge of the comfort band, so a disturbance it cannot foresee (airing, a longer hot water charge) does not take the room below the band at once. Only for planning; at most the expensive offset. 0 = plan right to the edge.'

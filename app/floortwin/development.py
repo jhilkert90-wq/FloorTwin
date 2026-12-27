@@ -591,7 +591,28 @@ def window_results() -> Optional[Dict[str, Any]]:
                      [t("Fehler der erwarteten Fensterdauer")] + [mean(ws, off_length, 0, "min") for ws in both]]}
 
 
+def correction_results() -> Optional[Dict[str, Any]]:
+    """The error left by the correction per temperature and per frequency (0.118.0), also while switched off."""
+    from . import heatcorr, state
+    fst = state.load().get("freqlimit") or {}
+    rows = [(name, heatcorr.left(fst, "bin", key), heatcorr.left(fst, "hz", key)) for key, name in heatcorr.ranges()]
+    n = sum(int(b["n"]) for _, b, _h in rows if b)
+    if not n:
+        return {"text": t("Der Vergleich beginnt mit dem ersten Abgleich: 5 ruhige Minuten bei laufendem Verdichter."), "columns": [], "rows": []}
+
+    def cell(r: Optional[Dict[str, float]]) -> str:
+        return "–" if not r else t("{a} kW (im Mittel {m})", a=num(r["abs"], 2), m=("+" if r["mean"] >= 0.005 else "") + num(r["mean"], 2))
+    return {"text": t("Fehler, der nach der Korrektur bleibt, aus bisher {n} Abgleichen; neuere zählen mehr. Plus heißt: Die Wärmepumpe liefert mehr als erwartet.", n=n),
+            "columns": ["", t("bisher, je Temperatur"), t("neu, auch je Frequenz")],
+            "rows": [[name, cell(b), cell(h)] for name, b, h in rows if b or h]}
+
+
 FEATURES: List[Feature] = [
+    Feature(option="hp_freq_limit_correction_by_hz", name=N_("Profilkorrektur je Frequenz"),
+            text=N_("FloorTwin vergleicht die gemessene Wärme mit dem gelernten Verdichterprofil und merkt sich die Abweichung. Bisher gilt ein Wert je 2 °C Außentemperatur für alle Frequenzen. Liefert die Wärmepumpe bei 20 Hz weniger und bei 60 Hz mehr als das Profil, wandert dieser Wert hin und her. Und wird das Profil neu gelernt, bleibt die alte Korrektur stehen, obwohl sie nicht mehr passt. Eingeschaltet lernt FloorTwin die Korrektur auch je Frequenz und rechnet sie bei jedem neuen Profil um. Gelernt wird auch ausgeschaltet."),
+            since="0.118.0", place=N_("Einstellungen → Experteneinstellungen → Gradminuten und Abtauung"),
+            measured=N_("Nachgespielt mit 13 Tagen eines Hauses: Fehler der erwarteten Wärme 0,08 statt 0,09 kW, bei 20 bis 24 Hz 0,07 statt 0,09 kW. Der Gewinn ist also klein."),
+            results=correction_results),
     Feature(option="hp_freq_limit_window", name=N_("Ruhige Regelung je Heizfenster"),
             text=N_("Bisher folgt die Frequenz jeder kleinen Schwankung. Mit dieser Funktion wählt FloorTwin eine Frequenz für das ganze Heizfenster zwischen zwei Abtauungen und ändert sie nur, wenn am Ende mehr als 0,5 kWh fehlen oder zu viel wären. Was übrig bleibt, geht einmal ins nächste Fenster. Aus jedem Fenster lernt FloorTwin Dauer, gelieferte Wärme und Abtauverlust je Außentemperatur, Feuchte und Frequenz. Der Vorlauf-Sollwert bleibt stehen, solange die Gradminuten passen, und vor dem Warmwasser dreht die Wärmepumpe nicht mehr hoch."),
             since="0.115.0", place=N_("Einstellungen → Experteneinstellungen → Gradminuten und Abtauung"),

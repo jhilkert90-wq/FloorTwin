@@ -1340,6 +1340,15 @@ are left out on purpose. `state["dist_replay_01090"]`: the one-time recomputatio
   `hpdrive.drive(setpoint=…)` keeps the setpoint (`setpoint_kept`), `_plan_outlet` caps the rate before hot water
   (`plan_rate_full_kw` = the rate it would have had).
 
+- **Display:** `running(st)` gives the open window like a finished one without closing it; `web/hp.windows_view` adds it.
+
+### Correction per frequency (`heatcorr.py`, `hp_freq_limit_correction_by_hz`, 0.118.0, under trial)
+- **State** in `state["freqlimit"]`: `by_hz` = `stamp` (profile's `updated_at`, minutes, bins) and `cells` (`"T|f"` → `n`, means
+  `f`, `t`, `q` = measured heat, `d` = deviation from the profile); `left` = error left per way (`bin`, `hz`) and key.
+- **Entry points:** `freqlimit.learn_offset` is the one place both learning loops call; it feeds both corrections and `left`.
+  `offset_kw(st, temp, freq, prof)` / `offsets_kw` give the correction in force. `ensure` seeds the cells from the log and
+  recomputes `d = q − profile` when the stamp differs; the cycle calls it through `freqlimit.fit_correction`.
+
 ### Presence (`presence.py`, `presence_entities`, 0.114.0, under trial)
 - **Record:** `begin` (every cycle) starts `presence_history.json` when the option is new or names other entities; `ingest`
   (nightly) appends the state changes from Home Assistant's history. Nothing from before the start is read.

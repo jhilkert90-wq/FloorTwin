@@ -455,8 +455,15 @@ Mit `pv_forecast_entity` plant FloorTwin die Sonne im Voraus.
   Fenster startet dann gleich mit der passenden Frequenz; übertragene Wärme zählt dabei nicht mit. Der Vorlauf-Sollwert bleibt
   stehen, solange die Gradminuten passen, und vor dem Warmwasser dreht die Wärmepumpe nicht mehr hoch. Nötig sind die
   Verdichtergrenze und die Sensoren für Verdichterfrequenz und thermische Leistung. Die Karte vergleicht beide Regelungen,
-  auch solange die Funktion aus ist. Das Diagramm *Wärme je Heizfenster* steht auf der Seite *Wärmepumpe & Warmwasser* in der
-  Ansicht *Experte*.
+  auch solange die Funktion aus ist. Das Diagramm *Wärme je Heizfenster* ist die erste Karte der Seite *Wärmepumpe &
+  Warmwasser* in der Ansicht *Experte*. Es zeigt auch das laufende Fenster und solche, die Warmwasser oder eine Pause beendet
+  hat.
+- **Profilkorrektur je Frequenz (0.118.0, in Erprobung):** FloorTwin vergleicht die gemessene Wärme mit dem gelernten
+  Verdichterprofil und korrigiert die Abweichung. Bisher gilt ein Wert je 2 °C Außentemperatur für alle Frequenzen. Schalte
+  **Entwicklung → Profilkorrektur je Frequenz** ein. Dann wird die Korrektur auch je Frequenz gelernt und bei jedem neu
+  gelernten Profil umgerechnet. Die Karte vergleicht den verbleibenden Fehler beider Wege, auch solange die Funktion aus ist.
+  Das Diagramm *Korrektur je 2-K-Bereich* auf der Seite *Wärmepumpe & Warmwasser* zeigt diesen Fehler als Balken: Grün heißt
+  höchstens 0,15 kW, Orange mehr. Die Rauten sind die Korrektur selbst; sie muss nicht null sein.
 - **Anwesenheit (0.114.0, in Erprobung):** Menschen, Kochen und Geräte heizen mit, und das gelernte Tagesmuster rechnet
   damit auch dann, wenn niemand da ist. Schalte **Entwicklung → Anwesenheit** ein. FloorTwin liest dann `zone.home`, lernt,
   wie viel Wärme bei leerem Haus fehlt, und nutzt es nur, wenn die Vorhersage damit nachweislich besser wird. In

@@ -192,19 +192,15 @@ def tick(st: Dict[str, Any], now: float, *, ctx: Dict[str, Any], freq: Optional[
             freqlimit._learn_ice(st, temp, g, p / base - 1.0, now=now)
         fac = freqlimit.ice_factor(st, temp, g)
         err = p / fac - base
-        changed = abs(err) > OFFSET_DEADBAND_KW
+        changed, off = freqlimit.learn_offset(st, f_med, temp, err, OFFSET_WEIGHT, OFFSET_DEADBAND_KW, prof)
         sample = {"freq_hz": int(round(f_med)), "temp_c": round(temp, 1), "measured_kw": round(p, 3),
                   "predicted_kw": round(base * fac, 3), "error_kw": round(err, 3), "changed": changed,
                   "ice_factor": round(fac, 3)}
         if changed:
-            offs = st.setdefault("offset", {})
-            key = freqlimit._tkey(temp)
-            offs[key] = round(float(np.clip(float(offs.get(key, 0.0)) + OFFSET_WEIGHT * err,
-                                            -freqlimit.MAX_OFFSET_KW, freqlimit.MAX_OFFSET_KW)), 4)
-            sample["offset_kw"] = offs[key]
+            sample["offset_kw"] = off
         st["last_learn"] = dict(sample, at=float(now))
         st["log"] = freqlimit._keep(list(st.get("log") or []),
-                                    dict(sample, kind="heat", at=round(now), offset_now_kw=freqlimit.offset_kw(st, temp),
+                                    dict(sample, kind="heat", at=round(now), offset_now_kw=off,
                                          ice_slope=round(freqlimit.ice_slope(st), 4)), freqlimit.LOG_KEEP)
         out["sample"] = sample
     if ctx.get("window"):                                      # 0.115.0: the window's account corrects, not the minute

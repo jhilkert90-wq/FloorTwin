@@ -442,7 +442,14 @@ FloorTwin plans the sun ahead with `pv_forecast_entity`.
   the right frequency at once; heat carried over does not count for that. The supply setpoint stays while the degree minutes
   fit, and the heat pump no longer speeds up before hot water. It needs the frequency limit and the sensors for compressor
   frequency and thermal power. The card compares both ways of control, also while it is off. The chart *Wärme je Heizfenster*
-  is on the page *Wärmepumpe & Warmwasser* in the view *Experte*.
+  is the first card of the page *Wärmepumpe & Warmwasser* in the view *Experte*. It also shows the window that is still
+  running and those that hot water or a pause ended.
+- **Profile correction per frequency (0.118.0, under trial):** FloorTwin compares the measured heat with the learned
+  compressor profile and corrects the difference. So far one value per 2 °C of outdoor temperature holds for all frequencies.
+  Switch on **Entwicklung → Profilkorrektur je Frequenz**. The correction is then learned per frequency too, and converted
+  whenever the profile is relearned. The card compares the error that is left with both ways, also while it is off. The chart
+  *Korrektur je 2-K-Bereich* on the page *Wärmepumpe & Warmwasser* shows this error as bars: green means at most 0.15 kW,
+  orange more. The diamonds are the correction itself; it need not be zero.
 - **Presence (0.114.0, under trial):** people, cooking and devices heat the house too, and the learned daily pattern counts
   on that even when nobody is there. Switch on **Entwicklung → Anwesenheit**. FloorTwin then reads `zone.home`, learns how
   much heat is missing in an empty house, and uses it only when the forecast gets demonstrably better with it. The phones of

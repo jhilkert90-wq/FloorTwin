@@ -254,6 +254,13 @@ Browser beginnt mit Standard. Ein Link auf eine Diagnoseseite (z. B. *Heizkreise
 | **Diagnose → Sensoren** | jeden Eingang, den FloorTwin liest (auch die Sensoren der Heizkreise), mit seinem Wert jetzt, Ausfällen und Minuten ohne Wert in 7 Tagen, dazu die Liste der gemeldeten Ausfälle (0.89.0) |
 | **Diagnose → Räume** | Raummodelle, das gewichtete Raummittel, Gewichte und Sollwert-Abweichungen je Raum und den Schalter für die Raumregelung (0.84.0) |
 
+**Live-Werte (0.120.0).** Alles Gemessene kommt direkt aus Home Assistant: Temperaturen, Wärme, PV, Frequenz,
+Gradminuten, Warmwasser, Abtauung und ihr Countdown. Die Kopfzeile zeigt *live* mit der Uhrzeit. Die Übersicht
+aktualisiert sich alle 15 Sekunden, alle Seiten jede Minute, und die Diagramme reichen bis jetzt. Die geltende Grenze und das
+laufende Heizfenster sind höchstens eine Minute alt. Plan, Ziele, Estrich und die Begründungen entstehen in der Berechnung
+alle 10 Minuten; wann die letzte war, steht beim Zeigen auf die Uhrzeit in der Kopfzeile. Ist sie älter als 30 Minuten,
+steht das dort in Gelb. Ohne Verbindung zu Home Assistant zeigen die Seiten die Werte der letzten Berechnung.
+
 Alte Links wie `#/speicher` oder `#/warmwasser` öffnen weiter die richtige Seite.
 
 In den Legenden der Diagramme zeigt die Marke das Linienmuster: ein Balken für eine durchgezogene Linie,

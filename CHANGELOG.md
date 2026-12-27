@@ -8,6 +8,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.120.0] - 2026-12-27
+
+### Changed
+- **The dashboard shows live values** instead of those of the last calculation: temperatures, heat, PV, frequency, degree
+  minutes, hot water, defrost and its countdown, room temperatures and the list of sensors. The charts reach the present. The
+  overview refreshes every 15 seconds, all pages every minute.
+- The frequency limit in force and the running heating window are at most one minute old.
+- The header shows *live* with the time, and in yellow when the last calculation is more than 30 minutes old. Plan, targets,
+  screed and reasons still come from the calculation every 10 minutes.
+
 ## [0.119.0] - 2026-12-27
 
 ### Changed
@@ -2685,7 +2695,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.119.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.120.0...HEAD
+[0.120.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.119.0...v0.120.0
 [0.119.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.118.0...v0.119.0
 [0.118.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.117.0...v0.118.0
 [0.117.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.116.0...v0.117.0

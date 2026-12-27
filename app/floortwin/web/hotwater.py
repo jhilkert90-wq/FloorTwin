@@ -10,6 +10,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from .. import config
+from . import live
 from .data import _f, dhw_window, last_cycle, recent_cycles
 from .hp import clamp_hours
 from ..i18n import N_, num, t
@@ -55,12 +56,13 @@ def dhw_view(hours: float = 48.0) -> Dict[str, Any]:
     from .. import dhw as dhw_mod
     from .. import dhw_calib
     rows = recent_cycles(clamp_hours(hours, 48.0))
-    newest = rows[-1] if rows else last_cycle()
+    newest = live.overlay(rows[-1] if rows else last_cycle())       # 0.120.0: the tank's temperatures now
+    now_point = live.point(rows)
     d = dict((newest or {}).get("dhw") or {})
     if not d:
         return {"enabled": True, "available": False}
     hist = []
-    for r in rows:
+    for r in rows + ([now_point] if now_point else []):
         dd = r.get("dhw") or {}
         hist.append({"t": r.get("ts"), "top": _f(dd.get("top_temp"), 1), "load": _f(dd.get("load_temp"), 1),
                      "charging": bool((r.get("meas") or {}).get("dhw")), "go": dd.get("status") == "go"})

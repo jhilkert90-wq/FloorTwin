@@ -13,7 +13,8 @@ from typing import Any, Dict, Optional
 
 from .. import config
 from .. import status_texts as tx
-from .data import _f, last_cycle
+from . import live
+from .data import _f
 from .model import _clean, auto_params
 from ..i18n import dec, num, t
 
@@ -96,7 +97,7 @@ def fire_status(row: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def status_extras(row: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    row = row if row is not None else (last_cycle() or {})
+    row = row if row is not None else (live.row() or {})
     from .storage import comfort_view
     try:
         comfort = comfort_view(7)                     # 0.93.0: the overview's "im Band"

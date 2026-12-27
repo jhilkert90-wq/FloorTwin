@@ -30,7 +30,7 @@ from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 
 from .. import __version__, config, development, heartbeat, i18n, location
-from . import circuits, data, guide, hotwater, hp, jobs, model, roomsview, settings, setup, status, statsview, storage, why
+from . import circuits, data, guide, hotwater, hp, jobs, live, model, roomsview, settings, setup, status, statsview, storage, why
 from ..i18n import t
 
 LOGGER = logging.getLogger(__name__)
@@ -252,11 +252,11 @@ def create_app() -> FastAPI:
 
     @app.get("/api/now")
     def now() -> JSONResponse:
-        return JSONResponse(data.now_view(*data.current()), headers=no_cache)
+        return JSONResponse(data.now_view(*live.current_live()), headers=no_cache)
 
     @app.get("/api/why")
     def why_now() -> JSONResponse:
-        row = data.last_cycle()
+        row = live.row()
         return JSONResponse({"items": why.explain(row, config.LEGACY_LOCK_MINUTES, data.cop_context(row))},
                             headers=no_cache)
 
@@ -299,7 +299,7 @@ def create_app() -> FastAPI:
     @app.get("/api/sensors")
     def sensors_page() -> JSONResponse:                   # 0.89.0: Diagnose → Sensoren
         from .. import health
-        return JSONResponse(health.view(), headers=no_cache)
+        return JSONResponse(live.sensors(health.view()), headers=no_cache)
 
     @app.get("/api/fit")
     def fit() -> JSONResponse:
@@ -463,6 +463,6 @@ def create_app() -> FastAPI:
 
     @app.get("/api/loop")
     def loop() -> JSONResponse:
-        return JSONResponse(data.loop_view(*data.current()), headers=no_cache)
+        return JSONResponse(data.loop_view(*live.current_live()), headers=no_cache)
 
     return app

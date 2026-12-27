@@ -22,6 +22,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import threading
 import time
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
@@ -48,8 +49,10 @@ FLOW_TOL = 0.15               # ... may differ by this share from the flow the m
 DHW_OVER_MAX_K = 5.0          # 0.98.0: supply this far above clamp_max_abs = hot water, not the floor
 HOUSE_OPTIONS = ("two_node_cr", "two_node_cs", "two_node_r", "two_node_u")
 LEVELS = ("bad", "warn", "info", "ok")
-_LIVE: Dict[str, Any] = {"at": 0.0, "states": None}
-LIVE_TTL_S = 30.0
+_LIVE: Dict[str, Any] = {"at": 0.0, "states": None, "failed": 0.0}
+_LIVE_LOCK = threading.Lock()  # a page asks for several views at once: one request to Home Assistant is enough
+LIVE_TTL_S = 10.0             # 0.120.0: all pages show these values (before: 30 s, setup check only)
+LIVE_RETRY_S = 30.0           # after a failure the pages do not wait for the timeout again and again
 
 
 def _ha_client() -> Any:
@@ -63,20 +66,26 @@ def _ha_client() -> Any:
 
 
 def live_states(now: Optional[float] = None) -> Optional[Dict[str, Any]]:
-    """{entity: state dict} straight from Home Assistant (cached 30 s), None when not reachable."""
+    """{entity: state dict} straight from Home Assistant (cached 10 s), None when not reachable."""
     now = time.time() if now is None else now
-    if _LIVE["states"] is not None and now - _LIVE["at"] < LIVE_TTL_S:
-        return _LIVE["states"]
-    try:
-        ha = _ha_client()
-        states = ha.get_all_states() if ha is not None else None
-    except Exception:                                    # noqa: BLE001 - fall back to health.json
-        LOGGER.debug("Home Assistant states unavailable for the setup check", exc_info=True)
-        states = None
-    if isinstance(states, dict) and states:
-        _LIVE.update(at=now, states=states)
-        return states
-    return None
+    with _LIVE_LOCK:
+        if _LIVE["states"] is not None and 0 <= now - _LIVE["at"] < LIVE_TTL_S:
+            return _LIVE["states"]
+        if 0 <= now - _LIVE["failed"] < LIVE_RETRY_S:
+            return None
+        try:
+            ha = _ha_client()
+            if ha is None:
+                return None
+            states = ha.get_all_states()
+        except Exception:                                    # noqa: BLE001 - the last cycle is shown instead
+            LOGGER.debug("Home Assistant states unavailable for the dashboard", exc_info=True)
+            states = None
+        if isinstance(states, dict) and states:
+            _LIVE.update(at=now, states=states, failed=0.0)
+            return states
+        _LIVE["failed"] = now
+        return None
 
 
 def _health_states() -> Dict[str, Any]:

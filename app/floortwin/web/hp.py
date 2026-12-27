@@ -16,7 +16,8 @@ from typing import Any, Dict, List
 
 from .. import config, heatcorr, heatwindow
 from ..freqlimit_texts import freqlimit_block
-from .data import _f, _parse_ts, last_cycle, recent_cycles
+from . import live
+from .data import _f, _parse_ts, recent_cycles
 from ..i18n import t
 
 LOGGER = logging.getLogger(__name__)
@@ -69,13 +70,19 @@ def _bucket(rows: List[Dict[str, Any]], max_points: int) -> List[Dict[str, Any]]
     return out
 
 
+def _with_now(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """0.120.0: the cycles and the values of now as the last point."""
+    p = live.point(rows)
+    return rows + [p] if p else rows
+
+
 def history(hours: float = 24.0, max_points: int = MAX_POINTS) -> Dict[str, Any]:
     """Room/target/plan and supply/screed series of the last ``hours`` (relative to the newest row).
 
     Plan values belong to the end of their hour, so they come as their own series shifted by +1 h
     (``plan`` rows), as in the old Verlauf page."""
     rows = []
-    for r in recent_cycles(clamp_hours(hours)):
+    for r in _with_now(recent_cycles(clamp_hours(hours))):
         if _parse_ts(r.get("ts")) is None:
             continue
         rows.append(dict(t=r.get("ts"), **_history_row(r)))
@@ -116,7 +123,7 @@ def _stats(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
 def freqlimit_series(hours: float = 24.0) -> List[Dict[str, Any]]:
     """Per cycle: cap, real frequency, heat and icing (same masking as the old page)."""
     out = []
-    for r in recent_cycles(clamp_hours(hours)):
+    for r in _with_now(recent_cycles(clamp_hours(hours))):
         fl = r.get("freqlimit") or {}
         if not fl:
             continue
@@ -161,6 +168,8 @@ def freqlimit_view(hours: float = 24.0) -> Dict[str, Any]:
     except Exception:                                            # noqa: BLE001 – a broken state file
         LOGGER.warning("freqlimit state unreadable", exc_info=True)
         fst = {}
+    fst = live.window_state(fst)
+    row = live.row() or {}
     series = freqlimit_series(hours)
     t0 = _parse_ts(series[0]["t"]) if series else None
     checks = []
@@ -190,7 +199,7 @@ def freqlimit_view(hours: float = 24.0) -> Dict[str, Any]:
         "window_sensors": heatwindow.measured(),
         "budget_kwh": heatwindow.BUDGET_KWH,
         # 0.71.0: the paragraphs of the old status page (cap, icing, minute loop, comparison, floor)
-        "now": freqlimit_block((last_cycle() or {}).get("freqlimit") or {}),
+        "now": freqlimit_block(row.get("freqlimit") or {}),
     }
 
 
@@ -246,7 +255,7 @@ def hp_view() -> Dict[str, Any]:
     out["f_high_hz"] = lim.get("f_high_hz") if lim else None
     out["per_temp"] = [dict(r, plan_max_gross_kw=lim["max_kw"][i] if lim else None,
                             plan_max_net_kw=net[i] if net else None) for i, r in enumerate(pt)]
-    row = last_cycle() or {}
+    row = live.row() or {}
     ta = (row.get("meas") or {}).get("outdoor")
     hint = hpprofile.min_heat_hint(s, ta) if res.get("calibrated") else None
     out["min_heat"] = {"outdoor": _f(ta, 1), "hint_kw": _f(hint), "current_kw": _f(config.HP_MIN_HEAT_KW),
@@ -268,7 +277,7 @@ def defrost_view() -> Dict[str, Any]:
     except Exception:                                            # noqa: BLE001
         LOGGER.warning("defrost profile unreadable", exc_info=True)
         return {"configured": True, "ground": False, "available": False}
-    row = last_cycle() or {}
+    row = live.row() or {}
     return {"configured": True, "ground": False, "available": bool(s["rows"]), "cycles": s["cycles"],
             "calibrated": bool(s["calibrated"]), "thresholds": s["thresholds"], "rows": s["rows"],
             "live": row.get("defrost_live") or None, "updated_at": s.get("updated_at"),

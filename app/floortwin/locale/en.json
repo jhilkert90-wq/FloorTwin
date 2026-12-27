@@ -2323,5 +2323,9 @@
  "**4. Frequenz:** im Mittel sind jetzt {need} kW nötig. Die Grenze von {hz} Hz wurde für {kw} kW gewählt.": "**4. Frequency:** on average {need} kW are needed now. The limit of {hz} Hz was chosen for {kw} kW.",
  " Die Dauer kommt vom Abtau-Countdown der Wärmepumpe.": " The length comes from the heat pump's defrost countdown.",
  " (laut Abtau-Countdown der Wärmepumpe).": " (according to the heat pump's defrost countdown).",
- "{0} min über der Grenze, zählen nicht beim Lernen": "{0} min above the limit, not used for learning"
+ "{0} min über der Grenze, zählen nicht beim Lernen": "{0} min above the limit, not used for learning",
+ "live": "live",
+ "letzte Berechnung {0}": "last calculation {0}",
+ "Messwerte live aus Home Assistant. Plan, Ziele und Begründungen: letzte Berechnung {0}.": "Measured values live from Home Assistant. Plan, targets and reasons: last calculation {0}.",
+ "Werte der letzten Berechnung, Home Assistant liefert gerade keine Live-Werte.": "Values of the last calculation, Home Assistant gives no live values right now."
 }

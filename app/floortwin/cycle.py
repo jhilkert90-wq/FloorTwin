@@ -20,7 +20,7 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
-from . import balance_job, import_job, blocking, comfortguard, copmap_job, building, config, dfprofile, freqctl, freqlimit, hpdrive, hpprofile, controller, cooling, defrostdue, fit, fireplace, forecast, heatwindow, loadforecast, loosefix, outputs, dhw, dhw_calib, pricefill, presence, pricing, rooms, storage
+from . import balance_job, import_job, blocking, comfortguard, copmap_job, building, config, dfprofile, freqctl, freqlimit, hpdrive, hpprofile, controller, cooling, defrostdue, fit, fireplace, forecast, heatwindow, livefile, loadforecast, loosefix, outputs, dhw, dhw_calib, pricefill, presence, pricing, rooms, storage
 from . import model as tn
 from . import gains, health, household, lowering, missingheat, solar, stats, sunestimate
 from . import state as state_store
@@ -430,6 +430,7 @@ class FloorTwin:
         if res.get("floor"):
             LOGGER.info("Frequency loop: smallest frequency learned %s", res["floor"])
         self._fl_tick = dict(res, at=float(now))
+        livefile.write(now, st, ctx, self._fl_tick)       # 0.120.0: for the dashboard, between two cycles
         return res
 
     def _freqlimit_control(self, pub, states: Dict[str, Any], info: Dict[str, Any], now: float,

@@ -8,6 +8,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.116.0] - 2026-12-27
+
+### Added
+- Entwicklung → **Absenk-Protokoll** (`lowering_log`) also records raises with PV or cheap power: room and heat against the
+  plan and the causes, like the lowerings.
+- A second table there lists every time outside the comfort band, below and above: how long, how far, the reason and
+  whether it could have been avoided (yes, partly, only with a better forecast, no), with the avoidable hours and the
+  latest time to react. The stored control cycles are evaluated, too. The control does not change.
+
 ## [0.115.0] - 2026-12-27
 
 ### Added
@@ -2639,7 +2648,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.115.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.116.0...HEAD
+[0.116.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.115.0...v0.116.0
 [0.115.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.114.0...v0.115.0
 [0.114.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.113.1...v0.114.0
 [0.113.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.113.0...v0.113.1

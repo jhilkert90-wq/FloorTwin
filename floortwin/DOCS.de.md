@@ -473,7 +473,12 @@ Mit `pv_forecast_entity` plant FloorTwin die Sonne im Voraus.
   10 Minuten neu und heizt einen Fehler der Vorhersage deshalb weg, bevor du ihn siehst. Schalte
   **Entwicklung → Absenk-Protokoll** ein. Einmal am Tag vergleicht FloorTwin den Plan vom Beginn jeder Absenkung mit dem,
   was kam: den Raum, die zusätzliche Wärme und den Anteil von Sonne, Außentemperatur, Rücklaufventilen und Startwert. Die
-  Tabelle zeigt die letzten 10 Absenkungen. Es beobachtet nur, die Regelung ändert sich nicht. Beim Einschalten wertet es
+  Tabelle zeigt die letzten 10. Seit 0.116.0 werden Anhebungen mit PV oder günstigem Strom genauso ausgewertet, und eine
+  zweite Tabelle zeigt jede Zeit außerhalb des Komfortbands: wie lange, wie weit, warum und ob sie vermeidbar war. *Ja*
+  heißt, dass rechtzeitiges Gegensteuern gereicht hätte und der Plan es kommen sah, oder dass andere Wärme kam als geplant.
+  *Nur mit besserer Vorhersage* heißt, dass der Plan rechtzeitig noch gut aussah. *Zum Teil* heißt, dass volles
+  Gegensteuern beim Verlassen des Bands mindestens eine Stunde gespart hätte. Eine vermeidbare Stunde kann trotzdem die
+  günstigere Wahl gewesen sein. Es beobachtet nur, die Regelung ändert sich nicht. Beim Einschalten wertet es
   auch die gespeicherten Regelzyklen aus.
 - **Verzögerung der Wände und Wind (0.111.0, in Erprobung):** Eine Änderung der Außentemperatur kommt erst Stunden
   später innen an, und Wind kostet zusätzlich Wärme. Schalte **Entwicklung → Verzögerung der Wände und Wind** ein.

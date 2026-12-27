@@ -2091,10 +2091,11 @@ function renderSensors(root) {
 /* 0.98.0: features under trial – every new one starts here, switched off (app/floortwin/development.py) */
 function renderDevelopment(root) {
   const F = (S.development || {}).features || [];
+  const table = (T) => T.rows.length ? `<div class="scroll"><table class="t"><thead><tr>${T.columns.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${T.rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : "";
   const cards = F.map((f) => `<div class="card mt"><h3>${esc(f.name)} <span class="pill ${f.on ? "ok" : ""}">${f.on ? tr("an") : tr("aus")}</span></h3>
     <p>${esc(f.text)}</p>
     <p class="sub"><b>${tr("Bisher gemessen:")}</b> ${f.measured ? esc(f.measured) : tr("noch nichts")}</p>
-    ${f.results ? `<p class="sub"><b>${tr("Bei dir:")}</b> ${esc(f.results.text)}</p>${f.results.rows.length ? `<div class="scroll"><table class="t"><thead><tr>${f.results.columns.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${f.results.rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : ""}` : !f.live ? "" : `<p class="sub"><b>${tr("Bei dir:")}</b> ${tr("noch keine Ergebnisse, die ersten kommen nach dem nächsten nächtlichen Lauf")}</p>`}
+    ${f.results ? `<p class="sub"><b>${tr("Bei dir:")}</b> ${esc(f.results.text)}</p>${table(f.results)}${(f.results.more || []).map((m) => `<h4>${esc(m.title)}</h4><p class="sub">${esc(m.text)}</p>${table(m)}`).join("")}` : !f.live ? "" : `<p class="sub"><b>${tr("Bei dir:")}</b> ${tr("noch keine Ergebnisse, die ersten kommen nach dem nächsten nächtlichen Lauf")}</p>`}
     <p class="sub">${tr("Seit Version {0} · kommt nach der Freigabe nach: {1}", [esc(f.since), esc(f.place)])} · <code>${esc(f.option)}</code></p>
     ${S.meta && S.meta.ingress ? `<div>${actionBtn("dev_switch", f.on ? tr("Ausschalten") : tr("Einschalten"), { body: { option: f.option, on: !f.on }, primary: !f.on, reload: true })} <span class="act-msg sub"></span></div>` : ""}</div>`).join("");
   root.innerHTML = `<div class="card"><h3>${tr("Entwicklung")}</h3>

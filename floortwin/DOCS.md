@@ -457,8 +457,12 @@ FloorTwin plans the sun ahead with `pv_forecast_entity`.
 - **Lowering log (0.112.0, under trial):** in dear hours the plan lets the room cool down. It is renewed every 10 minutes,
   so an error of the forecast is heated away before you see it. Switch on **Entwicklung → Absenk-Protokoll**. Once a day
   FloorTwin compares the plan from the start of every lowering with what followed: the room, the added heat, and what sun,
-  outdoor temperature, return valves and the start contributed. The table shows the last 10 lowerings. It only observes,
-  the control does not change. When you switch it on, it also evaluates the stored control cycles.
+  outdoor temperature, return valves and the start contributed. The table shows the last 10. Since 0.116.0 raises
+  with PV or cheap power are judged the same way, and a second table lists every time outside the comfort band: how long,
+  how far, the reason, and whether it could have been avoided. *Yes* means that reacting in time would have been enough and
+  the plan saw it coming, or that the heat was not the planned one; *only with a better forecast* that the plan still
+  looked fine in time; *partly* that reacting fully when the room left the band would have saved at least an hour. An
+  avoidable hour may still have been the cheaper choice. It only observes, the control does not change. When you switch it on, it also evaluates the stored control cycles.
 - **Delay of the walls and wind (0.111.0, under trial):** a change of the outdoor temperature arrives inside only
   hours later, and wind costs extra heat. Switch on **Entwicklung → Verzögerung der Wände und Wind**. FloorTwin finds
   out itself how long the delay is in your house and whether the wind matters (needs `wind_speed_entity`). It uses

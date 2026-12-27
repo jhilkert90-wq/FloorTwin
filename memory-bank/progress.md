@@ -1,5 +1,9 @@
 # Progress
 
+## Added (0.116.0)
+- `lowering_log` (still under trial): raises (`high_point`) and times outside the comfort band (`violations.py`) with verdict,
+  reason, latest reaction and avoidable hours; second table on the card (`results["more"]`).
+
 ## Added (0.115.0)
 - Under trial: `hp_freq_limit_window` (`heatwindow.py`): one frequency per heating window, account and carry-over, learning of
   length, heat factor and defrost loss per situation, steady setpoint, capped rate before hot water; texts, chart

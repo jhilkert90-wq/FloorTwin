@@ -337,6 +337,18 @@ plan's mean. FloorTwin keeps that plan and compares it, once a day, with the mea
   the hours between 7 and 11 with the rest of the day, to tell an error of the time of day from one of the pause.
 - Lowerings with a fire (or one up to 6 h before) are listed but left out of the means. Means are over days, with the
   standard error. Visitors are not recognised. A gap of more than one hour in the data: not judged.
+- **Raises** (0.116.0): the plan lets the room rise by at least 0.08 K to a high point 3 to 12 h ahead without falling
+  before. With more than 1 kWh of planned PV heat it is one for PV, otherwise one for cheap power if the heat costs less
+  than the plan's mean price. Other raises, for example back into the band, are not listed.
+- **Outside the comfort band** (0.116.0, only with `storage_mode: active` and while heating): the measured room at least
+  30 min more than 0.02 K outside; a return shorter than 2 h does not end it. The band is the one of the storage plan,
+  shifted by the room control. The PV edge applies from a planned PV surplus until the room is back below the edge for
+  grid heat. Whether it was **avoidable** is computed with the house model in two steps. First the latest time (up to 12 h
+  before) from which full heat, or no heat at all, would have held the edge; none: *no*. Then the plan of that time: it
+  already showed the room outside, or the heat given afterwards was not the planned one: *yes*. Otherwise *only with a
+  better forecast*, with the largest cause. The **avoidable hours** are all for *yes*, otherwise those that the full
+  reaction from the moment the room left the band would have saved; from 1 h on the table says *partly*. A gap in the
+  data: *open*. Costs are not weighed, and neither is whether the heat pump could really have followed at once.
 - One line each in `lowering_log.jsonl`, kept for 400 days and part of the export. The first run reads the whole cycle log.
 
 **Presence** (`presence_entities`, 0.114.0, empty = off; the switch enters `zone.home`). While nobody is at home the heat of

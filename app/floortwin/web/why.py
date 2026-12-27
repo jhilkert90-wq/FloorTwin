@@ -127,12 +127,16 @@ def _hp_sentence(row: Dict[str, Any]) -> Optional[Dict[str, str]]:
         text = t("läuft {hz} Hz", hz=hz)
         if cap is not None and fl.get("mode") == "cap":
             text += t(" an der Grenze {cap} Hz", cap=cap)
-            if int(fl.get("ice_extra_hz") or 0) > 0:
+            if fl.get("window"):
+                text += t(" (gilt für das ganze Heizfenster)")
+            elif int(fl.get("ice_extra_hz") or 0) > 0:
                 text += t(" (davon +{hz} Hz wegen Vereisung)", hz=int(fl["ice_extra_hz"]))
         if gm is not None:
             text += t(", GM {gm}", gm=_de(gm, 0))
             if tgt is not None:
                 text += t(" (Ziel {gm})", gm=_de(tgt, 0))
+        if hp.get("setpoint_kept"):
+            text += t(", der Vorlauf-Sollwert bleibt stehen")
         return _item("Wärmepumpe", text + ".")
     return None
 

@@ -28,7 +28,7 @@ a deadband of ``DEADBAND_KW``, not after a start, a defrost or during hot water.
 from __future__ import annotations
 
 import math
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import numpy as np
 
@@ -718,14 +718,19 @@ def track(st: Dict[str, Any], now: float, info: Dict[str, Any]) -> Dict[str, Any
 
 def decide(st: Dict[str, Any], now: float, *, on: bool, sending: bool, demand_kw: float,
            temp: Optional[float], dhw_on: bool, f_low: Optional[float],
-           prof: Optional[Dict[str, Any]] = None, evap: Optional[float] = None) -> Dict[str, Any]:
+           prof: Optional[Dict[str, Any]] = None, evap: Optional[float] = None,
+           window: Optional[Callable[[], Dict[str, Any]]] = None) -> Dict[str, Any]:
     """The cap to publish and the mode for the drive.
 
     ``on``: option and switch; ``sending``: FloorTwin really sends (active, no legacy lock) – else
     the cap is only shown as ``would_hz``.  Returns ``hz`` (published), ``mode`` (cap / smallest /
     None = drive as without the limit) and the reason.  ``evap``: evaporator temperature while the
     compressor runs (0.46.0) – with more ice than on average the cap rises to keep the heat (the
-    icing part at most ``ICE_STEP_HZ`` per cycle), with a clean evaporator it is lower."""
+    icing part at most ``ICE_STEP_HZ`` per cycle), with a clean evaporator it is lower.
+
+    ``window`` (0.115.0, :func:`floortwin.heatwindow.plan`, called only when a cap is decided): the mean heat of
+    the heating window replaces the wanted heat, the trim, the icing and the hold – the cap stays while the
+    window's account fits."""
     out: Dict[str, Any] = {"enabled": bool(on), "hz": max_hz(), "mode": None}
     if not on:
         st["held"] = None
@@ -751,6 +756,10 @@ def decide(st: Dict[str, Any], now: float, *, on: bool, sending: bool, demand_kw
     fl = floor_hz(float(temp), st, low=zone)
     gap = float(temp) - float(evap) if evap is not None else None
     fac = ice_factor(st, float(temp), gap)
+    win = window() if window is not None else None
+    if win:
+        demand_kw, fac = float(win["profile_kw"]), 1.0
+        st["trim_kw"] = 0.0
     q_floor_mean = heat_at(fl, float(temp), st, prof)
     q_floor = None if q_floor_mean is None else q_floor_mean * fac
     trim = float(st.get("trim_kw") or 0.0)           # 0.47.0: from the minute loop (freqctl)
@@ -785,7 +794,14 @@ def decide(st: Dict[str, Any], now: float, *, on: bool, sending: bool, demand_kw
     held = st.get("held") or {}
     hz = want
     kept = False
-    if held.get("hz") is not None and abs(want - int(held["hz"])) < HOLD_HZ \
+    if win:
+        if win["hold"] and held.get("hz") is not None and st.get("held_mode") == mode:
+            hz = int(held["hz"])
+            kept = hz != want
+        elif held.get("hz") != hz:
+            st["held"] = {"hz": hz, "since": float(now)}
+        st["held_mode"] = mode
+    elif held.get("hz") is not None and abs(want - int(held["hz"])) < HOLD_HZ \
             and now - float(held.get("since") or now) < HOLD_MIN * 60.0:
         hz = int(held["hz"])
         kept = hz != want
@@ -801,6 +817,9 @@ def decide(st: Dict[str, Any], now: float, *, on: bool, sending: bool, demand_kw
                base_hz=int(r["hz"]), base_kw=r.get("predicted_kw"), ice_full_hz=full, want_hz=int(want), kept=kept,   # 0.73.0: the chain
                gap_k=None if gap is None else round(gap, 1),
                gap_ref_k=None if gap_ref(st, float(temp)) is None else round(gap_ref(st, float(temp)), 1))
+    if win:
+        out.update(wanted_kw=win["kw"], window={k: v for k, v in win.items() if k != "profile_kw"},
+                   predicted_kw=round(float(out["predicted_kw"]) * float(win["factor"]), 3))
     if not sending:
         out.update(hz=max_hz(), mode=None, status="shadow")
         return out

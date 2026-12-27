@@ -35,7 +35,7 @@ from __future__ import annotations
 import math
 from typing import Any, Dict, Optional
 
-from . import config
+from . import config, heatwindow
 
 RUNNING_KW = 0.3            # measured heat above this = compressor running (without the sensor)
 MIN_REMAINING_MIN = 10.0    # never plan a start sooner than this (one cycle)
@@ -190,7 +190,7 @@ def drive(raw: float, demand_kw: float, off: bool, *, supply: Optional[float],
           plan_min_kw: Optional[list] = None, min_heat_kw: Optional[float] = None,
           max_heat_kw: Optional[float] = None, freq_mode: Optional[str] = None,
           gm_target: Optional[float] = None, freq_lagging: bool = False,
-          push_to: Optional[float] = None) -> tuple:
+          push_to: Optional[float] = None, setpoint: Optional[float] = None) -> tuple:
     """(adapted outlet, info).  ``st`` is persisted (correction, waiting time).
 
     ``plan_heat_kw`` (storage plan executed, hourly blocks from now): the start is due at the
@@ -209,7 +209,8 @@ def drive(raw: float, demand_kw: float, off: bool, *, supply: Optional[float],
     delivered-heat feedback is off and the setpoint only steers the degree minutes to ``gm_target``
     (:func:`gm_steer`).  ``freq_lagging`` (0.61.2): the compressor stays below the cap – the
     GM are pulled to the target faster (:func:`gm_steer` ``lagging``).  ``push_to`` (0.83.0, comfort
-    start): while the compressor stands, the setpoint is at least this value.
+    start): while the compressor stands, the setpoint is at least this value.  ``setpoint`` (0.115.0, calm control
+    per heating window): the setpoint in force – it stays while the degree minutes keep near their target.
     """
     last_t = st.get("t")
     dt_h = min(0.5, max(0.0, (now - float(last_t)) / 3600.0)) if last_t else 0.0
@@ -250,6 +251,9 @@ def drive(raw: float, demand_kw: float, off: bool, *, supply: Optional[float],
         st.update(wait_since=None, deficit_kwh=0.0, corr=0.0)
         out, push = gm_steer(supply, float(est["gm_now"]), float(gm_target), mode=freq_mode,
                              lagging=freq_lagging)
+        if not freq_lagging and heatwindow.keep_setpoint(setpoint, supply, float(est["gm_now"]), float(gm_target), freq_mode):
+            out, push = float(setpoint), float(setpoint) - supply
+            info["setpoint_kept"] = True
         info.update(phase="running", correction_k=0.0, feedback_p_k=0.0, freq_mode=freq_mode,
                     gm_target=round(float(gm_target)), gm_push_k=round(push, 2),
                     gm_lagging=bool(freq_lagging))

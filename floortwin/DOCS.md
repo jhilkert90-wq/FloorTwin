@@ -434,6 +434,15 @@ FloorTwin plans the sun ahead with `pv_forecast_entity`.
             watts: "{{ forecast.watts }}"
   ```
 
+- **Calm control per heating window (0.115.0, under trial):** in frost the heat pump heats in windows from one defrost to the
+  next. Right after a defrost it gives more heat at the same frequency than later on. Switch on **Entwicklung → Ruhige
+  Regelung je Heizfenster**. FloorTwin then picks one frequency whose mean heat fits the whole window, the next defrost
+  included, and changes it only when more than 0.5 kWh would be missing or too much at the end. What is left goes to the next
+  window once. From every window it learns the length, the heat and the loss of the defrost, so a similar window starts with
+  the right frequency at once; heat carried over does not count for that. The supply setpoint stays while the degree minutes
+  fit, and the heat pump no longer speeds up before hot water. It needs the frequency limit and the sensors for compressor
+  frequency and thermal power. The card compares both ways of control, also while it is off. The chart *Wärme je Heizfenster*
+  is on the page *Wärmepumpe & Warmwasser* in the view *Experte*.
 - **Presence (0.114.0, under trial):** people, cooking and devices heat the house too, and the learned daily pattern counts
   on that even when nobody is there. Switch on **Entwicklung → Anwesenheit**. FloorTwin then reads `zone.home`, learns how
   much heat is missing in an empty house, and uses it only when the forecast gets demonstrably better with it. The phones of

@@ -644,6 +644,10 @@ configuration:
     name: '[HP] Degree minutes follow faster (under trial)'
     description: >-
       The outlet rises without the step limit when the degree minutes of the running compressor should fall, and returns from "no heat" during a defrost. Off: as before. Switch on the page "Development".
+  hp_freq_limit_window:
+    name: '[HP] Calm control per heating window (under trial)'
+    description: >-
+      One frequency for the whole heating window between two defrosts, changed only for more than 0.5 kWh of deviation at its end. FloorTwin learns from every window. The supply setpoint stays while the degree minutes fit, and the heat pump no longer speeds up before hot water. Needs the compressor frequency and the thermal power. Off: as before. Switch and results on the page "Development".
   storage_comfort_reserve_k:
     name: '[Storage] Planning reserve above the lower band K (default 0.05)'
     description: 'The plan keeps the room this much above the lower edge of the comfort band, so a disturbance it cannot foresee (airing, a longer hot water charge) does not take the room below the band at once. Only for planning; at most the expensive offset. 0 = plan right to the edge.'

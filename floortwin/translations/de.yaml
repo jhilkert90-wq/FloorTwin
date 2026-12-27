@@ -636,6 +636,10 @@ configuration:
     name: '[WP] Gradminuten schneller nachführen (in Erprobung)'
     description: >-
       Der Vorlauf steigt ohne Schrittgrenze, wenn die Gradminuten bei laufendem Verdichter fallen sollen, und kommt während einer Abtauung aus „keine Wärme“ zurück. Aus: wie bisher. Schalter auf der Seite „Entwicklung“.
+  hp_freq_limit_window:
+    name: '[WP] Ruhige Regelung je Heizfenster (in Erprobung)'
+    description: >-
+      Eine Frequenz für das ganze Heizfenster zwischen zwei Abtauungen, geändert erst ab 0,5 kWh Abweichung am Fensterende. FloorTwin lernt aus jedem Fenster. Der Vorlauf-Sollwert bleibt stehen, solange die Gradminuten passen, und vor dem Warmwasser dreht die Wärmepumpe nicht hoch. Braucht Verdichterfrequenz und thermische Leistung. Aus: wie bisher. Schalter und Auswertung auf der Seite „Entwicklung“.
   storage_comfort_reserve_k:
     name: '[Speicher] Planungsreserve über der unteren Grenze K (Standard 0,05)'
     description: 'Der Plan hält den Raum um diesen Wert über der unteren Grenze des Komfortbands, damit eine nicht vorhersehbare Störung (Lüften, längere Warmwasserladung) den Raum nicht sofort unter das Band bringt. Nur für die Planung; höchstens die Absenkung bei teurem Strom. 0 = Planung bis an die Grenze.'

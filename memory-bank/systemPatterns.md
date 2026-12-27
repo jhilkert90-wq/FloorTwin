@@ -423,3 +423,7 @@ weather no better than the live controller.
 `guide.requirements` is the one gate the dashboard has to `mode: active`; a new precondition belongs there. The
 example automations stand in three places (`DOCS.md`, `DOCS.de.md`, `web/guide_yaml.py` with its English
 text in `locale/en.json`); the tests compare them.
+
+## Heating window (0.115.0, under trial)
+`heatwindow` owns the account from defrost to defrost and what is learned from it. While it is in charge, trim, icing and hold of
+the limit are off: only one part may correct the heat. New influences on the frequency go into `heatwindow.plan`, not beside it.

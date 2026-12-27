@@ -10,6 +10,7 @@ release, and move finished blocks unchanged to the top of `activeContext-archive
   2026-12-19). `productContext.md` describes the installation.
 - 0.115.0 (27 Dec): calm control per heating window (`heatwindow.py`), the owner's idea, under trial. One frequency from defrost
   to defrost, learning per situation, steady supply setpoint, no speeding up before hot water. Its account runs while off, too.
+- 27 Dec: the CI runs the tests in parallel and a branch only once (owner asked for faster builds); no new version.
 - 0.114.0 (26 Dec): presence (`zone.home`), asked for by the owner, under trial. He switches it on once both phones are in the zone.
 - 0.113.1 (26 Dec): page "Einstellungen" tidied up (owner: settings far apart, should come first). Layout only.
 - 0.113.0 (26 Dec): earlier comfort start with the fall after the start, asked for by the owner, under trial.

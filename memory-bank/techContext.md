@@ -64,12 +64,13 @@
   `weather.get_forecasts`), single state `GET /api/states/<id>` (`get_entity`, the 15-s poll of
   the blocking entities, 0.33.0). The Energy Price Forecast EU attributes are read from the states
   (not recorded in history).
-- **Tests:** `python -m pytest -q`. `pyproject.toml` puts `app/` on the path. They include a
+- **Tests:** `python -m pytest -q`; with `pytest-xdist` and `OMP_NUM_THREADS=1` also `-n auto --dist worksteal` (340 s of tests
+  in about 100 s on 4 cores). `pyproject.toml` puts `app/` on the path. They include a
   closed loop against a simulated house (`tests/fake_ha.py`) and the web API tests
   (`tests/test_web.py`, FastAPI `TestClient`). `tests/test_edge_cases.py` (0.108.2) lets sensors fail and
   parameters change in a closed loop; the warm state is computed once and copied (0.7 s per case).
 - **CI** (`.github/workflows/build.yaml`):
-  - tests run for every push and PR, after `ruff check app scripts` (0.92.3; rules in
+  - tests run for every PR and every push to `main`, one process per core, after `ruff check app scripts` (0.92.3; rules in
     `pyproject.toml`: F, B, E9, PLE without B905/B007; ruff pinned in the workflow);
   - a docs/memory/changelog check runs on PRs;
   - on `main`, an image is built only if the version is not published yet;

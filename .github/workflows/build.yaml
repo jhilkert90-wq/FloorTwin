@@ -1,7 +1,7 @@
 name: Test and build FloorTwin
 
 # FloorTwin is versioned by hand in floortwin/config.yaml (no automatic
-# bump).  Tests run for every push and pull request;
+# bump).  Tests run for every pull request and every push to main;
 # images are only pushed from main, and only for a version that does not exist
 # in the registry yet: a published version is never overwritten.
 
@@ -9,6 +9,7 @@ on:
   workflow_dispatch:
   pull_request:
   push:
+    branches: [main]          # a branch is tested by its pull request, not twice
     paths-ignore:
       - "**.md"
       - "docs/**"
@@ -28,12 +29,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
       - name: Install
-        run: pip install -r requirements.txt pytest pyyaml httpx jinja2
+        run: pip install -r requirements.txt pytest pytest-xdist pyyaml httpx jinja2
       - name: Static check (ruff, error classes from pyproject.toml)
         run: pip install ruff==0.16.9 && ruff check app scripts
-      - name: Tests
-        run: python -m pytest -q
+      - name: Tests (one process per core, one thread each)
+        env:
+          OMP_NUM_THREADS: "1"
+          OPENBLAS_NUM_THREADS: "1"
+        run: python -m pytest -q -n auto --dist worksteal
 
   docs-check:
     # Code changes must come with memory-bank, documentation and changelog updates.

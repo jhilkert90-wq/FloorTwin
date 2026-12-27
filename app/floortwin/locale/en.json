@@ -2248,7 +2248,6 @@
  "erwartet {0} min": "expected {0} min",
  "Frequenzänderungen: {0}": "Frequency changes: {0}",
  "Wärme über dem Plan kWh": "heat above the plan kWh",
- "In teuren Stunden lässt der Speicherplan den Raum absinken. Weil er alle 10 Minuten neu rechnet, heizt er einen Fehler der Vorhersage unbemerkt weg. Eingeschaltet hält FloorTwin den Plan vom Beginn jeder Absenkung fest und vergleicht ihn einmal am Tag mit dem, was kam: Raum, zusätzliche Wärme und die Ursachen. Dasselbe gilt für Anhebungen mit PV oder günstigem Strom. Außerdem steht hier jede Zeit außerhalb des Komfortbands und ob sie vermeidbar war. An der Regelung ändert das nichts.": "In dear hours the storage plan lets the room cool down. Because it computes anew every 10 minutes, it heats away an error of the forecast unnoticed. Switched on, FloorTwin keeps the plan from the start of every lowering and compares it once a day with what followed: room, added heat and the causes. The same goes for raises with PV or cheap power. It also lists every time outside the comfort band and whether it could have been avoided. The control does not change.",
  "Nachgerechnet mit 12 Tagen eines Hauses, 7 Absenkungen ohne Kamin: Der Raum lag im Mittel 0,01 K unter dem Plan, mit der geplanten Wärme wären es 0,04 K gewesen, einzeln von 0,22 K darunter bis 0,12 K darüber. In 13 Tagen war der Raum 4-mal unter dem Band (26 Stunden, 23 davon vermeidbar) und 9-mal darüber (41 Stunden, 16 davon vermeidbar).": "Recomputed with 12 days of one house, 7 lowerings without a fire: the room was 0.01 K below the plan on average, with the planned heat it would have been 0.04 K, single ones from 0.22 K below to 0.12 K above. In 13 days the room was below the band 4 times (26 hours, 23 of them avoidable) and above it 9 times (41 hours, 16 of them avoidable).",
  "Mittel aus {n} Anhebungen an {d} Tagen, ohne Kamin: Raum gegen Plan {a}, zusätzliche Wärme {b}. Mit der geplanten Wärme wären es {c}.": "Mean of {n} raises on {d} days, without fires: room against plan {a}, added heat {b}. With the planned heat it would be {c}.",
  "„Ja“ heißt: Rechtzeitiges Gegensteuern hätte gereicht und der Plan sah es kommen, oder es kam andere Wärme als geplant. Bei „nur mit besserer Vorhersage“ sah der Plan rechtzeitig noch gut aus. „Zum Teil“ heißt: Ganz zu verhindern war es nicht, aber volles Gegensteuern beim Verlassen des Bands hätte mindestens eine Stunde gespart. Vermeidbare Stunden hätten manchmal teuren Strom gekostet.": "“Yes” means: reacting in time would have been enough and the plan saw it coming, or the heat was not the planned one. With “only with a better forecast” the plan still looked fine in time. “Partly” means: it could not be prevented altogether, but reacting fully when the room left the band would have saved at least an hour. Some avoidable hours would have cost dear power.",
@@ -2280,5 +2279,16 @@
  "spätestens reagieren": "latest reaction",
  "Anheben (PV)": "Raising (PV)",
  "Anheben (günstiger Strom)": "Raising (cheap power)",
- "Art": "Kind"
+ "Art": "Kind",
+ "In teuren Stunden lässt der Speicherplan den Raum absinken. Weil er alle 10 Minuten neu rechnet, heizt er einen Fehler der Vorhersage unbemerkt weg. Eingeschaltet hält FloorTwin den Plan vom Beginn jeder Absenkung fest und vergleicht ihn einmal am Tag mit dem, was kam: Raum, zusätzliche Wärme und die Ursachen. Dasselbe gilt für Anhebungen mit PV oder günstigem Strom. Außerdem steht hier jede Zeit außerhalb des Komfortbands und ob sie vermeidbar war, und wie weit der Raum nach dem Heizende noch steigt. An der Regelung ändert das nichts.": "In dear hours the storage plan lets the room cool down. Because it computes anew every 10 minutes, it heats away an error of the forecast unnoticed. Switched on, FloorTwin keeps the plan from the start of every lowering and compares it once a day with what followed: room, added heat and the causes. The same goes for raises with PV or cheap power. It also lists every time outside the comfort band and whether it could have been avoided, and how far the room still rises after the heating stops. The control does not change.",
+ "{n}-mal hörte die Wärmepumpe für mindestens eine Stunde auf zu heizen, ohne Kamin. {m}-mal stieg der Raum danach noch um mindestens 0,03 K, im Mittel aller Heizenden um {a} K, höchstens um {b} K.": "The heat pump stopped heating for at least an hour {n} times, without a fire. {m} times the room then still rose by at least 0.03 K, on average over all stops by {a} K, at most by {b} K.",
+ "Gegen den Plan beim Heizende waren es im Mittel {c}.": "Against the plan at the stop it was {c} on average.",
+ "Überschwinger nach dem Heizende": "Overshoot after the heating stops",
+ "Bisher kein abgeschlossenes Heizende.": "No finished heating stop so far.",
+ "Heizende": "Heating stop",
+ "Anstieg danach": "Rise after it",
+ "laut Plan": "planned",
+ "mehr als geplant": "more than planned",
+ "Beitrag der Sonne": "added by the sun",
+ "höchster Wert": "highest value"
 }

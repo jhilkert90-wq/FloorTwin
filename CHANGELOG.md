@@ -8,6 +8,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.117.0] - 2026-12-27
+
+### Added
+- Entwicklung → **Absenk-Protokoll** (`lowering_log`): a third table shows the overshoot after every heating stop, also inside
+  the comfort band: how far and how long the room still rose, what the plan expected and what the sun added. The stored
+  control cycles are evaluated, too. The control does not change.
+
 ## [0.116.0] - 2026-12-27
 
 ### Added
@@ -2648,7 +2655,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.116.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.117.0...HEAD
+[0.117.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.116.0...v0.117.0
 [0.116.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.115.0...v0.116.0
 [0.115.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.114.0...v0.115.0
 [0.114.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.113.1...v0.114.0

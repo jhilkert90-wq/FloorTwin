@@ -1,13 +1,14 @@
 # Active context
 
-_Last updated: 2026-12-27 (0.116.0)_
+_Last updated: 2026-12-27 (0.117.0)_
 
 Only what a new session needs. Keep this file below 15 KB: replace outdated text instead of adding a section per
 release, and move finished blocks unchanged to the top of `activeContext-archive.md`.
 
 ## Current state
-- FloorTwin (newest version 0.116.0) controls the owner's heating (`mode: active`, storage plan active, weighted room control active since
+- FloorTwin (newest version 0.117.0) controls the owner's heating (`mode: active`, storage plan active, weighted room control active since
   2026-12-19). `productContext.md` describes the installation.
+- 0.117.0 (27 Dec): the lowering log also has the overshoot after a heating stop, inside the band too (owner asked).
 - 0.116.0 (27 Dec): the lowering log also has raises and every time outside the band with "avoidable?" (owner asked).
 - 0.115.0 (27 Dec): calm control per heating window (`heatwindow.py`), the owner's idea, under trial. One frequency from defrost
   to defrost, learning per situation, steady supply setpoint, no speeding up before hot water. Its account runs while off, too.
@@ -58,7 +59,7 @@ Each one needs the owner's explicit release (rule in `CLAUDE.md`). The owner's s
 | `two_node_fit_heat_balance` | 0.99.0 | the same; also supply in frost (+0.5 to +0.9 K at −10 °C expected) |
 
 ## Next steps
-1. The owner updates to 0.116.0, switches `hp_freq_limit_window` on when he likes, and has `presence_entities` on since 26 Dec (`lowering_log` and `comfort_start_after_fall` are on since 26 Dec). The three options of 0.110.0 and `two_node_weather_loss` are on since 24 Dec, `two_node_profile_observer` is on too; the switches stay
+1. The owner updates to 0.117.0, switches `hp_freq_limit_window` on when he likes, and has `presence_entities` on since 26 Dec (`lowering_log` and `comfort_start_after_fall` are on since 26 Dec). The three options of 0.110.0 and `two_node_weather_loss` are on since 24 Dec, `two_node_profile_observer` is on too; the switches stay
    unchanged for about a week.
 2. The owner sends an export after a few days up to a week. Check the open questions 1 to 8 with it.
 3. Ask the owner for the release of each feature that is ready.

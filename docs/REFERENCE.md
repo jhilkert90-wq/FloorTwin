@@ -349,6 +349,11 @@ plan's mean. FloorTwin keeps that plan and compares it, once a day, with the mea
   better forecast*, with the largest cause. The **avoidable hours** are all for *yes*, otherwise those that the full
   reaction from the moment the room left the band would have saved; from 1 h on the table says *partly*. A gap in the
   data: *open*. Costs are not weighed, and neither is whether the heat pump could really have followed at once.
+- **Overshoot** (0.117.0): a heating stop is a pause of at least one hour after a mean of at least 1 kW over 2 h. The rise goes
+  from the stop to the highest room of the pause, at most 8 h later; what the room does after the next start does not count.
+  Pauses made mostly of hot water are left out. *Planned* is the highest room of the plan at the stop within the same time,
+  *added by the sun* comes from the house model. Rises below 0.03 K are counted in the mean but not listed. A room that goes
+  on rising while the heat pump only slows down is not an entry here.
 - One line each in `lowering_log.jsonl`, kept for 400 days and part of the export. The first run reads the whole cycle log.
 
 **Presence** (`presence_entities`, 0.114.0, empty = off; the switch enters `zone.home`). While nobody is at home the heat of

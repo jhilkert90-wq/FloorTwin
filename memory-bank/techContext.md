@@ -70,7 +70,8 @@
   (`tests/test_web.py`, FastAPI `TestClient`). `tests/test_edge_cases.py` (0.108.2) lets sensors fail and
   parameters change in a closed loop; the warm state is computed once and copied (0.7 s per case).
 - **CI** (`.github/workflows/build.yaml`):
-  - tests run for every PR and every push to `main`, one process per core, after `ruff check app scripts` (0.92.3; rules in
+  - tests run for every PR and every push to `main`, the test files split over four machines with one
+    process per core each (one machine alone gained little: its 4 cores took 294 instead of 330 to 530 s), after `ruff check app scripts` (0.92.3; rules in
     `pyproject.toml`: F, B, E9, PLE without B905/B007; ruff pinned in the workflow);
   - a docs/memory/changelog check runs on PRs;
   - on `main`, an image is built only if the version is not published yet;

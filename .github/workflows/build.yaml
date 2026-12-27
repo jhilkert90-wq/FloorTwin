@@ -21,6 +21,11 @@ env:
 
 jobs:
   test:
+    # Four machines share the test files (largest first, in turn); each runs one process per core.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -35,11 +40,13 @@ jobs:
         run: pip install -r requirements.txt pytest pytest-xdist pyyaml httpx jinja2
       - name: Static check (ruff, error classes from pyproject.toml)
         run: pip install ruff==0.16.9 && ruff check app scripts
-      - name: Tests (one process per core, one thread each)
+      - name: Tests
         env:
           OMP_NUM_THREADS: "1"
           OPENBLAS_NUM_THREADS: "1"
-        run: python -m pytest -q -n auto --dist worksteal
+        run: |
+          FILES=$(ls -S tests/test_*.py | awk 'NR % 4 == ${{ matrix.part }}')
+          python -m pytest -q -n auto --dist worksteal ${FILES}
 
   docs-check:
     # Code changes must come with memory-bank, documentation and changelog updates.

@@ -114,7 +114,12 @@ def hp_state(row: Dict[str, Any]) -> str:
     blk = blk if isinstance(blk, list) else [blk]
     heat, hz = m.get("power_kw"), fl.get("freq_now_hz")
     from ..hpprofile import DEFROST_NEG_KW, RUNNING_HZ
-    if (config.DEFROST_STATUS_ENTITY and config.DEFROST_STATUS_ENTITY in blk) \
+    live = row.get("live") or {}
+    hz = live.get("hz") if hz is None else hz
+    if live.get("defrost") is not None:              # 0.120.0: the sensor now, not what the cycle held
+        if live["defrost"] or (heat is not None and float(heat) < DEFROST_NEG_KW and (hz or 0) > RUNNING_HZ):
+            return "defrost"
+    elif (config.DEFROST_STATUS_ENTITY and config.DEFROST_STATUS_ENTITY in blk) \
             or (fl.get("status") == "held" and fl.get("reason") == "defrost") \
             or (row.get("blocking_setpoint") or {}).get("phase") in ("hold_defrost", "defrost_resume") \
             or (heat is not None and float(heat) < DEFROST_NEG_KW and (hz or 0) > RUNNING_HZ):
@@ -181,6 +186,11 @@ def now_view(row: Optional[Dict[str, Any]], prev: Optional[Dict[str, Any]] = Non
     if not row:
         return {"available": False}
     out = _now_view(row)
+    live = row.get("live") or {}                      # 0.120.0: measured now (web/live.py)
+    out["live_ts"] = live.get("ts")
+    for k, d in (("hz", None), ("gm", 0), ("gm_start", 0)):
+        if out.get(k) is None and live.get(k) is not None:
+            out[k] = live[k] if d is None else _f(live[k], d)
     out["hp_state"] = hp_state(row)
     stale: List[str] = []
     if out["screed"] is None:
@@ -301,9 +311,11 @@ def plan_pauses(sto: Dict[str, Any], start_ts: Optional[str] = None) -> List[Dic
 
 def timeline(hours: float = 24.0) -> Dict[str, Any]:
     """History of the last ``hours`` plus the newest storage plan, as series for the charts."""
+    from . import live
     rows = recent_cycles(hours)
+    now_point = live.point(rows)                         # 0.120.0: the lines reach the present
     hist = []
-    for r in rows:
+    for r in rows + ([now_point] if now_point else []):
         m = r.get("meas") or {}
         c = r.get("C") or {}
         hp = c.get("hp") or {}

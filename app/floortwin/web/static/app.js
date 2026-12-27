@@ -61,6 +61,8 @@ const PAGES = [
 /* routes of the pages before 0.81.0 */
 const ROUTES = { speicher: "plan", warmwasser: "waermepumpe" };
 const REFRESH_MS = 60000;
+const OLD_CYCLE_MS = 30 * 60000;
+const LIVE_MS = 15000;      // 0.120.0: the values of now (header, Übersicht) between two full refreshes
 const S = { jobs: null, extras: null, meta: null, now: null, why: null, timeline: null, loop: null, history: null, hp: null, freqlimit: null, defrost: null, dhw: null, circuits: null, rooms: null, sensors: null, fit: null, settings: null, wz: null, wzPrev: null, dirty: false, flash: null, evalRes: null, evalDays: 7, expDays: 7, storage: null, stoSav: null, stoCop: null, stoPe: null, stoReplay: null, stoSim: null, stoBand: null, stoRuns: [], stoAdv: false, stoSavDays: 3, stoPeDays: 3, stoTuneDays: 14, charts: [], sel: "gm", hours: 24, level: "standard" };
 
 /* ------------------------------------------------------------------ helpers */
@@ -149,7 +151,13 @@ function renderHeader() {
   const src = $("#st-source");
   src.hidden = !n.source;
   src.textContent = SOURCE[n.source] || n.source || "";
-  $("#st-time").textContent = n.ts ? dayTime(n.ts) : tr("keine Daten");
+  // 0.120.0: the time of the values; with live values the time of the last calculation is in the tooltip
+  const time = $("#st-time");
+  const old = n.live_ts && new Date(n.live_ts) - new Date(n.ts) > OLD_CYCLE_MS;      // the control stands: say so
+  time.className = "pill" + (old ? " warn" : "");
+  time.textContent = n.live_ts ? `${tr("live")} ${hhmm(n.live_ts)}${old ? ` · ${tr("letzte Berechnung {0}", [dayTime(n.ts)])}` : ""}` : n.ts ? dayTime(n.ts) : tr("keine Daten");
+  time.title = n.live_ts ? tr("Messwerte live aus Home Assistant. Plan, Ziele und Begründungen: letzte Berechnung {0}.", [dayTime(n.ts)])
+    : n.ts ? tr("Werte der letzten Berechnung, Home Assistant liefert gerade keine Live-Werte.") : "";
   $("#st-fire").hidden = !(n.fire && n.fire.burning);
 }
 function currentPage() {
@@ -289,12 +297,9 @@ function hasFire() {
 }
 function fireLegend() { return hasFire() ? `<span><i style="background:${css("--fire")}"></i>${tr("Kamin")}</span>` : ""; }
 
-function renderOverview(root) {
+/* 0.120.0: also redrawn between two full refreshes (liveTick) */
+function overviewCards() {
   const n = S.now;
-  if (!n || !n.available) {
-    root.innerHTML = `<div class="card"><h3>${tr("Noch keine Daten")}</h3><p class="sub">${tr("Der erste Regelzyklus läuft in wenigen Minuten. Bei einer Neuinstallation zeigt")} <a href="#/einstellungen">${tr("Einstellungen → Einrichtung prüfen")}</a>${tr(", was noch fehlt, und berechnet die Startwerte aus den Hausdaten.")}</p></div>`;
-    return;
-  }
   const hist = (S.timeline && S.timeline.history) || [];
   const diff = n.room != null && n.target != null ? n.room - n.target : null;
   const CF = (S.extras || {}).comfort || null;          // 0.93.0: judged by the comfort band, not ± 0.2 K
@@ -320,6 +325,16 @@ function renderOverview(root) {
       ? c(`${SAVE_TITLE} · ${tr("{0} h", [n.plan_hours || 24])}`, `${fmt(n.savings_eur, 2)} <small>${FT_CUR}</small>`, `${tr("Plan")} ${fmt(n.plan_cost_eur, 2)} ${tr("€ statt {0} €", [fmt(n.baseline_cost_eur, 2)])}${storedNote(n)}${fireSave(n)}${negNote(n.savings_eur)}`)
       : c(tr("Plan"), "–", tr("kein Speicherplan")),
   ];
+  return cards.join("");
+}
+function drawFlow() { const flow = $("#flow"); if (flow) flow.innerHTML = flowSVG(Math.min(width(flow), 680)); }
+
+function renderOverview(root) {
+  const n = S.now;
+  if (!n || !n.available) {
+    root.innerHTML = `<div class="card"><h3>${tr("Noch keine Daten")}</h3><p class="sub">${tr("Der erste Regelzyklus läuft in wenigen Minuten. Bei einer Neuinstallation zeigt")} <a href="#/einstellungen">${tr("Einstellungen → Einrichtung prüfen")}</a>${tr(", was noch fehlt, und berechnet die Startwerte aus den Hausdaten.")}</p></div>`;
+    return;
+  }
   root.innerHTML = `
     <div class="grid g-main">
       <div class="card"><h3>${tr("Energiefluss jetzt")}</h3><div id="flow"></div></div>
@@ -328,10 +343,10 @@ function renderOverview(root) {
         <h3 class="mt">${tr("Warum macht der Regler das?")}</h3>${whyHTML(S.why && S.why.items)}
       </div>
     </div>
-    <div class="grid g-cards mt">${cards.join("")}</div>`;
+    <div class="grid g-cards mt" id="ovcards">${overviewCards()}</div>`;
   wireActions(root);
-  const flow = $("#flow"), strip = $("#strip");
-  flow.innerHTML = flowSVG(Math.min(width(flow), 680));
+  const strip = $("#strip");
+  drawFlow();
   strip.innerHTML = stripSVG(Math.min(width(strip), 640));
 }
 
@@ -395,7 +410,7 @@ function renderFire(root) {
 }
 
 /* ------------------------------------------------------------------ Plan (shared time axis) */
-function nowMs() { return S.now && S.now.ts ? new Date(S.now.ts).getTime() : Date.now(); }
+function nowMs() { const n = S.now || {}, t = n.live_ts || n.ts; return t ? new Date(t).getTime() : Date.now(); }
 
 function renderPlan(root) {
   const tl = S.timeline || { history: [], plan: [] };
@@ -2753,7 +2768,7 @@ function wireBalanceEdit(root) {
 
 
 /* ------------------------------------------------------------------ main loop */
-let timer = null;
+let timer = null, liveTimer = null;
 async function show() {
   if (!S.meta) { try { S.meta = await getJSON("./api/meta"); } catch (e) { /* shown below */ } }
   const page = currentPage();
@@ -2773,8 +2788,20 @@ async function show() {
     S.flash = null;
   }
 }
+/* 0.120.0: the values of now every 15 s; lists and charts follow with the full refresh every minute */
+async function liveTick() {
+  if (document.hidden || busy()) return;
+  try { await load(["now"]); } catch (e) { return; }             // the full refresh reports it
+  renderHeader();
+  const cards = $("#ovcards");
+  if (!cards || !S.now || !S.now.available) return;
+  drawFlow();
+  cards.innerHTML = overviewCards();
+}
 function schedule() {
   clearInterval(timer);
+  clearInterval(liveTimer);
+  liveTimer = setInterval(liveTick, LIVE_MS);
   timer = setInterval(() => { if (!document.hidden && !busy()) show(); }, REFRESH_MS);
 }
 window.addEventListener("hashchange", () => { S.dirty = false; stoClear(); show(); schedule(); });

@@ -2534,7 +2534,7 @@ Fireplace (0.63.2, with `fireplace_temp_entity`), shown while a fire burns or st
   heat bars, the past fireplace heat on the measured heat; the plan table gets "Kamin kW";
 - on the control loop the input block shows the fire's kW.
 
-The page refreshes every minute.
+The page refreshes every minute, energy flow and cards every 15 s.
 
 **Port 8099**
 - Off by default since 0.101.0. To switch it on, open the add-on's *Configuration → Network* and
@@ -2658,7 +2658,10 @@ weighted 0.5^(age / 14 days) so recent days count more (0.86.0);
   source.
 
 ## Dashboard: navigation and refresh
-The pages refresh every minute. A page stays as it is while a form has unsaved changes, an input
+The pages refresh every minute; header, energy flow and cards of the overview every 15 s (0.120.0). Measured values come from
+Home Assistant's states now (cached 10 s; after a failed request the last cycle's values for 30 s), also as the last point of
+the charts. The limit in force and the account of the running heating window come from `live.json` (written by the minute loop,
+used up to 3 min). Plan, targets, screed, smoothed room values and reasons are those of the newest cycle. A page stays as it is while a form has unsaved changes, an input
 has the focus, or (Speicher) a simulation is shown. The previous Streamlit dashboard ("Altes
 Dashboard") was removed in 0.71.0; everything it did is on the pages above.
 

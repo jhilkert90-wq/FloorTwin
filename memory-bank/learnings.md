@@ -1,5 +1,10 @@
 # Learnings
 
+## Live values over the cycle row (2026-12-28)
+- A held state of the cycle (`blocking_setpoint` hold, `freqlimit` held for a defrost) outlives the defrost by up to one cycle: with
+  live values only the sensor decides (`data.hp_state`).
+- Live time in the header hides a control loop that stands still, so the header warns after 30 min without a calculation.
+
 ## First night of the calm control (2026-12-28, owner's export)
 - Plan heat is net of defrosts, the measured heat is gross. Never feed one into the other: `heat_now_kw` was gross (4.10 + 0.4 =
   4.50 kW net = 68 Hz; from the net heat 59 Hz).

@@ -1310,11 +1310,11 @@ def test_freqlimit_view_has_the_status_paragraphs(log, monkeypatch):
     monkeypatch.setattr(config, "HP_COMPRESSOR_FREQUENCY_ENTITY", "sensor.freq")
     fl = {"enabled": True, "hz": 53, "mode": "cap", "status": "limiting", "wanted_kw": 4.2, "predicted_kw": 4.3,
           "gap_k": 6.8, "gap_ref_k": 5.7, "ice_factor": 0.96, "ice_extra_hz": 3, "tick": {"phase": "settled"}}
-    monkeypatch.setattr(hp, "last_cycle", lambda need="": {"freqlimit": fl})
+    monkeypatch.setattr(hp.live, "row", lambda: {"freqlimit": fl})
     now = hp.freqlimit_view(24)["now"]
     assert now[0].startswith("**Verdichtergrenze**: 53 Hz") and any(p.startswith("**Vereisung:**") for p in now)
     assert "**Minutenregler:** eingeschwungen." in now
-    monkeypatch.setattr(hp, "last_cycle", lambda need="": None)
+    monkeypatch.setattr(hp.live, "row", lambda: None)
     assert hp.freqlimit_view(24)["now"] == []
 
 

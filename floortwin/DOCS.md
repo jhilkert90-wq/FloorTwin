@@ -243,6 +243,13 @@ A link to a Diagnose page (e.g. *Heizkreise* from the settings) opens it in both
 | **Diagnose → Sensoren** | every input FloorTwin reads (also the circuit sensors) with its value now, outages and minutes unavailable over 7 days, and the list of reported outages (0.89.0) |
 | **Diagnose → Räume** | room models, the weighted room mean, weights and target offsets per room, and the switch for the room control (0.84.0) |
 
+**Live values (0.120.0).** Everything that is measured comes straight from Home Assistant: temperatures, heat, PV,
+frequency, degree minutes, hot water, defrost and its countdown. The header shows *live* with the time. The overview
+refreshes every 15 seconds, all pages every minute, and the charts reach the present. The limit in force and the running
+heating window are at most one minute old. Plan, targets, screed and the reasons arise in the calculation every 10 minutes;
+point at the time in the header to see when the last one was. If it is more than 30 minutes old, the header says so in
+yellow. Without a connection to Home Assistant the pages show the values of the last calculation.
+
 Old links such as `#/speicher` or `#/warmwasser` still open the right page.
 
 In the chart legends the mark shows the line pattern: a bar for a solid line, dashes for a dashed

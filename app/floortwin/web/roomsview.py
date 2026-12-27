@@ -16,6 +16,7 @@ import pandas as pd
 
 from .. import config, location, rooms
 from ..i18n import t
+from . import live as livevalues
 from .data import _f, last_cycle_with, recent_cycles
 
 LOGGER = logging.getLogger(__name__)
@@ -45,6 +46,7 @@ def rooms_view(hours: float = 48.0) -> Dict[str, Any]:
     offs = rooms.load_offsets()
     row = last_cycle_with(lambda r: isinstance(r.get("rooms"), dict), max_rows=12)
     live = (row or {}).get("rooms") or {}
+    live = livevalues.rooms_now(live, {r.name: r.entity for r in setup})
     per_live = live.get("rooms") or {}
     mrooms = model.get("rooms") or {}
     target = _f(live.get("target"))

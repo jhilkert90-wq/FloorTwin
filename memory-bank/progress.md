@@ -1,5 +1,8 @@
 # Progress
 
+## Changed (0.120.0)
+- All pages show measured values live (`web/live.py`), limit and running heating window from the minute loop (`livefile.py`).
+
 ## Changed (0.119.0)
 - `hp_freq_limit_window` (still under trial): countdown for the length, `loose` minutes teach nothing, net start of the plan's soft
   start (before: gross, the first hour too high in frost), texts with reasons. `loosefix.py`: one-time correction of old comparisons and windows.

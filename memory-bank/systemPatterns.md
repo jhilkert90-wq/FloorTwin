@@ -372,6 +372,8 @@ own value per set.
   ingress port.
 - Every URL in the front end is relative (`./api/...`, `./static/...`), so the page works under the
   Home Assistant ingress path.
+- 0.120.0: views show the values of now: take the row from `web/live.py` (`row()`, `current_live()`), not `data.last_cycle()`;
+  only what depends on the control's decision reads the log. What only a cycle works out keeps the cycle's time.
 - Readers: `web/data.py` (overview, plan, loop) and `web/hp.py` (Verlauf, Wärmepumpe, 0.64.0). Each
   returns `available: false` (or `configured` / `enabled: false`) instead of raising.
 - Readers also in `web/hotwater.py` and `web/circuits.py` (0.65.0).

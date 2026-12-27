@@ -555,8 +555,18 @@ Checked on the owner's house: Cr +1 %, Cs +1 %, R +7 %, U −2 % vs the fit.
   `FLOORTWIN_INGRESS_HOSTS`) and server port = `FLOORTWIN_INGRESS_PORT` (3001). Every write endpoint and every download
   with options or house data requires it.
 - Front end: `static/index.html`, `app.css` (dark and light tokens) and `app.js` (hash routing,
-  refresh every 60 s, relative URLs so it works under the ingress path). The SVG flow and loop
+  refresh every 60 s, `liveTick` every 15 s for `/api/now`, relative URLs so it works under the ingress path). The SVG flow and loop
   diagrams are drawn in JS; the timeline uses ECharts with three grids on one time axis.
+
+## Live values on the pages (0.120.0)
+- `web/live.overlay(row)`: copy of the newest cycle row with the measured fields from `setup.live_states()` (one request per
+  10 s, lock, 30 s pause after a failure), read with `observer.read_measurement`; `row["live"]` = `ts`, `hz`, `gm`, `defrost`.
+  `ts` stays the cycle's. A sensor without a value keeps the cycle's; no states or an error = the logged row.
+- `live.row()`, `current_live()`, `point(rows)` (last chart point), `window_state(fst)`, `rooms_now`, `sensors`. The views stay
+  functions of a row, so a new view only has to take `live.row()` instead of `data.last_cycle()`.
+- `livefile.py`: `cycle.freq_tick` writes `live.json` each minute (limit, tick, running window); display only, the control never
+  reads it. Used while younger than 3 min and newer than the cycle.
+- Actions and checks that depend on what the control did (`settings`, `setup`, `storage`) still read the log.
 
 ## Dashboard what-if simulation (0.18.0)
 - `cycle._storage_plan` saves the plan inputs (`storage.save_inputs` → `plan_inputs.json`: params,

@@ -2170,7 +2170,8 @@ the value is not used. With `disturbance_forecast` = `off` it is not used either
 the disturbance. Meanwhile the plan also expects return valves whose effective share has not changed for 48 hours to stay
 as they are; otherwise the mean share of each hour over 14 days counts from the second hour on. The two belong together:
 a valve open for eight days was expected 57 % open, about 0.18 kW too little loss, which hid most of the missing heat.
-The nightly fit measures how long the valves have not moved, so this starts after the first night.
+The nightly fit measures how long the valves have not moved, so this starts after the first night. Movements and gaps in the
+history of up to half an hour do not count (0.121.1).
 
 Replay of one house, 17 to 27 December 2026, learned only from the past, mean error of the room:
 

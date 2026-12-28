@@ -387,6 +387,12 @@ def test_a_valve_that_has_not_moved_for_days_stays_so_for_the_plan():
     held = valves._steady(g)
     assert held == {"value": 1.0, "hours": pytest.approx(192.0)}
     assert valves._steady(pd.Series(1.0, index=idx))["hours"] == pytest.approx(336.0)
+    # 0.121.1: a restart of Home Assistant (a minute without a value, 0.9 in the grid) is no movement
+    gaps = g.copy()
+    gaps.iloc[[-14 * 6, -100 * 6, -1]] = 0.9
+    assert valves._steady(gaps) == {"value": 1.0, "hours": pytest.approx(192.0, abs=0.6)}
+    gaps.iloc[-20 * 6:-18 * 6] = 0.0                            # two hours shut are one
+    assert valves._steady(gaps)["hours"] == pytest.approx(18.0, abs=0.6)
 
     config.set_option("return_valve_entities", "binary_sensor.keller_ug_hkv")
 

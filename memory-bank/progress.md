@@ -1,5 +1,8 @@
 # Progress
 
+## Fixed (0.121.1)
+- `two_node_missing_heat`: single minutes without a value (restart) reset the time a valve has not moved.
+
 ## Added (0.121.0)
 - Under trial: `two_node_missing_heat` (`missingheat.in_plan`): the plan counts the missing heat of 7 days and holds steady valves.
 - Fixed: a restart during a defrost taught almost no loss; a window ended as a pause while the compressor ran on.

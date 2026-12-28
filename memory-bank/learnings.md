@@ -1,5 +1,11 @@
 # Learnings
 
+## First hours of 0.121.0 (2026-12-28, owner's second export)
+- Every restart of Home Assistant leaves a 0.9 in one row of the grid's `valve`: 5 in 8 days with the valve open. `steady` said 14 h
+  instead of about 197 h. Test rules about "has not changed" with the real grid, not only with a clean series.
+- Missing heat with the old valve share is not worse in the replay (0.140 against 0.142 K after 24 h), so nothing was lost meanwhile.
+- Heat per window against the cycle log: 9 windows, at most 0.15 kWh apart, without the time in which the plan wants no heat.
+
 ## Search for unexplained heat (2026-12-28, owner's export)
 - The disturbance finds about half: 0.20 to 0.25 kW against 0.50 kW measured over 7 days. `sigma` 0.001 is slow, and the filter's
   corrections of screed and room take the rest every cycle without the plan seeing it.

@@ -1156,7 +1156,8 @@ the image (pyyaml was missing 0.81.0–0.88.0).
   `carry_in_plan()` is off. `forecast.plan_disturbance_steps` then returns `room_steps` = kw · (1 − e^(−t / (r · cs))), the room's
   share of heat added at the screed. Used by `horizon_inputs(plan=True)` (`_storage_plan`, `_load_forecast`) and the room
   prediction along the plan; `_comfort_start` and controller C keep `disturbance_steps`. `valve_steps(plan=True)` passes
-  `steady` to `valves.expected_steps`, which holds the state when `valve_profile.json` → `steady.hours` ≥ `STEADY_H` (48 h).
+  `steady` to `valves.expected_steps`, which holds the state when `valve_profile.json` → `steady.hours` ≥ `STEADY_H` (48 h);
+  `_steady` takes a median over `GLITCH_ROWS` first (0.121.1).
 
 ## Lowering log (`lowering.py`, `lowering_log`, 0.112.0, observation only)
 - `maybe_update(log_path, now)` from `FloorTwin._log`, once per UTC day while switched on: `read_log` (only from the last known

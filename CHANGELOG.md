@@ -8,6 +8,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.121.1] - 2026-12-28
+
+### Fixed
+- **Fehlende Wärme im Plan** (`two_node_missing_heat`, under trial): a restart of Home Assistant or the add-on counted as a
+  movement of the return valve, so the plan did not see that a valve had been open for days. Gaps of up to half an hour
+  no longer count.
+
 ## [0.121.0] - 2026-12-28
 
 ### Added
@@ -2708,7 +2715,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.121.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.121.1...HEAD
+[0.121.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.121.0...v0.121.1
 [0.121.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.120.0...v0.121.0
 [0.120.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.119.0...v0.120.0
 [0.119.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.118.0...v0.119.0

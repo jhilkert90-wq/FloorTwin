@@ -38,6 +38,7 @@ HOLD_S = 1800.0           # the return is less certain for this long after a cir
 PROFILE_DAYS = 14
 STEADY_H = 48.0              # 0.121.0: a valve that has not moved for this long is expected to stay so
 SAME_SHARE = 0.02            # ... and this much of the effective share is no movement
+GLITCH_ROWS = 7              # 0.121.1: rows of 10 min for the median that hides short gaps in the history
 PROFILE_FILE = "valve_profile.json"
 # 0.53.0: direct estimate per entity (heating rows, no DHW / fireplace, the other circuits shut)
 MIN_OPEN_HOURS = 20.0     # open hours needed for an estimate (as MIN_VALVE_HOURS of the fit)
@@ -203,7 +204,11 @@ def _path() -> str:
 
 
 def _steady(g: pd.Series) -> Dict[str, float]:
-    """The present effective share and for how many hours it has not changed (0.121.0)."""
+    """The present effective share and for how many hours it has not changed (0.121.0).
+
+    0.121.1: a restart of Home Assistant leaves a minute without a value, which the grid counts as shut (0.9 in one
+    row).  A median over an hour hides that, and a movement of up to half an hour with it."""
+    g = g.rolling(GLITCH_ROWS, center=True, min_periods=1).median()
     value = float(g.iloc[-1])
     other = np.flatnonzero((g - value).abs().to_numpy() >= SAME_SHARE)
     since = g.index[int(other[-1]) + 1 if len(other) else 0]

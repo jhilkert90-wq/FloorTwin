@@ -8,6 +8,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.122.0] - 2026-12-28
+
+### Changed
+- **Wärme je Heizfenster**: the chart shows every frequency of a window on its own with its minutes, also in the window that
+  is still running, instead of one mean over several. Account, learning and control still use the whole window. Older windows
+  keep their mean, marked with Ø.
+
 ## [0.121.1] - 2026-12-28
 
 ### Fixed
@@ -2715,7 +2722,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.121.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.122.0...HEAD
+[0.122.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.121.1...v0.122.0
 [0.121.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.121.0...v0.121.1
 [0.121.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.120.0...v0.121.0
 [0.120.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.119.0...v0.120.0

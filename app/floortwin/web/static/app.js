@@ -1034,7 +1034,7 @@ function windowsHTML(F) {
   const wait = !F.window_sensors ? tr("Dafür braucht FloorTwin die Sensoren für die Verdichterfrequenz und die thermische Leistung.")
     : tr("Noch kein Heizfenster aufgezeichnet. Der erste Balken erscheint, wenn die Wärmepumpe etwa 20 Minuten geheizt hat.");
   if (!W.length) return `<div class="card"><h3>${tr("Wärme je Heizfenster")}</h3><p class="sub">${wait}</p></div>`;
-  return chartCard("fl-win", tr("Wärme je Heizfenster"), chartH(340), `${tr("Ein Heizfenster reicht von einer Abtauung zur nächsten. Warmwasser oder eine Pause beenden es früher. Der gestrichelt umrandete Balken ist das laufende Fenster.")} ${tr("Oben: Wärme über oder unter dem Plan am Fensterende, Abtauung eingerechnet. Zwischen den gestrichelten Linien ändert die ruhige Regelung die Frequenz nicht.")} ${tr("Unten: Dauer des Fensters mit der mittleren Frequenz und die Dauer, mit der FloorTwin gerechnet hat. Kräftige Balken: ruhige Regelung, blasse: bisherige.")}`);
+  return chartCard("fl-win", tr("Wärme je Heizfenster"), chartH(400), `${tr("Ein Heizfenster reicht von einer Abtauung zur nächsten. Warmwasser oder eine Pause beenden es früher. Der gestrichelt umrandete Balken ist das laufende Fenster.")} ${tr("Oben: Wärme über oder unter dem Plan am Fensterende, Abtauung eingerechnet. Zwischen den gestrichelten Linien ändert die ruhige Regelung die Frequenz nicht.")} ${tr("Kräftige Balken: ruhige Regelung, blasse: bisherige. Unten: Dauer des Fensters, unterteilt nach den Frequenzen von unten nach oben, je kräftiger, desto höher. Die Zahl im Balken ist die Frequenz in Hz. Ø steht bei älteren Fenstern, von denen nur der Mittelwert bekannt ist. Gelber Strich: die Dauer, mit der FloorTwin gerechnet hat.")}`);
 }
 
 function freqlimitHTML(F) {
@@ -1104,19 +1104,35 @@ function drawFreqlimit(F) {
     const how = { defrost: tr("Ende: Abtauung"), dhw: tr("Ende: Warmwasser"), pause: tr("Ende: Pause") };
     const box = (w, st) => (w.ended_by ? st : Object.assign({}, st, { borderColor: css("--tx2"), borderType: "dashed", borderWidth: 1.5 }));
     const clock = (v) => dayTime(v);
+    const rest = (w) => Math.max(0, (w.minutes || 0) - w.parts.reduce((a, p) => a + p[1], 0));
+    const hzLine = (w) => w.parts.map((p) => (w.mean ? tr("im Mittel {0} Hz", [fmt(p[0], 0)]) : `${fmt(p[0], 0)} Hz: ${fmt(p[1], 0)} min`)).join("<br>")
+      + (!w.mean && rest(w) >= 1 ? `<br>${tr("{0} min Erholung oder ohne Messwert", [fmt(rest(w), 0)])}` : "");
+    const longest = Math.max(1, ...W.map((w) => Math.max(w.minutes || 0, w.expected || 0)));
+    const lower = we.clientHeight * 0.3;
+    // one series per part, stacked; the first holds the minutes without a frequency (recovery after a defrost)
+    const partSeries = Array.from({ length: 1 + Math.max(1, ...W.map((w) => w.parts.length)) }, (_, k) => ({
+      name: tr("Dauer min"), type: "bar", stack: "min", xAxisIndex: 1, yAxisIndex: 1, barMaxWidth: 26, itemStyle: { color: `${css("--tx2").trim()}73` },
+      data: W.map((w) => {
+        const p = k ? w.parts[k - 1] : [null, rest(w)];
+        if (!p || !p[1]) return null;
+        const share = k ? Math.min(0.55, 0.18 + Math.max(0, p[0] - 20) / 140) : 0.1;      // in the colour: an opacity would fade the number, too
+        const st = { color: css("--tx2").trim() + Math.round(share * 255).toString(16).padStart(2, "0"), borderColor: css("--card"), borderWidth: 1 };
+        return { value: p[1], itemStyle: box(w, st), label: { show: k > 0 && (p[1] / longest) * lower >= 13, position: "inside", color: css("--tx"), fontSize: 10, formatter: `${w.mean ? "Ø" : ""}${fmt(p[0], 0)}` } };
+      }),
+    }));
     const x = (i, show) => ({ type: "category", gridIndex: i, data: cat, axisLabel: { show, color: css("--mu"), hideOverlap: true, formatter: clock }, axisTick: { show: false }, axisLine: { onZero: false, lineStyle: { color: css("--line") } } });
     chart(we).setOption({
       animation: false, legend: Object.assign(legendOpt(), { data: [tr("Dauer min"), tr("erwartet min")] }), axisPointer: { link: [{ xAxisIndex: "all" }] },
-      tooltip: tip({ formatter: (ps) => { const w = W[(Array.isArray(ps) ? ps[0] : ps).dataIndex]; return `${clock(w.t)} · ${how[w.ended_by] || tr("läuft noch")}<br>${w.over >= 0 ? tr("{0} kWh mehr als geplant", [fmt(w.over, 2)]) : tr("{0} kWh weniger als geplant", [fmt(-w.over, 2)])}<br>${tr("davon übernommen: {0} kWh", [fmt(w.carry, 2)])}<br>${fmt(w.minutes, 0)} min${w.expected != null ? ` (${tr("erwartet {0} min", [w.expected])})` : ""} · ${fmt(w.hz, 0)} Hz · ${fmt(w.temp, 1)} °C<br>${tr("Frequenzänderungen: {0}", [w.changes])}${w.loose ? `<br>${tr("{0} min über der Grenze, zählen nicht beim Lernen", [fmt(w.loose, 0)])}` : ""}`; } }),
-      grid: [{ left: 44, right: 14, top: 34, height: "42%" }, { left: 44, right: 14, top: "66%", height: "22%" }],
+      tooltip: tip({ formatter: (ps) => { const w = W[(Array.isArray(ps) ? ps[0] : ps).dataIndex]; return `${clock(w.t)} · ${how[w.ended_by] || tr("läuft noch")}<br>${w.over >= 0 ? tr("{0} kWh mehr als geplant", [fmt(w.over, 2)]) : tr("{0} kWh weniger als geplant", [fmt(-w.over, 2)])}<br>${tr("davon übernommen: {0} kWh", [fmt(w.carry, 2)])}<br>${fmt(w.minutes, 0)} min${w.expected != null ? ` (${tr("erwartet {0} min", [w.expected])})` : ""} · ${fmt(w.temp, 1)} °C<br>${hzLine(w)}<br>${tr("Frequenzänderungen: {0}", [w.changes])}${w.loose ? `<br>${tr("{0} min über der Grenze, zählen nicht beim Lernen", [fmt(w.loose, 0)])}` : ""}`; } }),
+      grid: [{ left: 44, right: 14, top: 34, height: "38%" }, { left: 44, right: 14, top: "59%", height: "30%" }],
       xAxis: [x(0, false), x(1, true)], yAxis: [axisY({ gridIndex: 0, scale: false }), axisY({ gridIndex: 1, scale: false, axisLabel: { color: css("--mu"), formatter: (v) => fmt(v, 0) } })],
       series: [
         { name: tr("Wärme über dem Plan kWh"), type: "bar", xAxisIndex: 0, yAxisIndex: 0, barMaxWidth: 26, data: W.map((w) => ({ value: w.over, itemStyle: box(w, { color: css(w.over >= 0 ? "--heat" : "--plan"), opacity: w.used ? 0.95 : 0.4 }) })),
           markLine: { silent: true, symbol: "none", data: [line(B), line(-B)] } },
-        { name: tr("Dauer min"), type: "bar", xAxisIndex: 1, yAxisIndex: 1, barMaxWidth: 26, data: W.map((w) => ({ value: w.minutes, itemStyle: box(w, { color: css("--tx2"), opacity: 0.45 }) })), label: { show: W.length <= (window.innerWidth < 760 ? 6 : 16), position: "insideBottom", color: css("--tx"), fontSize: 10, formatter: (p) => `${fmt(W[p.dataIndex].hz, 0)} Hz` }, itemStyle: { color: css("--tx2"), opacity: 0.45 } },
+        ...partSeries,
         { name: tr("erwartet min"), type: "scatter", symbol: "rect", symbolSize: [16, 3], xAxisIndex: 1, yAxisIndex: 1, data: W.map((w) => w.expected), itemStyle: { color: css("--warn") } },
       ],
-      graphic: [{ type: "text", left: 14, top: 14, style: { text: "kWh", fill: css("--tx2"), fontSize: 11 } }, { type: "text", left: 20, top: "58.5%", style: { text: "min", fill: css("--tx2"), fontSize: 11 } }],
+      graphic: [{ type: "text", left: 14, top: 14, style: { text: "kWh", fill: css("--tx2"), fontSize: 11 } }, { type: "text", left: 20, top: "52%", style: { text: "min", fill: css("--tx2"), fontSize: 11 } }],
     });
   }
   const ce = $("#fl-check");

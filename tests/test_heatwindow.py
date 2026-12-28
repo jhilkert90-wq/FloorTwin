@@ -398,3 +398,42 @@ def test_a_defrost_without_planned_heat_closes_the_window():
         hw.minute(st, t, phase="defrost" if i < 6 else "after_defrost", freq=60, power_kw=2.0, net_kw=None, temp=0.0)
     hw.minute(st, t + 60, phase="settled", freq=20, power_kw=2.0, net_kw=None, temp=0.0)
     assert hw.windows(st)[-1]["ended_by"] == "defrost" and st["window"]["cur"] is None
+
+
+def test_the_parts_of_a_window_keep_each_frequency():
+    """0.122.0: a new limit starts a new part; the account and the mean stay those of the whole window."""
+    st, t = {}, T0
+    def run(n, hz, freq):
+        nonlocal t
+        for i in range(n):
+            t += 60
+            hw.minute(st, t, phase="settled", freq=20 if i < 3 and hz == 31 else freq, power_kw=2.6, net_kw=2.5, base_kw=2.6,
+                      temp=3.0, rh=92.0, hz=hz)
+    run(31, 20, 20)
+    run(40, 31, 31)                                                  # the first 3 minutes still at 20 Hz
+    now = web_hp.windows_view(st)[-1]
+    assert now["ended_by"] is None and now["parts"] == [[20, 30], [31, 40]] and not now["mean"]
+    run(20, 32, 31)                                                  # another limit, the same frequency: one part
+    close(st, t)
+    w = hw.windows(st)[-1]
+    assert w["parts"] == [[20, 30], [31, 60]] and w["changes"] == 2
+    assert w["hz"] == pytest.approx((33 * 20 + 57 * 31) / 90, abs=0.1)
+    assert json.loads(json.dumps(st)) == st
+
+
+def test_parts_of_older_windows_and_too_many_changes():
+    st = {}
+    t = window(st, T0, minutes=30, defrost=False)
+    st["window"]["cur"].pop("parts")                                 # opened by 0.121
+    for _ in range(20):
+        t += 60
+        hw.minute(st, t, phase="settled", freq=45, power_kw=3.0, net_kw=2.5, temp=0.0, rh=92.0, hz=45)
+    assert hw.running(st)["parts"] == [[30, 29], [45, 20]]
+    for i in range(40):
+        t += 60
+        hw.minute(st, t, phase="settled", freq=50 + i, power_kw=3.0, net_kw=2.5, temp=0.0, rh=92.0, hz=50 + i)
+    r = hw.running(st)
+    assert len(r["parts"]) <= hw.PARTS_MAX and sum(m for _, m in r["parts"]) == pytest.approx(89, abs=3)
+    old = {"window": {"log": [{k: v for k, v in dict(r, ended_by="pause").items() if k != "parts"}]}}
+    v = web_hp.windows_view(old)[0]
+    assert v["mean"] and len(v["parts"]) == 1

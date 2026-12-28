@@ -55,6 +55,8 @@ FACTOR_MIN = 15.0           # heating minutes the heat factor needs
 FACTOR_PRIOR_MIN = 30.0     # in the window: the learned factor counts as this many minutes
 MAX_GAP_MIN = 5.0           # minutes without a tick (restart): not counted
 MIN_LOST_MIN = 5.0          # 0.121.0: a shorter defrost was not seen whole and teaches no loss
+PART_SETTLE_MIN = 5.0       # 0.122.0: the compressor follows a new limit; these minutes say nothing about its frequency
+PARTS_MAX = 12              # parts kept per window, the rest counts to the last one
 HISTORY_WEIGHT = 2.0        # the defrost history (no humidity) counts at most as this many windows
 
 
@@ -182,6 +184,8 @@ def _finish(w: Dict[str, Any], now: float, end: str) -> None:
         "used": bool(cur.get("used"))}
     if loose:
         r["loose_min"] = round(loose, 1)
+    if cur.get("parts"):
+        r["parts"] = _parts(cur)
     if cur["ctl_min"] >= FACTOR_MIN and cur["ctl_base"] > 0:
         r["factor"] = round(float(np.clip(cur["ctl_heat"] / cur["ctl_base"], *FACTOR_RANGE)), 3)
     if end == "defrost" and not cur.get("gap") and cur["lost_min"] >= MIN_LOST_MIN:
@@ -250,6 +254,7 @@ def minute(st: Dict[str, Any], now: float, *, phase: str, freq: Optional[float],
         cur.setdefault("expected_min", w["held"]["minutes"])
     if temp is None or freq is None or power_kw is None or dt <= 0:
         return
+    _part(cur, hz, float(freq), dt, loose)
     cur["min"] += dt
     if loose:
         cur["loose_min"] = float(cur.get("loose_min") or 0.0) + dt
@@ -266,6 +271,45 @@ def minute(st: Dict[str, Any], now: float, *, phase: str, freq: Optional[float],
         cur["ctl_min"] += dt
         cur["ctl_heat"] += power_kw * dt
         cur["ctl_base"] += base_kw * dt
+
+
+# ---------------------------------------------------------------------------
+# The parts of a window: which frequency for how long (0.122.0, for the chart only)
+# ---------------------------------------------------------------------------
+def _part(cur: Dict[str, Any], hz: Optional[float], freq: float, dt: float, loose: bool) -> None:
+    """Book a minute to the part with the limit ``hz``; a new limit starts a new part.  The account, the
+    learning and the control use the whole window as before."""
+    parts = cur.get("parts")
+    if parts is None:                                      # a window opened by an older version: its mean so far
+        done = float(cur["min"]) - float(cur.get("loose_min") or 0.0)
+        parts = cur["parts"] = [{"lim": None, "min": cur["min"], "sf": cur["sf"], "n": done, "all": cur["sf"], "m": done}] \
+            if cur["min"] > 0 else []
+    lim = None if hz is None else int(hz)
+    if not parts or (parts[-1]["lim"] != lim and len(parts) < PARTS_MAX):
+        parts.append({"lim": lim, "min": 0.0, "sf": 0.0, "n": 0.0, "all": 0.0, "m": 0.0})
+    p = parts[-1]
+    p["min"] += dt
+    if loose:
+        return
+    p["all"] += freq * dt
+    p["m"] += dt
+    if p["min"] > PART_SETTLE_MIN or len(parts) == 1:
+        p["sf"] += freq * dt
+        p["n"] += dt
+
+
+def _parts(cur: Dict[str, Any]) -> List[List[int]]:
+    """``[frequency, minutes]`` of the parts; neighbours with the same measured frequency are one."""
+    out: List[List[float]] = []
+    for p in cur.get("parts") or []:
+        hz = p["sf"] / p["n"] if p["n"] >= 1.0 else p["all"] / p["m"] if p["m"] > 0 else p["lim"]
+        if hz is None:
+            continue
+        if out and round(out[-1][0]) == round(hz):
+            out[-1][1] += p["min"]
+        else:
+            out.append([hz, p["min"]])
+    return [[int(round(h)), int(round(m))] for h, m in out if m >= 0.5]
 
 
 # ---------------------------------------------------------------------------

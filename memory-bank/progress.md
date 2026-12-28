@@ -1,5 +1,8 @@
 # Progress
 
+## Landed (0.122.0)
+- `heatwindow` keeps the parts of a window (`parts`: frequency, minutes) and the chart stacks them.
+
 ## Fixed (0.121.1)
 - `two_node_missing_heat`: single minutes without a value (restart) reset the time a valve has not moved.
 

@@ -983,6 +983,9 @@ FloorTwin adapts the outlet of controller C (or of the storage plan) to this (0.
   minutes teaches a loss. When the plan wants no heat, the window stays open until the compressor really stops; that time is not booked.
   Chart "Wärme je Heizfenster" (0.118.0: first card of the expert page, always shown): every window of at least 10 measured
   minutes, also those ended by hot water or a pause, and the running one with a dashed outline.
+  0.122.0: `parts` of a window lists `[frequency, minutes]`; a new limit starts a new part (at most 12), its frequency is the
+  measured mean without the first 5 minutes after the change. For the chart only: account, learning and control use the whole
+  window, because the defrost at its end belongs to all of it. Older windows have only their mean (`Ø`).
 - **Defrost as a ± energy balance:** the defrost signal opens an event. FloorTwin books the
   signed heat into the floor (positive before and after, negative while the heat pump takes heat
   from the floor) against the heat wanted when the defrost began. The event closes as soon as the

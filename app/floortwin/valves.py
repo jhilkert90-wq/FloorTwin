@@ -36,6 +36,8 @@ LOGGER = logging.getLogger(__name__)
 
 HOLD_S = 1800.0           # the return is less certain for this long after a circuit switched
 PROFILE_DAYS = 14
+STEADY_H = 48.0              # 0.121.0: a valve that has not moved for this long is expected to stay so
+SAME_SHARE = 0.02            # ... and this much of the effective share is no movement
 PROFILE_FILE = "valve_profile.json"
 # 0.53.0: direct estimate per entity (heating rows, no DHW / fireplace, the other circuits shut)
 MIN_OPEN_HOURS = 20.0     # open hours needed for an estimate (as MIN_VALVE_HOURS of the fit)
@@ -200,6 +202,14 @@ def _path() -> str:
     return os.path.join(data_dir(), PROFILE_FILE)
 
 
+def _steady(g: pd.Series) -> Dict[str, float]:
+    """The present effective share and for how many hours it has not changed (0.121.0)."""
+    value = float(g.iloc[-1])
+    other = np.flatnonzero((g - value).abs().to_numpy() >= SAME_SHARE)
+    since = g.index[int(other[-1]) + 1 if len(other) else 0]
+    return {"value": round(value, 4), "hours": round((g.index[-1] - since).total_seconds() / 3600.0, 1)}
+
+
 def learn_profile(store: pd.DataFrame, now: Optional[datetime] = None) -> Dict[str, Any]:
     """Per entity the direct estimates (:func:`matched_effect`) and the open share of the last
     ``PROFILE_DAYS`` days; the effective open share per hour of day (local time) for the forecasts."""
@@ -225,7 +235,7 @@ def learn_profile(store: pd.DataFrame, now: Optional[datetime] = None) -> Dict[s
     share = [round(float(by_hour.get(h, 0.0)), 4) for h in range(24)]
     out = {"status": "ok", "hourly_share": share, "mean_share": round(float(g.mean()), 4),
            "days": PROFILE_DAYS, "updated_at": now_ts.isoformat(), "entities": ents,
-           "kv_total": kv_total(prof)}
+           "kv_total": kv_total(prof), "steady": _steady(g)}
     try:
         os.makedirs(os.path.dirname(_path()), exist_ok=True)
         with open(_path() + ".tmp", "w", encoding="utf-8") as fh:
@@ -257,13 +267,21 @@ def load_profile() -> Optional[Dict[str, Any]]:
     return prof
 
 
-def expected_steps(n: int, step_h: float, open_now: float, now: Optional[datetime] = None) -> np.ndarray:
+def expected_steps(n: int, step_h: float, open_now: float, now: Optional[datetime] = None,
+                   steady: bool = False) -> np.ndarray:
     """Expected open share per simulation step: the current state for the first hour, then the
-    learned share of each hour of day (0 without a profile)."""
+    learned share of each hour of day (0 without a profile).
+
+    ``steady`` (0.121.0): valves that have not moved for ``STEADY_H`` hours and still stand so are expected to
+    stay.  The mean of 14 days took a valve open for eight days as 57 % open (owner's plan of 28.12.2026)."""
     out = np.zeros(n)
     if not configured() or n <= 0:
         return out
-    prof = (load_profile() or {}).get("hourly_share") or [0.0] * 24
+    learned = load_profile() or {}
+    held = learned.get("steady") or {}
+    if steady and float(held.get("hours") or 0.0) >= STEADY_H and abs(float(held["value"]) - open_now) < SAME_SHARE:
+        return np.full(n, float(open_now))
+    prof = learned.get("hourly_share") or [0.0] * 24
     start = now or datetime.now(timezone.utc)
     start = start if start.tzinfo else start.replace(tzinfo=timezone.utc)
     zone = location.tz()

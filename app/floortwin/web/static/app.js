@@ -769,7 +769,7 @@ function fitHTML(F) {
     <p class="sub">${tr("Startdaten (")}<code>two_node_seed.csv.gz</code>${tr(") hochladen: Seite")} <a href="#/einstellungen">${tr("Einstellungen")}</a>.</p>${params}${hist}</div>`;
   const pvLines = [F.pv_shift, F.pv_profile].filter(Boolean).map(v => `<p class="sub">${esc(v.text)}</p>`).join("");
   return fit + (pvLines ? `<div class="card mt"><h3>${tr("PV-Prognose")}</h3>${pvLines}</div>` : "")
-    + (F.missing_heat ? `<div class="card mt"><h3>${tr("Fehlende Wärme (nur Beobachtung)")}</h3><p class="sub">${esc(F.missing_heat.text)}</p><p class="sub">${tr("Wird nur protokolliert und beeinflusst weder Plan noch Regelung.")}</p></div>` : "") + compareHTML(F.compare) + `<div class="grid g-why mt">${evalHTML()}${exportHTML(ing)}</div>`;
+    + (F.missing_heat ? `<div class="card mt"><h3>${tr("Fehlende Wärme")}</h3><p class="sub">${esc(F.missing_heat.text)}</p><p class="sub">${F.missing_heat.used ? tr("Der Speicherplan rechnet damit.") : tr("Wird nur protokolliert und beeinflusst weder Plan noch Regelung.")}</p></div>` : "") + compareHTML(F.compare) + `<div class="grid g-why mt">${evalHTML()}${exportHTML(ing)}</div>`;
 }
 function compareHTML(C) {
   if (!C || !C.available) return "";

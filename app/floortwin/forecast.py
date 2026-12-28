@@ -365,6 +365,17 @@ def carry_in_plan() -> bool:
     return str(getattr(config, "DISTURBANCE_FORECAST", "fade") or "fade").strip().lower() != "off"
 
 
+def plan_disturbance_steps(p: tn.TwoNodeParams, n: int, disturbance_kw: float,
+                           disturbance_slow_kw: Optional[float] = None, now: Optional[datetime] = None) -> np.ndarray:
+    """The unexplained heat the storage plan expects per step: the missing heat of the last days if it is
+    used (0.121.0, ``two_node_missing_heat``), else the observer's disturbance."""
+    from . import missingheat
+    kw = missingheat.in_plan()
+    if kw is not None:
+        return missingheat.room_steps(p, kw, n)
+    return disturbance_steps(n, disturbance_kw, disturbance_slow_kw, now)
+
+
 def disturbance_steps(n: int, disturbance_kw: float, disturbance_slow_kw: Optional[float] = None,
                       now: Optional[datetime] = None) -> np.ndarray:
     """The disturbance carried into the forecast per step (without the daily profile's share)."""
@@ -376,10 +387,11 @@ def disturbance_steps(n: int, disturbance_kw: float, disturbance_slow_kw: Option
 
 def horizon_inputs(p: tn.TwoNodeParams, m: Measurement, ha: Any, states: Dict[str, Any],
                    horizon_h: int, disturbance_kw: float = 0.0, now: Optional[datetime] = None,
-                   disturbance_slow_kw: Optional[float] = None, carry: bool = True):
+                   disturbance_slow_kw: Optional[float] = None, carry: bool = True, plan: bool = False):
     """Outdoor temperature and room gains per 10-min step over the horizon.
 
-    ``carry`` (0.97.0): False leaves the current disturbance out (see :func:`carry_in_plan`)."""
+    ``carry`` (0.97.0): False leaves the current disturbance out (see :func:`carry_in_plan`).
+    ``plan`` (0.121.0): for the storage plan, see :func:`plan_disturbance_steps`."""
     n = int(round(horizon_h / tn.STEP_H))
     ta_h = outdoor_hourly(ha, horizon_h, m.outdoor, now)
     ta = tn.hourly_to_steps(ta_h, n)
@@ -394,7 +406,8 @@ def horizon_inputs(p: tn.TwoNodeParams, m: Measurement, ha: Any, states: Dict[st
     sun = sunprofile.expected_steps(n, tn.STEP_H, float(m.sun or 0.0), now)
     gain = tn.gains_kw(p, pv, sun, fire, afternoon_share=pm, season=solar.season(times)) + prof
     if carry:
-        gain = gain + disturbance_steps(n, disturbance_kw, disturbance_slow_kw, now)
+        gain = gain + (plan_disturbance_steps(p, n, disturbance_kw, disturbance_slow_kw, now) if plan
+                       else disturbance_steps(n, disturbance_kw, disturbance_slow_kw, now))
     if getattr(p, "uw", 0.0) > 0 and m.room is not None:      # 0.76.0: wind heat loss (room ≈ now)
         w = wind_steps(n, getattr(m, "wind", None), now)
         if w is not None:
@@ -411,16 +424,18 @@ def horizon_inputs(p: tn.TwoNodeParams, m: Measurement, ha: Any, states: Dict[st
 
 
 def valve_steps(p: tn.TwoNodeParams, m: Measurement, horizon_h: int,
-                now: Optional[datetime] = None) -> Optional[np.ndarray]:
+                now: Optional[datetime] = None, plan: bool = False) -> Optional[np.ndarray]:
     """Expected open share of the return valves per 10-min step (0.42.0), or None without kv.
 
     The model takes ``kv · share`` from the screed (:func:`floortwin.model.simulate`, ``valve=``),
-    as the observer and the fit do."""
+    as the observer and the fit do.  ``plan`` (0.121.0): for the storage plan; while it counts the missing heat,
+    a valve that has not moved for days is expected to stay (one hides the error of the other)."""
     if float(getattr(p, "kv", 0.0) or 0.0) <= 0.0:
         return None
-    from . import valves
+    from . import missingheat, valves
     n = int(round(horizon_h / tn.STEP_H))
-    v = valves.expected_steps(n, tn.STEP_H, float(getattr(m, "valve", 0.0) or 0.0), now)
+    v = valves.expected_steps(n, tn.STEP_H, float(getattr(m, "valve", 0.0) or 0.0), now,
+                              steady=plan and missingheat.in_plan() is not None)
     return v if np.any(v > 0) else None
 
 

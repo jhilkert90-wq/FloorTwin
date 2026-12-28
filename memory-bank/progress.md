@@ -1,5 +1,9 @@
 # Progress
 
+## Added (0.121.0)
+- Under trial: `two_node_missing_heat` (`missingheat.in_plan`): the plan counts the missing heat of 7 days and holds steady valves.
+- Fixed: a restart during a defrost taught almost no loss; a window ended as a pause while the compressor ran on.
+
 ## Changed (0.120.0)
 - All pages show measured values live (`web/live.py`), limit and running heating window from the minute loop (`livefile.py`).
 

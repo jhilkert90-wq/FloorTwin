@@ -8,6 +8,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.121.0] - 2026-12-28
+
+### Added
+- Entwicklung → **Fehlende Wärme im Plan** (`two_node_missing_heat`, under trial, off by default): the storage plan counts the
+  heat the model lacked over the last 7 days instead of the slowly learned unexplained heat, and expects a return valve
+  that has not moved for two days to stay so. FloorTwin checks every day whether the forecast is better with it.
+
+### Fixed
+- Calm control: a restart of the add-on during a defrost was learned as a defrost that costs almost no heat. The next
+  windows then expected too little loss. Such defrosts no longer count, those already recorded either.
+- Calm control: a heating window was closed as a pause as soon as the plan wanted no heat, although the compressor kept
+  running. It now ends when the compressor really stops.
+
 ## [0.120.0] - 2026-12-27
 
 ### Changed
@@ -2695,7 +2708,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.120.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.121.0...HEAD
+[0.121.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.120.0...v0.121.0
 [0.120.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.119.0...v0.120.0
 [0.119.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.118.0...v0.119.0
 [0.118.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.117.0...v0.118.0

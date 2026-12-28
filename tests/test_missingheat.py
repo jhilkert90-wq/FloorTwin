@@ -193,3 +193,62 @@ def test_the_fit_page_line():
     assert "öfter deutlich kälter" in wm.missing_heat_view()["text"]          # smaller error, colder worst cases
     lead["mae_corr"] = 0.14
     assert "nicht zuverlässig" in wm.missing_heat_view()["text"]
+
+
+# ------------------------------------------------------------------ in the plan (0.121.0, under trial)
+def _learned(on=True, kw=0.5, **state):
+    config.set_option("two_node_missing_heat", on)
+    missingheat._CACHE.clear()
+    missingheat._CACHE.update(kw=kw, day="2099-01-01", hours=150.0, **state)
+
+
+def test_the_plan_counts_the_missing_heat_only_when_it_may():
+    _learned(on=False)
+    assert missingheat.in_plan() is None                          # off by default
+    _learned()
+    assert missingheat.in_plan() == 0.5                           # the daily check has not judged yet
+    _learned(better=False)
+    assert missingheat.in_plan() is None
+    _learned(kw=None)
+    assert missingheat.in_plan() is None
+    _learned()
+    config.set_option("disturbance_forecast", "off")
+    assert missingheat.in_plan() is None
+
+
+def test_missing_heat_arrives_like_heat_in_the_screed():
+    p, n = tn.TwoNodeParams(), 144
+    ta, none = np.zeros(n), np.zeros(n)
+    screed = tn.simulate(p, 22.0, 24.0, ta, none, power=np.full(n, 2.5))[0]
+    room = tn.simulate(p, 22.0, 24.0, ta, missingheat.room_steps(p, 0.5, n), power=np.full(n, 2.0))[0]
+    assert np.abs(screed - room).max() < 0.03 and room[-1] > 22.0 - 5.0
+
+
+def test_with_the_option_only_the_plan_changes(monkeypatch):
+    monkeypatch.setattr(missingheat, "maybe_learn", lambda *a, **k: None)
+    _learned(on=False)
+    before, row0 = _gains(monkeypatch, "fade")
+    _learned()
+    after, row1 = _gains(monkeypatch, "fade")
+    p = active_params()[0]
+    n = len(before["plan"])
+    expected = before["plan"] - disturbance_series(-0.8, -0.8, n) + missingheat.room_steps(p, 0.5, n)
+    assert after["plan"] == pytest.approx(expected, abs=0.02)
+    assert after["C"] == pytest.approx(before["C"]) and after["start"] == pytest.approx(before["start"])
+    assert row0["storage"]["missing_heat_kw"] is None and row1["storage"]["missing_heat_kw"] == 0.5
+    assert row1["storage"]["unexplained_kwh"] > 0 > row0["storage"]["unexplained_kwh"]
+    assert row1["pred"]["8"] > row0["pred"]["8"] + 0.1             # the prediction along the plan as well
+
+
+def test_results_on_the_trial_page():
+    from floortwin import development
+    from floortwin.web import model as wm
+    missingheat._CACHE.clear()
+    assert development.missing_results() is None
+    lead = {"mae": 0.16, "mae_corr": 0.14}
+    _learned(eval={"leads": {"6": lead, "12": lead, "24": lead}, "days": 3})
+    r = development.missing_results()
+    assert "+0,50 kW" in r["text"] and "rechnet damit" in r["text"] and "3 von 5" in r["text"]
+    assert r["rows"][2] == ["nach 24 h", "0,16 K", "0,14 K"] and wm.missing_heat_view()["used"]
+    _learned(better=False)
+    assert "nutzt den Wert nicht" in development.missing_results()["text"] and not wm.missing_heat_view()["used"]

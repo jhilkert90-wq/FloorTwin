@@ -136,7 +136,7 @@ def pv_profile_view() -> Optional[Dict[str, Any]]:
 
 
 def missing_heat_view() -> Optional[Dict[str, Any]]:
-    """0.97.0: heat the model lacks (logged only), one sentence for the fit page."""
+    """0.97.0: heat the model lacks, one sentence for the fit page; ``used`` (0.121.0): the plan counts it."""
     from .. import missingheat
     st = missingheat.state()
     if not st.get("day"):
@@ -158,7 +158,7 @@ def missing_heat_view() -> Optional[Dict[str, Any]]:
             else t("Im Mittel genauer, aber der Raum wäre öfter deutlich kälter als erwartet.")
             if all(leads[h]["mae_corr"] < leads[h]["mae"] for h in ("12", "24"))
             else t("Das wäre nicht zuverlässig besser."))
-    return {"text": text}
+    return {"text": text, "used": missingheat.in_plan() is not None}
 
 
 def fit_view() -> Dict[str, Any]:

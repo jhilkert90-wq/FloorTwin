@@ -1801,7 +1801,6 @@
  "Raumfehler 12 / 24 h voraus: {a} / {b} K, mit dieser Korrektur {c} / {d} K.": "Room error 12 / 24 h ahead: {a} / {b} K, with this correction {c} / {d} K.",
  "Die Vorhersage wäre damit genauer.": "The forecast would be more accurate with it.",
  "Das wäre nicht zuverlässig besser.": "That would not be reliably better.",
- "Fehlende Wärme (nur Beobachtung)": "Missing heat (observation only)",
  "Wird nur protokolliert und beeinflusst weder Plan noch Regelung.": "Only logged; it affects neither the plan nor the control.",
  "Im Mittel genauer, aber der Raum wäre öfter deutlich kälter als erwartet.": "More accurate on average, but the room would more often be much colder than expected.",
  "Ausgeschaltet – ab dem nächsten Regelzyklus.": "Switched off – from the next control cycle.",
@@ -2327,5 +2326,19 @@
  "live": "live",
  "letzte Berechnung {0}": "last calculation {0}",
  "Messwerte live aus Home Assistant. Plan, Ziele und Begründungen: letzte Berechnung {0}.": "Measured values live from Home Assistant. Plan, targets and reasons: last calculation {0}.",
- "Werte der letzten Berechnung, Home Assistant liefert gerade keine Live-Werte.": "Values of the last calculation, Home Assistant gives no live values right now."
+ "Werte der letzten Berechnung, Home Assistant liefert gerade keine Live-Werte.": "Values of the last calculation, Home Assistant gives no live values right now.",
+ "Fehlende Wärme im Plan": "Missing heat in the plan",
+ "FloorTwin lernt die unerklärte Wärme sehr langsam, und einen Teil davon gleicht es unbemerkt in jeder Berechnung aus. Der Plan rechnet deshalb mit zu wenig davon. Eingeschaltet nimmt er den Mittelwert, der dem Modell in den letzten 7 Tagen wirklich fehlte. Dazu gehört das Rücklaufventil: Steht es seit zwei Tagen gleich, rechnet der Plan damit, dass es so bleibt, statt mit dem Mittel aus 14 Tagen. Jeden Tag prüft FloorTwin, ob die Vorhersage damit besser ist. Ist sie es nach 5 Tagen nicht, nutzt es den Wert nicht. Der Notstart und der Regler C rechnen wie bisher.": "FloorTwin learns the unexplained heat very slowly, and part of it it evens out unnoticed in every calculation. The plan therefore counts too little of it. Switched on, it takes the mean the model really lacked over the last 7 days. The return valve belongs to it: when it has not moved for two days, the plan expects it to stay so, instead of the mean of 14 days. Every day FloorTwin checks whether the forecast is better with it. If it is not after 5 days, the value is not used. The comfort start and controller C work as before.",
+ "Nachgespielt mit 11 Tagen eines Hauses: Fehler der Raumtemperatur nach 24 h 0,14 statt 0,16 K, nach 12 h 0,137 statt 0,141 K, nach 6 h gleich. Der Gewinn ist also klein. Nur das Ventil zu berichtigen, war schlechter (0,19 K).": "Replayed with 11 days of one house: error of the room temperature after 24 h 0.14 instead of 0.16 K, after 12 h 0.137 instead of 0.141 K, after 6 h the same. So the gain is small. Correcting the valve alone was worse (0.19 K).",
+ "Noch zu wenig Daten ({h} h von {m} h).": "Not enough data yet ({h} h of {m} h).",
+ "Im Mittel der letzten {d} Tage fehlten dem Modell {kw} kW.": "On average over the last {d} days the model lacked {kw} kW.",
+ "Der Plan rechnet damit.": "The plan counts it.",
+ "Der Plan nutzt den Wert nicht, weil die Vorhersage damit nicht zuverlässig besser ist.": "The plan does not use the value, because the forecast is not reliably better with it.",
+ "Der Plan nutzt den Wert gerade nicht.": "The plan does not use the value at the moment.",
+ "Die Prüfung läuft noch: {a} von {n} Tagen.": "The check is still running: {a} of {n} days.",
+ "Raumfehler": "Room error",
+ "mit fehlender Wärme": "with missing heat",
+ "nach {h} h": "after {h} h",
+ "Der Speicherplan rechnet damit.": "The storage plan counts it.",
+ "Fehlende Wärme": "Missing heat"
 }

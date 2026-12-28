@@ -979,6 +979,8 @@ FloorTwin adapts the outlet of controller C (or of the storage plan) to this (0.
   account only; a window with 10 or more of them teaches no length. The plan's soft start begins with the net heat in force.
   `loosefix.py` corrects the old values once (`loose_fixed` in the state): comparisons and windows, from the 10-minute cycle log;
   logged plans and the heat accounts stay as they were.
+  0.121.0: a restart of the add-on during a defrost leaves its loss unknown; neither it nor a defrost with less than 5 booked
+  minutes teaches a loss. When the plan wants no heat, the window stays open until the compressor really stops; that time is not booked.
   Chart "Wärme je Heizfenster" (0.118.0: first card of the expert page, always shown): every window of at least 10 measured
   minutes, also those ended by hot water or a pause, and the running one with a dashed outline.
 - **Defrost as a ± energy balance:** the defrost signal opens an event. FloorTwin books the
@@ -2143,7 +2145,7 @@ follows slowly on purpose.
 `tests/test_edge_cases.py` repeats this before every version: sensors fail and parameters change in a closed loop while the
 house heats, the sun shines and a fire burns.
 
-## Missing heat (0.97.0, observation only)
+## Missing heat (0.97.0)
 Even with measured weather and heat the forecast ended 0.1–0.2 K too cold after 24 h. The observer
 hides this: every cycle the return temperature pulls the screed estimate up again. FloorTwin now
 logs this correction (`observer.corr_screed_kw`, `corr_room_kw`, `corr_h`; not in the first 3 h
@@ -2157,9 +2159,28 @@ value known at that time, 6, 12 and 24 h ahead. The correction takes the place o
 heat of now, whose mean it contains. It counts as better when the error 12 and 24 h ahead
 falls by at least 5 %, 6 h ahead does not rise by more than 2 %, and the worst 5 % (room colder than
 expected) stay within 0.15 K or grow by at most 0.05 K. Page "Modell & Fit" shows the value and the
-result in one line. **It changes neither the plan nor the control.** In the replay of the owner's
+result in one line. **Without the option below it changes neither the plan nor the control.** In the replay of the owner's
 logs the error 12 h ahead fell from 0.130 to 0.115 K and 24 h ahead from 0.223 to 0.120 K, but the
-worst 5 % became colder (24 h: 0.00 → −0.31 K), so it stays an observation for now.
+worst 5 % became colder (24 h: 0.00 → −0.31 K), so it stayed an observation until 0.121.0.
+
+**In the plan (`two_node_missing_heat`, 0.121.0, under trial, off).** Switched on, the storage plan, the room expected along it
+and the heat forecast count the learned value instead of the observer's disturbance. It is missing in the screed, so it
+reaches the room with the time constant r · cs. The daily check above decides: once it has 5 days and says "not better",
+the value is not used. With `disturbance_forecast` = `off` it is not used either. The comfort start and controller C keep
+the disturbance. Meanwhile the plan also expects return valves whose effective share has not changed for 48 hours to stay
+as they are; otherwise the mean share of each hour over 14 days counts from the second hour on. The two belong together:
+a valve open for eight days was expected 57 % open, about 0.18 kW too little loss, which hid most of the missing heat.
+The nightly fit measures how long the valves have not moved, so this starts after the first night.
+
+Replay of one house, 17 to 27 December 2026, learned only from the past, mean error of the room:
+
+| | 6 h | 12 h | 24 h |
+|---|---|---|---|
+| as before | 0.122 K | 0.141 K | 0.160 K |
+| only the valve corrected | 0.123 K | 0.145 K | 0.189 K |
+| missing heat and valve | 0.121 K | 0.137 K | **0.142 K** |
+
+The value in force is `storage.missing_heat_kw` in the log.
 
 ## Sun protection over the day (0.95.0)
 The PV heat into the room is `gpv · PV · (1 − bl · sun)`, with `sun` the state of

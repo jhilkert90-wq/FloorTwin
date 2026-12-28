@@ -495,6 +495,10 @@ FloorTwin plans the sun ahead with `pv_forecast_entity`.
   is gone minutes later (needs `defrost_status_entity` and a learned defrost profile). *Keine kurzen Pausen* plans pauses
   of at least 3 hours. *Gradminuten schneller nachführen* raises the supply at once when the degree minutes of the
   running compressor should fall (NIBE).
+- **Missing heat in the plan (0.121.0, under trial):** FloorTwin learns the unexplained heat slowly, so the plan counts
+  too little of it. Switch on **Entwicklung → Fehlende Wärme im Plan** (`two_node_missing_heat`). The plan then takes the heat the
+  model really lacked over the last 7 days, and expects a return valve that has not moved for two days to stay so. FloorTwin
+  checks every day whether the forecast is better with it, and stops using the value if it is not after 5 days.
 - **Daily pattern in the observer (0.109.0, under trial):** FloorTwin learns at which time of day the house is
   regularly warmer or cooler than expected. So far this pattern moved the unexplained heat in the plan with the time
   of day, by several kWh. Switch on **Entwicklung → Tagesmuster im Beobachter**, and the plan stays calmer. The table
@@ -588,9 +592,9 @@ the forecast 12–24 h ahead more accurate at the same cost, but on one cold mor
 below the band a little longer. The comfort start and controller C always count it. The option is in the
 dashboard under Einstellungen → Experteneinstellungen → Unerklärte Wärme und Lüften (view Experte).
 
-**Missing heat (0.97.0, observation only).** "Modell & Fit" shows how much heat the model lacks on
+**Missing heat (0.97.0).** "Modell & Fit" shows how much heat the model lacks on
 average over the last 7 days and whether the forecast would be more accurate with it. It is only
-logged and changes neither the plan nor the control.
+logged, unless you switch on **Entwicklung → Fehlende Wärme im Plan**.
 
 ## Sensor outages and notifications (0.89.0)
 Every cycle FloorTwin checks each input it reads: all entity options, the switched return valves

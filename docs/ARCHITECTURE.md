@@ -1142,7 +1142,7 @@ the image (pyyaml was missing 0.81.0–0.88.0).
   `C.pv_forecast_raw_w`, which `pvshift._rows` also prefers. Option `pv_forecast_profile`
   (`auto`/`off`). `web/model.pv_profile_view` → second line of the fit page's PV card.
 
-## Missing heat (`missingheat.py`, 0.97.0, logged only)
+## Missing heat (`missingheat.py`, 0.97.0)
 - `Observer.observe` returns `corr_screed_kw` = cs·Δ/dt, `corr_room_kw` = cr·Δ/dt of the Kalman
   correction and `corr_h`; None for `SETTLE_S` (3 h) after `reset`/`rebase` (`state.settle_t`).
 - `maybe_learn(log_path, now)` (from `FloorTwin._log` after `pvprofile`, once per UTC day): `learn` =
@@ -1152,7 +1152,11 @@ the image (pyyaml was missing 0.81.0–0.88.0).
   with the row's `missing_heat_kw` at the screed instead of the disturbance, so only values known at the start count; per lead (6/12/24 h) MAE, bias, 5 %
   quantile and `best_share` (share of the correction that would have fitted best); `verdict`.
   State `missing_heat.json`. `web/model.missing_heat_view` → card on the fit page.
-- Nothing reads `current_kw()` except the log row (`tests/test_missingheat.py`).
+- `in_plan()` (0.121.0, `two_node_missing_heat`, under trial) = `current_kw()` unless switched off, `better` is False or
+  `carry_in_plan()` is off. `forecast.plan_disturbance_steps` then returns `room_steps` = kw · (1 − e^(−t / (r · cs))), the room's
+  share of heat added at the screed. Used by `horizon_inputs(plan=True)` (`_storage_plan`, `_load_forecast`) and the room
+  prediction along the plan; `_comfort_start` and controller C keep `disturbance_steps`. `valve_steps(plan=True)` passes
+  `steady` to `valves.expected_steps`, which holds the state when `valve_profile.json` → `steady.hours` ≥ `STEADY_H` (48 h).
 
 ## Lowering log (`lowering.py`, `lowering_log`, 0.112.0, observation only)
 - `maybe_update(log_path, now)` from `FloorTwin._log`, once per UTC day while switched on: `read_log` (only from the last known
@@ -1353,6 +1357,8 @@ are left out on purpose. `state["dist_replay_01090"]`: the one-time recomputatio
 - **0.119.0:** `cycle._countdown` → `plan(countdown=)`; `freqctl.tick` sets `loose` (`LOOSE_HZ`), `minute(loose=)` books heat only;
   `loosefix.once` corrects the state one time (backup first, restored on an error);
   `cycle._heat_now` gives `storage.plan` the net heat (`plan_q_applied`, else measured × `dfprofile.net_factor`).
+- **0.121.0:** `cur["gap"]` (a restart while `losing`) and `MIN_LOST_MIN` keep an incomplete defrost out of `lost_*`, in `_finish` and
+  in `expect` (old records). Planned heat 0 with a running compressor leaves the window open and books nothing.
 - **Display:** `running(st)` gives the open window like a finished one without closing it; `web/hp.windows_view` adds it.
 
 ### Correction per frequency (`heatcorr.py`, `hp_freq_limit_correction_by_hz`, 0.118.0, under trial)

@@ -134,7 +134,7 @@ def test_the_dashboard_sees_a_file_written_by_the_control(tmp_path):
 
 
 def test_the_cycle_logs_the_expected_valve_share(monkeypatch):
-    monkeypatch.setattr(forecast, "valve_steps", lambda p, m, h, now=None: np.repeat(0.25, int(h * 6)))
+    monkeypatch.setattr(forecast, "valve_steps", lambda p, m, h, now=None, plan=False: np.repeat(0.25, int(h * 6)))
     config.set_option("storage_mode", "active")
     row = cycle.FloorTwin(FakeHA(dict(BASE, **{"sensor.room": 22.3, "input_number.target": 22.3}))).run_cycle(T0)
     assert row["storage"]["valve_share"] == [0.25] * 24

@@ -356,3 +356,45 @@ def test_reasons_for_the_difference_to_the_plan():
     row["storage"]["freq_hz"] = [30]
     w["miss_kwh"] = 0.4
     assert "12 Hz darüber: es fehlen noch 0,40 kWh" in " ".join(freqlimit_texts.hz_chain(row))
+
+
+def test_a_restart_during_a_defrost_teaches_no_loss():
+    """0.121.0: owner's log of 28.12.2026, 0:43 – 1 minute and 0.06 kWh were learned as the loss."""
+    st = {}
+    t = window(st, window(st, T0), defrost=False)
+    for phase, wait, kw in (("defrost", 60, -6.0), ("after_defrost", 660, 5.0), ("after_defrost", 60, 5.0)):
+        t += wait
+        hw.minute(st, t, phase=phase, freq=60, power_kw=kw, net_kw=2.5, temp=0.0, rh=92.0, hz=30, used=True)
+    t = window(st, t, minutes=20, defrost=False)
+    r = hw.windows(st)[-1]
+    assert r["ended_by"] == "defrost" and r["full"] and "lost_heat" not in r and "lost_min" not in r
+    # a record from before the fix does not count either
+    good = {"window": {"log": [dict(hw.windows(st)[0])]}}
+    bad = {"window": {"log": good["window"]["log"] + [dict(r, lost_min=1.0, lost_heat=-0.06)]}}
+    a, b = (hw.expect(s, t, 0.0, 92.0, 30.0) for s in (good, bad))
+    assert a["lost_min"] == pytest.approx(b["lost_min"]) and a["lost_heat"] == pytest.approx(b["lost_heat"])
+
+
+def test_no_planned_heat_is_no_pause_while_the_compressor_runs():
+    """0.121.0: owner's log of 28.12.2026, 8:49 – the stop was taken back after 20 minutes."""
+    st = {}
+    t = window(st, T0, minutes=60, defrost=False)
+    miss = st["window"]["cur"]["miss"]
+    for _ in range(20):
+        t += 60
+        hw.minute(st, t, phase="settled", freq=20, power_kw=2.0, net_kw=None, temp=0.0, rh=92.0)
+    assert not hw.windows(st) and st["window"]["cur"]["miss"] == pytest.approx(miss)       # open, nothing booked
+    t = window(st, t, minutes=10, defrost=False)
+    close(st, t)
+    (r,) = hw.windows(st)
+    assert r["ended_by"] == "pause" and r["minutes"] == pytest.approx(90, abs=2)
+
+
+def test_a_defrost_without_planned_heat_closes_the_window():
+    st = {}
+    t = window(st, T0, minutes=60, defrost=False)
+    for i in range(16):
+        t += 60
+        hw.minute(st, t, phase="defrost" if i < 6 else "after_defrost", freq=60, power_kw=2.0, net_kw=None, temp=0.0)
+    hw.minute(st, t + 60, phase="settled", freq=20, power_kw=2.0, net_kw=None, temp=0.0)
+    assert hw.windows(st)[-1]["ended_by"] == "defrost" and st["window"]["cur"] is None

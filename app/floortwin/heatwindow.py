@@ -54,6 +54,7 @@ MIN_LEARN_MIN = 10.0        # shorter windows teach nothing
 FACTOR_MIN = 15.0           # heating minutes the heat factor needs
 FACTOR_PRIOR_MIN = 30.0     # in the window: the learned factor counts as this many minutes
 MAX_GAP_MIN = 5.0           # minutes without a tick (restart): not counted
+MIN_LOST_MIN = 5.0          # 0.121.0: a shorter defrost was not seen whole and teaches no loss
 HISTORY_WEIGHT = 2.0        # the defrost history (no humidity) counts at most as this many windows
 
 
@@ -120,7 +121,8 @@ def expect(st: Dict[str, Any], now: float, temp: float, rh: Optional[float], hz:
     rows = [(r, w) for r, w in rows if w > 0.02]
 
     def mean(key: str, prior: float) -> float:
-        p = [(float(r[key]), w) for r, w in rows if r.get(key) is not None]
+        p = [(float(r[key]), w) for r, w in rows if r.get(key) is not None
+             and (key == "factor" or float(r.get("lost_min") or 0.0) >= MIN_LOST_MIN)]
         return (prior * PRIOR_WEIGHT + sum(v * w for v, w in p)) / (PRIOR_WEIGHT + sum(w for _, w in p))
 
     length = [(float(r["minutes"]), w) for r, w in rows
@@ -182,7 +184,7 @@ def _finish(w: Dict[str, Any], now: float, end: str) -> None:
         r["loose_min"] = round(loose, 1)
     if cur["ctl_min"] >= FACTOR_MIN and cur["ctl_base"] > 0:
         r["factor"] = round(float(np.clip(cur["ctl_heat"] / cur["ctl_base"], *FACTOR_RANGE)), 3)
-    if end == "defrost":
+    if end == "defrost" and not cur.get("gap") and cur["lost_min"] >= MIN_LOST_MIN:
         r.update(lost_min=round(cur["lost_min"], 1), lost_heat=round(cur["lost_heat"], 2))
     w["log"] = (list(w.get("log") or []) + [r])[-KEEP:]
 
@@ -198,10 +200,14 @@ def minute(st: Dict[str, Any], now: float, *, phase: str, freq: Optional[float],
     last = w.get("t")
     w["t"] = float(now)
     dt = 0.0 if last is None else (float(now) - float(last)) / 60.0
-    if dt < 0 or dt > MAX_GAP_MIN:
+    gap = dt < 0 or dt > MAX_GAP_MIN
+    if gap:
         dt = 0.0
     cur = w.get("cur")
-    if dhw or phase == "off" or net_kw is None or net_kw <= 0.0:
+    if gap and cur and (cur["losing"] or phase in ("defrost", "after_defrost")):
+        cur["gap"] = True                                  # 0.121.0: a restart in the defrost: its loss is unknown
+    idle = net_kw is None or net_kw <= 0.0                 # the plan wants no heat ...
+    if dhw or phase == "off" or (idle and not cur):
         if cur:
             _finish(w, now, "dhw" if dhw else "defrost" if cur["losing"] else "pause")
         w.update(defrost_at=None, held=None)
@@ -216,8 +222,15 @@ def minute(st: Dict[str, Any], now: float, *, phase: str, freq: Optional[float],
         cur["lost_min"] += dt
         if power_kw is not None:
             cur["lost_heat"] += power_kw * dt / 60.0
-            cur["miss"] += (net_kw - power_kw) * dt / 60.0
+            if not idle:
+                cur["miss"] += (net_kw - power_kw) * dt / 60.0
         return
+    if idle and cur["losing"]:
+        _finish(w, now, "defrost")
+        w.update(defrost_at=None, held=None)
+        return
+    if idle:                                               # ... 0.121.0: the compressor still runs, perhaps the plan
+        return                                             # takes the stop back; not booked, it teaches nothing
     if cur and cur["losing"]:                              # the defrost is over and paid for: the next window
         carry = _carry(cur)
         _finish(w, now, "defrost")

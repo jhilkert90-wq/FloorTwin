@@ -1,4 +1,4 @@
-"""Heat the model lacks – logged only (0.97.0).
+"""Heat the model lacks (0.97.0), in the plan with ``two_node_missing_heat`` (0.121.0, under trial).
 
 On the owner's logs (08.–22.12.2026) the forecast with the *measured* weather and heat still ended
 too cold 12–24 h ahead.  The observer hides it: every cycle the return temperature pulls the screed
@@ -7,7 +7,7 @@ estimate up again (+0.25 kW on average) and the disturbance takes part of it out
 the room plus the disturbance.  The screed correction alone counts too much (offline replay: only
 half of it fitted the room 24 h ahead).  It is applied at the screed, where it appears.
 
-This module only observes; **nothing here reaches a plan, a forecast or a controller**:
+Without the option nothing here reaches a plan, a forecast or a controller:
 
 * once a day it learns the mean of that sum over the last ``LEARN_DAYS`` days (``current_kw``), and every
   cycle row keeps the value in force (``missing_heat_kw``);
@@ -15,6 +15,10 @@ This module only observes; **nothing here reaches a plan, a forecast or a contro
   were really measured afterwards, with and without the value *known at the start*, and compares the
   room 6, 12 and 24 h later.  Measured inputs, not the plan's: the plan is replaced every 10 minutes,
   so its heat is not what the house got, and comparing with it would mix two errors.
+
+With the option the storage plan, the room expected along it and the heat forecast count the learned value
+(:func:`in_plan`) in place of the observer's disturbance, unless that daily check says the forecast is not
+better with it.  Controller C and the comfort start keep the disturbance.
 """
 
 from __future__ import annotations
@@ -27,6 +31,7 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
+from . import config
 from . import model as tn
 from . import solar
 from .observer import logged_sun_kw
@@ -89,6 +94,22 @@ def current_kw() -> Optional[float]:
         return None
     v = state().get("kw")
     return float(v) if isinstance(v, (int, float)) else None
+
+
+def in_plan() -> Optional[float]:
+    """0.121.0: the missing heat [kW] the storage plan counts instead of the disturbance; None: not used
+    (switched off, nothing learned, not better in the daily check, or the plan carries no unexplained heat)."""
+    from . import forecast
+    if not config.TWO_NODE_MISSING_HEAT or not forecast.carry_in_plan() or state().get("better") is False:
+        return None
+    return current_kw()
+
+
+def room_steps(p: tn.TwoNodeParams, kw: float, n: int) -> np.ndarray:
+    """What ``kw`` more heat in the screed, where it is missing, gives to the room per step [kW]: it arrives with
+    the screed's time constant r · cs."""
+    tau = max(1e-6, float(p.r) * float(p.cs))
+    return float(kw) * (1.0 - np.exp(-(np.arange(n) + 0.5) * tn.STEP_H / tau))
 
 
 def _set() -> float:
@@ -259,7 +280,7 @@ def maybe_learn(log_path: str, now: Optional[float] = None, force: bool = False)
     _CACHE.clear()
     _CACHE.update(res, eval=ev, better=verdict(ev), day=day, balance=second, updated_at=now_dt.isoformat())
     _save(_CACHE)
-    LOGGER.info("Missing heat (logged only): %s from %.0f h%s",
+    LOGGER.info("Missing heat: %s from %.0f h%s",
                 "–" if res["kw"] is None else f"{res['kw']:+.2f} kW", res["hours"],
                 "".join(f"; {h} h: {v['mae']:.3f} → {v['mae_corr']:.3f} K" for h, v in ev["leads"].items()))
     return dict(_CACHE)

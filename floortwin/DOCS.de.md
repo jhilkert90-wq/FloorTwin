@@ -513,6 +513,11 @@ Mit `pv_forecast_entity` plant FloorTwin die Sonne im Voraus.
   Minuten später weg ist (braucht `defrost_status_entity` und ein gelerntes Abtauprofil). *Keine kurzen Pausen* plant
   Pausen von mindestens 3 Stunden. *Gradminuten schneller nachführen* hebt den Vorlauf sofort an, wenn die Gradminuten
   bei laufendem Verdichter fallen sollen (NIBE).
+- **Fehlende Wärme im Plan (0.121.0, in Erprobung):** FloorTwin lernt die unerklärte Wärme langsam, deshalb rechnet der
+  Plan mit zu wenig davon. Schalte **Entwicklung → Fehlende Wärme im Plan** (`two_node_missing_heat`) ein. Der Plan nimmt
+  dann die Wärme, die dem Modell in den letzten 7 Tagen wirklich fehlte, und erwartet, dass ein Rücklaufventil, das seit
+  zwei Tagen gleich steht, so bleibt. FloorTwin prüft jeden Tag, ob die Vorhersage damit besser ist, und nutzt den Wert
+  nicht mehr, wenn sie es nach 5 Tagen nicht ist.
 - **Tagesmuster im Beobachter (0.109.0, in Erprobung):** FloorTwin lernt, zu welcher Uhrzeit das Haus regelmäßig
   wärmer oder kühler ist als erwartet. Bisher hat dieses Muster die unerklärte Wärme im Plan je nach Uhrzeit um
   mehrere kWh verschoben. Schalte **Entwicklung → Tagesmuster im Beobachter** ein, dann bleibt der Plan ruhiger. Die
@@ -604,9 +609,9 @@ damit bei gleichen Kosten genauer, an einem kalten Morgen lag der Raum aber etwa
 Notstart und der Regler C rechnen sie immer mit. Die Option steht im Dashboard unter Einstellungen →
 Experteneinstellungen → Unerklärte Wärme und Lüften (Ansicht Experte).
 
-**Fehlende Wärme (0.97.0, nur Beobachtung).** „Modell & Fit“ zeigt, wie viel Wärme dem Modell im Mittel der
-letzten 7 Tage fehlt und ob die Vorhersage damit genauer wäre. Das wird nur protokolliert und ändert weder den
-Plan noch die Regelung.
+**Fehlende Wärme (0.97.0).** „Modell & Fit“ zeigt, wie viel Wärme dem Modell im Mittel der
+letzten 7 Tage fehlt und ob die Vorhersage damit genauer wäre. Das wird nur protokolliert, außer
+du schaltest **Entwicklung → Fehlende Wärme im Plan** ein.
 
 ## Sensorausfälle und Benachrichtigungen (0.89.0)
 In jedem Zyklus prüft FloorTwin jeden Eingang, den es liest: alle Entitäten aus den Optionen, die geschalteten

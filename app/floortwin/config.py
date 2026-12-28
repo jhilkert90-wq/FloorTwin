@@ -125,6 +125,7 @@ DEFAULTS: Dict[str, Any] = {
     "disturbance_forecast": "fade",             # 0.97.0: storage plan and heat forecast; off = do not carry it on
     "two_node_gain_profile": True,              # 0.43.0: daily pattern of the unexplained heat in forecasts
     "two_node_profile_observer": False,         # 0.109.0 (under trial): this pattern is known heat for the observer
+    "two_node_missing_heat": False,             # 0.121.0 (under trial): the plan counts the missing heat measured over 7 days
     "two_node_weather_loss": False,             # 0.111.0 (under trial): learned delay of the walls and wind loss
     "lowering_log": False,                      # 0.112.0 (under trial): what planned lowerings and raises really cost and the times outside the band, observation only
     "two_node_airing_drop_k": 0.25,             # 0.43.0: room fall that counts as airing; 0 = off

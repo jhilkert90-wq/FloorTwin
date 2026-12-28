@@ -350,6 +350,31 @@ def defrost_results() -> Optional[Dict[str, Any]]:
                       f"{num(d['taken'], 1)} kWh"] for d in reversed(found[-DEFROST_ROWS:])]}
 
 
+def missing_results() -> Optional[Dict[str, Any]]:
+    """Error of the room forecast with and without the missing heat (0.121.0), also while switched off."""
+    from . import missingheat
+    st = missingheat.state()
+    if not st.get("day"):
+        return None
+    if st.get("kw") is None:
+        return {"text": t("Noch zu wenig Daten ({h} h von {m} h).", h=num(st.get("hours"), 0), m=num(missingheat.MIN_HOURS, 0)),
+                "columns": [], "rows": []}
+    text = t("Im Mittel der letzten {d} Tage fehlten dem Modell {kw} kW.", d=missingheat.LEARN_DAYS,
+             kw=("+" if st["kw"] > 0 else "") + num(st["kw"], 2))
+    if missingheat.in_plan() is not None:
+        text += " " + t("Der Plan rechnet damit.")
+    elif config.TWO_NODE_MISSING_HEAT:
+        text += " " + (t("Der Plan nutzt den Wert nicht, weil die Vorhersage damit nicht zuverlässig besser ist.") if st.get("better") is False
+                       else t("Der Plan nutzt den Wert gerade nicht."))
+    ev = st.get("eval") or {}
+    leads = ev.get("leads") or {}
+    if st.get("better") is None:
+        text += " " + t("Die Prüfung läuft noch: {a} von {n} Tagen.", a=int(ev.get("days") or 0), n=missingheat.MIN_EVAL_DAYS)
+    return {"text": text, "columns": [t("Raumfehler"), t("bisher"), t("mit fehlender Wärme")],
+            "rows": [[t("nach {h} h", h=h), f"{num(leads[h]['mae'], 2)} K", f"{num(leads[h]['mae_corr'], 2)} K"]
+                     for h in ("6", "12", "24") if leads.get(h)]}
+
+
 def weather_results() -> Optional[Dict[str, Any]]:
     """What the last check of the walls' delay and the wind found (0.111.0), also while switched off."""
     from . import weatherloss
@@ -608,6 +633,11 @@ def correction_results() -> Optional[Dict[str, Any]]:
 
 
 FEATURES: List[Feature] = [
+    Feature(option="two_node_missing_heat", name=N_("Fehlende Wärme im Plan"),
+            text=N_("FloorTwin lernt die unerklärte Wärme sehr langsam, und einen Teil davon gleicht es unbemerkt in jeder Berechnung aus. Der Plan rechnet deshalb mit zu wenig davon. Eingeschaltet nimmt er den Mittelwert, der dem Modell in den letzten 7 Tagen wirklich fehlte. Dazu gehört das Rücklaufventil: Steht es seit zwei Tagen gleich, rechnet der Plan damit, dass es so bleibt, statt mit dem Mittel aus 14 Tagen. Jeden Tag prüft FloorTwin, ob die Vorhersage damit besser ist. Ist sie es nach 5 Tagen nicht, nutzt es den Wert nicht. Der Notstart und der Regler C rechnen wie bisher."),
+            since="0.121.0", place=N_("Einstellungen → Experteneinstellungen → Unerklärte Wärme und Lüften"),
+            measured=N_("Nachgespielt mit 11 Tagen eines Hauses: Fehler der Raumtemperatur nach 24 h 0,14 statt 0,16 K, nach 12 h 0,137 statt 0,141 K, nach 6 h gleich. Der Gewinn ist also klein. Nur das Ventil zu berichtigen, war schlechter (0,19 K)."),
+            results=missing_results),
     Feature(option="hp_freq_limit_correction_by_hz", name=N_("Profilkorrektur je Frequenz"),
             text=N_("FloorTwin vergleicht die gemessene Wärme mit dem gelernten Verdichterprofil und merkt sich die Abweichung. Bisher gilt ein Wert je 2 °C Außentemperatur für alle Frequenzen. Liefert die Wärmepumpe bei 20 Hz weniger und bei 60 Hz mehr als das Profil, wandert dieser Wert hin und her. Und wird das Profil neu gelernt, bleibt die alte Korrektur stehen, obwohl sie nicht mehr passt. Eingeschaltet lernt FloorTwin die Korrektur auch je Frequenz und rechnet sie bei jedem neuen Profil um. Gelernt wird auch ausgeschaltet."),
             since="0.118.0", place=N_("Einstellungen → Experteneinstellungen → Gradminuten und Abtauung"),

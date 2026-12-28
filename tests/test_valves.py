@@ -1,5 +1,7 @@
 """0.42.0: return valves (owner's basement heating valve) – grid, fit, observer, forecast, import."""
 
+import json
+import os
 from dataclasses import replace
 from datetime import datetime, timezone
 
@@ -376,3 +378,26 @@ def test_measured_kv_is_taken_alone_when_the_rest_is_not(monkeypatch, tmp_path):
     from floortwin import report
     kind, text = report.fit_headline({"fit": res, "finished_at": END.isoformat()})
     assert kind == "success" and "abgezweigte Leistung" in text and "0.30 kW" in text.replace(",", ".")
+
+
+def test_a_valve_that_has_not_moved_for_days_stays_so_for_the_plan():
+    """0.121.0: open for eight days was expected 57 % open."""
+    idx = pd.date_range("2026-12-14", "2026-12-28", freq="10min", tz="UTC")
+    g = pd.Series(np.where(idx >= pd.Timestamp("2026-12-20", tz="UTC"), 1.0, 0.0), index=idx)
+    held = valves._steady(g)
+    assert held == {"value": 1.0, "hours": pytest.approx(192.0)}
+    assert valves._steady(pd.Series(1.0, index=idx))["hours"] == pytest.approx(336.0)
+
+    config.set_option("return_valve_entities", "binary_sensor.keller_ug_hkv")
+
+    def expected(open_now, hours, steady=True):
+        os.makedirs(fit.data_dir(), exist_ok=True)
+        with open(os.path.join(fit.data_dir(), valves.PROFILE_FILE), "w") as fh:
+            json.dump({"hourly_share": [0.57] * 24, "steady": {"value": 1.0, "hours": hours}}, fh)
+        valves._CACHE.clear()
+        return valves.expected_steps(24, 1.0, open_now, datetime(2026, 12, 28, tzinfo=timezone.utc), steady=steady)
+    assert expected(1.0, 192.0).tolist() == [1.0] * 24
+    assert expected(1.0, 192.0, steady=False)[5] == pytest.approx(0.57)       # as before
+    assert expected(1.0, 20.0)[5] == pytest.approx(0.57)                       # moved yesterday
+    assert expected(0.0, 192.0)[5] == pytest.approx(0.57)                      # moved since the last night
+    config.set_option("return_valve_entities", "")

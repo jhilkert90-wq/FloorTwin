@@ -883,7 +883,7 @@ class FloorTwin:
                              else {"profile_kw": rnd(gains.value_at(self.observer.profile, now), 4)})} if x else None,
                    blocking=reasons or None, grace=grace,
                    published_outlet=num(self.ha.get_state(config.TARGET_OUTLET_TEMP_ENTITY, states)))
-        row["missing_heat_kw"] = missingheat.current_kw()        # 0.97.0: logged only, used nowhere
+        row["missing_heat_kw"] = missingheat.current_kw()        # 0.97.0; in the plan: storage.missing_heat_kw
         # building heat load at the target (every cycle, every mode)
         try:
             b_mode = "cooling" if mode == "cooling" else "heating"
@@ -1181,11 +1181,16 @@ class FloorTwin:
 
             est_now = hpdrive.read_start_estimate(states)
             running_now = hpdrive.is_running(est_now, delivered)
-            gain_pred = gain
-            if pub.active and source == "storage" and not forecast.carry_in_plan():
+            gain_pred, valve_pred = gain, valve
+            along_plan = pub.active and source == "storage"
+            now_utc = datetime.fromtimestamp(now, tz=timezone.utc)
+            if along_plan and not forecast.carry_in_plan():
                 # 0.97.0: the room prediction along the storage plan expects what the plan expects
-                gain_pred = gain - forecast.disturbance_steps(n, x[2], self.observer.slow_dist,
-                                                              datetime.fromtimestamp(now, tz=timezone.utc))
+                gain_pred = gain - forecast.disturbance_steps(n, x[2], self.observer.slow_dist, now_utc)
+            elif along_plan and missingheat.in_plan() is not None:                # 0.121.0
+                gain_pred = gain - forecast.disturbance_steps(n, x[2], self.observer.slow_dist, now_utc) \
+                    + forecast.plan_disturbance_steps(p, n, x[2], self.observer.slow_dist, now_utc)
+                valve_pred = forecast.valve_steps(p, m, horizon_h, now_utc, plan=True)
 
             def leads_for(value: float) -> Dict[str, float]:
                 # no heat until the compressor starts (degree minutes), then the planning model
@@ -1195,7 +1200,7 @@ class FloorTwin:
                     if wait is not None:
                         heating[:min(n, int(math.ceil(wait / (tn.STEP_H * 60.0))) if math.isfinite(wait) else n)] = 0.0
                 tr, ts_ = tn.simulate(p, m.room, x[1], ta, gain_pred, outlet=np.full(n, value), heating=heating,
-                                      valve=valve)
+                                      valve=valve_pred)
                 path = heat_path if value == outlet else None
                 k1 = int(round(1.0 / tn.STEP_H))
                 if path is not None and n > k1:
@@ -1203,7 +1208,7 @@ class FloorTwin:
                     # constant outlet (owner's logs: 8-h MAE 0.21 → 0.12 K, bias +0.07 → 0.00 K)
                     tr2, _ = tn.simulate(p, tr[k1 - 1], ts_[k1 - 1], ta[k1:], gain_pred[k1:],
                                          power=path[k1:n] * heating[k1:],
-                                         valve=None if valve is None else valve[k1:n])
+                                         valve=None if valve_pred is None else valve_pred[k1:n])
                     tr = np.concatenate([tr[:k1], tr2])
                 return {f"{lead:g}": float(tr[int(round(lead / tn.STEP_H)) - 1])
                         for lead in LEADS_H if int(round(lead / tn.STEP_H)) <= n}
@@ -1325,10 +1330,10 @@ class FloorTwin:
         # 0.97.0: the plan does not expect the unexplained heat of now to go on (option)
         ta, gain = forecast.horizon_inputs(p, m, self.ha, states, hours, disturbance_kw=x[2],
                                            disturbance_slow_kw=self.observer.slow_dist, now=now_dt,
-                                           carry=forecast.carry_in_plan())
+                                           carry=forecast.carry_in_plan(), plan=True)
         unexplained = None                                # 0.108.1: why the plan needs more or less than the curve
         if forecast.carry_in_plan():
-            steps = forecast.disturbance_steps(len(ta), x[2], self.observer.slow_dist, now_dt)
+            steps = forecast.plan_disturbance_steps(p, len(ta), x[2], self.observer.slow_dist, now_dt)
             unexplained = float(np.sum(steps[:int(round(24.0 / tn.STEP_H))])) * tn.STEP_H
         # 0.30.0: the plan starts from the observer's filtered room – the raw sensor's 0.01-K steps and
         # jumps of up to 0.06 K moved the next hours by kilowatts from one cycle to the next
@@ -1337,7 +1342,7 @@ class FloorTwin:
         screed = float(x[1])
         if config.STORAGE_DEFROST_DUE and self.defrost_due_kwh > 0 and p.cs > 0:
             screed -= self.defrost_due_kwh / float(p.cs)
-        valve = forecast.valve_steps(p, m, hours, now_dt)                     # 0.92.3: at the screed
+        valve = forecast.valve_steps(p, m, hours, now_dt, plan=True)                     # 0.92.3: at the screed
         shift = None
         if self.room_shift is not None and len(self.room_shift):        # 0.84.0: weighted room mean
             shift = [round(float(v), 3) for v in self.room_shift[:len(ta)]]
@@ -1362,8 +1367,11 @@ class FloorTwin:
         run_left = self._run_hours_left(now, running)
         prev = self.state.get("plan_prev") or {}
         # the comfort start is the safety net: it always counts a loss of now (0.97.0)
-        gain_now = gain if forecast.carry_in_plan() else \
-            gain + forecast.disturbance_steps(len(gain), x[2], self.observer.slow_dist, now_dt)
+        gain_now = gain
+        if not forecast.carry_in_plan():
+            gain_now = gain + forecast.disturbance_steps(len(gain), x[2], self.observer.slow_dist, now_dt)
+        elif missingheat.in_plan() is not None:           # 0.121.0
+            gain_now = gain - steps + forecast.disturbance_steps(len(gain), x[2], self.observer.slow_dist, now_dt)
         hold = self._comfort_start(now, p, m, x, ta, gain_now, target + (shift[0] if shift else 0.0), running,
                                    states, prev, row)
         elapsed = (now - float(prev.get("t") or 0.0)) / 3600.0
@@ -1439,6 +1447,7 @@ class FloorTwin:
         row["storage"] = {k: result.get(k) for k in keys}
         row["storage"]["start_withdrawn"] = withdrawn
         row["storage"]["unexplained_kwh"] = rnd(unexplained, 2)
+        row["storage"]["missing_heat_kw"] = missingheat.in_plan()       # 0.121.0: None = the observer's disturbance
         if hold:
             row["storage"]["start_hold"] = hold
         if result.get("price_source"):
@@ -1648,8 +1657,8 @@ class FloorTwin:
             ta, gain = forecast.horizon_inputs(p, m, self.ha, states, horizon, disturbance_kw=x[2],
                                                disturbance_slow_kw=self.observer.slow_dist,
                                                now=datetime.fromtimestamp(now, tz=timezone.utc),
-                                               carry=forecast.carry_in_plan())    # 0.97.0: like the plan
-            valve = forecast.valve_steps(p, m, horizon, datetime.fromtimestamp(now, tz=timezone.utc))
+                                               carry=forecast.carry_in_plan(), plan=True)    # 0.97.0: like the plan
+            valve = forecast.valve_steps(p, m, horizon, datetime.fromtimestamp(now, tz=timezone.utc), plan=True)
         outdoor = forecast.outdoor_hourly(self.ha, horizon, m.outdoor, datetime.fromtimestamp(now, tz=timezone.utc))
         value, attrs = loadforecast.build(
             self.load, datetime.fromtimestamp(now, tz=timezone.utc), p=p,

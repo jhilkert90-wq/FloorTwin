@@ -1,5 +1,16 @@
 # Learnings
 
+## Search for unexplained heat (2026-12-28, owner's export)
+- The disturbance finds about half: 0.20 to 0.25 kW against 0.50 kW measured over 7 days. `sigma` 0.001 is slow, and the filter's
+  corrections of screed and room take the rest every cycle without the plan seeing it.
+- Two errors hid each other: the valve, open since 20 Dec, was expected 57 % open (mean of 14 days), 0.18 kW too little loss,
+  +0.095 K after 24 h. Correcting the valve alone made the replay worse (0.160 → 0.189 K). Look for the partner before fixing one.
+- Causal replay 17 to 27 Dec (learned from the past only): with 7-day mean at the screed 0.142 K after 24 h, median of days 0.148,
+  added to the room directly 0.144 but colder worst cases (5 % quantile −0.30 against −0.24 K).
+- The daily pattern's gain in validation fell from 24 % (23 Dec) to 1.6 % (28 Dec); below 1 % it switches off, without hysteresis.
+  18 to 22 Dec it helped, 26 and 27 Dec it did not. Probably the visit and the holidays; look again about 2 January.
+- One defrost with a restart in it (loss 0.06 kWh) cut the expected loss at 2 °C from 1.18 to 0.69 kWh.
+
 ## Live values over the cycle row (2026-12-28)
 - A held state of the cycle (`blocking_setpoint` hold, `freqlimit` held for a defrost) outlives the defrost by up to one cycle: with
   live values only the sensor decides (`data.hp_state`).

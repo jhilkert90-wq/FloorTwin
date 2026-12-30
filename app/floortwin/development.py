@@ -724,7 +724,31 @@ def ctune_results() -> Optional[Dict[str, Any]]:
         row(t("Bewegung des Vorlaufs am Tag"), lambda x: f"{num(x['move_k'], 0)} K")]}
 
 
+def balance_compare_results() -> Optional[Dict[str, Any]]:
+    """Expected and measured effect of every valve change (0.128.0), also while switched off."""
+    from . import balance_compare, balance_job
+    data = balance_job.load()
+    if balance_job.setup_of(data) is None:
+        return {"text": t("Trage zuerst deine Räume und Heizkreise ein: Diagnose → Heizkreise."), "columns": [], "rows": []}
+    found = balance_compare.comparisons(data)
+    if not found:
+        return {"text": t("Der Vergleich beginnt, sobald du nach dem Verstellen der Ventile eine neue Ablesung einträgst."), "columns": [], "rows": []}
+    rows = []
+    for c in found:
+        r = c.get("rms") if c["enough"] else None
+        rows.append([f"{c['base']} → {c['revision']}", f"{c['nights_before']} / {c['nights_after']}"]
+                    + ([f"{num(r[k], 2)} K" for k in ("before", "expected", "after")] if r else ["–"] * 3))
+    return {"text": t("Mittlere Abweichung der Räume voneinander, vor und nach jeder Verstellung. Nötig sind je {n} Nächte. Einzelheiten stehen eingeschaltet unter Diagnose → Heizkreise.",
+                      n=balance_compare.MIN_NIGHTS),
+            "columns": [t("Ventilstand"), t("Nächte"), t("vorher"), t("erwartet"), t("gemessen")], "rows": rows}
+
+
 FEATURES: List[Feature] = [
+    Feature(option="balance_compare", name=N_("Abgleich prüfen: vorher und nachher"),
+            text=N_("Verstellst du viele Ventile nur ein wenig, geht die Wirkung im Rauschen der Nächte unter. Eingeschaltet schlägt die Seite Heizkreise eine Testverstellung vor: wenige Ventile, dafür so weit, dass sich die Räume messbar bewegen. Trägst du danach die neue Ablesung ein, hält FloorTwin seine Erwartung fest und vergleicht sie mit den Nächten danach, je Raum und je Ventil. Das Wetter rechnet es heraus. Es merkt sich auch, ob in der Nacht der Speicherplan oder Regler C geheizt hat, und vergleicht nur Nächte desselben Reglers, wenn genug davon da sind. An der Regelung ändert das nichts, die Ventile stellst du selbst."),
+            since="0.128.0", place=N_("Diagnose → Heizkreise"),
+            measured=N_("Nachgerechnet mit 33 Nächten eines Hauses: Eine Verstellung von 15 Ventilen um 7 bis 33 % verschob die Räume rechnerisch höchstens um 0,1 K zueinander, das ließ sich nicht sicher messen. Simuliert mit der Streuung dieses Hauses erkennt der Vergleich eine Testverstellung mit 5 Ventilen nach 7 Nächten in fast allen Fällen, wenn das Modell stimmt, und in etwa 8 von 10 Fällen, wenn die Räume sich stärker ausgleichen als angenommen."),
+            results=balance_compare_results),
     Feature(option="cascade_autotune", name=N_("Regler C stimmt sich selbst ab"),
             text=N_("Regler C hat drei feste Einstellungen: wie stark er auf eine Abweichung reagiert (Verstärkung), wie schnell er dauerhafte Abweichungen ausgleicht (Nachstellzeit) und in welcher Zeit der Estrich seinen Sollwert erreichen soll (Estrichzeit). Einmal pro Woche spielt FloorTwin nachts die letzten 4 Wochen mit 48 Kombinationen nach, mit deinem Hausmodell und einer nachgebildeten Wärmepumpe. Beim Einschalten rechnet es gleich mit den vorhandenen Tagen, ab 7 Tagen Heizbetrieb. Bewertet werden der Abstand zum Soll, zu kalte Zeiten, Starts und die Bewegung des Vorlaufs. Eingeschaltet übernimmt FloorTwin eine andere Kombination, wenn sie nachweislich besser ist. Mit dem Speicherplan wirkt das nur, wenn kein Plan da ist, und in dessen Vergleich mit Regler C. Gerechnet wird auch ausgeschaltet. Die Nachbildung passt zu Wärmepumpen, die wie die NIBE über Gradminuten starten und stoppen und ihre Leistung anpassen. Für andere ist das Ergebnis nicht verlässlich."),
             since="0.124.0", place=N_("Einstellungen → Experteneinstellungen → Regler C"),

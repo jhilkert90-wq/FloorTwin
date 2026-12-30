@@ -700,6 +700,9 @@ configuration:
   balance_room_source:
     name: '[Räume] Raumtemperaturen für den hydraulischen Abgleich (Standard nights)'
     description: 'nights = wie bisher die ruhigen Nachtstunden ohne Kamin. room_model = Tagesmittel jedes Raums, bei dem die Raummodelle die Wirkung von Kamin und Sonne herausrechnen (ruhiger, Kaminabende zählen mit). Braucht mindestens 3 ganze Tage seit der letzten Änderung der Durchflüsse; sonst bleiben die Nächte. Vergleich unter Diagnose → Räume.'
+  balance_compare:
+    name: '[Räume] Abgleich prüfen: vorher und nachher (Standard aus)'
+    description: 'In Erprobung, am einfachsten unter Entwicklung einzuschalten. Die Seite Heizkreise schlägt eine messbare Testverstellung vor und vergleicht nach jeder Verstellung, was erwartet war und was gemessen wurde. An der Regelung ändert das nichts.'
   storage_cop_per_k:
     name: '[Speicher] COP-Verlust je K Vorlauf'
     description: Wie stark der COP pro Kelvin höherem Vorlauf sinkt (Kosten des Ladens).

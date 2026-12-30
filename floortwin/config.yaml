@@ -252,6 +252,7 @@ schema:
   room_control_mode: list(off|shadow|active)?
   room_control_max_shift_k: float(0.0,1.5)?
   balance_room_source: list(nights|room_model)?
+  balance_compare: bool?
   cooling_mode: list(off|shadow)
   cooling_clamp_min_abs: float?
   cooling_shutdown_margin_k: float?

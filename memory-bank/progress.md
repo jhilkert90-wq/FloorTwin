@@ -1,5 +1,8 @@
 # Progress
 
+## Fixed (0.128.1)
+- "Modell & Fit" did not render since 0.128.0, in every mode: a second `compareHTML` in `app.js` replaced the first one.
+
 ## Added (0.128.0)
 - Under trial: `balance_compare` (`balance_compare.py`): test change, frozen expectation, before/after comparison on *Heizkreise*; nights carry
   the controller that heated (`run`). Fixed: a refresh in flight overwrote an edit.

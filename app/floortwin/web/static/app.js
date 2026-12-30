@@ -2059,7 +2059,7 @@ function recHTML(R) {
 }
 
 // 0.128.0 (under trial): a test change that can be measured, and what every change of the valves really did
-function compareHTML(P) {
+function balanceCompareHTML(P) {
   if (!P) return "";
   if (P.error) return `<div class="card mt"><h3>${tr("Vorher und nachher")}</h3><p class="sub">${tr("Der Vergleich ließ sich nicht berechnen, Einzelheiten stehen im Protokoll des Add-ons.")}</p></div>`;
   const T = P.test, ing = S.meta && S.meta.ingress;
@@ -2122,7 +2122,7 @@ function renderCircuits(root) {
       <div class="mt">${actionBtn("balance_run", tr("Jetzt auswerten"), { confirm: tr("Die letzten Nächte jetzt neu auswerten?") })} <span class="sub act-msg">${C.run_requested ? tr("Auswertung angestoßen – das Ergebnis kommt mit dem nächsten Zyklus.") : ""}</span></div>${actionNote()}
     </div>
     ${recHTML(C.recommendation)}
-    ${compareHTML(C.compare)}
+    ${balanceCompareHTML(C.compare)}
     <div class="card mt"><h3>${tr("Räume")}</h3><div class="scroll"><table class="t"><thead><tr><th>${tr("Raum")}</th><th>${tr("Rolle")}</th><th>${dayMeans ? tr("Tagesmittel °C") : tr("Nacht °C")}</th>${dayMeans ? `<th>${tr("Nacht °C")}</th>` : ""}<th>${tr("Abw. Ziel K")}</th><th>${tr("Abw. Mittel K")}</th><th>${tr("Verlauf")}</th><th>${tr("Wärme W")}</th><th>W/m²</th><th>${tr("Boden W/m²K")}</th></tr></thead><tbody>${roomRows}</tbody></table></div>
       <p class="sub">${dayMeans ? tr("Tagesmittel = bereinigtes Mittel der ganzen Tage seit dem letzten Stand; die Nachtwerte stehen zum Vergleich daneben. Abgeglichen wird die Abweichung vom Mittel der geregelten Räume.") : tr("Nachtwert = Mittel der letzten Stunde des Nachtfensters. Abgeglichen wird die Abweichung vom Mittel der geregelten Räume.")}</p></div>
     ${C.trend.series.length ? `<div class="mt">${chartCard("bal-trend", tr("Abweichung vom Mittel der Räume je Nacht (K)"), chartH(320), tr("Gepunktete Linien: neue Ventilstände."))}</div>` : ""}

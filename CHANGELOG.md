@@ -8,6 +8,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.128.1] - 2026-12-30
+
+### Fixed
+- *Diagnose → Modell & Fit* opens again. Since 0.128.0 the page stopped while loading, with the storage plan and with controller C alike.
+  Only the display was affected, not the control.
+
 ## [0.128.0] - 2026-12-30
 
 ### Added
@@ -2792,7 +2798,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.128.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.128.1...HEAD
+[0.128.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.128.0...v0.128.1
 [0.128.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.127.0...v0.128.0
 [0.127.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.126.0...v0.127.0
 [0.126.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.125.0...v0.126.0

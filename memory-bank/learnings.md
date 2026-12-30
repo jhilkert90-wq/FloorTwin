@@ -1392,3 +1392,8 @@
 - Five defrosts with heat wanted ended at GM −296 to −299: a held setpoint is safe. Held "off" setpoint: −116.
 - The upward step limit held the setpoint back 8 times in 24 h while the GM should fall.
 - The defrost profile is read from `two_node_data/` below the data folder; an offline replay on an export needs the files there.
+
+## Pages that answer 200 can still be broken (0.128.1)
+- `app.js` is one script without modules: a second top-level function of the same name replaces the first without any error. The API
+  tests stayed green, only the browser showed it. `test_no_function_name_twice` in `tests/test_web.py` checks the names; after changes to
+  `app.js` open every page in a browser as well (Playwright), in every storage mode.

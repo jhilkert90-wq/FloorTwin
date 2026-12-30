@@ -8,6 +8,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.127.0] - 2026-12-30
+
+### Changed
+- Three functions have left the page *Entwicklung* and are now on by default: the plan expects the heat of the next defrost
+  (`storage_defrost_due`), planned pauses last at least 3 hours (`storage_min_pause_hours`), and the supply follows at once when
+  the degree minutes should fall (`hp_gm_no_step_limit`). A value you have set yourself stays. You find them under
+  *Einstellungen → Experteneinstellungen → Wärmepumpe*.
+
+### Removed
+- The table of expected and taken heat per defrost, which belonged to the trial. The values are still in the log.
+
 ## [0.126.0] - 2026-12-30
 
 ### Changed
@@ -2769,7 +2780,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.126.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.127.0...HEAD
+[0.127.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.126.0...v0.127.0
 [0.126.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.125.0...v0.126.0
 [0.125.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.124.0...v0.125.0
 [0.124.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.123.0...v0.124.0

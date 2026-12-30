@@ -1,12 +1,11 @@
 """0.110.0: the next defrost in the plan, no short pauses, degree minutes without the step limit."""
 
-import json
 from datetime import datetime, timezone
 
 import numpy as np
 import pytest
 
-from floortwin import config, cycle, defrostdue, development, hpdrive, loadforecast as lf, storage
+from floortwin import config, cycle, defrostdue, hpdrive, loadforecast as lf, storage
 from floortwin import model as tn
 
 from .fake_ha import BASE, FakeHA
@@ -78,23 +77,10 @@ def test_a_cycle_books_it_from_the_learned_profile(monkeypatch):
     ft.run_cycle(T0)
     row = ft.run_cycle(T0 + 600)
     kw = ft._delivered
-    assert kw > 0 and row["defrost_due"] == {"kwh": pytest.approx(0.2 * kw / 6, abs=2e-3), "used": False}
+    assert kw > 0 and row["defrost_due"] == {"kwh": pytest.approx(0.2 * kw / 6, abs=2e-3), "used": True}
     ha.values["binary_sensor.defrost"] = "on"
     row = ft.run_cycle(T0 + 1200)
     assert row["defrost_due"]["at_start_kwh"] == pytest.approx(0.2 * kw / 6, abs=2e-3)
-
-
-def test_results_compare_expected_and_taken(tmp_path):
-    def row(minute, due=None, taken=None, n=1):
-        return {"type": "cycle", "ts": datetime.fromtimestamp(T0 + 60 * minute, timezone.utc).isoformat(),
-                **({"defrost_due": {"kwh": 0.0, "at_start_kwh": due}} if due is not None else {}),
-                **({"defrost": {"taken_kwh": taken, "defrosts": n}} if taken is not None else {})}
-    rows = [row(0), row(10, 1.2, 0.1), row(20, 1.2, 0.9), row(30, None, 1.3), row(40, None, 1.3),
-            row(50, 0.4, 1.4, 2), row(60, None, 2.0, 2)]
-    path = tmp_path / "log.jsonl"
-    path.write_text("\n".join(json.dumps(r) for r in rows) + "\n{broken\n")
-    got = development._defrosts(str(path), 0.0)
-    assert [(d["expected"], d["taken"]) for d in got] == [(1.2, 1.3)]
 
 
 # ------------------------------------------------------------------ no short pauses
@@ -129,7 +115,7 @@ def test_a_pause_lasts_at_least_the_minimum():
     config.set_option("price_cheap_offset_k", 0.4)
     config.set_option("price_expensive_offset_k", 0.4)
     kw = dict(tolerance_pct=0.0, min_run_hours=0)
-    short = _pauses(_plan(PEAKS, **kw)["heat_kw"])
+    short = _pauses(_plan(PEAKS, min_pause_hours=0, **kw)["heat_kw"])
     assert any(n < 3 for _, n in short), "the example must have a short pause without the option"
     r = _plan(PEAKS, min_pause_hours=3, **kw)
     assert r["solver"] == "milp" and r["min_pause_hours"] == 3
@@ -141,7 +127,7 @@ def test_a_pause_from_now_counts_and_a_standing_pump_may_start():
     config.set_option("price_expensive_offset_k", 0.4)
     prices = [0.9] + [0.2] * 23
     kw = dict(tolerance_pct=0.0, min_run_hours=0)
-    assert _pauses(_plan(prices, **kw)["heat_kw"])[0] == (0, 1)
+    assert _pauses(_plan(prices, min_pause_hours=0, **kw)["heat_kw"])[0] == (0, 1)
     r = _plan(prices, min_pause_hours=3, **kw)["heat_kw"]
     assert r[0] >= 0.05 or max(r[:3]) < 0.05
     stands = _plan(prices, running=False, min_pause_hours=3, **kw)["heat_kw"]

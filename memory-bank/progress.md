@@ -1,5 +1,8 @@
 # Progress
 
+## Released (0.127.0)
+- `storage_defrost_due`, `storage_min_pause_hours`, `hp_gm_no_step_limit`: on by default, expert settings instead of "Entwicklung".
+
 ## Fixed (0.126.0)
 - `heatwindow`: length also from windows without a defrost, loss by the share that had one, account of controller C limited.
 - `lowering`, `violations`, `planeval`: only cycles and plans the storage plan really controlled.

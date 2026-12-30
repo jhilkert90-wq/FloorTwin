@@ -648,17 +648,17 @@ configuration:
     name: '[Speicher] Mindestlaufzeit je Start h (Standard 3, max. 8)'
     description: 'Startet der Plan die Wärmepumpe, läuft sie mindestens so viele Stunden. 0 = keine Mindestlaufzeit.'
   storage_min_pause_hours:
-    name: '[Speicher] Mindestpause in Stunden (in Erprobung)'
+    name: '[Speicher] Mindestpause in Stunden (Standard 3, max. 8)'
     description: >-
-      Eine Pause, die der Speicherplan beginnt, dauert mindestens so lange. 0 = aus. Schalter auf der Seite „Entwicklung“.
+      Eine Pause, die der Speicherplan beginnt, dauert mindestens so lange. Bis die Wärmepumpe stoppt und wieder startet, vergeht oft über eine Stunde, kürzere Pausen sparen kaum etwas. 0 = aus.
   storage_defrost_due:
-    name: '[Speicher] Nächste Abtauung im Plan (in Erprobung)'
+    name: '[Speicher] Nächste Abtauung im Plan (Standard an)'
     description: >-
-      Der Plan zieht die Wärme ab, die die nächste Abtauung voraussichtlich kostet. Aus: wie bisher. Schalter und Auswertung auf der Seite „Entwicklung“.
+      Der Plan zieht die Wärme ab, die die nächste Abtauung voraussichtlich kostet. Aus: Er kennt Abtauungen nur als Durchschnitt.
   hp_gm_no_step_limit:
-    name: '[WP] Gradminuten schneller nachführen (in Erprobung)'
+    name: '[WP] Gradminuten schneller nachführen (Standard an)'
     description: >-
-      Der Vorlauf steigt ohne Schrittgrenze, wenn die Gradminuten bei laufendem Verdichter fallen sollen, und kommt während einer Abtauung aus „keine Wärme“ zurück. Aus: wie bisher. Schalter auf der Seite „Entwicklung“.
+      Der Vorlauf steigt ohne Schrittgrenze, wenn die Gradminuten bei laufendem Verdichter fallen sollen, und kommt während einer Abtauung aus „keine Wärme“ zurück. Aus: Die Schrittgrenze gilt auch dann.
   hp_freq_limit_window:
     name: '[WP] Ruhige Regelung je Heizfenster (in Erprobung)'
     description: >-

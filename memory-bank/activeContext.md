@@ -1,13 +1,14 @@
 # Active context
 
-_Last updated: 2026-12-30 (0.126.0)_
+_Last updated: 2026-12-30 (0.127.0)_
 
 Only what a new session needs. Keep this file below 15 KB: replace outdated text instead of adding a section per
 release, and move finished blocks unchanged to the top of `activeContext-archive.md`.
 
 ## Current state
-- FloorTwin (newest version 0.126.0) controls the owner's heating (`mode: active`, weighted room control since 2026-12-19). Since 30 Dec 14:23
+- FloorTwin (newest version 0.127.0) controls the owner's heating (`mode: active`, weighted room control since 2026-12-19). Since 30 Dec 14:23
   controller C is in charge (`storage_mode: shadow`, `cascade_autotune` on), before that the storage plan. `productContext.md` describes the installation.
+- 0.127.0 (30 Dec): the three options of 0.110.0 released by the owner, on by default, now in the expert settings.
 - 0.126.0 (30 Dec): owner's rule: everything new is checked with the storage plan and with controller C (`tests/test_both_modes.py`).
   Found with it: heating windows without a defrost, account and lowering log while controller C heats. Tuning at once when switched on.
 - 0.125.0 (30 Dec): degree minutes from the sensor, then from options; guided setup asks for the heat pump; the pages show controller
@@ -50,9 +51,6 @@ Export of 30 Dec: all on except `two_node_fit_heat_balance`, `sun_season`, `sun_
 | `comfort_start_after_fall` | 0.113.0 | on since 26 Dec; does it come before real falls below the band, and not needlessly with the 0.10 K reserve? 9 January |
 | `lowering_log` | 0.112.0 | is on since 26 Dec; about 20 lowerings and raises, times outside the band; then decide on the corrections (question 8b) |
 | `two_node_weather_loss` | 0.111.0 | on since 24 Dec; found 16 h with wind, not used yet; the choice stays about the same; error after 24 h. 23 January |
-| `storage_defrost_due` | 0.110.0 | checked 28 Dec: 1.33 kWh expected, 0.98 taken, no error; ask for the release |
-| `storage_min_pause_hours` | 0.110.0 | checked 28 Dec: no real pause under 3 h; ask for the release |
-| `hp_gm_no_step_limit` | 0.110.0 | checked 28 Dec: the limit no longer slows the fall; ask for the release |
 | `two_node_profile_observer` | 0.109.0 | is on (export of 25 Dec); about a week of data |
 | `import_areas` | 0.108.0 | ready from the data's point of view; ask the owner |
 | `fire_forecast_ramp` | 0.107.0 | some more fires |
@@ -65,7 +63,7 @@ Export of 30 Dec: all on except `two_node_fit_heat_balance`, `sun_season`, `sun_
 
 ## Next steps
 0. The full list of open work is `plans/ROADMAP.md` ("Open list"); the dates are on the owner's review page.
-1. The owner updates to 0.126.0 (if not done) and lets controller C heat for 1–2 days; the switches stay unchanged.
+1. The owner updates to 0.127.0 (if not done) and lets controller C heat for 1–2 days; the switches stay unchanged.
 2. The owner sends an export after a few days up to a week. Check the open questions 1 to 8 with it.
 3. Ask the owner for the release of each feature that is ready.
 4. January: replace the 20 days of savings in the README by the whole December.

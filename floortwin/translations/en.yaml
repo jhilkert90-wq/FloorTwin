@@ -656,17 +656,17 @@ configuration:
     name: '[Storage] Minimum run per start h (default 3, max. 8)'
     description: 'When the plan starts the heat pump, it runs for at least this many hours. 0 = no minimum.'
   storage_min_pause_hours:
-    name: '[Storage] Minimum pause in hours (under trial)'
+    name: '[Storage] Minimum pause in hours (default 3, max. 8)'
     description: >-
-      A pause the storage plan begins lasts at least this long. 0 = off. Switch on the page "Development".
+      A pause the storage plan begins lasts at least this long. Stopping and starting the heat pump often takes over an hour, so shorter pauses save next to nothing. 0 = off.
   storage_defrost_due:
-    name: '[Storage] Next defrost in the plan (under trial)'
+    name: '[Storage] Next defrost in the plan (default on)'
     description: >-
-      The plan takes off the heat the next defrost is likely to cost. Off: as before. Switch and results on the page "Development".
+      The plan takes off the heat the next defrost is likely to cost. Off: it knows defrosts only as an average.
   hp_gm_no_step_limit:
-    name: '[HP] Degree minutes follow faster (under trial)'
+    name: '[HP] Degree minutes follow faster (default on)'
     description: >-
-      The outlet rises without the step limit when the degree minutes of the running compressor should fall, and returns from "no heat" during a defrost. Off: as before. Switch on the page "Development".
+      The outlet rises without the step limit when the degree minutes of the running compressor should fall, and returns from "no heat" during a defrost. Off: the step limit applies then, too.
   hp_freq_limit_window:
     name: '[HP] Calm control per heating window (under trial)'
     description: >-

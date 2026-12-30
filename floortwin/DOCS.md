@@ -499,11 +499,11 @@ FloorTwin plans the sun ahead with `pv_forecast_entity`.
   heat is still to come. Switch on **Entwicklung → Ruhiger Start der Kaminprognose** (needs `fireplace_temp_entity`).
   At first the learned mean course counts, after an hour the measured temperature alone. The table there compares
   both forecasts with the heat of your last fires, also while it is off.
-- **Fewer unnecessary stops of the heat pump (0.110.0, under trial):** three switches under **Entwicklung**.
-  *Nächste Abtauung im Plan* takes the heat of the coming defrost into account, so the plan does not see a surplus that
-  is gone minutes later (needs `defrost_status_entity` and a learned defrost profile). *Keine kurzen Pausen* plans pauses
-  of at least 3 hours. *Gradminuten schneller nachführen* raises the supply at once when the degree minutes of the
-  running compressor should fall (NIBE).
+- **Fewer unnecessary stops of the heat pump (0.110.0, on for everyone since 0.127.0):** nothing to do. The plan takes the
+  heat of the coming defrost into account, so it does not see a surplus that is gone minutes later (needs
+  `defrost_status_entity` and a learned defrost profile). It plans pauses of at least 3 hours. The supply rises at once when
+  the degree minutes of the running compressor should fall (NIBE). To change it: **Einstellungen → Experteneinstellungen**,
+  `storage_defrost_due`, `storage_min_pause_hours` and `hp_gm_no_step_limit`.
 - **Missing heat in the plan (0.121.0, under trial):** FloorTwin learns the unexplained heat slowly, so the plan counts
   too little of it. Switch on **Entwicklung → Fehlende Wärme im Plan** (`two_node_missing_heat`). The plan then takes the heat the
   model really lacked over the last 7 days, and expects a return valve that has not moved for two days to stay so. FloorTwin

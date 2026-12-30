@@ -25,11 +25,11 @@
 | Cooling | prepared (shadow log); active in a later release |
 | Versioning | Semantic Versioning, Keep a Changelog, see `docs/RELEASING.md` |
 
-## Open list (checked against 0.126.0, 2026-12-30)
+## Open list (checked against 0.127.0, 2026-12-30)
 The list of everything that is not finished. Update it when something lands or a decision is made.
 
 ### Under trial – built, waiting for the owner's release
-21 features on the page "Entwicklung". The table in `memory-bank/activeContext.md` says what each one still needs.
+18 features on the page "Entwicklung". The table in `memory-bank/activeContext.md` says what each one still needs.
 
 | When | Check with an export |
 |---|---|
@@ -51,8 +51,7 @@ Without a date, because the owner's house cannot test them: guided setup, more P
 - **Cooling with controller C:** summer data 2026 and the meaning of the 17/18 °C limit (NIBE or dew point); plan below.
 
 ### Waiting for the owner
-- **Release of features that are ready:** `storage_defrost_due`, `storage_min_pause_hours`, `hp_gm_no_step_limit` (checked on
-  28 December). `import_areas` follows with the check on 2 January.
+- **Release of `import_areas`:** ask with the check on 2 January.
 - **Hydraulic balancing, last part:** learn the room coupling, adaptive damping, drift detection. Needs one deliberately uneven
   valve change. Plan: [`HYDRAULIC_BALANCING.md`](HYDRAULIC_BALANCING.md).
 - Questions 9 to 17 in `memory-bank/activeContext.md` (automation, sensors, fixed price, repository description).
@@ -90,7 +89,7 @@ are in this file's git history (before 2026-12-30).
 | Airing detection, daily gain curve | 0.43.0 |
 | Compressor frequency limit | 0.44.0 to 0.48.0 |
 | Controller C: weekly tuning ([plan](CONTROLLER_AUTOTUNE.md), under trial), own forecast | 0.124.0 to 0.126.0 |
-| Setpoint after a defrost and falling degree minutes (`hp_gm_no_step_limit`, under trial, check of 28 December fine) | 0.110.0 |
+| Next defrost in the plan, no short pauses, degree minutes without the step limit | 0.110.0, released 0.127.0 |
 | Every feature checked with the storage plan and with controller C (`tests/test_both_modes.py`) | 0.126.0 |
 
 ## Plan for cooling with controller C

@@ -1,13 +1,14 @@
 # Active context
 
-_Last updated: 2026-12-30 (0.127.0)_
+_Last updated: 2026-12-30 (0.128.0)_
 
 Only what a new session needs. Keep this file below 15 KB: replace outdated text instead of adding a section per
 release, and move finished blocks unchanged to the top of `activeContext-archive.md`.
 
 ## Current state
-- FloorTwin (newest version 0.127.0) controls the owner's heating (`mode: active`, weighted room control since 2026-12-19). Since 30 Dec 14:23
+- FloorTwin (newest version 0.128.0) controls the owner's heating (`mode: active`, weighted room control since 2026-12-19). Since 30 Dec 14:23
   controller C is in charge (`storage_mode: shadow`, `cascade_autotune` on), before that the storage plan. `productContext.md` describes the installation.
+- 0.128.0 (30 Dec): hydraulic balancing: test change and before/after comparison (`balance_compare`), under trial. His valves are unchanged so far.
 - 0.127.0 (30 Dec): the three options of 0.110.0 released by the owner, on by default, now in the expert settings.
 - 0.126.0 (30 Dec): owner's rule: everything new is checked with the storage plan and with controller C (`tests/test_both_modes.py`).
   Found with it: heating windows without a defrost, account and lowering log while controller C heats. Tuning at once when switched on.
@@ -42,6 +43,7 @@ Export of 30 Dec: all on except `two_node_fit_heat_balance`, `sun_season`, `sun_
 
 | Option | Since | Missing for the release |
 |---|---|---|
+| `balance_compare` | 0.128.0 | 5 nights with controller C, then the owner turns 5 valves (about 9 January), 7 nights after; is the measured effect near the expected one? 23 January |
 | `cascade_autotune` | 0.124.0 | on; first run right after the update to 0.126.0, then weekly; results of several weeks about the same, replay fits the days with controller C. 23 January |
 | `two_node_airing_own_trend` | 0.123.0 | on; does the list on the card match when he really aired? Replay fits 0.07 K better than 0.08 K. 9 January |
 | `two_node_missing_heat` | 0.121.0 | on since 28 Dec; `better` after 5 days, 24 h error, room not colder than planned; also after a new parameter set. 9 January |
@@ -63,7 +65,7 @@ Export of 30 Dec: all on except `two_node_fit_heat_balance`, `sun_season`, `sun_
 
 ## Next steps
 0. The full list of open work is `plans/ROADMAP.md` ("Open list"); the dates are on the owner's review page.
-1. The owner updates to 0.127.0 (if not done) and lets controller C heat for 1–2 days; the switches stay unchanged.
+1. The owner updates to 0.128.0 (if not done) and lets controller C heat for 1–2 days; the switches stay unchanged.
 2. The owner sends an export after a few days up to a week. Check the open questions 1 to 8 with it.
 3. Ask the owner for the release of each feature that is ready.
 4. January: replace the 20 days of savings in the README by the whole December.
@@ -126,8 +128,8 @@ Export of 30 Dec: all on except `two_node_fit_heat_balance`, `sun_season`, `sun_
 19. COP at 7 °C: the COP line says 5.6, the defrost profile 4.2. Which is right? Needs more data at 4–7 °C.
 20. Is the storage's charging loss mostly COP and defrosts, or losses of the screed? Needs the plan's electricity per hour in
     the statistics. If days of catching up stay costly, try `storage_reserve_k_per_k` 0.02.
-21. Hydraulic balancing: the room coupling and the pressure coupling are not learned yet. That takes a deliberately uneven
-    valve change; adaptive damping and drift detection come after it.
+21. Hydraulic balancing: the uneven valve change is proposed by `balance_compare` and waits for the owner. After it: use the learned
+    room coupling, learn the pressure coupling, adaptive damping, drift detection.
 22. Room control, active since 19 Dec: compare the weighted error and the comfort in WZ and Küche over several days.
 23. The statistics and the expected-power sensor use the fixed household value instead of the learned one.
 24. Should a low frequency cap be held while the heat pump is stopping (07 Dec: 50 min at 40–53 Hz with the cap released)?

@@ -1472,6 +1472,7 @@
  "entzogene Wärme · {0} kWh Strom, nicht beim Heizen gezählt": "heat removed · {0} kWh electricity, not counted as heating",
  "erkannt – die Störung wird nicht gelernt.": "detected – the disturbance is not learned.",
  "erste Stunde max kW": "first hour max kW",
+ "erwartet": "expected",
  "erwartet °C": "expected °C",
  "es ist bereits eine Ladung geplant oder aktiv": "a charge is already planned or running",
  "es schreibt noch sensor.ml_heating_state. FloorTwin sendet erst, wenn es {wait} nichts mehr geschrieben hat – Legacy-Add-on stoppen.": "it still writes sensor.ml_heating_state. FloorTwin only sends once it has written nothing {wait} – stop the legacy add-on.",

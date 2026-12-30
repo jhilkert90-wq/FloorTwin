@@ -515,6 +515,13 @@ FloorTwin plans the sun ahead with `pv_forecast_entity`.
   it has and does not wait for the night (0.126.0). The table there shows the result while the function is off, too. Switched off,
   your settings apply again. Only for heat pumps that start and stop by degree minutes like the NIBE and adapt their output;
   leave it off with any other.
+- **Check the hydraulic balancing (0.128.0, under trial):** changing many valves a little has an effect that is lost in the
+  scatter of the nights. Switch on **Entwicklung → Abgleich prüfen: vorher und nachher** (`balance_compare`). The page *Heizkreise*
+  then proposes a test change: few valves, but far enough to be measured. It says when enough nights with the current
+  controller are there. Set the valves, read **all** circuits again and enter the reading. FloorTwin keeps what it expects and, after
+  5 nights, shows per room and per valve what was expected and what was measured, at the same outdoor temperature. It counts only
+  nights of the same controller (storage plan or controller C) when there are enough. So stay with one controller from
+  the nights before to the nights after. The valves are always set by you, and the control does not change.
 - **Slow cooling is not airing (0.123.0, under trial):** when the room falls fast, FloorTwin takes it for airing and does not
   use the measured room temperature for up to an hour. With a small threshold (`two_node_airing_drop_k`) ordinary cooling in a
   heating pause reaches it too. Switch on **Entwicklung → Langsames Abkühlen ist kein Lüften** (`two_node_airing_own_trend`). The

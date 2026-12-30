@@ -340,6 +340,12 @@ hold, unavailable breaks the hold), evaluates the nights of the last 7 days that
 and belong to a settled revision, and refreshes the summary and, with ≥ 3 valid nights, the
 recommendation. A new revision (owner's readings) settles for 12 h (0.53.3; stored
 revisions with 36 h are shortened on load).
+- `balance_compare.py` (0.128.0, `balance_compare` under trial): `annotate` (who heated, from the cycle log, always),
+  `freeze` (expected change stored in the revision as `expected`, always), `propose` / `proposal` (test change), `compare` /
+  `comparisons` (before/after). Per room `y = a + b·after + c·(outdoor − mean)`, weighted by the night's drift weight, prior
+  0.02 K/K on `c`, plus the controller as a column when both sides have both. `_solve` solves the linear `RoomModel` with the
+  mean held in one step. Return ratio φ = (RL − T)/(VL − T) minus the median change of the untouched circuits checks the readings.
+  `_learn` gives the share of the expected effect and the best coupling g (range: two standard errors).
 - `Setup` (rooms with role regulate / low_priority / ignore / passive, circuits with return
   sensor, length, flow and `fully_open`, distributors with supply sensor, pump speed now/max).
 - `night_record(frame, setup, target)`: per circuit heat c_p·q·(VL − RL); per room the value of the

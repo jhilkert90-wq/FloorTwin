@@ -1286,11 +1286,17 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--no-ingest", action="store_true", help="only fit on the stored data")
     ap.add_argument("--no-fit", action="store_true", help="only update the store")
+    ap.add_argument("--controller-c", action="store_true", help="only tune controller C on the stored data")
     args = ap.parse_args(argv)
     config.load()
     location.load_saved()          # 0.105.0: own process – before, it learned with the default longitude
     logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s",
                         stream=sys.stdout, force=True)
+    if args.controller_c:
+        from . import ctune, sunestimate
+        store = load_store()
+        ctune.nightly(sunestimate.apply(store) if solar.estimated() else store)
+        return 0
     summary = run(do_ingest=not args.no_ingest, do_fit=not args.no_fit)
     fit = summary.get("fit") or {}
     LOGGER.info("Two-node nightly run: store %s rows (%s .. %s), fit %s %s",
@@ -1303,6 +1309,33 @@ def main(argv=None) -> int:
 # Scheduler (called every cycle from the control loop; never blocks)
 # ---------------------------------------------------------------------------
 _PROC: Optional[subprocess.Popen] = None
+_CTUNE_TRIED: Any = None                        # 0.126.0: the options controller C was tuned for at once, one try each
+
+
+def _spawn(*args: str) -> subprocess.Popen:
+    """``floortwin.fit`` as a low-priority process of its own, so the control loop never waits."""
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    # The child keeps its own copy of the file descriptor; the parent closes its copy right away.
+    with open(_path("fit_run.log"), "a", encoding="utf-8") as log:
+        return subprocess.Popen([sys.executable, "-m", "floortwin.fit", *args], cwd=root, stdout=log,
+                                stderr=subprocess.STDOUT,
+                                preexec_fn=(lambda: os.nice(10)) if hasattr(os, "nice") else None)
+
+
+def _tune_controller_c() -> Optional[str]:
+    """Tune controller C as soon as it is switched on, when the data are there."""
+    global _PROC, _CTUNE_TRIED
+    from . import ctune
+    if not ctune.wanted() or _CTUNE_TRIED == ctune.options():
+        return None
+    _CTUNE_TRIED = ctune.options()
+    try:
+        _PROC = _spawn("--controller-c")
+    except Exception as exc:
+        LOGGER.warning("Tuning of controller C could not start: %s", exc)
+        return None
+    LOGGER.info("Controller C switched on: tuning with the stored days started")
+    return "controller_c"
 
 
 def _due(now_local: datetime, last: Optional[Dict[str, Any]]) -> bool:
@@ -1354,7 +1387,7 @@ def maybe_start(now_local: Optional[datetime] = None) -> Optional[str]:
     today = now_local.date().isoformat()
     migrate = needs_s0_migration() and not (last and last.get("migration_date") == today)
     if not forced and not migrate and not _due(now_local, last):
-        return None
+        return _tune_controller_c()
     if forced:
         try:
             os.remove(flag_file())
@@ -1364,15 +1397,8 @@ def maybe_start(now_local: Optional[datetime] = None) -> Optional[str]:
     if migrate:
         run_info["migration_date"] = today        # at most one migration run per day
     _write_json(_path(LAST_RUN_FILE), run_info)
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     try:
-        # The child keeps its own copy of the file descriptor; the parent
-        # closes its copy right away (long-running control loop).
-        with open(_path("fit_run.log"), "a", encoding="utf-8") as log:
-            _PROC = subprocess.Popen(
-                [sys.executable, "-m", "floortwin.fit"], cwd=root, stdout=log, stderr=subprocess.STDOUT,
-                preexec_fn=(lambda: os.nice(10)) if hasattr(os, "nice") else None,
-            )
+        _PROC = _spawn()
     except Exception as exc:
         LOGGER.warning("Two-node nightly fit could not start: %s", exc)
         return None

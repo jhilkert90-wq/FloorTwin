@@ -246,8 +246,16 @@ def test_violations_count_once_and_only_with_an_executed_plan(tmp_path):
     log = tmp_path / "log.jsonl"
     assert _outside(log, COLD, 0.0, climate="cooling") == []
     assert len(_outside(log, COLD, 0.0)) == len(_outside(log, COLD, 0.0)) == 1
+
+
+def test_nothing_is_judged_while_controller_c_heats(tmp_path):
+    """0.126.0: every cycle by who heated then, not by the option of today."""
+    log = tmp_path / "log.jsonl"
     config.set_option("storage_mode", "shadow")
-    assert violations.collect([], None, None, 0.0) == []
+    assert len(_outside(log, COLD, 0.0)) == 1                       # the plan heated, controller C only since today
+    rows = [dict(json.loads(line), C={"source": "C"}) for line in log.read_text().splitlines()]
+    log.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    assert lowering.read_log(str(log), 0.0) == []
 
 
 def test_a_gap_before_leaves_the_verdict_open(tmp_path):

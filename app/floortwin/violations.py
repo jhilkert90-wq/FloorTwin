@@ -181,9 +181,8 @@ def _judge(rows: Sequence[Dict[str, Any]], log: Any, p: tn.TwoNodeParams, side: 
 
 
 def collect(rows: List[Dict[str, Any]], log: Any, p: tn.TwoNodeParams, after: float) -> List[Dict[str, Any]]:
-    """The finished violations in the cycles that began after ``after``.  Only with an executed storage plan."""
-    if str(config.STORAGE_MODE) != "active":
-        return []
+    """The finished violations in the cycles that began after ``after``.  Only cycles of the storage plan come in
+    (0.126.0: :func:`lowering.read_log` decides per cycle, before the option of today decided for the past, too)."""
     log.smooth = np.array([log.room_at(t) for t in log.t])
     log.high = _upper(log, log.smooth)
     return [_judge(rows, log, p, side, a, b) for side in ("below", "above") for a, b in find(log, side, after)]

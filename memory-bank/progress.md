@@ -1,5 +1,10 @@
 # Progress
 
+## Fixed (0.126.0)
+- `heatwindow`: length also from windows without a defrost, loss by the share that had one, account of controller C limited.
+- `lowering`, `violations`, `planeval`: only cycles and plans the storage plan really controlled.
+- `cascade_autotune`: from 7 days on, at once when switched on. New: `tests/test_both_modes.py`.
+
 ## Added (0.125.0)
 - `hpdrive.gm_limits`: start, stop, additional heat from the sensor, then `hp_gm_start`, `hp_gm_stop`, `hp_gm_aux_start_difference`.
 - `cforecast.py`: 24-h forecast of controller C on the emulator, shown on the pages while it heats; guided setup step "heatpump".

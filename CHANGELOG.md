@@ -8,6 +8,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.126.0] - 2026-12-30
+
+### Changed
+- **Regler C stimmt sich selbst ab**: 7 days of heating are enough (before 14), and switching it on computes at once with the stored
+  days instead of waiting for the night.
+
+### Fixed
+- Calm control per heating window: windows without a defrost were ignored when learning the length, and the heat for a defrost was
+  always added. In mild weather this gave up to about 1 kWh too much per window. It now counts as often as similar windows
+  really ended with a defrost.
+- Calm control while controller C heats: heat above the demand at the smallest output piled up in the account and would have held
+  back a higher demand later.
+- Lowering log and the comparison of plan and reality judged storage plans that were not executed because controller C was heating.
+
 ## [0.125.0] - 2026-12-30
 
 ### Added
@@ -2755,7 +2769,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.125.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.126.0...HEAD
+[0.126.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.125.0...v0.126.0
 [0.125.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.124.0...v0.125.0
 [0.124.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.123.0...v0.124.0
 [0.123.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.122.0...v0.123.0

@@ -1,5 +1,15 @@
 # Learnings
 
+## What is learned, checked in the export of 30 Dec 14:29
+- Right: house model (4 h error 0.085 K), compressor profile (error 0.05 kW per frequency, 0.07 per temperature), defrost profile, valve
+  (kv 0.414), fireplace, 11 of 12 room models. Still collecting: missing heat (3 of 5 days, 24 h 0.105 against 0.116 K), presence (no
+  absence yet), weather loss (gain 0.036 ± 0.025 K, not sure enough). Daily pattern off by itself: 0.089 against 0.080 K.
+- Heating windows: learned length 66 to 114 min, real ones up to 720. A window that ends without the event looked for is a lower bound,
+  not a missing value (survival median).
+- A test over all features was empty at first: without a compressor profile the frequency limit does nothing. Assert that the
+  feature had something to do.
+- Simulated 26 h with defrosts, all features on and off: room 22.18 to 22.47 °C with controller C, 22.20 to 22.41 °C with the plan.
+
 ## Controller C in charge for the first time (2026-12-30, owner's export of 14:29)
 - One cycle only. Recomputed by hand: 0.756 kW demand = the cycle's value. The heat pump delivers at least 2.05 kW (20 Hz), so the
   room stays warm and falls slowly; the forecast on the emulator runs through until about 10 h, the storage plan paused twice.

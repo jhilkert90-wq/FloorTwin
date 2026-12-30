@@ -1,0 +1,106 @@
+"""Standing rule of the owner (2026-12-30): everything new has to work with the storage plan and with controller C.
+
+Every feature of the page "Entwicklung" runs here in the control loop with each storage mode, alone and all together,
+and every page is opened afterwards.  A new feature is in it by itself, because the list comes from ``FEATURES``.
+"""
+import logging
+from datetime import datetime
+
+import pytest
+from fastapi.testclient import TestClient
+
+from floortwin import config, cycle, development, hpprofile
+from floortwin.web import server
+
+from .fake_ha import FakeHA, House
+from .test_freqlimit import _profile
+
+MODES = ("active", "shadow", "off")
+PAGES = ("health", "meta", "now", "why", "status_extras", "timeline", "history", "freqlimit", "hp", "defrost", "dhw", "circuits",
+         "rooms", "sensors", "fit", "evaluation", "settings", "development", "storage", "storage/savings", "stats", "storage/copmap",
+         "storage/planeval", "storage/replay", "jobs", "loop")
+SENSORS = {"hp_compressor_frequency_entity": "sensor.hz", "hp_start_estimate_entity": "sensor.gm",
+           "hp_evaporator_temperature_entity": "sensor.bt16", "hp_time_to_defrost_entity": "sensor.cd",
+           "power_consumption_entity": "sensor.el", "wind_speed_entity": "sensor.wind", "return_valve_entities": "binary_sensor.valve",
+           "dhw_load_temp_entity": "sensor.bt6", "dhw_top_temp_entity": "sensor.bt7"}
+OPTIONS = dict(SENSORS, hp_freq_limit_enabled=True, dhw_plan_enabled=True, electricity_price_enabled=True, fixed_price_eur_kwh=0.3)
+T0 = datetime(2026, 12, 3, 10, 0).astimezone().timestamp()
+
+
+def _house(mode, features):
+    for key, value in {**OPTIONS, "storage_mode": mode}.items():
+        config.set_option(key, value)
+    for f in development.FEATURES:
+        config.set_option(f.option, f.on if f.option in features else f.off)
+    hpprofile.save(_profile())                            # without it the frequency limit has nothing to work with
+    ha = FakeHA({"sensor.wind": 3.0, "zone.home": "2", "binary_sensor.valve": "on", "sensor.bt6": 46.0, "sensor.bt7": 49.0})
+    ha.attrs["zone.home"] = {"persons": ["person.a", "person.b"]}
+    return ha, House(ha, room=22.2)
+
+
+def _run(mode, features, cycles=3):
+    """The control loop with its minute loop on a simulated house; the heat pump runs at 30 Hz."""
+    ha, house = _house(mode, features)
+    ft = cycle.FloorTwin(ha)
+    rows, now = [], T0
+    ft.observer.state.update(t=now - 600, x=[house.tr, house.ts, 0.0], P=[[4e-4, 0, 0], [0, 0.05, 0], [0, 0, 1e-4]])
+    for _ in range(cycles):
+        running = house.power > 0.05
+        ha.values.update({"sensor.hz": 30.0 if running else 0.0, "sensor.el": 700.0 if running else 20.0, "sensor.gm": "unknown",
+                          "sensor.bt16": -2.0 if running else 0.0, "sensor.cd": 65535})
+        ha.attrs["sensor.gm"] = {"gm_now": -210.0 if running else 20.0, "gm_start": -200.0, "supply_actual_c": ha.values["sensor.supply"]}
+        rows.append(ft.run_cycle(now))
+        for k in range(1, 10):
+            ft.freq_tick(now + 60.0 * k)
+        now += 600.0
+        house.advance()
+    return ha, rows
+
+
+def _check(mode, ha, rows, caplog):
+    bad = [r.getMessage() for r in caplog.records if r.exc_info or r.levelno >= logging.ERROR]
+    assert bad == []
+    for row in rows:
+        assert row["C"]["source"] == ("storage" if mode == "active" else "C"), row.get("storage")
+        assert config.CLAMP_MIN_ABS <= row["C"]["outlet"] <= config.CLAMP_MAX_ABS
+        assert ("c_forecast" in row) == (mode != "active")
+        assert bool(row.get("storage")) == (mode != "off")
+    assert float(ha.written["sensor.ml_vorlauftemperatur"][0]) == rows[-1]["C"]["outlet"]
+    client = TestClient(server.create_app(), raise_server_exceptions=False)
+    broken = [p for p in PAGES if client.get(f"/api/{p}").status_code != 200]
+    assert broken == []
+    tl = client.get("/api/timeline").json()
+    assert tl["controls"] == ("storage" if mode == "active" else "C") and len(tl["plan"]) >= 20
+
+
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("feature", [f.option for f in development.FEATURES])
+def test_each_feature_alone(mode, feature, caplog):
+    ha, rows = _run(mode, {feature}, cycles=2)
+    _check(mode, ha, rows, caplog)
+
+
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("on", [True, False])
+def test_all_features_together_and_none(mode, on, caplog):
+    ha, rows = _run(mode, {f.option for f in development.FEATURES} if on else set(), cycles=6)
+    _check(mode, ha, rows, caplog)
+    limits = [r.get("freqlimit") or {} for r in rows]
+    assert any(x.get("status") == "limiting" for x in limits)              # the features really had something to do
+    assert any("window" in x for x in limits) == on
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_switching_between_the_modes_while_running(on, caplog):
+    """Plan, controller C, plan, off: the next cycle belongs to the new one, without an error or a jump out of the limits."""
+    ha, house = _house("active", {f.option for f in development.FEATURES} if on else set())
+    ft, now = cycle.FloorTwin(ha), T0
+    ft.observer.state.update(t=now - 600, x=[house.tr, house.ts, 0.0], P=[[4e-4, 0, 0], [0, 0.05, 0], [0, 0, 1e-4]])
+    for mode in ("active", "shadow", "active", "off"):
+        config.set_option("storage_mode", mode)
+        rows = []
+        for _ in range(2):
+            rows.append(ft.run_cycle(now))
+            now += 600.0
+            house.advance()
+        _check(mode, ha, rows, caplog)

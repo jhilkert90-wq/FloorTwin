@@ -461,7 +461,8 @@ FloorTwin plans the sun ahead with `pv_forecast_entity`.
   minutes; older windows show the mean (Ø). Since 0.119.0 the length comes from the heat pump's countdown to the
   next defrost (`hp_time_to_defrost_entity`) as soon as it runs. Minutes more than 10 Hz above the limit count as heat, but
   FloorTwin does not learn from them. Old values are corrected once after the update; the state before is kept in
-  `freqlimit_before_0119.json` in the data folder.
+  `freqlimit_before_0119.json` in the data folder. Since 0.126.0 FloorTwin also learns from windows that end without a
+  defrost, and adds the heat for the next defrost only as far as similar windows really ended with one.
 - **Profile correction per frequency (0.118.0, under trial):** FloorTwin compares the measured heat with the learned
   compressor profile and corrects the difference. So far one value per 2 °C of outdoor temperature holds for all frequencies.
   Switch on **Entwicklung → Profilkorrektur je Frequenz**. The correction is then learned per frequency too, and converted
@@ -510,7 +511,8 @@ FloorTwin plans the sun ahead with `pv_forecast_entity`.
 - **Controller C tunes itself (0.124.0, under trial):** controller C works with a gain, an integral time and a screed time.
   Switch on **Entwicklung → Regler C stimmt sich selbst ab** (`cascade_autotune`). Once a week, at night, FloorTwin replays the
   last 4 weeks with 48 combinations and takes another one when it controls at least 5 % better on days that did not count for
-  the choice. That needs 14 days of heating. The table there shows the result while the function is off, too. Switched off,
+  the choice. That needs 7 days of heating. When you switch it on, FloorTwin computes at once with the days
+  it has and does not wait for the night (0.126.0). The table there shows the result while the function is off, too. Switched off,
   your settings apply again. Only for heat pumps that start and stop by degree minutes like the NIBE and adapt their output;
   leave it off with any other.
 - **Slow cooling is not airing (0.123.0, under trial):** when the room falls fast, FloorTwin takes it for airing and does not

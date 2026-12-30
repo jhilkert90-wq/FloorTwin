@@ -117,6 +117,8 @@ def read_log(log_path: str, since: float) -> List[Dict[str, Any]]:
                 m = r.get("meas")
                 if t < since or not isinstance(m, dict):
                     continue
+                if (r.get("C") or {}).get("source") == "C":    # 0.126.0: controller C heated, the plan only ran along:
+                    continue                                   # nothing of it to judge (a longer gap ends every entry)
                 sun = None if "pv" in (m.get("missing") or []) else logged_sun_kw(m)
                 s = r.get("storage") or {}
                 plan = {k: s[k] for k in ("room_end_of_hour", "heat_kw", "heat_pv_kw", "pv_kw", "outdoor", "valve_share", "price",

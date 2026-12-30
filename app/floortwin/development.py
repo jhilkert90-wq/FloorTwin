@@ -693,7 +693,8 @@ def ctune_results() -> Optional[Dict[str, Any]]:
     from . import ctune
     r = ctune.record()
     if r is None:
-        return None
+        return {"text": t("Die erste Auswertung beginnt mit dem nächsten Regelzyklus und dauert einige Minuten."), "columns": [], "rows": []} \
+            if config.CASCADE_AUTOTUNE and config.TWO_NODE_FIT_ENABLED else None
     if r.get("status") != "ok":
         return {"text": t("Noch zu wenige Messwerte: FloorTwin braucht mindestens {n} Tage Heizbetrieb.", n=ctune.MIN_DAYS),
                 "columns": [], "rows": []}
@@ -709,7 +710,7 @@ def ctune_results() -> Optional[Dict[str, Any]]:
         text = t("Die Werte bleiben: Keine andere Kombination regelt dieses Haus deutlich besser.")
     text += " " + t("Nachgespielt mit {n} Heiztagen, FloorTwin prüft jede Woche neu.", n=r["days"])
     if ctune.tuned(r) is None and r.get("options") != [round(v, 4) for v in ctune.options()]:
-        text += " " + t("Die Einstellungen von Regler C sind inzwischen geändert, nach der nächsten Nacht steht hier ein neues Ergebnis.")
+        text += " " + t("Die Einstellungen von Regler C sind inzwischen geändert, ein neues Ergebnis folgt eingeschaltet in einigen Minuten, sonst nach der nächsten Nacht.")
 
     def row(name: str, f: Callable[[Dict[str, Any]], str]) -> List[str]:
         return [name, f(now), f(best)]
@@ -725,7 +726,7 @@ def ctune_results() -> Optional[Dict[str, Any]]:
 
 FEATURES: List[Feature] = [
     Feature(option="cascade_autotune", name=N_("Regler C stimmt sich selbst ab"),
-            text=N_("Regler C hat drei feste Einstellungen: wie stark er auf eine Abweichung reagiert (Verstärkung), wie schnell er dauerhafte Abweichungen ausgleicht (Nachstellzeit) und in welcher Zeit der Estrich seinen Sollwert erreichen soll (Estrichzeit). Einmal pro Woche spielt FloorTwin nachts die letzten 4 Wochen mit 48 Kombinationen nach, mit deinem Hausmodell und einer nachgebildeten Wärmepumpe. Bewertet werden der Abstand zum Soll, zu kalte Zeiten, Starts und die Bewegung des Vorlaufs. Eingeschaltet übernimmt FloorTwin eine andere Kombination, wenn sie nachweislich besser ist. Mit dem Speicherplan wirkt das nur, wenn kein Plan da ist, und in dessen Vergleich mit Regler C. Gerechnet wird auch ausgeschaltet. Die Nachbildung passt zu Wärmepumpen, die wie die NIBE über Gradminuten starten und stoppen und ihre Leistung anpassen. Für andere ist das Ergebnis nicht verlässlich."),
+            text=N_("Regler C hat drei feste Einstellungen: wie stark er auf eine Abweichung reagiert (Verstärkung), wie schnell er dauerhafte Abweichungen ausgleicht (Nachstellzeit) und in welcher Zeit der Estrich seinen Sollwert erreichen soll (Estrichzeit). Einmal pro Woche spielt FloorTwin nachts die letzten 4 Wochen mit 48 Kombinationen nach, mit deinem Hausmodell und einer nachgebildeten Wärmepumpe. Beim Einschalten rechnet es gleich mit den vorhandenen Tagen, ab 7 Tagen Heizbetrieb. Bewertet werden der Abstand zum Soll, zu kalte Zeiten, Starts und die Bewegung des Vorlaufs. Eingeschaltet übernimmt FloorTwin eine andere Kombination, wenn sie nachweislich besser ist. Mit dem Speicherplan wirkt das nur, wenn kein Plan da ist, und in dessen Vergleich mit Regler C. Gerechnet wird auch ausgeschaltet. Die Nachbildung passt zu Wärmepumpen, die wie die NIBE über Gradminuten starten und stoppen und ihre Leistung anpassen. Für andere ist das Ergebnis nicht verlässlich."),
             since="0.124.0", place=N_("Einstellungen → Experteneinstellungen → Regler C"),
             measured=N_("Nachgespielt mit 4 Wochen eines Hauses: Die Standardwerte passten dort schon, der Gewinn lag unter 1 %. Mit absichtlich schlechten Startwerten wurde die Regelung 30 bis 53 % besser, in vier simulierten Häusern mit anderem Estrich oder anderer Dämmung 21 bis 23 %."),
             results=ctune_results),
@@ -745,7 +746,7 @@ FEATURES: List[Feature] = [
             measured=N_("Nachgespielt mit 13 Tagen eines Hauses: Fehler der erwarteten Wärme 0,08 statt 0,09 kW, bei 20 bis 24 Hz 0,07 statt 0,09 kW. Der Gewinn ist also klein."),
             results=correction_results),
     Feature(option="hp_freq_limit_window", name=N_("Ruhige Regelung je Heizfenster"),
-            text=N_("Bisher folgt die Frequenz jeder kleinen Schwankung. Mit dieser Funktion wählt FloorTwin eine Frequenz für das ganze Heizfenster zwischen zwei Abtauungen und ändert sie nur, wenn am Ende mehr als 0,5 kWh fehlen oder zu viel wären. Was übrig bleibt, geht einmal ins nächste Fenster. Aus jedem Fenster lernt FloorTwin Dauer, gelieferte Wärme und Abtauverlust je Außentemperatur, Feuchte und Frequenz. Der Vorlauf-Sollwert bleibt stehen, solange die Gradminuten passen, und vor dem Warmwasser dreht die Wärmepumpe nicht mehr hoch."),
+            text=N_("Bisher folgt die Frequenz jeder kleinen Schwankung. Mit dieser Funktion wählt FloorTwin eine Frequenz für das ganze Heizfenster zwischen zwei Abtauungen und ändert sie nur, wenn am Ende mehr als 0,5 kWh fehlen oder zu viel wären. Was übrig bleibt, geht einmal ins nächste Fenster. Aus jedem Fenster lernt FloorTwin Dauer, gelieferte Wärme und Abtauverlust je Außentemperatur, Feuchte und Frequenz, auch aus Fenstern ohne Abtauung. Der Vorlauf-Sollwert bleibt stehen, solange die Gradminuten passen, und vor dem Warmwasser dreht die Wärmepumpe nicht mehr hoch."),
             since="0.115.0", place=N_("Einstellungen → Experteneinstellungen → Gradminuten und Abtauung"),
             measured=N_("Nachgespielt mit 13 Tagen eines Hauses: etwa 10 statt 45 Änderungen der Frequenzgrenze am Tag bei gleicher Wärme. Ohne das Hochdrehen vor dem Warmwasser liegt der Raum danach höchstens 0,03 K tiefer."), results=window_results),
     Feature(option="presence_entities", name=N_("Anwesenheit"),

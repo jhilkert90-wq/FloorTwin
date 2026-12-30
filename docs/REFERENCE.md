@@ -1009,8 +1009,8 @@ FloorTwin adapts the outlet of controller C (or of the storage plan) to this (0.
   (`blocking_setpoint: defrost_resume`) instead of holding screed − `off_margin_k`.
 - **Calm control per heating window (`hp_freq_limit_window`, 0.115.0, under trial, off):** the limit is chosen for the mean
   heat of the window between two defrosts: planned net heat + (missing heat so far + loss of the next defrost) / remaining time,
-  divided by the learned heat factor. It is held while the expected miss at the window's end stays below 0.5 kWh; trim, icing
-  and the 30-min hold do not act. Remaining time: learned length minus elapsed, 30 to 180 min; above 7 °C a rolling hour.
+  divided by the learned heat factor. It is held while the expected miss at the window's end stays below
+  `hp_freq_limit_window_budget_kwh` (0.129.0, under trial with it, default 0.5, 0.1 to 1.0; edited on its card); trim, icing and the 30-min hold do not act. Remaining time: learned length minus elapsed, 30 to 180 min; above 7 °C a rolling hour.
   The rest (at most 1 kWh) goes to the next window once. Learned per finished window (300 kept, half-life 45 days, weighted
   by the distance in outdoor temperature, humidity and frequency): length, heat against the profile, defrost time and heat.
   The supply setpoint is kept while the degree minutes stay +20/−15 around the target (±10 in the shallow modes). Before a

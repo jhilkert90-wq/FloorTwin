@@ -1371,6 +1371,9 @@ are left out on purpose. `state["dist_replay_01090"]`: the one-time recomputatio
   in `expect` (old records). Planned heat 0 with a running compressor leaves the window open and books nothing.
 - **0.126.0:** `_median_length` (weighted Kaplan-Meier median; windows without a defrost are censored), `expect()["defrost"]`,
   `plan(by_plan=)` from `cycle._by_plan`: with controller C `fix` stays within ± the expected loss.
+- **0.129.0:** `budget_kwh()` = option `hp_freq_limit_window_budget_kwh`, clipped to `BUDGET_RANGE`; `plan` returns it, so the texts
+  name the value the cycle decided with. `development.Value` (field `Feature.values`): numbers of a feature, edited on its card
+  (`dev_value`), counted by `development.options()` and therefore hidden in the expert settings until the release.
 - **Display:** `running(st)` gives the open window like a finished one without closing it; `web/hp.windows_view` adds it.
 
 ### Correction per frequency (`heatcorr.py`, `hp_freq_limit_correction_by_hz`, 0.118.0, under trial)

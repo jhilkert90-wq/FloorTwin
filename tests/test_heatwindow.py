@@ -477,3 +477,37 @@ def test_controller_c_is_not_charged_twice_for_too_much_heat():
     t = T0 + 6100
     kw = {who: plan({"window": json.loads(json.dumps(st["window"]))}, t, net=3.0, by_plan=who)["kw"] for who in (True, False)}
     assert kw[True] < 2.5 and kw[False] == pytest.approx(3.0, abs=0.01)
+
+
+def test_the_allowed_deviation_is_an_option():
+    """Owner, 2026-12-30: the 0.5 kWh are ``hp_freq_limit_window_budget_kwh``; the default changes nothing."""
+    assert config.DEFAULTS["hp_freq_limit_window_budget_kwh"] == 0.5
+    old = config.HP_FREQ_LIMIT_WINDOW_BUDGET_KWH
+    try:
+        for by_plan in (True, False):                          # storage plan and controller C
+            hold = {}
+            for budget in (0.1, 0.5, 1.0, 9.0, 0.0):           # the last two: only by hand in a file, kept in the range
+                config.set_option("hp_freq_limit_window_budget_kwh", budget)
+                st = {}
+                t = window(st, T0)
+                first = plan(st, t, by_plan=by_plan)
+                rest = first["rest_min"] / 60.0
+                p = {miss: plan(json.loads(json.dumps(st)), t + 600, net=2.5 + miss / rest, held_kw=first["profile_kw"], by_plan=by_plan)
+                     for miss in (0.3, 0.8)}
+                hold[budget] = [x["hold"] for x in p.values()]
+                assert p[0.3]["budget_kwh"] == hw.budget_kwh() == min(1.0, max(0.1, budget))
+            assert hold == {0.1: [False, False], 0.5: [True, False], 1.0: [True, True], 9.0: [True, True], 0.0: [False, False]}, by_plan
+    finally:
+        config.set_option("hp_freq_limit_window_budget_kwh", old)
+
+
+def test_texts_name_the_deviation_the_cycle_used():
+    w = {"kw": 3.0, "need_kw": 3.0, "factor": 1.0, "net_kw": 3.0, "loss_kwh": 0.0, "miss_kwh": -0.27, "end_miss_kwh": 0.1, "minutes": 70,
+         "elapsed_min": 20, "rest_min": 50, "hold": True, "countdown": False}
+    row = {"freqlimit": {"status": "limiting", "mode": "cap", "hz": 33, "window": w, "freq_now_hz": 33}, "C": {},
+           "storage": {"freq_hz": [39], "heat_kw": [3.1], "outdoor": [4.1]}}
+    for budget, shown in ((None, "0,5 kWh"), (0.8, "0,8 kWh"), (0.25, "0,25 kWh")):
+        w["budget_kwh"] = budget
+        chain = freqlimit_texts.hz_chain(row)
+        assert sum(shown in x for x in chain) == 2, chain       # the step "Halten" and the measurement
+        assert shown in " ".join(freqlimit_texts.freqlimit_block(row["freqlimit"]))

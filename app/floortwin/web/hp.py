@@ -199,7 +199,7 @@ def freqlimit_view(hours: float = 24.0) -> Dict[str, Any]:
         "low_zone_above_c": _f(getattr(config, "HP_FREQ_LIMIT_LOW_ZONE_ABOVE_C", None), 1),
         "status": fst.get("last_status"), "windows": windows_view(fst, t0),       # 0.115.0
         "window_sensors": heatwindow.measured(),
-        "budget_kwh": heatwindow.BUDGET_KWH,
+        "budget_kwh": heatwindow.budget_kwh(),
         # 0.71.0: the paragraphs of the old status page (cap, icing, minute loop, comparison, floor)
         "now": freqlimit_block(row.get("freqlimit") or {}),
     }

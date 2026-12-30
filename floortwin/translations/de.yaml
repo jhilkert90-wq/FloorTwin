@@ -662,7 +662,10 @@ configuration:
   hp_freq_limit_window:
     name: '[WP] Ruhige Regelung je Heizfenster (in Erprobung)'
     description: >-
-      Eine Frequenz für das ganze Heizfenster zwischen zwei Abtauungen, geändert erst ab 0,5 kWh Abweichung am Fensterende. FloorTwin lernt aus jedem Fenster. Der Vorlauf-Sollwert bleibt stehen, solange die Gradminuten passen, und vor dem Warmwasser dreht die Wärmepumpe nicht hoch. Braucht Verdichterfrequenz und thermische Leistung. Aus: wie bisher. Schalter und Auswertung auf der Seite „Entwicklung“.
+      Eine Frequenz für das ganze Heizfenster zwischen zwei Abtauungen, geändert erst ab einer einstellbaren Abweichung am Fensterende (Standard 0,5 kWh). FloorTwin lernt aus jedem Fenster. Der Vorlauf-Sollwert bleibt stehen, solange die Gradminuten passen, und vor dem Warmwasser dreht die Wärmepumpe nicht hoch. Braucht Verdichterfrequenz und thermische Leistung. Aus: wie bisher. Schalter und Auswertung auf der Seite „Entwicklung“.
+  hp_freq_limit_window_budget_kwh:
+    name: '[WP] Erlaubte Abweichung am Fensterende kWh (Standard 0,5, in Erprobung)'
+    description: 'Die ruhige Regelung ändert die Frequenzgrenze erst, wenn am Ende des Heizfensters mehr als diese Wärme fehlen oder zu viel wäre. Kleiner: genauer am Plan, aber mehr Frequenzänderungen. Größer: ruhiger, aber der Raum kann weiter vom Plan abweichen (0,5 kWh sind etwa 0,015 K). 0,1 bis 1,0.'
   hp_freq_limit_correction_by_hz:
     name: '[WP] Profilkorrektur je Frequenz (in Erprobung)'
     description: >-

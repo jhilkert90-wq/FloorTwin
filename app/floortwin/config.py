@@ -222,6 +222,7 @@ DEFAULTS: Dict[str, Any] = {
     "storage_defrost_due": True,            # 0.110.0, default since 0.127.0: the plan expects the heat the next defrost will take
     "hp_gm_no_step_limit": True,            # 0.110.0, default since 0.127.0: degree minutes without the step limit, heat again in a defrost
     "hp_freq_limit_window": False,          # 0.115.0 (under trial): one frequency per heating window, setpoint and hot water calm
+    "hp_freq_limit_window_budget_kwh": 0.5,  # under trial with it: the limit changes only for more than this at the window's end
     "hp_freq_limit_correction_by_hz": False,  # under trial: profile correction per frequency, converted when the profile is relearned
     "storage_comfort_reserve_k": 0.05,      # planning reserve above the lower band edge (0.37.0)
     "storage_reserve_k_per_k": 0.0,         # 0.91.0: extra reserve per K of outdoor forecast error and hour into a dear stretch (0 = off)

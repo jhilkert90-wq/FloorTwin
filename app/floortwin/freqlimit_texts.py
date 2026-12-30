@@ -46,13 +46,14 @@ def window_paragraph(fl: dict) -> str:
     end = w.get("end_miss_kwh")
     if w.get("hold") and end is not None:
         txt += t(" Am Ende bleiben voraussichtlich {kwh} kWh Unterschied, deshalb ändert sich die Grenze nicht (erst ab {b} kWh).",
-                 kwh=_f(abs(float(end)), 2), b=_f(heatwindow_budget(), 1))
+                 kwh=_f(abs(float(end)), 2), b=_budget(w))
     return txt
 
 
-def heatwindow_budget() -> float:
-    from .heatwindow import BUDGET_KWH
-    return BUDGET_KWH
+def _budget(w: dict) -> str:
+    """The allowed deviation the cycle decided with (rows before it was an option: 0.5 kWh)."""
+    v = float(w.get("budget_kwh") or 0.5)
+    return _f(v, 1 if abs(v * 10.0 - round(v * 10.0)) < 1e-6 else 2)
 
 
 def freqlimit_text(fl: dict, details: bool = True) -> str:
@@ -422,7 +423,7 @@ def _window_difference(row: dict, fl: dict, cap: int, diff: int) -> str:
     if diff > 0 and miss >= 0.05:
         why.append(t("es fehlen noch {kwh} kWh", kwh=_f(miss, 2)))
     if w.get("hold"):
-        why.append(t("die Grenze bleibt stehen, solange am Ende weniger als {b} kWh abweichen", b=_f(heatwindow_budget(), 1)))
+        why.append(t("die Grenze bleibt stehen, solange am Ende weniger als {b} kWh abweichen", b=_budget(w)))
     txt = t(". Die Grenze ({cap} Hz) liegt {n} Hz darunter", cap=cap, n=-diff) if diff < 0 else \
         t(". Die Grenze ({cap} Hz) liegt {n} Hz darüber", cap=cap, n=diff)
     return txt + (": " + ", ".join(why) if why else "") + "."
@@ -461,7 +462,7 @@ def _window_chain(fl: dict) -> list:
     if w.get("hold") and w.get("end_miss_kwh") is not None:
         out.append(t("**5. Halten:** bis zum Fensterende bleiben voraussichtlich {kwh} kWh Unterschied. Die Grenze ändert sich erst ab "
                      "{b} kWh. Anfangs mehr und später weniger Wärme ist eingeplant.", kwh=_f(abs(float(w["end_miss_kwh"])), 2),
-                     b=_f(heatwindow_budget(), 1)))
+                     b=_budget(w)))
     else:
         out.append(t("**5. Neu gewählt:** die Grenze bleibt nun möglichst bis zur nächsten Abtauung stehen."))
     return out

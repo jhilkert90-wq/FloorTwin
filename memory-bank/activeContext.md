@@ -1,13 +1,15 @@
 # Active context
 
-_Last updated: 2026-12-30 (0.128.1)_
+_Last updated: 2026-12-30 (0.129.0)_
 
 Only what a new session needs. Keep this file below 15 KB: replace outdated text instead of adding a section per
 release, and move finished blocks unchanged to the top of `activeContext-archive.md`.
 
 ## Current state
-- FloorTwin (newest version 0.128.1) controls the owner's heating (`mode: active`, weighted room control since 2026-12-19). Since 30 Dec 14:23
+- FloorTwin (newest version 0.129.0) controls the owner's heating (`mode: active`, weighted room control since 2026-12-19). Since 30 Dec 14:23
   controller C is in charge (`storage_mode: shadow`, `cascade_autotune` on), before that the storage plan. `productContext.md` describes the installation.
+- 0.129.0 (30 Dec): the 0.5 kWh of the calm control are an option (`hp_freq_limit_window_budget_kwh`, 0.1 to 1.0), asked for by the
+  owner; edited on the card of `hp_freq_limit_window`, released together with it.
 - 0.128.1 (30 Dec): "Modell & Fit" opens again (found by the owner; a function name used twice in `app.js`, broken since 0.128.0 in every mode).
 - 0.128.0 (30 Dec): hydraulic balancing: test change and before/after comparison (`balance_compare`), under trial. His valves are unchanged so far.
 - 0.127.0 (30 Dec): the three options of 0.110.0 released by the owner, on by default, now in the expert settings.
@@ -49,7 +51,7 @@ Export of 30 Dec: all on except `two_node_fit_heat_balance`, `sun_season`, `sun_
 | `two_node_airing_own_trend` | 0.123.0 | on; does the list on the card match when he really aired? Replay fits 0.07 K better than 0.08 K. 9 January |
 | `two_node_missing_heat` | 0.121.0 | on since 28 Dec; `better` after 5 days, 24 h error, room not colder than planned; also after a new parameter set. 9 January |
 | `hp_freq_limit_correction_by_hz` | 0.118.0 | on; error left per frequency range below that of the usual way, also after a relearned profile. 9 January |
-| `hp_freq_limit_window` | 0.115.0 | on; changes a day (45 → about 10?), length and heat error, windows without a defrost (0.126.0), room after hot water. 2 and 9 January |
+| `hp_freq_limit_window` | 0.115.0 | on; changes a day (45 → about 10?), length and heat error, windows without a defrost (0.126.0), room after hot water; `hp_freq_limit_window_budget_kwh` other than 0.5? 2 and 9 January |
 | `presence_entities` | 0.114.0 | on since 26 Dec; 14 days and 5 absences; does FloorTwin use it, and is the evening power lower? 23 January |
 | `comfort_start_after_fall` | 0.113.0 | on since 26 Dec; does it come before real falls below the band, and not needlessly with the 0.10 K reserve? 9 January |
 | `lowering_log` | 0.112.0 | is on since 26 Dec; about 20 lowerings and raises, times outside the band; then decide on the corrections (question 8b) |
@@ -66,7 +68,7 @@ Export of 30 Dec: all on except `two_node_fit_heat_balance`, `sun_season`, `sun_
 
 ## Next steps
 0. The full list of open work is `plans/ROADMAP.md` ("Open list"); the dates are on the owner's review page.
-1. The owner updates to 0.128.1 (if not done) and lets controller C heat for 1–2 days; the switches stay unchanged.
+1. The owner updates to 0.129.0 (if not done) and lets controller C heat for 1–2 days; the switches stay unchanged.
 2. The owner sends an export after a few days up to a week. Check the open questions 1 to 8 with it.
 3. Ask the owner for the release of each feature that is ready.
 4. January: replace the 20 days of savings in the README by the whole December.

@@ -123,7 +123,7 @@ ACTIONS = {"dhw_manual": _action_dhw_manual, "dhw_manual_cancel": _action_dhw_ma
            # 0.81.0: expert options
            "control_mode": settings.set_control,                      # 0.124.0: storage plan or controller C
            "expert_save": settings.expert_save, "expert_cleanup": lambda b: settings.expert_cleanup(),
-           "dev_switch": development.switch,                          # 0.98.0: features under trial
+           "dev_switch": development.switch, "dev_value": development.set_value,   # 0.98.0: features under trial
            # 0.94.0: the setup check's sensor picker
            "setup_save": setup.save_sensor,
            # 0.103.0 (under trial): guided setup; mode_switch checks the requirements itself

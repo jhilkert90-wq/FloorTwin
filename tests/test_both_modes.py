@@ -103,6 +103,19 @@ def test_all_features_together_and_none(mode, on, caplog):
     assert any("window" in x for x in limits) == on
 
 
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("budget", [0.1, 1.0])
+def test_allowed_deviation_of_the_calm_control(mode, budget, caplog):
+    config.set_option("hp_freq_limit_window_budget_kwh", budget)
+    ha, rows = _run(mode, {"hp_freq_limit_window"}, cycles=6)
+    _check(mode, ha, rows, caplog)
+    windows = [r["freqlimit"]["window"] for r in rows if (r.get("freqlimit") or {}).get("window")]
+    assert windows and all(w["budget_kwh"] == budget for w in windows)
+    assert all(w["hold"] == (abs(w["end_miss_kwh"]) <= budget + 0.005) for w in windows if w["end_miss_kwh"] is not None)
+    card = next(f for f in development.view()["features"] if f["option"] == "hp_freq_limit_window")
+    assert card["values"][0]["value"] == budget
+
+
 @pytest.mark.parametrize("on", [True, False])
 def test_switching_between_the_modes_while_running(on, caplog):
     """Plan, controller C, plan, off: the next cycle belongs to the new one, without an error or a jump out of the limits."""

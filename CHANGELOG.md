@@ -8,6 +8,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.129.0] - 2026-12-30
+
+### Added
+- **Allowed deviation of the calm control** (`hp_freq_limit_window_budget_kwh`, default 0.5 kWh, 0.1 to 1.0): how much heat may be
+  missing or too much at the end of a heating window before the frequency limit changes. Until now this was fixed. You find it on
+  the card *Entwicklung → Ruhige Regelung je Heizfenster*; without a change everything stays as it was. It works with the storage
+  plan and with controller C.
+
 ## [0.128.1] - 2026-12-30
 
 ### Fixed
@@ -2798,7 +2806,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.128.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.129.0...HEAD
+[0.129.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.128.1...v0.129.0
 [0.128.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.128.0...v0.128.1
 [0.128.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.127.0...v0.128.0
 [0.127.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.126.0...v0.127.0

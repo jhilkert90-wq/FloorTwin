@@ -94,8 +94,8 @@ Steps:
 2. ~~Plan vs reality on the storage page~~ (done, 0.23.0).
 3. ~~Storage phase 3 – multi-day evaluation (model replay with recorded prices, PV, outdoor)~~
    (done, 0.23.0; assumes the planned heat arrives – see the NIBE emulator below).
-4. Tune controller C automatically like the fit – proposal in
-   [`plans/CONTROLLER_AUTOTUNE.md`](CONTROLLER_AUTOTUNE.md) (needs a NIBE emulator in the replay).
+4. Tune controller C automatically like the fit – built in 0.124.0, under trial (`cascade_autotune`), see
+   [`plans/CONTROLLER_AUTOTUNE.md`](CONTROLLER_AUTOTUNE.md).
 6. ~~Compressor power profile from frequency × source temperature (generic, any heat pump)~~
    (done, 0.24.0; planner min/max heat per hour from it: done, 0.26.0). Deferred (owner
    2026-12-02, keep in the roadmap): the generic heat pump interface (`gm_integral` with the NIBE

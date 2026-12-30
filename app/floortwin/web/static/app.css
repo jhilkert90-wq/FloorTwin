@@ -132,3 +132,6 @@ details.sec>summary>h3{display:inline;margin:0}
 details.sec[open]>summary{margin-bottom:8px}
 #expgroups .scroll{max-width:780px}
 #dirty:not([hidden])~#expert .expsave{position:sticky;bottom:0;padding:8px 0;background:var(--card)}
+/* 0.124.0: one choice per line, its button on the right */
+.choice { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--line, rgba(128,128,128,.25)); }
+.choice > div:first-child { flex: 1; min-width: 0; }

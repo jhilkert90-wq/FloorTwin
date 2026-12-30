@@ -392,6 +392,11 @@ configuration:
     description: Typical total burn time from lighting. Feed-forward and load forecast use the remaining
       time (burn time minus time so far, at least 30 min while the fireplace is on); the start is when
       fireplace_status_entity turned on.
+  cascade_autotune:
+    name: '[Controller C] Tune itself (under trial)'
+    description: Once a week FloorTwin replays the last 4 weeks with 48 combinations of gain, integral time and
+      screed time and takes another one when it is proven to control better. The three options below are then the
+      starting values.
   cascade_kp:
     name: '[Controller C] Gain (K screed per K room)'
     description: How much the screed target rises per K room deviation.
@@ -617,9 +622,9 @@ configuration:
     description: The most the battery takes per hour from the PV surplus. 0 = no limit.
   storage_mode:
     name: '[Storage] Screed as storage'
-    description: off = disabled, the price/PV offsets shift the target directly; shadow = compute and show
-      the plan, control keeps the flat offsets; active = the outlet follows the plan, the offsets are only
-      the comfort band (target − expensive … target + cheap or + PV), and the load forecast contains the
+    description: Can also be changed at the top of the dashboard's settings page. off = controller C holds the
+      target, no plan; shadow = controller C holds the target, the plan is only computed; active = the outlet
+      follows the plan, the offsets are the comfort band (target − expensive … target + cheap or + PV), and the load forecast contains the
       planned heat. Sent only with mode active.
   storage_horizon_hours:
     name: '[Storage] Planning horizon (h)'

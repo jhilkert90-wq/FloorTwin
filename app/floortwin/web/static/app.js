@@ -1713,7 +1713,7 @@ function pollReplay(tries = 0) {
 }
 function renderStorage(root) {
   const D = S.storage || {};
-  if (D.mode === "off") { root.innerHTML = `<div class="card"><h3>${tr("Estrich als Speicher")}</h3><p>${md(D.mode_text)}</p></div>`; return; }
+  if (D.mode === "off") { root.innerHTML = `<div class="card"><h3>${tr("Estrich als Speicher")}</h3><p>${md(D.mode_text)}</p><p class="sub"><a href="#/einstellungen">${tr("Umschalten in den Einstellungen")}</a></p></div>`; return; }
   if (!D.available) { root.innerHTML = `<div class="card"><h3>${tr("Estrich als Speicher")}</h3><p class="msgbox info">${esc(D.no_plan || tr("Noch kein Plan."))}</p><p class="sub">${md(D.mode_text || "")}</p></div>`; return; }
   const sim = !!S.stoSim;
   if (!isExpert()) {                     // 0.93.0: the standard view – the plan's figures and the savings
@@ -1739,7 +1739,7 @@ function renderStorage(root) {
       ${(D.series.outdoor && D.series.cop) ? chartCard("sto4", tr("Außentemperatur und COP") + (D.cop_source || ""), chartH(300), tr("Der Plan rechnet jede Stunde mit dem COP bei der vorhergesagten Außentemperatur – wärmere Stunden sind billiger, dazu kommt der COP-Verlust durch höheren Vorlauf.")) : ""}
     </div>
     ${sim ? "" : savingsHTML()}${copHTML()}${planevalHTML()}
-    <p class="sub mt">${md(D.mode_text || "")}</p>`;
+    <p class="sub mt">${md(D.mode_text || "")} <a href="#/einstellungen">${tr("Umschalten in den Einstellungen")}</a></p>`;
   drawStorage(D);
   drawStorageExtras();
   wireActions(root);
@@ -2650,6 +2650,20 @@ function wireKeep(root) {
     d.addEventListener("toggle", () => { if (d.open) S.charts.forEach((c) => { if (d.contains(c.getDom())) c.resize(); }); });   // drawn while folded: no width yet
   });
 }
+/* 0.124.0: storage plan or controller C – before, only in Home Assistant's configuration tab */
+function controlHTML(C) {
+  if (!C) return "";
+  if (C.error) return secErr(C);
+  const ask = { active: tr("Den Speicherplan die Heizung steuern lassen?"), shadow: tr("Regler C die Heizung steuern lassen? Das Heizen richtet sich dann nicht mehr nach Strompreis und PV-Strom."),
+    off: tr("Regler C steuern lassen und den Speicherplan ganz ausschalten? Seine Anzeigen und die Ersparnis bleiben dann leer.") };
+  const row = (m) => `<div class="choice"><div><b>${esc(m.label)}</b>${m.key === C.mode ? ` <span class="pill ok">${tr("aktiv")}</span>` : ""}<div class="sub">${esc(m.text)}</div></div>
+    <div>${m.key === C.mode ? "" : actionBtn("control_mode", tr("Umschalten"), { body: { mode: m.key }, reload: true, confirm: ask[m.key] })}</div></div>`;
+  return `<div class="card" id="control"><h3>${tr("Wer steuert die Heizung?")}</h3>
+    ${C.sending ? "" : `<p class="msgbox info">${tr("FloorTwin rechnet gerade nur mit und sendet nichts (Schattenbetrieb). Die Auswahl gilt, sobald du es aktiv schaltest.")}</p>`}
+    ${C.modes.map(row).join("")}
+    <div><span class="act-msg sub"></span></div>${actionNote()}
+    <p class="sub">${esc(C.values)}</p></div>`;
+}
 function renderSettings(root) {
   const D = S.settings || {}, W = D.wizard || {}, I = D.import || {};
   const ing = S.meta && S.meta.ingress;
@@ -2664,6 +2678,7 @@ function renderSettings(root) {
       ${ing ? `<div>${actionBtn("wizard_apply", tr("Übernehmen"), { primary: true, reload: true, confirm: tr("Die Startwerte in die Add-on-Optionen schreiben?") })} <span class="act-msg sub"></span></div>` : ingOnly()}`);
   const expert = !isExpert() ? expertHint(tr("Die Experteneinstellungen (alle weiteren Optionen) zeigt die Ansicht Experte.")) : D.expert && D.expert.error ? secErr(D.expert) : expertHTML(D.expert, ing);
   root.innerHTML = `${dirtyNote()}
+    ${controlHTML(D.control)}
     ${D.guide && D.guide.error ? secErr(D.guide) : guideHTML(D.guide, ing)}
     ${fresh ? setup + house + expert : expert + setup + house}
     ${I.error ? secErr(I) : importHTML(I, ing)}

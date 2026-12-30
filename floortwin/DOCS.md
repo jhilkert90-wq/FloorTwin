@@ -211,7 +211,9 @@ shadow and active. The switch checks everything needed first and works from the 
    sensor. The setup check compares it with FloorTwin's value: green when it is within ±1 K in at
    least 80 % of the last two hours of sending cycles, yellow otherwise.
 6. **Optional: storage.** Set `storage_mode: shadow` to see the plan without using it, then
-   `active` to let it move the heat to cheap hours.
+   `active` to let it move the heat to cheap hours. You can also switch in the dashboard, on top of the page
+   **Einstellungen** under *Wer steuert die Heizung?* (0.124.0): *Speicherplan* is `active`, *Regler C* is `shadow`,
+   *Regler C ohne Speicherplan* is `off`.
 
 Safety: FloorTwin never sends while the legacy add-on **ML Heating Underfloor** is still active
 (it watches `sensor.ml_heating_state`). To go back, stop FloorTwin and start the legacy add-on;
@@ -234,7 +236,7 @@ A link to a Diagnose page (e.g. *Heizkreise* from the settings) opens it in both
 | **Plan & Speicher** | the last 24 h and the plan on one time axis, the plan's saving and costs and the saving per plan; in *Experte* also the hourly table, heat, price and limits per hour, room band, screed, COP, a what-if simulation, planned against delivered and replays of past days |
 | **Statistik** | heat, electricity, performance factor (COP over the period) and cost per day, week, month and year; heating and hot water separately; savings against two references (below) |
 | **Wärmepumpe & Warmwasser** | the heat pump now, its frequency limit and today's defrosts, then the hot-water tank and plan (if set up); in *Experte* the learned power profile, the limit's and defrost's charts and the learning buttons |
-| **Einstellungen** | in *Experte* first the expert settings (see below); then, folded, the setup check with the sensor picker, the installation assistant (start values) and the import of old measurements. While the setup is not finished it stands on top (0.113.1) |
+| **Einstellungen** | on top what controls the heating: storage plan or controller C (0.124.0); in *Experte* next the expert settings (see below); then, folded, the setup check with the sensor picker, the installation assistant (start values) and the import of old measurements. While the setup is not finished it stands on top (0.113.1) |
 | **Entwicklung** | only in *Experte*: features under trial, each switched off until you switch it on (0.98.0), with a table of results from your house (0.99.0) |
 | **Diagnose → Verlauf** | all measured values over 6 h to 7 days |
 | **Diagnose → Heizkreise** | hydraulic balancing per circuit |
@@ -500,6 +502,12 @@ FloorTwin plans the sun ahead with `pv_forecast_entity`.
   too little of it. Switch on **Entwicklung → Fehlende Wärme im Plan** (`two_node_missing_heat`). The plan then takes the heat the
   model really lacked over the last 7 days, and expects a return valve that has not moved for two days to stay so. FloorTwin
   checks every day whether the forecast is better with it, and stops using the value if it is not after 5 days.
+- **Controller C tunes itself (0.124.0, under trial):** controller C works with a gain, an integral time and a screed time.
+  Switch on **Entwicklung → Regler C stimmt sich selbst ab** (`cascade_autotune`). Once a week, at night, FloorTwin replays the
+  last 4 weeks with 48 combinations and takes another one when it controls at least 5 % better on days that did not count for
+  the choice. That needs 14 days of heating. The table there shows the result while the function is off, too. Switched off,
+  your settings apply again. Only for heat pumps that start and stop by degree minutes like the NIBE and adapt their output;
+  leave it off with any other.
 - **Slow cooling is not airing (0.123.0, under trial):** when the room falls fast, FloorTwin takes it for airing and does not
   use the measured room temperature for up to an hour. With a small threshold (`two_node_airing_drop_k`) ordinary cooling in a
   heating pause reaches it too. Switch on **Entwicklung → Langsames Abkühlen ist kein Lüften** (`two_node_airing_own_trend`). The

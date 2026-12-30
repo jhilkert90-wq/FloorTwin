@@ -1396,6 +1396,17 @@ are left out on purpose. `state["dist_replay_01090"]`: the one-time recomputatio
   `forecast.horizon_inputs` continues it over the forecast. Whoever computes gains from logged weather has to add it
   (`planeval.hourly_inputs`, `missingheat.evaluate`, `data.Windows.lag_gain`).
 
+### Controller C tunes itself (`ctune.py`, `hpsim.py`, `cascade_autotune`, 0.124.0)
+- `ctune.gains()` is the only source of gain, integral time and screed time (`controller.cascade`, `loadforecast.simulate_heat`,
+  the cycle's feed-forward window, `stats.ff_hours`): options, or the tuned values of `controller_c.json` with the option on.
+  Tuned values belong to the options they were found against (`options` in the file); others make them void.
+- `prepare`: grid → `Replay`. `fit.observer_states` replays the observer; the gain that makes the model's room equation hold,
+  as a 3-h centred mean, is the true one, controller C only gets the model's gains plus the observer's disturbance.
+- `simulate`: runtime code in closed loop (`controller.cascade`, `hpdrive.drive`, `controller.finalize`) on
+  `hpsim.HeatPump`, once per screed variant in `PLANTS`. `choose`: whole grid, `FOLDS` periods held out, two-day blocks for the
+  scatter. Step `controller_c` of the nightly run; about 25 s on a PC core, a few minutes on a small computer.
+- A changed integral time rescales the stored integral, so the integral part does not jump.
+
 ### Fewer stops (`storage_defrost_due`, `storage_min_pause_hours`, `hp_gm_no_step_limit`, 0.110.0)
 - `defrostdue.update` is called once per cycle by `FloorTwin._defrost_due`, before the plan, with the interval's mean heat;
   state in `state["defrost_due"]`. Factor and typical cycle loss: `dfprofile.net_factor` / `cycle_loss_kwh` at the present

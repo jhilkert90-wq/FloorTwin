@@ -32,6 +32,7 @@ STATE_FILES = [
     ("params_weather.json", "Set with the walls' delay and the wind, and the check whether it helps (0.111.0)",
      "page 'Entwicklung'; the model users above with two_node_weather_loss"),
     ("gain_profile_weather.json", "Daily pattern for params_weather.json (0.111.0)", "forecasts"),
+    ("controller_c.json", "Tuning of controller C: values, comparison (0.124.0)", "controller C with cascade_autotune"),
     ("missing_heat.json", "Learned missing heat (observation only)", "page 'Modell'"),
     ("lowering_log.jsonl", "Planned lowerings and raises against what followed, and the times outside the band (0.112.0, observation only)",
      "page 'Entwicklung'"),

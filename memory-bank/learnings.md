@@ -1,5 +1,16 @@
 # Learnings
 
+## Tuning controller C by replay (2026-12-30, owner's export of 14 to 30 Dec)
+- 2517 cycles, none with controller C in charge: tuning from its own operation is impossible, only a replay works.
+- Emulator against the real heat pump, 16 days: starts 21 against 22, heat per 3 h correlation 0.90, mean error 0.40 kW, mean 1.98 against
+  1.73 kW, running state right in 93 % of the time. The frequency limit has to be in it (without: 0.86).
+- The owner's 2 / 12 h / 2.5 h stay: best other combination 0.6 % better on held-out days. In sample it looked like 7.5 %, so
+  never judge a tuning on the days it was chosen on.
+- Simulated houses: light or heavy screed, old, well insulated 21 to 23 % better; deliberately bad start values 30 to 53 %.
+- `hpsim.py` is a degree-minute heat pump with variable output, start fixed at −200, compared with one installation only. A hysteresis
+  or fixed-output heat pump needs its own emulator before the result means anything (owner asked, 30 Dec).
+- A longer screed time halves the starts and costs 0.01 K; the cost of a start (0.02) decides, not the control error.
+
 ## First hours of 0.121.0 (2026-12-28, owner's second export)
 - Every restart of Home Assistant leaves a 0.9 in one row of the grid's `valve`: 5 in 8 days with the valve open. `steady` said 14 h
   instead of about 197 h. Test rules about "has not changed" with the real grid, not only with a clean series.

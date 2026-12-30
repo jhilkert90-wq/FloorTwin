@@ -23,13 +23,21 @@ import re
 import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import config
 from .i18n import N_, current, num, t
 
 
 LOGGER = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class Value:
+    option: str                     # key in config.DEFAULTS; its default changes nothing
+    low: float                      # allowed range (= the schema in floortwin/config.yaml)
+    high: float
+    unit: str = ""
 
 
 @dataclass(frozen=True)
@@ -42,6 +50,7 @@ class Feature:
     measured: str = ""              # results so far
     on: Any = True                  # option value for on ...
     off: Any = False                # ... and off
+    values: Tuple[Value, ...] = ()  # numbers that belong to it, edited on its card; they move with it
     results: Optional[Callable[[], Optional[Dict[str, Any]]]] = None     # live: {"text", "columns", "rows"}, "more": further tables with a "title"
 
 
@@ -717,9 +726,10 @@ FEATURES: List[Feature] = [
             measured=N_("Nachgespielt mit 13 Tagen eines Hauses: Fehler der erwarteten Wärme 0,08 statt 0,09 kW, bei 20 bis 24 Hz 0,07 statt 0,09 kW. Der Gewinn ist also klein."),
             results=correction_results),
     Feature(option="hp_freq_limit_window", name=N_("Ruhige Regelung je Heizfenster"),
-            text=N_("Bisher folgt die Frequenz jeder kleinen Schwankung. Mit dieser Funktion wählt FloorTwin eine Frequenz für das ganze Heizfenster zwischen zwei Abtauungen und ändert sie nur, wenn am Ende mehr als 0,5 kWh fehlen oder zu viel wären. Was übrig bleibt, geht einmal ins nächste Fenster. Aus jedem Fenster lernt FloorTwin Dauer, gelieferte Wärme und Abtauverlust je Außentemperatur, Feuchte und Frequenz, auch aus Fenstern ohne Abtauung. Der Vorlauf-Sollwert bleibt stehen, solange die Gradminuten passen, und vor dem Warmwasser dreht die Wärmepumpe nicht mehr hoch."),
+            text=N_("Bisher folgt die Frequenz jeder kleinen Schwankung. Mit dieser Funktion wählt FloorTwin eine Frequenz für das ganze Heizfenster zwischen zwei Abtauungen und ändert sie nur, wenn am Ende mehr als die erlaubte Abweichung fehlt oder zu viel wäre (Standard 0,5 kWh, unten einstellbar). Was übrig bleibt, geht einmal ins nächste Fenster. Aus jedem Fenster lernt FloorTwin Dauer, gelieferte Wärme und Abtauverlust je Außentemperatur, Feuchte und Frequenz, auch aus Fenstern ohne Abtauung. Der Vorlauf-Sollwert bleibt stehen, solange die Gradminuten passen, und vor dem Warmwasser dreht die Wärmepumpe nicht mehr hoch."),
             since="0.115.0", place=N_("Einstellungen → Experteneinstellungen → Gradminuten und Abtauung"),
-            measured=N_("Nachgespielt mit 13 Tagen eines Hauses: etwa 10 statt 45 Änderungen der Frequenzgrenze am Tag bei gleicher Wärme. Ohne das Hochdrehen vor dem Warmwasser liegt der Raum danach höchstens 0,03 K tiefer."), results=window_results),
+            measured=N_("Nachgespielt mit 13 Tagen eines Hauses: etwa 10 statt 45 Änderungen der Frequenzgrenze am Tag bei gleicher Wärme. Ohne das Hochdrehen vor dem Warmwasser liegt der Raum danach höchstens 0,03 K tiefer."),
+            values=(Value("hp_freq_limit_window_budget_kwh", 0.1, 1.0, "kWh"),), results=window_results),
     Feature(option="presence_entities", name=N_("Anwesenheit"),
             text=N_("Menschen, Kochen und Geräte heizen mit. Das gelernte Tagesmuster rechnet damit auch dann, wenn niemand da ist. Der Plan hält das Haus dann für zu warm, heizt zu spät und holt es abends mit hoher Leistung nach. Eingeschaltet liest FloorTwin zone.home, also ob jemand zu Hause ist, und lernt, wie viel Wärme bei leerem Haus fehlt. Es nutzt das nur, wenn die Vorhersage damit nachweislich besser wird. In zone.home müssen die Handys aller Bewohner stehen, sonst gilt das Haus zu oft als leer. Aufgezeichnet wird erst ab dem Einschalten. Andere Entitäten trägst du in der Option presence_entities ein."),
             since="0.114.0", place=N_("Einstellungen → Experteneinstellungen → Zusätzliche Sensoren"),
@@ -786,7 +796,7 @@ FEATURES: List[Feature] = [
 
 
 def options() -> set:
-    return {f.option for f in FEATURES}
+    return {f.option for f in FEATURES} | {v.option for f in FEATURES for v in f.values}
 
 
 def _find(option: str) -> Optional[Feature]:
@@ -798,7 +808,28 @@ def view() -> Dict[str, Any]:
     return {"features": [{"option": f.option, "name": t(f.name), "text": t(f.text), "since": f.since,
                           "place": t(f.place), "measured": t(f.measured) if f.measured else "",
                           "on": getattr(config, f.option.upper(), f.off) != f.off,
+                          "values": [_value(v) for v in f.values],
                           "live": f.results is not None, "results": _results(f)} for f in FEATURES]}
+
+
+def _value(v: Value) -> Dict[str, Any]:
+    from .web import settings
+    info = settings._addon_translations(current()).get(v.option) or {}
+    return {"option": v.option, "name": settings._plain(info.get("name") or v.option), "help": str(info.get("description") or ""),
+            "value": getattr(config, v.option.upper()), "low": v.low, "high": v.high, "unit": v.unit}
+
+
+def set_value(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Store a number of a feature (``{"option": key, "value": number}``); the control uses it from the next cycle."""
+    from .web import settings
+    body = body if isinstance(body, dict) else {}
+    v = next((x for f in FEATURES for x in f.values if x.option == body.get("option")), None)
+    if v is None:
+        return {"ok": False, "message": t("Unbekannte Option.")}
+    raw = body.get("value")
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)) or not v.low <= raw <= v.high:      # NaN fails, too
+        return {"ok": False, "message": t("Bitte eine Zahl von {a} bis {b} eingeben.", a=num(v.low, 1), b=num(v.high, 1))}
+    return settings.expert_save({"values": {v.option: raw}})
 
 
 def _results(f: Feature) -> Optional[Dict[str, Any]]:

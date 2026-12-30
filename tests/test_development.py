@@ -2,8 +2,10 @@
 
 import json
 import pathlib
+from dataclasses import replace
 
 import pytest
+import yaml
 from fastapi.testclient import TestClient
 
 from floortwin import config, development
@@ -72,3 +74,29 @@ def test_endpoint(opts):
     f = client.get("/api/development?lang=en").json()["features"][0]
     assert f["name"] == "Switch on" and f["on"] is False and f["since"] == "9.9.9"
     assert client.post("/api/action/dev_switch", json={"option": "cascade_kp", "on": True}).status_code == 403
+
+
+# ------------------------------------------------------------------ numbers that belong to a feature
+def test_the_numbers_of_a_feature_match_the_schema():
+    schema = yaml.safe_load((pathlib.Path(__file__).parents[1] / "floortwin" / "config.yaml").read_text())["schema"]
+    values = [v for f in development.FEATURES for v in f.values]
+    assert values
+    for v in values:
+        assert schema[v.option] == f"float({v.low},{v.high})?" and v.low <= config.DEFAULTS[v.option] <= v.high
+
+
+def test_a_number_is_edited_on_the_card_of_its_feature(opts, monkeypatch):
+    key = "hp_freq_limit_window_budget_kwh"
+    monkeypatch.setattr(development, "FEATURES", [replace(SAMPLE, values=(development.Value(key, 0.1, 1.0, "kWh"),))])
+    assert key not in _expert()                                    # under trial like its feature
+    v = development.view()["features"][0]["values"][0]
+    assert v["value"] == 0.5 and v["unit"] == "kWh" and v["help"] and not v["name"].startswith("[")
+    assert development.set_value({"option": key, "value": 0.8})["ok"]
+    assert config.HP_FREQ_LIMIT_WINDOW_BUDGET_KWH == 0.8 and json.loads(opts.read_text())[key] == 0.8
+    for value in (0.05, 1.1, None, "0.4", True, float("nan")):
+        assert development.set_value({"option": key, "value": value})["ok"] is False
+    for body in (None, {}, {"option": "cascade_kp", "value": 1.0}):
+        assert development.set_value(body)["ok"] is False
+    assert config.HP_FREQ_LIMIT_WINDOW_BUDGET_KWH == 0.8
+    monkeypatch.setattr(development, "FEATURES", [])               # released: in the expert settings, the value stays
+    assert _expert()[key] == 0.8

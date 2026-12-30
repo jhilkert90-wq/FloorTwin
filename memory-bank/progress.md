@@ -1,5 +1,9 @@
 # Progress
 
+## Added (0.129.0)
+- `hp_freq_limit_window_budget_kwh` (under trial with `hp_freq_limit_window`): the fixed 0.5 kWh as an option; `development.Value` for
+  numbers that belong to a feature under trial, edited on its card.
+
 ## Fixed (0.128.1)
 - "Modell & Fit" did not render since 0.128.0, in every mode: a second `compareHTML` in `app.js` replaced the first one.
 

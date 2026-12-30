@@ -462,7 +462,10 @@ FloorTwin plans the sun ahead with `pv_forecast_entity`.
   next defrost (`hp_time_to_defrost_entity`) as soon as it runs. Minutes more than 10 Hz above the limit count as heat, but
   FloorTwin does not learn from them. Old values are corrected once after the update; the state before is kept in
   `freqlimit_before_0119.json` in the data folder. Since 0.126.0 FloorTwin also learns from windows that end without a
-  defrost, and adds the heat for the next defrost only as far as similar windows really ended with one.
+  defrost, and adds the heat for the next defrost only as far as similar windows really ended with one. Since 0.129.0 you set
+  the 0.5 kWh yourself: **Entwicklung → Ruhige Regelung je Heizfenster**, field *Allowed deviation at the end of the window*
+  (`hp_freq_limit_window_budget_kwh`, 0.1 to 1.0). Smaller follows the plan more closely with more frequency changes, larger is
+  calmer. It works with the storage plan and with controller C.
 - **Profile correction per frequency (0.118.0, under trial):** FloorTwin compares the measured heat with the learned
   compressor profile and corrects the difference. So far one value per 2 °C of outdoor temperature holds for all frequencies.
   Switch on **Entwicklung → Profilkorrektur je Frequenz**. The correction is then learned per frequency too, and converted

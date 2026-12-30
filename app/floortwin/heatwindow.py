@@ -8,7 +8,7 @@ window instead (owner's idea, 2026-12-27):
 * **one frequency per window** – the one whose mean heat over the expected window covers the planned
   net heat, the loss of the next defrost and what the last window left over (:func:`plan`);
 * **an account** (:func:`minute`) – planned minus measured heat, minute by minute, defrost included.  The
-  frequency changes only when more than ``BUDGET_KWH`` would be missing (or too much) at the end;
+  frequency changes only when more than ``hp_freq_limit_window_budget_kwh`` would be missing (or too much) at the end;
 * **carry over** – the rest goes to the next window, once: a rest that was carried in and is still there
   is dropped, because the storage plan knows the delivered heat too and corrects the remainder;
 * **with and without a defrost** (0.126.0) – the loss counts by the share of similar windows that ended with a
@@ -33,7 +33,7 @@ import numpy as np
 
 from . import config
 
-BUDGET_KWH = 0.5            # change the frequency only for more than this at the end of the window (about 0.015 K)
+BUDGET_RANGE = (0.1, 1.0)   # below: less than one Hz; above: more than CARRY_MAX_KWH takes to the next window
 MIN_REST_MIN = 30.0         # plan at least this far ahead, also in a window longer than expected
 MAX_REST_MIN = 180.0        # ... and at most this far
 MILD_REST_MIN = 60.0        # above FROST_C there are no defrosts: a rolling hour
@@ -60,6 +60,11 @@ MIN_LOST_MIN = 5.0          # 0.121.0: a shorter defrost was not seen whole and 
 PART_SETTLE_MIN = 5.0       # 0.122.0: the compressor follows a new limit; these minutes say nothing about its frequency
 PARTS_MAX = 12              # parts kept per window, the rest counts to the last one
 HISTORY_WEIGHT = 2.0        # the defrost history (no humidity) counts at most as this many windows
+
+
+def budget_kwh() -> float:
+    """Change the frequency only for more than this at the end of the window (0.5 kWh are about 0.015 K)."""
+    return float(np.clip(config.HP_FREQ_LIMIT_WINDOW_BUDGET_KWH, *BUDGET_RANGE))
 
 
 def enabled() -> bool:
@@ -391,7 +396,7 @@ def plan(st: Dict[str, Any], now: float, *, net_kw: float, temp: float, rh: Opti
     if held:
         got = float(held_kw if held_kw is not None else held["profile_kw"]) * factor
         end_miss = (kw - got) * rest / 60.0
-    hold = end_miss is not None and abs(end_miss) <= BUDGET_KWH
+    hold = end_miss is not None and abs(end_miss) <= budget_kwh()
     if not hold:
         w["held"] = {"profile_kw": kw / factor, "kw": kw, "hz": float(hz_for(kw / factor)), "at": float(now),
                      "minutes": round(e["minutes"]) if frost else None}
@@ -400,7 +405,7 @@ def plan(st: Dict[str, Any], now: float, *, net_kw: float, temp: float, rh: Opti
     return {"kw": round(h["kw"], 3), "profile_kw": h["profile_kw"], "factor": round(factor, 3), "hold": hold,
             "net_kw": round(net_kw, 3), "loss_kwh": round(loss, 2), "defrost_share": 1.0 if sure else round(e["defrost"], 2), "miss_kwh": round(miss, 2),
             "end_miss_kwh": None if end_miss is None else round(end_miss, 2),
-            "need_kw": round(kw, 3), "countdown": bool(frost and countdown and countdown.get("minutes") is not None),
+            "budget_kwh": budget_kwh(), "need_kw": round(kw, 3), "countdown": bool(frost and countdown and countdown.get("minutes") is not None),
             "minutes": round(elapsed + max(left, 0.0)) if frost else None, "elapsed_min": round(elapsed),
             "rest_min": round(rest), "similar": e["similar"], "carry_kwh": round(float(cur["carry"]), 2) if cur and not cur["losing"]
             else round(miss, 2), "since": h["at"]}

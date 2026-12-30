@@ -670,7 +670,10 @@ configuration:
   hp_freq_limit_window:
     name: '[HP] Calm control per heating window (under trial)'
     description: >-
-      One frequency for the whole heating window between two defrosts, changed only for more than 0.5 kWh of deviation at its end. FloorTwin learns from every window. The supply setpoint stays while the degree minutes fit, and the heat pump no longer speeds up before hot water. Needs the compressor frequency and the thermal power. Off: as before. Switch and results on the page "Development".
+      One frequency for the whole heating window between two defrosts, changed only from an adjustable deviation at its end on (default 0.5 kWh). FloorTwin learns from every window. The supply setpoint stays while the degree minutes fit, and the heat pump no longer speeds up before hot water. Needs the compressor frequency and the thermal power. Off: as before. Switch and results on the page "Development".
+  hp_freq_limit_window_budget_kwh:
+    name: '[HP] Allowed deviation at the end of the window kWh (default 0.5, under trial)'
+    description: 'The calm control changes the frequency limit only when more than this heat would be missing or too much at the end of the heating window. Smaller: closer to the plan, but more frequency changes. Larger: calmer, but the room can move further from the plan (0.5 kWh is about 0.015 K). 0.1 to 1.0.'
   hp_freq_limit_correction_by_hz:
     name: '[HP] Profile correction per frequency (under trial)'
     description: >-

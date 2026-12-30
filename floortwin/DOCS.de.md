@@ -477,7 +477,9 @@ Mit `pv_forecast_entity` plant FloorTwin die Sonne im Voraus.
   mehr als 10 Hz über der Grenze zählen als Wärme, FloorTwin lernt aber nicht daraus. Alte Werte werden nach dem
   Update einmal korrigiert; der Stand davor bleibt in `freqlimit_before_0119.json` im Datenordner. Seit 0.126.0 lernt
   FloorTwin auch aus Fenstern, die ohne Abtauung enden, und rechnet die Wärme für die nächste Abtauung nur so weit ein, wie
-  ähnliche Fenster wirklich mit einer endeten.
+  ähnliche Fenster wirklich mit einer endeten. Seit 0.129.0 stellst du die 0,5 kWh selbst ein: **Entwicklung → Ruhige Regelung
+  je Heizfenster**, Feld *Erlaubte Abweichung am Fensterende* (`hp_freq_limit_window_budget_kwh`, 0,1 bis 1,0). Kleiner folgt
+  dem Plan genauer und ändert die Frequenz öfter, größer ist ruhiger. Das gilt mit dem Speicherplan und mit Regler C.
 - **Profilkorrektur je Frequenz (0.118.0, in Erprobung):** FloorTwin vergleicht die gemessene Wärme mit dem gelernten
   Verdichterprofil und korrigiert die Abweichung. Bisher gilt ein Wert je 2 °C Außentemperatur für alle Frequenzen. Schalte
   **Entwicklung → Profilkorrektur je Frequenz** ein. Dann wird die Korrektur auch je Frequenz gelernt und bei jedem neu

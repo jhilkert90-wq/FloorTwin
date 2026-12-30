@@ -2190,13 +2190,22 @@ function renderDevelopment(root) {
     <p>${esc(f.text)}</p>
     <p class="sub"><b>${tr("Bisher gemessen:")}</b> ${f.measured ? esc(f.measured) : tr("noch nichts")}</p>
     ${f.results ? `<p class="sub"><b>${tr("Bei dir:")}</b> ${esc(f.results.text)}</p>${table(f.results)}${(f.results.more || []).map((m) => `<h4>${esc(m.title)}</h4><p class="sub">${esc(m.text)}</p>${table(m)}`).join("")}` : !f.live ? "" : `<p class="sub"><b>${tr("Bei dir:")}</b> ${tr("noch keine Ergebnisse, die ersten kommen nach dem nächsten nächtlichen Lauf")}</p>`}
+    ${(f.values || []).map((v) => `<div class="form"><p><b>${esc(v.name)}</b><br><span class="sub">${esc(v.help)} <code>${esc(v.option)}</code></span></p>
+      ${S.meta && S.meta.ingress ? `<input type="text" class="in n" inputmode="decimal" size="6" data-devval="${esc(v.option)}" aria-label="${esc(v.name)}" value="${esc(decMark(v.value))}"> ${esc(v.unit)} ${actionBtn("dev_value", tr("Speichern"), { reload: true })} <span class="act-msg sub"></span>` : `${esc(decMark(v.value))} ${esc(v.unit)}`}</div>`).join("")}
     <p class="sub">${tr("Seit Version {0} · kommt nach der Freigabe nach: {1}", [esc(f.since), esc(f.place)])} · <code>${esc(f.option)}</code></p>
     ${S.meta && S.meta.ingress ? `<div>${actionBtn("dev_switch", f.on ? tr("Ausschalten") : tr("Einschalten"), { body: { option: f.option, on: !f.on }, primary: !f.on, reload: true })} <span class="act-msg sub"></span></div>` : ""}</div>`).join("");
-  root.innerHTML = `<div class="card"><h3>${tr("Entwicklung")}</h3>
+  root.innerHTML = `${dirtyNote()}<div class="card"><h3>${tr("Entwicklung")}</h3>
     <p class="sub">${tr("Neue Funktionen erscheinen zuerst hier und sind ausgeschaltet. Ausgeschaltet rechnet FloorTwin genau wie ohne sie. Nach der Freigabe ziehen sie an ihren festen Platz um; deine Einstellung bleibt dabei erhalten.")}</p>
     ${F.length ? actionNote() : `<p>${tr("Zurzeit ist nichts in Erprobung.")}</p>`}</div>${cards}`;
   wireActions(root);
+  wireForms(root);
+  wireDiscard();
 }
+
+COLLECT.dev_value = (b) => {
+  const el = b.parentElement.querySelector("[data-devval]");
+  return { option: el.dataset.devval, value: numIn(el.value) };
+};
 
 function renderRooms(root) {
   const R = S.rooms || {};

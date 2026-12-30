@@ -341,7 +341,8 @@ New feature = option off by default + entry in `development.FEATURES` (page "Ent
 off, nothing changes. After the owner's release: remove the entry, give it an expert group, add it to
 `tests/fixtures/released_options.json`. Places: everyday views on the main pages, sensors and house
 data in the settings, options in their expert group, analysis under "Diagnose". Bug fixes, safety and
-docs go straight to their place.
+docs go straight to their place. A number that belongs to a feature under trial goes into its `values` (0.129.0), not into an entry
+of its own; its default must change nothing.
 
 Learned sets (0.99.0): `fit.balance_active()` is the only place that decides between
 `params_auto.json` and `params_balance.json`; `fit.weather_active()` (0.111.0) puts `params_weather.json` on top, and

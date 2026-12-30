@@ -20,7 +20,7 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
-from . import balance_job, import_job, blocking, comfortguard, copmap_job, building, config, dfprofile, freqctl, freqlimit, hpdrive, hpprofile, controller, cooling, defrostdue, fit, fireplace, forecast, heatwindow, livefile, loadforecast, loosefix, outputs, dhw, dhw_calib, pricefill, presence, pricing, rooms, storage
+from . import balance_job, import_job, blocking, comfortguard, copmap_job, building, config, ctune, dfprofile, freqctl, freqlimit, hpdrive, hpprofile, controller, cooling, defrostdue, fit, fireplace, forecast, heatwindow, livefile, loadforecast, loosefix, outputs, dhw, dhw_calib, pricefill, presence, pricing, rooms, storage
 from . import model as tn
 from . import gains, health, household, lowering, missingheat, solar, stats, sunestimate
 from . import state as state_store
@@ -1058,7 +1058,7 @@ class FloorTwin:
                                                disturbance_slow_kw=self.observer.slow_dist,
                                                now=datetime.fromtimestamp(now, tz=timezone.utc))
             valve = forecast.valve_steps(p, m, horizon_h, datetime.fromtimestamp(now, tz=timezone.utc))
-            n_ff = max(1, min(len(ta), int(round(2 * float(config.CASCADE_SLAB_HOURS) / tn.STEP_H))))
+            n_ff = max(1, min(len(ta), int(round(2 * ctune.gains()[2] / tn.STEP_H))))
             boost = 0.0 if use_plan else self._dhw_precharge(p)
             c = controller.cascade(p, self.ctrl, now, m.room, target_eff, x[1],
                                    float(np.mean(ta[:n_ff])), float(np.mean(gain[:n_ff])),

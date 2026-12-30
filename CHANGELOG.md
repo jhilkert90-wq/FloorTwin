@@ -8,6 +8,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.124.0] - 2026-12-30
+
+### Added
+- Einstellungen → **Wer steuert die Heizung?** at the top of the page, also in *Standard*: switch between the storage plan and
+  controller C with one button. Before, this was only the option `storage_mode` in Home Assistant's configuration tab.
+- Entwicklung → **Regler C stimmt sich selbst ab** (`cascade_autotune`, under trial, off by default): once a week FloorTwin
+  replays the last 4 weeks with 48 combinations of gain, integral time and screed time, on your house model and an emulated
+  heat pump, and takes another one only when it is proven to control better. The page shows the result while it is off, too.
+
+### Fixed
+- The help text of `storage_mode` still said that the price and PV offsets shift the target without the plan; they do not.
+
 ## [0.123.0] - 2026-12-30
 
 ### Added
@@ -2729,7 +2741,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.123.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.124.0...HEAD
+[0.124.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.123.0...v0.124.0
 [0.123.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.122.0...v0.123.0
 [0.122.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.121.1...v0.122.0
 [0.121.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.121.0...v0.121.1

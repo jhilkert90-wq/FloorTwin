@@ -419,13 +419,23 @@ def observer_disturbance_series(g: pd.DataFrame, p: tn.TwoNodeParams,
                                 warmup_h: float = 24.0) -> Optional[pd.Series]:
     """Disturbance [kW] of the replayed observer per grid row after ``warmup_h``; rows during
     airing (0.43.0, observer ``in_dip``) are left out."""
+    s = observer_states(g, p, warmup_h)
+    if s is None:
+        return None
+    s = s[~s["dip"]]
+    return s["dist"] if len(s) else None
+
+
+def observer_states(g: pd.DataFrame, p: tn.TwoNodeParams, warmup_h: float = 0.0) -> Optional[pd.DataFrame]:
+    """The replayed observer per grid row with a room temperature: ``screed``, ``dist``, its ``slow`` part [kW]
+    and whether an airing ``dip`` was going on (0.124.0, before inside :func:`observer_disturbance_series`)."""
     from .observer import Measurement, Observer
 
     if g.empty:
         return None
     o = Observer()
     t_start = g.index[0].timestamp() + warmup_h * 3600.0
-    dist: List[float] = []
+    rows: List[Tuple[float, float, float, bool]] = []
     times: List[pd.Timestamp] = []
     if "valve" not in g:
         g = g.assign(valve=0.0)
@@ -449,10 +459,10 @@ def observer_disturbance_series(g: pd.DataFrame, p: tn.TwoNodeParams,
                         wind=float(wnd) if np.isfinite(wnd) else None)
         now = ts.timestamp()
         o.observe(now, m, p, power)
-        if o.ready and now >= t_start and not o.in_dip:
-            dist.append(o.x[2])
+        if o.ready and now >= t_start:
+            rows.append((o.x[1], o.x[2], o.slow_dist, o.in_dip))
             times.append(ts)
-    return pd.Series(dist, index=pd.DatetimeIndex(times), dtype=float) if dist else None
+    return pd.DataFrame(rows, index=pd.DatetimeIndex(times), columns=["screed", "dist", "slow", "dip"]) if rows else None
 
 
 def estimate_s0(g: pd.DataFrame, p: tn.TwoNodeParams, iters: int = 8) -> Optional[float]:
@@ -1250,6 +1260,12 @@ def run(do_ingest: bool = True, do_fit: bool = True, ha_client: Any = None) -> D
         except Exception as exc:  # pragma: no cover - logged, never fatal
             LOGGER.exception("Presence failed")
             summary["presence"] = {"status": "error", "reason": str(exc)}
+        try:                                    # 0.124.0: controller C's settings, once a week (under trial)
+            from . import ctune
+            summary["controller_c"] = ctune.nightly(store)
+        except Exception as exc:  # pragma: no cover - logged, never fatal
+            LOGGER.exception("Tuning of controller C failed")
+            summary["controller_c"] = {"status": "error", "reason": str(exc)}
         if do_ingest:
             try:                                # 0.84.0: room models against the reference room
                 from . import rooms

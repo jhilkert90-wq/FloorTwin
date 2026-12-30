@@ -388,6 +388,11 @@ configuration:
     description: Typische Gesamt-Brenndauer ab dem Anzünden. Vorsteuerung und Lastprognose rechnen mit
       der Restdauer (Brenndauer minus bisherige Zeit, mindestens 30 min solange der Kamin an ist); der
       Start ist der Einschaltzeitpunkt von fireplace_status_entity.
+  cascade_autotune:
+    name: '[Regler C] Selbst abstimmen (in Erprobung)'
+    description: FloorTwin spielt einmal pro Woche die letzten 4 Wochen mit 48 Kombinationen aus Verstärkung,
+      Nachstellzeit und Estrichzeit nach und übernimmt eine andere, wenn sie nachweislich besser regelt. Die drei
+      Optionen darunter sind dann die Ausgangswerte.
   cascade_kp:
     name: '[Regler C] Verstärkung (K Estrich je K Raum)'
     description: Um wie viel K der Estrich-Soll je K Raumabweichung steigt.
@@ -609,9 +614,9 @@ configuration:
     description: Höchstens so viel nimmt der Akku je Stunde aus dem PV-Überschuss. 0 = ohne Grenze.
   storage_mode:
     name: '[Speicher] Estrich als Speicher'
-    description: off = aus, die Preis-/PV-Offsets verschieben das Ziel pauschal; shadow = Plan berechnen und
-      anzeigen, geregelt wird weiter mit den pauschalen Offsets; active = der Vorlauf folgt dem Plan, die Offsets
-      sind nur noch das Komfortband (Ziel − teuer … Ziel + günstig bzw. + PV), und die Lastprognose enthält die
+    description: Auch im Dashboard oben unter Einstellungen umschaltbar. off = Regler C hält das Ziel, kein Plan;
+      shadow = Regler C hält das Ziel, der Plan rechnet nur mit; active = der Vorlauf folgt dem Plan, die Offsets
+      sind das Komfortband (Ziel − teuer … Ziel + günstig bzw. + PV), und die Lastprognose enthält die
       geplante Wärme. Gesendet wird nur mit mode active.
   storage_horizon_hours:
     name: '[Speicher] Planungshorizont (h)'

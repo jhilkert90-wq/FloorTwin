@@ -23,23 +23,23 @@ from typing import Any, Dict, Optional
 
 import numpy as np
 
-from . import config
+from . import config, ctune
 from . import model as tn
 from .observer import rnd
 
 
 def cascade(p: tn.TwoNodeParams, state: Dict[str, Any], now: float, room: float, target: float,
             screed: float, ta_ff: float, gain_ff: float, *, freeze: bool = False,
-            bounds: tuple = (18.0, 35.0), slab_boost: float = 0.0, sink_ff: float = 0.0) -> Dict[str, Any]:
+            bounds: tuple = (18.0, 35.0), slab_boost: float = 0.0, sink_ff: float = 0.0,
+            values: Optional[tuple] = None) -> Dict[str, Any]:
     """One step of controller C.  ``state`` holds ``i`` [K·h] and ``t``.
 
     ``slab_boost`` [K] raises the screed target (0.33.0: before a planned hot water charge).
     ``sink_ff`` [kW] (0.92.3): mean heat the return valves take from the floor loop over the
-    feed-forward window; the loop has to deliver it on top of what the screed needs."""
+    feed-forward window; the loop has to deliver it on top of what the screed needs.
+    ``values`` (0.124.0): gain, integral time and screed time to work with instead of those in force."""
     lo, hi = float(bounds[0]), float(bounds[1])
-    slab_h = max(0.5, float(config.CASCADE_SLAB_HOURS))
-    kp = max(0.0, float(config.CASCADE_KP))
-    ti = max(0.0, float(config.CASCADE_TI_HOURS))
+    kp, ti, slab_h = values or ctune.gains()
     err = float(target) - float(room)
     sink = max(0.0, float(sink_ff or 0.0))
     ss = tn.steady_state(p, float(target), float(ta_ff), float(gain_ff), sink)
@@ -47,6 +47,8 @@ def cascade(p: tn.TwoNodeParams, state: Dict[str, Any], now: float, room: float,
     last_t = state.get("t")
     dt_h = min(0.5, max(0.0, (now - float(last_t)) / 3600.0)) if last_t else 0.0
     integ_old = float(state.get("i") or 0.0)
+    if ti > 0 and state.get("ti") and float(state["ti"]) != ti:
+        integ_old *= ti / float(state["ti"])      # 0.124.0: another integral time keeps the integral part
     limit = 2.0 * ti / kp if ti > 0 and kp > 0 else 0.0
 
     def evaluate(integ: float) -> Dict[str, Any]:
@@ -79,7 +81,7 @@ def cascade(p: tn.TwoNodeParams, state: Dict[str, Any], now: float, room: float,
         res = evaluate(integ)
     if ti <= 0 or kp <= 0:
         integ = 0.0
-    state.update(i=integ, t=float(now))
+    state.update(i=integ, t=float(now), ti=ti)
     return {
         "outlet_raw": rnd(res["raw"], 2), "off": res["off"], "power_kw": rnd(res["power"]),
         "slab_target": rnd(res["slab_target"]), "slab_steady": rnd(ss["slab"]),

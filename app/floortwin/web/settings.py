@@ -379,6 +379,43 @@ def place_upload(kind: str, folder: str, name: str) -> str:
     return t("Erkannt als Fit-Raster: liegt bei den Startdaten und wird beim nächsten Fit übernommen.")
 
 
+# ---------------------------------------------------------------------------- who controls (0.124.0)
+# ``storage_mode`` could only be changed in Home Assistant's configuration tab; the owner did not find it.
+CONTROL_MODES: List[Tuple[str, str, str]] = [
+    ("active", N_("Speicherplan"),
+     N_("FloorTwin verschiebt das Heizen in günstige und sonnige Stunden und hält den Raum im Komfortband. Regler C springt nur ein, wenn kein Plan da ist.")),
+    ("shadow", N_("Regler C"),
+     N_("FloorTwin hält die Raumtemperatur gleichmäßig auf dem Soll, ohne auf Strompreis und PV-Strom zu achten. Der Speicherplan rechnet weiter mit und zeigt, was er tun würde.")),
+    ("off", N_("Regler C ohne Speicherplan"),
+     N_("Wie Regler C, aber der Speicherplan wird gar nicht berechnet und es werden keine Strompreise abgerufen.")),
+]
+
+
+def control_view() -> Dict[str, Any]:
+    """Storage plan or controller C, and the values controller C works with."""
+    from .. import ctune
+    mode = str(config.STORAGE_MODE)
+    kp, ti, slab = ctune.gains()
+    values = t("Regler C arbeitet mit Verstärkung {kp}, Nachstellzeit {ti} h und Estrichzeit {slab} h", kp=i18n.num(kp, 1),
+               ti=i18n.num(ti, 0), slab=i18n.num(slab, 1))
+    own = bool(config.CASCADE_AUTOTUNE) and ctune.tuned(ctune.record()) is not None
+    return {"mode": mode, "sending": str(config.MODE) == "active",
+            "modes": [{"key": k, "label": t(label), "text": t(text)} for k, label, text in CONTROL_MODES],
+            "values": values + (t(" (selbst abgestimmt).") if own else ".")}
+
+
+def set_control(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """``{"mode": "active" | "shadow" | "off"}`` – stored as the option ``storage_mode``."""
+    from .. import supervisor
+    mode = (body or {}).get("mode") if isinstance(body, dict) else None
+    if mode not in [k for k, _l, _t in CONTROL_MODES]:
+        return {"ok": False, "message": t("Nichts geändert.")}
+    ok, msg = supervisor.save_options({"storage_mode": mode})
+    if ok:
+        config.load()
+    return {"ok": bool(ok), "message": msg}
+
+
 # ---------------------------------------------------------------------------- expert options (0.81.0)
 # Home Assistant's configuration tab shows only ``config.BASIC``; every other option is optional
 # there and edited here.  0.102.0: (group, often used, fine tuning) – every expert option stands in
@@ -391,7 +428,7 @@ EXPERT_AREAS: List[Tuple[str, List[Tuple[str, Tuple[str, ...], Tuple[str, ...]]]
           "comfort_start_after_fall", "room_control_mode", "room_control_max_shift_k"),
          ("storage_comfort_reserve_k", "storage_reserve_k_per_k", "storage_comfort_weight", "balance_room_source")),
         (N_("Regler C"),
-         ("cascade_kp", "cascade_ti_hours", "cascade_slab_hours"),
+         ("cascade_autotune", "cascade_kp", "cascade_ti_hours", "cascade_slab_hours"),
          ("cascade_i_zone_k",)),
         (N_("Vorlauf"),
          ("deadband_k", "max_step_up_k", "max_step_down_k"),

@@ -1,5 +1,9 @@
 # Progress
 
+## Added (0.124.0)
+- Under trial: `cascade_autotune` (`ctune.py`, `hpsim.py`): weekly replay of 28 days with 48 combinations, held-out comparison.
+- Card "Wer steuert die Heizung?" (`settings.control_view`, action `control_mode`): storage plan, controller C, controller C alone.
+
 ## Added (0.123.0)
 - Under trial: `two_node_airing_own_trend` (`observer.own_fall_k_per_h`): the room's trend of the 2 h before comes off the fall; every fast
   fall is logged (`observer.airing_fall`) and listed on the page.

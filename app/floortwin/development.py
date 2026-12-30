@@ -688,7 +688,47 @@ def correction_results() -> Optional[Dict[str, Any]]:
             "rows": [[name, cell(b), cell(h)] for name, b, h in rows if b or h]}
 
 
+def ctune_results() -> Optional[Dict[str, Any]]:
+    """The last weekly tuning of controller C (0.124.0), also while switched off."""
+    from . import ctune
+    r = ctune.record()
+    if r is None:
+        return None
+    if r.get("status") != "ok":
+        return {"text": t("Noch zu wenige Messwerte: FloorTwin braucht mindestens {n} Tage Heizbetrieb.", n=ctune.MIN_DAYS),
+                "columns": [], "rows": []}
+    now, best, why = r["current"], r["best"], r["why"]
+    share = num(100.0 * float(r["gain_share"]), 0)
+    if why == "ok" and config.CASCADE_AUTOTUNE:
+        text = t("FloorTwin hat neue Werte übernommen: An Tagen, die beim Auswählen nicht mitzählten, regelten sie {p} % besser.", p=share)
+    elif why == "ok":
+        text = t("Vorschlag: neue Werte. An Tagen, die beim Auswählen nicht mitzählten, regelten sie {p} % besser. Eingeschaltet nutzt FloorTwin sie.", p=share)
+    elif why == "noise":
+        text = t("Die Werte bleiben: Andere Werte könnten besser sein, der Vorteil ist aber noch nicht sicher genug.")
+    else:
+        text = t("Die Werte bleiben: Keine andere Kombination regelt dieses Haus deutlich besser.")
+    text += " " + t("Nachgespielt mit {n} Heiztagen, FloorTwin prüft jede Woche neu.", n=r["days"])
+    if ctune.tuned(r) is None and r.get("options") != [round(v, 4) for v in ctune.options()]:
+        text += " " + t("Die Einstellungen von Regler C sind inzwischen geändert, nach der nächsten Nacht steht hier ein neues Ergebnis.")
+
+    def row(name: str, f: Callable[[Dict[str, Any]], str]) -> List[str]:
+        return [name, f(now), f(best)]
+
+    return {"text": text, "columns": ["", t("bisherige Werte"), t("beste Kombination")], "rows": [
+        row(t("Verstärkung"), lambda x: num(x["values"][0], 1)),
+        row(t("Nachstellzeit"), lambda x: f"{num(x['values'][1], 0)} h" if x["values"][1] else t("aus")),
+        row(t("Estrichzeit"), lambda x: f"{num(x['values'][2], 1)} h"),
+        row(t("Mittlerer Abstand zum Soll"), lambda x: f"{num(x['off_k'], 2)} K"),
+        row(t("Starts am Tag"), lambda x: num(x["starts"], 1)),
+        row(t("Bewegung des Vorlaufs am Tag"), lambda x: f"{num(x['move_k'], 0)} K")]}
+
+
 FEATURES: List[Feature] = [
+    Feature(option="cascade_autotune", name=N_("Regler C stimmt sich selbst ab"),
+            text=N_("Regler C hat drei feste Einstellungen: wie stark er auf eine Abweichung reagiert (Verstärkung), wie schnell er dauerhafte Abweichungen ausgleicht (Nachstellzeit) und in welcher Zeit der Estrich seinen Sollwert erreichen soll (Estrichzeit). Einmal pro Woche spielt FloorTwin nachts die letzten 4 Wochen mit 48 Kombinationen nach, mit deinem Hausmodell und einer nachgebildeten Wärmepumpe. Bewertet werden der Abstand zum Soll, zu kalte Zeiten, Starts und die Bewegung des Vorlaufs. Eingeschaltet übernimmt FloorTwin eine andere Kombination, wenn sie nachweislich besser ist. Mit dem Speicherplan wirkt das nur, wenn kein Plan da ist, und in dessen Vergleich mit Regler C. Gerechnet wird auch ausgeschaltet. Die Nachbildung passt zu Wärmepumpen, die wie die NIBE über Gradminuten starten und stoppen und ihre Leistung anpassen. Für andere ist das Ergebnis nicht verlässlich."),
+            since="0.124.0", place=N_("Einstellungen → Experteneinstellungen → Regler C"),
+            measured=N_("Nachgespielt mit 4 Wochen eines Hauses: Die Standardwerte passten dort schon, der Gewinn lag unter 1 %. Mit absichtlich schlechten Startwerten wurde die Regelung 30 bis 53 % besser, in vier simulierten Häusern mit anderem Estrich oder anderer Dämmung 21 bis 23 %."),
+            results=ctune_results),
     Feature(option="two_node_airing_own_trend", name=N_("Langsames Abkühlen ist kein Lüften"),
             text=N_("FloorTwin erkennt Lüften daran, dass der Raum schnell fällt. Dann nutzt es die gemessene Raumtemperatur bis zu eine Stunde lang nicht. Kühlt der Raum ohnehin langsam ab, zum Beispiel in einer Heizpause, reicht das bei einer kleinen Schwelle auch schon. Eingeschaltet zieht FloorTwin ab, wie schnell der Raum in den 2 Stunden davor schon fiel. Nur was darüber hinausgeht, zählt als Lüften. Schwelle, Zeitfenster und die Stunde Pause bleiben gleich, und die nächtliche Berechnung des Hausmodells ändert sich nicht."),
             since="0.123.0", place=N_("Einstellungen → Experteneinstellungen → Unerklärte Wärme und Lüften"),

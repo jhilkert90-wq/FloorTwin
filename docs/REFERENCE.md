@@ -75,6 +75,18 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
   Larger deviations (the room still warm after the fireplace, sun, airing) are left to the
   P part; otherwise the I part would wind up while the heat pump cannot cool, and keep the
   screed target too low for many hours afterwards.
+- **Settings:** `cascade_kp` (gain, 2 K screed per K room), `cascade_ti_hours` (integral time, 12 h) and `cascade_slab_hours`
+  (time in which the screed should reach its target, 2.5 h; the feed-forward looks twice as far ahead).
+- **Tuning itself (`cascade_autotune`, 0.124.0, under trial, off):** once a week the nightly run replays the last 28 days
+  (at least 14 with floor heating) with gain 1 to 4, integral time 0, 12, 24 h and screed time 1.5 to 6 h. The house is the
+  learned model with a screed 25 % lighter and 30 % heavier than learned, the heat it could not explain included; the heat pump
+  is an emulator with degree minutes, start, stop and the learned smallest and largest heat (start always at −200 degree minutes; not meant for heat pumps with a hysteresis or one
+  fixed output). Cost per day in K: mean distance
+  to the target + 2 × mean distance beyond 0.1 K too cold + 0.02 per start + 0.0005 per K the supply moves; hours with a fire do
+  not count. Another combination is taken when it is at least 5 % and 1.6 standard errors better on days it was not chosen
+  on. The weather in the replay is the measured one, so a forecast error is not in it. The result (`controller_c.json`) is
+  computed while off, too; changing one of the three options starts it afresh the next night. With the option on, the tuned
+  values also count wherever controller C is only computed: savings comparison, statistics, load forecast without a plan.
 - **Pausing:** when the screed needs no heat, FloorTwin sends an outlet below the current one.
   The NIBE then reduces its degree minutes and pauses.
 - **Price and PV:** three offsets set the comfort band of the storage planner; they do not shift
@@ -1322,7 +1334,8 @@ dem Verlauf lernen*):
   heat-per-frequency curve stays. Until there is enough new data, `hp_min_heat_kw` applies.
 
 ## Screed as storage (shadow / active)
-`storage_mode`:
+`storage_mode`, also on top of the page *Einstellungen* as **Wer steuert die Heizung?** (0.124.0: *Speicherplan* = `active`,
+*Regler C* = `shadow`, *Regler C ohne Speicherplan* = `off`):
 - `off`: no plan; offsets and prices have no effect.
 - `shadow`: the plan is computed and shown; controller C holds the plain target.
 - `active`: **the outlet follows the plan** inside the band set by the offsets. The load

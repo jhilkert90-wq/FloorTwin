@@ -37,7 +37,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
-from . import config, history_overlay
+from . import config, ctune, history_overlay
 from . import data as tdd
 
 LOGGER = logging.getLogger(__name__)
@@ -374,7 +374,7 @@ def record_prices(plan: Dict[str, Any], entries: Iterable[Tuple[Any, Any]]) -> i
 
 def ff_hours() -> int:
     """Hours of outdoor forecast controller C's feed-forward averages (2 × screed time)."""
-    return max(1, int(round(2 * float(config.CASCADE_SLAB_HOURS))))
+    return max(1, int(round(2 * ctune.gains()[2])))
 
 
 def record_row(plan: Dict[str, Any], row: Dict[str, Any]) -> bool:

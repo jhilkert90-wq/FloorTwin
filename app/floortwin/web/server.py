@@ -121,6 +121,7 @@ ACTIONS = {"dhw_manual": _action_dhw_manual, "dhw_manual_cancel": _action_dhw_ma
            "seed_delete_file": lambda b: settings.remove_file(b, seed=True),
            "forget_off": lambda b: settings.forget_off(),
            # 0.81.0: expert options
+           "control_mode": settings.set_control,                      # 0.124.0: storage plan or controller C
            "expert_save": settings.expert_save, "expert_cleanup": lambda b: settings.expert_cleanup(),
            "dev_switch": development.switch,                          # 0.98.0: features under trial
            # 0.94.0: the setup check's sensor picker
@@ -338,7 +339,7 @@ def create_app() -> FastAPI:
     def settings_view() -> JSONResponse:
         # 0.83.1: one failing section no longer takes the whole page down (owner: "./api/settings: 500")
         out: Dict[str, Any] = {}
-        for key, fn in (("guide", guide.view), ("setup", setup.checklist), ("wizard", settings.wizard_form),
+        for key, fn in (("control", settings.control_view), ("guide", guide.view), ("setup", setup.checklist), ("wizard", settings.wizard_form),
                         ("import", settings.import_view), ("expert", settings.expert_view)):
             try:
                 out[key] = fn()

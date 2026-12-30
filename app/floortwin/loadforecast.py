@@ -32,7 +32,7 @@ from zoneinfo import ZoneInfo
 
 import numpy as np
 
-from . import config, controller, location
+from . import config, controller, ctune, location
 from . import model as tn
 
 LOGGER = logging.getLogger(__name__)
@@ -427,7 +427,8 @@ def simulate_heat(p: tn.TwoNodeParams, room: float, screed: float, ta: np.ndarra
     sink = (np.zeros(n) if valve is None or float(getattr(p, "kv", 0.0) or 0.0) <= 0.0
             else float(p.kv) * np.asarray(list(valve)[:n] + [0.0] * max(0, n - len(valve)), dtype=float))
     cum_s = np.concatenate([[0.0], np.cumsum(sink)])
-    n_ff = max(1, int(round(2 * float(config.CASCADE_SLAB_HOURS) / tn.STEP_H)))
+    values = ctune.gains()
+    n_ff = max(1, int(round(2 * values[2] / tn.STEP_H)))
     cum_ta = np.concatenate([[0.0], np.cumsum(ta)])
     cum_g = np.concatenate([[0.0], np.cumsum(gain)])
     lo, hi = float(bounds[0]), float(bounds[1])
@@ -445,7 +446,8 @@ def simulate_heat(p: tn.TwoNodeParams, room: float, screed: float, ta: np.ndarra
         g_ff = (cum_g[j] - cum_g[k]) / (j - k)
         st = {"i": integral_kh, "t": None}
         s_ff = (cum_s[j] - cum_s[k]) / (j - k)
-        c = controller.cascade(p, st, 0.0, tr, float(tgt[k]), ts, ta_ff, g_ff, freeze=True, bounds=bounds, sink_ff=s_ff)
+        c = controller.cascade(p, st, 0.0, tr, float(tgt[k]), ts, ta_ff, g_ff, freeze=True, bounds=bounds, sink_ff=s_ff,
+                               values=values)
         outlet = float(np.clip(float(c["outlet_raw"]), lo, hi))
         power = float(tn.planned_power(p, outlet, ts))
         heat[k] = power

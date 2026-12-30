@@ -220,7 +220,9 @@ alles Nötige und wirkt ab dem nächsten Zyklus.
    Sensor ein. Die Prüfliste vergleicht ihn mit dem Wert von FloorTwin: grün, wenn er in mindestens
    80 % der sendenden Zyklen der letzten zwei Stunden auf ±1 K stimmt, sonst gelb.
 6. **Freiwillig: Speicher.** Setze `storage_mode: shadow`, um den Plan zu sehen, ohne ihn zu nutzen,
-   danach `active`, damit er die Wärme in günstige Stunden verschiebt.
+   danach `active`, damit er die Wärme in günstige Stunden verschiebt. Umschalten kannst du auch im Dashboard, oben
+   auf der Seite **Einstellungen** unter *Wer steuert die Heizung?* (0.124.0): *Speicherplan* ist `active`, *Regler C* ist
+   `shadow`, *Regler C ohne Speicherplan* ist `off`.
 
 Sicherheit: FloorTwin sendet nie, solange das alte Add-on **ML Heating Underfloor** noch aktiv ist
 (es beobachtet `sensor.ml_heating_state`). Um zurückzugehen, stoppe FloorTwin und starte das alte
@@ -245,7 +247,7 @@ Browser beginnt mit Standard. Ein Link auf eine Diagnoseseite (z. B. *Heizkreise
 | **Plan & Speicher** | die letzten 24 h und den Plan auf einer Zeitachse, Ersparnis und Kosten des Plans und die Ersparnis je Plan; in *Experte* auch die Stundentabelle, Wärme, Preis und Grenzen je Stunde, Raumband, Estrich, COP, eine Was-wäre-wenn-Simulation, geplant gegen geliefert und Nachrechnungen vergangener Tage |
 | **Statistik** | Wärme, Strom, Arbeitszahl (COP über den Zeitraum) und Kosten je Tag, Woche, Monat und Jahr; Heizen und Warmwasser getrennt; Ersparnis gegen zwei Vergleiche (unten) |
 | **Wärmepumpe & Warmwasser** | die Wärmepumpe jetzt, ihre Frequenzbegrenzung und die Abtauungen von heute, dann Warmwasserspeicher und Plan (falls eingerichtet); in *Experte* das gelernte Leistungsprofil, die Diagramme zu Begrenzung und Abtauung und die Lernknöpfe |
-| **Einstellungen** | in *Experte* zuerst die Experteneinstellungen (siehe unten); danach eingeklappt die Prüfliste mit der Sensorauswahl, der Einrichtungsassistent (Startwerte) und der Import alter Messwerte. Solange die Einrichtung nicht fertig ist, steht sie oben (0.113.1) |
+| **Einstellungen** | oben, wer die Heizung steuert: Speicherplan oder Regler C (0.124.0); in *Experte* danach die Experteneinstellungen (siehe unten); danach eingeklappt die Prüfliste mit der Sensorauswahl, der Einrichtungsassistent (Startwerte) und der Import alter Messwerte. Solange die Einrichtung nicht fertig ist, steht sie oben (0.113.1) |
 | **Entwicklung** | nur in *Experte*: Funktionen in Erprobung, jede aus, bis du sie einschaltest (0.98.0), mit einer Tabelle der Ergebnisse aus deinem Haus (0.99.0) |
 | **Diagnose → Verlauf** | alle Messwerte über 6 h bis 7 Tage |
 | **Diagnose → Heizkreise** | hydraulischer Abgleich je Heizkreis |
@@ -518,6 +520,12 @@ Mit `pv_forecast_entity` plant FloorTwin die Sonne im Voraus.
   dann die Wärme, die dem Modell in den letzten 7 Tagen wirklich fehlte, und erwartet, dass ein Rücklaufventil, das seit
   zwei Tagen gleich steht, so bleibt. FloorTwin prüft jeden Tag, ob die Vorhersage damit besser ist, und nutzt den Wert
   nicht mehr, wenn sie es nach 5 Tagen nicht ist.
+- **Regler C stimmt sich selbst ab (0.124.0, in Erprobung):** Regler C arbeitet mit Verstärkung, Nachstellzeit und
+  Estrichzeit. Schalte **Entwicklung → Regler C stimmt sich selbst ab** (`cascade_autotune`) ein. Einmal pro Woche spielt
+  FloorTwin nachts die letzten 4 Wochen mit 48 Kombinationen nach und übernimmt eine andere, wenn sie an Tagen, die beim
+  Auswählen nicht mitzählten, um mindestens 5 % besser regelt. Dafür braucht es 14 Tage Heizbetrieb. Die Tabelle dort zeigt
+  das Ergebnis auch, solange die Funktion aus ist. Ausgeschaltet gelten wieder deine Einstellungen. Nur für Wärmepumpen,
+  die wie die NIBE über Gradminuten starten und stoppen und ihre Leistung anpassen; mit einer anderen lass sie aus.
 - **Langsames Abkühlen ist kein Lüften (0.123.0, in Erprobung):** Fällt der Raum schnell, hält FloorTwin das für Lüften und
   nutzt die gemessene Raumtemperatur bis zu eine Stunde lang nicht. Bei einer kleinen Schwelle (`two_node_airing_drop_k`) reicht
   dafür auch das normale Abkühlen in einer Heizpause. Schalte **Entwicklung → Langsames Abkühlen ist kein Lüften**

@@ -1,6 +1,8 @@
 # Plan: tune controller C automatically (like the nightly fit)
 
-Status: **proposal, not started** (owner asked on 2026-12-02 whether it could work automatically).
+Status: **built in 0.124.0, under trial** (`cascade_autotune`, `ctune.py`, `hpsim.py`; see `docs/ARCHITECTURE.md`). Differences to the
+proposal below: 28 days, weekly, a gain grid of 1 to 4, held-out days instead of fixed thresholds. The text below is the
+proposal of 2026-12-02, unchanged.
 
 ## Can it work like the fit? – Yes, with limits
 The nightly fit already has everything a tuner needs: a validated two-node model and 60 days of

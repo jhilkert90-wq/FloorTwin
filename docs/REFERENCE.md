@@ -2000,6 +2000,12 @@ every day. Three additions:
   normal cooling as airing. Replayed over the owner's 41 days (25 Dec 2026) it still forecast best:
   mean error over 1, 2, 4 and 8 h 0.087 K with 0.07 K in 20 min, 0.089 K with 0.15 K in 20 min and
   0.090 K without the detection; 0.10 to 0.12 K in 60 min is as good as 0.07 K in 20 min. The Übersicht shows a card "Gerade gelüftet".
+- **The room's own trend (`two_node_airing_own_trend`, 0.123.0, under trial, off):** a room that is cooling slowly anyway reaches a
+  small threshold without airing (25 Dec 2026, 14:52: exactly 0.07 K, nobody at home). Switched on, the pace of the 2 hours
+  before the window (median slope, only a fall, at least 4 readings over an hour) times the window is taken off the fall
+  before it is compared with the threshold. Replayed over 45 days with 0.07 K in 20 min: 46 instead of 63 detections, mean error
+  over 1, 2, 4 and 8 h 0.0883 K both times; with 0.08 K 32 instead of 38 detections, 0.0891 instead of 0.0888 K. The sudden fall of 25 Dec, 11:02, stays detected. A
+  fall that starts right after a rise (sun gone) has no trend before it and still counts as airing. The nightly fit keeps its own rule.
 - **Airing in the nightly fit** (0.60.0, `two_node_fit_airing_drop_k`, default 0.25 K, 0 = off):
   the fit leaves out time windows in which the room fell this much **within one hour**. Until
   0.59.0 it used the observer's setting above. With the owner's sensitive observer setting

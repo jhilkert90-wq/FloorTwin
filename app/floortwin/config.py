@@ -130,6 +130,7 @@ DEFAULTS: Dict[str, Any] = {
     "lowering_log": False,                      # 0.112.0 (under trial): what planned lowerings and raises really cost and the times outside the band, observation only
     "two_node_airing_drop_k": 0.25,             # 0.43.0: room fall that counts as airing; 0 = off
     "two_node_airing_window_min": 10,           # 0.46.0: ... within this many minutes (10–60; was 60)
+    "two_node_airing_own_trend": False,         # 0.123.0 (under trial): the room's own slow fall before does not count as airing
     "two_node_fit_airing_drop_k": 0.25,         # 0.60.0: the fit's own airing filter (fall in 60 min); 0 = off
     "two_node_fit_heat_balance": False,         # 0.99.0 (under trial): use the set fitted with the measured heat
     "pv_forecast_formats": False,               # 0.103.0 (under trial): Solcast, lists, several forecast sensors

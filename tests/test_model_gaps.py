@@ -401,3 +401,98 @@ def test_no_airing_within_two_hours_after_a_fire():
     fire = np.array([1.0] * 12 + [0.0] * 18)
     assert tdd.dip_mask(rt, 0.25, steps=1).any()
     assert not tdd.dip_mask(rt, 0.25, steps=1, fire=fire).any()
+
+
+# ---------------------------------------------------------------------------
+# 0.123.0: the room's own slow fall is no airing (``two_node_airing_own_trend``)
+# ---------------------------------------------------------------------------
+@pytest.fixture
+def small_threshold():
+    old = {k: getattr(config, k.upper()) for k in ("two_node_airing_drop_k", "two_node_airing_window_min",
+                                                   "two_node_airing_own_trend")}
+    config.set_option("two_node_airing_drop_k", 0.07)
+    config.set_option("two_node_airing_window_min", 20)
+    yield
+    for k, v in old.items():
+        config.set_option(k, v)
+
+
+def _falls(rooms, on):
+    config.set_option("two_node_airing_own_trend", on)
+    o, t = Observer(), 0.0
+    out = []
+    for room in rooms:
+        out.append(o.observe(t, _m(room), TRUE, 2.5))
+        t += 600.0
+    return out
+
+
+SLOW = [22.5 - 0.036 * k for k in range(16)]                      # 0.072 K in 20 min, for 2.5 h
+
+
+def test_slow_cooling_is_no_airing_with_the_own_trend(small_threshold):
+    off, on = _falls(SLOW, False), _falls(SLOW, True)
+    assert off[2]["airing"] and on[2]["airing"]                    # no trend known yet: as before
+    late = [r for r in on[9:]]
+    assert late and not any(r["airing"] for r in late) and all(r["room_measured"] for r in late)
+    assert any(r["airing"] for r in off[9:])
+    f = late[-1]["airing_fall"]
+    assert f["slow"] is True and f["fall_k"] == pytest.approx(0.072, abs=0.002) and f["own_k"] == pytest.approx(0.072, abs=0.002)
+
+
+def test_a_sudden_fall_stays_airing_with_the_own_trend(small_threshold):
+    for before in ([22.5] * 14, [22.5 - 0.01 * k for k in range(14)], [22.0 + 0.02 * k for k in range(14)]):
+        for on in (False, True):
+            r = _falls(before + [before[-1] - 0.15], on)
+            assert not any(x.get("airing") or "airing_fall" in x for x in r[:-1])
+            assert r[-1]["airing"] is True and r[-1]["airing_fall"]["slow"] is False
+
+
+def test_switched_off_a_slow_fall_is_airing_but_logged_as_slow(small_threshold):
+    rooms = [22.5 - 0.03 * k for k in range(14)]                   # 0.06 K in 20 min
+    r = _falls(rooms + [rooms[-1] - 0.045], False)[-1]             # 0.075 K
+    assert r["airing"] is True and r["airing_fall"]["slow"] is True
+    r = _falls(rooms + [rooms[-1] - 0.045], True)[-1]
+    assert r["airing"] is False and r["room_measured"] is True
+
+
+def test_own_trend_ignores_one_step_and_needs_enough_readings():
+    from floortwin.observer import own_fall_k_per_h
+    t = [600.0 * k for k in range(13)]
+    assert own_fall_k_per_h([[x, 22.0 - 0.1 * x / 3600.0] for x in t], t[-1]) == pytest.approx(0.1)
+    assert own_fall_k_per_h([[x, 22.0 + 0.1 * x / 3600.0] for x in t], t[-1]) == 0.0
+    assert own_fall_k_per_h([[x, 22.0 if k < 10 else 21.7] for k, x in enumerate(t)], t[-1]) == 0.0
+    assert own_fall_k_per_h([[x, 22.0 - x / 3600.0] for x in t[:3]], t[2]) == 0.0      # too few
+    assert own_fall_k_per_h([[60.0 * k, 22.0 - 0.01 * k] for k in range(30)], 1800.0) == 0.0   # too short
+    assert own_fall_k_per_h([], 0.0) == 0.0
+
+
+def test_airing_card_lists_each_fall_once(tmp_path, monkeypatch):
+    import json
+    import time
+    from datetime import datetime, timezone
+
+    from floortwin import development
+    now = time.time()
+
+    def line(ago_min, fall=None, airing=False):
+        obs = {"airing": airing}
+        if fall:
+            obs["airing_fall"] = dict(zip(("fall_k", "own_k", "slow"), fall))
+        return json.dumps({"ts": datetime.fromtimestamp(now - 60 * ago_min, timezone.utc).isoformat(), "observer": obs})
+
+    log = tmp_path / "floortwin_log.jsonl"
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(development, "_FALLS", {})
+    assert development.airing_results()["rows"] == []
+    log.write_text("\n".join([
+        line(60 * 24 * 20, (0.3, 0.0, False), True),               # too old
+        line(900, (0.08, 0.05, True), True),                       # switched off: a slow one counted as airing
+        line(600, (0.08, 0.05, True)), line(590, (0.09, 0.05, True)), line(580),     # on: one fall, two cycles
+        line(300, (0.08, 0.05, True)), line(290, (0.25, 0.05, False), True),         # a slow one becomes an airing
+        "broken \"airing_fall\""]) + "\n")
+    development._FALLS.clear()
+    r = development.airing_results()
+    assert [row[1:] for row in r["rows"]] == [["0,25 K", "0,05 K", "Lüften", "Lüften"], ["0,08 K", "0,05 K", "Abkühlen", "Abkühlen"],
+                                              ["0,08 K", "0,05 K", "Abkühlen", "Lüften"]]
+    assert "3-mal" in r["text"] and "2-mal" in r["text"]

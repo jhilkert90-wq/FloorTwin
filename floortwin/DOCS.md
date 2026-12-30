@@ -500,6 +500,11 @@ FloorTwin plans the sun ahead with `pv_forecast_entity`.
   too little of it. Switch on **Entwicklung → Fehlende Wärme im Plan** (`two_node_missing_heat`). The plan then takes the heat the
   model really lacked over the last 7 days, and expects a return valve that has not moved for two days to stay so. FloorTwin
   checks every day whether the forecast is better with it, and stops using the value if it is not after 5 days.
+- **Slow cooling is not airing (0.123.0, under trial):** when the room falls fast, FloorTwin takes it for airing and does not
+  use the measured room temperature for up to an hour. With a small threshold (`two_node_airing_drop_k`) ordinary cooling in a
+  heating pause reaches it too. Switch on **Entwicklung → Langsames Abkühlen ist kein Lüften** (`two_node_airing_own_trend`). The
+  pace at which the room was already falling in the 2 hours before then no longer counts. The table there shows every fast fall
+  and how it was counted, also while the function is off.
 - **Daily pattern in the observer (0.109.0, under trial):** FloorTwin learns at which time of day the house is
   regularly warmer or cooler than expected. So far this pattern moved the unexplained heat in the plan with the time
   of day, by several kWh. Switch on **Entwicklung → Tagesmuster im Beobachter**, and the plan stays calmer. The table

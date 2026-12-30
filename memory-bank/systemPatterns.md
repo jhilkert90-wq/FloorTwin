@@ -32,7 +32,7 @@ of the storage plan and the heat forecast, never out of controller C and the com
 missing heat) is learned by `missingheat.py`, logged only. A gap of more than 2 h restarts the observer. While a return valve
 is open and 30 min after, the return is not used (0.42.0). During airing (room −0.25 K within an
 hour, until back within 0.05 K, ≤ 3 h) the room is not used and the disturbance is frozen; a single
-room jump ≥ 0.15 K is skipped once (0.43.0). The fit uses `data.prepare` (room dropouts smoothed,
+room jump ≥ 0.15 K is skipped once (0.43.0). With `two_node_airing_own_trend` (0.123.0, trial) the trend before is taken off. The fit uses `data.prepare` (room dropouts smoothed,
 airing windows left out); the store is not changed.
 
 - **Lasting values never learn from a missing input (0.108.2).** `Measurement.missing` ("pv", "heat") marks it, `observe`

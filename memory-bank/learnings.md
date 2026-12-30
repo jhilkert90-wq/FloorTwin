@@ -120,6 +120,10 @@
   1.5 h after a fast fall the 1-h error falls from 0.085 to 0.068 K; model room more than 0.1 K off 0.9 instead of 2.8 % of
   the time. Only 15 of 60 falls came back within the hour.
 - Limits: hindsight for weather and heat, parameters learned on the same days, winter only, one house.
+- **The room's own trend (replay 13 Nov to 28 Dec, 0.07 K / 20 min):** taking off the median slope of the 2 h before leaves 46 of 63
+  detections, error +0.04 ± 0.16 mK, so equal. 0.08 K (the owner's setting in the exports of 28 Dec) without it: 38 detections,
+  +0.58 ± 0.27 mK; with it 32, +0.89 ± 0.35 mK, so the trend goes better with 0.07 K. No detection at all: +3.3 ± 0.9 mK. From
+  25 to 28 Dec the falls of 25 Dec 14:52, 26 Dec 11:47, 27 Dec 17:10 and 28 Dec 00:53 drop out, 7 of 11 stay.
 
 ## Delay of the walls and wind (2026-12-24, owner's grid 13 Nov to 24 Dec)
 - Error 24 h ahead, 5 held-out periods, daily pattern refitted: ordinary set 0.188 K, delay 12 h 0.155, wind 0.164, delay 12 h

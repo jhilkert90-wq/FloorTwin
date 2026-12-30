@@ -444,7 +444,7 @@ EXPERT_AREAS: List[Tuple[str, List[Tuple[str, Tuple[str, ...], Tuple[str, ...]]]
          ("two_node_gain_profile", "disturbance_forecast"),
          ("two_node_profile_observer", "two_node_disturbance_keep", "two_node_missing_heat", "two_node_disturbance_sigma_kw",
           "two_node_disturbance_decay_hours", "two_node_disturbance_slow_hours", "two_node_airing_drop_k",
-          "two_node_airing_window_min", "two_node_fit_airing_drop_k")),
+          "two_node_airing_window_min", "two_node_airing_own_trend", "two_node_fit_airing_drop_k")),
         (N_("Modellwerte"),
          ("two_node_cr", "two_node_cs", "two_node_r", "two_node_u"),
          ("two_node_uw", "two_node_gpv", "two_node_dpv", "two_node_bl", "two_node_gfp", "two_node_q0", "two_node_s0",

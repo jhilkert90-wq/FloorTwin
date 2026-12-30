@@ -323,6 +323,11 @@ configuration:
       The storage plan counts the heat the model lacked over the last 7 days instead of the slowly learned
       unexplained heat, and takes a return valve that has not moved for two days as staying so.
       Off: as before. Switch and results on the page "Development".
+  two_node_airing_own_trend:
+    name: '[Model] Slow cooling does not count as airing (under trial)'
+    description: >-
+      If the room was already falling in the 2 hours before, FloorTwin takes that pace off before it counts a
+      fall as airing. Off: as before. Switch and results on the page "Development".
   two_node_weather_loss:
     name: '[Model] Delay of the walls and wind (under trial)'
     description: >-

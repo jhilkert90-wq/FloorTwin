@@ -1,13 +1,15 @@
 # Active context
 
-_Last updated: 2026-12-28 (0.122.0)_
+_Last updated: 2026-12-30 (0.123.0)_
 
 Only what a new session needs. Keep this file below 15 KB: replace outdated text instead of adding a section per
 release, and move finished blocks unchanged to the top of `activeContext-archive.md`.
 
 ## Current state
-- FloorTwin (newest version 0.122.0) controls the owner's heating (`mode: active`, storage plan active, weighted room control active since
+- FloorTwin (newest version 0.123.0) controls the owner's heating (`mode: active`, storage plan active, weighted room control active since
   2026-12-19). `productContext.md` describes the installation.
+- 0.123.0 (30 Dec): the room's own slow fall is no airing (`two_node_airing_own_trend`), asked for by the owner, under trial. Fewer
+  false alarms, no better forecast.
 - 0.122.0 (28 Dec): chart of the heating windows shows the parts per frequency; the account stays per window.
 - 0.121.1 (28 Dec): gaps after a restart no longer count as a valve movement; export of 28 Dec 19:56 checked, account of the heating
   windows right within 0.15 kWh. `two_node_missing_heat` is on since 28 Dec 13:14. No defrost yet since 0.121.0.
@@ -50,6 +52,7 @@ Each one needs the owner's explicit release (rule in `CLAUDE.md`). The owner's s
 
 | Option | Since | Missing for the release |
 |---|---|---|
+| `two_node_airing_own_trend` | 0.123.0 | owner switches it on; does the list on the card match when he really aired? Set to 0.08 K on 28 Dec; replay fits 0.07 K better. About 9 January |
 | `two_node_missing_heat` | 0.121.0 | owner switches it on; `better` after 5 days, 24 h error, room not colder than planned; also after a new parameter set |
 | `hp_freq_limit_correction_by_hz` | 0.118.0 | owner switches it on; error left per frequency range on the card, below that of the usual way for some weeks and after a relearned profile |
 | `hp_freq_limit_window` | 0.115.0 | owner switches it on; changes a day (45 → about 10?), heat off the plan, length error, room after hot water; about 9 January |
@@ -71,7 +74,7 @@ Each one needs the owner's explicit release (rule in `CLAUDE.md`). The owner's s
 | `two_node_fit_heat_balance` | 0.99.0 | the same; also supply in frost (+0.5 to +0.9 K at −10 °C expected) |
 
 ## Next steps
-1. The owner updates to 0.122.0, switches `hp_freq_limit_window` on when he likes, and has `presence_entities` on since 26 Dec (`lowering_log` and `comfort_start_after_fall` are on since 26 Dec). The three options of 0.110.0 and `two_node_weather_loss` are on since 24 Dec, `two_node_profile_observer` is on too; the switches stay
+1. The owner updates to 0.123.0, switches `two_node_airing_own_trend` on when he likes, also `hp_freq_limit_window` on when he likes, and has `presence_entities` on since 26 Dec (`lowering_log` and `comfort_start_after_fall` are on since 26 Dec). The three options of 0.110.0 and `two_node_weather_loss` are on since 24 Dec, `two_node_profile_observer` is on too; the switches stay
    unchanged for about a week.
 2. The owner sends an export after a few days up to a week. Check the open questions 1 to 8 with it.
 3. Ask the owner for the release of each feature that is ready.

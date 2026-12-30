@@ -518,6 +518,11 @@ Mit `pv_forecast_entity` plant FloorTwin die Sonne im Voraus.
   dann die Wärme, die dem Modell in den letzten 7 Tagen wirklich fehlte, und erwartet, dass ein Rücklaufventil, das seit
   zwei Tagen gleich steht, so bleibt. FloorTwin prüft jeden Tag, ob die Vorhersage damit besser ist, und nutzt den Wert
   nicht mehr, wenn sie es nach 5 Tagen nicht ist.
+- **Langsames Abkühlen ist kein Lüften (0.123.0, in Erprobung):** Fällt der Raum schnell, hält FloorTwin das für Lüften und
+  nutzt die gemessene Raumtemperatur bis zu eine Stunde lang nicht. Bei einer kleinen Schwelle (`two_node_airing_drop_k`) reicht
+  dafür auch das normale Abkühlen in einer Heizpause. Schalte **Entwicklung → Langsames Abkühlen ist kein Lüften**
+  (`two_node_airing_own_trend`) ein. Dann zählt nicht mehr mit, wie schnell der Raum in den 2 Stunden davor schon fiel. Die
+  Tabelle dort zeigt jeden schnellen Abfall und wie er gewertet wurde, auch solange die Funktion aus ist.
 - **Tagesmuster im Beobachter (0.109.0, in Erprobung):** FloorTwin lernt, zu welcher Uhrzeit das Haus regelmäßig
   wärmer oder kühler ist als erwartet. Bisher hat dieses Muster die unerklärte Wärme im Plan je nach Uhrzeit um
   mehrere kWh verschoben. Schalte **Entwicklung → Tagesmuster im Beobachter** ein, dann bleibt der Plan ruhiger. Die

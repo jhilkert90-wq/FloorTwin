@@ -2342,5 +2342,15 @@
  "mit fehlender Wärme": "with missing heat",
  "nach {h} h": "after {h} h",
  "Der Speicherplan rechnet damit.": "The storage plan counts it.",
- "Fehlende Wärme": "Missing heat"
+ "Fehlende Wärme": "Missing heat",
+ "Langsames Abkühlen ist kein Lüften": "Slow cooling is not airing",
+ "FloorTwin erkennt Lüften daran, dass der Raum schnell fällt. Dann nutzt es die gemessene Raumtemperatur bis zu eine Stunde lang nicht. Kühlt der Raum ohnehin langsam ab, zum Beispiel in einer Heizpause, reicht das bei einer kleinen Schwelle auch schon. Eingeschaltet zieht FloorTwin ab, wie schnell der Raum in den 2 Stunden davor schon fiel. Nur was darüber hinausgeht, zählt als Lüften. Schwelle, Zeitfenster und die Stunde Pause bleiben gleich, und die nächtliche Berechnung des Hausmodells ändert sich nicht.": "FloorTwin recognizes airing by a fast fall of the room. It then does not use the measured room temperature for up to an hour. If the room is cooling slowly anyway, for example during a heating pause, a small threshold is reached by that alone. Switched on, FloorTwin takes off how fast the room was already falling in the 2 hours before. Only what goes beyond that counts as airing. Threshold, time window and the hour of freeze stay the same, and the nightly fit of the house model does not change.",
+ "Nachgespielt mit 45 Tagen eines Hauses und einer Schwelle von 0,07 K in 20 Minuten: 46 statt 63 Erkennungen, bei 0,08 K 32 statt 38. Der Fehler der Raumtemperatur blieb praktisch gleich (0,088 und 0,089 K). Der Gewinn sind weniger Fehlalarme, keine bessere Vorhersage.": "Replayed with 45 days of one house and a threshold of 0.07 K in 20 minutes: 46 instead of 63 detections, with 0.08 K 32 instead of 38. The error of the room temperature stayed practically the same (0.088 and 0.089 K). The gain is fewer false alarms, not a better forecast.",
+ "Die Lüftungserkennung ist ausgeschaltet (two_node_airing_drop_k = 0).": "The airing detection is switched off (two_node_airing_drop_k = 0).",
+ "Der Vergleich beginnt mit dem nächsten schnellen Abfall der Raumtemperatur.": "The comparison starts with the next fast fall of the room temperature.",
+ "In den letzten {d} Tagen fiel der Raum {n}-mal so schnell wie beim Lüften, {m}-mal davon war es nur langsames Abkühlen. Ob der Raum dabei wirklich gelüftet wurde, weißt nur du.": "In the last {d} days the room fell {n} times as fast as with airing, {m} of them were only slow cooling. Whether the room was really aired, only you know.",
+ "Abfall": "Fall",
+ "davon schon vorher im Gang": "of it already under way",
+ "gewertet als": "counted as",
+ "Abkühlen": "Cooling"
 }

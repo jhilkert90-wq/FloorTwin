@@ -32,6 +32,10 @@ MAX_GAP_S = 2 * 3600.0           # longer pauses restart the observer
 FIRE_ON_SHARE = 0.05               # 0.80.0: fireplace share above this counts as burning
 AIRING_AFTER_FIRE_H = 2.0          # 0.80.0: no airing detection within this time after a fire
 OBS_KEEP_S = 9.5 * 3600.0
+TREND_H = 2.0                 # 0.123.0: hours before the airing window from which the room's own trend is taken …
+TREND_MIN = 4                 # … with at least this many readings …
+TREND_MIN_SPAN_S = 3600.0     # … over at least this long; less: no trend is known, every fall counts as before
+TREND_PAIR_S = 1200.0         # … from pairs of readings at least this far apart
 SETTLE_S = 3.0 * 3600.0       # 0.97.0: after a (re)start or new parameters the corrections are not logged
 REPLAY_H = 336.0              # 0.108.1: log hours recomputed with a new parameter set (0.109.0: 14 days, was 72 h) …
 REPLAY_MIN_H = 12.0           # … and the least that is enough
@@ -286,6 +290,19 @@ def disturbance_profile(n: int) -> np.ndarray:
     return np.exp(-((np.arange(n) + 0.5) * tn.STEP_H) / tau)
 
 
+def own_fall_k_per_h(obs: Sequence[Sequence[float]], end: float) -> float:
+    """How fast the room was already falling in the ``TREND_H`` hours before ``end`` [K/h], never negative (0.123.0).
+
+    The median slope over all pairs of readings: one step or one odd reading in these hours does not decide it."""
+    q = np.array([o for o in obs if end - TREND_H * 3600.0 - 90.0 <= o[0] <= end + 90.0], dtype=float)
+    if len(q) < TREND_MIN or q[-1, 0] - q[0, 0] < TREND_MIN_SPAN_S:
+        return 0.0
+    i, j = np.triu_indices(len(q), 1)
+    dt = q[j, 0] - q[i, 0]
+    far = dt >= TREND_PAIR_S
+    return max(0.0, -3600.0 * float(np.median((q[j, 1] - q[i, 1])[far] / dt[far])))
+
+
 # ---------------------------------------------------------------------------
 # Observer
 # ---------------------------------------------------------------------------
@@ -296,6 +313,7 @@ class Observer:
         # 0.109.0 (``two_node_profile_observer``): coefficients of the daily pattern (``gains``) that is known
         # heat for the filter; the disturbance is then the deviation from it.  Set by the cycle, never saved.
         self.profile: Optional[np.ndarray] = None
+        self._fall: Optional[Dict[str, Any]] = None      # 0.123.0: a fall as fast as an airing in this cycle, for the log
         self.state = self.fresh()
         if isinstance(state, dict):
             for key in self.state:
@@ -494,6 +512,7 @@ class Observer:
                 "screed_measured": bool(return_ok), "room_measured": bool(room_ok or timed_out),
                 "valve_return_corr_k": rnd(shift, 3) if return_ok and (switching or shift) else None,
                 "airing": self.in_dip,
+                **({"airing_fall": self._fall} if self._fall else {}),
                 "innovation_room": rnd(innovation[0], 4) if innovation is not None and room_ok else None,
                 "corr_screed_kw": rnd(p.cs * (x[1] - predicted[1]) / dt_all, 4) if settled else None,
                 "corr_room_kw": rnd(p.cr * (x[0] - predicted[0]) / dt_all, 4) if settled else None,
@@ -509,11 +528,14 @@ class Observer:
           disturbance is kept, so the plan expects the room to come back instead of heating against
           the dip.  A loss still there after an hour is real heat: the observer then takes the measured
           room again (the disturbance keeps its value from before the dip).
+          0.123.0 (``two_node_airing_own_trend``, under trial): what the room was already falling before the
+          window (:func:`own_fall_k_per_h`) is taken off the fall first.  Logged also while switched off.
         * Template dropout: a single jump of ``RT_JUMP_K`` against the last reading is skipped
           once; if the next reading confirms it, it is used.
         """
         from . import data as tdd
 
+        self._fall = None
         if m.room is None:
             return False
         drop_k = float(getattr(config, "TWO_NODE_AIRING_DROP_K", 0.0) or 0.0)
@@ -542,7 +564,14 @@ class Observer:
             # fire's heat leaves (owner: 3 of 16 airing starts in 14 days came after a fire)
             window_s = tdd.window_steps() * 600.0 + 90.0          # one 10-min cycle late still counts
             recent = [o[1] for o in self.state["obs"] if now - o[0] <= window_s]
-            if recent and max(recent) - m.room >= drop_k:
+            fall = max(recent) - m.room if recent else 0.0
+            airing = bool(recent) and fall >= drop_k
+            if airing:
+                own = own_fall_k_per_h(self.state["obs"], now - window_s) * tdd.window_steps() / 6.0
+                slow = fall - own < drop_k
+                self._fall = {"fall_k": rnd(fall), "own_k": rnd(own), "slow": slow}
+                airing = not (slow and config.TWO_NODE_AIRING_OWN_TREND)
+            if airing:
                 self.state["dip"] = {"ref": float(max(recent)), "t0": float(now)}
                 self.state["rt_skip"] = False
                 LOGGER.info("Observer: airing detected (room %.2f °C, %.2f °C within %.0f min)", m.room,

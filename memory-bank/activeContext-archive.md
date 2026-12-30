@@ -2,6 +2,29 @@
 Entries are kept as they were written: "Next", "Open" and "Current focus" in here are outdated. The current state and
 the open questions are in activeContext.md. New blocks go directly below this comment, newest first, unchanged. -->
 
+## Versions 0.108.0 to 0.113.1, moved on 2026-12-30
+- 0.113.1 (26 Dec): page "Einstellungen" tidied up (owner: settings far apart, should come first). Layout only.
+- 0.113.0 (26 Dec): earlier comfort start with the fall after the start, asked for by the owner, under trial.
+- 0.112.0 (25 Dec): lowering log, first step of the owner's plan against hidden errors of the lowering. Observation only.
+- 0.111.3 (25 Dec): the charts draw the coming comfort band around the shifted target (`target_shift_k` is logged now).
+- 0.111.2 (25 Dec): all defrosts stored, at most 200 per 10 Hz × 2 °C. Confirmed in the export of 25 Dec 09:29:
+  `events_full` true, 1726 defrosts.
+- 0.111.1 (25 Dec): no smallest frequency is learned from `hp_freq_limit_low_zone_above_c` (owner: 0 °C) up; the set 20 Hz
+  hold. The plan already used 20 Hz there, so the control does not change.
+- 0.110.0 (24 Dec): three options against unnecessary stops of the heat pump, under trial. Reason: on 24 Dec at 09:31 the
+  plan paused for one hour and dropped the pause after a defrost.
+- 0.109.1 (24 Dec): using the planning reserve is no longer reported as a band violation.
+- 0.109.0 (24 Dec): the unexplained heat is recomputed over 14 days of log after a parameter change; the daily pattern can
+  be known heat for the observer (under trial). The unexplained heat jumps once at the update, intended.
+- 0.108.2 (23 Dec): edge cases of failed and exchanged sensors. `tests/test_edge_cases.py` is the standing check; a new
+  sensor input or learned value belongs into it.
+- 0.108.0 (23 Dec): CSV import per area, under trial.
+
+- 0.111.0 (24 Dec): delay of the walls and wind loss (`weatherloss.py`), under trial. On the owner's
+  data the supply rises by 0.6 to 0.9 K at −10 °C, 0 to 0.4 K at 0 °C. The owner asked for a general
+  solution: FloorTwin finds the delay itself and decides itself whether to use it.
+
+
 # Active context
 
 _Last updated: 2026-12-24 (0.110.0)_

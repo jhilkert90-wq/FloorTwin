@@ -519,11 +519,11 @@ Mit `pv_forecast_entity` plant FloorTwin die Sonne im Voraus.
   `fireplace_temp_entity`). Zu Beginn zählt der gelernte mittlere Verlauf, nach einer Stunde nur die gemessene
   Temperatur. Die Tabelle dort vergleicht beide Prognosen mit der Wärme deiner letzten Feuer, auch solange die
   Funktion aus ist.
-- **Weniger unnötige Stopps der Wärmepumpe (0.110.0, in Erprobung):** drei Schalter unter **Entwicklung**.
-  *Nächste Abtauung im Plan* berücksichtigt die Wärme der kommenden Abtauung. Der Plan sieht dann keinen Überschuss, der
-  Minuten später weg ist (braucht `defrost_status_entity` und ein gelerntes Abtauprofil). *Keine kurzen Pausen* plant
-  Pausen von mindestens 3 Stunden. *Gradminuten schneller nachführen* hebt den Vorlauf sofort an, wenn die Gradminuten
-  bei laufendem Verdichter fallen sollen (NIBE).
+- **Weniger unnötige Stopps der Wärmepumpe (0.110.0, seit 0.127.0 für alle an):** Du musst nichts tun. Der Plan
+  berücksichtigt die Wärme der kommenden Abtauung und sieht deshalb keinen Überschuss, der Minuten später weg ist (braucht
+  `defrost_status_entity` und ein gelerntes Abtauprofil). Pausen plant er mit mindestens 3 Stunden. Der Vorlauf steigt sofort,
+  wenn die Gradminuten bei laufendem Verdichter fallen sollen (NIBE). Ändern kannst du das unter **Einstellungen →
+  Experteneinstellungen** mit `storage_defrost_due`, `storage_min_pause_hours` und `hp_gm_no_step_limit`.
 - **Fehlende Wärme im Plan (0.121.0, in Erprobung):** FloorTwin lernt die unerklärte Wärme langsam, deshalb rechnet der
   Plan mit zu wenig davon. Schalte **Entwicklung → Fehlende Wärme im Plan** (`two_node_missing_heat`) ein. Der Plan nimmt
   dann die Wärme, die dem Modell in den letzten 7 Tagen wirklich fehlte, und erwartet, dass ein Rücklaufventil, das seit

@@ -81,6 +81,19 @@ def test_each_feature_alone(mode, feature, caplog):
 
 
 @pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("option,value", [("storage_defrost_due", False), ("storage_min_pause_hours", 0), ("hp_gm_no_step_limit", False)])
+def test_released_features_switched_off_again(mode, option, value, caplog):
+    """Released in 0.127.0: on by default, so every other test here runs with them; this one takes them away."""
+    assert config.DEFAULTS[option] != value
+    config.set_option(option, value)
+    ha, rows = _run(mode, set(), cycles=2)
+    assert rows[-1]["defrost_due"]["used"] == (option != "storage_defrost_due") if "defrost_due" in rows[-1] else True
+    if mode != "off":
+        assert rows[-1]["storage"]["min_pause_hours"] == (0 if option == "storage_min_pause_hours" else 3)
+    _check(mode, ha, rows, caplog)
+
+
+@pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize("on", [True, False])
 def test_all_features_together_and_none(mode, on, caplog):
     ha, rows = _run(mode, {f.option for f in development.FEATURES} if on else set(), cycles=6)

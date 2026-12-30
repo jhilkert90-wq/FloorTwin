@@ -864,13 +864,13 @@ solved within a few seconds, the plan of before (without on/off) is used (`solve
 While heat is wanted, the heat pump drive does not steer the degree minutes to the stop any more
 (setpoint at least supply − 0.5 K, at the supply close to GM 0), also without the storage plan.
 
-**No short pauses (`storage_min_pause_hours`, 0.110.0, under trial, default 0 = off, switched on 3):** a pause that begins
+**No short pauses (`storage_min_pause_hours`, 0.110.0, default 3 since 0.127.0, 0 = off):** a pause that begins
 in the plan lasts at least this many hours. After "no heat" the degree minutes need about 40 minutes to reach the stop
 and up to an hour back to the start, so a planned hour without heat is hardly one. The rule covers a pause beginning now while
 the compressor runs; a compressor that already stands may start at any time, hot water may interrupt a pause, and the last
 hours of the horizon may hold the beginning of one.
 
-**The next defrost (`storage_defrost_due`, 0.110.0, under trial, off):** the plan counts defrosts as an average, every
+**The next defrost (`storage_defrost_due`, 0.110.0, default on since 0.127.0):** the plan counts defrosts as an average, every
 planned kWh times the net factor of the defrost profile. The screed of the observer follows the measured heat: between
 two defrosts it is fuller than that average path. FloorTwin books the difference, (1 − net factor) × delivered heat, at
 most 1.5 typical cycle losses and 2.5 kWh. The defrost pays it back, its end and a standing compressor clear it. Switched
@@ -986,7 +986,7 @@ FloorTwin adapts the outlet of controller C (or of the storage plan) to this (0.
   start is near. The step limit does not slow these two moves (`gm_direct` in the safety chain):
   a lower setpoint while stopping and a higher one up to the supply while standing only steer the
   degree minutes the wanted way.
-- **Degree minutes without the step limit (`hp_gm_no_step_limit`, 0.110.0, under trial, off):** with the frequency limit
+- **Degree minutes without the step limit (`hp_gm_no_step_limit`, 0.110.0, default on since 0.127.0):** with the frequency limit
   the setpoint steers the degree minutes to a target. A target below the present value needs a setpoint above the supply,
   but the upward step limit (`max_step_up_k`) could keep it below: on 24 December 2026 at 06:35 27.1 instead of 32.9 °C
   at 29.1 °C supply, and the GM rose from −204 to −179. Switched on, the limit does not apply in this case

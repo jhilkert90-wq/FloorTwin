@@ -309,6 +309,7 @@ def test_first_plan_after_start_already_has_prices():
 
 
 def test_smoothing_removes_zig_zag_from_small_price_differences():
+    config.set_option("storage_min_pause_hours", 0)            # the smoothing alone; the pause rule calms the plan as well
     config.set_option("storage_comfort_reserve_k", 0.0)        # band-edge case without the reserve
     # owner's case of 2026-12-01: room above the band, prices differing by ~1 ct per hour
     prices = [0.38, 0.39, 0.37, 0.385, 0.375, 0.39, 0.36, 0.37, 0.365, 0.38, 0.37, 0.39] + [None] * 12

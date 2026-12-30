@@ -40,7 +40,8 @@ auf Englisch in der
 ## Erste Einrichtung
 **Geführte Einrichtung (0.103.0, in Erprobung):** Schalte sie unter **Entwicklung → Geführte Einrichtung**
 ein (Ansicht *Experte*). Sie steht dann ganz oben auf der Seite **Einstellungen** und führt durch die
-folgenden Schritte: Sensoren, Hausdaten, Grenzen für den Vorlauf, Extras, die Automation mit deinen eigenen
+folgenden Schritte: Sensoren, Hausdaten, Grenzen für den Vorlauf, die Wärmepumpe (0.125.0: Gradminuten, kleinste und
+größte Leistung, Frequenzbegrenzung), Extras, die Automation mit deinen eigenen
 Entitäten fertig zum Kopieren und der Umschalter zwischen Schatten und Aktiv. Der Umschalter prüft vorher
 alles Nötige und wirkt ab dem nächsten Zyklus.
 
@@ -223,6 +224,12 @@ alles Nötige und wirkt ab dem nächsten Zyklus.
    danach `active`, damit er die Wärme in günstige Stunden verschiebt. Umschalten kannst du auch im Dashboard, oben
    auf der Seite **Einstellungen** unter *Wer steuert die Heizung?* (0.124.0): *Speicherplan* ist `active`, *Regler C* ist
    `shadow`, *Regler C ohne Speicherplan* ist `off`.
+   Solange Regler C heizt, zeigen die Diagramme und die Stunden auf **Übersicht** und **Plan & Speicher** seine eigene
+   Vorhersage; der Speicherplan ist nur zum Vergleich eingezeichnet (0.125.0).
+7. **Gradminuten (0.125.0).** Eine Wärmepumpe wie die NIBE startet und stoppt über Gradminuten. Hat dein Start-Sensor
+   (`hp_start_estimate_entity`) die Attribute `gm_start`, `gm_stop` und `gm_aux_start_difference`, nimmt FloorTwin diese.
+   Für einen Wert, den er nicht liefert, trage `hp_gm_start`, `hp_gm_stop` und `hp_gm_aux_start_difference` so ein, wie sie
+   im Menü der Wärmepumpe stehen. `hp_gm_start` 0 heißt unbekannt.
 
 Sicherheit: FloorTwin sendet nie, solange das alte Add-on **ML Heating Underfloor** noch aktiv ist
 (es beobachtet `sensor.ml_heating_state`). Um zurückzugehen, stoppe FloorTwin und starte das alte

@@ -59,6 +59,30 @@ def _num(v: Any) -> Optional[float]:
     return f if math.isfinite(f) else None
 
 
+def gm_limits(attrs: Optional[Dict[str, Any]] = None) -> Dict[str, Optional[float]]:
+    """Degree minutes at which the compressor starts and stops and how far below the start they end
+    (0.125.0): the heat pump's own values (attributes ``gm_start``, ``gm_stop``,
+    ``gm_aux_start_difference`` of ``hp_start_estimate_entity``) first, then the options.  ``start`` is
+    None while neither knows it."""
+    a = attrs or {}
+    start, stop, aux = (_num(a.get(k)) for k in ("gm_start", "gm_stop", "gm_aux_start_difference"))
+    if start is None and float(config.HP_GM_START) < 0.0:
+        start = float(config.HP_GM_START)
+    if stop is None:
+        stop = float(config.HP_GM_STOP)
+    if start is not None and stop <= start:
+        stop = 0.0                                        # cannot be: the heat pump would never run
+    if aux is None or aux < 10.0:
+        aux = float(config.HP_GM_AUX_START_DIFFERENCE)
+    return {"start": start, "stop": stop, "aux": aux}
+
+
+def aux_difference(est: Optional[Dict[str, Any]]) -> float:
+    """The aux heat's start difference: from the sensor, else the option."""
+    v = (est or {}).get("gm_aux")
+    return float(config.HP_GM_AUX_START_DIFFERENCE) if v is None else float(v)
+
+
 def read_start_estimate(states: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """State and attributes of ``hp_start_estimate_entity`` (e.g. sensor.wp_minuten_bis_start_heizen)."""
     entity = str(config.HP_START_ESTIMATE_ENTITY or "")
@@ -66,12 +90,15 @@ def read_start_estimate(states: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     if not st:
         return None
     a = st.get("attributes") or {}
+    known = _num(a.get("gm_now")) is not None or _num(a.get("gm_start")) is not None
+    gm = gm_limits(a) if known else {}
     out = {
         "minutes_to_start": _num(st.get("state")),
         "status": str(a.get("status") or "").lower() or None,
         "gm_now": _num(a.get("gm_now")),
-        "gm_start": _num(a.get("gm_start")),
-        "gm_stop": _num(a.get("gm_stop")),
+        "gm_start": gm.get("start"),
+        "gm_stop": gm.get("stop"),
+        "gm_aux": gm.get("aux"),
         "supply": _num(a.get("supply_actual_c")),
         "required_supply": _num(a.get("required_supply_c")),
         "expected_runtime_min": _num(a.get("expected_runtime_min")),
@@ -133,7 +160,7 @@ def at_gm_floor(est: Optional[Dict[str, Any]]) -> bool:
     """The GM stand at the heat pump's floor (gm_start − ``hp_gm_aux_start_difference``)."""
     if not est or est.get("gm_now") is None or est.get("gm_start") is None:
         return False
-    floor = float(est["gm_start"]) - float(config.HP_GM_AUX_START_DIFFERENCE)
+    floor = float(est["gm_start"]) - aux_difference(est)
     return float(est["gm_now"]) <= floor + GM_FLOOR_NEAR
 
 
@@ -294,12 +321,13 @@ def drive(raw: float, demand_kw: float, off: bool, *, supply: Optional[float],
         # Keep the setpoint just below the supply (GM rise slowly), at the supply near the stop.
         if supply is not None and demand_kw > 0.0:
             gm = (est or {}).get("gm_now")
-            near_stop = gm is not None and gm > RUN_NEAR_STOP_GM
+            stop = float((est or {}).get("gm_stop") or 0.0)
+            near_stop = gm is not None and gm > stop + RUN_NEAR_STOP_GM
             below = RUN_FLOOR_BELOW_K
             if gm is not None and not near_stop:
                 # deep GM (a high stage after a defrost or DHW): the GM may rise faster, as long as the
                 # stop stays RUN_MIN_TO_STOP_MIN away – the stage comes down instead of in hours
-                below = min(RUN_FLOOR_MAX_BELOW_K, max(below, (-gm - RUN_STOP_MARGIN_GM) / RUN_MIN_TO_STOP_MIN))
+                below = min(RUN_FLOOR_MAX_BELOW_K, max(below, (stop - gm - RUN_STOP_MARGIN_GM) / RUN_MIN_TO_STOP_MIN))
             floor = supply if near_stop else supply - below
             if out < floor:
                 out = floor

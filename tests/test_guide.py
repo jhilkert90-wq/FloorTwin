@@ -80,8 +80,8 @@ def test_a_new_installation_step_by_step(house, tmp_path):
     config.load()
     house.rows = []
     v = guide.view()
-    assert [s["key"] for s in v["steps"]] == ["sensors", "house", "limits", "extras", "automation", "switch"]
-    assert v["done"] == 0 and v["of"] == 5 and not v["steps"][5]["ready"]
+    assert [s["key"] for s in v["steps"]] == ["sensors", "house", "limits", "heatpump", "extras", "automation", "switch"]
+    assert v["done"] == 0 and v["of"] == 6 and not v["steps"][6]["ready"]
     for key in ("indoor_temp_entity", "target_indoor_temp_entity", "outdoor_temp_entity", "outlet_temp_entity", "inlet_temp_entity"):
         assert setup.save_sensor({"key": key, "entity": OPTIONS[key]})["ok"]
         assert not guide.set_mode({"mode": "active"})["ok"]                      # never earlier than everything is there
@@ -99,7 +99,7 @@ def test_a_new_installation_step_by_step(house, tmp_path):
     house.rows = type(house).rows
     assert _steps()["switch"]["ready"] and guide.set_mode({"mode": "active"})["ok"] and config.MODE == "active"
     v = guide.view()
-    assert v["done"] == 5 and v["steps"][5]["active"]
+    assert v["done"] == 5 and v["steps"][6]["active"]
     assert guide.set_mode({"mode": "shadow"})["ok"] and config.MODE == "shadow"
 
 
@@ -132,7 +132,7 @@ def test_the_server_refuses_to_switch_on(house, change, word):
 
 def test_without_home_assistant_only_shadow_is_possible(house, monkeypatch):
     monkeypatch.setattr(setup, "live_states", lambda now=None: None)
-    assert not guide.set_mode({"mode": "active"})["ok"] and len(guide.view()["steps"]) == 6
+    assert not guide.set_mode({"mode": "active"})["ok"] and len(guide.view()["steps"]) == 7
     _set(mode="active")
     house.states.clear()
     assert guide.set_mode({"mode": "shadow"})["ok"] and config.MODE == "shadow"
@@ -226,6 +226,33 @@ def test_only_through_home_assistant(house, monkeypatch):
     r = c.post("/api/action/mode_switch", json={"mode": "active"})
     assert r.status_code == 200 and r.json()["ok"] and config.MODE == "active"
     page = c.get("/api/settings").json()
-    assert page["guide"]["steps"][5]["done"] and "error" not in page["setup"]
+    assert page["guide"]["steps"][6]["done"] and "error" not in page["setup"]
     _set(setup_guide=False)
     assert c.get("/api/settings").json()["guide"] is None
+
+
+# ---------------------------------------------------------------- 0.125.0: the heat pump
+def _hp(**values):
+    return guide.save_heatpump({"values": values, "limit": True})
+
+
+def test_the_heat_pump_step_saves_what_the_sensor_does_not_tell(house):
+    s = _steps()["heatpump"]
+    fields = {f["key"]: f for f in s["fields"]}
+    assert not s["done"] and fields["hp_gm_start"]["value"] is None and fields["hp_gm_start"]["sensor"] is None
+    assert _hp(hp_gm_start=-60, hp_gm_stop=0, hp_min_heat_kw=1.2, two_node_p_max_kw=7.5)["ok"]
+    assert (config.HP_GM_START, config.HP_MIN_HEAT_KW, config.HP_FREQ_LIMIT_ENABLED) == (-60, 1.2, True)
+    assert _steps()["heatpump"]["done"]
+    house.states["sensor.gm"] = _st(5, gm_now=-10, gm_start=-200, gm_stop=0)
+    _set(hp_start_estimate_entity="sensor.gm")
+    fields = {f["key"]: f for f in _steps()["heatpump"]["fields"]}
+    assert fields["hp_gm_start"]["sensor"] == -200 and fields["hp_gm_aux_start_difference"]["sensor"] is None
+    assert _hp(hp_gm_start=None)["ok"] and config.HP_GM_START == 0
+
+
+@pytest.mark.parametrize("values", [{"hp_gm_start": 5}, {"hp_gm_start": -60, "hp_gm_stop": -80}, {"hp_min_heat_kw": 9.0},
+                                    {"hp_gm_stop": None}, {"hp_min_heat_kw": True}, {"hp_freq_limit_min_hz": 60, "hp_freq_limit_max_hz": 50}])
+def test_impossible_heat_pump_values_are_refused(house, values):
+    before = (config.HP_GM_START, config.HP_MIN_HEAT_KW)
+    assert not _hp(**values)["ok"] and (config.HP_GM_START, config.HP_MIN_HEAT_KW) == before
+    assert not guide.save_heatpump({"values": {}})["ok"] and not _steps()["heatpump"]["done"]

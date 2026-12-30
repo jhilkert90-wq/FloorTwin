@@ -443,7 +443,7 @@ EXPERT_AREAS: List[Tuple[str, List[Tuple[str, Tuple[str, ...], Tuple[str, ...]]]
          ("hp_freq_limit_entity", "storage_heat_limits_from_profile",
           "storage_ramp_kw_per_h", "heating_min_thermal_power_kw")),
         (N_("Gradminuten und Abtauung"),
-         ("hp_freq_limit_gm_target", "hp_gm_aux_start_difference"),
+         ("hp_gm_start", "hp_gm_stop", "hp_gm_aux_start_difference", "hp_freq_limit_gm_target"),
          ("hp_freq_limit_low_gm_tolerance", "hp_gm_no_step_limit", "hp_freq_limit_window", "hp_freq_limit_correction_by_hz", "storage_defrost_net_heat", "storage_defrost_due",
           "storage_defrost_marginal_cost", "storage_cop_from_defrost_profile", "defrost_recovery_grace_minutes")),
         (N_("Warmwasser"),

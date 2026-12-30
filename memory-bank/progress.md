@@ -1,5 +1,10 @@
 # Progress
 
+## Added (0.125.0)
+- `hpdrive.gm_limits`: start, stop, additional heat from the sensor, then `hp_gm_start`, `hp_gm_stop`, `hp_gm_aux_start_difference`.
+- `cforecast.py`: 24-h forecast of controller C on the emulator, shown on the pages while it heats; guided setup step "heatpump".
+- Fixed: pages showed the storage plan as the coming heat while controller C heats; comfort share used one band for all days.
+
 ## Added (0.124.0)
 - Under trial: `cascade_autotune` (`ctune.py`, `hpsim.py`): weekly replay of 28 days with 48 combinations, held-out comparison.
 - Card "Wer steuert die Heizung?" (`settings.control_view`, action `control_mode`): storage plan, controller C, controller C alone.

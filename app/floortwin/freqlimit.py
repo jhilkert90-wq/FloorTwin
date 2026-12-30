@@ -691,7 +691,8 @@ def gm_target(est: Optional[Dict[str, Any]], mode: str, lagging: bool = False) -
     if not est or est.get("gm_start") is None:
         return None
     start = float(est["gm_start"])
-    aux = start - float(config.HP_GM_AUX_START_DIFFERENCE)
+    from .hpdrive import aux_difference
+    aux = start - aux_difference(est)
     if mode == "low":
         want = start - float(config.HP_FREQ_LIMIT_LOW_GM_TOLERANCE)
     elif mode == "smallest":
@@ -699,7 +700,7 @@ def gm_target(est: Optional[Dict[str, Any]], mode: str, lagging: bool = False) -
     else:
         want = float(config.HP_FREQ_LIMIT_GM_TARGET)
         if lagging:
-            diff = float(config.HP_GM_AUX_START_DIFFERENCE)
+            diff = aux_difference(est)
             want = min(want, start - MAX_STAGE_SHARE * diff - MAX_STAGE_EXTRA_GM)
     return max(want, aux + AUX_MARGIN_GM)
 

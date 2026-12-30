@@ -431,7 +431,7 @@ def _window_difference(row: dict, fl: dict, cap: int, diff: int) -> str:
 def _window_chain(fl: dict) -> list:
     """0.115.0: the frequency of a heating window, step by step."""
     w = fl["window"]
-    out = [t("**1. Wärme:** laut Plan sollen {net} kW ankommen, Abtauungen eingerechnet.", net=_f(w["net_kw"], 2))]
+    out = [t("**1. Wärme:** {net} kW sollen ankommen, Abtauungen eingerechnet.", net=_f(w["net_kw"], 2))]
     if w.get("minutes") is not None:
         out.append(t("**2. Heizfenster:** es läuft seit {a} min und dauert etwa {b} min. Bei der Rechnung zählen die nächsten {c} min "
                      "und die {kwh} kWh, die Abtauung und Erholung kosten.", a=w["elapsed_min"], b=w["minutes"], c=w["rest_min"],

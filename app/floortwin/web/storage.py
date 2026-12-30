@@ -381,13 +381,17 @@ COMFORT_MIN_BAND_K = 0.1      # 0.93.0: the band of the overview figure is at le
 COMFORT_C_BAND_K = 0.2        # without an executed storage plan controller C holds the target ± this
 
 
+def _plan_band() -> tuple:
+    return (max(float(config.PRICE_EXPENSIVE_OFFSET_K), COMFORT_MIN_BAND_K),
+            max(float(config.PRICE_CHEAP_OFFSET_K), float(config.PV_OFFSET_K), COMFORT_MIN_BAND_K))
+
+
 def comfort_band() -> Dict[str, Any]:
     """The band the overview judges the room by (0.93.0): with ``storage_mode: active`` the
     lowering and the larger pre-heating of the options, at least ``COMFORT_MIN_BAND_K`` per side;
     otherwise ± ``COMFORT_C_BAND_K``."""
     if str(config.STORAGE_MODE) == "active":
-        lo = max(float(config.PRICE_EXPENSIVE_OFFSET_K), COMFORT_MIN_BAND_K)
-        hi = max(float(config.PRICE_CHEAP_OFFSET_K), float(config.PV_OFFSET_K), COMFORT_MIN_BAND_K)
+        lo, hi = _plan_band()
         return {"lower_k": lo, "upper_k": hi, "source": "storage"}
     return {"lower_k": COMFORT_C_BAND_K, "upper_k": COMFORT_C_BAND_K, "source": "C"}
 
@@ -396,12 +400,15 @@ def comfort_view(days: int = 7) -> Dict[str, Any]:
     """Time in the comfort band over the last ``days`` (0.93.0): share, hours below and above."""
     from .. import planeval
     band = comfort_band()
+    lo, hi = _plan_band()
 
     def build():
-        out = planeval.band_comfort(_rows(days), band["lower_k"], band["upper_k"])
-        out.update(days=days, source=band["source"])
+        # 0.125.0: every cycle by the band of the one that was in charge then
+        out = planeval.band_comfort(_rows(days), lo, hi, c_k=COMFORT_C_BAND_K)
+        out.update(days=days, source=band["source"], band_lower_k=round(band["lower_k"], 2),
+                   band_upper_k=round(band["upper_k"], 2))
         return out
-    return _cached(("comfort", days, band["lower_k"], band["upper_k"]), build)
+    return _cached(("comfort", days, lo, hi, band["source"]), build)
 
 
 # ------------------------------------------------------------------ replay (background thread)

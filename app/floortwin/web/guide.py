@@ -1,7 +1,7 @@
-"""Guided setup (0.103.0, option ``setup_guide``): six steps from the sensors to switching on.
+"""Guided setup (0.103.0, option ``setup_guide``): seven steps from the sensors to switching on.
 
-1. sensors, 2. house data, 3. supply limits, 4. extras (optional), 5. the automation with the
-installation's own entities, 6. watch and switch on.  Each step says whether it is done; the checks are
+1. sensors, 2. house data, 3. supply limits, 4. the heat pump (0.125.0), 5. extras (optional), 6. the automation
+with the installation's own entities, 7. watch and switch on.  Each step says whether it is done; the checks are
 those of the setup check (:mod:`floortwin.web.setup`).
 
 The switch between ``shadow`` and ``active`` asks the server: :func:`requirements` is evaluated again
@@ -24,6 +24,7 @@ from .. import building, config, outputs, units
 from ..i18n import N_, num, t
 from . import guide_yaml, sensors, setup
 from .data import _parse_ts, last_cycle, recent_cycles
+from .settings import control_view
 
 LOGGER = logging.getLogger(__name__)
 
@@ -137,6 +138,47 @@ def _limits_step(states: Dict[str, Any]) -> Dict[str, Any]:
             hint += " " + t("Das liegt über deiner Grenze: An sehr kalten Tagen würde es zu kühl.")
     return {"key": "limits", "title": t("Grenzen für den Vorlauf"), "done": bool(_load().get("limits")), "text": text,
             "hint": hint, "min": lo, "max": hi}
+
+
+# what the heat pump tells (entities) and what the person has to enter: option, label, unit, smallest, largest
+HP_ENTITIES = ("hp_start_estimate_entity", "hp_compressor_frequency_entity", "hp_time_to_defrost_entity",
+               "hp_evaporator_temperature_entity", "hp_freq_limit_control_entity")
+HP_FIELDS = (
+    ("hp_gm_start", N_("Start bei Gradminuten"), "GM", -2000.0, 0.0),
+    ("hp_gm_stop", N_("Stopp über Gradminuten"), "GM", -500.0, 500.0),
+    ("hp_gm_aux_start_difference", N_("Startdifferenz Zusatzheizung"), "GM", 10.0, 2000.0),
+    ("hp_min_heat_kw", N_("Kleinste Heizleistung"), "kW", 0.1, 10.0),
+    ("two_node_p_max_kw", N_("Größte Heizleistung"), "kW", 1.0, 50.0),
+    ("hp_freq_limit_min_hz", N_("Kleinste einstellbare Frequenzgrenze"), "Hz", 10.0, 60.0),
+    ("hp_freq_limit_max_hz", N_("Größte Frequenz"), "Hz", 40.0, 200.0),
+)
+HP_FROM_SENSOR = {"hp_gm_start": "gm_start", "hp_gm_stop": "gm_stop", "hp_gm_aux_start_difference": "gm_aux_start_difference"}
+
+
+def _told(states: Dict[str, Any]) -> Dict[str, float]:
+    """The degree-minute values the start sensor tells; they come before the options."""
+    a = (states.get(str(config.HP_START_ESTIMATE_ENTITY or "")) or {}).get("attributes") or {}
+    out = {}
+    for option, name in HP_FROM_SENSOR.items():
+        v = a.get(name)
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            out[option] = float(v)
+    return out
+
+
+def _heatpump_step(states: Dict[str, Any], live: bool) -> Dict[str, Any]:
+    told = _told(states)
+    fields = []
+    for option, label, unit, lo, hi in HP_FIELDS:
+        own = float(getattr(config, option.upper()))
+        unknown = option == "hp_gm_start" and own >= 0.0
+        fields.append({"key": option, "label": t(label), "unit": unit, "sensor": told.get(option),
+                       "value": None if unknown else own})
+    rows = [setup._sensor_item(s, states, live, False) or setup._unset(s, t(s.help))
+            for s in (sensors.BY_KEY[k] for k in HP_ENTITIES)]
+    return {"key": "heatpump", "title": t("Wärmepumpe"), "done": bool(_load().get("heatpump")), "items": rows,
+            "fields": fields, "limit": bool(config.HP_FREQ_LIMIT_ENABLED), "text": t(
+                "So weiß FloorTwin, wann deine Wärmepumpe startet und stoppt und wie klein und groß sie heizen kann. Die Gradminuten kommen aus dem Sensor, wenn er sie liefert, sonst aus den Feldern. Die Werte stehen im Menü oder in der Anleitung der Wärmepumpe. Arbeitet sie nicht mit Gradminuten, lass den Start leer.")}
 
 
 def _extras_step(states: Dict[str, Any], live: bool) -> Dict[str, Any]:
@@ -274,11 +316,13 @@ def _switch_step(states: Optional[Dict[str, Any]], linked: bool) -> Dict[str, An
         mae = tf.auto_info().get("val_mae_4h")
         info.append(t("Das Modell sagt den Raum 4 Stunden voraus auf ±{v} K genau vorher.", v=num(mae, 2))
                     if isinstance(mae, (int, float)) else t("Der nächtliche Fit hat dein Haus noch nicht gelernt; FloorTwin rechnet mit den Hausdaten."))
+        mode = next((m["label"] for m in control_view()["modes"] if m["key"] == str(config.STORAGE_MODE)), "–")
+        info.append(t("Nach dem Einschalten steuert: {m}. Das stellst du ganz oben auf dieser Seite um.", m=mode))
     warn = []
     if not active and days < WATCH_DAYS:
         warn.append(t("Empfohlen sind mindestens {n} Tage zum Beobachten.", n=WATCH_DAYS))
     if not active and not linked:
-        warn.append(t("Schritt 5 ist noch offen: Ohne Automation kommt der Vorlauf nicht bei der Wärmepumpe an."))
+        warn.append(t("Der Schritt „Automation anlegen“ ist noch offen: Ohne Automation kommt der Vorlauf nicht bei der Wärmepumpe an."))
     return {"key": "switch", "title": t("Beobachten und einschalten"), "done": active, "active": active, "checks": checks,
             "ready": active or all(c["ok"] for c in checks), "info": info, "warn": warn, "text": t(
                 "FloorTwin regelt. Zurück in den Schattenbetrieb geht jederzeit.") if active else t(
@@ -286,14 +330,14 @@ def _switch_step(states: Optional[Dict[str, Any]], linked: bool) -> Dict[str, An
 
 
 def view(live: bool = True) -> Optional[Dict[str, Any]]:
-    """The six steps, None while the feature is off."""
+    """The steps, None while the feature is off."""
     if not enabled():
         return None
     states = setup.live_states() if live else None
     is_live = states is not None
     known = states if states is not None else setup._health_states()
     auto = _automation_step(known, is_live)
-    steps = [_sensors_step(known, is_live), _house_step(), _limits_step(known), _extras_step(known, is_live), auto,
+    steps = [_sensors_step(known, is_live), _house_step(), _limits_step(known), _heatpump_step(known, is_live), _extras_step(known, is_live), auto,
              _switch_step(states, auto["done"])]
     needed = [s for s in steps if s["done"] is not None]
     return {"steps": steps, "done": sum(1 for s in needed if s["done"]), "of": len(needed)}
@@ -330,6 +374,38 @@ def save_limits(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     if ok:
         config.load()
         _save(limits=True)
+    return {"ok": bool(ok), "message": msg}
+
+
+def save_heatpump(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """``{"values": {option: number}, "limit": bool}`` – only the fields of :data:`HP_FIELDS`; an empty start = unknown."""
+    from .. import supervisor
+    if _off():
+        return _off()
+    body = body if isinstance(body, dict) else {}
+    values, limit = body.get("values"), body.get("limit")
+    if not isinstance(values, dict) or not isinstance(limit, bool):
+        return {"ok": False, "message": t("Unbekannte Option.")}
+    changes: Dict[str, Any] = {"hp_freq_limit_enabled": limit}
+    for option, label, unit, lo, hi in HP_FIELDS:
+        if option not in values:
+            continue
+        raw = values[option]
+        if raw is None and option == "hp_gm_start":
+            raw = 0
+        if isinstance(raw, bool) or not isinstance(raw, (int, float)) or not lo <= raw <= hi:
+            return {"ok": False, "message": t("{x}: erlaubt sind {a} bis {b} {u}.", x=t(label), a=num(lo, 1 if unit == "kW" else 0),
+                                              b=num(hi, 1 if unit == "kW" else 0), u=unit)}
+        changes[option] = config._coerce(config.DEFAULTS[option], raw)
+    new = {o: changes.get(o, getattr(config, o.upper())) for o, *_ in HP_FIELDS}
+    if new["hp_gm_start"] < 0 and new["hp_gm_stop"] <= new["hp_gm_start"]:
+        return {"ok": False, "message": t("Der Stopp muss über dem Start liegen.")}
+    if new["two_node_p_max_kw"] <= new["hp_min_heat_kw"] or new["hp_freq_limit_max_hz"] <= new["hp_freq_limit_min_hz"]:
+        return {"ok": False, "message": t("Der größte Wert muss über dem kleinsten liegen.")}
+    ok, msg = supervisor.save_options(changes)
+    if ok:
+        config.load()
+        _save(heatpump=True)
     return {"ok": bool(ok), "message": msg}
 
 

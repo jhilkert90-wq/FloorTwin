@@ -81,6 +81,8 @@
   "hp_freq_limit_min_hz",
   "hp_freq_limit_switch_entity",
   "hp_gm_aux_start_difference",
+  "hp_gm_start",
+  "hp_gm_stop",
   "hp_heat_feedback_k_per_kwh",
   "hp_min_heat_kw",
   "hp_off_below_supply_k",

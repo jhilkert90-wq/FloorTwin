@@ -1,5 +1,11 @@
 # Learnings
 
+## Controller C in charge for the first time (2026-12-30, owner's export of 14:29)
+- One cycle only. Recomputed by hand: 0.756 kW demand = the cycle's value. The heat pump delivers at least 2.05 kW (20 Hz), so the
+  room stays warm and falls slowly; the forecast on the emulator runs through until about 10 h, the storage plan paused twice.
+- A band belongs to the control that was in charge: judged by controller C's ±0.2 K the plan's 7 days had 63 %, by their own 94 %.
+- `two_node_horizon_hours` is 12: a forecast over 24 h needs its own inputs.
+
 ## Tuning controller C by replay (2026-12-30, owner's export of 14 to 30 Dec)
 - 2517 cycles, none with controller C in charge: tuning from its own operation is impossible, only a replay works.
 - Emulator against the real heat pump, 16 days: starts 21 against 22, heat per 3 h correlation 0.90, mean error 0.40 kW, mean 1.98 against
@@ -7,7 +13,7 @@
 - The owner's 2 / 12 h / 2.5 h stay: best other combination 0.6 % better on held-out days. In sample it looked like 7.5 %, so
   never judge a tuning on the days it was chosen on.
 - Simulated houses: light or heavy screed, old, well insulated 21 to 23 % better; deliberately bad start values 30 to 53 %.
-- `hpsim.py` is a degree-minute heat pump with variable output, start fixed at −200, compared with one installation only. A hysteresis
+- `hpsim.py` is a degree-minute heat pump with variable output, start from sensor or option (0.125.0, before fixed at −200), compared with one installation only. A hysteresis
   or fixed-output heat pump needs its own emulator before the result means anything (owner asked, 30 Dec).
 - A longer screed time halves the starts and costs 0.01 K; the cost of a start (0.02) decides, not the control error.
 

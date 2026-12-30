@@ -165,9 +165,15 @@ configuration:
   hp_min_heat_kw:
     name: '[WP] Mindest-Heizleistung (kW)'
     description: 'Kleinere Anforderungen dürfen länger warten (proportional) und laufen dann als Block auf Mindestleistung statt zu kriechen.'
+  hp_gm_start:
+    name: '[WP] Startwert der Gradminuten (0 = unbekannt)'
+    description: 'Bei diesen Gradminuten startet der Verdichter (NIBE: z. B. -200). Gilt nur, wenn der Sensor „Minuten bis Start“ kein Attribut gm_start liefert. Der Sensor geht immer vor. 0 = unbekannt; das Nachspielen von Regler C nimmt dann -200 an.'
+  hp_gm_stop:
+    name: '[WP] Stoppwert der Gradminuten'
+    description: 'Steigen die Gradminuten über diesen Wert, geht der Verdichter aus (NIBE: 0). Gilt nur, wenn der Sensor kein Attribut gm_stop liefert.'
   hp_gm_aux_start_difference:
     name: '[WP] Startdifferenz Zusatzheizung in GM (Standard 150)'
-    description: 'Die Wärmepumpe zählt die Gradminuten nicht tiefer als GM-Start minus diesen Wert (NIBE: Startdifferenz Zusatzheizung, z. B. -200 - 150 = -350). Während der Warmwasserbereitung führt FloorTwin die Gradminuten knapp unter GM-Start (mindestens 50 GM über dieser Grenze), wenn danach Wärme gebraucht wird – die Wärmepumpe heizt dann ohne neuen Start weiter.'
+    description: 'Gilt, wenn der Sensor kein Attribut gm_aux_start_difference liefert. Die Wärmepumpe zählt die Gradminuten nicht tiefer als GM-Start minus diesen Wert (NIBE: Startdifferenz Zusatzheizung, z. B. -200 - 150 = -350). Während der Warmwasserbereitung führt FloorTwin die Gradminuten knapp unter GM-Start (mindestens 50 GM über dieser Grenze), wenn danach Wärme gebraucht wird – die Wärmepumpe heizt dann ohne neuen Start weiter.'
   hp_freq_limit_enabled:
     name: '[WP] Verdichter-Frequenzgrenze'
     description: 'FloorTwin gibt die Verdichterfrequenz (Hz), die die gewünschte Wärme liefert, aus dem gelernten Verdichterprofil auf die Ausgangs-Entität aus. Deine Automation gibt sie an die maximale Frequenz der Wärmepumpe weiter. Während der Begrenzung werden die Gradminuten tief gehalten (hohe Stufe gewünscht) bzw. flach, wenn die kleinste Stufe reicht. Aus = der Ausgang zeigt den Maximalwert.'

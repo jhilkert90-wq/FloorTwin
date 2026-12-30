@@ -59,7 +59,7 @@ def _gains(monkeypatch, mode):
     monkeypatch.setattr(storage, "plan", spy_plan)
     monkeypatch.setattr(controller, "cascade", spy_c)
     monkeypatch.setattr(cycle.FloorTwin, "_comfort_start", spy_start)
-    monkeypatch.setattr(cycle.FloorTwin, "_heat_path", lambda self, n, source: np.full(n, 2.5))
+    monkeypatch.setattr(cycle.FloorTwin, "_heat_path", lambda self, n, source, expected=None: np.full(n, 2.5))
     ft = cycle.FloorTwin(FakeHA(dict(BASE, **{"sensor.room": 22.3, "input_number.target": 22.3})))
     ft.observer.state.update(t=T0 - 600, x=[22.3, 24.5, -0.8], P=[[4e-4, 0, 0], [0, 0.05, 0], [0, 0, 1e-6]],
                              dist_slow=-0.8)

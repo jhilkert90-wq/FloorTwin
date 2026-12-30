@@ -160,7 +160,8 @@ def test_why_blocking_shadow_and_bad_plan():
 def test_why_controller_c_only_and_empty():
     row = _row(T)
     row["C"]["source"] = "C"
-    assert "Regler C regelt" in {i["key"]: i["text"] for i in why.explain(row)}["Speicherplan"]
+    said = {i["key"]: i["text"] for i in why.explain(row)}
+    assert "steuert nicht" in said["Speicherplan"]       # 0.125.0
     assert why.explain(None)[0]["key"] == "Noch keine Daten"
     assert why.explain({"type": "cycle"}) == []
 
@@ -1618,6 +1619,9 @@ def test_status_extras_comfort_in_the_band(client):
     assert c["source"] == "storage" and c["band_lower_k"] == 0.2 and c["band_upper_k"] == 0.5
     assert c["hours_below"] == pytest.approx(1.0) and c["hours_above"] == 0.0 and c["days"] == 7
     config.set_option("storage_mode", "off")
+    for r in rows:                                       # 0.125.0: the band of whoever was in charge then
+        r["C"] = dict(r["C"], source="C")
+    _write_log(rows)
     web_storage.clear_cache()
     c = client.get("/api/status_extras").json()["comfort"]
     assert c["source"] == "C" and c["hours_above"] == pytest.approx(2.0) and c["hours_below"] == pytest.approx(1.0)

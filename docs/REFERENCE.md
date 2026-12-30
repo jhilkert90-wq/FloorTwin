@@ -640,6 +640,20 @@ works with the flows at the end, and the recommendation shows *am Ende erwartet*
 all valves are set – also for circuits marked *nicht verstellen*. The caption under the table shows
 the learned values; the samples are in the export (`pressure_samples.csv`).
 
+**Before and after (`balance_compare`, 0.128.0, under trial, off):** two more cards on the page.
+- *Vorschlag: Testverstellung*: at most 4 rooms, each moved by 0.15 to 0.30 K against the mean in the direction that also helps; rooms
+  far from the mean with little scatter and few circuits come first. Fully open circuits are never raised and at least 3 circuits stay
+  untouched. "Noch nicht verstellen" stays until 5 nights with the controller that heats now are there. The button copies the values
+  into the reading form; nothing is saved by it. The card disappears while the last change still gathers nights and once
+  a change was clear enough to rate the model.
+- *Vorher und nachher*: every valve state against the last one that had nights (at most its last 28). Per room: deviation before,
+  expected change (kept from the moment of the reading) and measured change ± standard error at the same outdoor temperature. Per valve:
+  the flow that fits the return temperature, compared with the untouched circuits. Below 5 nights on a side it only collects.
+- Every night record now says who heated (`run.mode`: `storage`, `C`, `mixed`), read from the cycle log, so nights older than about 14 days
+  have no entry. Nights are compared per controller; if that is not possible, the page says so and gives no verdict.
+- "Von der erwarteten Wirkung kamen … % an" and the coupling of the rooms are information; the recommendation still uses 3 W/m²K.
+- The export has `compare.json`, `compare_rooms.csv`, `compare_circuits.csv` and the columns `run_*` in `nights.csv`.
+
 **Lock nights (0.49.0):** in *Nächte (sperren)* tick *sperren* (and optionally a note, e.g. "15
 Personen im WZ") for nights that do not fit the normal case and press *Sperren übernehmen*. Locked
 nights stay in the list and in the export but do not count for the means and the recommendation; a

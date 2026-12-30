@@ -8,6 +8,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.128.0] - 2026-12-30
+
+### Added
+- **Abgleich prüfen: vorher und nachher** (`balance_compare`, under trial, off by default): the page **Heizkreise** proposes a test change
+  of few valves that is large enough to be measured, says when enough nights are there, and after every change of the
+  valves compares the expected with the measured effect per room and per valve, at the same outdoor temperature.
+- The hydraulic balancing notes for every night whether the storage plan or controller C heated, and keeps its expectation when you
+  enter a new reading. The balancing export contains both.
+
+### Fixed
+- A page that was just refreshing could overwrite an edit made in that moment.
+
 ## [0.127.0] - 2026-12-30
 
 ### Changed
@@ -2780,7 +2792,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.127.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.128.0...HEAD
+[0.128.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.127.0...v0.128.0
 [0.127.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.126.0...v0.127.0
 [0.126.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.125.0...v0.126.0
 [0.125.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.124.0...v0.125.0

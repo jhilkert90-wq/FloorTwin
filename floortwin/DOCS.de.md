@@ -536,6 +536,14 @@ Mit `pv_forecast_entity` plant FloorTwin die Sonne im Voraus.
   FloorTwin gleich mit den vorhandenen Tagen und wartet nicht auf die Nacht (0.126.0). Die Tabelle dort zeigt
   das Ergebnis auch, solange die Funktion aus ist. Ausgeschaltet gelten wieder deine Einstellungen. Nur für Wärmepumpen,
   die wie die NIBE über Gradminuten starten und stoppen und ihre Leistung anpassen; mit einer anderen lass sie aus.
+- **Hydraulischen Abgleich prüfen (0.128.0, in Erprobung):** Verstellst du viele Ventile nur ein wenig, geht die Wirkung
+  im Rauschen der Nächte unter. Schalte **Entwicklung → Abgleich prüfen: vorher und nachher** (`balance_compare`) ein. Die Seite
+  *Heizkreise* schlägt dann eine Testverstellung vor: wenige Ventile, dafür so weit, dass es messbar ist. Sie sagt, wann genug
+  Nächte mit dem jetzigen Regler da sind. Stell die Ventile ein, lies **alle** Kreise neu ab und trag die Ablesung ein. FloorTwin
+  hält fest, was es erwartet, und zeigt nach 5 Nächten je Raum und je Ventil, was erwartet war und was gemessen wurde, bei
+  gleicher Außentemperatur. Es zählt nur Nächte desselben Reglers (Speicherplan oder Regler C), wenn genug davon da sind. Bleib
+  deshalb von den Nächten davor bis zu den Nächten danach bei einem Regler. Die Ventile stellst immer du ein, und an der
+  Regelung ändert sich nichts.
 - **Langsames Abkühlen ist kein Lüften (0.123.0, in Erprobung):** Fällt der Raum schnell, hält FloorTwin das für Lüften und
   nutzt die gemessene Raumtemperatur bis zu eine Stunde lang nicht. Bei einer kleinen Schwelle (`two_node_airing_drop_k`) reicht
   dafür auch das normale Abkühlen in einer Heizpause. Schalte **Entwicklung → Langsames Abkühlen ist kein Lüften**

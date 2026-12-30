@@ -2058,6 +2058,41 @@ function recHTML(R) {
     <p class="sub">${tr("Die neue Ablesung nach dem Einstellen trägst du unten unter „Bearbeiten“ ein („Übernommen – neuer Stand“).")}</p></div>`;
 }
 
+// 0.128.0 (under trial): a test change that can be measured, and what every change of the valves really did
+function compareHTML(P) {
+  if (!P) return "";
+  if (P.error) return `<div class="card mt"><h3>${tr("Vorher und nachher")}</h3><p class="sub">${tr("Der Vergleich ließ sich nicht berechnen, Einzelheiten stehen im Protokoll des Add-ons.")}</p></div>`;
+  const T = P.test, ing = S.meta && S.meta.ingress;
+  const table = (heads, rows) => `<div class="scroll"><table class="t"><thead><tr>${heads.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+  let out = "";
+  if (T) {
+    const state = T.ready ? `<p><span class="pill ok">${tr("Bereit")}</span> ${tr("{0} Nächte mit dem jetzigen Regler ({1}) sind da. Du kannst verstellen.", [T.nights_ready, esc(T.mode_text)])}</p>`
+      : `<p><span class="pill warn">${tr("Noch nicht verstellen")}</span> ${tr("Erst {0} von {1} Nächten mit dem jetzigen Regler ({2}). Der Vergleich braucht vorher und nachher denselben Regler.", [T.nights_ready, T.need, esc(T.mode_text)])}</p>`;
+    out += `<div class="card mt"><h3>${tr("Vorschlag: Testverstellung")}</h3>
+      <p class="sub">${tr("Wenige Ventile, dafür so weit, dass die Wirkung messbar ist. Jeder dieser Räume bewegt sich in die Richtung, die auch dem Abgleich hilft. Alle anderen Kreise bleiben als Vergleich unverändert. Stell das statt der Empfehlung oben ein, nicht zusätzlich. Es dient dem Messen und gleicht die Räume noch nicht vollständig an.")}</p>
+      ${state}
+      ${table([tr("Kreis"), tr("Raum"), tr("jetzt l/min"), tr("einstellen"), "Δ"], T.circuits.map((c) => [esc(c.circuit), esc(c.room), fmt(c.now, 2), `<b>${fmt(c.new, 2)}</b>`, signed(c.delta)]))}
+      <p class="sub">${tr("Reihenfolge: erst drosseln, dann öffnen, zum Schluss alle Durchflüsse ablesen –")} ${T.circuits.map((c) => esc(c.circuit)).join(" → ")}</p>
+      <details class="mt"><summary class="sub">${tr("Erwartete Wirkung je Raum")}</summary>${table([tr("Raum"), tr("Abw. Mittel K"), tr("erwartet"), tr("möglich")], T.rooms.map((r) => [r.tested ? `<b>${esc(r.room)}</b>` : esc(r.room), signed(r.now), signed(r.exp), `${signed(r.exp_lo)} ${tr("bis")} ${signed(r.exp_hi)}`]))}
+      <p class="sub">${tr("Gegenüber dem Mittel der Räume. Wie stark sich die Räume untereinander ausgleichen, ist noch nicht gemessen, daher der Bereich. Vorlauf {0} K.", [signed(T.supply)])}</p></details>
+      <p>${tr("Danach die Ventile mindestens {0} gültige Nächte so lassen und beim selben Regler bleiben.", [T.nights_after])}</p>
+      ${ing ? `<button class="btn" id="baltest">${tr("Werte in die neue Ablesung eintragen")}</button> <span class="sub">${tr("Gespeichert wird erst, wenn du dort die abgelesenen Werte bestätigst.")}</span>` : ""}</div>`;
+  }
+  const one = (c) => {
+    const sup = c.supply ? `<p class="sub">${tr("Vorlauf bei gleicher Wärme: erwartet {0} K, gemessen {1} ± {2} K.", [signed(c.supply_expected), signed(c.supply.k), fmt(c.supply.se, 2)])}</p>` : "";
+    return `<p><b>${esc(c.text)}</b></p>${c.learned ? `<p>${esc(c.learned)}</p>` : ""}
+      ${c.hints.map((h) => `<p class="warnbox">${esc(h)}</p>`).join("")}
+      ${c.rooms.length ? table([tr("Raum"), tr("Abw. vorher K"), tr("erwartet"), tr("gemessen"), tr("Ergebnis")], c.rooms.map((r) => [esc(r.room), signed(r.before), signed(r.exp), `<b>${signed(r.k)}</b> ± ${fmt(r.se, 2)}`, esc(r.text)])) : ""}
+      ${c.enough && c.circuits.length ? `<details class="mt"><summary class="sub">${tr("Verstellte Ventile: Passt der Rücklauf zur Ablesung?")}</summary>${table([tr("Kreis"), tr("Raum"), tr("vorher l/min"), tr("abgelesen"), tr("laut Rücklauf"), tr("Ergebnis")], c.circuits.map((x) => [esc(x.circuit), esc(x.room), fmt(x.before, 2), fmt(x.after, 2), fmt(x.implied, 2), esc(x.text)]))}<p class="sub">${tr("Aus Rücklauf, Vorlauf und Raum geschätzt, im Vergleich zu den unveränderten Kreisen.")}</p></details>` : ""}
+      ${sup}<p class="sub">${tr("Nächte vorher: {0} ({1}, außen {2} °C), nachher: {3} ({4}, außen {5} °C). Gemessen ist die Änderung bei gleicher Außentemperatur, ± ist der Standardfehler.", [c.nights_before, esc(c.modes_before), fmt(c.outdoor_before, 1), c.nights_after, esc(c.modes_after), fmt(c.outdoor_after, 1)])}</p>`;
+  };
+  const head = (c) => `${tr("Stand {0} → {1}", [c.base, c.revision])}${c.since ? `, ${dayTime(c.since).slice(0, 6)}` : ""}${c.note ? ` (${esc(c.note)})` : ""}`;
+  const st = P.states;
+  out += `<div class="card mt"><h3>${tr("Vorher und nachher")}</h3>${st.length ? `<h4>${head(st[0])}</h4>${one(st[0])}${st.slice(1).map((c) => `<details class="mt"><summary>${head(c)}</summary>${one(c)}</details>`).join("")}`
+    : `<p class="sub">${tr("Der Vergleich beginnt, sobald du nach dem Verstellen der Ventile eine neue Ablesung einträgst.")}</p>`}</div>`;
+  return out;
+}
+
 function renderCircuits(root) {
   const C = S.circuits || {};
   if (!C.configured) {
@@ -2087,6 +2122,7 @@ function renderCircuits(root) {
       <div class="mt">${actionBtn("balance_run", tr("Jetzt auswerten"), { confirm: tr("Die letzten Nächte jetzt neu auswerten?") })} <span class="sub act-msg">${C.run_requested ? tr("Auswertung angestoßen – das Ergebnis kommt mit dem nächsten Zyklus.") : ""}</span></div>${actionNote()}
     </div>
     ${recHTML(C.recommendation)}
+    ${compareHTML(C.compare)}
     <div class="card mt"><h3>${tr("Räume")}</h3><div class="scroll"><table class="t"><thead><tr><th>${tr("Raum")}</th><th>${tr("Rolle")}</th><th>${dayMeans ? tr("Tagesmittel °C") : tr("Nacht °C")}</th>${dayMeans ? `<th>${tr("Nacht °C")}</th>` : ""}<th>${tr("Abw. Ziel K")}</th><th>${tr("Abw. Mittel K")}</th><th>${tr("Verlauf")}</th><th>${tr("Wärme W")}</th><th>W/m²</th><th>${tr("Boden W/m²K")}</th></tr></thead><tbody>${roomRows}</tbody></table></div>
       <p class="sub">${dayMeans ? tr("Tagesmittel = bereinigtes Mittel der ganzen Tage seit dem letzten Stand; die Nachtwerte stehen zum Vergleich daneben. Abgeglichen wird die Abweichung vom Mittel der geregelten Räume.") : tr("Nachtwert = Mittel der letzten Stunde des Nachtfensters. Abgeglichen wird die Abweichung vom Mittel der geregelten Räume.")}</p></div>
     ${C.trend.series.length ? `<div class="mt">${chartCard("bal-trend", tr("Abweichung vom Mittel der Räume je Nacht (K)"), chartH(320), tr("Gepunktete Linien: neue Ventilstände."))}</div>` : ""}
@@ -2793,6 +2829,19 @@ function wireBalanceEdit(root) {
   const cols = balCols(E);
   wireForms(root, { balrooms: cols.rooms, baldists: cols.dists, balcircuits: cols.circuits });
   wireDiscard();
+  const fill = $("#baltest");
+  if (fill) fill.addEventListener("click", () => {
+    const by = {};
+    S.circuits.compare.test.circuits.forEach((c) => { by[c.circuit] = c.new; });
+    const rows = E.reading.map((r) => ({ ...r, verstellt: r.Kreis in by, abgelesen: r.Kreis in by ? by[r.Kreis] : r.bisher }));
+    const old = document.getElementById("balread"), tmp = document.createElement("div");
+    tmp.innerHTML = editTable("balread", READ_COLS, rows);
+    old.replaceWith(tmp.querySelector("#balread"));
+    const det = document.getElementById("balread").closest("details");
+    det.open = true;
+    S.dirty = true; showDirty();
+    det.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
   root.addEventListener("change", async (e) => {
     if (e.target.id !== "balcsv") return;
     const file = e.target.files[0];
@@ -2827,13 +2876,14 @@ async function show() {
   if (!S.meta) { try { S.meta = await getJSON("./api/meta"); } catch (e) { /* shown below */ } }
   const page = currentPage();
   renderNav(page);
-  const root = $("#page");
+  const was = S.dirty, root = $("#page");
   try {
     await load(Array.from(new Set(["now"].concat(page.needs || [], isExpert() ? page.expertNeeds || [] : []))));
   } catch (e) {
     root.innerHTML = `<div class="card"><h3>${tr("Keine Verbindung")}</h3><p class="sub">${esc(e.message)}</p></div>`;
     return;
   }
+  if (S.dirty && !was) return;                           // 0.128.0: edited while the refresh was loading – keep it
   renderHeader();
   disposeCharts();
   page.render(root);

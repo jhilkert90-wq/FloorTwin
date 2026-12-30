@@ -156,6 +156,10 @@ def new_revision(data: Dict[str, Any], flows: Dict[str, float], fully_open: List
            "flows": {k: float(v) for k, v in flows.items()}, "fully_open": list(fully_open), "note": note}
     if adjusted is not None:
         rev.update(adjusted=sorted(adjusted), all_read=bool(all_read))
+    from . import balance_compare
+    expected = balance_compare.freeze(data, rev["flows"])            # 0.128.0: what the model expects of these readings
+    if expected:
+        rev["expected"] = expected
     if data.get("recommendation"):
         rev["prediction"] = {k: v for k, v in data["recommendation"].items()
                              if k in ("rooms", "spread_after", "supply_change", "revision")}
@@ -514,7 +518,8 @@ def export_tables(data: Dict[str, Any]) -> Dict[str, str]:
         nights.append(dict(base, valid=n.get("valid"), reason=n.get("reason", ""), excluded=key in ex,
                            excluded_note=ex.get(key, ""), target=n.get("target"), coverage=n.get("coverage"),
                            supply=n.get("supply"), outdoor=n.get("outdoor"), mean_slope=n.get("mean_slope"),
-                           heat_sum_w=n.get("heat_sum_w"), energy_ratio=n.get("energy_ratio")))
+                           heat_sum_w=n.get("heat_sum_w"), energy_ratio=n.get("energy_ratio"),
+                           **{f"run_{k}": (n.get("run") or {}).get(k) for k in ("mode", "cycles", "heating", "valve")}))
         for r, v in (n.get("rooms") or {}).items():
             rooms.append(dict(base, room=r, **v))
         for c, v in (n.get("circuits") or {}).items():
@@ -529,6 +534,16 @@ def export_tables(data: Dict[str, Any]) -> Dict[str, str]:
     if rec:
         out["recommendation_circuits.csv"] = _csv(rec.get("circuits") or [])
         out["recommendation_rooms.csv"] = _csv([dict(room=k, **v) for k, v in (rec.get("rooms") or {}).items()])
+    from . import balance_compare
+    try:
+        comps = balance_compare.comparisons(data)
+    except Exception:                                                # noqa: BLE001 – the rest of the export stays
+        LOGGER.warning("Export without the before/after comparison", exc_info=True)
+        comps = []
+    if comps:
+        out["compare.json"] = json.dumps(comps, indent=1, ensure_ascii=False, default=_default)
+        for part in ("rooms", "circuits"):
+            out[f"compare_{part}.csv"] = _csv([dict(revision=c["revision"], base=c["base"], **x) for c in comps for x in c[part]])
     out = {k: v for k, v in out.items() if v}
     out["README.txt"] = EXPORT_README
     return out
@@ -546,7 +561,12 @@ revisions.csv           flow per circuit and revision (valve state since ...; ni
                         do not count)
 nights.csv              one row per evaluated night: valid / reason, excluded (locked by you) with note,
                         target, share of quiet values, mean supply, outdoor, heat of all circuits, energy
-                        ratio (circuits / heat pump)
+                        ratio (circuits / heat pump); run_* from the cycle log: who heated (storage = storage
+                        plan, C = controller C, mixed), cycles, share of heating cycles, return valve open
+compare_*.csv           every valve state against the one before it: per room the deviation from the mean before,
+                        expected change (exp, range exp_lo to exp_hi), measured change k at equal weather with its
+                        standard error se, scatter of one night sd; per circuit the return ratio phi =
+                        (return - room) / (supply - room), its change d and the flow it implies; compare.json: all of it
 nights_rooms.csv        per night and room: temp (mean of the last hour of the window – the value used),
                         temp_mean, slope (K/h), slope_rel (vs the mean of the regulated rooms), slope_rel_last
                         (last 2 h), trend, weight (1 / 0.5 / 0.25 by drift), heat_w
@@ -642,6 +662,11 @@ def run(ha: Any, now: Optional[datetime] = None, redo: bool = False) -> Dict[str
     ha = balance_import.wrap(ha)
     n = evaluate_nights(ha, data, now, fallback, redo=redo)
     imp = evaluate_imported(ha, data, now, fallback, balance_import.coverage())
+    from . import balance_compare
+    try:
+        balance_compare.annotate(data)                               # 0.128.0: who heated in each night
+    except Exception:                                                # noqa: BLE001 – the nights themselves are fine
+        LOGGER.warning("Night records without the controller that heated", exc_info=True)
     rec = refresh_recommendation(data, now)
     data["last_run"] = now.isoformat()
     data["import_left"] = imp["left"]

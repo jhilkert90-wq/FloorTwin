@@ -25,17 +25,18 @@
 | Cooling | prepared (shadow log); active in a later release |
 | Versioning | Semantic Versioning, Keep a Changelog, see `docs/RELEASING.md` |
 
-## Open list (checked against 0.127.0, 2026-12-30)
+## Open list (checked against 0.128.0, 2026-12-30)
 The list of everything that is not finished. Update it when something lands or a decision is made.
 
 ### Under trial – built, waiting for the owner's release
-18 features on the page "Entwicklung". The table in `memory-bank/activeContext.md` says what each one still needs.
+19 features on the page "Entwicklung". The table in `memory-bank/activeContext.md` says what each one still needs.
 
 | When | Check with an export |
 |---|---|
 | 2 January | daily pattern in the observer, unexplained heat kept, import per area, wall delay (first weekly choice), lowering log, first days of controller C, heating windows without a defrost |
 | 9 January | calm control, correction per frequency, missing heat, slow fall is no airing, earlier comfort start, heat balance, fireplace forecast |
-| 23 January | wall delay (four weeks), tuning of controller C, presence |
+| 9 January | five nights with controller C? then the owner sets the test change of the valves |
+| 23 January | wall delay (four weeks), tuning of controller C, presence, hydraulic balancing before and after |
 | 7 February | lowering log: decide on the corrections |
 | 3 April, 5 June | sun heat over the year |
 
@@ -52,8 +53,9 @@ Without a date, because the owner's house cannot test them: guided setup, more P
 
 ### Waiting for the owner
 - **Release of `import_areas`:** ask with the check on 2 January.
-- **Hydraulic balancing, last part:** learn the room coupling, adaptive damping, drift detection. Needs one deliberately uneven
-  valve change. Plan: [`HYDRAULIC_BALANCING.md`](HYDRAULIC_BALANCING.md).
+- **Hydraulic balancing, last part:** the test change and the before/after comparison are built (`balance_compare`, 0.128.0, under trial).
+  The owner sets the 5 proposed valves once 5 nights with controller C are there, best on 9 January after the export of that day. Then use the
+  learned coupling, adaptive damping and drift detection. Plan: [`HYDRAULIC_BALANCING.md`](HYDRAULIC_BALANCING.md).
 - Questions 9 to 17 in `memory-bank/activeContext.md` (automation, sensors, fixed price, repository description).
 
 ### Deferred

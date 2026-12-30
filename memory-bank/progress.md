@@ -1,5 +1,9 @@
 # Progress
 
+## Added (0.128.0)
+- Under trial: `balance_compare` (`balance_compare.py`): test change, frozen expectation, before/after comparison on *Heizkreise*; nights carry
+  the controller that heated (`run`). Fixed: a refresh in flight overwrote an edit.
+
 ## Released (0.127.0)
 - `storage_defrost_due`, `storage_min_pause_hours`, `hp_gm_no_step_limit`: on by default, expert settings instead of "Entwicklung".
 

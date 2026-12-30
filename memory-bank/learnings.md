@@ -1,5 +1,14 @@
 # Learnings
 
+## Hydraulic balancing: what can be measured (2026-12-30, owner's export of 14:29)
+- Scatter of a room's nightly deviation from the mean (state 3, 16 nights): K1, Flur OG 0.04; K2, K3 0.06; WZ 0.07; Küche, Bad EG 0.09;
+  AZ 0.13; Bad OG 0.17 K. The recommended half step (15 valves) expects at most 0.08 K per room, so it could never be verified.
+- Change of 9 Dec (15 valves, +7 to +33 %): expected at most 0.1 K, share of the effect 0.57 ± 0.51, says nothing. Before −1.7 °C,
+  after +2.3 °C outdoor: plain means would have mixed in the weather.
+- Proposal with that data: k3 1.40 → 1.05, flur_og 0.80 → 0.55, kueche_1 0.65 → 0.50, kueche_2 0.70 → 0.55, bad_eg 0.45 → 0.55 l/min.
+  Simulated with this scatter, 9 nights before and 7 after: all four rooms found in 99 % at a coupling of 3 W/m²K, in 77 % at 8.
+- The spread is hardly smaller after the test (0.33 → 0.32 K): it is for measuring, not the final balance.
+
 ## What is learned, checked in the export of 30 Dec 14:29
 - Right: house model (4 h error 0.085 K), compressor profile (error 0.05 kW per frequency, 0.07 per temperature), defrost profile, valve
   (kv 0.414), fireplace, 11 of 12 room models. Still collecting: missing heat (3 of 5 days, 24 h 0.105 against 0.116 K), presence (no

@@ -151,6 +151,90 @@ def recommendation(data: Dict[str, Any], rev: Optional[Dict[str, Any]]) -> Optio
     }
 
 
+MODE_DE = {"storage": N_("Speicherplan"), "C": N_("Regler C"), "mixed": N_("beide im Wechsel"), "unknown": N_("nicht aufgezeichnet")}
+ROOM_VERDICT = {"collecting": N_("sammelt noch"), "still": N_("wie erwartet kaum verändert"), "moved": N_("anders verändert als erwartet"),
+                "too_small": N_("Erwartung zu klein zum Messen"), "as_expected": N_("wie erwartet"), "stronger": N_("stärker als erwartet"),
+                "weaker": N_("schwächer als erwartet"), "no_effect": N_("keine Wirkung messbar"), "opposite": N_("in die andere Richtung")}
+VALVE_VERDICT = {"collecting": N_("sammelt noch"), "": "", "too_small": N_("zu klein zum Messen"), "as_read": N_("passt zur Ablesung"),
+                 "not_as_read": N_("passt nicht zur Ablesung"), "no_reference": N_("nicht prüfbar: zu wenige unveränderte Kreise")}
+
+
+def _modes(counts: Dict[str, int]) -> str:
+    return ", ".join(f"{t(MODE_DE.get(m, m))} {n}" for m, n in sorted(counts.items())) or "–"
+
+
+def _compare_text(c: Dict[str, Any]) -> str:
+    """The outcome in one or two sentences."""
+    if not c["enough"]:
+        return t("Es fehlen noch Nächte: vorher {b}, nachher {a}, nötig sind je {n}.", b=c["nights_before"], a=c["nights_after"], n=c["need"])
+    r = c["rms"]
+    nums = t("Mittlere Abweichung der Räume vom Mittel: vorher {b} K, erwartet {e} K, gemessen {a} ± {se} K.",
+             b=num(r["before"], 2), e=num(r["expected"], 2), a=num(r["after"], 2), se=num(r["se"], 2))
+    head = {"better": t("Die Räume liegen jetzt näher beieinander."), "worse": t("Die Räume liegen jetzt weiter auseinander."),
+            "same": t("Kein sicherer Unterschied."),
+            "mode_changed": t("Nicht sicher zuzuordnen, denn vorher und nachher heizte nicht derselbe Regler.")}[c["verdict"]]
+    if not c.get("measurable"):
+        head += " " + t("Die Verstellung war zu klein oder zu gleichmäßig, um ihre Wirkung zu messen.")
+    return f"{head} {nums}"
+
+
+def _learned_text(c: Dict[str, Any]) -> str:
+    le = c.get("learned")
+    if not le:
+        return ""
+    if not le["clear"]:
+        return t("Wie gut das Modell die Wirkung trifft, lässt sich daraus noch nicht ablesen.")
+    out = t("Von der erwarteten Wirkung kamen {p} ± {s} % an.", p=num(100 * le["share"], 0), s=num(100 * le["se"], 0))
+    if le["open_end"]:
+        return out + " " + t("Die Räume gleichen sich untereinander stark aus (Kopplung über {k} W/m²K).", k=num(le["coupling_lo"], 0))
+    return out + " " + t("Am besten passt eine Kopplung der Räume von {k} W/m²K (möglich: {lo} bis {hi}). Die Empfehlung rechnet mit {g}.",
+                         k=num(le["coupling"], 0), lo=num(le["coupling_lo"], 0), hi=num(le["coupling_hi"], 0), g=3)
+
+
+def _hints(c: Dict[str, Any]) -> List[str]:
+    """What makes the comparison less certain."""
+    out = []
+    if not c["same_mode"]:
+        out.append(t("Vorher und nachher heizte nicht derselbe Regler (vorher: {b}; nachher: {a}). Bleib nach dem Verstellen beim selben Regler.",
+                     b=_modes(c["count_before"]), a=_modes(c["count_after"])))
+    if c.get("valve_changed"):
+        out.append(t("Das Rücklaufventil war vorher {b} % und nachher {a} % der Zeit offen.", b=num(100 * c["valve_before"], 0), a=num(100 * c["valve_after"], 0)))
+    if c.get("all_read") is False:
+        out.append(t("Nach dem Verstellen wurden nicht alle Kreise neu abgelesen."))
+    if c.get("rooms") and not c.get("frozen"):
+        out.append(t("Die Erwartung ist nachträglich berechnet, denn beim Speichern dieses Stands gab es sie noch nicht."))
+    return out
+
+
+def compare_view(data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """0.128.0 (under trial): test change and before/after comparison; None while switched off."""
+    if not config.BALANCE_COMPARE:
+        return None
+    from .. import balance_compare as bc
+    try:
+        test, found = bc.proposal(data), bc.comparisons(data)
+    except Exception:                                            # noqa: BLE001 – the page stays usable
+        LOGGER.warning("Before/after comparison failed", exc_info=True)
+        return {"error": True, "test": None, "states": []}
+    now = bc.mode_now()
+    # no further test while the last change still gathers nights, or once one has shown what the model is worth
+    if found and (not found[0]["enough"] or any((c.get("learned") or {}).get("clear") for c in found)):
+        test = None
+    if test:
+        test = dict(test, mode_text=t(MODE_DE[now]))
+    states = [{"revision": c["revision"], "base": c["base"], "since": c["since"], "note": c["note"], "text": _compare_text(c),
+               "learned": _learned_text(c), "hints": _hints(c), "verdict": c.get("verdict", "collecting"),
+               "nights_before": c["nights_before"], "nights_after": c["nights_after"], "need": c["need"], "enough": c["enough"],
+               "modes_before": _modes(c["count_before"]), "modes_after": _modes(c["count_after"]),
+               "outdoor_before": c.get("outdoor_before"), "outdoor_after": c.get("outdoor_after"),
+               "spread": c.get("spread"), "rms": c.get("rms"), "supply": c.get("supply"), "supply_expected": c.get("supply_expected"),
+               "rooms": [dict(r, text=t(ROOM_VERDICT[r["verdict"]])) for r in c["rooms"]],
+               "circuits": [{"circuit": r["circuit"], "room": r["room"], "before": r["before"], "after": r["after"], "implied": r.get("implied"),
+                             "verdict": r.get("verdict", ""), "text": t(VALVE_VERDICT[r.get("verdict", "")]) if r.get("verdict") else ""}
+                            for r in c["circuits"] if r["turned"]]} for c in found]
+    return {"test": test, "states": states}
+
+
 def circuits_view() -> Dict[str, Any]:
     from .. import balance_job as bj
     try:
@@ -173,7 +257,7 @@ def circuits_view() -> Dict[str, Any]:
         "trend": trend(data, setup), "room_source": room_source(summ),
         "revisions": [{"id": r["id"], "since": r.get("since"), "note": r.get("note", ""),
                        "sum_lpm": _f(sum((r.get("flows") or {}).values()))} for r in reversed(data.get("revisions") or [])],
-        "settle_hours": bj.SETTLE_HOURS,
+        "settle_hours": bj.SETTLE_HOURS, "compare": compare_view(data),
         "edit": edit_view(data),
         "transfer": transfer_view(data, setup),
     }

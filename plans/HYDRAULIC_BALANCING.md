@@ -187,6 +187,8 @@ None (owner: the dashboard is enough).
 4. **Recommendation workflow**: recommendation, "Übernommen", settling and the balanced state are
    done (0.20.0). Open: learning the coupling g from the predicted vs observed response of a
    revision, adaptive damping, drift detection.
+   0.128.0 (`balance_compare`, under trial): test change that can be measured, frozen expectation, before/after comparison per room and
+   valve, share of the effect and the coupling that fits. Still open: using the learned coupling, adaptive damping, drift detection.
 5. Pump-speed advice on the page, load/constant bias split.
 
 Each phase is a minor release with docs, changelog and memory bank.

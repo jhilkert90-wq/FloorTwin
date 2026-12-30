@@ -708,6 +708,9 @@ configuration:
   balance_room_source:
     name: '[Rooms] Room temperatures for the hydraulic balancing (default nights)'
     description: 'nights = as before, the quiet night hours without the fireplace. room_model = each room''s daily mean with the fireplace and sun effect removed by the room models (less noisy, fireplace evenings count). Needs at least 3 whole days since the last flow change; otherwise the nights stay. Comparison under Diagnose → Rooms.'
+  balance_compare:
+    name: '[Rooms] Check the balancing: before and after (default off)'
+    description: 'Under trial, easiest to switch on under Entwicklung. The page Heizkreise proposes a test change that can be measured and, after every change of the valves, compares what was expected with what was measured. The control does not change.'
   storage_cop_per_k:
     name: '[Storage] COP loss per K of supply'
     description: How much the COP drops per kelvin of higher supply (cost of charging).

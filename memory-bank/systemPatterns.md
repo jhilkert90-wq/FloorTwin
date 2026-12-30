@@ -238,6 +238,8 @@ above the target. A steady screed below the room only means "gains exceed losses
   nights of the last 7 days, only those of a settled revision.
 - Heat per circuit c_p·q·(VL − RL); room value = last hour of the window; course relative to the
   regulated mean; weights 1 / 0.5 / 0.25 by drift.
+- 0.128.0 `balance_compare`: a before/after comparison must compare nights of the same controller (`run.mode`), at equal weather, against
+  an expectation frozen before the first night after the change (`revision.expected`). Effects are relative to the regulated rooms' mean.
 - Optimiser balances the bias to the room mean with the regulated mean held (supply solved);
   per circuit water side and floor side in series; coupling g·A to the room mean (3 W/m²K);
   low priority = only "up to +0.5 K warmer"; fully open = cap; total ≤ today's (dropped in 0.49.0); half step, 0.05.

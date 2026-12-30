@@ -1084,7 +1084,9 @@ the image (pyyaml was missing 0.81.0–0.88.0).
   after `OBSERVER_DIP_MAX_STEPS` (6 = 1 h, 0.76.2) at the latest; on that timeout the room is set to
   the measurement without a Kalman room update (`state["dip_timeout"]`, `x[2]` restored). A single jump of
   `RT_JUMP_K` against the last reading is skipped once (`state["rt_skip"]`). `observe` reports
-  `room_measured` and `airing`. The replay `observer_disturbance_series` leaves dip rows out.
+  `room_measured` and `airing`. 0.123.0: a fall over the threshold is also reported as `airing_fall` = `fall_k`, `own_k`
+  (`own_fall_k_per_h` over `TREND_H` before the window × window) and `slow`; with `two_node_airing_own_trend` (under trial) a
+  `slow` one starts no dip. `development.airing_results` reads it from the cycle log. The replay `observer_disturbance_series` leaves dip rows out.
 - `gains.py`: `fit_coefficients` fits `N_HARMONICS` (3) sine/cosine pairs of the UTC hour to the
   training windows' errors (finite-difference sensitivities with `data.predict(..., extra_gain=)`,
   ridge); `learn_profile` (nightly in `fit.run`, after the fit) checks the validation MAE 4 h

@@ -316,6 +316,11 @@ configuration:
       Der Speicherplan rechnet mit der Wärme, die dem Modell in den letzten 7 Tagen fehlte, statt mit der langsam
       gelernten unerklärten Wärme, und mit einem Rücklaufventil, das seit zwei Tagen gleich steht, als bleibend.
       Aus: wie bisher. Schalter und Auswertung auf der Seite „Entwicklung“.
+  two_node_airing_own_trend:
+    name: '[Modell] Langsames Abkühlen nicht als Lüften werten (in Erprobung)'
+    description: >-
+      Fiel der Raum schon in den 2 Stunden davor, zieht FloorTwin dieses Tempo ab, bevor es einen Abfall als
+      Lüften wertet. Aus: wie bisher. Schalter und Auswertung auf der Seite „Entwicklung“.
   two_node_weather_loss:
     name: '[Modell] Verzögerung der Wände und Wind (in Erprobung)'
     description: >-

@@ -8,6 +8,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.123.0] - 2026-12-30
+
+### Added
+- Entwicklung → **Langsames Abkühlen ist kein Lüften** (`two_node_airing_own_trend`, under trial, off by default): if the room was
+  already falling in the 2 hours before, FloorTwin takes that pace off before it counts a fall as airing. Fewer false alarms
+  while the room cools in a heating pause. The page lists every fast fall and how it was counted, also while switched off.
+
 ## [0.122.0] - 2026-12-28
 
 ### Changed
@@ -2722,7 +2729,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.122.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.123.0...HEAD
+[0.123.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.122.0...v0.123.0
 [0.122.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.121.1...v0.122.0
 [0.121.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.121.0...v0.121.1
 [0.121.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.120.0...v0.121.0

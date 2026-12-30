@@ -1,5 +1,9 @@
 # Progress
 
+## Added (0.123.0)
+- Under trial: `two_node_airing_own_trend` (`observer.own_fall_k_per_h`): the room's trend of the 2 h before comes off the fall; every fast
+  fall is logged (`observer.airing_fall`) and listed on the page.
+
 ## Landed (0.122.0)
 - `heatwindow` keeps the parts of a window (`parts`: frequency, minutes) and the chart stacks them.
 

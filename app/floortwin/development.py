@@ -523,6 +523,62 @@ def lowering_results() -> Optional[Dict[str, Any]]:
                      overshoot_table([r for r in known if r.get("kind") == "overshoot"], s["overshoot"])]}
 
 
+AIRING_ROWS = 10                # falls shown on the page
+AIRING_SAME_S = 3600.0          # falls without a longer break belong together
+_FALLS: Dict[str, Any] = {}
+
+
+def _falls(path: str, since: float) -> List[Dict[str, Any]]:
+    """Falls as fast as an airing in the cycle log (``observer.airing_fall``), one entry per fall."""
+    out: List[Dict[str, Any]] = []
+    for name in (path + ".1", path):
+        try:
+            fh = open(name, encoding="utf-8")
+        except OSError:
+            continue
+        with fh:
+            for line in fh:
+                if '"airing_fall"' not in line:
+                    continue
+                try:
+                    r = json.loads(line)
+                    f, ts = r["observer"]["airing_fall"], datetime.fromisoformat(str(r["ts"])).timestamp()
+                    e = {"ts": ts, "last": ts, "fall": float(f["fall_k"]), "own": float(f["own_k"]), "slow": bool(f["slow"]),
+                         "airing": bool(r["observer"].get("airing"))}
+                except (ValueError, KeyError, TypeError):
+                    continue
+                # with the function on, a slow fall is reported in every cycle; a sudden one after it is an airing
+                if out and ts - out[-1]["last"] <= AIRING_SAME_S and out[-1]["slow"] and not out[-1]["airing"]:
+                    if e["slow"]:
+                        out[-1]["last"] = ts
+                        continue
+                    out.pop()
+                out.append(e)
+    return [e for e in out if e["ts"] >= since]
+
+
+def airing_results() -> Optional[Dict[str, Any]]:
+    """Falls of the room that count as airing, and which of them were only its own slow cooling (0.123.0),
+    also while switched off."""
+    from . import location
+    if float(config.TWO_NODE_AIRING_DROP_K or 0.0) <= 0.0:
+        return {"text": t("Die Lüftungserkennung ist ausgeschaltet (two_node_airing_drop_k = 0)."), "columns": [], "rows": []}
+    now = time.time()
+    if now - float(_FALLS.get("at") or 0.0) > 600.0:
+        path = os.path.join(str(config.DATA_DIR), "floortwin_log.jsonl")
+        _FALLS.update(at=now, rows=_falls(path, now - RESET_DAYS * 86400.0))
+    found = _FALLS["rows"]
+    if not found:
+        return {"text": t("Der Vergleich beginnt mit dem nächsten schnellen Abfall der Raumtemperatur."), "columns": [], "rows": []}
+    fmt = "%d.%m. %H:%M" if current() == "de" else "%m-%d %H:%M"
+    return {"text": t("In den letzten {d} Tagen fiel der Raum {n}-mal so schnell wie beim Lüften, {m}-mal davon war es nur langsames Abkühlen. Ob der Raum dabei wirklich gelüftet wurde, weißt nur du.",
+                      d=RESET_DAYS, n=len(found), m=sum(e["slow"] for e in found)),
+            "columns": [t("Zeit"), t("Abfall"), t("davon schon vorher im Gang"), t("mit dieser Funktion"), t("gewertet als")],
+            "rows": [[datetime.fromtimestamp(e["ts"], location.tz()).strftime(fmt), f"{num(e['fall'], 2)} K", f"{num(e['own'], 2)} K",
+                      t("Abkühlen") if e["slow"] else t("Lüften"), t("Lüften") if e["airing"] else t("Abkühlen")]
+                     for e in reversed(found[-AIRING_ROWS:])]}
+
+
 GUARD_ROWS = 8                  # early comfort starts shown on the page
 
 
@@ -633,6 +689,11 @@ def correction_results() -> Optional[Dict[str, Any]]:
 
 
 FEATURES: List[Feature] = [
+    Feature(option="two_node_airing_own_trend", name=N_("Langsames Abkühlen ist kein Lüften"),
+            text=N_("FloorTwin erkennt Lüften daran, dass der Raum schnell fällt. Dann nutzt es die gemessene Raumtemperatur bis zu eine Stunde lang nicht. Kühlt der Raum ohnehin langsam ab, zum Beispiel in einer Heizpause, reicht das bei einer kleinen Schwelle auch schon. Eingeschaltet zieht FloorTwin ab, wie schnell der Raum in den 2 Stunden davor schon fiel. Nur was darüber hinausgeht, zählt als Lüften. Schwelle, Zeitfenster und die Stunde Pause bleiben gleich, und die nächtliche Berechnung des Hausmodells ändert sich nicht."),
+            since="0.123.0", place=N_("Einstellungen → Experteneinstellungen → Unerklärte Wärme und Lüften"),
+            measured=N_("Nachgespielt mit 45 Tagen eines Hauses und einer Schwelle von 0,07 K in 20 Minuten: 46 statt 63 Erkennungen, bei 0,08 K 32 statt 38. Der Fehler der Raumtemperatur blieb praktisch gleich (0,088 und 0,089 K). Der Gewinn sind weniger Fehlalarme, keine bessere Vorhersage."),
+            results=airing_results),
     Feature(option="two_node_missing_heat", name=N_("Fehlende Wärme im Plan"),
             text=N_("FloorTwin lernt die unerklärte Wärme sehr langsam, und einen Teil davon gleicht es unbemerkt in jeder Berechnung aus. Der Plan rechnet deshalb mit zu wenig davon. Eingeschaltet nimmt er den Mittelwert, der dem Modell in den letzten 7 Tagen wirklich fehlte. Dazu gehört das Rücklaufventil: Steht es seit zwei Tagen gleich, rechnet der Plan damit, dass es so bleibt, statt mit dem Mittel aus 14 Tagen. Jeden Tag prüft FloorTwin, ob die Vorhersage damit besser ist. Ist sie es nach 5 Tagen nicht, nutzt es den Wert nicht. Der Notstart und der Regler C rechnen wie bisher."),
             since="0.121.0", place=N_("Einstellungen → Experteneinstellungen → Unerklärte Wärme und Lüften"),

@@ -20,7 +20,7 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
-from . import balance_job, import_job, blocking, comfortguard, copmap_job, building, config, ctune, dfprofile, freqctl, freqlimit, hpdrive, hpprofile, controller, cooling, defrostdue, fit, fireplace, forecast, heatwindow, livefile, loadforecast, loosefix, outputs, dhw, dhw_calib, pricefill, presence, pricing, rooms, storage
+from . import balance_job, import_job, blocking, comfortguard, copmap_job, building, cforecast, config, ctune, dfprofile, freqctl, freqlimit, hpdrive, hpprofile, controller, cooling, defrostdue, fit, fireplace, forecast, heatwindow, livefile, loadforecast, loosefix, outputs, dhw, dhw_calib, pricefill, presence, pricing, rooms, storage
 from . import model as tn
 from . import gains, health, household, lowering, missingheat, solar, stats, sunestimate
 from . import state as state_store
@@ -1075,6 +1075,7 @@ class FloorTwin:
                 raw, source = self._plan_outlet(p, x[1], c), "storage"
             # 0.16.0: adapt the outlet to the heat pump's degree-minute logic (start, stages, off)
             est = hpdrive.read_start_estimate(states)
+            cforecast.remember_gm(self.state, states)
             c["outlet_model"] = rnd(raw, 2)
             max_now = self._max_heat_now(m.outdoor, states)
             want = 0.0 if c.get("off") else float(c.get("power_kw") or 0.0)
@@ -1213,7 +1214,9 @@ class FloorTwin:
                 return {f"{lead:g}": float(tr[int(round(lead / tn.STEP_H)) - 1])
                         for lead in LEADS_H if int(round(lead / tn.STEP_H)) <= n}
 
-            heat_path = self._heat_path(n, source) if pub.active else None
+            if source == "C":
+                self._c_forecast(row, p, m, x, states, now_utc, est_now, running_now, delivered, outlet)
+            heat_path = self._heat_path(n, source, row.get("c_forecast")) if pub.active else None
             row["pred_path"] = None if heat_path is None else ("plan" if source == "storage" else "C")
             leads = leads_for(outlet)
             pred4 = leads.get("4")
@@ -1699,9 +1702,9 @@ class FloorTwin:
                 "end_h": rnd(end_h, 2)}
 
     @staticmethod
-    def gm_target(gm_start: float) -> Dict[str, float]:
+    def gm_target(gm_start: float, aux: Optional[float] = None) -> Dict[str, float]:
         """GM to reach during hot water: just below gm_start, safely above the heat pump's floor."""
-        floor = float(gm_start) - float(config.HP_GM_AUX_START_DIFFERENCE)
+        floor = float(gm_start) - (float(config.HP_GM_AUX_START_DIFFERENCE) if aux is None else float(aux))
         return {"target": max(float(gm_start) - GM_STEER_BELOW, floor + GM_FLOOR_MARGIN), "floor": floor}
 
     def _defrost_due(self, now: float, last_t, states: Dict[str, Any], m, x, row: Dict[str, Any]) -> None:
@@ -1788,7 +1791,7 @@ class FloorTwin:
             phase, raw = "hold_defrost", base
         elif dhw_on and gm_now is not None and gm_start is not None and m.outlet is not None:
             phase = "gm_steer"
-            gm = dict(self.gm_target(gm_start), gm_now=gm_now, gm_start=gm_start, supply=m.outlet)
+            gm = dict(self.gm_target(gm_start, hpdrive.aux_difference(est)), gm_now=gm_now, gm_start=gm_start, supply=m.outlet)
             gap = float(gm_now) - gm["target"]
             if defrost_now and base is not None and self.state.get("blocking_phase") == "gm_steer":
                 raw, gm["held"] = base, "defrost"
@@ -2124,7 +2127,27 @@ class FloorTwin:
             None if s is None else rnd(float(s) + (float(g or 0.0) - float(q or 0.0)) / kw, 1)
             for s, g, q in zip(sup, gross, heat)]
 
-    def _heat_path(self, n: int, source: str) -> Optional[np.ndarray]:
+    def _c_forecast(self, row: Dict[str, Any], p: tn.TwoNodeParams, m: Any, x: Any, states: Dict[str, Any], now: datetime, est: Optional[Dict[str, Any]], running: bool,
+                    delivered: Optional[float], outlet: float) -> None:
+        """0.125.0: what controller C will do (:mod:`floortwin.cforecast`), for the displays only."""
+        try:
+            hours = cforecast.HOURS                       # the control's own horizon may be shorter
+            ta, gain = forecast.horizon_inputs(p, m, self.ha, states, hours, disturbance_kw=x[2],
+                                               disturbance_slow_kw=self.observer.slow_dist, now=now)
+            n, true = len(ta), gain
+            valve = forecast.valve_steps(p, m, hours, now)
+            if missingheat.in_plan() is not None:         # the room gets the missing heat, controller C does not count it
+                true = gain - forecast.disturbance_steps(n, x[2], self.observer.slow_dist, now) \
+                    + forecast.plan_disturbance_steps(p, n, x[2], self.observer.slow_dist, now)
+            shift = self.room_shift if self.room_shift is not None and len(self.room_shift) else [0.0]
+            row["c_forecast"] = cforecast.run(
+                p, room=m.room, screed=x[1], target=float(row["target"]) + np.asarray(shift, dtype=float), ta=ta, known=gain,
+                true=true, valve=valve, blocked=cforecast.blocked_steps((self.plan_now or {}).get("dhw_occ"), n),
+                state=self.ctrl, est=est, supply=m.outlet, running=running, delivered=delivered, setpoint=outlet)
+        except Exception:
+            LOGGER.warning("Forecast of controller C failed", exc_info=True)
+
+    def _heat_path(self, n: int, source: str, expected: Optional[Dict[str, Any]] = None) -> Optional[np.ndarray]:
         """Heat per model step the prediction follows after its first hour (0.59.0), or None.
 
         The storage plan holds controller C's hourly heat (``baseline_heat_kw``) and the plan's
@@ -2132,7 +2155,7 @@ class FloorTwin:
         plan − C), so an executed plan counts with ``PLAN_FOLLOW_SHARE``.
         """
         plan = self.plan_now or {}
-        base = plan.get("baseline_heat_kw")
+        base = (expected or {}).get("heat_kw") or plan.get("baseline_heat_kw")     # 0.125.0: with the heat pump's limits
         if not base:
             return None
         base = np.array([float(v or 0.0) for v in base], dtype=float)

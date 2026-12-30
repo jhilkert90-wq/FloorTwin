@@ -54,8 +54,11 @@ def _plan_sentence(row: Dict[str, Any]) -> Optional[Dict[str, str]]:
     now_kw = heat[0] if heat else None
     parts = []
     all_pauses = _pauses(sto)
+    own = c.get("source") == "C"                      # 0.125.0: the plan only runs along
     if now_kw is not None and now_kw >= 0.05:
-        parts.append(t("heizt jetzt {kw} kW", kw=_de(now_kw)))
+        parts.append(t("würde jetzt mit {kw} kW heizen", kw=_de(now_kw)) if own else t("heizt jetzt {kw} kW", kw=_de(now_kw)))
+    elif own:
+        parts.append(t("würde jetzt pausieren"))
     else:
         # 0.65.0: a pause that starts now gets its end, and the fire is named when it carries the room
         first = all_pauses[0] if all_pauses and all_pauses[0][0] == 0 else None
@@ -76,8 +79,26 @@ def _plan_sentence(row: Dict[str, Any]) -> Optional[Dict[str, str]]:
         text += (t(" – der Raum liegt im Plan bis zu {k} K unter dem Komfortband", k=_de(max(below, 0.01), 2)) if below
                  else t(" – das Komfortband wird im Plan verletzt"))
     if c.get("source") != "storage":
-        text += t(" (Plan rechnet nur mit, Regler C regelt)")
+        text += t(" (rechnet nur mit, steuert nicht)")
     return _item("Speicherplan", text + ".")
+
+
+def _c_sentence(row: Dict[str, Any]) -> Optional[Dict[str, str]]:
+    """0.125.0: what controller C wants while it is in charge, and why the heat pump gives more."""
+    c = row.get("C") or {}
+    if c.get("source") != "C" or c.get("power_kw") is None:
+        return None
+    want, target = float(c["power_kw"]), row.get("target_eff")
+    text = t("steuert die Heizung und hält den Raum auf {t} °C.", t=_de(target))
+    if c.get("off") or want <= 0.0:
+        return _item("Regler C", text + " " + t("Gerade ist keine Wärme nötig."))
+    text += " " + t("Nötig sind jetzt {kw} kW.", kw=_de(want))
+    hp = c.get("hp") or {}
+    got = hp.get("delivered_kw")
+    if hp.get("phase") == "running" and got is not None and float(got) > want + 0.3:
+        text += " " + t("Die Wärmepumpe bringt {kw} kW. Ist das schon ihre kleinste Leistung, läuft sie weiter, "
+                        "bis der Estrich warm genug ist, und macht dann Pause.", kw=_de(got))
+    return _item("Regler C", text)
 
 
 def _hp_sentence(row: Dict[str, Any]) -> Optional[Dict[str, str]]:
@@ -292,7 +313,7 @@ def explain(row: Optional[Dict[str, Any]], lock_minutes: Optional[float] = None,
         out.append(_item("Kamin", text + held + "."))
     elif (fire.get("kw") or 0.0) > 0.05:
         out.append(_item("Kamin", t("glüht nach: {kw} kW in den Raum", kw=_de(fire["kw"])) + held + "."))
-    for f in (_plan_sentence, _hp_sentence, _room_sentence):
+    for f in (_c_sentence, _plan_sentence, _hp_sentence, _room_sentence):
         s = f(row)
         if s:
             out.append(s)

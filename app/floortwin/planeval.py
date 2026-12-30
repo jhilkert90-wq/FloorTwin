@@ -313,22 +313,25 @@ BAND_STEP_MAX_H = 1.0 / 3.0   # 0.93.0: a log gap counts at most 20 min (one or 
 
 
 def band_comfort(rows: Sequence[Dict[str, Any]], lower_k: float, upper_k: float,
-                 tol_k: float = COMFORT_TOL_K) -> Dict[str, Any]:
+                 tol_k: float = COMFORT_TOL_K, c_k: Optional[float] = None) -> Dict[str, Any]:
     """Measured time in the comfort band from log rows (0.93.0, the overview's figure).
 
     The band is target − ``lower_k`` … target + ``upper_k`` with ``tol_k`` on both edges.  Each
     row counts for the time until the next row (at most ``BAND_STEP_MAX_H``).  Rows outside
     heating, without room or target, or with the fireplace burning (its heat is no control error)
-    are left out."""
-    pts = []
+    are left out.  ``c_k`` (0.125.0): the band is ± this where controller C was in charge (``C.source``)."""
+    pts, by_c = [], None
     for r in rows:
+        source = (r.get("C") or {}).get("source")
+        if source is not None:                            # a cycle without one (hot water) belongs to the last
+            by_c = source != "storage"
         if r.get("climate") not in (None, "heating"):
             continue
         m = r.get("meas") or {}
         rm, tg = m.get("room"), r.get("target")
         if rm is None or tg is None or r.get("_t") is None or m.get("fireplace"):
             continue
-        pts.append((float(r["_t"]), float(rm) - float(tg)))
+        pts.append((float(r["_t"]), float(rm) - float(tg), bool(by_c) and c_k is not None))
     out: Dict[str, Any] = {"hours": 0.0, "share": None, "hours_below": 0.0, "hours_above": 0.0,
                            "band_lower_k": round(float(lower_k), 2), "band_upper_k": round(float(upper_k), 2)}
     if not pts:
@@ -337,7 +340,9 @@ def band_comfort(rows: Sequence[Dict[str, Any]], lower_k: float, upper_k: float,
     d = np.array([x[1] for x in pts])
     dt = np.diff(t, append=t[-1] + (np.median(np.diff(t)) if len(t) > 1 else 600.0)) / 3600.0
     w = np.clip(dt, 0.0, BAND_STEP_MAX_H)
-    lo, hi = -(float(lower_k) + float(tol_k)), float(upper_k) + float(tol_k)
+    own = np.array([x[2] for x in pts])
+    lo = -np.where(own, float(c_k or 0.0), float(lower_k)) - float(tol_k)
+    hi = np.where(own, float(c_k or 0.0), float(upper_k)) + float(tol_k)
     total = float(w.sum())
     below, above = float(w[d < lo].sum()), float(w[d > hi].sum())
     out.update(hours=round(total, 1), hours_below=round(below, 1), hours_above=round(above, 1),

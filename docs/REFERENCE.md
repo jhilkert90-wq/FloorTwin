@@ -80,8 +80,8 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
 - **Tuning itself (`cascade_autotune`, 0.124.0, under trial, off):** once a week the nightly run replays the last 28 days
   (at least 14 with floor heating) with gain 1 to 4, integral time 0, 12, 24 h and screed time 1.5 to 6 h. The house is the
   learned model with a screed 25 % lighter and 30 % heavier than learned, the heat it could not explain included; the heat pump
-  is an emulator with degree minutes, start, stop and the learned smallest and largest heat (start always at −200 degree minutes; not meant for heat pumps with a hysteresis or one
-  fixed output). Cost per day in K: mean distance
+  is an emulator with degree minutes, start, stop and the learned smallest and largest heat (start and stop from the sensor, else from `hp_gm_start` and
+  `hp_gm_stop`, else −200 and 0; not meant for heat pumps with a hysteresis or one fixed output). Cost per day in K: mean distance
   to the target + 2 × mean distance beyond 0.1 K too cold + 0.02 per start + 0.0005 per K the supply moves; hours with a fire do
   not count. Another combination is taken when it is at least 5 % and 1.6 standard errors better on days it was not chosen
   on. The weather in the replay is the measured one, so a forecast error is not in it. The result (`controller_c.json`) is
@@ -417,7 +417,7 @@ the *measured* heat (room after 8, 16 and 24 h) and the mean heat into the floor
   the set in charge. PV correction, household, sun protection, outdoor bias, compressor, defrost and
   COP profiles, hot water, rooms and balancing do not depend on the set.
 
-**Guided setup** (`setup_guide`, 0.103.0, off). A card on top of *Einstellungen* with six steps, each done
+**Guided setup** (`setup_guide`, 0.103.0, off). A card on top of *Einstellungen* with seven steps, each done
 or to do; the first open one is unfolded (`web/guide.py`):
 
 | Step | Done when |
@@ -425,9 +425,10 @@ or to do; the first open one is unfolded (`web/guide.py`):
 | 1 sensors | no required sensor is red in the setup check (same picker) |
 | 2 house data | the model is learned or differs from the reference house |
 | 3 supply limits | confirmed once (lowest 10 … 35 °C, highest 20 … 55 °C, at least 5 K apart); saves `clamp_min_abs`, `clamp_max_abs`. A hint names the supply the model needs at −15 °C |
-| 4 extras | optional: weather, power, price, PV, hot water, defrost; switch for `electricity_price_enabled` |
-| 5 automation | the chosen setpoint (`number` or `input_number`) is within ±1 K of the heating curve, in active mode of `target_outlet_temp_entity` |
-| 6 switch on | `mode` is `active` |
+| 4 heat pump (0.125.0) | saved once. Entities: start sensor, compressor frequency, time to defrost, evaporator, frequency limit. Fields: `hp_gm_start`, `hp_gm_stop`, `hp_gm_aux_start_difference`, `hp_min_heat_kw`, `two_node_p_max_kw`, `hp_freq_limit_min_hz`, `hp_freq_limit_max_hz`; a value the sensor delivers is shown and wins. Switch for `hp_freq_limit_enabled` |
+| 5 extras | optional: weather, power, price, PV, hot water, defrost; switch for `electricity_price_enabled` |
+| 6 automation | the chosen setpoint (`number` or `input_number`) is within ±1 K of the heating curve, in active mode of `target_outlet_temp_entity` |
+| 7 switch on | `mode` is `active` |
 
 The two automations are those of the add-on documentation with the installation's entities, the heating
 curve's own numbers in `float(...)` and `notify_service`, if set.
@@ -435,7 +436,7 @@ curve's own numbers in `float(...)` and `notify_service`, if set.
 The switch to `active` is refused by the server (`mode_switch`), with the reasons, unless with fresh states
 from Home Assistant: every required sensor is available and in its range (a missing unit does not block),
 supply and return are not swapped, the model knows the house, the last cycle is not too old, the legacy
-add-on is not running, output and limits are set. Fewer than 3 days in shadow and an open step 5 only warn.
+add-on is not running, output and limits are set. Fewer than 3 days in shadow and an open step 6 only warn.
 Back to `shadow` always works; the message says what happens to the supply then. Actions `guide_limits`,
 `guide_price`, `mode_switch`, only through Home Assistant; confirmations are in `setup_guide.json`.
 
@@ -503,7 +504,7 @@ Sensoren"). What counts as readable:
 | weather | `weather` | not a weather entity |
 | PV forecast | attribute `watts`; with `pv_forecast_formats` also Solcast and lists of time and power | no readable forecast; the other formats while the option is off |
 | price, exchange price forecast | hourly prices in the attributes (see "Prices") | none found |
-| start estimate | attributes `gm_now`, `gm_start` | attributes missing; the state `unknown` is fine while the compressor runs |
+| start estimate | attributes `gm_now`, `gm_start`; optional `gm_stop`, `gm_aux_start_difference` | attributes missing; the state `unknown` is fine while the compressor runs |
 
 Attributes are only checked with live states; from `health.json` the entry reads as a blue note.
 
@@ -938,6 +939,17 @@ The NIBE does not deliver heat in proportion to the requested supply. It counts 
 `gm_start` (e.g. −200), runs faster the deeper the GM go (standard, medium, maximum frequency) and
 stops at GM > 0. A requested supply only 1 K above the standing water therefore starts the heat
 pump only after hours (owner, 2026-12-01: 12:11 → 16:15).
+
+**Where the limits come from (0.125.0):** each value is read from the attributes of `hp_start_estimate_entity` first, then from the
+option: `gm_start` → `hp_gm_start` (0 = unknown), `gm_stop` → `hp_gm_stop` (default 0), `gm_aux_start_difference` →
+`hp_gm_aux_start_difference` (default 150). A stop at or below the start counts as 0. An unknown start is never guessed for the
+running control; only the replay and the forecast of controller C then assume −200.
+
+**Forecast while controller C heats (0.125.0):** once per cycle FloorTwin runs controller C with the emulated heat pump over the
+next 24 h (log field `c_forecast`: heat, room, screed, supply, starts per hour). *Übersicht*, the chart and the hours on *Plan &
+Speicher* and the 8-h room prediction use it; the storage plan is the comparison line. With no forecast younger than one hour the
+charts show the storage plan's comparison case (controller C without degree minutes). Comfort is judged cycle by cycle by the band of
+whoever was in charge: ±0.2 K for controller C, the plan's band otherwise.
 
 FloorTwin adapts the outlet of controller C (or of the storage plan) to this (0.16.0):
 - **Heat wanted, compressor off:** the start is planned within `hp_start_max_delay_min`

@@ -27,7 +27,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
-from . import config
+from . import config, hpsim
 from . import model as tn
 
 LOGGER = logging.getLogger(__name__)
@@ -104,7 +104,8 @@ class Replay:
     q_min: np.ndarray        # heat limits of the compressor, net of defrosts [kW]
     q_max: np.ndarray
     count: np.ndarray        # rows that count for the costs
-    target: float
+    target: Any              # one value, or one per step
+    gm: Optional[Dict[str, float]] = None        # the heat pump's degree minutes (hpsim.limits)
 
 
 def _column(g: pd.DataFrame, name: str) -> np.ndarray:
@@ -158,9 +159,13 @@ def prepare(g: pd.DataFrame, p: tn.TwoNodeParams) -> Optional[Replay]:
                   count=measured & heats & (fire <= 0.0), target=round(float(np.nanmedian(room)), 2))
 
 
-def simulate(d: Replay, p: tn.TwoNodeParams, values: Gains, plant: float = 1.0) -> Dict[str, np.ndarray]:
-    """Controller C with ``values`` in closed loop: room, supply setpoint, heat and starts per step."""
-    from . import controller, freqlimit, hpdrive, hpsim
+def simulate(d: Replay, p: tn.TwoNodeParams, values: Gains, plant: float = 1.0,
+             begin: Optional[Dict[str, Any]] = None) -> Dict[str, np.ndarray]:
+    """Controller C with ``values`` in closed loop: room, screed, supply setpoint, heat and starts per step.
+
+    ``begin`` (0.125.0): start from here instead of from rest – ``room``, ``screed``, ``hp`` (the emulator),
+    ``state`` (controller C's), ``base`` (setpoint in force), ``heat`` (delivered now)."""
+    from . import controller, freqlimit, hpdrive
     from .observer import disturbance_profile
     n = len(d.ta)
     house = replace(p, cs=p.cs * plant, r=p.r * plant)
@@ -169,13 +174,18 @@ def simulate(d: Replay, p: tn.TwoNodeParams, values: Gains, plant: float = 1.0) 
     stays = float(disturbance_profile(ahead).mean())
     bounds = (float(config.CLAMP_MIN_ABS), float(config.CLAMP_MAX_ABS))
     capped = bool(config.HP_FREQ_LIMIT_ENABLED)
-    room = d.target
+    target = np.broadcast_to(np.asarray(d.target, dtype=float), n)
+    room = float(target[0])
     screed = max(room, tn.steady_state(house, room, d.ta[0], d.true[0])["slab"])
-    hp, state, drive = hpsim.HeatPump(screed + 1.0), {}, {}      # type: ignore[var-annotated]
+    hp, state, drive = hpsim.HeatPump(screed + 1.0, gm=d.gm), {}, {}      # type: ignore[var-annotated]
     base: Optional[float] = None
     heat = 0.0
     noise = np.random.default_rng(1).normal(0.0, NOISE_K, n)
-    out = {k: np.zeros(n) for k in ("room", "setpoint", "heat", "starts")}
+    if begin:
+        room, screed, hp = float(begin["room"]), float(begin["screed"]), begin["hp"]
+        state = {k: v for k, v in (begin.get("state") or {}).items() if k in ("i", "ti")}
+        base, heat, noise = begin.get("base"), float(begin.get("heat") or 0.0), np.zeros(n)
+    out = {k: np.zeros(n) for k in ("room", "screed", "setpoint", "heat", "starts")}
     for k in range(n):
         now, blocked, before, demand = k * 600.0, d.dhw[k] > 0.5, hp.starts, 0.0
         lo, hi = float(d.q_min[k]), float(d.q_max[k])
@@ -184,7 +194,7 @@ def simulate(d: Replay, p: tn.TwoNodeParams, values: Gains, plant: float = 1.0) 
             ta_ff, known, sink = ((c[j] - c[k]) / (j - k) for c in cum)
             dist, slow = float(d.dist[k]), float(d.slow[k])
             slow = 0.0 if slow * dist <= 0 else slow if abs(slow) <= abs(dist) else dist      # disturbance_series
-            c = controller.cascade(p, state, now, room + noise[k], d.target, screed, ta_ff,
+            c = controller.cascade(p, state, now, room + noise[k], float(target[k]), screed, ta_ff,
                                    known + slow + (dist - slow) * stays, freeze=d.fire[k] > 0, bounds=bounds,
                                    sink_ff=sink, values=values)
             demand, est = float(c["power_kw"] or 0.0), hp.est()
@@ -197,9 +207,11 @@ def simulate(d: Replay, p: tn.TwoNodeParams, values: Gains, plant: float = 1.0) 
             base = float(controller.finalize(raw, None if free else base, bounds)["outlet"])
         heat = hp.minutes(10, hp.supply if base is None else base, screed, p.kw, lo, hi,
                           demand if capped else hi, blocked)
-        out["room"][k], out["heat"][k], out["starts"][k] = room, heat, hp.starts - before
+        out["room"][k], out["heat"][k], out["starts"][k] = room, heat, hp.starts - before      # state at the start
+        out["screed"][k] = screed
         out["setpoint"][k] = hp.supply if base is None else base
         room, screed = (float(v) for v in tn.step(house, room, screed, d.ta[k], d.true[k], heat - d.sink[k]))
+    out["end"] = np.array([room, screed])
     return out
 
 
@@ -276,7 +288,10 @@ def nightly(store: pd.DataFrame, now: Optional[datetime] = None) -> Dict[str, An
     p = tf.load_auto_params() or tf.config_params()
     g = tf.window_grid(store, ts)[0]
     g = g[g.index >= ts - pd.Timedelta(days=DAYS + WARMUP_DAYS)]
+    from . import state as state_store
     d = prepare(g, p) if len(g) >= (MIN_DAYS + WARMUP_DAYS) * 144 else None
+    if d is not None:
+        d.gm = hpsim.limits(state_store.load().get("hp_gm"))
     found = choose(d, p, before or options()) if d is not None else {"status": "few_data", "days": len(g) // 144}
     if found["status"] == "ok" and found["why"] == "ok":
         values: Optional[List[float]] = found["best"]["values"]

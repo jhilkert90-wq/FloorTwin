@@ -230,6 +230,7 @@ def _now_view(row: Dict[str, Any]) -> Dict[str, Any]:
         "sent": bool(row.get("sent")),
         "blocking": row.get("blocking"),
         "source": c.get("source"),
+        "controls": "C" if c_in_charge(row) else "storage",      # 0.125.0
         "room": _f(m.get("room")),
         "target": _f(row.get("target_eff")),
         "target_set": _f(row.get("target")),       # 0.95.2: the set target before the room shift
@@ -309,8 +310,51 @@ def plan_pauses(sto: Dict[str, Any], start_ts: Optional[str] = None) -> List[Dic
     return out
 
 
+C_FORECAST_MAX_AGE_S = 3600.0
+
+
+def c_in_charge(row: Optional[Dict[str, Any]]) -> bool:
+    """0.125.0: controller C heats, not the storage plan: chosen, or because there is no valid plan.  A cycle
+    that says neither (hot water, defrost) goes by the option."""
+    source = ((row or {}).get("C") or {}).get("source")
+    return source == "C" if source in ("C", "storage") else str(config.STORAGE_MODE) != "active"
+
+
+def c_forecast(rows: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """The newest cycle row with controller C's forecast while it is in charge, None if there is no fresh one."""
+    if not rows or not c_in_charge(rows[-1]):
+        return None
+    newest = _parse_ts(rows[-1].get("ts"))
+    for r in reversed(rows[-12:]):
+        if (r.get("c_forecast") or {}).get("heat_kw"):
+            at = _parse_ts(r.get("ts"))
+            return r if at and newest and (newest - at).total_seconds() <= C_FORECAST_MAX_AGE_S else None
+    return None
+
+
+def _with_controller_c(plan: List[Dict[str, Any]], row: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The hours as controller C will heat them; the storage plan stays as the line to compare with (``base``)."""
+    cf, start = row["c_forecast"], _parse_ts(row.get("ts"))
+    hz = plan_hz({"heat_kw": cf["heat_kw"], "outdoor": cf.get("outdoor")})
+    known = {_parse_ts(q["t"]).replace(second=0): q for q in plan if q.get("t")}
+    out = []
+    for h, heat in enumerate(cf["heat_kw"]):
+        at = start + timedelta(hours=h)
+        near = [t for t in known if abs((t - at).total_seconds()) <= 1800.0]
+        q = known[min(near, key=lambda t: abs((t - at).total_seconds()))] if near else {}
+
+        def col(key, h=h):
+            v = cf.get(key) or []
+            return _f(v[h]) if h < len(v) else None
+        out.append(dict(q, t=at.isoformat(), target=col("target"), heat=_f(heat), room=col("room_end_of_hour"),
+                        screed=col("screed_end_of_hour"), supply=col("supply"), outdoor=_f(col("outdoor"), 1),
+                        base=q.get("heat"), base_room=q.get("room"), rate=None, hz=hz[h] if h < len(hz) else None))
+    return out
+
+
 def timeline(hours: float = 24.0) -> Dict[str, Any]:
-    """History of the last ``hours`` plus the newest storage plan, as series for the charts."""
+    """History of the last ``hours`` plus what comes, as series for the charts: the newest storage plan, or
+    controller C's forecast while it is in charge (0.125.0, ``controls``)."""
     from . import live
     rows = recent_cycles(hours)
     now_point = live.point(rows)                         # 0.120.0: the lines reach the present
@@ -329,6 +373,7 @@ def timeline(hours: float = 24.0) -> Dict[str, Any]:
             "fire": _f(((r.get("fire") or {}).get("kw") or 0.0)),
             "fire_temp": _f((r.get("fire") or {}).get("temp", m.get("fire_temp")), 0),     # 0.73.0: Kamin page
             # 0.95.6: PV surplus of the cycle's hour – the PV band is drawn where there was some
+            "ctl": c.get("source"),                      # 0.125.0: who heated – the band follows it
             "pv_sur": _f(((r.get("storage") or {}).get("pv_surplus_kw") or [None])[0]),
         })
     row = rows[-1] if rows and (rows[-1].get("storage") or {}).get("heat_kw") else last_cycle("storage")
@@ -365,10 +410,21 @@ def timeline(hours: float = 24.0) -> Dict[str, Any]:
         for h, p in enumerate(plan):
             p["hz"] = hz[h] if h < len(hz) else None
     newest = rows[-1] if rows else (row or last_cycle())
-    band = {"below_k": _f(getattr(config, "PRICE_EXPENSIVE_OFFSET_K", 0.0)),
+    own = c_forecast(rows)
+    if own:
+        plan = _with_controller_c(plan, own)
+    elif rows and c_in_charge(rows[-1]):
+        # no forecast yet (first cycles after the update): at least not the plan's pauses as if they came
+        for q in plan:
+            q.update(heat=q["base"], room=q["base_room"], base=q["heat"], base_room=q["room"], screed=None, supply=None,
+                     rate=None, hz=None)
+    from .storage import COMFORT_C_BAND_K
+    band = {"c_k": COMFORT_C_BAND_K, "below_k": _f(getattr(config, "PRICE_EXPENSIVE_OFFSET_K", 0.0)),
             "above_k": _f(getattr(config, "PRICE_CHEAP_OFFSET_K", 0.0)),
             "pv_k": _f(getattr(config, "PV_OFFSET_K", 0.0))}
-    return {"history": hist, "plan": plan, "plan_ts": row.get("ts") if row else None, "band": band,
+    return {"history": hist, "plan": plan, "plan_ts": (own or row or {}).get("ts"), "band": band,
+            "controls": "C" if c_in_charge(rows[-1] if rows else None) else "storage",
+            "has_plan": bool(row) and str(config.STORAGE_MODE) != "off",
             "dhw_window": dhw_window(row, newest),
             "costs": {k: _f((row or {}).get("storage", {}).get(k)) for k in
                       ("plan_cost_eur", "baseline_cost_eur", "savings_eur", "stored_diff_kwh", "stored_diff_eur")} | {

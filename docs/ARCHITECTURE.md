@@ -1406,6 +1406,15 @@ are left out on purpose. `state["dist_replay_01090"]`: the one-time recomputatio
   `hpsim.HeatPump`, once per screed variant in `PLANTS`. `choose`: whole grid, `FOLDS` periods held out, two-day blocks for the
   scatter. Step `controller_c` of the nightly run; about 25 s on a PC core, a few minutes on a small computer.
 - A changed integral time rescales the stored integral, so the integral part does not jump.
+- `hpdrive.gm_limits(attrs)` is the only place that decides start, stop and additional-heat difference: sensor attribute, then option.
+  `cforecast.remember_gm` keeps the sensor's values in `state["hp_gm"]`, so that the nightly replay (`hpsim.limits`) has them.
+
+### Forecast of controller C (`cforecast.py`, 0.125.0)
+- `cforecast.run` calls `ctune.simulate(begin=…)` with the measured start (room, screed, running, supply) and 24 h of own inputs from
+  `forecast.horizon_inputs`; `known` is what the controller knows, `true` adds the missing heat. About 0.1 s per cycle.
+- `cycle._c_forecast` writes `c_forecast` into the log row only when `C.source` is "C". `web/data.timeline` puts it into `heat` and
+  `room` and the storage plan into `base` and `base_room`; `controls` says who is in charge, `hist.ctl` who was.
+- `planeval.band_comfort(c_k=…)` judges each cycle by the band of its control.
 
 ### Fewer stops (`storage_defrost_due`, `storage_min_pause_hours`, `hp_gm_no_step_limit`, 0.110.0)
 - `defrostdue.update` is called once per cycle by `FloorTwin._defrost_due`, before the plan, with the interval's mean heat;
@@ -1464,7 +1473,7 @@ async and skips the language middleware, so it never waits for Home Assistant or
   `_parse_price_entries` (15-min → hourly merge). `storage_texts.price_source_text` names the source.
 
 ## Guided setup and PV forecast formats (0.103.0, under trial)
-- `web/guide.py`: `view()` builds the six steps from `setup.sensor_items`, `reference_house`,
+- `web/guide.py`: `view()` builds the seven steps from `setup.sensor_items`, `reference_house`,
   `cycle_item` and `swap_item`; `/api/settings` returns it as `guide` (None while `setup_guide` is off).
   `requirements(states)` is the only gate to `active`: `set_mode` drops the state cache, evaluates it again
   and saves `mode` through `supervisor.save_options`; the control loop sees it in the next cycle.

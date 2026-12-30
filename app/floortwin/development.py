@@ -801,7 +801,7 @@ FEATURES: List[Feature] = [
             measured=N_("Nachgerechnet mit den Daten eines Hauses in 8 Monaten: Fehler der Raumtemperatur in sonnigen Stunden nach 8 h 0,16 statt 0,21 K, in keinem Monat schlechter. Für Juni bis Oktober fehlen Daten."),
             results=season_results),
     Feature(option="setup_guide", name=N_("Geführte Einrichtung"),
-            text=N_("Führt in sechs Schritten von den Sensoren bis zum Einschalten: mit fertiger Automation aus deinen eigenen Entitäten und einem Umschalter zwischen Schatten und Aktiv, der vorher alles Nötige prüft. Eingeschaltet steht sie oben auf der Seite Einstellungen. An der Regelung ändert sie nichts."),
+            text=N_("Führt in sieben Schritten von den Sensoren bis zum Einschalten: mit fertiger Automation aus deinen eigenen Entitäten und einem Umschalter zwischen Schatten und Aktiv, der vorher alles Nötige prüft. Eingeschaltet steht sie oben auf der Seite Einstellungen. An der Regelung ändert sie nichts."),
             since="0.103.0", place=N_("Einstellungen, ganz oben"),
             measured=N_("Im Browser von der leeren Installation bis zum Einschalten durchgespielt, noch nicht mit einem echten Home Assistant.")),
     Feature(option="pv_forecast_formats", name=N_("Weitere PV-Prognosen"),

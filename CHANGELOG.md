@@ -8,6 +8,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.125.0] - 2026-12-30
+
+### Added
+- Degree minutes of your heat pump: FloorTwin reads start, stop and the difference for the additional heat from the start sensor and,
+  where it has none, from the options `hp_gm_start`, `hp_gm_stop` and `hp_gm_aux_start_difference`. The weekly tuning of controller C
+  uses them too, instead of always −200.
+- Guided setup: new step **Wärmepumpe** with the heat pump's sensors, degree minutes, smallest and largest output and frequency limit.
+- Controller C has its own forecast for the next 24 h: heat, room and supply, with the starts and the smallest output of the heat pump.
+
+### Fixed
+- While controller C heats, **Übersicht** and **Plan & Speicher** showed the hours, pauses and savings of the storage plan as if they
+  would happen. They now show controller C's forecast, with the storage plan as a comparison, and the texts say who controls.
+- The comfort share judged past days by the band of the control that is active now. Each cycle now counts with the band it had.
+
 ## [0.124.0] - 2026-12-30
 
 ### Added
@@ -2741,7 +2755,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.124.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.125.0...HEAD
+[0.125.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.124.0...v0.125.0
 [0.124.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.123.0...v0.124.0
 [0.123.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.122.0...v0.123.0
 [0.122.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.121.1...v0.122.0

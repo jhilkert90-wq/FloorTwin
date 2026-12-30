@@ -127,7 +127,7 @@ ACTIONS = {"dhw_manual": _action_dhw_manual, "dhw_manual_cancel": _action_dhw_ma
            # 0.94.0: the setup check's sensor picker
            "setup_save": setup.save_sensor,
            # 0.103.0 (under trial): guided setup; mode_switch checks the requirements itself
-           "guide_limits": guide.save_limits, "guide_price": guide.save_price, "mode_switch": guide.set_mode,
+           "guide_limits": guide.save_limits, "guide_heatpump": guide.save_heatpump, "guide_price": guide.save_price, "mode_switch": guide.set_mode,
            "balance_setup": circuits.save_setup, "balance_goal": circuits.set_goal,
            "balance_lock": circuits.set_locks, "balance_reading": circuits.new_reading,
            # 0.68.0: Speicher

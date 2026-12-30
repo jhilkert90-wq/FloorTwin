@@ -56,7 +56,7 @@ SENSORS: List[Sensor] = [
     Sensor("hp_compressor_frequency_entity", N_("Verdichterfrequenz"), "frequency", (0.0, 150.0), ("verdichter", "compressor", "cpr", "freq"), HP,
            N_("Für das Leistungsprofil und die Begrenzung der Verdichterfrequenz.")),
     Sensor("hp_start_estimate_entity", N_("Minuten bis zum Start (Gradminuten)"), "start_estimate", _ON, ("start", "gradminuten", "minuten"), HP,
-           N_("Sensor mit den Attributen gm_now und gm_start (NIBE). FloorTwin plant damit den Verdichterstart.")),
+           N_("Sensor mit den Attributen gm_now und gm_start (NIBE), auch gm_stop und gm_aux_start_difference, wenn es sie gibt. FloorTwin plant damit den Verdichterstart.")),
     Sensor("hp_evaporator_temperature_entity", N_("Verdampfertemperatur"), "temperature", (-50.0, 40.0), ("verdampfer", "evaporator", "bt16"), HP,
            N_("Hilft, Abtauungen vorherzusagen.")),
     Sensor("hp_time_to_defrost_entity", N_("Zeit bis zur Abtauung"), "minutes", (0.0, 100000.0), ("abtau", "defrost"), HP,

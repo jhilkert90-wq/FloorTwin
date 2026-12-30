@@ -37,7 +37,7 @@ This page is the short guide. Every detail (formulas, all options, every sensor)
 ## First setup
 **Guided setup (0.103.0, under trial):** switch it on under **Entwicklung → Geführte Einrichtung** (view
 *Experte*). It then stands on top of **Einstellungen** and leads through the steps below: sensors, house
-data, supply limits, extras, the automation with your own entities ready to copy, and the switch between
+data, supply limits, the heat pump (0.125.0: degree minutes, smallest and largest output, frequency limit), extras, the automation with your own entities ready to copy, and the switch between
 shadow and active. The switch checks everything needed first and works from the next cycle.
 
 1. **Install** the add-on and set the sensors, either in the **Configuration** tab (it shows only
@@ -213,7 +213,12 @@ shadow and active. The switch checks everything needed first and works from the 
 6. **Optional: storage.** Set `storage_mode: shadow` to see the plan without using it, then
    `active` to let it move the heat to cheap hours. You can also switch in the dashboard, on top of the page
    **Einstellungen** under *Wer steuert die Heizung?* (0.124.0): *Speicherplan* is `active`, *Regler C* is `shadow`,
-   *Regler C ohne Speicherplan* is `off`.
+   *Regler C ohne Speicherplan* is `off`. While controller C heats, the charts and the hours on **Übersicht** and **Plan &
+   Speicher** show its own forecast; the storage plan is drawn only as a comparison (0.125.0).
+7. **Degree minutes (0.125.0).** A heat pump like the NIBE starts and stops by degree minutes. If your start sensor
+   (`hp_start_estimate_entity`) has the attributes `gm_start`, `gm_stop` and `gm_aux_start_difference`, FloorTwin uses them.
+   For a value that it does not have, set `hp_gm_start`, `hp_gm_stop` and `hp_gm_aux_start_difference` as in the heat pump's
+   menu. `hp_gm_start` 0 means unknown.
 
 Safety: FloorTwin never sends while the legacy add-on **ML Heating Underfloor** is still active
 (it watches `sensor.ml_heating_state`). To go back, stop FloorTwin and start the legacy add-on;

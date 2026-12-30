@@ -73,6 +73,8 @@ DEFAULTS: Dict[str, Any] = {
     "hp_off_below_supply_k": 0.5,           # "no heat": outlet this far below the measured supply
     "hp_start_max_delay_min": 45,           # heat wanted: compressor start within this time
     "hp_min_heat_kw": 1.5,                  # smaller demands may wait longer (then run a block)
+    "hp_gm_start": 0,                       # 0.125.0: compressor starts at these GM, if the sensor does not tell; 0 = unknown
+    "hp_gm_stop": 0,                        # 0.125.0: ... and stops above these
     "hp_gm_aux_start_difference": 150,      # GM floor = gm_start − this (NIBE: start difference aux heat, 0.37.0)
     "hp_heat_feedback_k_per_kwh": 1.0,      # running: K of outlet per kWh of heat short / too much
     # --- compressor frequency limit (0.44.0) -----------------------------------------

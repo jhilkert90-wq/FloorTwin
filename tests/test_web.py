@@ -1713,3 +1713,12 @@ def test_timeline_pv_band_inputs(client, monkeypatch):
     js = _app_js()
     assert "data: pvBandAreas(hist, plan," in js and 'tr("Vorheizen mit PV bis")' in js
     assert js.count('tr("Komfortband (−{0} / +{1} K)"') == 2             # 0.111.3: legend of both room charts
+
+
+def test_no_function_name_twice():
+    """0.128.1: a second ``compareHTML`` silently replaced the first one and "Modell & Fit" no longer opened."""
+    import re
+    from collections import Counter
+    with open(os.path.join(ROOT, "app/floortwin/web/static/app.js"), encoding="utf-8") as fh:
+        names = re.findall(r"^(?:async )?function (\w+)", fh.read(), re.M)
+    assert len(names) > 100 and [n for n, k in Counter(names).items() if k > 1] == []

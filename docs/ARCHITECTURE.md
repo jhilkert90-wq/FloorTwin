@@ -560,6 +560,7 @@ Checked on the owner's house: Cr +1 %, Cs +1 %, R +7 %, U −2 % vs the fit.
 - Ingress guard: `is_ingress` = client in `ingress_hosts()` (172.30.32.2, plus
   `FLOORTWIN_INGRESS_HOSTS`) and server port = `FLOORTWIN_INGRESS_PORT` (3001). Every write endpoint and every download
   with options or house data requires it.
+- `app.js` is one script without modules, so every top-level function name must be unique (`test_no_function_name_twice`).
 - Front end: `static/index.html`, `app.css` (dark and light tokens) and `app.js` (hash routing,
   refresh every 60 s, `liveTick` every 15 s for `/api/now`, relative URLs so it works under the ingress path). The SVG flow and loop
   diagrams are drawn in JS; the timeline uses ECharts with three grids on one time axis.

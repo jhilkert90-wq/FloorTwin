@@ -142,3 +142,14 @@ def test_band_comfort_counts_time_outside_the_band():
     gap = rows[:2] + [dict(rows[2], _t=t0 + 10 * 3600)]        # a log gap counts at most 20 min
     assert planeval.band_comfort(gap, 0.2, 0.5)["hours"] == pytest.approx(0.8)    # 10 + 20 + 20 min
     assert planeval.band_comfort([], 0.2, 0.5)["share"] is None
+
+
+def test_only_executed_plans_are_judged_while_there_are_any():
+    """0.126.0: what the plan forecast says nothing about hours controller C heated."""
+    def row(k, source):
+        return {"_t": 600.0 * k, "target": 22.0, "meas": {"room": 22.0}, "C": {"source": source},
+                "storage": {"room_end_of_hour": [22.0 if source == "storage" else 25.0] * 6, "heat_kw": [2.0] * 6}}
+    mixed = [row(k, "storage" if k < 100 else "C") for k in range(200)]
+    r = planeval.evaluate(mixed)
+    assert 0 < r["plans"] < 100 and r["room"]["1h"]["mae"] == 0.0
+    assert planeval.evaluate([row(k, "C") for k in range(60)])["plans"] == 60      # never executed: a rough look at all

@@ -38,7 +38,7 @@ TIS = (0.0, 12.0, 24.0)              # 0 = no integral part
 SLABS = (1.5, 2.5, 4.0, 6.0)
 PLANTS = (0.75, 1.3)                 # screed capacity and resistance of the simulated house against the learned ones
 DAYS = 28
-MIN_DAYS = 14                        # days with floor heating
+MIN_DAYS = 7                         # days with floor heating (0.126.0, before 14: the owner wants a week to be enough)
 CHOOSE_DAYS = 7
 FOLDS = 4
 MIN_GAIN = 0.05
@@ -272,6 +272,11 @@ def choose(d: Replay, p: tn.TwoNodeParams, current: Gains) -> Dict[str, Any]:
 
     return {"status": "ok", "why": why, "days": int(good.sum()), "current": out(0), "best": out(best),
             "gain_share": round(share, 4), "gain": round(gain, 5), "gain_se": round(se, 5) if np.isfinite(se) else None}
+
+
+def wanted() -> bool:
+    """0.126.0: switched on without a result for the options in force – do not wait for the next night."""
+    return bool(config.CASCADE_AUTOTUNE) and (record() or {}).get("options") != [round(v, 4) for v in options()]
 
 
 def nightly(store: pd.DataFrame, now: Optional[datetime] = None) -> Dict[str, Any]:

@@ -1362,6 +1362,8 @@ are left out on purpose. `state["dist_replay_01090"]`: the one-time recomputatio
   `cycle._heat_now` gives `storage.plan` the net heat (`plan_q_applied`, else measured × `dfprofile.net_factor`).
 - **0.121.0:** `cur["gap"]` (a restart while `losing`) and `MIN_LOST_MIN` keep an incomplete defrost out of `lost_*`, in `_finish` and
   in `expect` (old records). Planned heat 0 with a running compressor leaves the window open and books nothing.
+- **0.126.0:** `_median_length` (weighted Kaplan-Meier median; windows without a defrost are censored), `expect()["defrost"]`,
+  `plan(by_plan=)` from `cycle._by_plan`: with controller C `fix` stays within ± the expected loss.
 - **Display:** `running(st)` gives the open window like a finished one without closing it; `web/hp.windows_view` adds it.
 
 ### Correction per frequency (`heatcorr.py`, `hp_freq_limit_correction_by_hz`, 0.118.0, under trial)
@@ -1406,6 +1408,8 @@ are left out on purpose. `state["dist_replay_01090"]`: the one-time recomputatio
   `hpsim.HeatPump`, once per screed variant in `PLANTS`. `choose`: whole grid, `FOLDS` periods held out, two-day blocks for the
   scatter. Step `controller_c` of the nightly run; about 25 s on a PC core, a few minutes on a small computer.
 - A changed integral time rescales the stored integral, so the integral part does not jump.
+- `ctune.wanted()` (0.126.0): option on, no result for the options in force. `fit.maybe_start` then spawns `--controller-c`, once per
+  setting and process, never next to the nightly run.
 - `hpdrive.gm_limits(attrs)` is the only place that decides start, stop and additional-heat difference: sensor attribute, then option.
   `cforecast.remember_gm` keeps the sensor's values in `state["hp_gm"]`, so that the nightly replay (`hpsim.limits`) has them.
 

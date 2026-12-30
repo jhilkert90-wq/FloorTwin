@@ -78,14 +78,16 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
 - **Settings:** `cascade_kp` (gain, 2 K screed per K room), `cascade_ti_hours` (integral time, 12 h) and `cascade_slab_hours`
   (time in which the screed should reach its target, 2.5 h; the feed-forward looks twice as far ahead).
 - **Tuning itself (`cascade_autotune`, 0.124.0, under trial, off):** once a week the nightly run replays the last 28 days
-  (at least 14 with floor heating) with gain 1 to 4, integral time 0, 12, 24 h and screed time 1.5 to 6 h. The house is the
+  (at least 7 with floor heating, 14 before 0.126.0) with gain 1 to 4, integral time 0, 12, 24 h and screed time 1.5 to 6 h. The house is the
   learned model with a screed 25 % lighter and 30 % heavier than learned, the heat it could not explain included; the heat pump
   is an emulator with degree minutes, start, stop and the learned smallest and largest heat (start and stop from the sensor, else from `hp_gm_start` and
   `hp_gm_stop`, else −200 and 0; not meant for heat pumps with a hysteresis or one fixed output). Cost per day in K: mean distance
   to the target + 2 × mean distance beyond 0.1 K too cold + 0.02 per start + 0.0005 per K the supply moves; hours with a fire do
   not count. Another combination is taken when it is at least 5 % and 1.6 standard errors better on days it was not chosen
   on. The weather in the replay is the measured one, so a forecast error is not in it. The result (`controller_c.json`) is
-  computed while off, too; changing one of the three options starts it afresh the next night. With the option on, the tuned
+  computed while off, too; changing one of the three options starts it afresh the next night, with the
+  option on at the next control cycle, as does switching on without a result (0.126.0: `floortwin.fit --controller-c`, a
+  low-priority process, once per setting). With the option on, the tuned
   values also count wherever controller C is only computed: savings comparison, statistics, load forecast without a plan.
 - **Pausing:** when the screed needs no heat, FloorTwin sends an outlet below the current one.
   The NIBE then reduces its degree minutes and pauses.
@@ -367,6 +369,8 @@ plan's mean. FloorTwin keeps that plan and compares it, once a day, with the mea
   *added by the sun* comes from the house model. Rises below 0.03 K are counted in the mean but not listed. A room that goes
   on rising while the heat pump only slows down is not an entry here.
 - One line each in `lowering_log.jsonl`, kept for 400 days and part of the export. The first run reads the whole cycle log.
+- Cycles in which controller C heated are left out (0.126.0, `C.source` of each cycle), whatever `storage_mode` is today. *Plan &
+  Wirklichkeit* likewise compares only executed plans once there are any.
 
 **Presence** (`presence_entities`, 0.114.0, empty = off; the switch enters `zone.home`). While nobody is at home the heat of
 people, cooking and devices is missing, but the daily pattern counts on it.
@@ -1005,6 +1009,10 @@ FloorTwin adapts the outlet of controller C (or of the storage plan) to this (0.
   logged plans and the heat accounts stay as they were.
   0.121.0: a restart of the add-on during a defrost leaves its loss unknown; neither it nor a defrost with less than 5 booked
   minutes teaches a loss. When the plan wants no heat, the window stays open until the compressor really stops; that time is not booked.
+  0.126.0: windows ended by a pause or hot water, and those that began with old ice, count for the length as "at least this
+  long" (survival median). The loss of the next defrost counts with the share of similar windows that ended with a defrost
+  (`defrost_share`), in full once the countdown runs. While controller C asks for the heat, the account only levels out the defrost:
+  its demand comes from the measured room and screed every cycle, so earlier surplus is in it already.
   Chart "Wärme je Heizfenster" (0.118.0: first card of the expert page, always shown): every window of at least 10 measured
   minutes, also those ended by hot water or a pause, and the running one with a dashed outline.
   0.122.0: `parts` of a window lists `[frequency, minutes]`; a new limit starts a new part (at most 12), its frequency is the

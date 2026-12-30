@@ -28,7 +28,11 @@ history: search it when needed, do not read it at the start.
    dashboard and the sensors, which are written in German inside `t("…")` / `tr("…")` / `N_("…")`
    and translated in `app/floortwin/locale/en.json` (every new text needs its English entry;
    `tests/test_i18n.py` checks it).
-6. **No secrets** anywhere: memory bank, docs, tests, commits.
+6. **Both modes:** everything new must work with the storage plan (`storage_mode: active`) and with controller C (`shadow`,
+   `off`) in charge, control, learning, logs and pages alike (owner, 2026-12-30). `tests/test_both_modes.py` runs every feature of
+   *Entwicklung* and opens every page in each mode; add an assertion there or a test of its own for what the feature does in each
+   mode, and test what exists along with it. Judge log rows by who heated then (`C.source`), never by today's option.
+7. **No secrets** anywhere: memory bank, docs, tests, commits.
 
 ## New features: first "Entwicklung"
 Every new feature goes through `app/floortwin/development.py` (dashboard page *Entwicklung*):

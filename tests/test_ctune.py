@@ -153,7 +153,38 @@ def test_the_tuned_values_stay_when_nothing_better_is_found(small, monkeypatch):
 def test_too_few_heating_days_decide_nothing(small):
     assert _night(_store(5))["status"] == "few_data"
     assert _night(_store(30, heating=0.0))["status"] == "few_data"
-    assert "14" in development.ctune_results()["text"]
+    assert "7" in development.ctune_results()["text"]
+
+
+def test_a_week_is_enough_for_the_first_result(small):
+    assert _night(_store(9))["status"] == "ok"
+
+
+def test_switching_on_tunes_at_once(small, monkeypatch, tmp_path):
+    """0.126.0 (owner): not only in the next night, and only once per setting."""
+    from datetime import datetime
+    started = []
+
+    class Done:
+        def poll(self):
+            return 0
+    monkeypatch.setattr(fit, "_spawn", lambda *a: started.append(a) or Done())
+    monkeypatch.setattr(fit, "_CTUNE_TRIED", None)
+    monkeypatch.setattr(fit, "_PROC", None)
+    config.set_option("two_node_fit_enabled", True)
+    before_night = datetime(2026, 12, 30, 1, 0).astimezone()
+    assert fit.maybe_start(before_night) is None and started == []       # still off
+    config.set_option("cascade_autotune", True)
+    assert "erste Auswertung" in development.ctune_results()["text"]
+    assert fit.maybe_start(before_night) == "controller_c" and fit.maybe_start(before_night) is None
+    assert started == [("--controller-c",)]
+    config.set_option("cascade_kp", 3.0)                                 # another start value: again
+    assert fit.maybe_start(before_night) == "controller_c"
+    store = _store()
+    monkeypatch.setattr(fit, "load_store", lambda: store)
+    monkeypatch.setattr(config, "load", lambda *a, **k: None)
+    monkeypatch.setattr(fit, "_now", lambda *a: store.index[-1].to_pydatetime())
+    assert fit.main(["--controller-c"]) == 0 and ctune.record()["options"][0] == 3.0 and not ctune.wanted()
 
 
 def test_the_gain_needs_more_than_scatter():

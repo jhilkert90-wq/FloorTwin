@@ -475,7 +475,9 @@ Mit `pv_forecast_entity` plant FloorTwin die Sonne im Voraus.
   Warmwasser* in der Ansicht *Experte*. Es zeigt auch das laufende Fenster und solche, die Warmwasser oder eine Pause beendet
   hat. Seit 0.122.0 steht jede Frequenz eines Fensters einzeln mit ihrer Dauer da; ältere Fenster zeigen den Mittelwert (Ø). Seit 0.119.0 kommt die Dauer vom Abtau-Countdown der Wärmepumpe (`hp_time_to_defrost_entity`), sobald er läuft. Minuten
   mehr als 10 Hz über der Grenze zählen als Wärme, FloorTwin lernt aber nicht daraus. Alte Werte werden nach dem
-  Update einmal korrigiert; der Stand davor bleibt in `freqlimit_before_0119.json` im Datenordner.
+  Update einmal korrigiert; der Stand davor bleibt in `freqlimit_before_0119.json` im Datenordner. Seit 0.126.0 lernt
+  FloorTwin auch aus Fenstern, die ohne Abtauung enden, und rechnet die Wärme für die nächste Abtauung nur so weit ein, wie
+  ähnliche Fenster wirklich mit einer endeten.
 - **Profilkorrektur je Frequenz (0.118.0, in Erprobung):** FloorTwin vergleicht die gemessene Wärme mit dem gelernten
   Verdichterprofil und korrigiert die Abweichung. Bisher gilt ein Wert je 2 °C Außentemperatur für alle Frequenzen. Schalte
   **Entwicklung → Profilkorrektur je Frequenz** ein. Dann wird die Korrektur auch je Frequenz gelernt und bei jedem neu
@@ -530,7 +532,8 @@ Mit `pv_forecast_entity` plant FloorTwin die Sonne im Voraus.
 - **Regler C stimmt sich selbst ab (0.124.0, in Erprobung):** Regler C arbeitet mit Verstärkung, Nachstellzeit und
   Estrichzeit. Schalte **Entwicklung → Regler C stimmt sich selbst ab** (`cascade_autotune`) ein. Einmal pro Woche spielt
   FloorTwin nachts die letzten 4 Wochen mit 48 Kombinationen nach und übernimmt eine andere, wenn sie an Tagen, die beim
-  Auswählen nicht mitzählten, um mindestens 5 % besser regelt. Dafür braucht es 14 Tage Heizbetrieb. Die Tabelle dort zeigt
+  Auswählen nicht mitzählten, um mindestens 5 % besser regelt. Dafür braucht es 7 Tage Heizbetrieb. Beim Einschalten rechnet
+  FloorTwin gleich mit den vorhandenen Tagen und wartet nicht auf die Nacht (0.126.0). Die Tabelle dort zeigt
   das Ergebnis auch, solange die Funktion aus ist. Ausgeschaltet gelten wieder deine Einstellungen. Nur für Wärmepumpen,
   die wie die NIBE über Gradminuten starten und stoppen und ihre Leistung anpassen; mit einer anderen lass sie aus.
 - **Langsames Abkühlen ist kein Lüften (0.123.0, in Erprobung):** Fällt der Raum schnell, hält FloorTwin das für Lüften und

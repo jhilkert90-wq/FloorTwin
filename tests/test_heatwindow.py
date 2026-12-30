@@ -437,3 +437,43 @@ def test_parts_of_older_windows_and_too_many_changes():
     old = {"window": {"log": [{k: v for k, v in dict(r, ended_by="pause").items() if k != "parts"}]}}
     v = web_hp.windows_view(old)[0]
     assert v["mean"] and len(v["parts"]) == 1
+
+
+# ------------------------------------------------------------------ 0.126.0: windows without a defrost, controller C
+def _done(minutes, end="defrost", full=True, **kw):
+    return {"start": T0 - 3600.0, "end": T0, "ended_by": end, "minutes": minutes, "full": full and end == "defrost", "temp": 0.0, "rh": 92.0,
+            "hz": 30.0, "miss_kwh": 0.0, **kw}
+
+
+def _expect(*rows):
+    return hw.expect({"window": {"log": list(rows)}}, T0, 0.0, 92.0, 30.0)
+
+
+def test_a_window_without_a_defrost_lasted_at_least_that_long():
+    assert _expect(_done(60.0), _done(80.0), _done(100.0))["minutes"] == 80.0
+    long = _expect(_done(60.0), _done(300.0, "pause"), _done(260.0, "dhw"), _done(280.0, "pause"))["minutes"]
+    assert long >= 260.0                                            # before: 60
+    assert _expect(_done(60.0), _done(80.0), _done(20.0, "dhw"))["minutes"] in (60.0, 80.0)      # a short one shortens nothing
+    assert _expect(_done(20.0, "pause"))["minutes"] == hw.DEFAULT_MINUTES
+    assert _expect(_done(90.0, full=False), _done(60.0), _done(70.0))["minutes"] == 70.0         # began with old ice
+
+
+def test_the_loss_counts_by_the_share_that_ended_with_a_defrost():
+    st = {"window": {"log": [_done(200.0, "pause") for _ in range(9)] + [_done(80.0, lost_min=16.0, lost_heat=-0.2)]}}
+    usual = {"window": {"log": [_done(80.0, lost_min=16.0, lost_heat=-0.2) for _ in range(10)]}}
+    waiting = {"minutes": None, "start": 60.0}
+    few, many = plan(st, T0, countdown=waiting), plan(usual, T0, countdown=waiting)
+    assert few["defrost_share"] < 0.2 and many["defrost_share"] == 1.0
+    assert few["loss_kwh"] < 0.25 * many["loss_kwh"] and few["kw"] < many["kw"]
+    sure = plan(st, T0, countdown={"minutes": 40.0, "start": 60.0})                 # the heat pump announces it
+    assert sure["defrost_share"] == 1.0 and sure["loss_kwh"] > 3 * few["loss_kwh"]
+
+
+def test_controller_c_is_not_charged_twice_for_too_much_heat():
+    """It sees the warmer screed itself: hours at the smallest output must not hold back a higher demand later."""
+    st = {}
+    window(st, T0, minutes=100, heat=3.0, net=0.8, defrost=False)
+    assert st["window"]["cur"]["miss"] < -3.0
+    t = T0 + 6100
+    kw = {who: plan({"window": json.loads(json.dumps(st["window"]))}, t, net=3.0, by_plan=who)["kw"] for who in (True, False)}
+    assert kw[True] < 2.5 and kw[False] == pytest.approx(3.0, abs=0.01)

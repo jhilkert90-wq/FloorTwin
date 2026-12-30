@@ -111,6 +111,7 @@ class FloorTwin:
         self.load = self.state.setdefault("load_forecast", {})
         self.defrost_due_kwh = 0.0                   # 0.110.0: heat the next defrost will take
         self.plan_now: Optional[Dict[str, Any]] = None     # valid storage plan of this cycle
+        self._by_plan = True                                 # 0.126.0: the storage plan asks for the heat, not controller C
         self.plan_missing: Optional[str] = None              # why there is none (storage_mode active)
         self._delivered: Optional[float] = None
         self.dhw_prep: Optional[Dict[str, Any]] = None       # hot water this cycle (0.33.0)
@@ -354,7 +355,7 @@ class FloorTwin:
                 if held is not None and st.get("held_mode") == "cap" else None
             return heatwindow.plan(st, now, net_kw=float(net_kw), temp=float(temp), rh=self._humidity_now(), hz_for=hz_for,
                                    max_kw=max_kw, held_kw=held_kw, history=self._window_history(),
-                                   countdown=self._countdown(states or {}))
+                                   countdown=self._countdown(states or {}), by_plan=self._by_plan)
         return run
 
     @staticmethod
@@ -1079,6 +1080,7 @@ class FloorTwin:
             c["outlet_model"] = rnd(raw, 2)
             max_now = self._max_heat_now(m.outdoor, states)
             want = 0.0 if c.get("off") else float(c.get("power_kw") or 0.0)
+            self._by_plan = bool(use_plan)
             fl = self._freqlimit(pub, row, now, states, demand_kw=min(want, max_now) if max_now is not None else want,
                                  temp=self._source_temp(m.outdoor, states), dhw_on=bool(m.dhw),
                                  blocked=bool(m.dhw), why="dhw",    # 0.46.0: not the whole defrost balance

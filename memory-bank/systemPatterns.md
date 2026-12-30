@@ -63,6 +63,7 @@ airing windows left out); the store is not changed.
 ## Controller C (app/floortwin/controller.py)
 Its three settings come only from `ctune.gains()`, never from `config.CASCADE_*` directly: with `cascade_autotune` on these are the
 values tuned by replay (`ctune.py` on `hpsim.py`), void as soon as one of the options changes.
+Who heated is a property of the cycle (`C.source`: `storage` or `C`), never of today's `storage_mode`; learning and judging follow it.
 Degree-minute limits come only from `hpdrive.gm_limits` (sensor attribute, then option). Views ask `web/data.c_in_charge` who heats:
 `heat`/`room` in the timeline are always what will happen, `base` is the comparison.
 - Feed-forward: the steady-state screed for the target, at the outdoor temperature and gains

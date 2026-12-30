@@ -11,6 +11,8 @@ window instead (owner's idea, 2026-12-27):
   frequency changes only when more than ``BUDGET_KWH`` would be missing (or too much) at the end;
 * **carry over** – the rest goes to the next window, once: a rest that was carried in and is still there
   is dropped, because the storage plan knows the delivered heat too and corrects the remainder;
+* **with and without a defrost** (0.126.0) – the loss counts by the share of similar windows that ended with a
+  defrost, in full once the heat pump's countdown runs; a window without one still says how long it can last;
 * **learning per situation** (:func:`expect`) – every finished window is kept with outdoor temperature,
   humidity and frequency: how long it lasted, how much heat came compared with the compressor profile
   and what the defrost cost.  The next similar window starts with the frequency that would have fitted.
@@ -114,11 +116,30 @@ def _wmedian(pairs: List[Tuple[float, float]]) -> float:
     return pairs[-1][0]
 
 
+def _median_length(rows: List[Tuple[float, float, bool]]) -> float:
+    """The length half of the windows reach, from (minutes, weight, ended by a defrost).  A window that ended without
+    one (or began with old ice) lasted *at least* that long (0.126.0): it counts until then, not as a short window."""
+    left, share = sum(w for _, w, _ in rows), 1.0
+    last = 0.0
+    for m, w, defrost in sorted(rows, key=lambda r: (r[0], not r[2])):
+        if defrost:
+            share *= 1.0 - w / left
+            last = m
+            if share <= 0.5 + 1e-9:
+                return m
+        left -= w
+        if left <= 1e-9:
+            break
+    longer = [(m, w) for m, w, _ in rows if m > last]        # most of them never saw a defrost
+    return _wmedian(longer) if longer else last
+
+
 def expect(st: Dict[str, Any], now: float, temp: float, rh: Optional[float], hz: float,
            history: Optional[List[Tuple[float, float, float]]] = None) -> Dict[str, float]:
     """What a window at this outdoor temperature, humidity and frequency is expected to do:
     ``minutes``, ``factor`` (heat / compressor profile), ``lost_min`` and ``lost_heat`` (defrost and
-    recovery) and ``similar`` (weight of the similar windows it rests on)."""
+    recovery), ``defrost`` (0.126.0: share of the windows that ended with a defrost, the others ended with a pause or
+    hot water and lost nothing) and ``similar`` (weight of the similar windows it rests on)."""
     rows = [(r, _weight(r, temp, rh, hz, now)) for r in windows(st)]
     rows = [(r, w) for r, w in rows if w > 0.02]
 
@@ -127,16 +148,17 @@ def expect(st: Dict[str, Any], now: float, temp: float, rh: Optional[float], hz:
              and (key == "factor" or float(r.get("lost_min") or 0.0) >= MIN_LOST_MIN)]
         return (prior * PRIOR_WEIGHT + sum(v * w for v, w in p)) / (PRIOR_WEIGHT + sum(w for _, w in p))
 
-    length = [(float(r["minutes"]), w) for r, w in rows
-              if r.get("full") and float(r.get("loose_min") or 0.0) < LOOSE_LEARN_MIN]
+    length = [(float(r["minutes"]), w, bool(r.get("full"))) for r, w in rows
+              if float(r.get("loose_min") or 0.0) < LOOSE_LEARN_MIN]
     old = [(m, math.exp(-abs(t - temp) / NEAR_K - abs(f - hz) / NEAR_HZ)) for t, f, m in history or []]
     old = [(m, w) for m, w in old if w > 0.05]
     total = sum(w for _, w in old)
     if total > 0:
-        length += [(m, w * min(1.0, HISTORY_WEIGHT / total)) for m, w in old]
-    if not length:
-        length = [(DEFAULT_MINUTES, 1.0)]
-    return {"minutes": _wmedian(length), "factor": float(np.clip(mean("factor", 1.0), *FACTOR_RANGE)),
+        length += [(m, w * min(1.0, HISTORY_WEIGHT / total), True) for m, w in old]
+    if not any(defrost for _, _, defrost in length):
+        length.append((DEFAULT_MINUTES, PRIOR_WEIGHT, True))
+    paid = sum(w for r, w in rows if r.get("ended_by") == "defrost")
+    return {"minutes": _median_length(length), "defrost": (PRIOR_WEIGHT + paid) / (PRIOR_WEIGHT + sum(w for _, w in rows)), "factor": float(np.clip(mean("factor", 1.0), *FACTOR_RANGE)),
             "lost_min": mean("lost_min", DEFAULT_LOST_MIN), "lost_heat": mean("lost_heat", DEFAULT_LOST_HEAT),
             "similar": round(sum(w for _, w in rows), 1)}
 
@@ -318,12 +340,14 @@ def _parts(cur: Dict[str, Any]) -> List[List[int]]:
 def plan(st: Dict[str, Any], now: float, *, net_kw: float, temp: float, rh: Optional[float],
          hz_for: Callable[[float], float], max_kw: Optional[float] = None, held_kw: Optional[float] = None,
          history: Optional[List[Tuple[float, float, float]]] = None,
-         countdown: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+         countdown: Optional[Dict[str, Any]] = None, by_plan: bool = True) -> Dict[str, Any]:
     """The mean heat the compressor has to give for the rest of the window.
 
     ``hz_for``: frequency for a heat [kW] of the compressor profile, ``held_kw``: the profile's heat at
     the limit in force.  ``countdown`` (0.119.0): the heat pump's own countdown to the defrost, ``minutes`` (None =
-    not running) and ``start`` (its usual start value).  Returns ``kw`` (heat wanted), ``profile_kw`` (what the profile must show for it),
+    not running) and ``start`` (its usual start value).  ``by_plan`` (0.126.0): False while controller C asks for the heat.  It
+    asks anew every cycle from the measured room and screed, so heat that came too much or too little is in its demand already;
+    the account then only levels out the defrost.  Returns ``kw`` (heat wanted), ``profile_kw`` (what the profile must show for it),
     ``hold`` (the limit in force still fits) and the parts for the dashboard."""
     w = _store(st)
     cur = w.get("cur")
@@ -348,12 +372,15 @@ def plan(st: Dict[str, Any], now: float, *, net_kw: float, temp: float, rh: Opti
                 left = max(left, min(COUNTDOWN_AHEAD_MIN, float(countdown.get("start") or COUNTDOWN_AHEAD_MIN)))
         rest = float(np.clip(left, MIN_REST_MIN, MAX_REST_MIN)) if frost else MILD_REST_MIN
         loss = max(0.0, net_kw * e["lost_min"] / 60.0 - e["lost_heat"]) if frost else 0.0
+        sure = bool(countdown and countdown.get("minutes") is not None)
+        loss *= 1.0 if sure else e["defrost"]              # 0.126.0: many windows end without a defrost
         factor = e["factor"]
         if ratio and ratio["ctl_base"] > 0:                # this window's own measurement joins in
             n = ratio["ctl_min"]
             factor = (factor * FACTOR_PRIOR_MIN + ratio["ctl_heat"] / ratio["ctl_base"] * n) / (FACTOR_PRIOR_MIN + n)
         factor = float(np.clip(factor, *FACTOR_RANGE))
-        fix = float(np.clip(miss, -CORRECT_MAX_KWH - loss, CORRECT_MAX_KWH))
+        extra = CORRECT_MAX_KWH if by_plan else 0.0
+        fix = float(np.clip(miss, -extra - loss, extra if by_plan else loss))
         need = net_kw * rest / 60.0 + loss + fix
         kw = float(np.clip(need * 60.0 / rest, LOWER_MIN_SHARE * net_kw, net_kw + RAISE_MAX_KW))
         if max_kw is not None and max_kw > 0:
@@ -371,7 +398,7 @@ def plan(st: Dict[str, Any], now: float, *, net_kw: float, temp: float, rh: Opti
         w["start"] = start
     h = w["held"]
     return {"kw": round(h["kw"], 3), "profile_kw": h["profile_kw"], "factor": round(factor, 3), "hold": hold,
-            "net_kw": round(net_kw, 3), "loss_kwh": round(loss, 2), "miss_kwh": round(miss, 2),
+            "net_kw": round(net_kw, 3), "loss_kwh": round(loss, 2), "defrost_share": 1.0 if sure else round(e["defrost"], 2), "miss_kwh": round(miss, 2),
             "end_miss_kwh": None if end_miss is None else round(end_miss, 2),
             "need_kw": round(kw, 3), "countdown": bool(frost and countdown and countdown.get("minutes") is not None),
             "minutes": round(elapsed + max(left, 0.0)) if frost else None, "elapsed_min": round(elapsed),

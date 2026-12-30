@@ -108,6 +108,14 @@ def evaluate(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
     times = np.array([r["_t"] for r in rows], float)
     out: Dict[str, Any] = {"cycles": len(rows)}
     plans = [r for r in rows if (r.get("storage") or {}).get("room_end_of_hour")]
+    # 0.126.0: a plan is only compared with what followed while it was executed.  With none executed (storage_mode
+    # shadow all the time) all of them, as before: a rough look at the forecast
+    done = [r for r in plans if (r.get("C") or {}).get("source") == "storage"]
+    by_c = np.array([r["_t"] for r in rows if (r.get("C") or {}).get("source") == "C"], float)
+    if done:
+        lead_s = 3600.0 * max(LEADS_H)
+        plans = [r for r in done if not ((by_c > r["_t"]) & (by_c <= r["_t"] + lead_s)).any()]
+        out["plans"] = len(plans)
     out["plans"] = len(plans)
     # room after 1/3/6 h
     room = {}

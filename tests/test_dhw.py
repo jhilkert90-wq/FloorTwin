@@ -82,14 +82,57 @@ def test_candidates_inside_the_window_and_forced_when_time_is_short():
 
 def test_go_holds_45_min_then_no_demand_but_extra_still_possible():
     st = {}
-    dem = dhw.demand(st, _t(10), 36.0, 41.0)
+    dem = dhw.demand(st, _t(10), 36.0, 45.0)
     assert dhw.go_step(st, _t(10), False, True, dem, True) == "go"
     assert dhw.go_step(st, _t(10, 20), False, False, dem, True) is None           # a new plan cannot take it back
     assert st["go"]
-    assert dhw.go_step(st, _t(10, 46), False, False, dem, True) == "no_demand"
+    assert dhw.go_step(st, _t(10, 46), False, False, dem, True, 36.0, 45.0) == "no_demand"      # top still warm
     ds = st["days"]["2026-12-03"]
     assert ds["mandatory_done"] and not ds["extra_done"]
     assert dhw.demand(st, _t(11), 36.0, 41.0)["kind"] == "extra"                 # extra charge still allowed
+
+
+def _vain(st, t0, load=31.0, top=33.0):
+    """A go at ``t0`` the heat pump does not answer (0.131.0)."""
+    dem = dhw.demand(st, t0, load, top)
+    assert dhw.go_step(st, t0, False, True, dem, True, load, top) == "go"
+    return dhw.go_step(st, t0 + 46 * 60, False, False, {}, True, load, top)
+
+
+def _starts(st, now, load=31.0, top=33.0):
+    dem = dhw.demand(st, now, load, top)
+    return [c["start_h"] for c in dhw.prepare(st, now, dem, [0.0] * 24, 24, False, load)["candidates"]]
+
+
+@pytest.mark.parametrize("done,manual,kind", [(False, None, "mandatory"), (True, "pending", "manual"), (True, None, "extra")])
+def test_a_go_in_vain_with_a_cold_tank_is_planned_again(done, manual, kind):
+    st = {"days": {"2026-12-03": {"charges": int(done), "mandatory_done": done, "extra_done": False, "manual": manual}}}
+    assert _vain(st, _t(8)) == "retry"
+    now = _t(8, 46)
+    assert dhw.demand(st, now, 31.0, 33.0)["kind"] == kind and not st.get("go")
+    assert min(_starts(st, now)) == pytest.approx(2.0, abs=0.01)                 # not at once
+    assert min(_starts(st, now + 5400)) == pytest.approx(0.5, abs=0.01)
+    assert _vain(st, _t(11)) == "retry" and st["retry"]["n"] == 2 and st["retry"]["since"] == _t(8)
+
+
+def test_no_second_charge_when_one_ran_by_hand_meanwhile():
+    st = {}
+    assert _vain(st, _t(8)) == "retry"
+    dhw.track(st, _t(9), True, 31.0, 0.0)
+    dhw.track(st, _t(9, 50), False, 44.5, 0.0)
+    assert not st["retry"] and dhw.demand(st, _t(9, 50), 44.5, 50.0)["kind"] is None
+
+
+def test_the_retry_comes_sooner_before_the_window_ends_and_ends_with_it():
+    st = {}
+    assert _vain(st, _t(14, 44)) == "retry"                                        # until 15:30, window until 18:00
+    first = min(_starts(st, _t(15, 30)))
+    assert dhw.RETRY_MIN_H <= first < dhw.RETRY_H
+    st = {}
+    assert _vain(st, _t(17)) == "retry"
+    assert _starts(st, _t(17, 46)) == []                                            # no time left today ...
+    dem = dhw.demand(st, _t(18, 10), 31.0, 33.0)
+    assert dem["day"] == "2026-12-04" and _starts(st, _t(18, 10))                   # ... tomorrow as usual
 
 
 def test_go_stays_on_until_the_charge_ends():
@@ -367,7 +410,7 @@ def test_manual_charge_is_done_by_a_charge_and_no_demand_by_a_go_without_start()
     st["days"]["2026-12-03"]["manual"] = "pending"
     d = dhw.demand(st, _t(14), 38.0, 48.0)
     assert dhw.go_step(st, _t(14), False, True, d, True) == "go"
-    assert dhw.go_step(st, _t(14) + 3600 * 2, False, False, {}, True) == "no_demand"
+    assert dhw.go_step(st, _t(14) + 3600 * 2, False, False, {}, True, 38.0, 48.0) == "no_demand"
     assert st["days"]["2026-12-03"]["manual"] == "no_demand"
     assert dhw.demand(st, _t(16, 30), 38.0, 48.0)["kind"] is None
 
@@ -383,6 +426,31 @@ def test_manual_button_state():
     assert app.dhw_manual_state(dict(win, manual="pending"), now)["pending"]
     late = datetime.fromtimestamp(_t(19), tz=timezone.utc)
     assert "Warmwasserfenster" in app.dhw_manual_state(dict(win, mandatory_done=True), late)["why"]
+
+
+@pytest.mark.parametrize("mode", ["active", "shadow", "off"])
+def test_cycle_plans_a_missed_charge_again(mode):
+    """0.131.0, both modes: the heat pump ignores the go (alarm), the tank is cold."""
+    from floortwin.web import hotwater
+    config.set_option("dhw_window_start", "00:00")
+    config.set_option("dhw_window_end", "12:00")
+    config.set_option("storage_mode", mode)
+    config.set_option("mode", "active")
+    t0 = _t(8)
+    ha, ft = _ft(t0)
+    ha.values.update({"sensor.bt6": 31.0, "sensor.bt7": 33.0})
+    ft.state.setdefault("dhw", {})["go"] = {"since": t0 - 40 * 60, "kind": "mandatory", "day": "2026-12-03", "seen_on": False}
+    assert ft.run_cycle(t0)["dhw"]["status"] == "go"
+    row = ft.run_cycle(t0 + 600)
+    d = row["dhw"]
+    assert d["event"] == "retry" and d["retry"]["n"] == 1 and d["kind"] == "mandatory" and not d["mandatory_done"]
+    assert d["status"] == "planned" and datetime.fromisoformat(d["planned_start"]).timestamp() >= t0 + 600 + 2 * 3600 - 60
+    assert any("weitere Ladung" in n for n in hotwater.notes(d))
+    k = 1
+    while row["dhw"].get("event") != "go" and k < 25:
+        k += 1
+        row = ft.run_cycle(t0 + 600 * k)
+    assert row["dhw"]["event"] == "go" and k >= 13                                # 2 h later, inside the window
 
 
 def test_cycle_takes_the_dashboard_request():

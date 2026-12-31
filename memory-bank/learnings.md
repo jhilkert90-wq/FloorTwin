@@ -1,5 +1,15 @@
 # Learnings
 
+## Delays of the heat pump (2026-12-31, owner's export of 09:36)
+- Measured 28 to 31 Dec: stop decided → compressor off 42 to 48 min at about 2.1 kW (1.6 kWh, not in the 3.0 kWh "too much" of the window);
+  start announced → heat 47 to 63 min, of it 3 to 17 min after the degree minutes had reached −200.
+- A cost that only "act now" carries makes a receding plan postpone forever: with the run-on on a stop in hour 0 alone the plan never
+  stopped on mild days (28 instead of 13 kWh in 17 h). Every stop of the horizon must pay it. Only a closed-loop replay over hours showed
+  it, single plans looked right.
+- kp 4 and one sensor step of 0.05 K: raw room 22.31 → 22.36, demand 0.97 → 0.35 kW; the observer's room moved 0.01 K. `cascade_calm` in
+  the 28-day replay: supply movement −15 %, distance to the target the same, starts 0.67 → 0.71 a day.
+- The defrost profile's net factor comes from full defrost-to-defrost cycles: 1.9 kW smallest heat instead of the measured 2.1.
+
 ## Controller C before hot water (2026-12-31, owner's export of 00:51)
 - 3.13 kW wanted at 4.8 °C: steady 2.34 kW, raise of the screed +0.46 K = +1.17 kW, room and screed just above target −0.4 kW. A raise
   acts with `cs / cascade_slab_hours` (2.55 kW per K here), so it shows as high power for its whole lead time.

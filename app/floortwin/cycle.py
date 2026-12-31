@@ -20,7 +20,7 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
-from . import balance_job, import_job, blocking, comfortguard, copmap_job, building, cforecast, config, ctune, dfprofile, freqctl, freqlimit, hpdrive, hpprofile, controller, cooling, defrostdue, fit, fireplace, forecast, heatwindow, livefile, loadforecast, loosefix, outputs, dhw, dhw_calib, pricefill, presence, pricing, rooms, storage
+from . import balance_job, import_job, blocking, comfortguard, copmap_job, building, cforecast, config, ctune, dfprofile, freqctl, freqlimit, hpdelay, hpdrive, hpprofile, controller, cooling, defrostdue, fit, fireplace, forecast, heatwindow, livefile, loadforecast, loosefix, outputs, dhw, dhw_calib, pricefill, presence, pricing, rooms, storage
 from . import model as tn
 from . import gains, health, household, lowering, missingheat, solar, stats, sunestimate
 from . import state as state_store
@@ -387,7 +387,7 @@ class FloorTwin:
         if now - self._fl_tick_t < freqctl.TICK_S - 1.0:
             return None
         self._fl_tick_t = float(now)
-        ents = [e for e in (config.HP_COMPRESSOR_FREQUENCY_ENTITY, config.THERMAL_POWER_ENTITY,
+        ents = [e for e in (config.HP_COMPRESSOR_FREQUENCY_ENTITY, config.THERMAL_POWER_ENTITY, config.HP_START_ESTIMATE_ENTITY,
                             config.HP_EVAPORATOR_TEMPERATURE_ENTITY, config.HP_FREQ_LIMIT_CONTROL_ENTITY) if e]
         if hasattr(self.ha, "get_entity"):
             states = {e: s for e in ents for s in [self.ha.get_entity(e)] if s}
@@ -400,6 +400,7 @@ class FloorTwin:
             evap = num(self.ha.get_state(config.HP_EVAPORATOR_TEMPERATURE_ENTITY, states))
         st = self.state.setdefault("freqlimit", {})
         res = freqctl.tick(st, now, ctx=ctx, freq=freq, power_kw=None if pw is None else pw / 1000.0, evap=evap)
+        self._see_delay(now, states, freq, bool(ctx.get("dhw")) or res.get("phase") in ("defrost", "after_defrost"))
         try:                                           # 0.115.0: the account of the heating window, also while off
             if heatwindow.measured() and freq is not None:         # a sensor without a value is no pause
                 temp = ctx.get("temp")
@@ -433,6 +434,13 @@ class FloorTwin:
         self._fl_tick = dict(res, at=float(now))
         livefile.write(now, st, ctx, self._fl_tick)       # 0.120.0: for the dashboard, between two cycles
         return res
+
+    def _see_delay(self, now: float, states: Dict[str, Any], freq: Optional[float], blocked: bool) -> None:
+        """0.131.0: learn the warm-up before a start and the run-on after a stop (:mod:`floortwin.hpdelay`)."""
+        try:
+            hpdelay.observe(self.state.setdefault("hp_delay", {}), now, freq, hpdrive.read_start_estimate(states), blocked)
+        except Exception:
+            LOGGER.warning("Learning the heat pump's delays failed", exc_info=True)
 
     def _freqlimit_control(self, pub, states: Dict[str, Any], info: Dict[str, Any], now: float,
                            on: bool) -> Dict[str, Any]:
@@ -849,6 +857,10 @@ class FloorTwin:
         # defrost as a ± energy balance (every cycle, also while blocked)
         defrost_on = bool(config.DEFROST_STATUS_ENTITY and config.DEFROST_STATUS_ENTITY in (reasons or []))
         self._defrost_on = defrost_on
+        if m.dhw:
+            self.ctrl["pause_since"] = None               # 0.131.0: hot water ends controller C's pause
+        if config.HP_COMPRESSOR_FREQUENCY_ENTITY and not (self._fl_ctx or {}).get("enabled"):      # else every minute
+            self._see_delay(now, states, num(self.ha.get_state(config.HP_COMPRESSOR_FREQUENCY_ENTITY, states)), bool(m.dhw or defrost_on))
         try:
             dfr = hpdrive.defrost_update(self.ctrl.setdefault("hp", {}), now, defrost_on, energies,
                                          (now - float(last_t)) / 3600.0 if last_t else 0.0,
@@ -1064,10 +1076,24 @@ class FloorTwin:
             sink_ff = forecast.sink_mean_kw(p, valve, 0, n_ff)                           # 0.92.3
             steady_kw = float(tn.steady_state(p, target_eff, ta_ff, gain_ff, sink_ff)["power_kw"])
             boost = 0.0 if use_plan else self._dhw_precharge(p, steady_kw)
-            c = controller.cascade(p, self.ctrl, now, m.room, target_eff, x[1], ta_ff, gain_ff,
+            room_c = float(x[0]) if config.CASCADE_CALM and x[0] is not None else m.room      # 0.131.0: as the storage plan
+            before = dict(self.ctrl)
+            c = controller.cascade(p, self.ctrl, now, room_c, target_eff, x[1], ta_ff, gain_ff,
                                    freeze=bool(grace or m.fireplace or outside_hours or use_plan or boost > 0),
                                    bounds=bounds, slab_boost=boost,
                                    sink_ff=sink_ff)
+            if use_plan:
+                self.ctrl["pause_since"] = None                # the plan keeps its own pauses
+            else:
+                if x[0] is not None:                           # both ways, for the page "Entwicklung"
+                    other = controller.cascade(p, before, now, m.room if config.CASCADE_CALM else float(x[0]), target_eff, x[1], ta_ff,
+                                               gain_ff, freeze=bool(grace or m.fireplace or outside_hours or boost > 0),
+                                               bounds=bounds, slab_boost=boost, sink_ff=sink_ff)["power_kw"]
+                    both_kw = (other, c["power_kw"]) if config.CASCADE_CALM else (c["power_kw"], other)
+                    c["calm"] = {"raw_kw": rnd(both_kw[0], 2), "calm_kw": rnd(both_kw[1], 2)}
+                controller.calm_pause(p, c, self.ctrl, now, room_c, target_eff, x[1], boost)
+                if c.get("pause_held_min"):
+                    LOGGER.info("Controller C: the pause goes on for %s min (demand %.2f kW)", c["pause_held_min"], c["power_wanted_kw"])
             both = None if use_plan else self._dhw_precharge_both(p, steady_kw)
             if both:
                 c["dhw_precharge"] = both                 # 0.130.0: by either demand, for the page "Entwicklung"
@@ -1105,6 +1131,8 @@ class FloorTwin:
                                          push_to=float(config.CLAMP_MAX_ABS) if use_plan and self.comfort_push()
                                          else None,                       # 0.83.0: comfort start
                                          setpoint=base if fl.get("window") else None)
+            hpdelay.decided(self.state.setdefault("hp_delay", {}), now, None if m.dhw else hp_info.get("phase"),
+                            hpdelay.raw_run_on_min(est, m.outlet, max(bounds[0], raw)))                 # 0.131.0
             hp_info["defrost"] = dfr
             hp_info["defrost_today"] = dict(self.ctrl.get("hp", {}).get("defrost_day") or {})
             c.update(outlet_raw=rnd(raw, 2), hp=hp_info)
@@ -1402,6 +1430,14 @@ class FloorTwin:
                               target_shift=shift,                                      # 0.84.0
                               ta_sigma_k=forecast.sigma_k(),                           # 0.91.0
                               valve=valve)                                             # 0.92.3
+        kmin = _first((limits or {}).get("min_kw"))
+        delays = hpdelay.for_plan(self.state.get("hp_delay"), now, running=running, est=hpdrive.read_start_estimate(states),
+                                  supply=m.outlet, screed=float(x[1]), dhw=bool(m.dhw or (self.dhw_prep or {}).get("dhw_on")),
+                                  setpoint=float(x[1]) + float(config.HP_MIN_HEAT_KW if kmin is None else kmin) / (p.kw or 1.0),
+                                  waited_min=(now - float(prev.get("announced_at") or now)) / 60.0)      # 0.131.0
+        row["hp_delay"] = {**hpdelay.summary(self.state.get("hp_delay")), **delays, "used": bool(config.HP_DELAY_IN_PLAN)}
+        if config.HP_DELAY_IN_PLAN:
+            self.plan_args.update(delays)
         result = storage.plan(p, dhw=self.dhw_prep, **self.plan_args)
         # inputs of this plan for the dashboard's what-if simulation (0.18.0)
         storage.save_inputs(dict(ts=now_dt.isoformat(timespec="seconds"), params=p.as_dict(), room=room,
@@ -1412,7 +1448,7 @@ class FloorTwin:
                                  prev_heat=prev_heat, run_hours_left=run_left,
                                  prices_q=self.plan_args["prices_q"], heat_now_kw=self.plan_args["heat_now_kw"],
                                  start_hold=bool(hold), target_shift=shift,
-                                 ta_sigma_k=self.plan_args["ta_sigma_k"],
+                                 ta_sigma_k=self.plan_args["ta_sigma_k"], **(delays if config.HP_DELAY_IN_PLAN else {}),
                                  valve=None if valve is None else [round(float(v), 3) for v in valve],
                                  price_source=filled["source"] if filled else None,
                                  dhw={k: (self.dhw_prep or {}).get(k) for k in ("fixed_occ", "fixed_el_kwh", "fixed_rate_kw",
@@ -1435,8 +1471,9 @@ class FloorTwin:
             return
         self.plan_now = result
         self._add_gross_supply(result, p)
-        withdrawn = bool(prev.get("start_announced") and not running and result["heat_kw"][0] < PLAN_OFF_KW)
-        announced = (not running) and result["heat_kw"][0] >= PLAN_OFF_KW
+        wants = result["heat_kw"][0] >= PLAN_OFF_KW or bool(result.get("start_now"))     # 0.131.0: the start delay may fill the hour
+        withdrawn = bool(prev.get("start_announced") and not running and not wants)
+        announced = (not running) and wants
         est_plan = hpdrive.read_start_estimate(states) or {}
         self.state["plan_prev"] = {"t": now, "heat_kw": result["heat_kw"], "start_announced": announced,
                                    # 0.83.0: where the degree minutes stood when the start was announced
@@ -1522,7 +1559,7 @@ class FloorTwin:
         dhw.track(st, now, dhw_on, load_t, m.outdoor, ha=self.ha, freq=freq,
                   known=self.ha.get_state(config.DHW_STATUS_ENTITY, states, is_binary=True) is not None)
         dhw.learn_drop(st, now, load_t, top_t, dhw_on)
-        dhw.go_step(st, now, dhw_on, False, {}, False)          # hold / end a go issued before
+        ended = dhw.go_step(st, now, dhw_on, False, {}, False, load_t, top_t)      # hold / end a go issued before
         manual_event = dhw.take_manual_request(st, now)         # 0.61.0: dashboard button
         dem = dhw.demand(st, now, load_t, top_t)
         if manual_event:
@@ -1540,7 +1577,7 @@ class FloorTwin:
             heat_cop = None
         prep = dhw.prepare(st, now, dem, ta_h, H, dhw_on, load_t, running=running, heat_cop=heat_cop)
         prep.update(dhw_on=dhw_on, load_temp=load_t, top_temp=top_t, demand=dem, outdoor=m.outdoor,
-                    compressor_hz=freq)
+                    compressor_hz=freq, event=ended)
         self.dhw_prep = prep
 
     def _dhw_decide(self, pub, now: float, states: Dict[str, Any], m, row: Dict[str, Any], allowed: bool) -> None:
@@ -1602,7 +1639,8 @@ class FloorTwin:
                 st["choice"] = {"start": now + float(choice["start_h"]) * 3600.0, "at": now}
         elif not cands:
             st["choice"] = None
-        event = dhw.go_step(st, now, bool(prep["dhw_on"]), start_now, dem, allowed)
+        event = dhw.go_step(st, now, bool(prep["dhw_on"]), start_now, dem, allowed, prep.get("load_temp"), prep.get("top_temp"))
+        event = event or prep.get("event")
         if event == "go":
             st["choice"] = None
         if event == "go":                                # the plan below still shows it as the chosen start
@@ -1642,6 +1680,8 @@ class FloorTwin:
                                      for k, prof in (st.get("drop") or {}).items() if isinstance(prof, list)},
                  "hold": hold, "preheating": prep.get("preheating"), "compressor_hz": prep.get("compressor_hz"),
                  "el_kwh_per_hour": [round(v, 3) for v in el[:24]], **lr}
+        again = dhw.retry(st, dem.get("day"))
+        attrs["retry"] = {"since": iso(again["since"]), "at": iso(again["at"]), "n": again["n"]} if again else None
         row["dhw"] = {k: v for k, v in attrs.items() if k != "el_kwh_per_hour"}
         if event:
             row["dhw"]["event"] = event
@@ -1945,6 +1985,12 @@ class FloorTwin:
                 rate = calm
             c.update(plan_mean_kw=rnd(q), plan_rate_kw=rnd(rate), dhw_occ0=rnd(float(occ0), 3))
             q = rate
+        if plan.get("start_now") and plan.get("start_delay_occ0"):
+            # 0.131.0: the hour's heat is a mean over the minutes after the start; the start is driven by the heat then
+            lo, hi = (_first(plan.get(k)) for k in ("min_heat_kw_h", "max_heat_kw_h"))
+            lo = float(config.HP_MIN_HEAT_KW if lo is None else lo)
+            q = min(max(q / max(1.0 - float(plan["start_delay_occ0"]), 0.05), lo), max(lo, float(hi if hi is not None else lo)))
+            c.update(plan_mean_kw=rnd(float(plan["heat_kw"][0])), plan_rate_kw=rnd(q))
         now = float(getattr(self, "_now", time.time()))
         last = self.state.get("plan_q_applied") or {}
         prev = last.get("kw") if now - float(last.get("at") or 0.0) <= storage.PLAN_STEP_MAX_AGE_S else None
@@ -2166,8 +2212,9 @@ class FloorTwin:
             blocked = np.maximum(cforecast.blocked_steps((self.dhw_prep or {}).get("fixed_occ"), n),
                                  cforecast.charge_steps(self.dhw_choice, n))
             row["c_forecast"] = cforecast.run(
-                p, room=m.room, screed=x[1], target=float(row["target"]) + np.asarray(shift, dtype=float), ta=ta, known=gain,
+                p, room=float(x[0]) if config.CASCADE_CALM and x[0] is not None else m.room, screed=x[1], target=float(row["target"]) + np.asarray(shift, dtype=float), ta=ta, known=gain,
                 true=true, valve=valve, blocked=blocked, precharge=self._dhw_planned(),
+                warm_min=hpdelay.warm_up_min(self.state.get("hp_delay")), now=now.timestamp(), fst=self.state.get("freqlimit"),
                 state=self.ctrl, est=est, supply=m.outlet, running=running, delivered=delivered, setpoint=outlet)
         except Exception:
             LOGGER.warning("Forecast of controller C failed", exc_info=True)

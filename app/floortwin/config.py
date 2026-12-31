@@ -148,6 +148,7 @@ DEFAULTS: Dict[str, Any] = {
     "cascade_kp": 2.0,
     "cascade_ti_hours": 12.0,
     "cascade_slab_hours": 2.5,
+    "cascade_calm": False,                  # 0.131.0 (under trial): controller C with the filtered room and a minimum pause
     "cascade_autotune": False,              # 0.124.0 (under trial): controller C tunes itself (ctune.py)
     "cascade_i_zone_k": 0.15,               # integrate only room errors within ±this [K]
     # --- nightly fit -------------------------------------------------------
@@ -219,6 +220,7 @@ DEFAULTS: Dict[str, Any] = {
     "storage_smoothing_eur_per_kw": 0.03,   # 0.54.0: was 0.002 – steadier heat, fewer 70–80-Hz phases
     "storage_start_cost_eur": 0.15,         # € per compressor start in the plan (fewer starts)
     "storage_min_run_hours": 3,             # a run started by the plan lasts at least this long
+    "hp_delay_in_plan": False,              # 0.131.0 (under trial): start delay, warm-up, run-on and decided pauses in the plan (hpdelay.py)
     "storage_min_pause_hours": 3,           # 0.110.0, default since 0.127.0: a planned pause lasts at least this long; 0 = off
     "storage_defrost_due": True,            # 0.110.0, default since 0.127.0: the plan expects the heat the next defrost will take
     "hp_gm_no_step_limit": True,            # 0.110.0, default since 0.127.0: degree minutes without the step limit, heat again in a defrost

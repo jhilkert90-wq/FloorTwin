@@ -584,6 +584,73 @@ def precharge_results() -> Optional[Dict[str, Any]]:
                      for e in reversed(found[-PRECHARGE_ROWS:])]}
 
 
+DELAY_ROWS = 6                  # measured stops shown on the page
+
+
+def delay_results() -> Optional[Dict[str, Any]]:
+    """Learned warm-up and run-on (0.131.0), also while switched off."""
+    from . import hpdelay, location, state
+    if not config.HP_COMPRESSOR_FREQUENCY_ENTITY:
+        return {"text": t("Dafür braucht FloorTwin den Sensor für die Verdichterfrequenz."), "columns": [], "rows": []}
+    st = state.load().get("hp_delay") or {}
+    warm, stops = st.get("warm") or [], [r for r in st.get("runon") or [] if r.get("min") is not None]
+    if not warm and not stops:
+        return {"text": t("Die Messung beginnt mit dem nächsten Start oder Stopp des Verdichters."), "columns": [], "rows": []}
+    fmt = "%d.%m. %H:%M" if current() == "de" else "%m-%d %H:%M"
+    text = t("Aufwärmen vor dem Start: {n} Starts gemessen, FloorTwin rechnet mit {m} min.", n=len(warm), m=num(hpdelay.warm_up_min(st), 0))
+    return {"text": text + " " + t("Nachlauf nach dem Abschalten: {n} Stopps gemessen, die letzten stehen in der Tabelle.", n=len(stops)),
+            "columns": [t("Zeit"), t("Nachlauf gemessen"), t("aus den Gradminuten berechnet")],
+            "rows": [[datetime.fromtimestamp(float(r["at"]), location.tz()).strftime(fmt), f"{num(r['min'], 0)} min",
+                      f"{num(r['calc'], 0)} min" if r.get("calc") else "–"] for r in reversed(stops[-DELAY_ROWS:])]}
+
+
+_CALM: Dict[str, Any] = {}
+
+
+def _calm_rows(path: str, since: float) -> List[Tuple[float, float, float, bool]]:
+    """Cycles of controller C (``C.calm``): time, demand by the raw and by the filtered room, pause kept."""
+    out = []
+    for name in (path + ".1", path):
+        try:
+            fh = open(name, encoding="utf-8")
+        except OSError:
+            continue
+        with fh:
+            for line in fh:
+                if '"calm"' not in line:
+                    continue
+                try:
+                    r = json.loads(line)
+                    at, v = datetime.fromisoformat(str(r["ts"])).timestamp(), r["C"]["calm"]
+                    if r["C"].get("source") == "C" and at >= since:
+                        out.append((at, float(v["raw_kw"]), float(v["calm_kw"]), bool(r["C"].get("pause_held_min"))))
+                except (ValueError, KeyError, TypeError):
+                    continue
+    return out
+
+
+def calm_results() -> Optional[Dict[str, Any]]:
+    """Controller C's demand from cycle to cycle with the raw and with the filtered room (0.131.0), also while off."""
+    now = time.time()
+    if now - float(_CALM.get("at") or 0.0) > 600.0:
+        path = os.path.join(str(config.DATA_DIR), "floortwin_log.jsonl")
+        _CALM.update(at=now, rows=_calm_rows(path, now - RESET_DAYS * 86400.0))
+    rows = _CALM["rows"]
+    pairs = [(a, b) for a, b in zip(rows, rows[1:]) if 0.0 < b[0] - a[0] <= 1800.0]
+    if len(pairs) < 6:
+        return {"text": t("Der Vergleich beginnt nach einer Stunde, in der Regler C heizt. Heizt der Speicherplan, gibt es keinen."), "columns": [], "rows": []}
+
+    def cells(k: int) -> List[str]:
+        steps = [abs(b[k] - a[k]) for a, b in pairs]
+        return [f"{num(sum(steps) / len(steps), 2)} kW", f"{num(max(steps), 2)} kW"]
+
+    raw, calm = cells(1), cells(2)
+    return {"text": t("Wie stark der Wärmebedarf von Regler C von einer Berechnung zur nächsten springt, aus {n} Berechnungen der letzten {d} Tage. Eine Pause gehalten wurde in {k} davon.",
+                      n=len(pairs), d=RESET_DAYS, k=sum(1 for r in rows if r[3])),
+            "columns": ["", t("Rohwert des Fühlers"), t("geglättet")],
+            "rows": [[t("Änderung im Mittel"), raw[0], calm[0]], [t("größte Änderung"), raw[1], calm[1]]]}
+
+
 GUARD_ROWS = 8                  # early comfort starts shown on the page
 
 
@@ -749,6 +816,16 @@ def balance_compare_results() -> Optional[Dict[str, Any]]:
 
 
 FEATURES: List[Feature] = [
+    Feature(option="hp_delay_in_plan", name=N_("Start- und Stoppverzögerung einrechnen"),
+            text=N_("Zwischen der Entscheidung und der Wärmepumpe liegt Zeit: Bis zum Start müssen erst die Gradminuten fallen und der Verdichter aufwärmen, nach dem Abschalten läuft er weiter, bis die Gradminuten gestiegen sind. Eingeschaltet rechnet der Speicherplan beides mit ein: Er beginnt früher, wenn die Wärme zu einer bestimmten Zeit da sein soll, und schaltet früher ab, weil der Nachlauf noch Wärme bringt. Eine beschlossene Heizpause nimmt er nur zurück, wenn es sich deutlich lohnt oder der Raum zu kalt würde. Beide Zeiten misst FloorTwin selbst, auch ausgeschaltet. Heizt Regler C, wirkt nur das Aufwärmen, und zwar in seiner Selbstabstimmung."),
+            since="0.131.0", place=N_("Einstellungen → Experteneinstellungen → Verdichter"),
+            measured=N_("Gemessen an einem Haus über 4 Tage: Vom Abschalten bis zum Stillstand vergingen 42 bis 48 min mit zusammen etwa 1,6 kWh Wärme. Vom Start bis zur ersten Wärme vergingen 47 bis 63 min, davon 3 bis 17 min Aufwärmen."),
+            results=delay_results),
+    Feature(option="cascade_calm", name=N_("Regler C ruhiger regeln"),
+            text=N_("Der Raumfühler meldet oft Sprünge von 0,05 K. Bei hoher Verstärkung ändert ein solcher Sprung den Wärmebedarf von Regler C um rund ein halbes Kilowatt und kann die Wärmepumpe sogar abschalten. Eingeschaltet rechnet Regler C mit der geglätteten Raumtemperatur, wie es der Speicherplan schon tut. Außerdem hält er eine Heizpause mindestens so lange durch, wie in den Einstellungen als kürzeste Pause steht (Standard 3 Stunden). Früher heizt er nur, wenn der Raum mehr als 0,05 K unter dem Sollwert liegt oder Warmwasser ansteht. Heizt der Speicherplan, ändert die Funktion nur dessen Vergleich mit Regler C."),
+            since="0.131.0", place=N_("Einstellungen → Experteneinstellungen → Regler C"),
+            measured=N_("Beobachtet an einem Haus: Ein Fühlersprung von 0,05 K senkte den Bedarf von 0,97 auf 0,35 kW, geglättet waren es im selben Moment nur 0,01 K. Eine Pause dauerte 1,8 Stunden, danach startete die Wärmepumpe bei 0,2 K zu warmem Raum. Nachgespielt über 28 Tage bewegt sich der Vorlauf damit rund 15 % weniger, der Raum bleibt gleich nah am Sollwert, die Zahl der Starts bleibt etwa gleich."),
+            results=calm_results),
     Feature(option="dhw_precharge_steady", name=N_("Vorheizen vor Warmwasser mit aktuellem Bedarf"),
             text=N_("Während einer Warmwasserladung bekommt der Boden keine Wärme. Deshalb hebt Regler C den Estrich in den 3 Stunden davor etwas an. Wie viel, richtet sich bisher nach seinem Wärmebedarf kurz vor diesem Vorheizen, und dieser Wert bleibt bis zur Ladung stehen. Holt Regler C da gerade eine Heizpause nach, heizt er zu viel vor, braucht er da gerade wenig, zu wenig. Eingeschaltet zählt der Bedarf, der den Raum bei der Außentemperatur der nächsten Stunden auf dem Sollwert hält, in jeder Berechnung neu. Der Speicherplan plant das Warmwasser selbst ein. Heizt er, ändert die Funktion nichts."),
             since="0.130.0", place=N_("Einstellungen → Experteneinstellungen → Regler C"),

@@ -1,5 +1,10 @@
 # Progress
 
+## Added / fixed (0.131.0)
+- Fixed: a hot-water go without a charge was booked as done with a cold tank; now `st["retry"]`, another charge 2 h later (`dhw.retry`).
+- Fixed (display): `c_forecast` with warm-up and a smallest heat from the own heating windows; run-on in the heating-window tooltip.
+- Under trial: `hp_delay_in_plan` (`hpdelay.py`: start delay, run-on, decided pauses in the plan) and `cascade_calm` (`controller.calm_pause`).
+
 ## Added / fixed (0.130.0)
 - Under trial: `dhw_precharge_steady` (`dhw.precharge_kw`): controller C's raise before hot water by the steady demand, both logged and compared.
 - Fixed: `c_forecast` lacked the raise, took the charge at the hour's start and did not know it with `storage_mode: off`.

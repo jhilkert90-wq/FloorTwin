@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional, Sequence
 
 import numpy as np
 
-from . import config, ctune, hpdrive, hpsim
+from . import config, ctune, dfprofile, heatwindow, hpdrive, hpprofile, hpsim
 from . import model as tn
 
 HOURS = 24
@@ -45,29 +45,47 @@ def charge_steps(choice: Optional[Dict[str, Any]], n: int) -> np.ndarray:
     return out
 
 
+def min_heat(outdoor: np.ndarray, usual: np.ndarray, fst: Optional[Dict[str, Any]], now: float) -> np.ndarray:
+    """The smallest heat per step (0.131.0): the compressor's own, less what the defrosts of the heating windows so far
+    took.  ``usual``: with the defrost profile's loss, which counts full defrost cycles only (1.9 instead of 2.1 kW)."""
+    if not (config.STORAGE_HEAT_LIMITS_FROM_PROFILE and hpprofile.configured() and dfprofile.configured()):
+        return usual
+    temps, back = np.unique(np.round(outdoor), return_inverse=True)
+    lim = hpprofile.heat_limits([float(v) for v in temps]) or {}
+    gross, hz = lim.get("min_kw"), lim.get("f_min_hz")
+    if not gross or not hz:
+        return usual
+    low = [float(np.mean(usual[back == i])) for i in range(len(temps))]
+    return np.array([heatwindow.net_kw(fst or {}, now, float(t), float(hz[i]), max(float(gross[i]), low[i]), low[i])
+                     for i, t in enumerate(temps)])[back]
+
+
 def run(p: tn.TwoNodeParams, *, room: float, screed: float, target: Any, ta: Any, known: Any, true: Any,
         valve: Any = None, blocked: Any = None, state: Optional[Dict[str, Any]] = None,
         est: Optional[Dict[str, Any]] = None, supply: Optional[float] = None, running: bool = False,
         delivered: Optional[float] = None, setpoint: Optional[float] = None,
-        precharge: Optional[Dict[str, float]] = None) -> Dict[str, Any]:
+        precharge: Optional[Dict[str, float]] = None, warm_min: float = 0.0, now: float = 0.0,
+        fst: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Hourly forecast from now: ``heat_kw``, ``room_end_of_hour``, ``screed_end_of_hour``, ``supply`` (the mean
     setpoint while heating, None in a pause), ``outdoor``, ``target``, and ``starts``.
 
     ``known``: heat gains controller C expects; ``true``: the ones the room will get (with the missing heat).
-    ``precharge`` (0.130.0): the planned hot water charge the screed is raised for (``start_h``, ``duration_h``, ``last_kw``)."""
+    ``precharge`` (0.130.0): the planned hot water charge the screed is raised for (``start_h``, ``duration_h``, ``last_kw``).
+    ``warm_min`` (0.131.0): the compressor's warm-up before a start, ``fst``: the frequency limit's state with the heating windows."""
     n = min(HOURS * PER_H, len(np.atleast_1d(ta)))
     n -= n % PER_H
     outdoor = _steps(ta, n)
     lo, hi = ctune._heat_limits(outdoor, p)
+    lo = np.minimum(min_heat(outdoor, lo, fst, now), hi - 0.1)
     limits = hpsim.limits({k: (est or {}).get(f"gm_{k}") for k in ("start", "stop", "aux")})
     heat = float(delivered or 0.0)
     hp = hpsim.HeatPump(supply if supply is not None else screed + 1.0, running, limits, (est or {}).get("gm_now"),
-                        q=float(np.clip(heat, lo[0], hi[0])))
+                        q=float(np.clip(heat, lo[0], hi[0])), warm_min=warm_min)
     d = ctune.Replay(ta=outdoor, known=_steps(known, n), true=_steps(true, n), dist=np.zeros(n), slow=np.zeros(n),
                      fire=np.zeros(n), dhw=_steps(blocked, n), sink=p.kv * _steps(valve, n), q_min=lo, q_max=hi,
                      count=np.ones(n, dtype=bool), target=_steps(target, n), gm=limits)
     r = ctune.simulate(d, p, ctune.gains(), begin={"room": room, "screed": screed, "hp": hp, "state": state,
-                                                   "base": setpoint, "heat": heat, "precharge": precharge})
+                                                   "base": setpoint, "heat": heat, "now": now, "precharge": precharge})
 
     def hourly(a: np.ndarray) -> np.ndarray:
         return a.reshape(-1, PER_H)

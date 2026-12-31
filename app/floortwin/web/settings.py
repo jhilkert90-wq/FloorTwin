@@ -428,7 +428,7 @@ EXPERT_AREAS: List[Tuple[str, List[Tuple[str, Tuple[str, ...], Tuple[str, ...]]]
           "comfort_start_after_fall", "room_control_mode", "room_control_max_shift_k"),
          ("storage_comfort_reserve_k", "storage_reserve_k_per_k", "storage_comfort_weight", "balance_room_source", "balance_compare")),
         (N_("Regler C"),
-         ("cascade_autotune", "cascade_kp", "cascade_ti_hours", "cascade_slab_hours", "dhw_precharge_steady"),
+         ("cascade_autotune", "cascade_kp", "cascade_ti_hours", "cascade_slab_hours", "dhw_precharge_steady", "cascade_calm"),
          ("cascade_i_zone_k",)),
         (N_("Vorlauf"),
          ("deadband_k", "max_step_up_k", "max_step_down_k"),
@@ -438,7 +438,7 @@ EXPERT_AREAS: List[Tuple[str, List[Tuple[str, Tuple[str, ...], Tuple[str, ...]]]
     (N_("Wärmepumpe"), [
         (N_("Verdichter"),
          ("hp_freq_limit_enabled", "hp_freq_limit_min_hz", "hp_freq_limit_max_hz",
-          "hp_freq_limit_low_zone_above_c", "hp_freq_limit_low_min_hz", "hp_min_heat_kw", "two_node_p_max_kw", "storage_min_run_hours", "storage_min_pause_hours",
+          "hp_freq_limit_low_zone_above_c", "hp_freq_limit_low_min_hz", "hp_min_heat_kw", "two_node_p_max_kw", "storage_min_run_hours", "storage_min_pause_hours", "hp_delay_in_plan",
           "storage_start_cost_eur", "hp_start_max_delay_min"),
          ("hp_freq_limit_entity", "storage_heat_limits_from_profile",
           "storage_ramp_kw_per_h", "heating_min_thermal_power_kw")),

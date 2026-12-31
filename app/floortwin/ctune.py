@@ -27,7 +27,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
-from . import config, hpsim
+from . import config, hpdelay, hpsim
 from . import model as tn
 
 LOGGER = logging.getLogger(__name__)
@@ -46,6 +46,7 @@ GAIN_Z = 1.6
 WARMUP_DAYS = 1
 SMOOTH_STEPS = 19                    # the unexplained heat is a centred mean over about 3 h
 NOISE_K = 0.01                       # room sensor
+CALM_NOISE = 0.2                     # ... what of it is left in the observer's room (cascade_calm)
 COLD_K = 0.1                         # further below the target than this counts twice more
 W_COLD, W_START, W_MOVE = 2.0, 0.02, 0.0005      # K per K, K per start a day, K per K of supply movement a day
 
@@ -106,6 +107,7 @@ class Replay:
     count: np.ndarray        # rows that count for the costs
     target: Any              # one value, or one per step
     gm: Optional[Dict[str, float]] = None        # the heat pump's degree minutes (hpsim.limits)
+    warm: float = 0.0        # the compressor's warm-up before a start [min] (hpdelay)
 
 
 def _column(g: pd.DataFrame, name: str) -> np.ndarray:
@@ -178,20 +180,26 @@ def simulate(d: Replay, p: tn.TwoNodeParams, values: Gains, plant: float = 1.0,
     target = np.broadcast_to(np.asarray(d.target, dtype=float), n)
     room = float(target[0])
     screed = max(room, tn.steady_state(house, room, d.ta[0], d.true[0])["slab"])
-    hp, state, drive = hpsim.HeatPump(screed + 1.0, gm=d.gm), {}, {}      # type: ignore[var-annotated]
+    hp, state, drive = hpsim.HeatPump(screed + 1.0, gm=d.gm, warm_min=d.warm), {}, {}      # type: ignore[var-annotated]
     base: Optional[float] = None
     heat = 0.0
     noise = np.random.default_rng(1).normal(0.0, NOISE_K, n)
+    if config.CASCADE_CALM:                               # the observer's room carries little of the sensor's noise
+        noise = noise * CALM_NOISE
     if begin:
         room, screed, hp = float(begin["room"]), float(begin["screed"]), begin["hp"]
-        state = {k: v for k, v in (begin.get("state") or {}).items() if k in ("i", "ti")}
+        state = {k: v for k, v in (begin.get("state") or {}).items() if k in ("i", "ti", "pause_since")}
+        if state.get("pause_since"):
+            state["pause_since"] = float(state["pause_since"]) - float(begin.get("now") or 0.0)      # the replay starts at 0
         base, heat, noise = begin.get("base"), float(begin.get("heat") or 0.0), np.zeros(n)
     charge = dict((begin or {}).get("precharge") or {})
     out = {k: np.zeros(n) for k in ("room", "screed", "setpoint", "heat", "starts")}
     for k in range(n):
         now, blocked, before, demand = k * 600.0, d.dhw[k] > 0.5, hp.starts, 0.0
         lo, hi = float(d.q_min[k]), float(d.q_max[k])
-        if not blocked:
+        if blocked:
+            state["pause_since"] = None
+        else:
             j = min(n, k + ahead)
             ta_ff, known, sink = ((c[j] - c[k]) / (j - k) for c in cum)
             dist, slow = float(d.dist[k]), float(d.slow[k])
@@ -204,6 +212,7 @@ def simulate(d: Replay, p: tn.TwoNodeParams, values: Gains, plant: float = 1.0,
             c = controller.cascade(p, state, now, room + noise[k], float(target[k]), screed, ta_ff, gain,
                                    freeze=d.fire[k] > 0 or boost > 0, bounds=bounds, slab_boost=boost,
                                    sink_ff=sink, values=values)
+            controller.calm_pause(p, c, state, now, room + noise[k], float(target[k]), screed, boost)
             if charge and boost <= 0:
                 charge["last_kw"] = float(c["power_kw"] or 0.0)
             demand, est = float(c["power_kw"] or 0.0), hp.est()
@@ -305,7 +314,9 @@ def nightly(store: pd.DataFrame, now: Optional[datetime] = None) -> Dict[str, An
     from . import state as state_store
     d = prepare(g, p) if len(g) >= (MIN_DAYS + WARMUP_DAYS) * 144 else None
     if d is not None:
-        d.gm = hpsim.limits(state_store.load().get("hp_gm"))
+        saved = state_store.load()
+        d.gm = hpsim.limits(saved.get("hp_gm"))
+        d.warm = hpdelay.warm_up_min(saved.get("hp_delay")) if config.HP_DELAY_IN_PLAN else 0.0
     found = choose(d, p, before or options()) if d is not None else {"status": "few_data", "days": len(g) // 144}
     if found["status"] == "ok" and found["why"] == "ok":
         values: Optional[List[float]] = found["best"]["values"]

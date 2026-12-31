@@ -544,6 +544,20 @@ Mit `pv_forecast_entity` plant FloorTwin die Sonne im Voraus.
   (`dhw_precharge_steady`) ein, dann zählt der Bedarf, der den Raum in den nächsten Stunden auf dem Sollwert hält. Die Tabelle
   dort vergleicht beides, auch solange die Funktion aus ist. Der Speicherplan plant das Warmwasser selbst ein; heizt er,
   ändert sich nichts.
+- **Start- und Stoppverzögerung einrechnen (0.131.0, in Erprobung):** Bevor der Verdichter startet, müssen die Gradminuten
+  fallen und er wärmt auf; nach „keine Wärme“ läuft er weiter, bis sie gestiegen sind. Schalte **Entwicklung → Start- und
+  Stoppverzögerung einrechnen** (`hp_delay_in_plan`) ein. Der Speicherplan beginnt und stoppt dann früher und hält eine
+  beschlossene Heizpause durch, außer das Beenden lohnt sich deutlich oder der Raum würde zu kalt. Beide Zeiten misst
+  FloorTwin selbst (braucht `hp_compressor_frequency_entity`); die Tabelle dort zeigt sie, auch solange die Funktion aus ist.
+  Heizt Regler C, nutzt sie nur seine Selbstabstimmung.
+- **Regler C ruhiger regeln (0.131.0, in Erprobung):** Ein Raumfühler springt oft in Schritten von 0,05 K, und Regler C
+  antwortet jedes Mal mit einem anderen Wärmebedarf. Schalte **Entwicklung → Regler C ruhiger regeln** (`cascade_calm`) ein.
+  Er rechnet dann wie der Speicherplan mit der geglätteten Raumtemperatur und hält eine Heizpause mindestens
+  `storage_min_pause_hours` durch. Früher heizt er nur, wenn der Raum mehr als 0,05 K unter dem Sollwert liegt oder Warmwasser
+  ansteht. Die Tabelle dort vergleicht beide Bedarfe.
+- **Ausgefallenes Warmwasser (0.131.0):** Lädt die Wärmepumpe nach dem Go nicht, obwohl der Speicher Wärme braucht, plant
+  FloorTwin ab 2 Stunden später eine weitere Ladung, bis das Fenster endet. Eine Ladung, die du inzwischen von Hand startest,
+  ersetzt sie. Nach zwei Fehlversuchen bittet dich die Seite *Warmwasser*, an der Wärmepumpe nach einem Alarm zu sehen.
 - **Hydraulischen Abgleich prüfen (0.128.0, in Erprobung):** Verstellst du viele Ventile nur ein wenig, geht die Wirkung
   im Rauschen der Nächte unter. Schalte **Entwicklung → Abgleich prüfen: vorher und nachher** (`balance_compare`) ein. Die Seite
   *Heizkreise* schlägt dann eine Testverstellung vor: wenige Ventile, dafür so weit, dass es messbar ist. Sie sagt, wann genug

@@ -74,6 +74,8 @@ def flat_price() -> float:
     return v if v > 0 else FLAT_PRICE_EUR_KWH
 VIOLATION_REPORT_KH = 0.01
 HEAT_ON_KW = 0.05                # below this planned heat the heat pump is off (no supply to show)
+EARLY_END_EUR = 0.10             # 0.131.0: what ending a decided pause early must be worth
+TIE_START_EUR = 1e-4             # 0.131.0: of two equal starts the one that begins now
 MILP_TIME_LIMIT_S = 8.0          # the on/off plan must be found within this time, else the LP is used
 # 0.82.0: goals instead of weights (owner 2026-12-15: cost first, then few starts and long runs)
 SOFT_START_EXTRA_KW = 0.2        # a run starts with at most the minimum heat + this
@@ -236,6 +238,11 @@ def _keep_eur() -> float:
     return KEEP_EUR
 
 
+def _share(a: float, b: float, h: int) -> float:
+    """Share of the hour ``h`` between ``a`` and ``b`` [h]."""
+    return max(0.0, min(b, h + 1.0) - max(a, float(h)))
+
+
 def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gain: np.ndarray,
          target: float, prices: Sequence[Optional[float]], pv_surplus_kw: Sequence[float],
          cop: Sequence[float], baseline_heat: np.ndarray,
@@ -246,7 +253,8 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
          run_hours_left: float = 0.0, dhw: Optional[Dict[str, Any]] = None,
          prices_q: Optional[Sequence[float]] = None, heat_now_kw: Optional[float] = None,
          start_hold: bool = False, target_shift: Optional[Sequence[float]] = None,
-         ta_sigma_k: Optional[float] = None, valve: Optional[Sequence[float]] = None) -> Dict[str, Any]:
+         ta_sigma_k: Optional[float] = None, valve: Optional[Sequence[float]] = None,
+         start_delay_h: float = 0.0, runon_h: float = 0.0, runon_later_h: float = 0.0, pause_left_h: float = 0.0) -> Dict[str, Any]:
     """Solve the storage plan.  ``ta``/``gain``/``baseline_heat`` are per 10-min step.
 
     ``band`` overrides the options for a what-if simulation (dashboard): keys
@@ -298,6 +306,13 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     ``valve`` (0.92.3, :func:`floortwin.forecast.valve_steps`): expected open share of the return
     valves per step.  ``kv · share`` leaves the screed in the free and the baseline run; the
     planned heat is what the heat pump delivers into the loop, as before.
+
+    ``start_delay_h``, ``runon_h``, ``pause_left_h`` (0.131.0, :mod:`floortwin.hpdelay`, option ``hp_delay_in_plan``):
+    a standing compressor gives no heat for so long after a start now (its share of the hours counts like hot water, but
+    the start stays a start); after a stop, now or later, the compressor goes on at the smallest heat for ``runon_h``
+    (``runon_later_h`` for the later ones; heat and electricity of the first hour of the pause on top of ``heat_kw``, reported as
+    ``runon_kw``).  Every stop has to pay it: with the run-on on a stop now alone, stopping an hour later always looked cheaper; a pause that was decided lasts so much longer
+    unless ending it is worth ``EARLY_END_EUR`` (the band's edge always is).
     """
     band = band or {}
 
@@ -454,6 +469,13 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     nv += H
     dhw = dhw or {}
     fixed_occ = np.array((list(dhw.get("fixed_occ") or []) + [0.0] * H)[:H], float)
+    fixed_in = (fixed_occ > 1e-9).astype(float)
+    delay = np.array([_share(0.0, 0.0 if running_now else float(start_delay_h or 0.0), h) for h in range(H)])
+    if np.any(fixed_in):                                  # hot water: the compressor runs, the rest is not known
+        delay, runon_h, pause_left_h = np.zeros(H), 0.0, 0.0
+    tail = pmin_h * np.array([min(1.0, max(0.0, float((runon_h if h == 0 else runon_later_h) or 0.0))) for h in range(H)])      # kWh
+    has_tail = bool(np.any(tail > 0))
+    fixed_occ = np.minimum(1.0, fixed_occ + delay)        # Q ≤ p_max · (1 − share), Q ≥ p_min · (on − share)
     cands = list(dhw.get("candidates") or [])
     occ_c = np.array([(list(cd["occ"]) + [0.0] * H)[:H] for cd in cands], float).reshape(len(cands), H)
     iZ, nZ = nv, len(cands)                               # Z[nZ]: chosen DHW start (binary)
@@ -474,8 +496,12 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     iK2 = nv                                              # K2[H], K3[H]
     nv += 2 * H
     dhw_in = (occ_c > 1e-9).astype(float)                 # DHW touches hour h
-    fixed_in = (fixed_occ > 1e-9).astype(float)
+    iX = nv                                               # 0.131.0: the decided pause ends early
+    nv += 1
+    iF = nv                                               # F[H] = on_h−1 − on_h: a pause begins, the compressor runs on
+    nv += H
     c = np.zeros(nv)
+    c[iX] = EARLY_END_EUR
     c[iV:iV + H] = w_change
     c[iK:iK + H] = [TRACK_EUR_PER_KWH if h in track_h else 0.0 for h in range(H)]
     for h in grad_h:
@@ -507,6 +533,8 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     screed_cost = s_mean @ (eff_price * w_screed)          # € per kW of heat in hour j
     c[iQg:iQg + H] += screed_cost
     c[iQp:iQp + H] += screed_cost
+    tail_el = tail / cop0
+    c[iF:iF + H] = price * tail_el + screed_cost * tail
 
     def rows_for(qg=None, qp=None, slack=None, coef=-1.0):
         A = np.zeros((n, nv))
@@ -514,6 +542,8 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
             A[:, iQg:iQg + H] = qg
         if qp is not None:
             A[:, iQp:iQp + H] = qp
+        if has_tail and (qg is not None or qp is not None):
+            A[:, iF:iF + H] = (qg if qg is not None else qp) * tail
         if slack is not None:
             A[:, slack:slack + n] = coef * np.eye(n)
         return A
@@ -539,6 +569,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
             r = np.zeros(nv)
             r[iQg:iQg + H] += sens; r[iQp:iQp + H] += sens
             r[iQg + h] += 1.0 / kw; r[iQp + h] += 1.0 / kw
+            r[iF:iF + H] += sens * tail
             limit = max(clamp_max, ts_base + base_h[h] / kw)
             extra_A.append(r); extra_b.append(limit - ts0)
         r = np.zeros(nv)                                  # PV electricity ≤ electricity of the hour
@@ -568,7 +599,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         if nZ or fixed_occ[h] > 0:                        # Q ≤ p_max · (1 − DHW share)
             r = np.zeros(nv)
             r[iQg + h] = r[iQp + h] = 1.0
-            r[iZ:iZ + nZ] = float(pmax_h[h]) * occ_c[:, h]
+            r[iZ:iZ + nZ] = float(pmax_h[h]) * (1.0 - delay[h]) * occ_c[:, h]
             extra_A.append(r); extra_b.append(float(pmax_h[h]) * max(0.0, 1.0 - fixed_occ[h]))
             # 0.96.2: the same cut for every piece of the cost curve (y_j ≤ width · (1 − DHW share)):
             # heat squeezed into the rest of the hour needs more power and must be priced as such
@@ -577,7 +608,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
                     if hh == h:
                         r = np.zeros(nv)
                         r[iY + j] = 1.0
-                        r[iZ:iZ + nZ] = w * occ_c[:, h]
+                        r[iZ:iZ + nZ] = w * (1.0 - delay[h]) * occ_c[:, h]
                         extra_A.append(r); extra_b.append(w * max(0.0, 1.0 - fixed_occ[h]))
         r = np.zeros(nv)                                  # start_h ≥ on_h − on_h−1 − DHW in h−1 / h
         r[iOn + h] = 1.0; r[iSt + h] = -1.0
@@ -601,6 +632,24 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
                 r[iOn + h - 1] = 1.0
             extra_A.append(r)
             extra_b.append(1.0 - (0.0 if h > 0 else on_before) + float(np.max(fixed_in[h:k + 1])))
+    for h in range(min(H, int(np.ceil(max(0.0, float(pause_left_h or 0.0)) - 1.0 / 12.0)))):
+        r = np.zeros(nv)                                  # 0.131.0: on during the decided pause = its early end, free after hot water
+        r[iOn + h] = 1.0; r[iX] = -1.0
+        r[iZ:iZ + nZ] = -np.max(dhw_in[:, :h + 1], axis=1) if nZ else 0.0
+        extra_A.append(r); extra_b.append(0.0)
+    for h in range(H if has_tail else 0):                 # F_h ≥ on_h−1 − on_h − DHW, F_h ≤ on_h−1, F_h ≤ 1 − on_h
+        for a, b, z, rhs in ((1.0, -1.0, -1.0, 0.0), (-1.0, 0.0, 0.0, 0.0), (0.0, 1.0, 0.0, 1.0)):
+            r = np.zeros(nv)
+            r[iF + h] = -1.0 if a > 0 else 1.0
+            r[iOn + h] += b
+            if h > 0:
+                r[iOn + h - 1] += a
+            else:
+                rhs -= a * on_before
+            r[iZ:iZ + nZ] += z * dhw_in[:, h]
+            extra_A.append(r); extra_b.append(rhs)
+    if np.any(delay) and H > 1:                           # a start already begun and one an hour later cost the same: the first
+        c[iOn] -= TIE_START_EUR
     ramp_A, ramp_b = [], []                               # 0.82.0: soft start (kept apart: may be relaxed)
     if ramp > 0:
         for h in range(H):
@@ -630,7 +679,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
             r[iZ:iZ + nZ] = -float(pmax_h[h]) * np.maximum(dhw_in[:, h], dhw_in[:, h - 1] if h > 0 else 0.0)
             if h > 0:
                 r[iQg + h - 1] = r[iQp + h - 1] = -1.0
-                ramp_A.append(r); ramp_b.append(ramp)
+                ramp_A.append(r); ramp_b.append(ramp + float(pmin_h[h - 1] + SOFT_START_EXTRA_KW) * delay[h - 1])
             elif running_now and heat_now_kw is not None:
                 # hour 0 is a mean over the next hour: a ramp from now reaches half of it on average
                 ramp_A.append(r); ramp_b.append(max(float(heat_now_kw), float(pmin_h[0])) + ramp / 2.0)
@@ -685,6 +734,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     r = np.zeros(nv)                                      # stored heat at the end ≥ baseline
     end = p.cr * R[:, -1] + p.cs * S[:, -1]
     r[iQg:iQg + H] = -end; r[iQp:iQp + H] = -end
+    r[iF:iF + H] = -end * tail
     # the baseline does not know the DHW hours: the plan may end lower by the floor heat they take
     dhw_lost = float(np.sum(base_h * np.clip(fixed_occ, 0, 1))) + (
         float(np.max(occ_c @ base_h)) if nZ else 0.0)
@@ -699,7 +749,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     bounds = ([(0.0, float(pmax_h[h])) for h in range(H)] * 2 + [(0.0, w) for _, w, _ in seg_index]
               + [(0.0, float(surplus[h])) for h in range(H)] + [(0.0, None)] * (5 * n + nW)
               + [(0.0, 1.0)] * (2 * H) + [(0.0, None)] * H + [(0.0, 1.0)] * (2 * nZ) + [(0.0, None)] * H
-              + [(0.0, None)] * (2 * H))
+              + [(0.0, None)] * (2 * H) + [(0.0, 1.0)] * (1 + H))
     b_eq = np.zeros(H)
     if nZ:                                                # exactly one DHW start
         zrow = np.zeros((1, nv))
@@ -749,6 +799,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
             c2 = np.zeros(nv)
             c2[iSt:iSt + H] = 1.0
             c2[iU:iU + nZ] = 1.0
+            hi[iX] = 1.0 if x[iX] > 1e-6 else 0.0         # fewer starts are no reason to end the pause early
             x2 = solve(c2 + 1e-4 * c, [cost_cap], STAGE_TIME_LIMIT_S)
             stage_info = {"cost_optimum_eur": round(c_star, 3), "tolerance_pct": round(tol * 100.0, 2)}
             if x2 is not None:
@@ -768,7 +819,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     if x is None:                                         # continuous plan without on/off (as before 0.20)
         solver = "lp_fallback"
         lp_bounds = bounds[:iOn] + [(0.0, 1.0)] * (2 * H) + [(0.0, None)] * H + [(0.0, 1.0)] * (2 * nZ) \
-            + [(0.0, None)] * H + [(0.0, None)] * (2 * H)
+            + [(0.0, None)] * H + [(0.0, None)] * (2 * H) + [(0.0, 1.0)] * (1 + H)
         res = linprog(c, A_ub=A_all, b_ub=b_all, A_eq=A_eq, b_eq=b_eq, bounds=lp_bounds, method="highs")
         if res.status != 0 and ramp_A:
             ramp_used = False
@@ -778,13 +829,17 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         x = res.x
     qg, qp, epv = x[iQg:iQg + H], x[iQp:iQp + H], x[iE:iE + H]
     q = qg + qp
-    tr_plan = tr_free + Rt @ q
-    ts_plan = ts_free + St @ q
+    on0 = bool(x[iOn] > 0.5) if H else False
+    runs_on = tail * x[iF:iF + H]                         # heat of the run-on per hour
+    tr_plan = tr_free + Rt @ (q + runs_on)
+    ts_plan = ts_free + St @ (q + runs_on)
     dts_mean = (ts_plan - tsb).reshape(H, STEPS_PER_H).mean(axis=1)
     occ_plan = fixed_occ + (occ_c[int(np.argmax(x[iZ:iZ + nZ]))] if nZ else 0.0)     # 0.96.2
     el = np.array([_shared_electricity(q[h], segs[h], occ_plan[h]) if occ_plan[h] > 1e-9 else
                    _electricity(q[h], segs[h]) for h in range(H)]) + w_screed * dts_mean
     el = np.maximum(el, 0.0)
+    if has_tail:
+        el = el + tail_el * x[iF:iF + H]
     el_pv = np.minimum(epv, el)
     el_grid = el - el_pv
     # report the PV/grid split from the PV electricity actually used (the LP split of Q is not
@@ -819,8 +874,8 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     ts_start = np.concatenate([[screed], ts_plan[STEPS_PER_H - 1::STEPS_PER_H][:H - 1]])
     end_idx = np.arange(STEPS_PER_H - 1, n, STEPS_PER_H)
     dhw_out: Dict[str, Any] = {}
-    if nZ or np.any(fixed_occ > 0):
-        occ_tot = fixed_occ.copy()
+    if nZ or np.any(fixed_in):
+        occ_tot = fixed_occ - delay
         el_dhw = np.array((list(dhw.get("fixed_el_kwh") or []) + [0.0] * H)[:H], float)
         dhw_cost = 0.0
         j = None
@@ -843,6 +898,10 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
                    "dhw_cost_eur": rnd(dhw_cost, 3)}
     return {
         **dhw_out,
+        **({"start_now": on0, "start_delay_h": rnd(float(start_delay_h), 2), "start_delay_occ0": rnd(float(delay[0]), 3)}
+           if np.any(delay) else {}),
+        **({"runon_kw": [rnd(v, 2) for v in runs_on], "runon_kwh": rnd(float(runs_on[0]), 2)} if has_tail else {}),
+        **({"pause_left_h": rnd(float(pause_left_h), 2), "pause_ended_early": bool(x[iX] > 0.5)} if pause_left_h else {}),
         "status": "ok" if viol < VIOLATION_REPORT_KH else "band_violated",
         "hours": H, "solve_ms": round((time.time() - t0) * 1000, 1),
         "heat_kw": [rnd(max(0.0, v)) for v in q], "heat_grid_kw": [rnd(max(0.0, v)) for v in qg],
@@ -978,7 +1037,8 @@ def simulate(inputs: Dict[str, Any], band: Dict[str, float]) -> Dict[str, Any]:
                 run_hours_left=float(inputs.get("run_hours_left") or 0.0), dhw=inputs.get("dhw"),
                 prices_q=inputs.get("prices_q"), heat_now_kw=inputs.get("heat_now_kw"),
                 start_hold=bool(inputs.get("start_hold")), target_shift=inputs.get("target_shift"),
-                ta_sigma_k=inputs.get("ta_sigma_k"), valve=inputs.get("valve"))
+                ta_sigma_k=inputs.get("ta_sigma_k"), valve=inputs.get("valve"),
+                **{k: float(inputs.get(k) or 0.0) for k in ("start_delay_h", "runon_h", "runon_later_h", "pause_left_h")})
     return res
 
 

@@ -164,8 +164,9 @@ def simulate(d: Replay, p: tn.TwoNodeParams, values: Gains, plant: float = 1.0,
     """Controller C with ``values`` in closed loop: room, screed, supply setpoint, heat and starts per step.
 
     ``begin`` (0.125.0): start from here instead of from rest – ``room``, ``screed``, ``hp`` (the emulator),
-    ``state`` (controller C's), ``base`` (setpoint in force), ``heat`` (delivered now)."""
-    from . import controller, freqlimit, hpdrive
+    ``state`` (controller C's), ``base`` (setpoint in force), ``heat`` (delivered now), ``precharge``
+    (0.130.0: the planned hot water charge, ``start_h``, ``duration_h``, ``last_kw``)."""
+    from . import controller, dhw, freqlimit, hpdrive
     from .observer import disturbance_profile
     n = len(d.ta)
     house = replace(p, cs=p.cs * plant, r=p.r * plant)
@@ -185,6 +186,7 @@ def simulate(d: Replay, p: tn.TwoNodeParams, values: Gains, plant: float = 1.0,
         room, screed, hp = float(begin["room"]), float(begin["screed"]), begin["hp"]
         state = {k: v for k, v in (begin.get("state") or {}).items() if k in ("i", "ti")}
         base, heat, noise = begin.get("base"), float(begin.get("heat") or 0.0), np.zeros(n)
+    charge = dict((begin or {}).get("precharge") or {})
     out = {k: np.zeros(n) for k in ("room", "screed", "setpoint", "heat", "starts")}
     for k in range(n):
         now, blocked, before, demand = k * 600.0, d.dhw[k] > 0.5, hp.starts, 0.0
@@ -194,9 +196,16 @@ def simulate(d: Replay, p: tn.TwoNodeParams, values: Gains, plant: float = 1.0,
             ta_ff, known, sink = ((c[j] - c[k]) / (j - k) for c in cum)
             dist, slow = float(d.dist[k]), float(d.slow[k])
             slow = 0.0 if slow * dist <= 0 else slow if abs(slow) <= abs(dist) else dist      # disturbance_series
-            c = controller.cascade(p, state, now, room + noise[k], float(target[k]), screed, ta_ff,
-                                   known + slow + (dist - slow) * stays, freeze=d.fire[k] > 0, bounds=bounds,
+            gain, boost = known + slow + (dist - slow) * stays, 0.0
+            if charge:                                    # as cycle._dhw_precharge
+                steady = float(tn.steady_state(p, float(target[k]), ta_ff, gain, sink)["power_kw"])
+                boost = dhw.precharge_k(charge["start_h"] - k * tn.STEP_H, charge["duration_h"],
+                                        dhw.precharge_kw(charge["last_kw"], steady), p.cs)
+            c = controller.cascade(p, state, now, room + noise[k], float(target[k]), screed, ta_ff, gain,
+                                   freeze=d.fire[k] > 0 or boost > 0, bounds=bounds, slab_boost=boost,
                                    sink_ff=sink, values=values)
+            if charge and boost <= 0:
+                charge["last_kw"] = float(c["power_kw"] or 0.0)
             demand, est = float(c["power_kw"] or 0.0), hp.est()
             raw, info = hpdrive.drive(float(c["outlet_raw"]), demand, bool(c["off"]), supply=hp.supply, est=est,
                                       delivered_kw=heat, st=drive, now=now, min_heat_kw=lo, max_heat_kw=hi,

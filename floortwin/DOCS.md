@@ -518,6 +518,11 @@ FloorTwin plans the sun ahead with `pv_forecast_entity`.
   it has and does not wait for the night (0.126.0). The table there shows the result while the function is off, too. Switched off,
   your settings apply again. Only for heat pumps that start and stop by degree minutes like the NIBE and adapt their output;
   leave it off with any other.
+- **Pre-heating before hot water (0.130.0, under trial):** the floor gets no heat during a hot water charge, so controller C
+  raises the screed in the 3 hours before. So far the amount follows its demand right before that, even if it was catching up
+  after a heating pause. Switch on **Entwicklung → Vorheizen vor Warmwasser mit aktuellem Bedarf** (`dhw_precharge_steady`),
+  and the demand that keeps the room at the target in the next hours counts. The table there compares both, also while the
+  function is off. The storage plan plans the hot water itself; while it heats, nothing changes.
 - **Check the hydraulic balancing (0.128.0, under trial):** changing many valves a little has an effect that is lost in the
   scatter of the nights. Switch on **Entwicklung → Abgleich prüfen: vorher und nachher** (`balance_compare`). The page *Heizkreise*
   then proposes a test change: few valves, but far enough to be measured. It says when enough nights with the current

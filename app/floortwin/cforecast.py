@@ -36,14 +36,25 @@ def blocked_steps(occ: Optional[Sequence[Any]], n: int) -> np.ndarray:
     return out
 
 
+def charge_steps(choice: Optional[Dict[str, Any]], n: int) -> np.ndarray:
+    """Hot water per step from the planned charge (``start_h``, ``duration_h``), at its own time."""
+    out = np.zeros(n)
+    if choice and choice.get("start_h") is not None and choice.get("duration_h"):
+        a = max(0, int(round(float(choice["start_h"]) * PER_H)))
+        out[a:min(n, a + max(1, int(round(float(choice["duration_h"]) * PER_H))))] = 1.0
+    return out
+
+
 def run(p: tn.TwoNodeParams, *, room: float, screed: float, target: Any, ta: Any, known: Any, true: Any,
         valve: Any = None, blocked: Any = None, state: Optional[Dict[str, Any]] = None,
         est: Optional[Dict[str, Any]] = None, supply: Optional[float] = None, running: bool = False,
-        delivered: Optional[float] = None, setpoint: Optional[float] = None) -> Dict[str, Any]:
+        delivered: Optional[float] = None, setpoint: Optional[float] = None,
+        precharge: Optional[Dict[str, float]] = None) -> Dict[str, Any]:
     """Hourly forecast from now: ``heat_kw``, ``room_end_of_hour``, ``screed_end_of_hour``, ``supply`` (the mean
     setpoint while heating, None in a pause), ``outdoor``, ``target``, and ``starts``.
 
-    ``known``: heat gains controller C expects; ``true``: the ones the room will get (with the missing heat)."""
+    ``known``: heat gains controller C expects; ``true``: the ones the room will get (with the missing heat).
+    ``precharge`` (0.130.0): the planned hot water charge the screed is raised for (``start_h``, ``duration_h``, ``last_kw``)."""
     n = min(HOURS * PER_H, len(np.atleast_1d(ta)))
     n -= n % PER_H
     outdoor = _steps(ta, n)
@@ -56,7 +67,7 @@ def run(p: tn.TwoNodeParams, *, room: float, screed: float, target: Any, ta: Any
                      fire=np.zeros(n), dhw=_steps(blocked, n), sink=p.kv * _steps(valve, n), q_min=lo, q_max=hi,
                      count=np.ones(n, dtype=bool), target=_steps(target, n), gm=limits)
     r = ctune.simulate(d, p, ctune.gains(), begin={"room": room, "screed": screed, "hp": hp, "state": state,
-                                                   "base": setpoint, "heat": heat})
+                                                   "base": setpoint, "heat": heat, "precharge": precharge})
 
     def hourly(a: np.ndarray) -> np.ndarray:
         return a.reshape(-1, PER_H)

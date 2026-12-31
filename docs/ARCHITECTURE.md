@@ -126,7 +126,11 @@ pump: FloorTwin's own when active, the legacy outlet in shadow.
 - `cycle._dhw_decide` uses the plan's choice when `storage_mode: active`, else `dhw.cheapest`;
   start offset 0 → `go_step` issues go (only `mode: active`, legacy stopped). The go entity is
   published every cycle; `row["dhw"]` is logged. Controller C gets `slab_boost` =
-  `precharge_k` (≤ 1 K, lead 3 h) when it controls; the integral is frozen meanwhile.
+  `precharge_k` (≤ 1 K, lead 3 h) when it controls; the integral is frozen meanwhile. 0.130.0: `precharge_kw` picks the
+  demand: `ctrl.power_kw_last` (the last one before the pre-charge) or, with `dhw_precharge_steady` (under trial), the
+  steady power at the feed-forward inputs. `C.dhw_precharge` logs both (`last_kw`, `steady_kw`, `last_k`, `steady_k`).
+  `cforecast.run(precharge=…)` → `ctune.simulate` raises the screed the same way, and the charge blocks the forecast at its
+  own time (`charge_steps` from `dhw_choice`, `fixed_occ` while it runs), without a storage plan, too.
 - `__main__` polls every 15 s; `blocking_changed` reads only the blocking entities
   (`HAClient.get_entity`) and also fires when the DHW status differs from the tracked run.
 - `loadforecast.build(dhw_el_kwh=…)` replaces the learned DHW profile by the planned blocks.

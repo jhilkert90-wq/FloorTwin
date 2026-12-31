@@ -833,6 +833,15 @@ def precharge_k(start_h: Optional[float], duration_h: float, power_kw: float, cs
     return float(min(PRECHARGE_MAX_K, max(0.0, duration_h * max(0.0, power_kw)) / cs))
 
 
+def precharge_kw(last_kw: float, steady_kw: float) -> float:
+    """Heat the floor misses during the charge [kW].
+
+    ``last_kw``: controller C's demand right before the pre-charge began.  It holds for up to 3 h, although it may
+    come from catching up after a pause.  ``dhw_precharge_steady`` (0.130.0, under trial): the demand that holds
+    the target at the outdoor temperature and gains of the next hours, new in every cycle."""
+    return float(steady_kw) if config.DHW_PRECHARGE_STEADY else float(last_kw)
+
+
 # -- go output ------------------------------------------------------------------------------
 def go_step(st: Dict[str, Any], now: float, dhw_on: bool, start_now: bool, dem: Dict[str, Any],
             allowed: bool) -> Optional[str]:

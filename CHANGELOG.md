@@ -8,6 +8,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.130.0] - 2026-12-31
+
+### Added
+- **Pre-heating before hot water by the present demand** (`dhw_precharge_steady`, under trial, off by default): controller C raises
+  the screed before a planned hot water charge by the demand that keeps the room at the target, no longer by the demand it had
+  just before, which is too high while it catches up after a heating pause. The card on *Entwicklung* compares both for every
+  charge, also while the function is off. While the storage plan heats, nothing changes.
+
+### Fixed
+- The forecast of the next hours while controller C heats now contains its pre-heating before hot water. Until now the pages showed
+  too little heat in the up to 3 hours before a charge (one night: 2.1 instead of 3.1 kW). It also takes the charge at its planned time
+  instead of the start of the hour, and knows it without a storage plan, too. Only the display was affected, not the control.
+
 ## [0.129.0] - 2026-12-30
 
 ### Added
@@ -2806,7 +2819,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.129.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.130.0...HEAD
+[0.130.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.129.0...v0.130.0
 [0.129.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.128.1...v0.129.0
 [0.128.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.128.0...v0.128.1
 [0.128.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.127.0...v0.128.0

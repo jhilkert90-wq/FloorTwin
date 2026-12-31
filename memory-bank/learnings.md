@@ -1,5 +1,12 @@
 # Learnings
 
+## Controller C before hot water (2026-12-31, owner's export of 00:51)
+- 3.13 kW wanted at 4.8 °C: steady 2.34 kW, raise of the screed +0.46 K = +1.17 kW, room and screed just above target −0.4 kW. A raise
+  acts with `cs / cascade_slab_hours` (2.55 kW per K here), so it shows as high power for its whole lead time.
+- `ctune.simulate` had no raise, so `c_forecast` showed 2.15 kW; with it the replay gives 3.08 kW.
+- After the switch from the plan at 14:23 the room was 0.3 K too warm; controller C paused from 17:00 to 18:45, the screed fell to
+  23.6 °C and was refilled from 22:20 to 00:25. The storage plan of 14:23 had the same 3.2 kW, about an hour earlier.
+
 ## Hydraulic balancing: what can be measured (2026-12-30, owner's export of 14:29)
 - Scatter of a room's nightly deviation from the mean (state 3, 16 nights): K1, Flur OG 0.04; K2, K3 0.06; WZ 0.07; Küche, Bad EG 0.09;
   AZ 0.13; Bad OG 0.17 K. The recommended half step (15 valves) expects at most 0.08 K per room, so it could never be verified.

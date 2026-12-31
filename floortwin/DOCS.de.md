@@ -538,6 +538,12 @@ Mit `pv_forecast_entity` plant FloorTwin die Sonne im Voraus.
   FloorTwin gleich mit den vorhandenen Tagen und wartet nicht auf die Nacht (0.126.0). Die Tabelle dort zeigt
   das Ergebnis auch, solange die Funktion aus ist. Ausgeschaltet gelten wieder deine Einstellungen. Nur für Wärmepumpen,
   die wie die NIBE über Gradminuten starten und stoppen und ihre Leistung anpassen; mit einer anderen lass sie aus.
+- **Vorheizen vor dem Warmwasser (0.130.0, in Erprobung):** Während einer Warmwasserladung bekommt der Boden keine Wärme,
+  deshalb hebt Regler C den Estrich in den 3 Stunden davor an. Wie viel, richtet sich bisher nach seinem Bedarf kurz davor,
+  auch wenn er da gerade eine Heizpause nachholt. Schalte **Entwicklung → Vorheizen vor Warmwasser mit aktuellem Bedarf**
+  (`dhw_precharge_steady`) ein, dann zählt der Bedarf, der den Raum in den nächsten Stunden auf dem Sollwert hält. Die Tabelle
+  dort vergleicht beides, auch solange die Funktion aus ist. Der Speicherplan plant das Warmwasser selbst ein; heizt er,
+  ändert sich nichts.
 - **Hydraulischen Abgleich prüfen (0.128.0, in Erprobung):** Verstellst du viele Ventile nur ein wenig, geht die Wirkung
   im Rauschen der Nächte unter. Schalte **Entwicklung → Abgleich prüfen: vorher und nachher** (`balance_compare`) ein. Die Seite
   *Heizkreise* schlägt dann eine Testverstellung vor: wenige Ventile, dafür so weit, dass es messbar ist. Sie sagt, wann genug

@@ -77,6 +77,10 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
   screed target too low for many hours afterwards.
 - **Settings:** `cascade_kp` (gain, 2 K screed per K room), `cascade_ti_hours` (integral time, 12 h) and `cascade_slab_hours`
   (time in which the screed should reach its target, 2.5 h; the feed-forward looks twice as far ahead).
+- **Before a planned hot water charge** the screed target is raised for up to 3 h by demand × length of the charge ÷ screed
+  capacity (at most 1 K), because the floor gets no heat meanwhile. The demand is the one right before the raise began; with
+  `dhw_precharge_steady` (0.130.0, under trial, off) it is the steady demand at the outdoor temperature and gains of the next
+  hours. The forecast on the pages contains the raise since 0.130.0. With the storage plan in charge there is no raise.
 - **Tuning itself (`cascade_autotune`, 0.124.0, under trial, off):** once a week the nightly run replays the last 28 days
   (at least 7 with floor heating, 14 before 0.126.0) with gain 1 to 4, integral time 0, 12, 24 h and screed time 1.5 to 6 h. The house is the
   learned model with a screed 25 % lighter and 30 % heavier than learned, the heat it could not explain included; the heat pump

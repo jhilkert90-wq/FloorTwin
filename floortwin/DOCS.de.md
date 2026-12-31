@@ -102,6 +102,9 @@ alles Nötige und wirkt ab dem nächsten Zyklus.
    FloorTwin) kommen auf derselben Seite in **Alte Messwerte importieren**. Eigene Werte von Home Assistant
    haben immer Vorrang; der Import füllt nur die Zeit davor. Die Seite warnt, wenn beide nicht zusammenpassen,
    zum Beispiel weil einem alten Export ein zweiter Wechselrichter fehlt.
+   Tabellen aus Excel (Semikolon oder Tabulator, UTF-8 oder UTF-16) und Werte in °F gehen auch; eine Datei, die sich
+   nicht lesen lässt, wird genannt und ausgelassen, und ein Import, den ein Neustart des Add-ons abbricht, läuft noch
+   einmal (0.133.1).
    Mit `import_areas` (in Erprobung, Seite *Entwicklung*) wählst du, wofür der Import zählt: Hausmodell, PV,
    Wärmepumpe, Warmwasser, Kamin, Statistik. Ein getrennter Bereich lernt nur aus Home Assistant, höchstens 60 Tage zurück.
 4. **Beobachte ein paar Tage.** Vergleiche `sensor.floortwin_outlet` mit deiner Heizkurve. Die Seite
@@ -200,6 +203,19 @@ alles Nötige und wirkt ab dem nächsten Zyklus.
          message: >-
            Die Wärmepumpe folgt jetzt der gelernten Heizkurve
            (Vorlauf {{ states('number.heat_pump_supply_setpoint') }} °C). Bitte das Add-on prüfen.
+   ```
+
+   Stellt FloorTwin die Frequenzgrenze des Verdichters selbst (`hp_freq_limit_control_entity`)? Dann füge diese
+   Zeilen über `- action: notify…` ein (0.133.1). Sonst bleibt die letzte Grenze in der Wärmepumpe, solange das
+   Add-on steht, und an einem kalten Tag kann sie dann zu niedrig sein. Der Wert ist dein `hp_freq_limit_max_hz`:
+
+   ```yaml
+     # FloorTwin schweigt: seine letzte Frequenzgrenze aufheben, sonst bleibt sie in der Wärmepumpe
+     - action: number.set_value
+       target:
+         entity_id: number.heat_pump_max_frequency
+       data:
+         value: 120
    ```
 
    **Warum das Alter geprüft wird (0.98.0):** Wenn das Add-on stoppt oder hängt, behält
@@ -426,8 +442,8 @@ Reiter Konfiguration wird dadurch wieder kurz. Werte, die du geändert hast, ble
 ## Preise
 - **Tibber** (Vorgabe): Mit `electricity_price_enabled: true` und leerer `price_entity` fragt FloorTwin die
   Integration Tibber (`tibber.get_prices`) nach heute und morgen.
-- **Jeder andere Preissensor:** Trage seine Entität in `price_entity` ein. FloorTwin liest die Stunden- oder
-  Viertelstundenpreise aus seinen Attributen:
+- **Jeder andere Preissensor:** Trage seine Entität in `price_entity` ein. FloorTwin liest die Stunden-,
+  Halbstunden- (0.133.1) oder Viertelstundenpreise aus seinen Attributen:
 
   | Integration | Attribute |
   |---|---|
@@ -437,8 +453,8 @@ Reiter Konfiguration wird dadurch wieder kurz. Werte, die du geändert hast, ble
   | andere | `prices` oder `forecast` mit einem Beginn (`start`, `start_time`, `from`) und einem Preis (`price`, `value`, `total`) |
 
   Die Einheit kommt aus `unit_of_measurement` des Sensors: ct/kWh wird durch 100 geteilt, …/MWh durch 1000,
-  alles andere gilt als Währung je kWh. Viertelstundenpreise bleiben für das Warmwasser erhalten und werden
-  für den Plan zu Stunden gemittelt.
+  alles andere gilt als Währung je kWh. Preise für weniger als eine Stunde bleiben für das Warmwasser erhalten
+  und werden für den Plan zu Stunden gemittelt.
 - Stunden ohne bekannten Preis füllt FloorTwin aus der Day-Ahead-Prognose, gelernten Mustern oder dem
   Mittelwert; die Speicherseite sagt, wie viele Stunden woher kamen.
 - **Festpreis** (0.90.0): `fixed_price_eur_kwh` (Experteneinstellungen, 0 = aus). Ohne Tibber oder
@@ -700,7 +716,8 @@ du schaltest **Entwicklung → Fehlende Wärme im Plan** ein.
 ## Sensorausfälle und Benachrichtigungen (0.89.0)
 In jedem Zyklus prüft FloorTwin jeden Eingang, den es liest: alle Entitäten aus den Optionen, die geschalteten
 Rücklaufventile und die Raum-, Rücklauf- und Vorlaufsensoren der Heizkreise. Ein Eingang, der fehlt oder
-`unavailable` oder `unknown` meldet, gilt als ausgefallen. Er wird als *ausgefallen* gemeldet, wenn er
+`unavailable` oder `unknown` meldet, gilt als ausgefallen, ebenso ein Wert, den kein solcher Sensor haben kann,
+etwa −127 °C oder 85 °C im Wohnzimmer (0.133.1). Er wird als *ausgefallen* gemeldet, wenn er
 bei der nächsten Prüfung noch fehlt (nach etwa 5 Minuten oder mehr), als *wieder da* mit der Dauer, wenn er
 zurück ist, und als *kurz ausgefallen*, wenn er bis zur nächsten Prüfung zurück war. Ein Zyklus, der Home
 Assistant nicht erreichte, wird als *Home Assistant nicht erreichbar* mit der Dauer gemeldet.
@@ -757,7 +774,8 @@ Auf Android ersetze das innere `data:` durch `priority: high` und `channel: Floo
 Meldung mit einem kurzen Ausfall neben einem echten wird mit dem Titel des Ausfalls gesendet.
 
 Oder trage den Benachrichtigungsdienst (z. B. `notify.mobile_app_my_phone`) in der Expertenoption
-`notify_service` ein; dann sendet FloorTwin jede Meldung selbst. **Diagnose → Sensoren** zählt zusätzlich die
+`notify_service` ein; dann sendet FloorTwin jede Meldung selbst, dazu eine Nachricht, wenn drei Regelzyklen
+hintereinander mit einem Fehler endeten (0.133.1). **Diagnose → Sensoren** zählt zusätzlich die
 Ausfälle der letzten 7 Tage aus dem Verlauf von Home Assistant, damit Sensoren auffallen, die ab und zu
 aussetzen.
 
@@ -767,13 +785,24 @@ aussetzen.
   Außentemperatur (Status *Heizkurve*, unter „Warum?“ steht *Raumfühler fehlt*), bis der Raum wieder da ist.
   Die Expertenoption `fallback_room_missing_min` stellt die Wartezeit ein (0 = nie ohne den Raum senden).
 - **Außentemperatur:** Ohne den Sensor nimmt FloorTwin den Wert der Wetterprognose für jetzt; fehlt auch der,
-  bis zu 6 Stunden den letzten Messwert (unter „Warum?“ steht *Außentemperatur fehlt*). Danach gilt sie als
+  den letzten Messwert (unter „Warum?“ steht *Außentemperatur fehlt*). Seit 0.133.1 gilt das, solange der
+  Raumfühler misst, denn der Raum gleicht aus, was daran falsch ist; ohne den Raum gilt sie nach 6 Stunden als
   fehlend.
-- **Sollwert:** Es wird nichts gesendet.
+- **Solltemperatur oder Betriebsart (0.133.1):** Für die Zeit aus `fallback_room_missing_min` wird nichts gesendet;
+  danach rechnet FloorTwin mit dem letzten Wert weiter (unter „Warum?“ steht *Solltemperatur fehlt* oder
+  *Betriebsart fehlt*).
+- **Frequenzgrenze (0.133.1):** Setzt FloorTwin sie selbst, hebt es sie nach 30 Minuten ohne Berechnung einmal auf,
+  bei ausgeschalteter Heizung und beim Kühlen sofort, und lässt sie dann in Ruhe.
 - **PV-Sensor am Tag oder Werte der Wärmepumpe (0.108.2):** Die Regelung läuft weiter. Die unerklärte Wärme behält
   ihren Wert, bis der Sensor wieder da ist, denn nicht gemessene Wärme ist keine unerklärte Wärme.
 - **Status von Warmwasser, Abtauung oder Kamin (0.108.2):** Der letzte Wert gilt 30 Minuten weiter, damit eine Ladung
   nicht doppelt zählt. Danach gilt der Status als aus.
+
+**Wenn eine Berechnung mit einem Fehler endet (0.133.1).** Der Status heißt dann *Fehler*, es wird kein Sollwert berechnet,
+und `last_updated` bleibt beim letzten guten Zyklus stehen; deine Automation geht deshalb nach 45 Minuten auf die
+Heizkurve über. FloorTwin versucht es in jedem Zyklus wieder. Liegt es an seinem eigenen Gedächtnis, macht es nach drei
+Zyklen mit einer wenige Stunden alten Kopie weiter oder lernt ohne sie neu, und hebt das alte als
+`floortwin_state.json.failed` in seinem Datenordner auf.
 
 **Einen Sensor austauschen (0.108.2).** Trage die neue Entität in den Einstellungen ein, mehr ist nicht nötig. FloorTwin
 bemerkt den Wechsel:

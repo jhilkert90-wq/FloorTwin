@@ -20,7 +20,7 @@ def view(period: Any = "day") -> Dict[str, Any]:
     key = f"{i18n.current()}|{p}"                         # 0.78.0: one cache per language
     with _LOCK:
         hit = _CACHE.get(key)
-        if hit and now - hit[0] < CACHE_S:
+        if hit and 0.0 <= now - hit[0] < CACHE_S:
             return hit[1]
     out = stats.summary(p)
     with _LOCK:

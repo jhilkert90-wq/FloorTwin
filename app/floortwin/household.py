@@ -27,6 +27,7 @@ LOGGER = logging.getLogger(__name__)
 MEMORY_DAYS = 14.0
 SAMPLES_PER_HOUR = 6.0            # 10-min cycles
 MIN_SAMPLES = 18                  # three days of an hour of day
+MAX_KW = 30.0                     # 0.133.1: more is a sensor's spike; it would raise its hour for two weeks
 STATE_KEY = "household_profile"
 
 
@@ -55,7 +56,7 @@ def without_heat_pump(house_w: Optional[float], hp_w: Optional[float]) -> Option
 
 def update(state: Dict[str, Any], now: datetime, house_kw: Optional[float]) -> Optional[Dict[str, Any]]:
     """Add one sample (kW, without the heat pump) for the local hour of ``now``."""
-    if house_kw is None or house_kw != house_kw:
+    if house_kw is None or house_kw != house_kw or house_kw > MAX_KW:
         return state.get(STATE_KEY)
     prof = state.get(STATE_KEY)
     if not isinstance(prof, dict) or len(prof.get("kw") or []) != 24 or len(prof.get("n") or []) != 24:

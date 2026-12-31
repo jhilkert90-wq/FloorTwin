@@ -96,6 +96,17 @@ Degree-minute limits come only from `hpdrive.gm_limits` (sensor attribute, then 
 The baseline for the step limit and grace is the setpoint currently in HA when FloorTwin sends,
 and its own previous calculation in shadow.
 
+## Faults (0.133.1)
+- Nothing may keep the setpoint back or stop the cycle for good. `run_cycle` catches everything; a failed cycle publishes status 7 with
+  `last_updated` of the last good cycle (`at=`), because the owner's automation judges the age of the setpoint by it. Never write a fresh
+  `last_updated` without a computed setpoint.
+- A stored state that makes three cycles fail is set aside (`.failed`), then the copy (`.bak`), then an empty one is tried.
+- Options go through `config.LIMITS` / `PAIRS`, sensor values through `units.RANGES`: add a new option that is a divisor or a limit there, and a
+  new temperature input in `RANGES`.
+- What FloorTwin set in the heat pump it takes back when it stops controlling (`_free_frequency`), once, and never while the legacy add-on runs.
+- Ages are compared as `0 <= now - t < limit`: a time stamp from the future counts as over. Learned per day or hour: drop what lies ahead.
+- Long work (history, balancing, import) never runs in the cycle; what two processes write needs a lock (`balance_job.editing`).
+
 ## Shadow without the legacy add-on (0.57.0)
 - The "actual" outlet (`row["A"]`) comes from `hp_supply_setpoint_entity`, the legacy outlet only
   while the legacy add-on runs, or the measured supply while heating. Nothing in shadow needs the
@@ -237,8 +248,8 @@ above the target. A steady screed below the room only means "gains exceed losses
   `revisions` (flows + fully_open per valve state, `since`, `settle_until`, prediction of the
   recommendation it followed), `nights` (one record per date with its revision), `summary`,
   `recommendation`. Not in the add-on options (the options invariant is untouched).
-- Daily from the cycle (15 min after the night end, or `balance_run_now` from the dashboard);
-  nights of the last 7 days, only those of a settled revision.
+- Daily from the cycle, in a thread since 0.133.1 (15 min after the night end, or `balance_run_now` from the dashboard);
+  nights of the last 7 days, only those of a settled revision. The window comes only from `Setup.night` (may cross midnight).
 - Heat per circuit c_p·q·(VL − RL); room value = last hour of the window; course relative to the
   regulated mean; weights 1 / 0.5 / 0.25 by drift.
 - 0.128.0 `balance_compare`: a before/after comparison must compare nights of the same controller (`run.mode`), at equal weather, against

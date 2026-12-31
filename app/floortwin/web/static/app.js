@@ -141,13 +141,15 @@ const GUIDE = `https://github.com/jhilkert90-wq/FloorTwin/blob/main/floortwin/${
 { const g = document.querySelector("#guide"); if (g) g.href = GUIDE; }
 const BLOCK_DE = { defrost: tr("Abtauung"), dhw: tr("Warmwasser") };
 const MODE = { active: [tr("aktiv"), "ok"], shadow: [tr("Schatten"), "warn"], off: [tr("aus"), "bad"] };
+const STATUS_BAD = { 3: tr("Home Assistant nicht erreichbar"), 4: tr("Fühler fehlen"), 7: tr("Fehler") };      // 0.133.1
 const SOURCE = { storage: tr("Speicherplan"), C: tr("Regelung (C)"), fallback: tr("Heizkurve"), room_missing: tr("Heizkurve (Raumfühler fehlt)"), curve_outside_hours: tr("Heizkurve"), floortwin: tr("Regelung (C)") };
 function renderHeader() {
   const n = S.now || {};
   const m = MODE[n.mode] || [n.mode || "–", ""];
   const mode = $("#st-mode");
-  mode.textContent = n.blocking ? (BLOCK_DE[n.hp_state] || tr("Sperre")) : m[0];
-  mode.className = "pill " + (n.blocking ? "warn" : m[1]);
+  const bad = STATUS_BAD[n.status];
+  mode.textContent = n.blocking ? (BLOCK_DE[n.hp_state] || tr("Sperre")) : bad || m[0];
+  mode.className = "pill " + (n.blocking ? "warn" : bad ? "bad" : m[1]);
   const src = $("#st-source");
   src.hidden = !n.source;
   src.textContent = SOURCE[n.source] || n.source || "";
@@ -208,7 +210,7 @@ function flowSVG(W) {
   const running = st === "running" || st === "dhw";
   const defrost = st === "defrost";
   const narrow = W < 520;
-  const stale = (k) => ((n.stale || []).includes(k) ? " ·" + (narrow ? tr(" vorher") : tr(" vor der Sperre")) : "");
+  const stale = (k) => ((n.stale || []).includes(k) ? " ·" + tr(" vorher") : "");      // before a lock, an error or missing sensors
   const hpSub = defrost ? (narrow ? tr("holt Wärme zurück") : tr("holt Wärme aus dem Estrich"))
     : st === "dhw" ? `${n.hz != null ? n.hz + " Hz · " : ""}${tr("lädt den Speicher")}`
     : running ? (narrow ? `COP ${fmt(n.cop, 2)}` : `COP ${fmt(n.cop, 2)} · ${tr("GM")} ${fmt(n.gm, 0)}`) + (n.cap_hz != null && n.freq_mode ? ` · ${tr("Grenze {0} Hz", [n.cap_hz])}` : "") : `${tr("steht · GM")} ${fmt(n.gm, 0)}${stale("gm")}`;
@@ -2178,7 +2180,7 @@ function renderSensors(root) {
   const evs = (H.events || []).map((e) => `<tr><td class="txt">${dayTime(e.at)}</td><td class="txt">${esc(kind[e.kind] || e.kind)}</td>
     <td class="wrap">${esc(e.role || "")}${e.entity ? `<br><span class="sub"><code>${esc(e.entity)}</code></span>` : ""}</td><td>${e.minutes != null ? fmt(e.minutes, 0) : "–"}</td></tr>`).join("");
   root.innerHTML = `<div class="card"><h3>${tr("Eingangssensoren")}</h3>
-    <p class="sub">${tr("Jeder Fühler, den FloorTwin liest – auch die der Heizkreise. Ausgefallen = in Home Assistant nicht verfügbar, unbekannt oder nicht vorhanden. Besteht ein Ausfall beim nächsten Zyklus (nach mindestens {0} min) noch, wird er als ausgefallen gemeldet und später mit Dauer als wieder da; ist er bis dahin vorbei, kommt eine Meldung „kurz ausgefallen“. Ausfälle in {1} Tagen aus dem Verlauf von Home Assistant (zählt auch kurze).", [fmt(H.confirm_min, 0), H.history_days])}</p>
+    <p class="sub">${tr("Jeder Fühler, den FloorTwin liest – auch die der Heizkreise. Ausgefallen = in Home Assistant nicht verfügbar, unbekannt, nicht vorhanden oder mit einem unmöglichen Messwert (z. B. −127 °C). Besteht ein Ausfall beim nächsten Zyklus (nach mindestens {0} min) noch, wird er als ausgefallen gemeldet und später mit Dauer als wieder da; ist er bis dahin vorbei, kommt eine Meldung „kurz ausgefallen“. Ausfälle in {1} Tagen aus dem Verlauf von Home Assistant (zählt auch kurze).", [fmt(H.confirm_min, 0), H.history_days])}</p>
     <p>${failed.length ? `<span class="pill warn">${tr("{0} ausgefallen", [failed.length])}</span>` : `<span class="pill ok">${tr("alle verfügbar")}</span>`} <span class="sub">${H.checked_at ? tr("geprüft {0}", [dayTime(H.checked_at)]) : tr("noch nicht geprüft")}${H.history_at ? " · " + tr("Verlauf ausgewertet {0}", [dayTime(H.history_at)]) : ""}</span></p>
     <div class="scroll"><table class="t"><thead><tr><th>${tr("Fühler")}</th><th>${tr("jetzt")}</th><th>${tr("Ausfälle {0} T", [H.history_days])}</th><th>${tr("Minuten")}</th><th>${tr("letzter Ausfall")}</th></tr></thead><tbody>${rows}</tbody></table></div></div>
     <div class="card mt"><h3>${tr("Meldungen")}</h3>

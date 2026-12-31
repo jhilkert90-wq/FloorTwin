@@ -18,7 +18,7 @@ class HA(FakeHA):
         self.services = []
         self.exists = {}
 
-    def _service(self, domain, service, body, timeout=15.0):
+    def call_service(self, domain, service, body, timeout=15.0):
         self.services.append((domain, service, body))
 
     def entity_exists(self, entity_id):

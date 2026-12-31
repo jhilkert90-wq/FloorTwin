@@ -606,7 +606,10 @@ values. The source changes only the flow recommendation, whatever the room contr
 
 **Each morning** (15 min after the night window, or at once with *Jetzt auswerten*; since 0.61.1 a
 run earlier that morning no longer prevents it, and a night whose history is not there yet is tried
-again hourly):
+again hourly; since 0.133.1 in the background, so the control does not wait for it, and a reading
+entered on the page meanwhile is kept). The night window may begin the evening before, e.g. 22:00 to
+06:00 (0.133.1; before, such a window never gave a valid night). At least one room needs the role
+*regeln*, and the names of circuits and distributors must differ:
 - Per circuit the heat = flow × (supply − return); the sum is compared with the heat pump's thermal
   power (*Energiebilanz*, about 100 % = flows and sensors fit).
 - Per room the value of the **last hour** of the window and the **course** (*fällt / steigt /
@@ -1057,6 +1060,7 @@ FloorTwin adapts the outlet of controller C (or of the storage plan) to this (0.
   logged plans and the heat accounts stay as they were.
   0.121.0: a restart of the add-on during a defrost leaves its loss unknown; neither it nor a defrost with less than 5 booked
   minutes teaches a loss. When the plan wants no heat, the window stays open until the compressor really stops; that time is not booked.
+  0.133.1: with more than 15 minutes unseen (the add-on was stopped) a window counts with its booked minutes only, not as a full one.
   0.126.0: windows ended by a pause or hot water, and those that began with old ice, count for the length as "at least this
   long" (survival median). The loss of the next defrost counts with the share of similar windows that ended with a defrost
   (`defrost_share`), in full once the countdown runs. While controller C asks for the heat, the account only levels out the defrost:
@@ -1179,6 +1183,11 @@ maximum). With the frequency limit FloorTwin publishes the cap for the wanted he
   max. value; when the limit is switched off it gets the max. value once and is then left alone
   (a manual setting stays). Attributes: `control_entity`, `control_state`, `control_written` /
   `control_skipped`.
+- **Release when FloorTwin controls nothing (0.133.1):** heating off or cooling, `mode` back from active to
+  shadow, or for 30 minutes no calculation (room, outdoor or operating mode away, or cycles that end with an
+  error): the limit goes to its max. value once and is then left alone. Before, the last limit stayed in the
+  heat pump for as long as that lasted, and the next hot-water charge ran at the smallest frequency. While the
+  add-on itself is stopped only your automation can do it, see the add-on documentation.
 - **On/off:** the option, plus optionally `hp_freq_limit_switch_entity` (an `input_boolean`) to
   switch it live. Off, no heat wanted, hot water, shadow mode or the legacy add-on active →
   `hp_freq_limit_max_hz` (120 = no limit). During a defrost the last cap is held.
@@ -1424,14 +1433,17 @@ re-computed every 10 minutes from the observer state, which corrects deviations.
 
 When there is no valid plan in a cycle:
 - the solver finds no solution or the planner fails → controller C on the plain target;
-- the target temperature is missing → no control at all ("Fühler fehlen");
+- the target temperature or the operating mode is missing → no control ("Fühler fehlen") for
+  `fallback_room_missing_min` minutes, then (0.133.1) the control goes on with the last value (row `inputs_held`);
+  0 = never;
 - the observer is not ready (first start, data gap > 2 h) → the model heating curve;
 - the room temperature is missing (0.92.3): for `fallback_room_missing_min` minutes (default 30)
   nothing is sent ("Fühler fehlen"), then the model heating curve from target and outdoor
   temperature (`controller: room_missing`, row `room_fallback`), until the room is back; 0 = never;
 - the outdoor temperature is missing: the weather forecast's value now with the learned correction (0.108.2; before, the
   value of +1 h, from which the correction was learned in turn), else (0.92.3) the last
-  measured value for up to 6 hours (row `outdoor_held`), else "Fühler fehlen".
+  measured value (row `outdoor_held`), since 0.133.1 for as long as the room temperature is there, without it for up
+  to 6 hours, else "Fühler fehlen". A forecast whose last hour is over does not count.
 A plan whose room is outside the band (`band_violated`), missing prices (flat 0.30 €) or missing
 prices for tomorrow do **not** make it invalid.
 
@@ -1592,7 +1604,8 @@ With `dhw_plan_enabled` FloorTwin plans the hot water charge itself and tells yo
 when to start it. It needs `dhw_status_entity` (on while the heat pump makes hot water).
 
 **Options:**
-- `dhw_window_start` / `dhw_window_end` (e.g. 06:00 / 18:00): the daily charge is **always**
+- `dhw_window_start` / `dhw_window_end` (e.g. 06:00 / 18:00, also over midnight as 22:00 / 06:00 since 0.133.1, the hours after
+  midnight then belong to the evening before): the daily charge is **always**
   planned inside this window, however expensive the hours are – the price only decides *when*.
   After the window the next day's charge is planned.
 - `dhw_target_c` (45 °C), `dhw_load_temp_entity` (NIBE: BT6), `dhw_top_temp_entity` (BT7),
@@ -1865,6 +1878,8 @@ listed in the same card and the analysis skips such files.
      zone (`…Z`, `+01:00`) or as epoch numbers are taken as they are; times without a zone
      (Grafana's formatted export, `2026-12-01 10:00:00`) are Home Assistant's local time since
      0.95.1 (before: UTC, one or two hours off); the repeated hour of the autumn change is dropped;
+     separated by commas, semicolons or tabs, UTF-8 with or without a mark or UTF-16, as Excel and PowerShell
+     save them (0.133.1); two columns of the same name both count, the second with a number;
    - InfluxDB 1.x CSV, e.g.
      ```
      influx -database homeassistant -format csv -execute 'SELECT * FROM "°C","W" WHERE time > now() - 400d GROUP BY entity_id' > rt.csv
@@ -1873,6 +1888,8 @@ listed in the same card and the analysis skips such files.
    - Home Assistant's history export (`entity_id,state,last_changed`). Older times come as hourly means
      stamped with the end of the hour; FloorTwin puts them into their hour (0.106.1);
    - also as `.csv.gz` and `.zip`.
+   Times before 2005 or in the future are left out, °F becomes °C, and a file that cannot be read is named and
+   left out instead of stopping all others (0.133.1).
    Upload the files on the page (up to 1 GB each), or copy large ones to
    `addon_configs/<slug>/floortwin/import/files` (Samba or File editor) and press **Analysieren**.
    Zip or gzip large CSV files first: they shrink to about a tenth and are read without unpacking.
@@ -2377,18 +2394,38 @@ next to the fixed value. The statistics and the expected-power sensor keep the f
   sensors of the circuit setup.
 - **Check** each cycle from the states already read: missing, `unavailable`, `unknown` or empty
   counts as failed, since 0.95.1 also `nan` / `inf` (e.g. from a template), which the control
-  reads as no value. Pending until the next check at least 5 min later → `failed`; back before →
+  reads as no value, and since 0.133.1 a number no sensor of its kind can have (`units.RANGES`: room −20 to
+  50 °C, target 0 to 45 °C, outdoor −60 to 65 °C, supply and return −30 to 110 °C …). A DS18B20 without
+  contact reports −127 or 85 °C; such values are not learned from the history either.
+  Pending until the next check at least 5 min later → `failed`; back before →
   `short`; back after → `recovered` with minutes. A failed cycle (HA unreachable) gives one
   `ha_unreachable` event with its duration. Store `health.json`, last 200 events.
 - **History:** hourly in the background, 7 days of HA history per input: outages and minutes
   (`/api/sensors`, Diagnose → Sensoren).
 - **Push:** `notify_service` (e.g. `notify.mobile_app_x`), called with title FloorTwin and the
-  message for each event; empty = off.
+  message for each event; empty = off. 0.133.1: the push arrives (Home Assistant had refused the call), and one
+  is sent after three cycles in a row that ended with an error.
 - **Re-publish:** `needs_rerun` in the 15-s loop: 60 s after a network failure; otherwise at most
   once a minute it asks whether `target_outlet_temp_entity` (last cycle sent) or
   `sensor.floortwin_status` (REST) still exists, and runs a cycle when it is gone.
 - **Heating control unavailable:** a configured `heating_control_entity` without a readable state
-  gives status 4 (missing sensors) with the entity in `missing`, not 6 (off). Nothing is sent.
+  gives status 4 (missing sensors) with the entity in `missing`, not 6 (off). Nothing is sent for
+  `fallback_room_missing_min` minutes, then the last mode counts (0.133.1). `heat`, `auto`, `heat_cool` and `on`
+  mean heating.
+
+### A cycle that ends with an error (0.133.1)
+- Status 7 (*Fehler*) with `error`, `since` and `failed_cycles`; no setpoint. `last_updated` stays at the last good
+  cycle, so the example automation takes the heating curve after 45 minutes. Before, the status stayed "OK".
+- **The stored state:** one broken value in `floortwin_state.json` used to stop every cycle for good. After three
+  failed cycles FloorTwin sets the file aside as `floortwin_state.json.failed` and goes on with its copy
+  `floortwin_state.json.bak` (renewed every 3 hours), else with an empty one; when neither helps, the state is not
+  the reason and stays. The state is written with fsync, and a file cut off by a power failure is replaced by the copy.
+- **Options outside their limits** (`config.LIMITS`, e.g. 0 as heat capacity or as step limit): the default counts
+  below the range, the largest value above it; `clamp_min_abs` above `clamp_max_abs` and the like are swapped. The
+  add-on log names them once, and the expert settings refuse them. A time of day that is none ("25:00") gives the
+  default, "24:00" is midnight.
+- **The clock set back** (a computer without its own clock, after it was hours or days ahead): the next cycle follows
+  after the usual time, and nothing booked in the future counts. Before, FloorTwin waited until the clock had caught up.
 
 ## Cooling
 FloorTwin does not control cooling yet. In cooling mode it sends nothing and reports status 9,
@@ -2412,7 +2449,7 @@ heat, so FloorTwin sends "no heat needed" (an outlet below the screed), never a 
 
 ## Files
 Everything is in the add-on config folder under `floortwin/`:
-- `floortwin_state.json`: state;
+- `floortwin_state.json`: state; `.bak` its copy, `.failed` one that made every cycle fail (0.133.1);
 - `floortwin_log.jsonl`: log, one row per cycle; at 20 MB it is renamed to `floortwin_log.jsonl.1`
   (the part before that is dropped). Since 0.77.1 every dashboard view and the export read both
   parts (before, they began at the rotation);
@@ -2467,7 +2504,7 @@ German column names; the import also reads the English ones (`room`, `sensor`, `
   - (0.73.0) during a defrost the heat pump box says "Abtauung" and the arrow points from the
     screed back to the heat pump ("x kW zurück"); during hot water it says "Warmwasser". The header
     shows "Abtauung" / "Warmwasser" instead of "Sperre". A lock returns before controller C, so
-    slab target, target and GM come from the last cycle before it ("vor der Sperre"); the screed
+    slab target, target and GM come from the last cycle before it ("vorher"); the screed
     is the observer's;
   - (0.73.0) "Warum?" explains the COP: the plan's COP this hour (the measured hourly COP at that
     outdoor temperature) against the heating-phase COP of the defrost profile, with the defrost per
@@ -2780,8 +2817,8 @@ weighted 0.5^(age / 14 days) so recent days count more (0.86.0);
   `startsAt`, `from`, `valid_from`, `period_start`, `time`) and a price (`price_per_kwh`, `price`,
   `value_inc_vat`, `value`, `total`, `price_ct_per_kwh`). `unit_of_measurement` in ct, c, p, øre
   per kWh divides by 100, per MWh by 1000. Times without a zone get the home time zone.
-  15-minute prices are merged to hours as with Tibber. The storage page names the sensor as the
-  source.
+  15-minute and (0.133.1) half-hourly prices are merged to hours as with Tibber. The storage page names the
+  sensor as the source.
 
 ## Dashboard: navigation and refresh
 The pages refresh every minute; header, energy flow and cards of the overview every 15 s (0.120.0). Measured values come from

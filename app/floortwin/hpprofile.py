@@ -76,10 +76,10 @@ def empty() -> Dict[str, Any]:
 def load() -> Dict[str, Any]:
     try:
         with open(_path(), encoding="utf-8") as fh:
-            st = json.load(fh) or {}
+            st = json.load(fh)
     except (OSError, ValueError):
         return empty()
-    return st if st.get("version") == RULES_VERSION else empty()
+    return st if isinstance(st, dict) and st.get("version") == RULES_VERSION else empty()
 
 
 def save(st: Dict[str, Any]) -> None:
@@ -392,7 +392,7 @@ def maybe_backfill(ha_client: Any) -> bool:
     if not configured() or load().get("last_ts") or (_THREAD is not None and _THREAD.is_alive()):
         return False
     now = datetime.now(timezone.utc).timestamp()
-    if _LAST_TRY is not None and now - _LAST_TRY < RETRY_S:      # HA history failed: retry hourly
+    if _LAST_TRY is not None and 0.0 <= now - _LAST_TRY < RETRY_S:      # HA history failed: retry hourly
         return False
     with _LOCK:
         if _THREAD is not None and _THREAD.is_alive():

@@ -25,7 +25,7 @@ import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import config, pvforecast
+from . import config, pvforecast, units
 from .i18n import t
 
 LOGGER = logging.getLogger(__name__)
@@ -33,6 +33,7 @@ LOGGER = logging.getLogger(__name__)
 STORE = "health.json"
 NOTIFY_ENTITY = "sensor.floortwin_notification"
 BAD_STATES = ("unavailable", "unknown", "", "nan", "inf", "-inf")   # 0.95.1: nan / inf = no value
+IMPLAUSIBLE = "implausible"
 CONFIRM_MIN = 5.0
 MAX_EVENTS = 200
 HISTORY_DAYS = 7
@@ -133,7 +134,7 @@ def inputs() -> List[Tuple[str, str]]:
 
 
 def failed_now(states: Dict[str, Any], watched: List[Tuple[str, str]]) -> Dict[str, str]:
-    """{entity: state} of the inputs that are missing or unavailable / unknown."""
+    """{entity: state} of the inputs that are missing, unavailable / unknown or show an impossible value."""
     bad = {}
     for entity, _role in watched:
         st = states.get(entity)
@@ -143,6 +144,8 @@ def failed_now(states: Dict[str, Any], watched: List[Tuple[str, str]]) -> Dict[s
         s = str(st.get("state", "")).strip().lower()
         if s in BAD_STATES:
             bad[entity] = s or "empty"
+        elif not units.possible(entity, s, units.unit_of(st)):
+            bad[entity] = IMPLAUSIBLE             # e.g. −127 °C: FloorTwin does not use the value
     return bad
 
 
@@ -159,7 +162,9 @@ def ha_unreachable(now: float) -> None:
 def _message(events: List[Dict[str, Any]]) -> str:
     parts = []
     for ev in events:
-        if ev["kind"] == "failed":
+        if ev["kind"] == "failed" and ev.get("state") == IMPLAUSIBLE:
+            parts.append(t("Unmöglicher Messwert, FloorTwin verwendet ihn nicht: {role} ({entity})", role=ev["role"], entity=ev["entity"]))
+        elif ev["kind"] == "failed":
             parts.append(t("Ausgefallen: {role} ({entity})", role=ev["role"], entity=ev["entity"]))
         elif ev["kind"] == "recovered":
             parts.append(t("Wieder da nach {min} min: {role} ({entity})", min=round(ev["minutes"]),
@@ -241,7 +246,7 @@ def update(ha: Any, states: Dict[str, Any], now: float, pub: Any = None) -> Dict
     if pub is not None:
         _publish(pub, data, roles)
     if new:
-        _notify(ha, data["message"])
+        notify(ha, data["message"])
     return {"watched": len(watched), "failed": sorted(failed), "pending": sorted(pending),
             "events": [{k: ev.get(k) for k in ("kind", "entity", "minutes")} for ev in new]}
 
@@ -262,7 +267,14 @@ def _publish(pub: Any, data: Dict[str, Any], roles: Dict[str, str]) -> None:
         LOGGER.debug("Notification sensor not written", exc_info=True)
 
 
-def _notify(ha: Any, message: str) -> None:
+def cycles_failed(ha: Any, n: int, text: str) -> None:
+    """0.133.1: the control loop ends with an error again and again.  Only the push message: the notification sensor
+    speaks of sensors, and the example automation for it would call this "sensor back"."""
+    notify(ha, t("FloorTwin kann seit {n} Regelzyklen nicht rechnen ({e}). Bitte das Protokoll des Add-ons ansehen.", n=n, e=text))
+
+
+def notify(ha: Any, message: str) -> None:
+    """Push ``message`` with ``notify_service`` (empty: nothing)."""
     service = str(getattr(config, "NOTIFY_SERVICE", "") or "").strip()
     if not service or not message:
         return
@@ -270,7 +282,7 @@ def _notify(ha: Any, message: str) -> None:
     if not name:
         domain, name = "notify", domain
     try:
-        ha._service(domain, name, {"title": "FloorTwin", "message": message})
+        ha.call_service(domain, name, {"title": "FloorTwin", "message": message})
     except Exception as exc:                     # noqa: BLE001
         LOGGER.warning("Notification via %s failed: %s", service, exc)
 
@@ -333,7 +345,7 @@ def maybe_start_history(ha: Any, now: float) -> None:
     if _HIST_THREAD is not None and _HIST_THREAD.is_alive():
         return
     last = _ts((load().get("history") or {}).get("at"))
-    if (last is not None and now - last < HISTORY_EVERY_S) or now - _HIST_TRY["at"] < HISTORY_EVERY_S:
+    if (last is not None and 0.0 <= now - last < HISTORY_EVERY_S) or 0.0 <= now - _HIST_TRY["at"] < HISTORY_EVERY_S:
         return
     _HIST_TRY["at"] = now
 

@@ -14,6 +14,7 @@ the server; this module only checks names and stores the file.
 from __future__ import annotations
 
 import logging
+import math
 import os
 import re
 from collections import Counter
@@ -186,7 +187,7 @@ def import_view() -> Dict[str, Any]:
         out["status"] = {"state": t({"requested": N_("angefordert"), "running": N_("läuft"), "done": N_("fertig"),
                                      "error": N_("Fehler")}.get(status.get("state"), status.get("state") or "")),
                          "steps": [{"step": t(STEP_DE.get(s["step"], s["step"])), "ok": bool(s.get("ok")),
-                                    "note": s.get("reason") or ""} for s in status.get("steps", [])]}
+                                    "note": t(str(s.get("reason") or ""))} for s in status.get("steps", [])]}
     if man:
         vinfo = (man.get("targets") or {}).get("return_valve_entities") or {}
         valve = None
@@ -246,7 +247,7 @@ def mapping_from_body(body: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             weight = float(a.get("weight", 1.0) if a.get("weight") is not None else 1.0)
         except (TypeError, ValueError):
             return None
-        if factor < 0 or weight < 0:
+        if not (0 <= factor < math.inf and 0 <= weight < math.inf):          # NaN fails, too
             return None
         assign[sid] = {"target": tg, "factor": factor, "weight": weight}
     for sid in ids - set(assign):
@@ -257,7 +258,7 @@ def mapping_from_body(body: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         if k in valve:
             try:
                 valve[k] = type(ii.VALVE_DEFAULTS[k])(float(v))
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 return None
     return {"assign": assign, "rt_method": "median" if body.get("rt_method") == "median" else "mean",
             "derive": {k: bool(derive_in.get(k, True)) for k in ("defrost", "fireplace", "dhw", "thermal", "valve")},
@@ -317,7 +318,15 @@ def import_analyse() -> Dict[str, Any]:
     except Exception as exc:                                     # noqa: BLE001 – shown, never fatal
         LOGGER.warning("History import analysis failed", exc_info=True)
         return {"ok": False, "message": t("Analyse fehlgeschlagen: {exc}", exc=exc)}
-    return {"ok": True, "message": t("{n} Spalten in {files} Dateien gefunden.", n=len(res["series"]), files=len(res["layouts"]))}
+    return {"ok": True, "message": t("{n} Spalten in {files} Dateien gefunden.", n=len(res["series"]), files=len(res["layouts"]))
+            + unreadable(res["layouts"])}
+
+
+def unreadable(layouts: Dict[str, str]) -> str:
+    """0.133.1: the files that were left out (before, one broken file stopped the reading of all)."""
+    from ..influx_import import UNREADABLE
+    names = sorted(n for n, layout in layouts.items() if layout == UNREADABLE)
+    return " " + t("Nicht lesbar: {names}.", names=", ".join(names)) if names else ""
 
 
 def remove_file(body: Optional[Dict[str, Any]], seed: bool = False) -> Dict[str, Any]:
@@ -600,10 +609,19 @@ def expert_save(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
                 raw = float(raw.strip().replace(",", "."))
             except ValueError:
                 return {"ok": False, "message": t("{key}: keine Zahl.", key=key)}
+        lo, hi = config.LIMITS.get(key, (-math.inf, math.inf))
+        if isinstance(default, (int, float)) and not isinstance(default, bool) and isinstance(raw, (int, float)):
+            if not math.isfinite(raw):
+                return {"ok": False, "message": t("{key}: keine Zahl.", key=key)}
+            if not lo <= raw <= hi:
+                return {"ok": False, "message": t("{key}: Bitte eine Zahl von {a} bis {b} eingeben.", key=key, a=lo, b=hi)}
         value = config._coerce(default, raw)
         changes[key] = value
     if not changes:
         return {"ok": False, "message": t("Nichts geändert.")}
+    for low, high in config.PAIRS:
+        if (low in changes or high in changes) and changes.get(low, getattr(config, low.upper())) > changes.get(high, getattr(config, high.upper())):
+            return {"ok": False, "message": t("{low} darf nicht größer sein als {high}.", low=low, high=high)}
     ok, msg = supervisor.save_options(changes)
     if ok:
         config.load()

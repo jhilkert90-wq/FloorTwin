@@ -68,7 +68,8 @@ class HAClient:
             if resp.status_code == 404:
                 return None
             resp.raise_for_status()
-            return resp.json()
+            data = resp.json()
+            return data if isinstance(data, dict) else None
         except (requests.RequestException, ValueError):
             return None
 
@@ -90,7 +91,10 @@ class HAClient:
             return state
         if not math.isfinite(value):                    # 0.95.1: "nan" / "inf" from a template = no value
             return None
-        return units.convert(entity_id, value, units.unit_of(data))     # 0.79.0: kW, °F, l/h …
+        unit = units.unit_of(data)
+        if not units.possible(entity_id, value, unit):  # −127 °C, 70 °C in the living room: no value
+            return None
+        return units.convert(entity_id, value, unit)     # 0.79.0: kW, °F, l/h …
 
     def set_state(self, entity_id: str, value: Any, attributes: Optional[Dict[str, Any]] = None,
                   round_digits: Optional[int] = 1) -> bool:
@@ -139,6 +143,11 @@ class HAClient:
             LOGGER.warning("Setting %s to %s failed: %s", entity_id, value, exc)
             return False
 
+    def call_service(self, domain: str, service: str, body: Dict[str, Any], timeout: float = 15.0) -> None:
+        """A service without an answer (push notifications); HA refuses ``return_response`` for these."""
+        resp = requests.post(f"{self.url}/api/services/{domain}/{service}", headers=self.headers, json=body, timeout=timeout)
+        resp.raise_for_status()
+
     def _service(self, domain: str, service: str, body: Dict[str, Any], timeout: float = 15.0) -> Any:
         resp = requests.post(f"{self.url}/api/services/{domain}/{service}", headers=self.headers,
                              json=body, timeout=timeout, params={"return_response": "true"})
@@ -157,6 +166,11 @@ class HAClient:
         first = next(iter(homes.values()))
         return first if isinstance(first, list) else None
 
+    def _weather_scale(self, weather_entity: str) -> Any:
+        """Converter of the forecast's temperatures to °C: a home in °F gets its forecast in °F."""
+        unit = ((self.get_entity(weather_entity) or {}).get("attributes") or {}).get("temperature_unit")
+        return units.converter("temperature", unit) or (lambda v: v)
+
     def get_hourly_forecast(self, weather_entity: str, n: int) -> List[float]:
         """Hourly outdoor temperature forecast (next n hours), gaps filled."""
         if not weather_entity:
@@ -169,7 +183,8 @@ class HAClient:
             LOGGER.debug("Weather forecast unavailable: %s", exc)
             return []
         temps = [e.get("temperature") if isinstance(e, dict) else None for e in entries[:n]]
-        temps = [float(t) if isinstance(t, (int, float)) else None for t in temps]
+        scale = self._weather_scale(weather_entity)
+        temps = [scale(float(t)) if isinstance(t, (int, float)) else None for t in temps]
         last = next((t for t in temps if t is not None), None)
         if last is None:
             return []
@@ -193,6 +208,7 @@ class HAClient:
             LOGGER.debug("Weather forecast unavailable: %s", exc)
             return []
         out = []
+        scale = self._weather_scale(weather_entity)
         for e in entries[:n]:
             if not isinstance(e, dict) or not isinstance(e.get("temperature"), (int, float)):
                 continue
@@ -201,7 +217,7 @@ class HAClient:
                 ts = datetime.fromisoformat(str(e.get("datetime")).replace("Z", "+00:00")).timestamp()
             except (TypeError, ValueError):
                 ts = None
-            out.append((ts, float(e["temperature"])))
+            out.append((ts, scale(float(e["temperature"]))))
         return out
 
     def get_hourly_forecast_humidity(self, weather_entity: str, n: int) -> List[tuple]:
@@ -333,8 +349,12 @@ class HAClient:
     def unit_of(self, entity_id: str) -> Any:
         """Current ``unit_of_measurement`` of an entity (cached; history carries no attributes)."""
         cache = self.__dict__.setdefault("_units", {})
-        if cache.get(entity_id) is None:
-            cache[entity_id] = units.unit_of(self.get_entity(entity_id))
+        if entity_id not in cache:
+            state = self.get_entity(entity_id)
+            unit = units.unit_of(state)
+            if unit is None and (state or {}).get("state") in (None, "unavailable", "unknown"):
+                return None                              # not known yet: asked again next time
+            cache[entity_id] = unit
         return cache[entity_id]
 
 

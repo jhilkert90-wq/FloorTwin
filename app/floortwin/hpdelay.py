@@ -145,7 +145,10 @@ def start_h(st: Optional[Dict[str, Any]], now: float, est: Optional[Dict[str, An
 def pause_left_h(st: Optional[Dict[str, Any]], now: float) -> float:
     """Hours the pause that was decided still lasts by ``storage_min_pause_hours``."""
     since = (st or {}).get("pause_since")
-    return 0.0 if not since else max(0.0, float(config.STORAGE_MIN_PAUSE_HOURS) - (now - float(since)) / 3600.0)
+    if not since:
+        return 0.0
+    past = max(0.0, now - float(since))                    # 0.133.1: decided while the clock was ahead: from now on
+    return max(0.0, float(config.STORAGE_MIN_PAUSE_HOURS) - past / 3600.0)
 
 
 def for_plan(st: Optional[Dict[str, Any]], now: float, *, running: bool, est: Optional[Dict[str, Any]], supply: Optional[float],

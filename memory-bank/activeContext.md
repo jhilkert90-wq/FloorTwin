@@ -1,13 +1,15 @@
 # Active context
 
-_Last updated: 2026-12-31 (0.133.0)_
+_Last updated: 2026-12-31 (0.133.1)_
 
 Only what a new session needs. Keep this file below 15 KB: replace outdated text instead of adding a section per
 release, and move finished blocks unchanged to the top of `activeContext-archive.md`.
 
 ## Current state
-- FloorTwin (newest version 0.133.0) controls the owner's heating (`mode: active`, weighted room control since 2026-12-19). Since 30 Dec 14:23
+- FloorTwin (newest version 0.133.1) controls the owner's heating (`mode: active`, weighted room control since 2026-12-19). Since 30 Dec 14:23
   controller C is in charge (`storage_mode: shadow`, `cascade_autotune` on), before that the storage plan. `productContext.md` describes the installation.
+- 0.133.1 (31 Dec): code review asked for by the owner ("think of every edge case a user could set or that could happen"): about 40 bugs fixed,
+  no new option, normal operation unchanged. Findings and how they were searched: `learnings.md`; design: `systemPatterns.md`, "Faults".
 - 0.133.0 (31 Dec): from the owner's question about the 25-Hz threshold and the export of New Year's Eve: `hp_freq_limit_floor_line`, `cascade_cop`,
   `two_node_airing_not_above_model`, all under trial; `cascade_calm` keeps a begun start. All approved by the owner.
 - Documentation (31 Dec): which room sensor suits (hallway or mean, not the living room alone), approved by the owner; numbers in
@@ -25,15 +27,6 @@ release, and move finished blocks unchanged to the top of `activeContext-archive
 - 0.128.1 (30 Dec): "Modell & Fit" opens again (found by the owner; a function name used twice in `app.js`, broken since 0.128.0 in every mode).
 - 0.128.0 (30 Dec): hydraulic balancing: test change and before/after comparison (`balance_compare`), under trial. His valves are unchanged so far.
 - 0.127.0 (30 Dec): the three options of 0.110.0 released by the owner, on by default, now in the expert settings.
-- 0.126.0 (30 Dec): owner's rule: everything new is checked with the storage plan and with controller C (`tests/test_both_modes.py`).
-  Found with it: heating windows without a defrost, account and lowering log while controller C heats. Tuning at once when switched on.
-- 0.125.0 (30 Dec): degree minutes from the sensor, then from options; guided setup asks for the heat pump; the pages show controller
-  C's own forecast while it heats (they showed the storage plan). His export had one cycle of controller C, computed right.
-- 0.124.0 (30 Dec): controller C tunes itself weekly (`cascade_autotune`), under trial; switch plan / controller C on top of
-  "Einstellungen" (owner could not find `storage_mode`). His own values stay, checked by simulation only.
-- 0.123.0 (30 Dec): the room's own slow fall is no airing (`two_node_airing_own_trend`), asked for by the owner, under trial. Fewer
-  false alarms, no better forecast.
-- 0.122.0 (28 Dec): chart of the heating windows shows the parts per frequency; the account stays per window.
 - Older versions: `activeContext-archive.md`.
 
 ## Features under trial (page "Entwicklung", all off by default)
@@ -72,7 +65,8 @@ Export of 30 Dec: all on except `two_node_fit_heat_balance`, `sun_season`, `sun_
 
 ## Next steps
 0. The full list of open work is `plans/ROADMAP.md` ("Open list"); the dates are on the owner's review page.
-1. The owner updates to 0.133.0, switches on the three new options and lets controller C heat for 1–2 days.
+1. The owner updates to 0.133.1, switches on the three new options of 0.133.0 and lets controller C heat for 1–2 days. If FloorTwin sets
+   his frequency limit (`hp_freq_limit_control_entity`), he adds the new lines to his automation "FloorTwin silent" (`DOCS.md`).
 2. The owner sends an export after a few days up to a week. Check the open questions 1 to 8 with it.
 3. Ask the owner for the release of each feature that is ready.
 4. January: replace the 20 days of savings in the README by the whole December.
@@ -142,6 +136,9 @@ Export of 30 Dec: all on except `two_node_fit_heat_balance`, `sun_season`, `sun_
 25. Heat transfer of tiles in the assistant (10.8 W/(m²·K)): no measurements from a house with tiles.
 26. Cooling: is 17/18 °C the NIBE's limit or a dew-point protection? A summer export is missing too.
 27. Not tested on real installations: guided setup, Solcast, a house without PV.
+28. Left out in the review of 0.133.1, all rare: a hot-water or defrost status that stays "on" for hours is not reported; with negative
+    prices the plan fills the cost curve in the wrong order; the export needs much memory for a full log; a nightly fit that hangs
+    keeps the next ones away until a restart.
 
 ## Deferred on purpose
 - Cooling with controller C (needs summer data), see `plans/ROADMAP.md`.

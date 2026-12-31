@@ -59,6 +59,7 @@ MAX_GAP_MIN = 5.0           # minutes without a tick (restart): not counted
 MIN_LOST_MIN = 5.0          # 0.121.0: a shorter defrost was not seen whole and teaches no loss
 PART_SETTLE_MIN = 5.0       # 0.122.0: the compressor follows a new limit; these minutes say nothing about its frequency
 PARTS_MAX = 12              # parts kept per window, the rest counts to the last one
+UNSEEN_MIN = 15.0           # 0.133.1: a longer time without a tick can hide a whole defrost: the window's length is unknown
 NET_PRIOR = 3.0             # 0.131.0: the defrost profile counts as this many windows in :func:`net_kw`
 HISTORY_WEIGHT = 2.0        # the defrost history (no humidity) counts at most as this many windows
 
@@ -215,10 +216,13 @@ def _finish(w: Dict[str, Any], now: float, end: str) -> None:
     if not cur or cur["min"] < MIN_LEARN_MIN:
         return
     m, loose = cur["min"], float(cur.get("loose_min") or 0.0)
+    last = min(float(cur.get("heat_end") or now), float(now))
+    unseen = bool(cur.get("unseen") or cur["start"] > last)      # 0.133.1: it lasted at least the minutes that were booked
+    start = min(cur["start"], last - 60.0 * m) if unseen else cur["start"]
     r: Dict[str, Any] = {
-        "start": round(cur["start"]), "end": round(cur.get("heat_end") or now), "ended_by": end,
-        "minutes": round(((cur.get("heat_end") or now) - cur["start"]) / 60.0, 1),
-        "full": bool(cur["full"] and end == "defrost"), "temp": round(cur["st"] / m, 1),
+        "start": round(start), "end": round(last), "ended_by": end,
+        "minutes": round(m if unseen else (last - start) / 60.0, 1),
+        "full": bool(cur["full"] and end == "defrost" and not unseen), "temp": round(cur["st"] / m, 1),
         "rh": round(cur["srh"] / cur["nrh"]) if cur["nrh"] else None, "hz": round(cur["sf"] / (m - loose), 1) if m - loose >= 1.0 else float(cur["hz"] or 0.0),
         "net_kwh": round(cur["net"], 2), "heat_kwh": round(cur["heat"], 2), "carry_kwh": round(cur["carry"], 2),
         "miss_kwh": round(cur["miss"], 2), "changes": int(cur["changes"]), "sp_changes": int(cur["sp_changes"]), "expected_min": cur.get("expected_min"),
@@ -253,6 +257,8 @@ def minute(st: Dict[str, Any], now: float, *, phase: str, freq: Optional[float],
     cur = w.get("cur")
     if gap and cur and (cur["losing"] or phase in ("defrost", "after_defrost")):
         cur["gap"] = True                                  # 0.121.0: a restart in the defrost: its loss is unknown
+    if cur and last is not None and not 0.0 <= float(now) - float(last) <= UNSEEN_MIN * 60.0:
+        cur["unseen"] = True                               # 0.133.1: a defrost may lie in there, or the clock was changed
     idle = net_kw is None or net_kw <= 0.0                 # the plan wants no heat ...
     if dhw or phase == "off" or (idle and not cur):
         if cur:

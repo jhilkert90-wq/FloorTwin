@@ -607,7 +607,7 @@ def learn(st: Dict[str, Any], now: float, freq: Optional[float], delivered_kw: O
     running = freq is not None and freq > 5.0
     if not running:
         st["run_since"] = None
-    elif st.get("run_since") is None:
+    elif st.get("run_since") is None or float(st["run_since"]) > now:      # later than now: the clock was set back
         st["run_since"] = float(now)
     if blocked and why == "defrost":
         st["last_defrost"] = float(now)
@@ -624,7 +624,7 @@ def learn(st: Dict[str, Any], now: float, freq: Optional[float], delivered_kw: O
         reason = "off"
     elif now - float(st["run_since"]) < START_MIN * 60.0:
         reason = "start"
-    elif st.get("last_defrost") is not None and now - float(st["last_defrost"]) < DEFROST_RECOVERY_MIN * 60.0:
+    elif st.get("last_defrost") is not None and 0.0 <= now - float(st["last_defrost"]) < DEFROST_RECOVERY_MIN * 60.0:
         reason = "after_defrost"
     elif delivered_kw is None or temp is None:
         reason = "no_data"
@@ -871,7 +871,7 @@ def decide(st: Dict[str, Any], now: float, *, on: bool, sending: bool, demand_kw
             st["held"] = {"hz": hz, "since": float(now)}
         st["held_mode"] = mode
     elif held.get("hz") is not None and abs(want - int(held["hz"])) < HOLD_HZ \
-            and now - float(held.get("since") or now) < HOLD_MIN * 60.0:
+            and 0.0 <= now - float(held.get("since") or now) < HOLD_MIN * 60.0:
         hz = int(held["hz"])
         kept = hz != want
     else:

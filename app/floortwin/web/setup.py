@@ -27,7 +27,7 @@ import time
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
-from .. import config, health, pvforecast
+from .. import config, health, outputs, pvforecast
 from ..i18n import N_, num, t
 from . import sensors
 from .data import _parse_ts, last_cycle, recent_cycles
@@ -319,6 +319,9 @@ def cycle_item(row: Optional[Dict[str, Any]], now: float) -> Dict[str, Any]:
         return _check("cycle", "warn", title, t("Letzter Zyklus ohne Zeitstempel."))
     age_min = (now - ts.timestamp()) / 60.0
     interval = float(getattr(config, "CYCLE_INTERVAL_MINUTES", 10) or 10)
+    if row.get("status") == outputs.STATE_ERROR:                       # 0.133.1
+        return _check("cycle", "bad", title, t("Der letzte Regelzyklus brach mit einem Fehler ab: {e}. Einzelheiten stehen im Protokoll des Add-ons.",
+                                              e=row.get("error")))
     if age_min > 3 * interval:
         return _check("cycle", "bad", title, t("Letzter Regelzyklus vor {m} min – die Regelschleife hängt oder ist gestoppt.",
                                               m=num(age_min, 0)))
@@ -352,6 +355,8 @@ def output_item(row: Optional[Dict[str, Any]], rows: List[Dict[str, Any]]) -> Di
     base = {"option": "target_outlet_temp_entity", "entity": out, "docs": True}
     if str(config.MODE) != "active":
         return _check("output", "info", title, t("Im Schattenbetrieb wird nichts gesendet."), **base)
+    if not out:
+        return _check("output", "bad", title, t("Kein Sensor für den Vorlauf-Sollwert eingetragen, die Wärmepumpe bekommt nichts."), **base)
     if not row or not row.get("sent"):
         return _check("output", "warn", title, t("Der letzte Zyklus hat nichts gesendet – Status auf der Übersicht ansehen."), **base)
     pub = row.get("published_outlet")

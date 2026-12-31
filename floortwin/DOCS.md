@@ -93,6 +93,8 @@ shadow and active. The switch checks everything needed first and works from the 
    Assistant history, wide tables or a FloorTwin fit grid) go into **Alte Messwerte importieren**
    on the same page. Home Assistant's own values always come first; the import only fills the time before.
    The page warns when both do not fit, for example because an old export lacks a second inverter.
+   Tables saved by Excel (semicolons or tabs, UTF-8 or UTF-16) and values in °F work too; a file that cannot be read
+   is named and left out, and an import cut off by a restart of the add-on runs once more (0.133.1).
    With `import_areas` (under trial, page *Entwicklung*) you choose what the import counts for: house model, PV,
    heat pump, hot water, fireplace, statistics. A separated area learns from Home Assistant alone, at most 60 days back.
 4. **Watch for a few days.** Compare `sensor.floortwin_outlet` with your heating curve. The page
@@ -191,6 +193,19 @@ shadow and active. The switch checks everything needed first and works from the 
          message: >-
            The heat pump now follows the learned heating curve
            (supply {{ states('number.heat_pump_supply_setpoint') }} °C). Please check the add-on.
+   ```
+
+   Does FloorTwin set the compressor's frequency limit itself (`hp_freq_limit_control_entity`)? Then add these
+   lines above `- action: notify…` (0.133.1). Otherwise the last limit stays in the heat pump while the add-on
+   is stopped, and on a cold day it can then be too low. The value is your `hp_freq_limit_max_hz`:
+
+   ```yaml
+     # FloorTwin is silent: lift its last frequency limit, else it stays in the heat pump
+     - action: number.set_value
+       target:
+         entity_id: number.heat_pump_max_frequency
+       data:
+         value: 120
    ```
 
    **Why the age check (0.98.0):** when the add-on stops or hangs, `sensor.ml_vorlauftemperatur`
@@ -412,8 +427,8 @@ Configuration tab gets short again. Values you changed stay.
 ## Prices
 - **Tibber** (default): with `electricity_price_enabled: true` and an empty `price_entity`,
   FloorTwin asks the Tibber integration (`tibber.get_prices`) for today and tomorrow.
-- **Any price sensor:** put its entity into `price_entity`. FloorTwin reads the hourly or
-  15-minute prices from its attributes:
+- **Any price sensor:** put its entity into `price_entity`. FloorTwin reads the hourly,
+  half-hourly (0.133.1) or 15-minute prices from its attributes:
 
   | Integration | Attributes |
   |---|---|
@@ -423,8 +438,8 @@ Configuration tab gets short again. Values you changed stay.
   | others | `prices` or `forecast` with a start (`start`, `start_time`, `from`) and a price (`price`, `value`, `total`) |
 
   The unit comes from the sensor's `unit_of_measurement`: ct/kWh is divided by 100, …/MWh by
-  1000, everything else is taken as currency per kWh. 15-minute prices are kept for hot water and
-  averaged to hours for the plan.
+  1000, everything else is taken as currency per kWh. Prices of less than an hour are kept for hot
+  water and averaged to hours for the plan.
 - Hours without a known price are filled from the day-ahead forecast, learned patterns or the
   mean; the storage page says how many hours came from where.
 - **Fixed price** (0.90.0): `fixed_price_eur_kwh` (expert settings, 0 = off). Without Tibber or a
@@ -680,7 +695,8 @@ logged, unless you switch on **Entwicklung → Fehlende Wärme im Plan**.
 ## Sensor outages and notifications (0.89.0)
 Every cycle FloorTwin checks each input it reads: all entity options, the switched return valves
 and the room, return and supply sensors of the circuit setup. An input that is missing,
-`unavailable` or `unknown` counts as failed. It is reported as *failed* when it is still gone at
+`unavailable` or `unknown` counts as failed, and so does a value no sensor of its kind can have, such
+as −127 °C or 85 °C in the living room (0.133.1). It is reported as *failed* when it is still gone at
 the next check (about 5 minutes or more), as *recovered* with its duration when it is back, and as
 a *short outage* when it was back by the next check. A cycle that could not reach Home Assistant
 is reported as *Home Assistant unreachable* with its duration.
@@ -736,7 +752,8 @@ On Android replace the inner `data:` by `priority: high` and `channel: FloorTwin
 A report that holds a short outage next to a failure is sent with the failure's title.
 
 Or enter the notify service (e.g. `notify.mobile_app_my_phone`) in the expert option
-`notify_service`; FloorTwin then sends each report itself. **Diagnose → Sensoren** also counts the
+`notify_service`; FloorTwin then sends each report itself, and a message when three control cycles in
+a row ended with an error (0.133.1). **Diagnose → Sensoren** also counts the
 outages of the last 7 days from the Home Assistant history, so sensors that drop out now and then
 stand out.
 
@@ -747,13 +764,23 @@ stand out.
   until the room is back. The expert option `fallback_room_missing_min` sets the wait (0 = never
   send without the room).
 - **Outdoor temperature:** without the sensor FloorTwin takes the weather forecast's value for
-  now; without that too, the last measured value for up to 6 hours ("Warum?" says
-  *Außentemperatur fehlt*). After that it counts as missing.
-- **Target temperature:** nothing is sent.
+  now; without that too, the last measured value ("Warum?" says *Außentemperatur fehlt*). Since 0.133.1
+  that holds for as long as the room sensor works, because the room corrects what is wrong with it;
+  without the room it counts as missing after 6 hours.
+- **Target temperature or operating mode (0.133.1):** nothing is sent for the time set with
+  `fallback_room_missing_min`; after that FloorTwin goes on with the last value ("Warum?" says
+  *Solltemperatur fehlt* or *Betriebsart fehlt*).
+- **Frequency limit (0.133.1):** if FloorTwin sets it itself, it lifts the limit once after 30 minutes
+  without a calculation, and at once when the heating is off or cooling, and then leaves it alone.
 - **PV sensor by day, or the heat pump's values (0.108.2):** the control goes on. The unexplained heat keeps its value
   until the sensor is back, because heat nobody measured is not unexplained.
 - **Hot-water, defrost or fireplace status (0.108.2):** the last value holds for 30 minutes, so a charge is not counted
   twice. After that the status counts as off.
+
+**When a calculation ends with an error (0.133.1).** The status says *Fehler*, no setpoint is computed, and `last_updated`
+stays at the last good cycle, so your automation changes to the heating curve after 45 minutes. FloorTwin tries again
+every cycle. If its own memory is the reason, it goes on after three cycles with a copy that is a few hours old, or
+learns again without it, and keeps the old one as `floortwin_state.json.failed` in its data folder.
 
 **Exchanging a sensor (0.108.2).** Enter the new entity in the settings; nothing else is needed. FloorTwin notices it:
 - **Room and return:** the difference of the two readings is converted at once. The lasting part of the unexplained heat

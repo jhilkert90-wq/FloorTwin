@@ -33,6 +33,7 @@ import math
 import os
 import re
 import shutil
+import time
 import zipfile
 from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, Iterator, List, Optional, Tuple
@@ -186,6 +187,30 @@ def remove_file(name: str, directory: Optional[str] = None) -> None:
 
 
 # -- reading ---------------------------------------------------------------------------------------
+EARLIEST = 1104537600.0          # 2005: InfluxDB stamps an aggregate without a time with 1970
+UNREADABLE = "unreadable"        # layout of a file that could not be read
+
+
+def _text(raw: Any) -> io.TextIOWrapper:
+    """0.133.1: text as Excel (UTF-8 with a mark) and PowerShell (UTF-16) save it, too."""
+    utf16 = raw.peek(2)[:2] in (b"\xff\xfe", b"\xfe\xff")
+    return io.TextIOWrapper(raw, encoding="utf-16" if utf16 else "utf-8-sig", errors="replace", newline="")
+
+
+def _separator(line: str) -> str:
+    """0.133.1: a German Excel separates with semicolons, a copied table with tabs."""
+    return max(",;\t", key=line.count)
+
+
+def _unique(names: List[str]) -> List[str]:
+    """Two columns of the same name: the second gets a number (before, no file could be read)."""
+    out: List[str] = []
+    for n in (h.strip() for h in names):
+        k = sum(1 for o in out if o == n or o.startswith(f"{n}_"))
+        out.append(f"{n}_{k + 1}" if n and n in out else n or " " * (len(out) + 1))
+    return out
+
+
 def _text_streams(path: str) -> Iterator[Tuple[str, io.TextIOBase]]:
     """(name, text stream) of a file; zip archives give one stream per CSV inside."""
     if path.lower().endswith(".zip"):
@@ -196,13 +221,9 @@ def _text_streams(path: str) -> Iterator[Tuple[str, io.TextIOBase]]:
                 raw = zf.open(n)
                 if n.lower().endswith(".gz"):
                     raw = gzip.GzipFile(fileobj=raw)
-                yield n, io.TextIOWrapper(raw, encoding="utf-8", errors="replace", newline="")
+                yield n, _text(raw)
         return
-    if path.lower().endswith(".gz"):
-        yield os.path.basename(path), io.TextIOWrapper(gzip.open(path, "rb"), encoding="utf-8", errors="replace",
-                                                       newline="")
-        return
-    yield os.path.basename(path), open(path, encoding="utf-8", errors="replace", newline="")
+    yield os.path.basename(path), _text(gzip.open(path, "rb") if path.lower().endswith(".gz") else open(path, "rb"))
 
 
 def file_layout(path: str) -> str:
@@ -279,9 +300,9 @@ def _looks_unit(m: str) -> bool:
                               "K", "A", "V") or not re.fullmatch(r"[a-z_]+", m))
 
 
-def _parse_stream(stream: Iterable[str], col: _Collector) -> str:
+def _parse_stream(stream: Iterable[str], col: _Collector, sep: str = ",") -> str:
     """Parse one CSV stream into ``col``; returns the detected layout."""
-    reader = csv.reader(stream)
+    reader = csv.reader(stream, delimiter=sep)
     header: Optional[List[str]] = None
     layout = "unknown"
     for row in reader:
@@ -381,7 +402,7 @@ def detect_layout(first_line: str) -> str:
     """Layout of a CSV from its first non-empty line."""
     if first_line.lstrip().startswith("#"):
         return "influx2"
-    low = [c.strip().lower() for c in next(csv.reader([first_line]), [])]
+    low = [c.strip().lower() for c in next(csv.reader([first_line], delimiter=_separator(first_line)), [])]
     if low and low[0] == "ts" and FIT_GRID_COLUMNS <= set(low):
         return "fit_grid"
     if "_time" in low and "_value" in low:
@@ -407,17 +428,17 @@ def _numeric(col: pd.Series) -> np.ndarray:
     return v
 
 
-def _read_wide(stream: io.TextIOBase, header: List[str], add) -> None:
+def _read_wide(stream: io.TextIOBase, header: List[str], add, sep: str = ",") -> None:
     """Wide CSV with pandas in chunks: one time column, one series per other column."""
-    header = [h.strip() for h in header]
+    header = _unique(header)
     tcol = next((h for h in header if h.lower() in ("time", "_time", "timestamp", "date", "datetime", "zeit")),
                 header[0])
     for chunk in pd.read_csv(stream, header=None, names=header, dtype=str, chunksize=WIDE_CHUNK_ROWS,
-                             skip_blank_lines=True, on_bad_lines="skip"):
+                             skip_blank_lines=True, on_bad_lines="skip", sep=sep):
         t = _to_epoch(chunk[tcol].tolist())
         ok_t = np.isfinite(t)
         for h in header:
-            if h == tcol or not h:
+            if h == tcol or not h.strip():
                 continue
             v = _numeric(chunk[h])
             ok = ok_t & np.isfinite(v)
@@ -439,13 +460,13 @@ def _hourly_means(t: np.ndarray) -> np.ndarray:
     return out
 
 
-def _read_ha_history(stream: io.TextIOBase, header: List[str], add) -> None:
+def _read_ha_history(stream: io.TextIOBase, header: List[str], add, sep: str = ",") -> None:
     """HA history export ``entity_id,state,last_changed``: one series per entity."""
-    header = [h.strip() for h in header]
+    header = _unique(header)
     low = {h.lower(): h for h in header}
     tcol = low.get("last_changed") or low.get("last_updated")
     for chunk in pd.read_csv(stream, header=None, names=header, dtype=str, chunksize=WIDE_CHUNK_ROWS,
-                             skip_blank_lines=True, on_bad_lines="skip"):
+                             skip_blank_lines=True, on_bad_lines="skip", sep=sep):
         t = _to_epoch(chunk[tcol].tolist())
         v = _numeric(chunk[low["state"]])
         ok = np.isfinite(t) & np.isfinite(v)
@@ -458,11 +479,17 @@ def _read_ha_history(stream: io.TextIOBase, header: List[str], add) -> None:
 
 def read_files(paths: Iterable[str]) -> Tuple[Dict[str, Dict[str, Any]], Dict[str, str]]:
     """All series of the files: ``{sid: {"t": epoch s, "v": values, "unit": str}}`` (sorted, merged
-    over files, duplicate times dropped) and the layout per file."""
+    over files, duplicate times dropped) and the layout per file (0.133.1: a broken one is ``UNREADABLE``)."""
     series: Dict[str, Dict[str, Any]] = {}
     layouts: Dict[str, str] = {}
+    latest = time.time() + 86400.0
 
     def add(sid: str, t: np.ndarray, v: np.ndarray, unit: Optional[str], name: str) -> None:
+        # 0.133.1: a stray 1970 made decades of minutes, a time in the future hid Home Assistant until then
+        ok = (t >= EARLIEST) & (t <= latest)
+        t, v = t[ok], v[ok]
+        if not len(t):
+            return
         cur = series.setdefault(sid, {"t": [], "v": [], "unit": unit, "files": []})
         cur["t"].append(np.asarray(t, dtype="float64"))
         cur["v"].append(np.asarray(v, dtype="float32"))          # float32: years of 2-min rows
@@ -471,7 +498,7 @@ def read_files(paths: Iterable[str]) -> Tuple[Dict[str, Dict[str, Any]], Dict[st
         if not cur.get("unit"):
             cur["unit"] = unit
 
-    for path in paths:
+    def read(path: str) -> None:
         for name, stream in _text_streams(path):
             try:
                 first = ""
@@ -482,17 +509,17 @@ def read_files(paths: Iterable[str]) -> Tuple[Dict[str, Dict[str, Any]], Dict[st
                 if not first:
                     layouts[name] = "empty"
                     continue
-                layout = detect_layout(first)
+                layout, sep = detect_layout(first), _separator(first)
                 layouts[name] = layout
                 if layout == "fit_grid":
                     continue                           # handled by the nightly fit (``seed/``), not here
                 if layout == "wide":
-                    _read_wide(stream, next(csv.reader([first])), lambda *a, name=name: add(*a, name))
+                    _read_wide(stream, next(csv.reader([first], delimiter=sep)), lambda *a, name=name: add(*a, name), sep)
                 elif layout == "ha_history":
-                    _read_ha_history(stream, next(csv.reader([first])), lambda *a, name=name: add(*a, name))
+                    _read_ha_history(stream, next(csv.reader([first], delimiter=sep)), lambda *a, name=name: add(*a, name), sep)
                 else:
                     col = _Collector()
-                    layouts[name] = _parse_stream(itertools.chain([first], stream), col)
+                    layouts[name] = _parse_stream(itertools.chain([first], stream), col, sep)
                     for sid, ts in col.times.items():
                         t = _to_epoch(ts)
                         v = np.asarray(col.values[sid], dtype="float64")
@@ -500,6 +527,13 @@ def read_files(paths: Iterable[str]) -> Tuple[Dict[str, Dict[str, Any]], Dict[st
                         add(sid, t[ok], v[ok], col.units.get(sid), name)
             finally:
                 stream.close()
+
+    for path in paths:
+        try:
+            read(path)
+        except (OSError, EOFError, ValueError, RuntimeError, NotImplementedError, csv.Error, zipfile.BadZipFile) as exc:
+            LOGGER.warning("History import: %s not readable (%s)", os.path.basename(path), exc)
+            layouts[os.path.basename(path)] = UNREADABLE
     out: Dict[str, Dict[str, Any]] = {}
     for sid, s in series.items():
         t = np.concatenate(s["t"]) if s["t"] else np.zeros(0)
@@ -510,6 +544,8 @@ def read_files(paths: Iterable[str]) -> Tuple[Dict[str, Dict[str, Any]], Dict[st
         t, v = t[order], v[order]
         keep = np.r_[t[1:] != t[:-1], True]            # duplicate time: the last value wins
         s.update(t=t[keep], v=v[keep])
+        if (s.get("unit") or "").strip() in ("°F", "F"):                 # 0.133.1: FloorTwin works in °C
+            s.update(v=(s["v"] - 32.0) / 1.8, unit="°C")
         out[sid] = s
     return out, layouts
 

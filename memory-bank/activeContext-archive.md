@@ -2,6 +2,17 @@
 Entries are kept as they were written: "Next", "Open" and "Current focus" in here are outdated. The current state and
 the open questions are in activeContext.md. New blocks go directly below this comment, newest first, unchanged. -->
 
+## Versions 0.122.0 to 0.126.0, moved on 2026-12-31 with 0.133.1
+- 0.126.0 (30 Dec): owner's rule: everything new is checked with the storage plan and with controller C (`tests/test_both_modes.py`).
+  Found with it: heating windows without a defrost, account and lowering log while controller C heats. Tuning at once when switched on.
+- 0.125.0 (30 Dec): degree minutes from the sensor, then from options; guided setup asks for the heat pump; the pages show controller
+  C's own forecast while it heats (they showed the storage plan). His export had one cycle of controller C, computed right.
+- 0.124.0 (30 Dec): controller C tunes itself weekly (`cascade_autotune`), under trial; switch plan / controller C on top of
+  "Einstellungen" (owner could not find `storage_mode`). His own values stay, checked by simulation only.
+- 0.123.0 (30 Dec): the room's own slow fall is no airing (`two_node_airing_own_trend`), asked for by the owner, under trial. Fewer
+  false alarms, no better forecast.
+- 0.122.0 (28 Dec): chart of the heating windows shows the parts per frequency; the account stays per window.
+
 ## Versions 0.118.0 to 0.121.1, moved on 2026-12-31 with 0.133.0
 - 0.121.1 (28 Dec): gaps after a restart no longer count as a valve movement; export of 28 Dec 19:56 checked, account of the heating
   windows right within 0.15 kWh. `two_node_missing_heat` is on since 28 Dec 13:14. No defrost yet since 0.121.0.

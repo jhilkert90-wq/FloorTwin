@@ -35,7 +35,7 @@ configuration:
       Used by the thermal model as the main weather input.
   heating_control_entity:
     name: '[Core] Heating Control / Climate Entity'
-    description: 'Climate entity or sensor with the mode of the heating. FloorTwin reads heat, auto, cool and off; with off nothing is sent. Empty = it always heats.'
+    description: 'Climate entity or sensor with the mode of the heating. FloorTwin reads heat, auto, heat_cool and on as heating, also cool and off; with off nothing is sent. Empty = it always heats.'
   outlet_temp_entity:
     name: '[Core] Outlet Temperature Sensor'
     description: The heat pump's actual water outlet (supply) temperature sensor. Used to measure what
@@ -153,7 +153,7 @@ configuration:
     description: Smaller changes are not sent.
   fallback_room_missing_min:
     name: '[Outlet] Heating curve after the room sensor is missing for min (default 30)'
-    description: 'When the room sensor gives no value for this long, FloorTwin sends the model''s heating curve from the target and the outdoor temperature instead of leaving the last supply setpoint. 0 = never.'
+    description: 'When the room sensor gives no value for this long, FloorTwin sends the model''s heating curve from the target and the outdoor temperature instead of leaving the last supply setpoint. When the target or the operating mode is missing for this long, its last value goes on counting. 0 = never.'
   outlet_round_digits:
     name: '[Outlet] Decimals'
     description: Rounding of the outlet setpoint.
@@ -514,7 +514,7 @@ configuration:
     description: Allowed peak above the cooling target.
   notify_service:
     name: '[Alerts] Notify service'
-    description: 'Optional, e.g. notify.mobile_app_my_phone: FloorTwin pushes outages of its input sensors (circuit sensors included) and when Home Assistant was unreachable. Empty = only the sensor sensor.floortwin_notification.'
+    description: 'Optional, e.g. notify.mobile_app_my_phone: FloorTwin pushes outages of its input sensors (circuit sensors included), when Home Assistant was unreachable and when the control could not compute several times in a row. Empty = only the sensor sensor.floortwin_notification.'
   mqtt_discovery:
     name: '[MQTT] Sensors via MQTT discovery'
     description: FloorTwin creates its own sensors over MQTT as a device "FloorTwin" – with a unique ID, editable in Home Assistant. Off, or without a broker, FloorTwin writes them over the REST API (no unique ID).

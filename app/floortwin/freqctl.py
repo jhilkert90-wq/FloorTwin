@@ -107,13 +107,13 @@ def tick(st: Dict[str, Any], now: float, *, ctx: Dict[str, Any], freq: Optional[
     out: Dict[str, Any] = {}
     f = None if freq is None else float(round(float(freq)))
     running = f is not None and f > 5.0
-    buf = [b for b in (c.get("buf") or []) if now - b[0] <= BUFFER_MIN * 60.0]
+    buf = [b for b in (c.get("buf") or []) if 0.0 <= now - b[0] <= BUFFER_MIN * 60.0]      # nothing from the future
     if not running:
         c.update(buf=[], run_since=None, recovering=False)
         st["trim_kw"] = 0.0
         out["phase"] = "off"
         return out
-    if c.get("run_since") is None:
+    if c.get("run_since") is None or float(c["run_since"]) > now:
         c["run_since"] = float(now)
         st["trim_kw"] = 0.0                                   # a new start: no trim from the last run
     cap = ctx.get("hz")

@@ -24,10 +24,12 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import influx_import as ii
+from .i18n import N_
 
 LOGGER = logging.getLogger(__name__)
 
 RETRY_S = 3600.0               # 0.108.0: next try for an area whose relearn failed
+CUT_OFF = N_("Das Add-on wurde zweimal mitten im Lauf neu gestartet. Den Import bitte erneut anwenden.")
 FLAG = "apply.flag"
 STATUS = "status.json"
 _THREAD: Optional[threading.Thread] = None
@@ -158,13 +160,17 @@ def run_areas(ha_client: Any, step: Callable[[str, Callable[[], Any]], Any]) -> 
     return not failed
 
 
-def run(ha_client: Any, action: str = "apply") -> Dict[str, Any]:
-    """Apply (or remove) the import and relearn everything, or only the changed areas; returns the status."""
+def run(ha_client: Any, action: str = "apply", again: bool = False) -> Dict[str, Any]:
+    """Apply (or remove) the import and relearn everything, or only the changed areas; returns the status.
+    ``again``: the second try after a restart of the add-on in the middle of it."""
     global _LAST_TRY
     from . import fit, history_overlay
     _LAST_TRY = time.time()
     status: Dict[str, Any] = {"state": "running", "action": action, "started": _now(), "steps": []}
+    if again:
+        status["again"] = True
     spath = os.path.join(ii.import_dir(), STATUS)
+    ii._write_json(spath, status)
 
     def step(name: str, fn: Callable[[], Any]) -> Any:
         try:
@@ -218,15 +224,33 @@ def run(ha_client: Any, action: str = "apply") -> Dict[str, Any]:
     return done()
 
 
+def _cut_off() -> Optional[str]:
+    """0.133.1: the action of a job that a restart of the add-on cut off in the middle; it runs once more.  Before, the
+    page said "running" for good and what was still to be learned from the import was left out.  Cut off a second time
+    it counts as failed, so that a job the computer cannot finish does not come back after every restart."""
+    st = load_status()
+    if _THREAD is not None or not isinstance(st, dict) or st.get("state") != "running":
+        return None
+    if not st.get("again"):
+        return str(st.get("action") or "apply")
+    steps = st.get("steps") if isinstance(st.get("steps"), list) else []
+    st.update(state="error", finished=_now(), ok=False, steps=steps + [{"step": "restart", "ok": False, "reason": CUT_OFF}])
+    ii._write_json(os.path.join(ii.import_dir(), STATUS), st)
+    return None
+
+
 def maybe_start(ha_client: Any) -> bool:
-    """Control loop: start the job when the dashboard asked for it."""
+    """Control loop: start the job when the dashboard asked for it, and again after a restart cut it off."""
     global _THREAD
     from . import fit
+    if running():
+        return False
     path = flag_path()
     asked = os.path.exists(path)
-    if running() or not (asked or areas_open()) or fit.running():   # 0.108.0: the fit writes the same profiles
+    cut = None if asked else _cut_off()
+    if not (asked or cut or areas_open()) or fit.running():   # 0.108.0: the fit writes the same profiles
         return False
-    action = "areas"
+    action = cut or "areas"
     if asked:
         try:
             with open(path, encoding="utf-8") as fh:
@@ -236,6 +260,6 @@ def maybe_start(ha_client: Any) -> bool:
             return False
     if action not in ("apply", "remove", "areas"):
         action = "apply"
-    _THREAD = threading.Thread(target=run, args=(ha_client, action), name="history-import", daemon=True)
+    _THREAD = threading.Thread(target=run, args=(ha_client, action, True) if cut else (ha_client, action), name="history-import", daemon=True)
     _THREAD.start()
     return True

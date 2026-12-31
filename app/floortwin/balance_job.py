@@ -1,10 +1,10 @@
 """Hydraulic balancing: store, daily night evaluation and revisions (phase 2).
 
 The circuit list, the revisions (flow states) and one record per night live in
-``<data_dir>/balance.json``.  The control loop calls :func:`maybe_run` every
+``<data_dir>/balance.json``.  The control loop calls :func:`maybe_start` every
 cycle; it evaluates missing nights once a day after the night window (or at
 once when the dashboard left the run-now flag) and refreshes the
-recommendation.  Nothing is sent to Home Assistant.
+recommendation, in a thread of its own.  Nothing is sent to Home Assistant.
 
 Revision workflow (see plans/HYDRAULIC_BALANCING.md)::
 
@@ -15,11 +15,13 @@ Revision workflow (see plans/HYDRAULIC_BALANCING.md)::
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
+import threading
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterator, List, Optional
 
 import numpy as np
 import pandas as pd
@@ -94,6 +96,30 @@ def save(data: Dict[str, Any]) -> None:
     with open(tmp, "w", encoding="utf-8") as fh:
         json.dump(data, fh, indent=1, ensure_ascii=False, default=_default)
     os.replace(tmp, path)
+
+
+@contextlib.contextmanager
+def editing() -> Iterator[None]:
+    """0.133.1: reading, changing and writing the store is one step, also between the dashboard and the control loop
+    (two processes): the later one of two changes used to undo the earlier one."""
+    fh = None
+    try:
+        import fcntl
+        os.makedirs(os.path.dirname(store_path()) or ".", exist_ok=True)
+        fh = open(store_path() + ".lock", "a", encoding="utf-8")
+        fcntl.flock(fh, fcntl.LOCK_EX)                    # released when the file is closed
+    except (ImportError, OSError):
+        LOGGER.debug("Balancing store not locked", exc_info=True)
+    try:
+        yield
+    finally:
+        if fh is not None:
+            fh.close()
+
+
+def _edits(data: Dict[str, Any]) -> str:
+    """What the owner enters on the page, to see whether it changed."""
+    return json.dumps([data.get(k) for k in ("setup", "revisions", "goal", "excluded_nights")], sort_keys=True, default=_default)
 
 
 def request_run() -> None:
@@ -269,10 +295,8 @@ def _entities() -> Dict[str, str]:
 
 def night_frame(ha: Any, setup: balance.Setup, day: datetime, tz: Optional[str] = None) -> Optional[pd.DataFrame]:
     """History of one night: window plus FIRE_LOOKBACK_H before it, with the helper columns."""
-    h0, m0 = (int(x) for x in setup.night_start.split(":"))
-    h1, m1 = (int(x) for x in setup.night_end.split(":"))
-    d = pd.Timestamp(day.date() if isinstance(day, datetime) else day).tz_localize(tz or location.time_zone())
-    w_start, w_end = d + pd.Timedelta(hours=h0, minutes=m0), d + pd.Timedelta(hours=h1, minutes=m1)
+    w_start, w_end = setup.night(pd.Timestamp(day.date() if isinstance(day, datetime) else day)
+                                 .tz_localize(tz or location.time_zone()))
     start = w_start - pd.Timedelta(hours=balance.FIRE_LOOKBACK_H)
     extra = _entities()
     ids = sorted({c.return_entity for c in setup.circuits} | {x.supply_entity for x in setup.distributors}
@@ -313,10 +337,8 @@ def _evaluate_day(ha: Any, data: Dict[str, Any], day: pd.Timestamp, target_fallb
                   source: str = "") -> bool:
     """Evaluate one night (``day`` = local midnight) and store its record; False when it cannot be
     read (no revision: settling; no history)."""
-    setup = setup_of(data)
-    h0, m0 = (int(x) for x in setup.night_start.split(":"))
     key = day.strftime("%Y-%m-%d")
-    rev_id = revision_for(data, (day + pd.Timedelta(hours=h0, minutes=m0)).to_pydatetime())
+    rev_id = revision_for(data, setup_of(data).night(day)[0].to_pydatetime())
     if rev_id is None:
         return False
     frame = night_frame(ha, setup_of_revision(data, rev_id), day.to_pydatetime(), tz)
@@ -338,7 +360,6 @@ def evaluate_nights(ha: Any, data: Dict[str, Any], now: datetime, target_fallbac
     setup = setup_with_revision(data)
     if setup is None or setup.validate():
         return 0
-    h1, m1 = (int(x) for x in setup.night_end.split(":"))
     local_now = pd.Timestamp(now).tz_convert(tz or location.time_zone())
     done = 0
     for back in range(BACKFILL_DAYS, -1, -1):
@@ -346,7 +367,7 @@ def evaluate_nights(ha: Any, data: Dict[str, Any], now: datetime, target_fallbac
         key = day.strftime("%Y-%m-%d")
         if key in data["nights"] and not redo and data["nights"][key].get("reason") != BEFORE_START:
             continue
-        if local_now < day + pd.Timedelta(hours=h1, minutes=m1 + 15):
+        if local_now < setup.night(day)[1] + pd.Timedelta(minutes=15):
             continue                                   # night not over yet
         if _evaluate_day(ha, data, day, target_fallback, tz):
             done += 1
@@ -365,14 +386,13 @@ def import_days(data: Dict[str, Any], cov: Optional[tuple], now: datetime,
     setup = setup_of(data)
     if setup is None or not cov:
         return []
-    h0, m0 = (int(x) for x in setup.night_start.split(":"))
-    h1, m1 = (int(x) for x in setup.night_end.split(":"))
     lo = pd.Timestamp(cov[0], unit="s", tz="UTC").tz_convert(tz or location.time_zone())
     hi = min(pd.Timestamp(cov[1], unit="s", tz="UTC").tz_convert(tz or location.time_zone()), pd.Timestamp(now).tz_convert(tz or location.time_zone()))
     out = []
     day = lo.normalize()
     while day <= hi:
-        if day + pd.Timedelta(hours=h0, minutes=m0) >= lo and day + pd.Timedelta(hours=h1, minutes=m1) <= hi:
+        start, end = setup.night(day)
+        if start >= lo and end <= hi:
             out.append(day)
         day = (day + pd.Timedelta(days=1, hours=3)).normalize()      # DST-safe next midnight
     return out
@@ -388,12 +408,11 @@ def evaluate_imported(ha: Any, data: Dict[str, Any], now: datetime, target_fallb
         return {"done": 0, "left": 0}
     limit = IMPORT_NIGHTS_PER_RUN if limit is None else limit
     start = first_since(data)
-    h0, m0 = (int(x) for x in setup.night_start.split(":"))
     todo = [d for d in import_days(data, cov, now, tz) if d.strftime("%Y-%m-%d") not in data["nights"]]
     done = 0
     for day in todo[:limit]:
         key = day.strftime("%Y-%m-%d")
-        if start is not None and (day + pd.Timedelta(hours=h0, minutes=m0)).to_pydatetime() < start:
+        if start is not None and setup.night(day)[0].to_pydatetime() < start:
             data["nights"][key] = {"date": key, "valid": False, "reason": BEFORE_START, "revision": None,
                                    "source": "import"}
         elif not _evaluate_day(ha, data, day, target_fallback, tz, source="import"):
@@ -415,12 +434,10 @@ def set_initial_since(data: Dict[str, Any], day: Any, tz: Optional[str] = None) 
         raise ValueError(t("Der Ausgangsstand muss vor dem zweiten Stand beginnen."))
     revs[0]["since"] = since.isoformat()
     revs[0]["settle_until"] = since.isoformat()
-    setup = setup_of(data)
-    h0, m0 = (int(x) for x in setup.night_start.split(":")) if setup else (0, 0)
+    setup = setup_of(data) or balance.Setup()
     for key in list(data.get("nights") or {}):
         n = data["nights"][key]
-        start = pd.Timestamp(key).tz_localize(tz or location.time_zone()) + pd.Timedelta(hours=h0, minutes=m0)
-        before = start.to_pydatetime() < since
+        before = setup.night(pd.Timestamp(key).tz_localize(tz or location.time_zone()))[0].to_pydatetime() < since
         if before and n.get("revision") == revs[0]["id"]:
             data["nights"][key] = {"date": key, "valid": False, "reason": BEFORE_START, "revision": None,
                                    "source": n.get("source", "")}
@@ -653,6 +670,7 @@ def coupling(data: Dict[str, Any]) -> float:
 def run(ha: Any, now: Optional[datetime] = None, redo: bool = False) -> Dict[str, Any]:
     now = now or datetime.now(timezone.utc)
     data = load()
+    edits = _edits(data)
     setup = setup_of(data)
     if setup is None or setup.validate():
         return {"status": "skipped", "reason": "setup missing or invalid"}
@@ -667,40 +685,48 @@ def run(ha: Any, now: Optional[datetime] = None, redo: bool = False) -> Dict[str
         balance_compare.annotate(data)                               # 0.128.0: who heated in each night
     except Exception:                                                # noqa: BLE001 – the nights themselves are fine
         LOGGER.warning("Night records without the controller that heated", exc_info=True)
-    rec = refresh_recommendation(data, now)
+    try:
+        rec = refresh_recommendation(data, now)
+    except Exception:                                                # noqa: BLE001 – else it started again in every cycle
+        LOGGER.warning("Hydraulic balancing: no recommendation", exc_info=True)
+        rec = data["recommendation"] = None
     data["last_run"] = now.isoformat()
     data["import_left"] = imp["left"]
-    save(data)
+    with editing():
+        if _edits(load()) != edits:                                  # 0.133.1: a new reading during the run was lost
+            request_run()
+            return {"status": "edited", "reason": "changed on the page meanwhile, runs again"}
+        save(data)
     return {"status": "ok", "nights": n, "imported": imp["done"], "import_left": imp["left"],
             "recommendation": bool(rec)}
 
 
+_THREAD: Optional[threading.Thread] = None
+
+
+def maybe_start(ha: Any, now_local: datetime) -> bool:
+    """Called every cycle: :func:`maybe_run` in the background (0.133.1).  Up to 8 nights of history and the
+    recommendation take a minute and more on a small computer, and the control waited for them."""
+    global _THREAD
+    if (_THREAD is not None and _THREAD.is_alive()) or not due(now_local):
+        return False
+
+    def work() -> None:
+        try:
+            maybe_run(ha, now_local)
+        except Exception:                                            # noqa: BLE001 – logged, never fatal
+            LOGGER.warning("Hydraulic balancing evaluation failed", exc_info=True)
+
+    _THREAD = threading.Thread(target=work, name="floortwin-balance", daemon=True)
+    _THREAD.start()
+    return True
+
+
 def maybe_run(ha: Any, now_local: datetime) -> Optional[Dict[str, Any]]:
-    """Called every cycle: once a day after the night window, or when the flag file exists."""
+    """Once a day after the night window, or when the flag file exists."""
+    if not due(now_local):
+        return None
     forced = os.path.exists(flag_path())
-    data = load()
-    setup = setup_of(data)
-    if setup is None:
-        if forced:
-            os.remove(flag_path())
-        return None
-    h1, m1 = (int(x) for x in setup.night_end.split(":"))
-    last = data.get("last_run")
-    due_at = now_local.replace(hour=h1, minute=m1, second=0, microsecond=0) + timedelta(minutes=15)
-    last_dt = datetime.fromisoformat(last) if last else None
-    # 0.61.1: due once the night is over and no run happened since then.  Before, any run earlier
-    # the same day counted ("ran today"): a run at 06:10 – the night not over yet – blocked the one
-    # at 06:15 and the night was read a day late (owner 2026-12-10).
-    due = now_local >= due_at and (last_dt is None or last_dt < due_at)
-    if not due and now_local >= due_at and last_dt is not None and now_local - last_dt >= RETRY_MISSING:
-        # today's night still missing (history not there yet, restart …): try again, at most hourly
-        h0, m0 = (int(x) for x in setup.night_start.split(":"))
-        day = datetime.combine(now_local.date(), datetime.min.time(), tzinfo=now_local.tzinfo)
-        due = (now_local.date().isoformat() not in (data.get("nights") or {})
-               and revision_for(data, day + timedelta(hours=h0, minutes=m0)) is not None)
-    more = bool(data.get("import_left"))           # 0.52.0: imported nights left from the last run
-    if not (forced or due or more):
-        return None
     if forced:
         try:
             os.remove(flag_path())
@@ -709,3 +735,29 @@ def maybe_run(ha: Any, now_local: datetime) -> Optional[Dict[str, Any]]:
     res = run(ha, now_local.astimezone(timezone.utc), redo=forced)
     LOGGER.info("Hydraulic balancing: %s", res)
     return res
+
+
+def due(now_local: datetime) -> bool:
+    """A run is wanted now."""
+    forced = os.path.exists(flag_path())
+    data = load()
+    setup = setup_of(data)
+    if setup is None or setup.validate():
+        if forced:
+            os.remove(flag_path())
+        return False
+    if forced or data.get("import_left"):          # 0.52.0: imported nights left from the last run
+        return True
+    night = setup.night(pd.Timestamp(now_local).normalize())
+    last = data.get("last_run")
+    due_at = (night[1] + pd.Timedelta(minutes=15)).to_pydatetime()
+    last_dt = datetime.fromisoformat(last) if last else None
+    # 0.61.1: due once the night is over and no run happened since then.  Before, any run earlier
+    # the same day counted ("ran today"): a run at 06:10 – the night not over yet – blocked the one
+    # at 06:15 and the night was read a day late (owner 2026-12-10).
+    wanted = now_local >= due_at and (last_dt is None or not due_at <= last_dt <= now_local + timedelta(hours=1))
+    if not wanted and now_local >= due_at and last_dt is not None and now_local - last_dt >= RETRY_MISSING:
+        # today's night still missing (history not there yet, restart …): try again, at most hourly
+        wanted = (now_local.date().isoformat() not in (data.get("nights") or {})
+                  and revision_for(data, night[0].to_pydatetime()) is not None)
+    return wanted

@@ -8,9 +8,10 @@ since 0.70.0 the balancing import and export.
 
 from __future__ import annotations
 
+import functools
 import logging
 import os
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .. import config
 from ..i18n import N_, num, t
@@ -21,6 +22,7 @@ LOGGER = logging.getLogger(__name__)
 ROLE_DE = {"regulate": N_("regeln"), "low_priority": N_("niedrige Priorität"), "ignore": N_("ignorieren"),
            "passive": N_("passiv")}
 GOAL_DE = {"open": N_("möglichst offen"), "balanced": N_("ausgewogen"), "equal": N_("genau angleichen")}
+MAX_FLOW_LPM = 30.0          # of one circuit: more is a typing error
 
 
 def rooms(data: Dict[str, Any], setup: Any) -> List[Dict[str, Any]]:
@@ -305,6 +307,16 @@ def edit_view(data: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def _edit(change: Callable[..., Dict[str, Any]]) -> Callable[..., Dict[str, Any]]:
+    """0.133.1: one change of the store at a time (:func:`floortwin.balance_job.editing`)."""
+    @functools.wraps(change)
+    def alone(*args: Any, **kwargs: Any) -> Dict[str, Any]:
+        from .. import balance_job as bj
+        with bj.editing():
+            return change(*args, **kwargs)
+    return alone
+
+
 def _load() -> Tuple[Any, Dict[str, Any]]:
     from .. import balance_job as bj
     return bj, bj.load()
@@ -330,6 +342,7 @@ def setup_from_body(body: Dict[str, Any]) -> Tuple[Any, List[str], Dict[str, Any
     return setup, setup.validate(), {"since": bc._date(body.get("since") or "")}
 
 
+@_edit
 def save_setup(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     from datetime import datetime, timezone
     try:
@@ -384,6 +397,7 @@ def setup_csv() -> str:
     return bc.setup_to_csv(setup)
 
 
+@_edit
 def set_goal(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     goal = str((body or {}).get("goal") or "")
     if goal not in GOAL_DE:
@@ -397,6 +411,7 @@ def set_goal(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     return {"ok": True, "message": t("Ziel „{goal}“ – Empfehlung neu gerechnet.", goal=t(GOAL_DE[goal]))}
 
 
+@_edit
 def set_locks(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     locks = (body or {}).get("locks")
     if not isinstance(locks, list):
@@ -413,6 +428,7 @@ def set_locks(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     return {"ok": True, "message": t("Gespeichert – Mittelwerte und Empfehlung sind neu gerechnet.")}
 
 
+@_edit
 def new_reading(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     body = body or {}
     rows = body.get("rows")
@@ -431,6 +447,9 @@ def new_reading(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
             return {"ok": False, "message": t("Kreis {name}: Durchfluss fehlt.", name=r.get("Kreis"))}
         if not v > 0:
             return {"ok": False, "message": t("Kreis {name}: Durchfluss muss > 0 sein.", name=r.get("Kreis"))}
+        if v > MAX_FLOW_LPM:
+            return {"ok": False, "message": t("Kreis {name}: mehr als {max} l/min sind für einen Heizkreis nicht möglich.",
+                                              name=r.get("Kreis"), max=f"{MAX_FLOW_LPM:.0f}")}
         flows[str(r["Kreis"])] = v
         if r.get("voll offen"):
             fully.append(str(r["Kreis"]))
@@ -534,7 +553,9 @@ def import_analyse() -> Dict[str, Any]:
     except Exception as exc:                                     # noqa: BLE001 – shown, never fatal
         LOGGER.warning("Heating-circuit import analysis failed", exc_info=True)
         return {"ok": False, "message": t("Einlesen fehlgeschlagen: {exc}", exc=exc)}
-    return {"ok": True, "message": t("{n} Reihen in {files} Dateien gefunden.", n=len(res["series"]), files=len(res["layouts"]))}
+    from .settings import unreadable
+    return {"ok": True, "message": t("{n} Reihen in {files} Dateien gefunden.", n=len(res["series"]), files=len(res["layouts"]))
+            + unreadable(res["layouts"])}
 
 
 def import_apply(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
@@ -570,6 +591,7 @@ def import_clear() -> Dict[str, Any]:
     return {"ok": True, "message": t("Import zurückgenommen.")}
 
 
+@_edit
 def set_since(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     from datetime import date
     from .. import balance_job as bj

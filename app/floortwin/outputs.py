@@ -170,8 +170,8 @@ def _named(meta: Dict[str, Any]) -> Dict[str, Any]:
     return meta
 
 
-def _now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+def _now_iso(at: Optional[float] = None) -> str:
+    return (datetime.now(timezone.utc) if at is None else datetime.fromtimestamp(at, tz=timezone.utc)).isoformat(timespec="seconds")
 
 
 class Publisher:
@@ -180,19 +180,21 @@ class Publisher:
         self.active = active
 
     def shared(self, entity: str, value: Any, attrs: Optional[Dict[str, Any]] = None,
-               digits: Optional[int] = 2) -> None:
-        if not self.active:
+               digits: Optional[int] = 2, at: Optional[float] = None) -> None:
+        if not self.active or not entity:                    # no output entity set: nothing to write
             return
         meta = dict(shared_meta().get(entity, {}))
         meta.update(attrs or {})
-        meta.update(producer=PRODUCER, last_updated=_now_iso())
+        meta.update(producer=PRODUCER, last_updated=_now_iso(at))
         self.ha.set_state(entity, value, meta, round_digits=digits)
 
     def own(self, entity: str, value: Any, attrs: Optional[Dict[str, Any]] = None,
-            digits: Optional[int] = 2) -> None:
+            digits: Optional[int] = 2, at: Optional[float] = None) -> None:
+        if not entity:
+            return
         meta = own_meta(entity)
         meta.update(attrs or {})
-        meta.update(mode=config.MODE, last_updated=_now_iso())
+        meta.update(mode=config.MODE, last_updated=_now_iso(at))
         if entity.startswith("sensor."):            # 0.88.0: MQTT discovery – a real entity with a unique ID
             from . import mqtt
             link = mqtt.get()
@@ -200,7 +202,9 @@ class Publisher:
                 return
         self.ha.set_state(entity, value, meta, round_digits=digits)
 
-    def status(self, code: int, attrs: Optional[Dict[str, Any]] = None) -> None:
+    def status(self, code: int, attrs: Optional[Dict[str, Any]] = None, at: Optional[float] = None) -> None:
+        """``at`` (0.133.1): time of the last good cycle for a failed one – ``last_updated`` tells the automation how old
+        the setpoint is."""
         text = t(STATE_TEXT.get(code, str(code)))         # 0.78.0: Home Assistant's language
         source = (attrs or {}).get("controller")
         if code == STATE_OK and source == "storage":
@@ -211,8 +215,8 @@ class Publisher:
             text += t(" – Speicherplan ungültig, Regler C ohne Offsets")
         extra = dict(attrs or {})
         extra.setdefault("state_description", text)
-        self.shared(STATE_ENTITY, LEGACY_CODE.get(code, 7), {**extra, "floortwin_code": code}, digits=None)
-        self.own(STATUS_ENTITY, text, {"code": code, **extra}, digits=None)
+        self.shared(STATE_ENTITY, LEGACY_CODE.get(code, 7), {**extra, "floortwin_code": code}, digits=None, at=at)
+        self.own(STATUS_ENTITY, text, {"code": code, **extra}, digits=None, at=at)
 
 
 def legacy_active(states: Dict[str, Any], now: Optional[datetime] = None) -> bool:

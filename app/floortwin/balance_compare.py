@@ -83,10 +83,8 @@ def _log_rows(paths: List[str], hours: set) -> List[Dict[str, Any]]:
 
 
 def _window(setup: balance.Setup, day: str, tz: Optional[str]) -> Tuple[pd.Timestamp, pd.Timestamp]:
-    d = pd.Timestamp(day).tz_localize(tz or location.time_zone())
-    h0, m0 = (int(x) for x in setup.night_start.split(":"))
-    h1, m1 = (int(x) for x in setup.night_end.split(":"))
-    return (d + pd.Timedelta(hours=h0, minutes=m0)).tz_convert("UTC"), (d + pd.Timedelta(hours=h1, minutes=m1)).tz_convert("UTC")
+    start, end = setup.night(pd.Timestamp(day).tz_localize(tz or location.time_zone()))
+    return start.tz_convert("UTC"), end.tz_convert("UTC")
 
 
 def night_run(rows: List[Dict[str, Any]]) -> Dict[str, Any]:

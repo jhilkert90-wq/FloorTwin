@@ -13,7 +13,7 @@ from .report import _f
 
 WHY = {"dhw": N_("Warmwasser läuft"), "no_demand": N_("keine Wärme gewünscht"),
        "no_temperature": N_("keine Außentemperatur"), "no_profile": N_("Verdichterprofil noch nicht gelernt"),
-       "defrost": N_("Abtauung – letzte Grenze gehalten")}
+       "defrost": N_("Abtauung – letzte Grenze gehalten"), "inactive": N_("Regelung nicht aktiv")}
 
 
 def _why(reason) -> str:

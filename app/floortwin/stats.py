@@ -73,7 +73,7 @@ def _read(name: str) -> Dict[str, Any]:
     try:
         with open(os.path.join(_dir(), name), encoding="utf-8") as fh:
             out = json.load(fh) or {}
-        return out if isinstance(out, dict) else {}
+        return out if isinstance(out, dict) and isinstance(out.get("hours") or {}, dict) else {}
     except (OSError, ValueError):
         return {}
 
@@ -120,8 +120,8 @@ def hour_key(t: Any) -> str:
 
 
 def _prune(hours: Dict[str, Any], now: datetime) -> None:
-    cut = hour_key(now - timedelta(days=KEEP_DAYS))
-    for k in [k for k in hours if k < cut]:
+    cut, end = hour_key(now - timedelta(days=KEEP_DAYS)), hour_key(now + timedelta(days=3))
+    for k in [k for k in hours if k < cut or k > end]:          # later than tomorrow's prices: the clock was ahead
         del hours[k]
 
 
@@ -326,7 +326,7 @@ def maybe_update(ha_client: Any, now: Optional[float] = None) -> bool:
     now = time.time() if now is None else now
     flag = os.path.join(_dir(), RELEARN_FLAG)
     relearn = os.path.exists(flag)
-    if not relearn and _LAST is not None and now - _LAST < UPDATE_EVERY_S:
+    if not relearn and _LAST is not None and 0.0 <= now - _LAST < UPDATE_EVERY_S:
         return False
     with _LOCK:
         if running():

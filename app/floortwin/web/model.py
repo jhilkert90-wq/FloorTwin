@@ -197,7 +197,7 @@ def fit_view() -> Dict[str, Any]:
 def clamp_days(days: Any) -> int:
     try:
         d = int(float(days))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return 7
     return d if d in EVAL_DAYS else 7
 
@@ -209,7 +209,7 @@ def evaluation(days: Any = 7, now: Optional[float] = None) -> Dict[str, Any]:
     ck = (i18n.current(), d)                             # 0.78.0: one cache per language
     with _EVAL_LOCK:
         hit = _EVAL_CACHE.get(ck)
-        if hit and now - hit[0] < EVAL_TTL_S:
+        if hit and 0.0 <= now - hit[0] < EVAL_TTL_S:
             return hit[1]
     path = log_path()
     if not (os.path.exists(path) or os.path.exists(path + ".1")):

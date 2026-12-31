@@ -1,4 +1,4 @@
-"""The two example automations of the add-on documentation, for the guided setup (0.103.0).
+"""The example automations of the add-on documentation, for the guided setup (0.103.0).
 
 The German text is the one of ``floortwin/DOCS.de.md``, the English one (``locale/en.json``) that of
 ``floortwin/DOCS.md``; ``tests/test_guide.py`` compares them, so change both places together.
@@ -81,4 +81,13 @@ actions:
       message: >-
         Die Wärmepumpe folgt jetzt der gelernten Heizkurve
         (Vorlauf {{ states('number.heat_pump_supply_setpoint') }} °C). Bitte das Add-on prüfen.
+""")
+
+# 0.133.1: stands above the message in SILENT when FloorTwin sets the compressor's frequency limit itself
+LIMIT = N_("""  # FloorTwin schweigt: seine letzte Frequenzgrenze aufheben, sonst bleibt sie in der Wärmepumpe
+  - action: number.set_value
+    target:
+      entity_id: number.heat_pump_max_frequency
+    data:
+      value: 120
 """)

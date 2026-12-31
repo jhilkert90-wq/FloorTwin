@@ -8,6 +8,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.132.1] - 2026-12-31
+
+### Fixed
+- **Nur Heizkurve** was calculated too cheap when a return valve is open (`return_valve_entities`, e.g. a basement circuit): its heat was
+  part of the storage plan, of controller C and of the measurement, but not of the heating curve. It now counts in the plan's details
+  and on the page *Statistik*; past hours follow after the next nightly fit, as far back as the fit's data reaches. The details name the
+  amount. Only the comparison changes, not the control.
+
 ## [0.132.0] - 2026-12-31
 
 ### Added
@@ -2854,7 +2862,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.132.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.132.1...HEAD
+[0.132.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.132.0...v0.132.1
 [0.132.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.131.0...v0.132.0
 [0.131.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.130.0...v0.131.0
 [0.130.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.129.0...v0.130.0

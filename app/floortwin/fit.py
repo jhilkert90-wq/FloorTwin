@@ -1198,6 +1198,7 @@ def run(do_ingest: bool = True, do_fit: bool = True, ha_client: Any = None) -> D
             from . import valves
             if valves.configured():
                 summary["valve_profile"] = valves.learn_profile(store)
+                valves.save_hours(store)                # 0.132.1: for the heating curve in the statistics
         except Exception as exc:  # pragma: no cover - logged, never fatal
             LOGGER.exception("Valve profile failed")
             summary["valve_profile"] = {"status": "error", "reason": str(exc)}

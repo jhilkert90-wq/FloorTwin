@@ -416,6 +416,19 @@ def record_row(plan: Dict[str, Any], row: Dict[str, Any]) -> bool:
     return changed
 
 
+def record_valve(plan: Dict[str, Any], row: Dict[str, Any]) -> bool:
+    """0.132.1: ``vo`` – the return valves' open share at the hour's first cycle, with every storage mode;
+    :func:`floortwin.valves.save_hours` replaces it with the hour's mean at night."""
+    v = _num((row.get("meas") or {}).get("valve"))
+    if v is None or not row.get("ts"):
+        return False
+    h = plan["hours"].setdefault(hour_key(row["ts"]), {})
+    if "vo" in h:
+        return False
+    h["vo"] = round(v, 3)
+    return True
+
+
 def _log_rows(path: str) -> Iterable[Dict[str, Any]]:
     try:
         with open(path, encoding="utf-8") as fh:
@@ -452,6 +465,7 @@ def on_cycle(row: Dict[str, Any], now: float, price_entries: Iterable[Tuple[Any,
         backfill_from_log(log_path)
     plan = load_plan()
     changed = record_row(plan, row)
+    changed = record_valve(plan, row) or changed
     changed = record_prices(plan, price_entries) > 0 or changed
     if changed:
         _prune(plan["hours"], datetime.fromtimestamp(now, tz=timezone.utc))
@@ -870,14 +884,15 @@ def summary(period: str = "day", now: Optional[datetime] = None) -> Dict[str, An
     * actual: measured electricity;
     * controller C without storage: the day's replay (real weather and gains), finished days only;
     * heating curve: heat strictly by the outdoor temperature (:func:`storage.curve_heat`, the loss
-      at the room target minus the base gain; no sun, fire or PV), every hour.
+      at the room target minus the base gain; no sun, fire or PV), every hour; 0.132.1: plus the heat
+      of open return valves (``kv`` × the hour's measured open share), which the other two contain.
 
     C and the curve get their electricity from :class:`ElModel` × the day factor
     (:func:`day_factors`).  Each saving compares with the actual cost over the same hours.
     0.91.0: the saving against C split into timing and quantity (:func:`split_day`), its loss-free
     upper bound (:func:`shift_bound`) and the saving the plans expected on those days (mean of their
     ``savings_eur_per_day``)."""
-    from . import loadforecast, storage
+    from . import loadforecast, storage, valves
     from . import state as state_store
     from .observer import active_params
     period = period if period in PERIODS else "day"
@@ -891,6 +906,8 @@ def summary(period: str = "day", now: Optional[datetime] = None) -> Dict[str, An
     tg_default = float(np.median(tgs)) if tgs else DEFAULT_TARGET
     hours_st = {k: (cooling_fallback(r) if "hc" not in r else r) for k, r in (st.get("hours") or {}).items()}
     factor = day_factors(hours_st, model)
+    kv = max(0.0, float(getattr(p, "kv", 0.0) or 0.0)) if valves.configured() else 0.0
+    shares = valves.load_hours() if kv > 0.0 else {}
     feed = max(0.0, float(config.FEED_IN_TARIFF_EUR_KWH))
     fixed = fixed_price()
     agg: Dict[str, Dict[str, Any]] = {}
@@ -914,7 +931,8 @@ def summary(period: str = "day", now: Optional[datetime] = None) -> Dict[str, An
             a["ta_sum"] += ta
             a["ta_n"] += 1
         k_day = factor.get(day, 1.0)
-        q_curve = storage.curve_heat(p.u, p.q0, _num(pl.get("tg")) or tg_default, ta)
+        share = _num(shares.get(key, pl.get("vo")))
+        q_curve = storage.curve_heat(p.u, p.q0, _num(pl.get("tg")) or tg_default, ta, kv * (share or 0.0))
         e_curve = model.el(q_curve, ta)
         e_curve = e_curve * k_day if e_curve is not None else None
         if e_curve is not None:

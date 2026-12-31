@@ -545,8 +545,11 @@ function rateSeries(data, axis) {
 
 // 0.75.0: heating by the heating curve alone – no controller, no storage; 0.90.0: blind to sun and
 // fire, PV electricity at the feed-in tariff like the plan
+// 0.132.1: heat of open return valves, in the plan and in the curve
+const valveNote = (o) => ((o || {}).curve_valve_kwh > 0.05
+  ? `<p class="sub">${tr("In der Heizkurve stecken {0} kWh für offene Rücklauf-Ventile (z. B. Keller), die auch der Plan mitrechnet.", [fmt(o.curve_valve_kwh, 1)])}</p>` : "");
 const curveNote = (o) => ((o || {}).curve_cost_eur != null
-  ? `<p class="sub">${tr("Nur Heizkurve: die Wärmepumpe stellt den Vorlauf streng nach Außentemperatur ein, ideal auf das Raumziel eingestellt; Kamin, Sonne und Raumtemperatur kennt sie nicht. Wärme = Hausverlust beim Raumziel minus Grundlast = {0} kWh, Strom nach dem gleichen Strommodell wie der Plan (Abtauungen inklusive) = {1} kWh, × Strompreis der Stunde, PV-Strom zur Einspeisevergütung. Der Plan spart dagegen {2} €.", [fmt(o.curve_heat_kwh, 1), fmt(o.curve_el_kwh, 1), fmt(o.savings_vs_curve_eur, 2)])}</p>` : "");
+  ? `<p class="sub">${tr("Nur Heizkurve: die Wärmepumpe stellt den Vorlauf streng nach Außentemperatur ein, ideal auf das Raumziel eingestellt; Kamin, Sonne und Raumtemperatur kennt sie nicht. Wärme = Hausverlust beim Raumziel minus Grundlast = {0} kWh, Strom nach dem gleichen Strommodell wie der Plan (Abtauungen inklusive) = {1} kWh, × Strompreis der Stunde, PV-Strom zur Einspeisevergütung. Der Plan spart dagegen {2} €.", [fmt(o.curve_heat_kwh, 1), fmt(o.curve_el_kwh, 1), fmt(o.savings_vs_curve_eur, 2)])}</p>${valveNote(o)}` : "");
 // 0.81.0: one headline savings number – against normal control (controller C without storage)
 const SAVE_TITLE = tr("Ersparnis gegenüber normaler Regelung");
 const negNote = (v) => (v != null && v < -0.005 ? ` ${tr("· teurer als ohne Speicher: Komfort oder Prognosefehler – siehe Details")}` : "");
@@ -555,7 +558,7 @@ const unexplainedNote = (o) => ((o || {}).unexplained_kwh == null || Math.abs(o.
   : `<p class="sub">${o.unexplained_kwh < 0 ? tr("Im Plan stecken {0} kWh unerklärter Wärmeverlust, den die Heizkurve nicht kennt. Das verteuert ihn in diesem Vergleich.", [fmt(-o.unexplained_kwh, 0)])
     : tr("Der Plan rechnet mit {0} kWh unerklärter Wärme, die die Heizkurve nicht kennt. Das verbilligt ihn in diesem Vergleich.", [fmt(o.unexplained_kwh, 0)])}</p>`);
 const curveDetails = (o, extra = "") => ((o || {}).curve_cost_eur != null || extra
-  ? `<details class="mt"><summary>${tr("Details: Vergleich mit „nur Heizkurve“")}</summary>${(o || {}).curve_cost_eur != null ? `<p class="sub">${tr("Nur Heizkurve {0} € · Plan spart dagegen {1} €. Das ist ein Vergleich mit einer Wärmepumpe ohne FloorTwin; die Zahl oben vergleicht mit FloorTwins eigener Regelung ohne Speicher.", [fmt(o.curve_cost_eur, 2), fmt(o.savings_vs_curve_eur, 2)])}</p>${unexplainedNote(o)}` : ""}${extra}</details>` : "");
+  ? `<details class="mt"><summary>${tr("Details: Vergleich mit „nur Heizkurve“")}</summary>${(o || {}).curve_cost_eur != null ? `<p class="sub">${tr("Nur Heizkurve {0} € · Plan spart dagegen {1} €. Das ist ein Vergleich mit einer Wärmepumpe ohne FloorTwin; die Zahl oben vergleicht mit FloorTwins eigener Regelung ohne Speicher.", [fmt(o.curve_cost_eur, 2), fmt(o.savings_vs_curve_eur, 2)])}</p>${valveNote(o)}${unexplainedNote(o)}` : ""}${extra}</details>` : "");
 // 0.106.2: costs cover the plan's first 24 h; heat stored more or less by then belongs to the saving
 const storedText = (o) => ((o || {}).stored_diff_eur == null || Math.abs(o.stored_diff_eur) < 0.005 ? ""
   : o.stored_diff_eur < 0 ? tr("inklusive {0} € für {1} kWh, die danach weniger im Haus gespeichert sind", [fmt(o.stored_diff_eur, 2), fmt(-o.stored_diff_kwh, 1)])

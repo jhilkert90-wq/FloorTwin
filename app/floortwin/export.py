@@ -61,6 +61,7 @@ STATE_FILES = [
     ("rooms_grid.csv.gz", "Room temperatures per 10 min (60 days) the room models learn from", "room models"),
     ("stats_hours.json", "Measured heat and electricity per hour: heating, hot water, standby, outdoor",
      "page 'Statistik'"),
+    ("valve_hours.json", "Open share of the return valves per hour (0.132.1)", "page 'Statistik', heating curve"),
     ("stats_plan_hours.json", "Per hour: price, plan COP, target, controller-C replay heat (cr); replayed days",
      "page 'Statistik'"),
 ]

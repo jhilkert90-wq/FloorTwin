@@ -379,3 +379,35 @@ def test_hour_records_keep_the_pv_surplus(monkeypatch):
     df = pd.DataFrame({"power_w": 4000.0, "el_w": 1000.0, "outdoor": 0.0, "pv_w": 2000.0}, index=idx)
     rec = stats.hour_records(df)[stats.hour_key(T0)]
     assert rec["sur"] == pytest.approx(1.5)
+
+
+@pytest.mark.parametrize("mode", ["active", "shadow", "off"])
+def test_heating_curve_contains_open_return_valves(monkeypatch, mode):
+    """0.132.1: the measured hour's share counts, the cycle's until the night, with every storage mode."""
+    from floortwin import loadforecast, observer, valves
+    config.set_option("storage_mode", mode)
+    config.set_option("return_valve_entities", "binary_sensor.valve")
+    config.set_option("two_node_kv", 0.4)
+    monkeypatch.setattr(loadforecast, "cop_curve", lambda st, now=None: {"intercept": 4.0, "slope": 0.0})
+    p, _ = observer.active_params()
+    assert p.kv == pytest.approx(0.4)
+    keys = [stats.hour_key(T0 + pd.Timedelta(hours=i)) for i in range(3)]
+    st = stats.empty()
+    st["hours"] = {k: {"hh": 1.0, "hw": 0.0, "eh": 0.25, "ew": 0.0, "es": 0.0, "sur": 0.0, "ta": 0.0} for k in keys}
+    stats._write(stats.STORE_FILE, st)
+    plan = {"hours": {k: {"p": 0.30, "tg": 22.0} for k in keys}}
+    assert stats.record_valve(plan, {"ts": T0.isoformat(), "meas": {"valve": 1.0}})
+    assert not stats.record_valve(plan, {"ts": T0.isoformat(), "meas": {"valve": 0.0}})      # the first cycle counts
+    assert not stats.record_valve(plan, {"ts": T0.isoformat(), "meas": {}})
+    stats._write(stats.PLAN_FILE, plan)
+    now = (T0 + pd.Timedelta(hours=4)).to_pydatetime()
+    q = storage.curve_heat(p.u, p.q0, 22.0, 0.0)
+    assert stats.summary("day", now=now)["rows"][0]["curve_heat_kwh"] == pytest.approx(3 * q + 0.4, abs=0.06)
+    grid = pd.DataFrame({"valve": [0.5] * 6 + [1.0] * 6 + [0.0] * 6}, index=pd.date_range(T0, periods=18, freq="10min"))
+    assert valves.save_hours(grid) == 3 and valves.load_hours()[keys[0]] == 0.5
+    r = stats.summary("day", now=now)["rows"][0]
+    assert r["curve_heat_kwh"] == pytest.approx(3 * q + 0.4 * 1.5, abs=0.06)
+    valves.save_hours(grid.iloc[6:])                                       # hours outside the grid stay
+    assert valves.load_hours()[keys[0]] == 0.5
+    config.set_option("return_valve_entities", "")
+    assert stats.summary("day", now=now)["rows"][0]["curve_heat_kwh"] == pytest.approx(3 * q, abs=0.06)

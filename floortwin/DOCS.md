@@ -610,7 +610,8 @@ electricity at the feed-in tariff):
   by side, and its tooltip gives each saving.
 - **Nur Heizkurve:** the heat pump sets the supply strictly by the outdoor temperature, ideally set
   for the room target; it knows nothing of the fireplace, the sun or the room temperature, so it
-  keeps heating on a sunny frost day.
+  keeps heating on a sunny frost day. The heat of open return valves (`return_valve_entities`, e.g. a
+  basement circuit) counts for it as for the other two (0.132.1).
 
 For C and the curve the electricity comes from the same model as the plan: in frost the measured
 net COP per power with the defrosts, matched each day to what the house really used.

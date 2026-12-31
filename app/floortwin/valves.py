@@ -40,6 +40,8 @@ STEADY_H = 48.0              # 0.121.0: a valve that has not moved for this long
 SAME_SHARE = 0.02            # ... and this much of the effective share is no movement
 GLITCH_ROWS = 7              # 0.121.1: rows of 10 min for the median that hides short gaps in the history
 PROFILE_FILE = "valve_profile.json"
+HOURS_FILE = "valve_hours.json"  # 0.132.1: effective open share per past hour, for the statistics
+HOURS_KEEP_DAYS = 4 * 366
 # 0.53.0: direct estimate per entity (heating rows, no DHW / fireplace, the other circuits shut)
 MIN_OPEN_HOURS = 20.0     # open hours needed for an estimate (as MIN_VALVE_HOURS of the fit)
 MIN_BINS = 5              # outdoor × supply bins with both states
@@ -249,6 +251,42 @@ def learn_profile(store: pd.DataFrame, now: Optional[datetime] = None) -> Dict[s
     except OSError:  # pragma: no cover - logged, never fatal
         LOGGER.warning("Valve profile not saved", exc_info=True)
     return out
+
+
+def save_hours(store: pd.DataFrame) -> int:
+    """0.132.1: the measured effective open share of every clock hour of the grid, kept beyond the grid's
+    range (``valve_hours.json``, {hour: share}).  Rows before the real valve history are left out."""
+    if not configured() or store is None or not len(store) or "valve" not in store:
+        return 0
+    g = effective(store)[store["valve"].notna()]
+    start = known_from()
+    if start is not None:
+        g = g[g.index >= start]
+    if not len(g):
+        return 0
+    by_hour = g.groupby(g.index.tz_convert("UTC").floor("h")).mean()
+    hours = load_hours()
+    hours.update({t.strftime("%Y-%m-%dT%H:00Z"): round(float(v), 3) for t, v in by_hour.items()})
+    cut = (by_hour.index[-1] - pd.Timedelta(days=HOURS_KEEP_DAYS)).strftime("%Y-%m-%dT%H:00Z")
+    hours = {k: v for k, v in hours.items() if k >= cut}
+    path = os.path.join(os.path.dirname(_path()), HOURS_FILE)
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path + ".tmp", "w", encoding="utf-8") as fh:
+            json.dump(hours, fh)
+        os.replace(path + ".tmp", path)
+    except OSError:  # pragma: no cover - logged, never fatal
+        LOGGER.warning("Valve hours not saved", exc_info=True)
+    return len(by_hour)
+
+
+def load_hours() -> Dict[str, float]:
+    try:
+        with open(os.path.join(os.path.dirname(_path()), HOURS_FILE), encoding="utf-8") as fh:
+            out = json.load(fh)
+        return out if isinstance(out, dict) else {}
+    except (OSError, ValueError):
+        return {}
 
 
 _CACHE: Dict[str, Any] = {}

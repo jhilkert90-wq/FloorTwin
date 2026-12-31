@@ -203,7 +203,7 @@ def now_view(row: Optional[Dict[str, Any]], prev: Optional[Dict[str, Any]] = Non
                 stale.append(k)
         for k in ("target_set", "cop", "savings_eur", "plan_cost_eur", "baseline_cost_eur", "plan_status",
                   "fire_heat_kwh", "fire_el_kwh", "fire_saving_eur",
-                  "curve_heat_kwh", "curve_el_kwh", "curve_cost_eur", "savings_vs_curve_eur", "unexplained_kwh",
+                  "curve_heat_kwh", "curve_valve_kwh", "curve_el_kwh", "curve_cost_eur", "savings_vs_curve_eur", "unexplained_kwh",
                   "stored_diff_kwh", "stored_diff_eur"):  # the plan
             if out.get(k) is None and pv.get(k) is not None:
                 out[k] = pv[k]
@@ -435,7 +435,7 @@ def timeline(hours: float = 24.0) -> Dict[str, Any]:
 
 
 # 0.108.1: ``unexplained_kwh`` tells why the plan needs more or less heat than the curve
-CURVE_KEYS = ("curve_heat_kwh", "curve_el_kwh", "curve_cost_eur", "savings_vs_curve_eur", "unexplained_kwh")
+CURVE_KEYS = ("curve_heat_kwh", "curve_valve_kwh", "curve_el_kwh", "curve_cost_eur", "savings_vs_curve_eur", "unexplained_kwh")
 
 
 def curve_cost(sto: Dict[str, Any], target: Any = None) -> Dict[str, Any]:

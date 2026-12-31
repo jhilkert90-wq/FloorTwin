@@ -632,7 +632,8 @@ Einspeisevergütung):
   steht im Tooltip.
 - **Nur Heizkurve:** Die Wärmepumpe stellt den Vorlauf streng nach der Außentemperatur, ideal eingestellt für
   den Raumsollwert; sie weiß nichts von Kamin, Sonne oder Raumtemperatur und heizt an einem sonnigen Frosttag
-  deshalb weiter.
+  deshalb weiter. Die Wärme offener Rücklauf-Ventile (`return_valve_entities`, zum Beispiel ein Kellerkreis)
+  zählt bei ihr wie bei den anderen beiden mit (0.132.1).
 
 Für C und die Heizkurve kommt der Strom aus demselben Modell wie beim Plan: bei Frost der gemessene
 Netto-COP je Leistung mit den Abtauungen, jeden Tag abgeglichen mit dem, was das Haus wirklich brauchte.

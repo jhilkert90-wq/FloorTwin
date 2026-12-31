@@ -861,7 +861,9 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     # no storage, blind to sun, fire and PV gains – on the same electricity curve (COP by outdoor and
     # supply temperature); 0.90.0: its electricity is priced like the plan's (PV surplus share at the
     # feed-in tariff), as in the statistics
-    curve_q = np.array([curve_heat(p.u, p.q0, target, t) or 0.0 for t in hourly_means(ta, H)])
+    # 0.132.1: an open return valve takes its heat from the curve's heat pump too, as from the plan's
+    valve_h = np.zeros(H) if valve_a is None else float(p.kv) * hourly_means(valve_a, H)
+    curve_q = np.array([curve_heat(p.u, p.q0, target, t, v) or 0.0 for t, v in zip(hourly_means(ta, H), valve_h)])
     el_c = np.array([_electricity(curve_q[h], segs[h])
                      + max(0.0, curve_q[h] - sum(w for w, _ in segs[h])) * (segs[h][-1][1] if segs[h] else 1.0 / 3.0)
                      for h in range(H)])           # heat beyond the plan's maximum at the last slope
@@ -926,6 +928,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         "savings_eur_per_day": round(savings * 24.0 / D, 3),
         "stored_diff_kwh": round(stored_diff, 2), "stored_diff_eur": round(stored_eur, 3),
         "curve_heat_kw": [rnd(v, 3) for v in curve_q], "curve_heat_kwh": round(float(np.sum(curve_q[:D])), 2),
+        "curve_valve_kwh": round(float(np.sum(np.where(curve_q > 0, valve_h, 0.0)[:D])), 2),
         "curve_el_kwh": round(float(np.sum(el_c[:D])), 2), "curve_cost_eur": round(curve_cost_v, 3),
         "savings_vs_curve_eur": round(curve_cost_v - plan_cost, 3),
         "band_violation_kh": round(viol, 3), "below_band_k": round(float(np.max(below)), 3),
@@ -1147,13 +1150,15 @@ def stored_value(diff_kwh: float, base_heat: Sequence[float], base_cost: float, 
     return float(diff_kwh) * max(0.0, per_kwh)
 
 
-def curve_heat(u: float, q0: float, target: float, outdoor: Optional[float]) -> Optional[float]:
+def curve_heat(u: float, q0: float, target: float, outdoor: Optional[float], valve_kw: float = 0.0) -> Optional[float]:
     """0.75.0: the heat the heating curve gives by the outdoor temperature alone (no controller, no
     storage): the building's loss at the target minus the model's base gain, never below 0 – no
-    sun, fireplace or PV."""
+    sun, fireplace or PV.  ``valve_kw`` (0.132.1): what open return valves take out of the water
+    (``kv · share``) while the curve heats; the plan, controller C and the measurement contain it."""
     if outdoor is None:
         return None
-    return max(0.0, float(u) * (float(target) - float(outdoor)) - float(q0))
+    q = float(u) * (float(target) - float(outdoor)) - float(q0)
+    return q + max(0.0, float(valve_kw)) if q > 0.0 else 0.0
 
 
 def curve_cost(result: Dict[str, Any], u: float, q0: float, target: float) -> Dict[str, Any]:

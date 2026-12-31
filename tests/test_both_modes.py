@@ -130,3 +130,16 @@ def test_switching_between_the_modes_while_running(on, caplog):
             now += 600.0
             house.advance()
         _check(mode, ha, rows, caplog)
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_heating_curve_counts_the_open_valve(mode, caplog):
+    """0.132.1: the open return valve is in the curve's cost of the plan and, without a plan, in the statistics' hours."""
+    from floortwin import stats
+    config.set_option("two_node_kv", 0.4)
+    ha, rows = _run(mode, set())
+    _check(mode, ha, rows, caplog)
+    sto = rows[-1].get("storage") or {}
+    if mode != "off":
+        assert sto["curve_valve_kwh"] > 0.0
+    assert any(h.get("vo") == 1.0 for h in stats.load_plan()["hours"].values())

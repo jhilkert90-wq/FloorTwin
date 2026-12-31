@@ -1060,12 +1060,17 @@ class FloorTwin:
                                                now=datetime.fromtimestamp(now, tz=timezone.utc))
             valve = forecast.valve_steps(p, m, horizon_h, datetime.fromtimestamp(now, tz=timezone.utc))
             n_ff = max(1, min(len(ta), int(round(2 * ctune.gains()[2] / tn.STEP_H))))
-            boost = 0.0 if use_plan else self._dhw_precharge(p)
-            c = controller.cascade(p, self.ctrl, now, m.room, target_eff, x[1],
-                                   float(np.mean(ta[:n_ff])), float(np.mean(gain[:n_ff])),
+            ta_ff, gain_ff = float(np.mean(ta[:n_ff])), float(np.mean(gain[:n_ff]))
+            sink_ff = forecast.sink_mean_kw(p, valve, 0, n_ff)                           # 0.92.3
+            steady_kw = float(tn.steady_state(p, target_eff, ta_ff, gain_ff, sink_ff)["power_kw"])
+            boost = 0.0 if use_plan else self._dhw_precharge(p, steady_kw)
+            c = controller.cascade(p, self.ctrl, now, m.room, target_eff, x[1], ta_ff, gain_ff,
                                    freeze=bool(grace or m.fireplace or outside_hours or use_plan or boost > 0),
                                    bounds=bounds, slab_boost=boost,
-                                   sink_ff=forecast.sink_mean_kw(p, valve, 0, n_ff))     # 0.92.3
+                                   sink_ff=sink_ff)
+            both = None if use_plan else self._dhw_precharge_both(p, steady_kw)
+            if both:
+                c["dhw_precharge"] = both                 # 0.130.0: by either demand, for the page "Entwicklung"
             if boost > 0:
                 c["dhw_precharge_k"] = rnd(boost, 2)
                 LOGGER.info("Controller C: screed target +%.2f K before the planned hot water charge", boost)
@@ -1645,13 +1650,28 @@ class FloorTwin:
         except Exception:
             LOGGER.debug("DHW go publish failed", exc_info=True)
 
-    def _dhw_precharge(self, p) -> float:
+    def _dhw_planned(self) -> Optional[Dict[str, float]]:
+        """The planned charge controller C pre-charges the screed for: ``start_h``, ``duration_h`` and
+        ``last_kw``, its demand before the pre-charge began."""
         ch = self.dhw_choice or {}
         prep = self.dhw_prep or {}
         if not ch.get("start_h") or prep.get("dhw_on") or (self.state.get("dhw") or {}).get("go"):
-            return 0.0
-        return dhw.precharge_k(float(ch["start_h"]), float(ch.get("duration_h") or 0.0),
-                               float(self.ctrl.get("power_kw_last") or 0.0), float(p.cs))
+            return None
+        return {"start_h": float(ch["start_h"]), "duration_h": float(ch.get("duration_h") or 0.0),
+                "last_kw": float(self.ctrl.get("power_kw_last") or 0.0)}
+
+    def _dhw_precharge(self, p, steady_kw: float) -> float:
+        ch = self._dhw_planned()
+        return 0.0 if ch is None else dhw.precharge_k(ch["start_h"], ch["duration_h"],
+                                                      dhw.precharge_kw(ch["last_kw"], steady_kw), float(p.cs))
+
+    def _dhw_precharge_both(self, p, steady_kw: float) -> Optional[Dict[str, float]]:
+        """The raise by the demand before the pre-charge and by the steady one; None outside the lead time."""
+        ch = self._dhw_planned()
+        if ch is None or ch["start_h"] > dhw.PRECHARGE_LEAD_H:
+            return None
+        last, steady = (dhw.precharge_k(ch["start_h"], ch["duration_h"], kw, float(p.cs)) for kw in (ch["last_kw"], steady_kw))
+        return {"last_kw": rnd(ch["last_kw"], 2), "steady_kw": rnd(steady_kw, 2), "last_k": rnd(last, 2), "steady_k": rnd(steady, 2)}
 
     # -- heat pump load forecast (EOS Connect) ---------------------------------
     def _load_forecast(self, pub, now, states, mode, p, m, x, row, plan_controls: bool = False) -> None:
@@ -2142,9 +2162,12 @@ class FloorTwin:
                 true = gain - forecast.disturbance_steps(n, x[2], self.observer.slow_dist, now) \
                     + forecast.plan_disturbance_steps(p, n, x[2], self.observer.slow_dist, now)
             shift = self.room_shift if self.room_shift is not None and len(self.room_shift) else [0.0]
+            # 0.130.0: the charge as it is issued, at its own time and without a storage plan, too
+            blocked = np.maximum(cforecast.blocked_steps((self.dhw_prep or {}).get("fixed_occ"), n),
+                                 cforecast.charge_steps(self.dhw_choice, n))
             row["c_forecast"] = cforecast.run(
                 p, room=m.room, screed=x[1], target=float(row["target"]) + np.asarray(shift, dtype=float), ta=ta, known=gain,
-                true=true, valve=valve, blocked=cforecast.blocked_steps((self.plan_now or {}).get("dhw_occ"), n),
+                true=true, valve=valve, blocked=blocked, precharge=self._dhw_planned(),
                 state=self.ctrl, est=est, supply=m.outlet, running=running, delivered=delivered, setpoint=outlet)
         except Exception:
             LOGGER.warning("Forecast of controller C failed", exc_info=True)

@@ -1,5 +1,9 @@
 # Progress
 
+## Added / fixed (0.130.0)
+- Under trial: `dhw_precharge_steady` (`dhw.precharge_kw`): controller C's raise before hot water by the steady demand, both logged and compared.
+- Fixed: `c_forecast` lacked the raise, took the charge at the hour's start and did not know it with `storage_mode: off`.
+
 ## Added (0.129.0)
 - `hp_freq_limit_window_budget_kwh` (under trial with `hp_freq_limit_window`): the fixed 0.5 kWh as an option; `development.Value` for
   numbers that belong to a feature under trial, edited on its card.

@@ -566,6 +566,9 @@ configuration:
   dhw_plan_enabled:
     name: "[DHW] Plan hot water"
     description: "Plans one hot water charge per day inside the window at the cheapest time (storage plan or, without it, the cheapest hours for controller C) and announces it with the go output. Needs dhw_status_entity. Off = as before."
+  dhw_precharge_steady:
+    name: "[Controller C] Pre-heating before hot water by the present demand (under trial)"
+    description: "Controller C raises the screed before a hot water charge by the demand that keeps the room at the target in the next hours, instead of the demand right before the pre-heating. Off: as before. Switch and results on the page \"Development\"."
   dhw_window_start:
     name: "[DHW] Window start (HH:MM)"
     description: "The daily charge is always planned inside this window, however expensive; the price only decides when."

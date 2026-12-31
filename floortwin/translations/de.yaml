@@ -558,6 +558,9 @@ configuration:
   dhw_plan_enabled:
     name: "[Warmwasser] Warmwasser planen"
     description: "Plant täglich eine Warmwasserladung im Zeitfenster zur günstigsten Zeit (Speicherplan oder, ohne ihn, die günstigsten Stunden für Regler C) und meldet sie über den Go-Ausgang. Braucht dhw_status_entity. Aus = wie bisher."
+  dhw_precharge_steady:
+    name: "[Regler C] Vorheizen vor Warmwasser mit aktuellem Bedarf (in Erprobung)"
+    description: "Regler C hebt den Estrich vor einer Warmwasserladung nach dem Bedarf an, der den Raum in den nächsten Stunden auf dem Sollwert hält, statt nach dem Bedarf kurz vor dem Vorheizen. Aus: wie bisher. Schalter und Auswertung auf der Seite „Entwicklung“."
   dhw_window_start:
     name: "[Warmwasser] Fensterbeginn (HH:MM)"
     description: "Die tägliche Ladung wird immer in diesem Fenster eingeplant, egal wie teuer; der Preis bestimmt nur den Zeitpunkt."

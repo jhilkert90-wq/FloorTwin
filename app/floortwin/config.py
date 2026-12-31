@@ -197,6 +197,7 @@ DEFAULTS: Dict[str, Any] = {
     "dhw_default_daily_kwh": 1.1,
     # --- hot water in the plan (0.33.0) ----------------------------------------
     "dhw_plan_enabled": False,
+    "dhw_precharge_steady": False,              # 0.130.0 (under trial): controller C pre-charges by the steady demand
     "dhw_window_start": "06:00",
     "dhw_window_end": "18:00",
     "dhw_target_c": 45.0,

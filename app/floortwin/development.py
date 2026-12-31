@@ -535,6 +535,55 @@ def airing_results() -> Optional[Dict[str, Any]]:
                      for e in reversed(found[-AIRING_ROWS:])]}
 
 
+PRECHARGE_ROWS = 8              # charges shown on the page
+_CHARGES: Dict[str, Any] = {}
+
+
+def _charges(path: str, since: float) -> List[Dict[str, Any]]:
+    """Pre-charges of controller C in the cycle log (``C.dhw_precharge``), the last cycle of each."""
+    out: List[Dict[str, Any]] = []
+    for name in (path + ".1", path):
+        try:
+            fh = open(name, encoding="utf-8")
+        except OSError:
+            continue
+        with fh:
+            for line in fh:
+                if '"dhw_precharge"' not in line:
+                    continue
+                try:
+                    r = json.loads(line)
+                    e = {"ts": datetime.fromisoformat(str(r["ts"])).timestamp(),
+                         **{k: float(r["C"]["dhw_precharge"][k]) for k in ("last_kw", "steady_kw", "last_k", "steady_k")}}
+                except (ValueError, KeyError, TypeError):
+                    continue
+                if out and e["ts"] - out[-1]["ts"] <= 3600.0:
+                    out.pop()
+                out.append(e)
+    return [e for e in out if e["ts"] >= since]
+
+
+def precharge_results() -> Optional[Dict[str, Any]]:
+    """The screed's raise before hot water by the old and by the steady demand (0.130.0), also while switched off."""
+    from . import location
+    now = time.time()
+    if now - float(_CHARGES.get("at") or 0.0) > 600.0:
+        path = os.path.join(str(config.DATA_DIR), "floortwin_log.jsonl")
+        _CHARGES.update(at=now, rows=_charges(path, now - RESET_DAYS * 86400.0))
+    found = _CHARGES["rows"]
+    if not found:
+        return {"text": t("Der Vergleich beginnt mit dem nächsten Vorheizen von Regler C vor einer geplanten Warmwasserladung. Heizt der Speicherplan, gibt es keines."), "columns": [], "rows": []}
+    fmt = "%d.%m. %H:%M" if current() == "de" else "%m-%d %H:%M"
+
+    def cell(e: Dict[str, Any], key: str) -> str:
+        return f"{num(e[key + '_k'], 2)} K ({num(e[key + '_kw'], 1)} kW)"
+
+    return {"text": t("Die letzten Vorheizphasen von Regler C, jeweils kurz vor der Ladung. Verglichen wird, um wie viel der Estrich angehoben wird."),
+            "columns": [t("Zeit"), t("bisher, Bedarf vor dem Vorheizen"), t("neu, aktueller Bedarf")],
+            "rows": [[datetime.fromtimestamp(e["ts"], location.tz()).strftime(fmt), cell(e, "last"), cell(e, "steady")]
+                     for e in reversed(found[-PRECHARGE_ROWS:])]}
+
+
 GUARD_ROWS = 8                  # early comfort starts shown on the page
 
 
@@ -700,6 +749,11 @@ def balance_compare_results() -> Optional[Dict[str, Any]]:
 
 
 FEATURES: List[Feature] = [
+    Feature(option="dhw_precharge_steady", name=N_("Vorheizen vor Warmwasser mit aktuellem Bedarf"),
+            text=N_("Während einer Warmwasserladung bekommt der Boden keine Wärme. Deshalb hebt Regler C den Estrich in den 3 Stunden davor etwas an. Wie viel, richtet sich bisher nach seinem Wärmebedarf kurz vor diesem Vorheizen, und dieser Wert bleibt bis zur Ladung stehen. Holt Regler C da gerade eine Heizpause nach, heizt er zu viel vor, braucht er da gerade wenig, zu wenig. Eingeschaltet zählt der Bedarf, der den Raum bei der Außentemperatur der nächsten Stunden auf dem Sollwert hält, in jeder Berechnung neu. Der Speicherplan plant das Warmwasser selbst ein. Heizt er, ändert die Funktion nichts."),
+            since="0.130.0", place=N_("Einstellungen → Experteneinstellungen → Regler C"),
+            measured=N_("Nachgerechnet mit einer Nacht eines Hauses bei 4,8 °C: Nach einer Heizpause hob Regler C den Estrich um 0,46 K an, mit dem aktuellen Bedarf wären es 0,34 K gewesen. Das sind in dieser Stunde etwa 0,3 kW weniger."),
+            results=precharge_results),
     Feature(option="balance_compare", name=N_("Abgleich prüfen: vorher und nachher"),
             text=N_("Verstellst du viele Ventile nur ein wenig, geht die Wirkung im Rauschen der Nächte unter. Eingeschaltet schlägt die Seite Heizkreise eine Testverstellung vor: wenige Ventile, dafür so weit, dass sich die Räume messbar bewegen. Trägst du danach die neue Ablesung ein, hält FloorTwin seine Erwartung fest und vergleicht sie mit den Nächten danach, je Raum und je Ventil. Das Wetter rechnet es heraus. Es merkt sich auch, ob in der Nacht der Speicherplan oder Regler C geheizt hat, und vergleicht nur Nächte desselben Reglers, wenn genug davon da sind. An der Regelung ändert das nichts, die Ventile stellst du selbst."),
             since="0.128.0", place=N_("Diagnose → Heizkreise"),

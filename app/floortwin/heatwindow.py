@@ -59,6 +59,7 @@ MAX_GAP_MIN = 5.0           # minutes without a tick (restart): not counted
 MIN_LOST_MIN = 5.0          # 0.121.0: a shorter defrost was not seen whole and teaches no loss
 PART_SETTLE_MIN = 5.0       # 0.122.0: the compressor follows a new limit; these minutes say nothing about its frequency
 PARTS_MAX = 12              # parts kept per window, the rest counts to the last one
+NET_PRIOR = 3.0             # 0.131.0: the defrost profile counts as this many windows in :func:`net_kw`
 HISTORY_WEIGHT = 2.0        # the defrost history (no humidity) counts at most as this many windows
 
 
@@ -168,6 +169,19 @@ def expect(st: Dict[str, Any], now: float, temp: float, rh: Optional[float], hz:
             "similar": round(sum(w for _, w in rows), 1)}
 
 
+def net_kw(st: Dict[str, Any], now: float, temp: float, hz: float, gross_kw: float, usual_kw: float) -> float:
+    """What ``gross_kw`` while running leaves with the defrosts of similar windows (0.131.0, for forecasts).
+
+    ``usual_kw``: the defrost profile's value.  It comes from full defrost cycles only and is too low where many windows
+    end without a defrost; it counts as ``NET_PRIOR`` windows."""
+    if temp > FROST_C:
+        return float(gross_kw)
+    e = expect(st, now, temp, None, hz)
+    own = (gross_kw * e["minutes"] + 60.0 * e["defrost"] * e["lost_heat"]) / (e["minutes"] + e["defrost"] * e["lost_min"])
+    w = e["similar"] / (e["similar"] + NET_PRIOR)
+    return float(np.clip(w * own + (1.0 - w) * usual_kw, min(usual_kw, gross_kw), gross_kw))
+
+
 # ---------------------------------------------------------------------------
 # The account, minute by minute
 # ---------------------------------------------------------------------------
@@ -211,6 +225,8 @@ def _finish(w: Dict[str, Any], now: float, end: str) -> None:
         "used": bool(cur.get("used"))}
     if loose:
         r["loose_min"] = round(loose, 1)
+    if cur.get("runon"):
+        r.update(runon_kwh=round(cur["runon"], 2), runon_min=round(cur["runon_min"]))
     if cur.get("parts"):
         r["parts"] = _parts(cur)
     if cur["ctl_min"] >= FACTOR_MIN and cur["ctl_base"] > 0:
@@ -261,7 +277,10 @@ def minute(st: Dict[str, Any], now: float, *, phase: str, freq: Optional[float],
         w.update(defrost_at=None, held=None)
         return
     if idle:                                               # ... 0.121.0: the compressor still runs, perhaps the plan
-        return                                             # takes the stop back; not booked, it teaches nothing
+        if power_kw is not None and power_kw > 0:          # takes the stop back; not in the account, it teaches nothing
+            cur["runon"] = float(cur.get("runon") or 0.0) + power_kw * dt / 60.0      # 0.131.0: shown apart
+            cur["runon_min"] = float(cur.get("runon_min") or 0.0) + dt
+        return
     if cur and cur["losing"]:                              # the defrost is over and paid for: the next window
         carry = _carry(cur)
         _finish(w, now, "defrost")
@@ -269,6 +288,7 @@ def minute(st: Dict[str, Any], now: float, *, phase: str, freq: Optional[float],
     elif not cur:
         cur = _open(w, now, 0.0, False)
     cur["used"] = used
+    cur.pop("runon", None), cur.pop("runon_min", None)     # the stop was taken back
     if hz is not None:
         if cur["hz"] is not None and int(hz) != int(cur["hz"]):
             cur["changes"] += 1

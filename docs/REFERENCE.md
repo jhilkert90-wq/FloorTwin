@@ -81,6 +81,9 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
   capacity (at most 1 K), because the floor gets no heat meanwhile. The demand is the one right before the raise began; with
   `dhw_precharge_steady` (0.130.0, under trial, off) it is the steady demand at the outdoor temperature and gains of the next
   hours. The forecast on the pages contains the raise since 0.130.0. With the storage plan in charge there is no raise.
+- **Calmer (`cascade_calm`, 0.131.0, under trial, off):** the room temperature comes from the observer instead of the raw sensor, and
+  a pause (demand 0) lasts `storage_min_pause_hours`. The demand returns earlier when the room is more than 0.05 K below the target
+  or the screed is raised for hot water; a charge ends the pause. The log has both demands (`C.calm`) and `C.pause_held_min`.
 - **Tuning itself (`cascade_autotune`, 0.124.0, under trial, off):** once a week the nightly run replays the last 28 days
   (at least 7 with floor heating, 14 before 0.126.0) with gain 1 to 4, integral time 0, 12, 24 h and screed time 1.5 to 6 h. The house is the
   learned model with a screed 25 % lighter and 30 % heavier than learned, the heat it could not explain included; the heat pump
@@ -888,6 +891,17 @@ and up to an hour back to the start, so a planned hour without heat is hardly on
 the compressor runs; a compressor that already stands may start at any time, hot water may interrupt a pause, and the last
 hours of the horizon may hold the beginning of one.
 
+**Start delay, run-on and decided pauses (`hp_delay_in_plan`, 0.131.0, under trial, default off):** the plan's hours began and ended
+at once. In reality a start needs the time of the degree minutes (`hp_start_max_delay_min` at most, less while a start is under way)
+plus the compressor's warm-up, and after "no heat" the compressor runs on at its smallest heat until the degree minutes reach the
+stop: (stop − now) ÷ (supply − setpoint), corrected by the ratio of the measured stops. Warm-up (degree minutes at the start value
+until the first frequency) and run-on are learned from `hp_compressor_frequency_entity` and `hp_start_estimate_entity`, medians of
+the newest 15, 10 and 45 min before three samples. In the plan the start delay takes its share of the first hours, like hot water
+does, but the start stays a start. The run-on adds its heat and electricity to the first hour of every pause, now or later. A pause that
+was decided lasts `storage_min_pause_hours` unless ending it is worth 0.10 €; the band's edge always is, and a comfort start or a
+hot-water charge ends it at once. Log: `hp_delay`, `storage.runon_kw` (per hour), `start_delay_h`, `pause_ended_early`. The replay of
+`cascade_autotune` counts the warm-up with the option on; the forecast of controller C always does, it is display only.
+
 **The next defrost (`storage_defrost_due`, 0.110.0, default on since 0.127.0):** the plan counts defrosts as an average, every
 planned kWh times the net factor of the defrost profile. The screed of the observer follows the measured heat: between
 two defrosts it is fuller than that average path. FloorTwin books the difference, (1 − net factor) × delivered heat, at
@@ -1640,7 +1654,7 @@ as before.
     planned or running.
   - While requested, the page shows the planned start and *Anforderung zurücknehmen*.
   - A charge started by hand also fulfils it. A go the heat pump does not answer within
-    `dhw_go_minutes` ends it as "kein Bedarf".
+    `dhw_go_minutes` ends it as "kein Bedarf" when the top sensor is still warm; with a cold tank it stays requested (see *go output*).
   - Not started before the window ends: expired.
   - If the tank is full (needs less than 0.5 kWh) it waits until it has cooled.
   - As with every go: only in `mode: active` with the legacy add-on stopped.
@@ -1679,8 +1693,11 @@ cheapest starts (`DHW starts …`, row `dhw_candidates`).
 **The go output:**
 - on at the planned start, at least `dhw_go_minutes`; a new plan never takes it back;
 - if the hot water starts in that time, go stays on until it ends;
-- otherwise go ends and the charge counts as "not needed" (the heat pump had nothing to do); an
-  extra charge may still follow;
+- otherwise go ends. With the top sensor at or above `dhw_extra_charge_below_c`, or a tank that needs less than 0.5 kWh, the charge
+  counts as "not needed"; an extra charge may still follow;
+- **0.131.0:** with a tank that needs heat the charge stays due, whatever the reason (an alarm, a lock). The next start is planned
+  from 2 h after the end of the go, 1 h at the least when the window ends soon, and again after each failure. Any charge of at
+  least 5 min ends this, also one started by hand; so does the end of the window. Attribute `retry` (`since`, `at`, `n`), event `retry`;
 - only when FloorTwin controls (`mode: active`, legacy add-on stopped); in shadow it stays off
   (attribute `would_go` shows what it would do).
 Attributes: status, kind, reason, planned start, duration, heat, electricity, window, charges

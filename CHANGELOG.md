@@ -8,6 +8,27 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.131.0] - 2026-12-31
+
+### Added
+- **Count the start and stop delay** (`hp_delay_in_plan`, under trial, off by default): the storage plan now knows that the heat comes
+  later after a start (degree minutes and warm-up of the compressor) and goes on for a while after a stop. It begins earlier, stops
+  earlier, and takes a decided heating pause back only when that is clearly worth it or the room would get too cold. FloorTwin
+  measures both times itself; the card on *Entwicklung* shows them, also while the function is off. With controller C in charge only
+  its self-tuning uses the warm-up.
+- **Calmer controller C** (`cascade_calm`, under trial, off by default): it works with the filtered room temperature instead of the
+  sensor's raw value, so a sensor step of 0.05 K no longer moves the demand by half a kilowatt, and keeps a heating pause for at
+  least `storage_min_pause_hours`, unless the room is more than 0.05 K below the target or hot water is due.
+- Chart *Wärme je Heizfenster*: the tooltip shows the heat of the run-on after a stop, which is not part of the account.
+
+### Fixed
+- **Hot water:** when the heat pump did not start a charge after the go although the tank needed heat (an alarm, for example),
+  FloorTwin counted the charge as done and planned no other one. Now it plans another charge from 2 hours later on, again after every
+  failure until the window ends. If a charge ran in the meantime, also one started by hand, there is no second one. The page
+  *Warmwasser* says so and asks you to check the heat pump after two failures. This works with the storage plan and with controller C.
+- The forecast of the next hours while controller C heats counts the compressor's warm-up and a smallest heat that fits the measured
+  heating windows. It was too low where many windows end without a defrost, so pauses came unannounced. Only the display was affected.
+
 ## [0.130.0] - 2026-12-31
 
 ### Added
@@ -2819,7 +2840,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.130.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.131.0...HEAD
+[0.131.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.130.0...v0.131.0
 [0.130.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.129.0...v0.130.0
 [0.129.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.128.1...v0.129.0
 [0.128.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.128.0...v0.128.1

@@ -523,6 +523,19 @@ FloorTwin plans the sun ahead with `pv_forecast_entity`.
   after a heating pause. Switch on **Entwicklung → Vorheizen vor Warmwasser mit aktuellem Bedarf** (`dhw_precharge_steady`),
   and the demand that keeps the room at the target in the next hours counts. The table there compares both, also while the
   function is off. The storage plan plans the hot water itself; while it heats, nothing changes.
+- **Count the start and stop delay (0.131.0, under trial):** before the compressor starts the degree minutes have to fall and it
+  warms up; after "no heat" it runs on until they have risen. Switch on **Entwicklung → Start- und Stoppverzögerung einrechnen**
+  (`hp_delay_in_plan`). The storage plan then begins and stops earlier and keeps a decided heating pause unless ending it is
+  clearly worth it or the room would get too cold. FloorTwin measures both times itself (needs
+  `hp_compressor_frequency_entity`); the table there shows them, also while the function is off. With controller C in charge only
+  its self-tuning uses it.
+- **Calmer controller C (0.131.0, under trial):** a room sensor often moves in steps of 0.05 K, and controller C answers each one
+  with another heat demand. Switch on **Entwicklung → Regler C ruhiger regeln** (`cascade_calm`). It then works with the filtered
+  room temperature, like the storage plan, and keeps a heating pause for at least `storage_min_pause_hours`. It heats earlier
+  only when the room is more than 0.05 K below the target or hot water is due. The table there compares both demands.
+- **Hot water that did not come (0.131.0):** if the heat pump does not charge after the go although the tank needs heat,
+  FloorTwin plans another charge from 2 hours later on, until the window ends. A charge you start by hand in the meantime takes its
+  place. After two failures the page *Warmwasser* asks you to look for an alarm at the heat pump.
 - **Check the hydraulic balancing (0.128.0, under trial):** changing many valves a little has an effect that is lost in the
   scatter of the nights. Switch on **Entwicklung → Abgleich prüfen: vorher und nachher** (`balance_compare`). The page *Heizkreise*
   then proposes a test change: few valves, but far enough to be measured. It says when enough nights with the current

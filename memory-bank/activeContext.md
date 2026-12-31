@@ -1,13 +1,15 @@
 # Active context
 
-_Last updated: 2026-12-31 (0.130.0)_
+_Last updated: 2026-12-31 (0.131.0)_
 
 Only what a new session needs. Keep this file below 15 KB: replace outdated text instead of adding a section per
 release, and move finished blocks unchanged to the top of `activeContext-archive.md`.
 
 ## Current state
-- FloorTwin (newest version 0.130.0) controls the owner's heating (`mode: active`, weighted room control since 2026-12-19). Since 30 Dec 14:23
+- FloorTwin (newest version 0.131.0) controls the owner's heating (`mode: active`, weighted room control since 2026-12-19). Since 30 Dec 14:23
   controller C is in charge (`storage_mode: shadow`, `cascade_autotune` on), before that the storage plan. `productContext.md` describes the installation.
+- 0.131.0 (31 Dec): a hot-water go without a charge is planned again (29 Dec: alarm at the heat pump, he handles it); start delay, run-on and
+  decided pauses in the plan (`hp_delay_in_plan`), calmer controller C (`cascade_calm`), both under trial. An earlier stop of C was replayed and not built.
 - 0.130.0 (31 Dec): controller C's forecast knows the pre-charge before hot water (owner's export of 31 Dec, 00:51: 2.15 shown,
   3.13 kW wanted); `dhw_precharge_steady` under trial. Both approved by the owner.
 - 0.129.0 (30 Dec): the 0.5 kWh of the calm control are an option (`hp_freq_limit_window_budget_kwh`, 0.1 to 1.0), asked for by the
@@ -35,10 +37,6 @@ release, and move finished blocks unchanged to the top of `activeContext-archive
   green = fits; "Wärme je Heizfenster" is the first card and always visible (owner could not find it).
 - 0.117.0 (27 Dec): the lowering log also has the overshoot after a heating stop, inside the band too (owner asked).
 - 0.116.0 (27 Dec): the lowering log also has raises and every time outside the band with "avoidable?" (owner asked).
-- 0.115.0 (27 Dec): calm control per heating window (`heatwindow.py`), the owner's idea, under trial. One frequency from defrost
-  to defrost, learning per situation, steady supply setpoint, no speeding up before hot water. Its account runs while off, too.
-- 27 Dec: the CI runs the tests in parallel on four machines and a branch only once (owner asked for faster builds); no new version.
-- 0.114.0 (26 Dec): presence (`zone.home`), asked for by the owner, under trial. He switches it on once both phones are in the zone.
 - Older versions: `activeContext-archive.md`.
 
 ## Features under trial (page "Entwicklung", all off by default)
@@ -48,6 +46,8 @@ Export of 30 Dec: all on except `two_node_fit_heat_balance`, `sun_season`, `sun_
 
 | Option | Since | Missing for the release |
 |---|---|---|
+| `hp_delay_in_plan` | 0.131.0 | off until he switches it on; needs days with the storage plan: measured run-on and warm-up on the card, withdrawn stops, heat of the first hour against the plan. 9 January |
+| `cascade_calm` | 0.131.0 | off until he switches it on; days with controller C: jumps of the demand on the card, length of the pauses, room. 9 January |
 | `dhw_precharge_steady` | 0.130.0 | off until he switches it on; needs nights with controller C and a planned charge: raise by both demands on the card, room after the charge. 9 January |
 | `balance_compare` | 0.128.0 | 5 nights with controller C, then the owner turns 5 valves (about 9 January), 7 nights after; is the measured effect near the expected one? 23 January |
 | `cascade_autotune` | 0.124.0 | on; first run right after the update to 0.126.0, then weekly; results of several weeks about the same, replay fits the days with controller C. 23 January |
@@ -71,7 +71,7 @@ Export of 30 Dec: all on except `two_node_fit_heat_balance`, `sun_season`, `sun_
 
 ## Next steps
 0. The full list of open work is `plans/ROADMAP.md` ("Open list"); the dates are on the owner's review page.
-1. The owner updates to 0.130.0 (if not done) and lets controller C heat for 1–2 days; the switches stay unchanged.
+1. The owner updates to 0.131.0 (if not done) and lets controller C heat for 1–2 days; the switches stay unchanged.
 2. The owner sends an export after a few days up to a week. Check the open questions 1 to 8 with it.
 3. Ask the owner for the release of each feature that is ready.
 4. January: replace the 20 days of savings in the README by the whole December.
@@ -114,8 +114,7 @@ Export of 30 Dec: all on except `two_node_fit_heat_balance`, `sun_season`, `sun_
 
 8b. Hidden error of the lowering (`lowering_log.jsonl`): is the room at the planned heat really colder, and is it the time of
    day (7 to 11), the basement valve (always open since 20 Dec, `kv` 0.237 in use against 0.44 measured) or the pause?
-   Corrections waiting for it: `kv` relearned with the valve open, morning part of the daily pattern, start delay of the
-   compressor in the plan, comfort start from the measured room. Also `fit.py`: a `kv` kept as weak skips `kv_only`.
+   Corrections waiting for it: `kv` relearned with the valve open, morning part of the daily pattern, comfort start from the measured room. Also `fit.py`: a `kv` kept as weak skips `kv_only`.
 
 ### For the owner
 9. Has he replaced the heat pump automation (current example in `DOCS.md`) and switched on the add-on's Watchdog?

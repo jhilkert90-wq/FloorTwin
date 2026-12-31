@@ -28,6 +28,9 @@ from . import model as tn
 from .observer import rnd
 
 
+PAUSE_ROOM_K = 0.05         # a pause ends early when the room is this far below the target
+
+
 def cascade(p: tn.TwoNodeParams, state: Dict[str, Any], now: float, room: float, target: float,
             screed: float, ta_ff: float, gain_ff: float, *, freeze: bool = False,
             bounds: tuple = (18.0, 35.0), slab_boost: float = 0.0, sink_ff: float = 0.0,
@@ -90,6 +93,25 @@ def cascade(p: tn.TwoNodeParams, state: Dict[str, Any], now: float, room: float,
         "limited": ("p_max" if res["p_max_hit"] and res["raw"] <= hi else "max") if saturated_up else ("min" if saturated_down and not res["off"] else None),
         "ta_ff": rnd(ta_ff, 2), "gain_ff": rnd(gain_ff), **({"valve_sink_kw": rnd(sink, 3)} if sink else {}),
     }
+
+
+def calm_pause(p: tn.TwoNodeParams, c: Dict[str, Any], state: Dict[str, Any], now: float, room: float, target: float,
+               screed: float, slab_boost: float = 0.0) -> Dict[str, Any]:
+    """A pause of controller C lasts ``storage_min_pause_hours`` (0.131.0, ``cascade_calm``, under trial).
+
+    ``c``: the result of :func:`cascade`, changed in place.  ``state["pause_since"]``: when the pause began.  It ends
+    early when the room is more than ``PAUSE_ROOM_K`` below the target or the screed is raised for hot water."""
+    if c["off"]:
+        state["pause_since"] = state["pause_since"] if state.get("pause_since") is not None else float(now)
+        return c
+    since, hours = state.get("pause_since"), float(config.STORAGE_MIN_PAUSE_HOURS)
+    if config.CASCADE_CALM and since is not None and 0.0 <= now - float(since) < 3600.0 * hours - 60.0 \
+            and room >= target - PAUSE_ROOM_K and slab_boost <= 0:
+        c.update(off=True, power_wanted_kw=c["power_kw"], power_kw=0.0, outlet_raw=rnd(screed - float(config.OFF_MARGIN_K), 2),
+                 pause_held_min=round(60.0 * hours - (now - float(since)) / 60.0))
+        return c
+    state["pause_since"] = None
+    return c
 
 
 def emergency_curve(p: tn.TwoNodeParams, target: float, outdoor: Optional[float],

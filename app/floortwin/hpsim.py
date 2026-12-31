@@ -4,6 +4,7 @@ What a replay with "the wanted heat arrives" leaves out, minute by minute:
 
 * the degree minutes (GM) add ``supply − setpoint``; the compressor starts and stops at the heat pump's own values
   (:func:`limits`: sensor, else options);
+* before a start the compressor warms up (``warm_min``, 0.131.0, :mod:`floortwin.hpdelay`);
 * between its smallest and largest heat it follows the frequency limit (``hp_freq_limit_enabled``), without one
   the depth of the degree minutes, like a heat pump left alone;
 * while hot water is made the floor gets nothing and the degree minutes stand still;
@@ -35,10 +36,11 @@ def limits(seen: Optional[Dict[str, Any]] = None) -> Dict[str, float]:
 
 class HeatPump:
     def __init__(self, supply: float, running: bool = True, gm: Optional[Dict[str, float]] = None,
-                 now: Optional[float] = None, q: float = 0.0):
+                 now: Optional[float] = None, q: float = 0.0, warm_min: float = 0.0):
         g = gm or limits()
         self.start, self.stop, self.aux = float(g["start"]), float(g["stop"]), float(g["aux"])
         self.gm = float(now) if now is not None else self.start if running else self.stop
+        self.warm_min, self.warmed = float(warm_min), 0.0
         self.running, self.supply, self.q, self.starts = running, float(supply), float(q) if running else 0.0, 0
 
     def est(self) -> Dict[str, Any]:
@@ -59,7 +61,11 @@ class HeatPump:
             if self.running and self.gm > self.stop:
                 self.running, self.q = False, 0.0
             elif not self.running and self.gm <= self.start:
-                self.running, self.starts, self.q = True, self.starts + 1, q_min
+                if self.warmed >= self.warm_min:
+                    self.running, self.starts, self.q, self.warmed = True, self.starts + 1, q_min, 0.0
+                self.warmed += 0.0 if self.running else 1.0
+            elif not self.running:
+                self.warmed = 0.0
             if self.running:
                 share = min(1.0, max(0.0, (half - self.gm) / (half - floor)))
                 want = max(q_min, min(q_min + (q_max - q_min) * share, q_max, cap_kw))

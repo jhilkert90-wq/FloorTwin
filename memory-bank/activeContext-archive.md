@@ -2,6 +2,12 @@
 Entries are kept as they were written: "Next", "Open" and "Current focus" in here are outdated. The current state and
 the open questions are in activeContext.md. New blocks go directly below this comment, newest first, unchanged. -->
 
+## Versions 0.114.0 and 0.115.0, moved on 2026-12-31
+- 0.115.0 (27 Dec): calm control per heating window (`heatwindow.py`), the owner's idea, under trial. One frequency from defrost
+  to defrost, learning per situation, steady supply setpoint, no speeding up before hot water. Its account runs while off, too.
+- 27 Dec: the CI runs the tests in parallel on four machines and a branch only once (owner asked for faster builds); no new version.
+- 0.114.0 (26 Dec): presence (`zone.home`), asked for by the owner, under trial. He switches it on once both phones are in the zone.
+
 ## Versions 0.108.0 to 0.113.1, moved on 2026-12-30
 - 0.113.1 (26 Dec): page "Einstellungen" tidied up (owner: settings far apart, should come first). Layout only.
 - 0.113.0 (26 Dec): earlier comfort start with the fall after the start, asked for by the owner, under trial.

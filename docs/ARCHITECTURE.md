@@ -115,7 +115,8 @@ pump: FloorTwin's own when active, the legacy outlet in shadow.
   `go_step` holds / ends a go, `demand` decides mandatory / manual / extra / none for the next window,
   (0.61.0: `manual` from the dashboard flag `dhw_manual` – `take_manual_request` sets the day state
   `manual = pending` inside today's window; it is planned like the mandatory charge, ignores the
-  extra threshold and the daily maximum; `track` → `done`, `go_step` → `no_demand`, the window end →
+  extra threshold and the daily maximum; `track` → `done`, `go_step` → `no_demand` (0.131.0: only with a warm tank, else `st["retry"]` and `prepare` starts no
+  candidate before `retry.at`), the window end →
   `expired`, flag `dhw_manual_cancel` → `cancelled`),
   `prepare` returns `fixed_occ` / `fixed_el_kwh` (running charge or issued go) and start candidates
   (window start + whole hours, occupancy per plan hour, electricity per hour).
@@ -1433,6 +1434,19 @@ are left out on purpose. `state["dist_replay_01090"]`: the one-time recomputatio
 - `cycle._c_forecast` writes `c_forecast` into the log row only when `C.source` is "C". `web/data.timeline` puts it into `heat` and
   `room` and the storage plan into `base` and `base_room`; `controls` says who is in charge, `hist.ctl` who was.
 - `planeval.band_comfort(c_k=…)` judges each cycle by the band of its control.
+
+### Delays of the heat pump (`hpdelay.py`, `hp_delay_in_plan`, 0.131.0)
+- State `state["hp_delay"]`: samples `warm` and `runon`, the running measurement (`cross_at`, `stop_at`, `calc_min`), `pause_since`.
+  `observe` runs in `freq_tick` every minute, or once per cycle without the frequency limit; hot water, a defrost and a gap over
+  25 min drop the measurement. `decided` gets the drive's phase each cycle.
+- `for_plan` → `storage.plan(start_delay_h, runon_h, runon_later_h, pause_left_h)`, also in `plan_args` and `plan_inputs.json`. In the MILP:
+  the delay's share joins `fixed_occ` (heat limits, cost pieces, end energy) but not `fixed_in` (starts, pauses, ramp); the run-on
+  `tail` belongs to `F_h` = on_{h−1} − on_h, so every pause pays it, now or later; `iX` is the early end of a decided pause.
+- With a delay over the whole hour `heat_kw[0]` is 0 although the start is now: ask `start_now`. `_plan_outlet` drives the rate after
+  the start, not the hour's mean.
+- `hpsim.HeatPump(warm_min=…)`: forecast always, tuning with the option. `cforecast.min_heat` blends the defrost profile's net
+  minimum with `heatwindow.net_kw` (own windows, a prior of 3).
+- `controller.calm_pause` is the one place for controller C's pause (`ctrl["pause_since"]`), used by the cycle and by `ctune.simulate`.
 
 ### Fewer stops (`storage_defrost_due`, `storage_min_pause_hours`, `hp_gm_no_step_limit`, 0.110.0)
 - `defrostdue.update` is called once per cycle by `FloorTwin._defrost_due`, before the plan, with the interval's mean heat;

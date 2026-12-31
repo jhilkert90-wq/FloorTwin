@@ -64,6 +64,8 @@ airing windows left out); the store is not changed.
 Its three settings come only from `ctune.gains()`, never from `config.CASCADE_*` directly: with `cascade_autotune` on these are the
 values tuned by replay (`ctune.py` on `hpsim.py`), void as soon as one of the options changes.
 Who heated is a property of the cycle (`C.source`: `storage` or `C`), never of today's `storage_mode`; learning and judging follow it.
+"The compressor follows late" lives in `hpdelay.py` only (learned warm-up and run-on, decided pauses). `heat_kw[0]` = 0 can mean "start now,
+heat later": ask `start_now`. A go without a charge is never "done" while the tank is cold (`dhw.retry`).
 Degree-minute limits come only from `hpdrive.gm_limits` (sensor attribute, then option). Views ask `web/data.c_in_charge` who heats:
 `heat`/`room` in the timeline are always what will happen, `base` is the comparison.
 - Feed-forward: the steady-state screed for the target, at the outdoor temperature and gains

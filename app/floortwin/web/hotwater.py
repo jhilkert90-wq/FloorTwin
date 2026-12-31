@@ -44,6 +44,12 @@ def notes(d: Dict[str, Any], bs: Optional[Dict[str, Any]] = None) -> List[str]:
         out.append(t("Der Verdichter wärmt vor (Frequenz 0) – die eigentliche Ladung hat noch nicht begonnen."))
     if d.get("hold") == "confirm":
         out.append(t("Start jetzt zum ersten Mal gewählt – das Go folgt, wenn der nächste Zyklus es bestätigt."))
+    again = d.get("retry")
+    if again:                                                       # 0.131.0
+        out.append(t("Die Wärmepumpe hat auf das Go um {since} nicht geladen, obwohl der Speicher Wärme braucht. FloorTwin plant "
+                     "ab {at} eine weitere Ladung, falls bis dahin keine läuft.", since=_hm(again.get("since")) or "–", at=_hm(again.get("at")) or "–"))
+        if int(again.get("n") or 0) >= 2:
+            out.append(t("Das waren schon {n} Versuche ohne Ladung. Bitte sieh an der Wärmepumpe nach, ob ein Alarm ansteht.", n=again["n"]))
     if bs and bs.get("phase") == "gm_steer":
         out.append(t("Gradminuten-Führung: GM {gm} → Ziel {target}, damit die Wärmepumpe nach dem Warmwasser ohne "
                      "neuen Start weiterheizt.", gm=_n(bs.get("gm_now")), target=_n(bs.get("target"))))

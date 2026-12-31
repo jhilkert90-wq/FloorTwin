@@ -21,9 +21,10 @@ into a start of the heat pump's hot water (relay, Node-RED, service call …).
   per kWh in the tank; the plan adds the electricity to heat the floor's share back
   (``floor_draw_kw`` ÷ heating COP) to each start.
 * **Go:** on at the planned start, held for at least ``dhw_go_minutes``; a new plan never takes it
-  back.  If DHW starts within that time, go stays on until DHW ends; otherwise it goes off and the
-  charge counts as "no demand" (the heat pump did not need to charge; an extra charge may still
-  follow).  Only when FloorTwin controls (``mode: active``, legacy add-on stopped).
+  back.  If DHW starts within that time, go stays on until DHW ends; otherwise it goes off.  A tank that
+  still needs heat gets another charge later (0.131.0, ``RETRY_H``, again after each failure, until the window
+  ends or a charge ran, whoever started it); with the top sensor at or above ``dhw_extra_charge_below_c`` the
+  charge counts as "no demand" (an extra charge may still follow).  Only when FloorTwin controls (``mode: active``, legacy add-on stopped).
 * **Planning:** the storage plan (when it controls) chooses the start inside its MILP and moves the
   floor heat around it; otherwise the cheapest start is chosen here and controller C raises its
   screed target before the charge (``precharge_k``) so the floor rides through it.
@@ -83,6 +84,9 @@ QUARTER_MIN_GAP_H = 10.0 / 60.0  # a later start at least one cycle after the fi
 KEEP_MATCH_S = 300.0           # a candidate within 5 min of the start chosen before is "the same start"
 LOCK_H = 0.5                   # 0.55.2: a start chosen this close ahead no longer moves (the hourly plan
                                # always found a start split over two hours 5–7 ct cheaper than "now")
+
+RETRY_H = 2.0                  # 0.131.0: another charge is planned from this long after a go without a charge ...
+RETRY_MIN_H = 1.0              # ... or sooner, down to this, to fit before the window ends
 
 MANUAL_FLAG = "dhw_manual"             # 0.61.0: dashboard asks for one more charge today
 MANUAL_CANCEL_FLAG = "dhw_manual_cancel"
@@ -519,6 +523,7 @@ def track(st: Dict[str, Any], now: float, dhw_on: bool, load_temp: Optional[floa
         day = _local(float(run["start"])).date().isoformat()
         ds = day_state(st, day)
         ds["charges"] += 1
+        st["retry"] = None                         # 0.131.0: the missed charge has been made up for
         if ds["mandatory_done"] and ds.get("manual") == "pending":
             ds["manual"] = "done"                  # 0.61.0: a charge by hand fulfils it as well
         elif ds["mandatory_done"]:
@@ -692,6 +697,11 @@ def prepare(st: Dict[str, Any], now: float, dem: Dict[str, Any], ta_hourly: Sequ
     first = max(0.0, ws_h)
     if dem.get("kind") == "extra" and dem.get("extra_from_h"):
         first = max(first, float(dem["extra_from_h"]))   # not before the top sensor is below the threshold
+    again = retry(st, dem.get("day"))
+    if again:                                       # 0.131.0: a go without a charge – not at once again
+        at_h = (float(again["at"]) - now) / 3600.0
+        dur0 = float(np.clip(dem["heat_kwh"] / rate0, *DUR_RANGE_H)) + (0.0 if running else preheat_at(st, t_at(0)))
+        first = max(first, min(at_h, max(at_h - (RETRY_H - RETRY_MIN_H), we_h - dur0)))
     if first >= H or first >= we_h:
         return out
     local = _local(now)
@@ -843,9 +853,15 @@ def precharge_kw(last_kw: float, steady_kw: float) -> float:
 
 
 # -- go output ------------------------------------------------------------------------------
-def go_step(st: Dict[str, Any], now: float, dhw_on: bool, start_now: bool, dem: Dict[str, Any],
-            allowed: bool) -> Optional[str]:
-    """Advance the go output; returns an event ("go", "done", "no_demand") or None."""
+def retry(st: Dict[str, Any], day: Optional[str]) -> Optional[Dict[str, Any]]:
+    """The missed charge of ``day`` (0.131.0): ``since`` first go, ``at`` earliest next start, ``n`` goes in vain."""
+    r = st.get("retry")
+    return r if isinstance(r, dict) and r.get("day") == day and r.get("at") else None
+
+
+def go_step(st: Dict[str, Any], now: float, dhw_on: bool, start_now: bool, dem: Dict[str, Any], allowed: bool,
+            load_temp: Optional[float] = None, top_temp: Optional[float] = None) -> Optional[str]:
+    """Advance the go output; returns an event ("go", "done", "retry", "no_demand") or None."""
     g = st.get("go")
     if g:
         if dhw_on:
@@ -855,7 +871,17 @@ def go_step(st: Dict[str, Any], now: float, dhw_on: bool, start_now: bool, dem: 
             return "done"
         if not g.get("seen_on") and now - float(g["since"]) >= float(config.DHW_GO_MINUTES) * 60.0:
             st["go"] = None
-            ds = day_state(st, g.get("day") or _local(now).date().isoformat())
+            day = g.get("day") or _local(now).date().isoformat()
+            if heat_needed(st, load_temp) >= MIN_HEAT_KWH and (top_temp is None or float(top_temp) < float(config.DHW_EXTRA_CHARGE_BELOW_C)):
+                before = retry(st, day) or {}
+                st["retry"] = {"day": day, "since": before.get("since") or g["since"], "at": now + RETRY_H * 3600.0,
+                               "n": int(before.get("n") or 0) + 1}
+                LOGGER.warning("DHW go ended after %s min without a charge although the tank needs heat (load %s, top %s °C) – "
+                               "another %s charge is planned from %s on", config.DHW_GO_MINUTES, load_temp, top_temp,
+                               g.get("kind"), _local(st["retry"]["at"]).strftime("%H:%M"))
+                return "retry"
+            st["retry"] = None
+            ds = day_state(st, day)
             if g.get("kind") == "manual":
                 ds["manual"] = "no_demand"
             else:

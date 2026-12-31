@@ -43,8 +43,9 @@ The list of everything that is not finished. Update it when something lands or a
 Without a date, because the owner's house cannot test them: guided setup, more PV forecasts, sun heat without PV.
 
 ### Waiting for data
-- **Corrections of the lowering:** relearn `kv` with the basement valve open, morning part of the daily pattern, start delay of
-  the compressor in the plan, comfort start from the measured room. The lowering log only collects while the storage plan is in charge.
+- **Start and stop delay, calm controller C** (`hp_delay_in_plan`, `cascade_calm`, 0.131.0, under trial): check on 9 January.
+- **Corrections of the lowering:** relearn `kv` with the basement valve open, morning part of the daily pattern, comfort
+  start from the measured room. The lowering log only collects while the storage plan is in charge.
 - **Sweet spot of the compressor:** COP per frequency on mild days and a reaction to BT16 before a defrost. Analysis only until
   the owner's CSV is there; he wants nothing built before.
 - **Remove the older correction variants** that overlap: after the check on 9 January.

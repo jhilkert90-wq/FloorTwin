@@ -26,7 +26,7 @@ configuration:
     description: 'Eigener Sollwert für das Kühlen. Leer = derselbe Sollwert wie beim Heizen.'
   indoor_temp_entity:
     name: '[Kern] Raumtemperatur'
-    description: 'Der Raumfühler, den FloorTwin auf dem Sollwert hält. Nimm einen verlässlichen Wert, z. B. den Mittelwert der Wohnräume.'
+    description: 'Der Raumfühler, den FloorTwin auf dem Sollwert hält. Nimm einen verlässlichen Wert, z. B. den Mittelwert mehrerer Räume oder einen Fühler im Flur; das Wohnzimmer allein ist ungenauer.'
   outdoor_temp_entity:
     name: '[Kern] Außentemperatur'
     description: 'Außenfühler, am besten der der Wärmepumpe. Er bestimmt, wie viel Wärme das Haus verliert.'

@@ -62,6 +62,18 @@ alles Nötige und wirkt ab dem nächsten Zyklus.
    | `inlet_temp_entity` | Rücklauftemperatur, nötig, um das Haus zu lernen |
    | `thermal_power_entity` | Wärmeleistung, falls du einen Wärmemengenzähler hast; ohne ihn gilt Wärme = Durchfluss × Spreizung, dann `flow_rate_entity` oder den Durchfluss in der Einrichtung eintragen |
 
+   **Welcher Raumfühler?** FloorTwin lernt das Haus von genau einem Sensor, dem in `indoor_temp_entity`. Speicherplan und
+   Regler C nutzen beide diesen Sensor.
+   - Gut geeignet ist der Mittelwert mehrerer Räume oder ein einzelner Fühler im Flur, ohne direkte Sonne, Kamin, Zugluft oder
+     Heizkreisverteiler in der Nähe. In einem Testhaus sagte das Modell die Raumtemperatur mit einem Flurfühler genauso gut
+     voraus wie mit dem Mittelwert.
+   - Nur das Wohnzimmer ist eine Notlösung. Kamin, Sonne und Personen wirken dort direkt: Im Testhaus war der Fehler der
+     Vorhersage doppelt so groß (nach 8 Stunden 0,24 statt 0,12 K), und wenn der Kamin brennt, werden die anderen Räume
+     leicht zu kühl. Ein zweiter Fühler in einem ruhigen Raum, mit dem ersten gemittelt, hilft schon deutlich.
+   - Räume, deren Komfort dir wichtig ist, gewichtest du unter **Diagnose → Räume**. So zählen sie, ohne das Hausmodell zu
+     stören.
+   - Wechselst du den Sensor später, lernt FloorTwin das Haus aus dem Verlauf des neuen Sensors in Home Assistant neu.
+
    Die Einheit liest FloorTwin von jedem Sensor (W oder kW, °C oder °F, l/min oder m³/h); Zeitzone
    und Währung kommen aus den allgemeinen Einstellungen von Home Assistant.
 2. **Prüfe die Einrichtung.** **Einstellungen → Einrichtung prüfen** (0.94.0) zeigt jeden Punkt

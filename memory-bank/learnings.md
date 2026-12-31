@@ -1,5 +1,13 @@
 # Learnings
 
+## The house learned from one room sensor (2026-12-31, owner's export of 13:09, asked by the owner)
+- Fit code of FloorTwin with heat balance, one room sensor at a time, 13 Nov to 31 Dec, 5 held-out blocks, measured weather and heat,
+  windows without fire. Error of the sensor's own forecast after 8 / 24 h [K]: reference 0.120 / 0.177, Flur EG 0.125 / 0.168,
+  Flur OG 0.122 / 0.181, mean of 8 rooms 0.123 / 0.190, WZ + Flur OG 0.152 / 0.221, WZ 0.240 / 0.333, Küche 0.229 / 0.298, AZ 0.242 / 0.284.
+- The model learned from WZ, used on the reference: 0.204 / 0.260. It sees half the room's storage (cr 13 against 26 kWh/K) and a
+  fire of 3.9 against 2.0 kW; the heat needed at 0 °C is nearly the same (2.25 against 2.36 kW).
+- One hallway sensor is enough; the comfort of other rooms belongs in the room weights. One house, one winter only.
+
 ## Order of the three costs (2026-12-31, owner's exports of 09:36 and 13:09)
 - The curve lacked `kv` × open share: valve open since 20 Dec, 0.42 kW = 10 kWh a day. Plan of 09:31: curve 3.54 → 4.30 € (plan 3.29 €).
   December in the statistics: 197.83 → 207.16 €, saving 53.10 → 62.43 €; the two negative days (25 and 28 Dec) became positive.

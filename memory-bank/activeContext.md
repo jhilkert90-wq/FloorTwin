@@ -8,6 +8,8 @@ release, and move finished blocks unchanged to the top of `activeContext-archive
 ## Current state
 - FloorTwin (newest version 0.132.1) controls the owner's heating (`mode: active`, weighted room control since 2026-12-19). Since 30 Dec 14:23
   controller C is in charge (`storage_mode: shadow`, `cascade_autotune` on), before that the storage plan. `productContext.md` describes the installation.
+- Documentation (31 Dec, unreleased): which room sensor suits (hallway or mean, not the living room alone), approved by the owner; numbers in
+  `learnings.md`.
 - 0.132.1 (31 Dec): the heating curve's cost contains the open basement valve; the owner's order of costs is a test. Open for him:
   `storage_comfort_reserve_k` 0.1 makes the plan dearer than controller C after a pause (see `learnings.md`). README savings predate the fix.
 - 0.132.0 (31 Dec): controller C goes on heating right after hot water (`cascade_after_dhw`), asked for by the owner, under trial;

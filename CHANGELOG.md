@@ -8,6 +8,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+### Changed
+- The documentation and the description of `indoor_temp_entity` now say which room sensor suits: the mean of several rooms or a single
+  sensor in a hallway. The living room alone works, but its forecast was half as accurate in a test house. Nothing changes in the control.
+
 ## [0.132.1] - 2026-12-31
 
 ### Fixed

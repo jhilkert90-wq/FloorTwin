@@ -718,7 +718,8 @@ du schaltest **Entwicklung → Fehlende Wärme im Plan** ein.
 In jedem Zyklus prüft FloorTwin jeden Eingang, den es liest: alle Entitäten aus den Optionen, die geschalteten
 Rücklaufventile und die Raum-, Rücklauf- und Vorlaufsensoren der Heizkreise. Ein Eingang, der fehlt oder
 `unavailable` oder `unknown` meldet, gilt als ausgefallen, ebenso ein Wert, den kein solcher Sensor haben kann,
-etwa −127 °C oder 85 °C im Wohnzimmer (0.133.1). Er wird als *ausgefallen* gemeldet, wenn er
+etwa −127 °C oder 85 °C im Wohnzimmer (0.133.1), und ein Status von Warmwasser oder Abtauung, der seit Stunden an
+ist (0.133.2). Er wird als *ausgefallen* gemeldet, wenn er
 bei der nächsten Prüfung noch fehlt (nach etwa 5 Minuten oder mehr), als *wieder da* mit der Dauer, wenn er
 zurück ist, und als *kurz ausgefallen*, wenn er bis zur nächsten Prüfung zurück war. Ein Zyklus, der Home
 Assistant nicht erreichte, wird als *Home Assistant nicht erreichbar* mit der Dauer gemeldet.
@@ -798,6 +799,10 @@ aussetzen.
   ihren Wert, bis der Sensor wieder da ist, denn nicht gemessene Wärme ist keine unerklärte Wärme.
 - **Status von Warmwasser, Abtauung oder Kamin (0.108.2):** Der letzte Wert gilt 30 Minuten weiter, damit eine Ladung
   nicht doppelt zählt. Danach gilt der Status als aus.
+- **Status von Warmwasser oder Abtauung, der an bleibt (0.133.2):** Keine Ladung dauert länger als 6 Stunden und keine
+  Abtauung länger als 2. Danach meldet FloorTwin den Status, regelt ohne ihn weiter (unter „Warum?“ steht *Status
+  hängt*) und verwendet ihn wieder, sobald er einmal aus war. Das kommt vor, wenn ein Helfer nicht zurückgeschaltet
+  wird, weil Home Assistant während der Ladung neu gestartet ist.
 
 **Wenn eine Berechnung mit einem Fehler endet (0.133.1).** Der Status heißt dann *Fehler*, es wird kein Sollwert berechnet,
 und `last_updated` bleibt beim letzten guten Zyklus stehen; deine Automation geht deshalb nach 45 Minuten auf die

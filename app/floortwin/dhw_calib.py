@@ -118,6 +118,7 @@ def preheat(cpr: List[tuple], a: float, b: float) -> Dict[str, Any]:
 
 def evaluate(events: Dict[str, List[tuple]], since: float, until: float) -> Dict[str, Any]:
     """Charges and cooling profiles from history events {key: [(epoch, value)]} over [since, until)."""
+    from .blocking import MAX_ON_H
     from .dhw import CHARGE_MIN_MINUTES
     s = {k: sorted((float(t), v) for t, v in (v or []) if t is not None and v is not None)
          for k, v in events.items()}
@@ -132,8 +133,8 @@ def evaluate(events: Dict[str, List[tuple]], since: float, until: float) -> Dict
             start = None
     charges = []
     for a, b in runs:
-        if b <= since or a >= until or (b - a) / 60.0 < CHARGE_MIN_MINUTES:
-            continue
+        if b <= since or a >= until or (b - a) / 60.0 < CHARGE_MIN_MINUTES or (b - a) / 3600.0 > MAX_ON_H:
+            continue                                       # 0.133.2: a status that hung for hours is no charge
         c: Dict[str, Any] = {"start": a, "end": b, "hours": round((b - a) / 3600.0, 3), "planned": None,
                              "source": "history"}
         if s.get("heat_w"):                                # 0.77.0: tank heat and the defrosts' floor heat apart

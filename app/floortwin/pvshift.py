@@ -86,7 +86,7 @@ def _rows(log_path: str, since: float) -> Tuple[List[Tuple[float, List[float]]],
     meas: List[Tuple[float, float]] = []
     for path in (log_path + ".1", log_path):
         try:
-            fh = open(path, encoding="utf-8")
+            fh = open(path, encoding="utf-8", errors="replace")
         except OSError:
             continue
         with fh:

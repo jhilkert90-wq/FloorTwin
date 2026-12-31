@@ -615,8 +615,7 @@ def expert_save(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
                 return {"ok": False, "message": t("{key}: keine Zahl.", key=key)}
             if not lo <= raw <= hi:
                 return {"ok": False, "message": t("{key}: Bitte eine Zahl von {a} bis {b} eingeben.", key=key, a=lo, b=hi)}
-        value = config._coerce(default, raw)
-        changes[key] = value
+        changes[key] = config._coerce(default, config.typed(key, raw))
     if not changes:
         return {"ok": False, "message": t("Nichts geändert.")}
     for low, high in config.PAIRS:
@@ -633,7 +632,7 @@ def expert_cleanup() -> Dict[str, Any]:
     from .. import supervisor
     saved = supervisor.read_options()
     drop = [k for k, v in saved.items() if k in config.DEFAULTS and k not in config.BASIC
-            and config._coerce(config.DEFAULTS[k], v) == config.DEFAULTS[k]]
+            and config._coerce(config.DEFAULTS[k], config.typed(k, v)) == config.DEFAULTS[k]]
     if not drop:
         return {"ok": True, "message": t("Keine gespeicherten Standardwerte – nichts aufzuräumen."), "removed": 0}
     keep = {k: v for k, v in saved.items() if k not in drop}

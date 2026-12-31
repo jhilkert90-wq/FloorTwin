@@ -39,7 +39,7 @@ def read_rows(log_path: str) -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
     for path in (log_path + ".1", log_path):
         try:
-            fh = open(path, encoding="utf-8")
+            fh = open(path, encoding="utf-8", errors="replace")
         except OSError:
             continue
         with fh:

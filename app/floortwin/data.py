@@ -140,6 +140,14 @@ def _after_first(events: Sequence[Tuple[pd.Timestamp, Optional[float]]], index: 
     return np.asarray(index >= min(utc(t) for t, _ in events))
 
 
+def _hangs(status: pd.Series) -> pd.Series:
+    """0.133.2: minutes of a hot-water status that stays on for longer than any charge takes (a helper nobody switched
+    back).  The heat pump heated the floor in there, or not: not known, so not learned from."""
+    from .blocking import MAX_ON_H
+    on = status > 0.5
+    return on & (on.groupby((on != on.shift()).cumsum()).transform("size") > MAX_ON_H * 60.0)
+
+
 def pv_gaps(pv: pd.Series) -> pd.Series:
     """Minutes without a PV reading that hide sunshine (0.108.2): by daylight, with ``PV_GAP_W`` or more
     right before or after the gap.  Inverters that sleep at night or in the dusk are no gap."""
@@ -168,7 +176,8 @@ def grid_from_events(
     dhw_min = m.get("dhw")
     dhw_gone = None
     if dhw_min is not None:                      # 0.108.2: an outage in mid-charge is not "off"
-        dhw_min = m["dhw"] = dhw_min.ffill(limit=STATUS_HOLD_MIN)
+        dhw_min = dhw_min.ffill(limit=STATUS_HOLD_MIN)
+        dhw_min = m["dhw"] = dhw_min.mask(_hangs(dhw_min))
         dhw_gone = dhw_min.isna() & _after_first(events["dhw"], dhw_min.index)
     if "power_w" in m:
         power = m["power_w"] / 1000.0

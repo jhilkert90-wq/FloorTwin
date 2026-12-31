@@ -23,7 +23,7 @@ import os
 import threading
 import time
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from . import config, pvforecast, units
 from .i18n import t
@@ -34,6 +34,7 @@ STORE = "health.json"
 NOTIFY_ENTITY = "sensor.floortwin_notification"
 BAD_STATES = ("unavailable", "unknown", "", "nan", "inf", "-inf")   # 0.95.1: nan / inf = no value
 IMPLAUSIBLE = "implausible"
+HANGS = "hangs"                                      # 0.133.2: a hot-water or defrost status on for hours
 CONFIRM_MIN = 5.0
 MAX_EVENTS = 200
 HISTORY_DAYS = 7
@@ -164,6 +165,8 @@ def _message(events: List[Dict[str, Any]]) -> str:
     for ev in events:
         if ev["kind"] == "failed" and ev.get("state") == IMPLAUSIBLE:
             parts.append(t("Unmöglicher Messwert, FloorTwin verwendet ihn nicht: {role} ({entity})", role=ev["role"], entity=ev["entity"]))
+        elif ev["kind"] == "failed" and ev.get("state") == HANGS:
+            parts.append(t("Hängt seit Stunden auf „an“, FloorTwin regelt ohne ihn weiter: {role} ({entity})", role=ev["role"], entity=ev["entity"]))
         elif ev["kind"] == "failed":
             parts.append(t("Ausgefallen: {role} ({entity})", role=ev["role"], entity=ev["entity"]))
         elif ev["kind"] == "recovered":
@@ -177,11 +180,12 @@ def _message(events: List[Dict[str, Any]]) -> str:
     return "; ".join(parts)
 
 
-def update(ha: Any, states: Dict[str, Any], now: float, pub: Any = None) -> Dict[str, Any]:
-    """Check the inputs of this cycle, record events, write the notification sensor."""
+def update(ha: Any, states: Dict[str, Any], now: float, pub: Any = None, hangs: Iterable[str] = ()) -> Dict[str, Any]:
+    """Check the inputs of this cycle, record events, write the notification sensor.  ``hangs``: the status
+    entities the last cycle left out (:func:`floortwin.blocking.hanging`)."""
     watched = inputs()
     roles = dict(watched)
-    bad = failed_now(states, watched)
+    bad = {**{e: HANGS for e in hangs if e in roles}, **failed_now(states, watched)}
     with _LOCK:
         data = load()
         pending: Dict[str, str] = dict(data.get("pending") or {})     # seen failed, not yet confirmed

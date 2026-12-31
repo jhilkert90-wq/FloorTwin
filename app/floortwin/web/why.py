@@ -278,6 +278,9 @@ def explain(row: Optional[Dict[str, Any]], lock_minutes: Optional[float] = None,
     if held.get("mode"):
         out.append(_item("Betriebsart fehlt", t("{e} liefert seit {n} min keinen Wert – FloorTwin rechnet mit dem letzten ({v}).",
                                                 e=held["mode"].get("entity"), n=_de(held["mode"].get("age_min"), 0), v=held["mode"].get("value"))))
+    for e, hours in (row["status_hangs"].items() if isinstance(row.get("status_hangs"), dict) else ()):      # 0.133.2
+        out.append(_item("Status hängt", t("{e} steht seit {h} h auf „an“. So lange dauert keine Ladung und keine Abtauung, deshalb regelt FloorTwin ohne ihn "
+                                           "weiter. Bitte prüfen, warum er nicht ausgeht.", e=e, h=_de(hours, 0))))
     if row.get("status") == outputs.STATE_NETWORK:
         out.append(_item("Home Assistant", t("war beim letzten Regelzyklus nicht erreichbar, der letzte Vorlauf bleibt. FloorTwin versucht es jede Minute wieder.")))
     if row.get("status") == outputs.STATE_MISSING_SENSORS and isinstance(row.get("missing"), list):

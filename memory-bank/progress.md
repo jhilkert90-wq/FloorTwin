@@ -1,5 +1,11 @@
 # Progress
 
+## Fixed (0.133.2, code review, second part)
+- A hot-water or defrost status that hangs on "on" (`blocking.hanging`, `cycle._ignore_hanging`): off after 6 / 2 h, reported, not learned from.
+- Entities typed with a space or capitals (`config.typed`); unreadable bytes in the log; memory of the export (`export._write_cycles`); a nightly run
+  that hangs (`fit.MAX_RUN_H`).
+- Tests: `tests/test_status_hangs.py`, `test_log_rotation.py`, `test_export.py`, `test_review_parts.py`.
+
 ## Fixed (0.133.1, code review)
 - Control: one broken value (state, option) no longer ends every cycle; status 7 with the time of the last good cycle; frequency cap released when
   FloorTwin controls nothing; impossible sensor values, target / mode / outdoor sensor away for long; clock set back; weather time-outs.

@@ -60,6 +60,8 @@ def value(sts: Dict[str, Any], entity: str) -> Optional[float]:
 
 def _overlay(r: Dict[str, Any], sts: Dict[str, Any], now: float) -> Dict[str, Any]:
     out = dict(r)
+    if isinstance(r.get("status_hangs"), dict):                  # 0.133.2: the control takes these as off
+        sts = {**sts, **{e: dict(sts.get(e) or {}, state="off") for e in r["status_hangs"]}}
     m = read_measurement(HAClient, sts, now)
     meas = dict(r.get("meas") or {})
     for k in MEASURED:

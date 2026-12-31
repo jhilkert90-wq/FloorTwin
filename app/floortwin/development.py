@@ -86,7 +86,7 @@ def _changes(path: str, since: float) -> List[Dict[str, float]]:
     out, last = [], None
     for name in (path + ".1", path):
         try:
-            fh = open(name, encoding="utf-8")
+            fh = open(name, encoding="utf-8", errors="replace")
         except OSError:
             continue
         with fh:
@@ -134,7 +134,7 @@ def _expected(path: str, since: float) -> List[Dict[str, float]]:
     out = []
     for name in (path + ".1", path):
         try:
-            fh = open(name, encoding="utf-8")
+            fh = open(name, encoding="utf-8", errors="replace")
         except OSError:
             continue
         with fh:
@@ -264,7 +264,7 @@ def _fires(path: str) -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
     for name in (path + ".1", path):
         try:
-            fh = open(name, encoding="utf-8")
+            fh = open(name, encoding="utf-8", errors="replace")
         except OSError:
             continue
         with fh:
@@ -489,7 +489,7 @@ def _falls(path: str, since: float) -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
     for name in (path + ".1", path):
         try:
-            fh = open(name, encoding="utf-8")
+            fh = open(name, encoding="utf-8", errors="replace")
         except OSError:
             continue
         with fh:
@@ -580,7 +580,7 @@ def _charges(path: str, since: float) -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
     for name in (path + ".1", path):
         try:
-            fh = open(name, encoding="utf-8")
+            fh = open(name, encoding="utf-8", errors="replace")
         except OSError:
             continue
         with fh:
@@ -648,7 +648,7 @@ def _calm_rows(path: str, since: float) -> List[Tuple[float, float, float, bool]
     out = []
     for name in (path + ".1", path):
         try:
-            fh = open(name, encoding="utf-8")
+            fh = open(name, encoding="utf-8", errors="replace")
         except OSError:
             continue
         with fh:
@@ -888,7 +888,7 @@ def _after_rows(path: str, since: float) -> List[Dict[str, Any]]:
     charging = False
     for name in (path + ".1", path):
         try:
-            fh = open(name, encoding="utf-8")
+            fh = open(name, encoding="utf-8", errors="replace")
         except OSError:
             continue
         with fh:

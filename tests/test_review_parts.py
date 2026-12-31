@@ -2,6 +2,7 @@
 import io
 import math
 import os
+import subprocess
 import threading
 import zipfile
 from datetime import date, datetime, timedelta, timezone
@@ -13,7 +14,7 @@ from fastapi.testclient import TestClient
 
 from floortwin import (__main__ as main, balance, balance_csv, balance_job, config, cycle, dhw, fit, forecast, freqlimit, ha as hamod,
                        health, heatwindow, household, hpdelay, hpdrive, import_job, influx_import as ii, price, pvshift, report, state,
-                       stats, supervisor, units)
+                       stats, supervisor, units, valves)
 from floortwin.web import circuits, data as webdata, server, settings, setup
 
 from .fake_ha import FakeHA
@@ -58,6 +59,25 @@ def test_the_page_refuses_what_the_control_cannot_use(monkeypatch, tmp_path):
     assert (config.HP_FREQ_LIMIT_MIN_HZ, config.HP_FREQ_LIMIT_MAX_HZ, config.TWO_NODE_CR) == (95, 110, 7.5)
 
 
+@pytest.mark.parametrize("typed", [" sensor.room", "sensor.room \n", "\u200bsensor.room", "sensor.room\u00a0", "Sensor.Room", "\ufeffsensor.room\t"])
+def test_an_entity_copied_with_a_space_is_found(typed, monkeypatch):
+    """0.133.2: the sensor counted as missing, and the space cannot be seen in the options."""
+    config.set_option("indoor_temp_entity", typed)
+    assert config.INDOOR_TEMP_ENTITY == config.OPTIONS["indoor_temp_entity"] == config.INDOOR_TEMP_ENTITY_ID == "sensor.room"
+    saved = {}
+    monkeypatch.setattr(supervisor, "save_options", lambda c: (saved.update(c), (True, "ok"))[1])
+    monkeypatch.setattr(config, "load", lambda path="": {})
+    assert settings.expert_save({"values": {"hp_supply_setpoint_entity": typed}})["ok"] and saved == {"hp_supply_setpoint_entity": "sensor.room"}
+
+
+def test_other_texts_keep_their_letters_and_a_password_every_character():
+    for key, value in {"mqtt_username": " Anna ", "mqtt_password": " Se cret ", "return_valve_entities": " Binary_sensor.a, binary_sensor.B ;binary_sensor.c ",
+                       "notify_service": "notify.Mobile_App_Phone ", "dhw_go_format": "On/Off"}.items():
+        config.set_option(key, value)
+    assert (config.MQTT_USERNAME, config.MQTT_PASSWORD, config.NOTIFY_SERVICE) == ("Anna", " Se cret ", "notify.mobile_app_phone")
+    assert config.DHW_GO_FORMAT == "On/Off" and valves.entities() == ["binary_sensor.a", "binary_sensor.b", "binary_sensor.c"]
+
+
 # ---------------------------------------------------------------- time of day
 @pytest.mark.parametrize("text,time", [("03:15", (3, 15)), ("24:00", (0, 0)), ("25:00", (4, 5)), ("7", (4, 5)), ("", (4, 5)), ("12:60", (4, 5)),
                                        (None, (4, 5)), (" 6:05 ", (6, 5))])
@@ -84,6 +104,32 @@ def test_the_nights_output_does_not_grow_for_good(tmp_path):
     lines = path.read_text().splitlines()
     assert lines[-1] == "line 4999" and lines[0].startswith("line ") and len(lines) < 100
     fit._trim_log(str(tmp_path / "none"))
+
+
+def test_a_nightly_run_that_hangs_is_ended(monkeypatch, caplog):
+    """0.133.2: it kept every later night and every import away until the add-on was restarted."""
+    started = []
+    real = subprocess.Popen
+
+    def popen(*a, **k):
+        started.append(1)
+        return real(["sleep", "60"])
+    monkeypatch.setattr(fit.subprocess, "Popen", popen)
+    monkeypatch.setattr(fit, "_PROC", None)
+    config.set_option("two_node_fit_enabled", True)
+    night = NOW.astimezone().replace(hour=5)
+    assert fit.maybe_start(night) == "started" and fit.running()
+    first = fit._PROC
+    try:
+        assert fit.maybe_start(night + timedelta(days=1)) is None and first.poll() is None           # at work: left alone
+        monkeypatch.setattr(fit, "_SPAWNED", fit._SPAWNED - 3600.0 * fit.MAX_RUN_H)
+        assert fit.maybe_start(night + timedelta(days=1)) == "started" and len(started) == 2
+        assert first.poll() is not None and fit.running() and fit._PROC is not first
+        assert any("ended, the next one can start" in m for m in caplog.messages)
+    finally:
+        for proc in (first, fit._PROC):
+            proc.kill()
+            proc.wait()
 
 
 # ---------------------------------------------------------------- hot water over midnight

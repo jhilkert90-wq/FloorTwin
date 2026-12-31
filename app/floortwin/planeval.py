@@ -43,7 +43,7 @@ def read_rows(path: str, since: Optional[datetime] = None, until: Optional[datet
     out = []
     for p in (path + ".1", path):
         try:
-            with open(p, encoding="utf-8") as fh:
+            with open(p, encoding="utf-8", errors="replace") as fh:
                 for line in fh:
                     if '"cycle"' not in line:
                         continue

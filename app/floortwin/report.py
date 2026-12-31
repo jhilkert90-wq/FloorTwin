@@ -109,7 +109,7 @@ def load_log(path: str, since: Optional[pd.Timestamp] = None,
     for p in (path + ".1", path):
         if not os.path.exists(p):
             continue
-        with open(p, encoding="utf-8") as fh:
+        with open(p, encoding="utf-8", errors="replace") as fh:
             for line in fh:
                 line = line.strip()
                 if not line:
@@ -401,7 +401,7 @@ def history_table(path: str, limit: int = 60) -> pd.DataFrame:
     rows = []
     if not os.path.exists(path):
         return pd.DataFrame()
-    with open(path, encoding="utf-8") as fh:
+    with open(path, encoding="utf-8", errors="replace") as fh:
         lines = fh.readlines()[-limit:]
     for line in lines:
         try:

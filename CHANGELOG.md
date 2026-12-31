@@ -8,6 +8,25 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.133.2] - 2026-12-31
+
+More faults from the same code review. With working sensors the heating runs as before.
+
+### Fixed
+**Control, with the storage plan and with controller C**
+- **A hot-water or defrost status that stays on** (a helper nobody switched back because Home Assistant restarted during the charge, or the wrong
+  entity) kept FloorTwin from controlling for as long as it lasted; in a simulated house with controller C the room was 2 K too warm after a day.
+  After 6 hours, a defrost after 2, FloorTwin now reports the status, controls without it and uses it again once it has been off. Nothing is learned
+  from such hours.
+- **An entity entered with a space, an invisible character or capital letters** (copied from a chat or a web page) was not found, and the sensor counted as
+  missing.
+
+**Pages and learning**
+- **Unreadable characters in the control log**, as a power failure can leave them, kept the log evaluation and *Plan gegen Wirklichkeit* from opening, and the
+  unexplained heat from being recomputed for new parameters, until the log had been replaced weeks later.
+- **The export of the whole log** needed 400 MB of memory, too much for a small computer. Now it needs about 10 MB.
+- **A nightly learning run that hangs** is ended after 20 hours. Before, no later night learned anything until the add-on was restarted.
+
 ## [0.133.1] - 2026-12-31
 
 A code review that looked for unusual settings and faults. With working sensors and valid options the heating runs as before.
@@ -2923,7 +2942,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.133.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.133.2...HEAD
+[0.133.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.133.1...v0.133.2
 [0.133.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.133.0...v0.133.1
 [0.133.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.132.1...v0.133.0
 [0.132.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.132.0...v0.132.1

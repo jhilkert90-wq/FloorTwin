@@ -1311,12 +1311,16 @@ def main(argv=None) -> int:
 # ---------------------------------------------------------------------------
 _PROC: Optional[subprocess.Popen] = None
 _CTUNE_TRIED: Any = None                        # 0.126.0: the options controller C was tuned for at once, one try each
+MAX_RUN_H = 20.0                                # 0.133.2: a run that takes longer hangs; before the next night's
+_SPAWNED = 0.0                                  # time.monotonic() of the last start
 
 
 def _spawn(*args: str) -> subprocess.Popen:
     """``floortwin.fit`` as a low-priority process of its own, so the control loop never waits."""
+    global _SPAWNED
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     _trim_log(_path("fit_run.log"))
+    _SPAWNED = time.monotonic()
     # The child keeps its own copy of the file descriptor; the parent closes its copy right away.
     with open(_path("fit_run.log"), "a", encoding="utf-8") as log:
         return subprocess.Popen([sys.executable, "-m", "floortwin.fit", *args], cwd=root, stdout=log,
@@ -1362,8 +1366,21 @@ def _due(now_local: datetime, last: Optional[Dict[str, Any]]) -> bool:
 
 
 def running() -> bool:
-    """The nightly run is at work (only known to the process that started it)."""
-    return _PROC is not None and _PROC.poll() is None
+    """The nightly run is at work (only known to the process that started it).
+
+    0.133.2: a run that hangs is ended after ``MAX_RUN_H``.  Before, no night learned any more and no import could be
+    applied until the add-on was restarted."""
+    if _PROC is None or _PROC.poll() is not None:
+        return False
+    if time.monotonic() - _SPAWNED < MAX_RUN_H * 3600.0:
+        return True
+    LOGGER.warning("The nightly run has taken more than %.0f h – ended, the next one can start", MAX_RUN_H)
+    _PROC.kill()
+    try:
+        _PROC.wait(5.0)
+    except subprocess.TimeoutExpired:            # waits for the disk: cannot be ended
+        return True
+    return False
 
 
 def needs_s0_migration() -> bool:
@@ -1385,11 +1402,10 @@ def maybe_start(now_local: Optional[datetime] = None) -> Optional[str]:
     global _PROC
     if not config.TWO_NODE_FIT_ENABLED:
         return None
+    if running():
+        return None
     if _PROC is not None:
-        code = _PROC.poll()
-        if code is None:
-            return None
-        LOGGER.info("Two-node nightly fit finished (rc=%s)", code)
+        LOGGER.info("Two-node nightly fit finished (rc=%s)", _PROC.poll())
         _PROC = None
     from . import import_job
     if import_job.running():                    # 0.108.0: both write the profiles and the store's request

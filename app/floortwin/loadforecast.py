@@ -63,8 +63,8 @@ def _hold(events: List[tuple], t: float) -> Optional[float]:
     return value
 
 
-def interval_energies(ha: Any, since: float, until: float, dhw_unknown: Optional[bool] = None
-                      ) -> Optional[Dict[str, float]]:
+def interval_energies(ha: Any, since: float, until: float, dhw_unknown: Optional[bool] = None,
+                      no_dhw: bool = False) -> Optional[Dict[str, float]]:
     """Exact energies over [since, until) from the held HA history.
 
     Returns ``heat_mean_kw`` (heat into the floor, DHW = 0 apart from defrosts; observer input),
@@ -73,6 +73,7 @@ def interval_energies(ha: Any, since: float, until: float, dhw_unknown: Optional
     ``heat_hours`` and ``hours``.  None when the thermal power is unknown for
     more than half of the interval.  ``dhw_unknown`` (0.108.2): what counts while the hot-water status is
     unavailable since before ``since`` (its last value) – as "off" the heat of a charge went into the floor.
+    ``no_dhw`` (0.133.2): the hot-water status hangs on "on", all heat counts for the floor.
     """
     if not config.THERMAL_POWER_ENTITY or until - since < 60 or until - since > 2 * 3600:
         return None
@@ -80,7 +81,7 @@ def interval_energies(ha: Any, since: float, until: float, dhw_unknown: Optional
         from .fit import parse_history
 
         entities = {"power_w": config.THERMAL_POWER_ENTITY}
-        if config.DHW_STATUS_ENTITY:
+        if config.DHW_STATUS_ENTITY and not no_dhw:
             entities["dhw"] = config.DHW_STATUS_ENTITY
         if config.POWER_CONSUMPTION_ENTITY:
             entities["el_w"] = config.POWER_CONSUMPTION_ENTITY

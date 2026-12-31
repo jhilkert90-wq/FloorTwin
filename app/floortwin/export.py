@@ -9,12 +9,14 @@ numbers only (the Home Assistant token comes from the Supervisor and is never st
 
 from __future__ import annotations
 
+import csv
 import io
 import json
 import os
 import zipfile
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from itertools import islice
+from typing import Any, Dict, Iterator, List, Optional
 
 import pandas as pd
 
@@ -109,12 +111,13 @@ def _flatten(d: Any, prefix: str = "") -> Dict[str, Any]:
     return out
 
 
-def read_cycles(days: Optional[float]) -> List[Dict[str, Any]]:
-    """Cycle rows of the log and its rotated part ``.1`` (0.77.1) within the last ``days`` (None = all),
-    oldest first."""
+def _since(days: Optional[float]) -> Optional[datetime]:
+    return None if days is None else datetime.now(timezone.utc) - timedelta(days=float(days))
+
+
+def iter_cycles(since: Optional[datetime]) -> Iterator[Dict[str, Any]]:
+    """Cycle rows of the log and its rotated part ``.1`` (0.77.1) from ``since`` on (None = all), oldest first."""
     path = os.path.join(_data_dir(), "floortwin_log.jsonl")
-    since = None if days is None else datetime.now(timezone.utc) - timedelta(days=float(days))
-    rows: List[Dict[str, Any]] = []
     for p in (path + ".1", path):
         try:
             with open(p, "r", encoding="utf-8", errors="ignore") as fh:
@@ -131,10 +134,39 @@ def read_cycles(days: Optional[float]) -> List[Dict[str, Any]]:
                                 continue
                         except (ValueError, TypeError):
                             continue
-                    rows.append(row)
+                    yield row
         except OSError:
             continue
-    return rows
+
+
+def read_cycles(days: Optional[float]) -> List[Dict[str, Any]]:
+    """The cycle rows within the last ``days`` (None = all) as a list."""
+    return list(iter_cycles(_since(days)))
+
+
+def _write_cycles(zf: zipfile.ZipFile, days: Optional[float]) -> Optional[Dict[str, Any]]:
+    """The cycle log as JSON lines and as a flat table; returns the newest row (None: no rows, no files).
+
+    0.133.2: row by row.  All rows of a full log (40 MB) at once took 400 MB of memory, too much for a small computer
+    that also runs Home Assistant."""
+    since = _since(days)
+    rows = iter_cycles(since)
+    newest = row = next(rows, None)
+    if row is None:
+        return None
+    columns: Dict[str, None] = {}
+    count = 0
+    with zf.open("log/cycles.jsonl", "w") as fh:
+        while row is not None:
+            fh.write((json.dumps(row, default=str) + "\n").encode("utf-8"))
+            columns.update(dict.fromkeys(_flatten(row)))
+            newest, count, row = row, count + 1, next(rows, None)
+    with zf.open("log/cycles_flat.csv", "w") as raw, io.TextIOWrapper(raw, encoding="utf-8", newline="") as text:
+        table = csv.DictWriter(text, list(columns), restval="", extrasaction="ignore", lineterminator="\n")
+        table.writeheader()
+        for row in islice(iter_cycles(since), count):       # a cycle that ended in between is not in the first file either
+            table.writerow(_flatten(row))
+    return newest
 
 
 def plan_table(row: Dict[str, Any]) -> pd.DataFrame:
@@ -224,12 +256,9 @@ def build_zip(days: Optional[float] = 7) -> bytes:
             opts[k] = "***" if opts.get(k) else ""
         zf.writestr("options.json", json.dumps(opts, indent=2, default=str))
         readme += ["", "options.json      current add-on options (effective values)"]
-        cycles = read_cycles(days)
-        if cycles:
-            zf.writestr("log/cycles.jsonl", "\n".join(json.dumps(r, default=str) for r in cycles) + "\n")
-            flat = pd.DataFrame([_flatten(r) for r in cycles])
-            zf.writestr("log/cycles_flat.csv", flat.to_csv(index=False))
-            plan = plan_table(cycles[-1])
+        newest = _write_cycles(zf, days)
+        if newest:
+            plan = plan_table(newest)
             if not plan.empty:
                 zf.writestr("tables/storage_plan_current.csv", plan.to_csv(index=False))
             readme += ["log/cycles.jsonl  every 10-min control cycle (full rows: measurement, model state, "

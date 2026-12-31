@@ -64,7 +64,7 @@ def _log_rows(paths: List[str], hours: set) -> List[Dict[str, Any]]:
     out = []
     for path in paths:
         try:
-            fh = open(path, encoding="utf-8")
+            fh = open(path, encoding="utf-8", errors="replace")
         except OSError:
             continue
         with fh:

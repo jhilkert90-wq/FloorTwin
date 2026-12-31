@@ -77,7 +77,7 @@ def records() -> List[Dict[str, Any]]:
     if "records" not in _STATE or _STATE.get("stamp") != stamp:
         out = []
         try:
-            with open(_path(), encoding="utf-8") as fh:
+            with open(_path(), encoding="utf-8", errors="replace") as fh:
                 for line in fh:
                     try:
                         r = json.loads(line)
@@ -104,7 +104,7 @@ def read_log(log_path: str, since: float) -> List[Dict[str, Any]]:
     out = []
     for path in (log_path + ".1", log_path):
         try:
-            fh = open(path, encoding="utf-8")
+            fh = open(path, encoding="utf-8", errors="replace")
         except OSError:
             continue
         with fh:

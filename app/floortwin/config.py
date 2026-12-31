@@ -16,6 +16,7 @@ import json
 import logging
 import math
 import os
+import re
 import sys
 from typing import Any, Dict, Optional, Tuple
 
@@ -364,6 +365,19 @@ def _check_pairs() -> None:
             _WARNED.pop(f"{low} > {high}", None)
 
 
+_ENTITY_KEY = re.compile(r"_(entity|entities)$|^notify_service$")
+_INVISIBLE = dict.fromkeys(map(ord, "\u200b\u200c\u200d\u2060\ufeff"))
+
+
+def typed(key: str, value: Any) -> Any:
+    """0.133.2: a text option as it was meant.  An entity copied with a space, an invisible character or a capital letter
+    was not found in Home Assistant, and its sensor counted as missing."""
+    if not isinstance(value, str) or key in SECRET_OPTIONS:
+        return value
+    value = value.translate(_INVISIBLE).strip()
+    return value.lower() if _ENTITY_KEY.search(key) else value
+
+
 def _coerce(default: Any, value: Any) -> Any:
     if value is None:
         return default
@@ -392,7 +406,7 @@ def apply(options: Dict[str, Any]) -> None:
     global _GIVEN
     _GIVEN = dict(options)
     for key, default in DEFAULTS.items():
-        setattr(_module, key.upper(), limited(key, _coerce(default, options.get(key))))
+        setattr(_module, key.upper(), limited(key, _coerce(default, typed(key, options.get(key)))))
     _check_pairs()
     if not str(_module.DATA_DIR).strip():
         _module.DATA_DIR = DEFAULTS["data_dir"]   # an empty data_dir would crash-loop the add-on

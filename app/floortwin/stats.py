@@ -431,7 +431,7 @@ def record_valve(plan: Dict[str, Any], row: Dict[str, Any]) -> bool:
 
 def _log_rows(path: str) -> Iterable[Dict[str, Any]]:
     try:
-        with open(path, encoding="utf-8") as fh:
+        with open(path, encoding="utf-8", errors="replace") as fh:
             for line in fh:
                 if '"storage"' not in line or '"heat_kw"' not in line:
                     continue
@@ -489,7 +489,7 @@ def _day_bounds(day: str) -> Tuple[datetime, datetime]:
 
 def _state_rows(path: str) -> Iterable[Dict[str, Any]]:
     try:
-        with open(path, encoding="utf-8") as fh:
+        with open(path, encoding="utf-8", errors="replace") as fh:
             for line in fh:
                 if '"state"' not in line or '"ts"' not in line:
                     continue

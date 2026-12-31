@@ -698,7 +698,8 @@ logged, unless you switch on **Entwicklung → Fehlende Wärme im Plan**.
 Every cycle FloorTwin checks each input it reads: all entity options, the switched return valves
 and the room, return and supply sensors of the circuit setup. An input that is missing,
 `unavailable` or `unknown` counts as failed, and so does a value no sensor of its kind can have, such
-as −127 °C or 85 °C in the living room (0.133.1). It is reported as *failed* when it is still gone at
+as −127 °C or 85 °C in the living room (0.133.1), or a hot-water or defrost status that has been on for hours
+(0.133.2). It is reported as *failed* when it is still gone at
 the next check (about 5 minutes or more), as *recovered* with its duration when it is back, and as
 a *short outage* when it was back by the next check. A cycle that could not reach Home Assistant
 is reported as *Home Assistant unreachable* with its duration.
@@ -778,6 +779,9 @@ stand out.
   until the sensor is back, because heat nobody measured is not unexplained.
 - **Hot-water, defrost or fireplace status (0.108.2):** the last value holds for 30 minutes, so a charge is not counted
   twice. After that the status counts as off.
+- **Hot-water or defrost status that stays on (0.133.2):** no charge takes longer than 6 hours and no defrost longer than 2.
+  After that FloorTwin reports the status, controls without it ("Warum?" says *Status hängt*) and uses it again once it has
+  been off. It happens when a helper is not switched back because Home Assistant restarted during the charge.
 
 **When a calculation ends with an error (0.133.1).** The status says *Fehler*, no setpoint is computed, and `last_updated`
 stays at the last good cycle, so your automation changes to the heating curve after 45 minutes. FloorTwin tries again

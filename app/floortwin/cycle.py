@@ -16,7 +16,7 @@ import os
 import time
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterable, List, Optional
 
 import numpy as np
 
@@ -582,6 +582,24 @@ class FloorTwin:
                 held.append(e)
         return held
 
+    def _hanging(self) -> List[str]:
+        """0.133.2: the status entities that hung in the last cycle."""
+        v = self.state.get("status_hangs")
+        return [str(e) for e in v] if isinstance(v, list) else []
+
+    def _ignore_hanging(self, states: Dict[str, Any], now: float, row: Dict[str, Any]) -> None:
+        """0.133.2: a hot-water or defrost status that has been on for hours counts as off (in ``states``, so everything
+        that reads it sees the same) until it really is off once, see :func:`floortwin.blocking.hanging`."""
+        on = {e: self.ha.get_state(e, states, is_binary=True) for e in dict.fromkeys(config.blocking_entities())}
+        before, hangs = self._hanging(), blocking.hanging(self.state, now, on)
+        for e, hours in hangs.items():
+            if e not in before:
+                LOGGER.warning("%s has been on for %.1f h, longer than any charge or defrost – FloorTwin goes on without it", e, hours)
+        self.state["status_hangs"] = sorted(hangs)
+        if hangs:
+            _as_off(states, hangs)
+            row["status_hangs"] = {e: round(h, 1) for e, h in hangs.items()}
+
     def _hold_inputs(self, states: Dict[str, Any], now: float, row: Dict[str, Any]) -> None:
         """0.133.1: target or heating control without a value for ``fallback_room_missing_min`` – go on with the last one
         (in ``states``, so the plan and controller C see the same).  Before, nothing was sent for as long as it
@@ -819,7 +837,7 @@ class FloorTwin:
         # 0.56.0: the legacy lock comes first – the off / cooling / blocking / missing paths
         # below also publish (status, blocking setpoint) and must not write while it runs.
         try:                                     # 0.89.0: sensor health, outage notifications
-            row["health"] = health.update(self.ha, states, now, pub)
+            row["health"] = health.update(self.ha, states, now, pub, self._hanging())
             health.maybe_start_history(self.ha, now)
         except Exception:
             LOGGER.warning("Sensor health check failed", exc_info=True)
@@ -876,6 +894,8 @@ class FloorTwin:
         held = self._hold_status(states, now)
         if held:
             row["status_held"] = held
+        self._ignore_hanging(states, now, row)
+        dhw_hangs = config.DHW_STATUS_ENTITY in self._hanging()
         m = read_measurement(self.ha, states, now)
         if solar.estimated():                    # 0.106.0: no PV sensor – the sun from the sky
             est = sunestimate.now_kw(states, now)
@@ -975,7 +995,7 @@ class FloorTwin:
         dhw_unknown = None                            # 0.108.2: status unavailable – what it was before
         if last_t and status_before and float(last_t) - float(status_before["t"]) <= STATUS_HOLD_S:
             dhw_unknown = bool(status_before["on"])
-        energies = loadforecast.interval_energies(self.ha, float(last_t), now, dhw_unknown) if last_t else None
+        energies = loadforecast.interval_energies(self.ha, float(last_t), now, dhw_unknown, no_dhw=dhw_hangs) if last_t else None
         ip = energies["heat_mean_kw"] if energies else None
         delivered = ip if ip is not None else m.power_kw          # heat into the floor since the last cycle
         self._delivered = delivered
@@ -1724,7 +1744,8 @@ class FloorTwin:
         freq = num(self.ha.get_state(config.HP_COMPRESSOR_FREQUENCY_ENTITY, states)) \
             if config.HP_COMPRESSOR_FREQUENCY_ENTITY else None
         dhw.track(st, now, dhw_on, load_t, m.outdoor, ha=self.ha, freq=freq,
-                  known=self.ha.get_state(config.DHW_STATUS_ENTITY, states, is_binary=True) is not None)
+                  known=self.ha.get_state(config.DHW_STATUS_ENTITY, states, is_binary=True) is not None
+                  and config.DHW_STATUS_ENTITY not in self._hanging())
         dhw.learn_drop(st, now, load_t, top_t, dhw_on)
         ended = dhw.go_step(st, now, dhw_on, False, {}, False, load_t, top_t)      # hold / end a go issued before
         manual_event = dhw.take_manual_request(st, now)         # 0.61.0: dashboard button
@@ -2518,6 +2539,10 @@ class FloorTwin:
         except Exception:
             return False
         self._hold_status(states, time.time())
+        for e in self._hanging():                                # 0.133.2
+            if self.ha.get_state(e, states, is_binary=True) is False:
+                return True                                      # it works again: the next charge counts
+            _as_off(states, [e])
         now_blocking = bool(blocking.blocking_reasons(self.ha, states))
         if now_blocking != bool(self.state.get("blocking")):
             return True
@@ -2526,6 +2551,11 @@ class FloorTwin:
             if dhw_on != bool((self.state.get("dhw") or {}).get("run")):
                 return True
         return False
+
+
+def _as_off(states: Dict[str, Any], entities: Iterable[str]) -> None:
+    for e in entities:
+        states[e] = dict(states.get(e) or {"entity_id": e}, state="off")
 
 
 def _pv_shift() -> float:

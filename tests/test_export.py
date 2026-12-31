@@ -60,3 +60,30 @@ def test_export_zip_holds_state_tables_log_and_readme():
     all_rows = zipfile.ZipFile(io.BytesIO(export.build_zip(days=None))).read("log/cycles.jsonl")
     assert len(all_rows.decode().strip().splitlines()) == 2
 
+
+
+def test_the_whole_log_row_by_row_gives_the_same_table():
+    """0.133.2: before, all rows were in memory at once (400 MB for a full log)."""
+    import tracemalloc
+    t = pd.Timestamp("2026-12-01T00:00:00+00:00")
+    rows = [{**_row((t + pd.Timedelta(minutes=10 * k)).isoformat(), plan=k % 3 == 0), "note": ["a,b", 'say "x"', "two\nlines", None][k % 4],
+             "on": k % 2 == 0, "n": k, **({"late": {"x": 0.1 * k}} if k > 700 else {}), "list": [1.5] * 400} for k in range(1500)]
+    _write_log(rows)
+    tracemalloc.start()
+    data = export.build_zip(days=None)
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    zf = zipfile.ZipFile(io.BytesIO(data))
+    assert [json.loads(x) for x in zf.read("log/cycles.jsonl").splitlines()] == rows
+    flat = pd.read_csv(io.BytesIO(zf.read("log/cycles_flat.csv")))
+    whole = pd.read_csv(io.StringIO(pd.DataFrame([export._flatten(r) for r in rows]).to_csv(index=False)))
+    pd.testing.assert_frame_equal(flat, whole)
+    assert peak < 0.5 * os.path.getsize(os.path.join(config.DATA_DIR, cycle.LOG_FILE))
+
+
+def test_without_a_cycle_in_the_period_there_is_no_log():
+    for rows in ([], [_row("2020-01-01T00:00:00+00:00")]):
+        _write_log(rows)
+        zf = zipfile.ZipFile(io.BytesIO(export.build_zip(days=7)))
+        assert not [n for n in zf.namelist() if n.startswith("log/")] and "tables/storage_plan_current.csv" not in zf.namelist()
+        assert "log/cycles" not in zf.read("README.txt").decode()

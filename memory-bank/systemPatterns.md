@@ -106,6 +106,10 @@ and its own previous calculation in shadow.
 - What FloorTwin set in the heat pump it takes back when it stops controlling (`_free_frequency`), once, and never while the legacy add-on runs.
 - Ages are compared as `0 <= now - t < limit`: a time stamp from the future counts as over. Learned per day or hour: drop what lies ahead.
 - Long work (history, balancing, import) never runs in the cycle; what two processes write needs a lock (`balance_job.editing`).
+- An on/off status can hang on "on" (0.133.2): whatever suspends the control needs a longest time (`blocking.max_on_h`), after which it counts as
+  off, is reported and teaches nothing. The override goes into `states`, so every reader agrees.
+- Read a log or any file of lines with `errors="replace"`, and never all rows of the cycle log at once (40 MB of JSON are 400 MB of objects): stream
+  them, or give `planeval.read_rows(keys=)`.
 
 ## Shadow without the legacy add-on (0.57.0)
 - The "actual" outlet (`row["A"]`) comes from `hp_supply_setpoint_entity`, the legacy outlet only

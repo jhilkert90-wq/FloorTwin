@@ -2250,13 +2250,20 @@ One rule: what lasts must not learn from what is missing or momentary.
 | PV sensor without a value (sun higher than about 6°, no `sun_without_pv`) | the disturbance and its lasting part keep their value; the room follows the measurement; the current hour takes the PV forecast | `meas.missing: ["pv"]`, `observer.input_missing` |
 | no thermal power, and supply or return missing (not during hot water) | the same; the heat is assumed to be what the floor gives off, and the screed becomes less certain, so room and return correct it | `meas.missing: ["heat"]` |
 | hot water, defrost, disinfection, booster or fireplace status unavailable | last value for 30 minutes, then off; a charge whose end is unknown counts but teaches nothing | `status_held` |
+| hot water, disinfection or booster status on for 6 hours, defrost status for 2 (0.133.2) | counts as off until it really has been off: the control goes on, all heat counts for the floor, the charge counts but teaches nothing, and a report names the entity. A gap of more than 90 minutes starts the count again | `status_hangs` (hours) |
 | another room or return sensor | the difference of the readings moves room or screed, the disturbance takes over its effect on floor heat and loss; the lasting part follows with 12 h; the replay uses only hours of this sensor | `new_sensor` |
 | another sensor of a room, the fireplace, outdoor temperature, weather service, household or price | the learned values of that source start again (`rooms_sensors.json`, `fireplace.json`, `outdoor_bias.json`) | add-on log |
 | options file unreadable while running | the current options stay, read again in the next cycle | add-on log |
 
 The nightly store holds such hours as unknown: PV is empty when 200 W or more stand next to the gap by daylight (a silent
-inverter at dusk stays 0), and heat is empty while the hot-water status has been unavailable for more than 30 minutes. The
-store of earlier versions is not rebuilt.
+inverter at dusk stays 0), and heat is empty while the hot-water status has been unavailable for more than 30 minutes or
+was on for more than 6 hours in one piece (0.133.2; the calibration of the hot water leaves such a "charge" out, too). The
+store of earlier versions is not rebuilt. The statistics still book the heat of such hours as hot water.
+
+**A status that hangs (0.133.2),** simulated house at −2 to 4 °C, target 22.3 °C, hot-water status on for 24 hours: while it
+counts, the setpoint is the measured supply, so nobody controls. Highest room with controller C 24.3 °C, with the limit of 6
+hours 22.8 °C; with the storage plan 22.8 °C both times, because the plan also ends the heat during hot water. A defrost
+status that hangs changed the room by 0.2 K.
 
 Checked on a simulated house, 8 hours without the sensor, error of the unexplained heat over 24 hours one hour after the
 outage: PV 1.9–4.8 → 0.0–0.1 kWh, heat pump on average 1.1 → 0.1 kWh (largest 2.3 → 0.2). Room sensor reading 0.5 K more:
@@ -2397,7 +2404,8 @@ next to the fixed value. The statistics and the expected-power sensor keep the f
   counts as failed, since 0.95.1 also `nan` / `inf` (e.g. from a template), which the control
   reads as no value, and since 0.133.1 a number no sensor of its kind can have (`units.RANGES`: room −20 to
   50 °C, target 0 to 45 °C, outdoor −60 to 65 °C, supply and return −30 to 110 °C …). A DS18B20 without
-  contact reports −127 or 85 °C; such values are not learned from the history either.
+  contact reports −127 or 85 °C; such values are not learned from the history either. Since 0.133.2 also a hot-water or
+  defrost status that hangs on "on" (`blocking.hanging`).
   Pending until the next check at least 5 min later → `failed`; back before →
   `short`; back after → `recovered` with minutes. A failed cycle (HA unreachable) gives one
   `ha_unreachable` event with its duration. Store `health.json`, last 200 events.
@@ -2424,9 +2432,13 @@ next to the fixed value. The statistics and the expected-power sensor keep the f
 - **Options outside their limits** (`config.LIMITS`, e.g. 0 as heat capacity or as step limit): the default counts
   below the range, the largest value above it; `clamp_min_abs` above `clamp_max_abs` and the like are swapped. The
   add-on log names them once, and the expert settings refuse them. A time of day that is none ("25:00") gives the
-  default, "24:00" is midnight.
+  default, "24:00" is midnight. Entity ids lose spaces, invisible characters and capital letters (0.133.2), because Home
+  Assistant would not find them.
 - **The clock set back** (a computer without its own clock, after it was hours or days ahead): the next cycle follows
   after the usual time, and nothing booked in the future counts. Before, FloorTwin waited until the clock had caught up.
+- **The cycle log after a power failure (0.133.2):** lines with characters that cannot be read are left out. Before, one of them
+  stopped the evaluation, *Plan gegen Wirklichkeit* and the replay after new parameters.
+- **The nightly run (0.133.2)** is ended when it has taken 20 hours; the next night starts a new one.
 
 ## Cooling
 FloorTwin does not control cooling yet. In cooling mode it sends nothing and reports status 9,
@@ -2843,4 +2855,5 @@ The card "Export für die Analyse" (page Modell & Fit, through Home Assistant on
 options), `log/cycles.jsonl` and `log/cycles_flat.csv` (cycle log of the chosen period),
 `tables/` (current storage plan per hour, compressor profile, planner min/max heat per outdoor
 temperature, defrost profile bins, COP line, COP map) and `README.txt` (what each file is and where
-FloorTwin uses it). It holds no tokens or passwords.
+FloorTwin uses it). It holds no tokens or passwords. The log is written row by row (0.133.2), so the whole log (40 MB) needs about
+10 MB of memory instead of 400.

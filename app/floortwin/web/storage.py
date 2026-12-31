@@ -17,7 +17,7 @@ import os
 import threading
 import time
 from datetime import datetime, timedelta, timezone
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Sequence
 
 from .. import config, i18n
 from .. import storage_texts as tx
@@ -348,11 +348,12 @@ def _iso(t: float) -> str:
     return datetime.fromtimestamp(float(t), tz=timezone.utc).isoformat()
 
 
-def _rows(days: int) -> List[Dict[str, Any]]:
-    """Log rows of the last ``days`` before the newest cycle (as the other ranges of the dashboard)."""
+def _rows(days: int, keys: Optional[Sequence[str]] = None) -> List[Dict[str, Any]]:
+    """Log rows of the last ``days`` before the newest cycle (as the other ranges of the dashboard); ``keys``: only these
+    entries (0.133.2: a week of whole rows takes 100 MB)."""
     from .. import planeval
     newest = _parse_ts((last_cycle() or {}).get("ts")) or datetime.now(timezone.utc)
-    return planeval.read_rows(log_path(), newest - timedelta(days=days), None)
+    return planeval.read_rows(log_path(), newest - timedelta(days=days), None, keys)
 
 
 def planeval_view(days: Any = 3) -> Dict[str, Any]:
@@ -404,7 +405,7 @@ def comfort_view(days: int = 7) -> Dict[str, Any]:
 
     def build():
         # 0.125.0: every cycle by the band of the one that was in charge then
-        out = planeval.band_comfort(_rows(days), lo, hi, c_k=COMFORT_C_BAND_K)
+        out = planeval.band_comfort(_rows(days, ("C", "climate", "meas", "target")), lo, hi, c_k=COMFORT_C_BAND_K)
         out.update(days=days, source=band["source"], band_lower_k=round(band["lower_k"], 2),
                    band_upper_k=round(band["upper_k"], 2))
         return out

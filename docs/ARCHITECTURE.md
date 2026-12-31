@@ -10,7 +10,8 @@ knowledge: `memory-bank/`.
 ## Cycle
 1. Read all states. After the health check `_hold_status` (0.108.2) puts the last value of unavailable on/off
    entities into `states` for up to `STATUS_HOLD_S` (30 min), so every reader sees the same (also
-   `blocking_changed`). Legacy lock first (0.56.0): when `outputs.legacy_active(states)` the publisher
+   `blocking_changed`). `_ignore_hanging` (0.133.2) then puts "off" there for a hot-water, disinfection or booster status
+   that has been on for `blocking.MAX_ON_H` (6 h) or a defrost status for `MAX_DEFROST_H` (2 h). Legacy lock first (0.56.0): when `outputs.legacy_active(states)` the publisher
    turns inactive before any path that publishes (off, cooling, blocking, missing sensors). Climate
    mode from `heating_control_entity` (`config.climate_mode`: heat, auto, heat_cool, on → heating, cool → cooling;
    empty → always heating, 0.56.0). `_hold_inputs` (0.133.1) puts the last target and mode into `states` once they
@@ -616,7 +617,8 @@ balance outdoor temperatures and the linear curve in the legacy attribute layout
 options, the cycle log of the last `days` (JSONL plus a flat CSV of scalars), derived tables
 (`plan_table` of the newest plan with `hour_start`/`hour_end`, `hpprofile.summary`/`bin_means`,
 `heat_limits` per outdoor °C (net via `dfprofile.net_limits` when calibrated), `dfprofile.summary`,
-`loadforecast.cop_curve`, COP map) and a README. Read-only; the dashboard offers it as a download.
+`loadforecast.cop_curve`, COP map) and a README. Read-only; the dashboard offers it as a download. `_write_cycles`
+(0.133.2) reads the log twice, row by row: once for the JSON lines and the columns, once for the table.
 
 ## Defrost profile (`dfprofile.py`, 0.28.0)
 History (same chunks as `hpprofile.update`, 13 h look-back) → minute frame (freq, heat, el,
@@ -1498,7 +1500,15 @@ in the row only while the option is on, so old and new rows can stand side by si
   not three finite numbers with their covariance. `_json_safe` keeps NaN out of the log, `web/server.JSONResponse` out of the pages.
 - Time: every "how long ago" that decides something is written `0 <= now - t < limit`, so a time stamp from the future (the clock was
   ahead) counts as over; `run_forever` leaves its wait when the clock goes back.
-- Tests: `tests/test_review_cycle.py` (closed loop on the simulated house in all three storage modes), `tests/test_review_parts.py`.
+- A status that hangs (0.133.2): `blocking.hanging` counts in `state["status_on"]` = {entity: [since, last seen]};
+  `state["status_hangs"]` lists the entities left out. `loadforecast.interval_energies(no_dhw=)` books the heat for the floor,
+  `dhw.track(known=False)` ends the charge without learning, `health.update(hangs=)` reports it (state `hangs`),
+  `web/live._overlay` shows the same, and `blocking_changed` answers yes only once it really is off. `data._hangs` and
+  `dhw_calib.evaluate` leave such hours out of the history.
+- Logs are read with `errors="replace"` (0.133.2; `tests/test_log_rotation.py` finds a reader without it). `fit.running` ends a run
+  after `MAX_RUN_H`. `config.typed` cleans entity ids.
+- Tests: `tests/test_review_cycle.py` (closed loop on the simulated house in all three storage modes), `tests/test_review_parts.py`,
+  `tests/test_status_hangs.py`.
 
 ## Heartbeat (`heartbeat.py`, 0.98.0)
 `__main__.run_forever` calls `beat()` around every cycle; `heartbeat.Watch` in the web process

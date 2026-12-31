@@ -19,6 +19,18 @@
 - After a gap the documented automation takes over after 45 minutes, but nobody lifted the last frequency limit: on a cold day the heating curve
   then runs with a limit chosen for mild weather.
 - An `assert` inside a function that the code under test wraps in `except Exception` is swallowed: check the result outside.
+- **One sensor stands still for 24 h** (0.133.2; simulated house, −2 to 4 °C, target 22.3 °C; stopped at a value off the target). Room sensor 0.2 K
+  below → +1.0 K with controller C, +1.1 K with the storage plan; 0.2 K above → −0.75 and −0.4 K; exactly on it ≤ 0.1 K. With the heating curve from
+  the 6th hour on −0.2 to +0.35 K in both. Hot-water status on → +2.0 K at 8 kW with controller C, +0.5 K with the plan. Controller C: defrost
+  status 0.2 K, heat meter +0.2, outdoor −0.1, fire status −0.35, PV at 5 kW +0.45, supply, return and frequency nothing.
+- The owner's room value (a mean of several sensors) never stood still for more than 3.5 h in 47 days, single rooms at most 4 h. Home Assistant's
+  `/api/states` caches `last_reported` (2026.12.4), so it does not tell a dead sensor from a quiet one; a template would.
+- **A simulated degree-minute value that never changes** falsifies a closed loop: the drive raises the setpoint for ever (+2.3 K that were no fault of the
+  sensor). Leave the entity empty or simulate it.
+- Negative prices: the plan stores the same heat as at 0.10 €; only its split into PV and grid is wrong below the feed-in tariff, because it takes the
+  cheaper grid price although the PV is used first. Not worth a change.
+- The full log (40 MB) needs 400 MB as Python objects. A power failure leaves NUL or half characters in a log: `for line in fh` then raises, not
+  `json.loads`, so the `try` around the parsing does not help.
 
 ## Smallest frequency, COP of controller C, New Year's Eve (2026-12-31, owner's export of 18:46)
 - Smallest frequency from the profile's histogram: 37 Hz at −11 °C, 35 at −9, 33 at −7, 30 at −5, 28 at −3, 25 at −1, 22 at 1, 20 from 3 °C up. The limit

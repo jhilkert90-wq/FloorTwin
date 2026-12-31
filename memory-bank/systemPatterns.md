@@ -63,6 +63,7 @@ airing windows left out); the store is not changed.
 ## Controller C (app/floortwin/controller.py)
 Its three settings come only from `ctune.gains()`, never from `config.CASCADE_*` directly: with `cascade_autotune` on these are the
 values tuned by replay (`ctune.py` on `hpsim.py`), void as soon as one of the options changes.
+With `cascade_cop` on its own result (`ctune.with_cop`) comes first. The smallest frequency comes only from `freqlimit.floor_hz`.
 Who heated is a property of the cycle (`C.source`: `storage` or `C`), never of today's `storage_mode`; learning and judging follow it.
 "The compressor follows late" lives in `hpdelay.py` only (learned warm-up and run-on, decided pauses). `heat_kw[0]` = 0 can mean "start now,
 heat later": ask `start_now`. A go without a charge is never "done" while the tank is cold (`dhw.retry`).

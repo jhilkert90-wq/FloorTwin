@@ -550,6 +550,16 @@ Mit `pv_forecast_entity` plant FloorTwin die Sonne im Voraus.
   FloorTwin gleich mit den vorhandenen Tagen und wartet nicht auf die Nacht (0.126.0). Die Tabelle dort zeigt
   das Ergebnis auch, solange die Funktion aus ist. Ausgeschaltet gelten wieder deine Einstellungen. Nur für Wärmepumpen,
   die wie die NIBE über Gradminuten starten und stoppen und ihre Leistung anpassen; mit einer anderen lass sie aus.
+- **Regler C achtet auf den Stromverbrauch (0.133.0, in Erprobung):** Bei hoher Frequenz braucht die Wärmepumpe mehr Strom für
+  dieselbe Wärme. Schalte **Entwicklung → Regler C achtet auf den Stromverbrauch** (`cascade_cop`) ein. Die wöchentliche
+  Abstimmung von Regler C zählt dann auch den Strom, nach dem COP je Frequenz, den FloorTwin jede Nacht weiterlernt. 1 % weniger
+  Strom zählt so viel wie 0,02 K, und der Raum darf im Mittel höchstens 0,05 K weiter vom Soll abweichen. Die Werte gehen
+  denen von `cascade_autotune` vor. Die Tabelle dort zeigt Strom und Abstand zum Soll, auch solange die Funktion aus ist.
+- **Kleinste Frequenz lernen (0.133.0, in Erprobung):** Je kälter es ist, desto höher ist die kleinste Frequenz, die die Wärmepumpe
+  erreicht. Schalte **Entwicklung → Kleinste Frequenz je Außentemperatur lernen** (`hp_freq_limit_floor_line`) ein. FloorTwin
+  liest sie dann aus dem Verdichterprofil und findet selbst heraus, ab welcher Außentemperatur die Wärmepumpe unter der
+  kleinsten Grenze läuft. `hp_freq_limit_low_zone_above_c` und `hp_freq_limit_low_min_hz` zählen dann nur noch, solange nichts
+  gelernt ist. Das Diagramm auf der Seite *Wärmepumpe & Warmwasser* zeigt die Linie.
 - **Vorheizen vor dem Warmwasser (0.130.0, in Erprobung):** Während einer Warmwasserladung bekommt der Boden keine Wärme,
   deshalb hebt Regler C den Estrich in den 3 Stunden davor an. Wie viel, richtet sich bisher nach seinem Bedarf kurz davor,
   auch wenn er da gerade eine Heizpause nachholt. Schalte **Entwicklung → Vorheizen vor Warmwasser mit aktuellem Bedarf**
@@ -566,7 +576,7 @@ Mit `pv_forecast_entity` plant FloorTwin die Sonne im Voraus.
   antwortet jedes Mal mit einem anderen Wärmebedarf. Schalte **Entwicklung → Regler C ruhiger regeln** (`cascade_calm`) ein.
   Er rechnet dann wie der Speicherplan mit der geglätteten Raumtemperatur und hält eine Heizpause mindestens
   `storage_min_pause_hours` durch. Früher heizt er nur, wenn der Raum mehr als 0,05 K unter dem Sollwert liegt oder Warmwasser
-  ansteht. Die Tabelle dort vergleicht beide Bedarfe.
+  ansteht. Einen begonnenen Start nimmt er nicht zurück (0.133.0). Die Tabelle dort vergleicht beide Bedarfe.
 - **Nach dem Warmwasser direkt weiterheizen (0.132.0, in Erprobung):** Pausiert die Heizung vor einer Warmwasserladung, geht die
   Wärmepumpe danach aus und braucht fast eine Stunde für einen neuen Start, auch wenn der Boden ausgekühlt ist. Schalte **Entwicklung →
   Nach dem Warmwasser direkt weiterheizen** (`cascade_after_dhw`) ein. Regler C rechnet dann während der Ladung aus, ob er an ihrem Ende
@@ -588,6 +598,9 @@ Mit `pv_forecast_entity` plant FloorTwin die Sonne im Voraus.
   dafür auch das normale Abkühlen in einer Heizpause. Schalte **Entwicklung → Langsames Abkühlen ist kein Lüften**
   (`two_node_airing_own_trend`) ein. Dann zählt nicht mehr mit, wie schnell der Raum in den 2 Stunden davor schon fiel. Die
   Tabelle dort zeigt jeden schnellen Abfall und wie er gewertet wurde, auch solange die Funktion aus ist.
+- **Nach Besuch und Kochen kein Lüften annehmen (0.133.0, in Erprobung):** War der Raum ungewöhnlich warm, fällt er danach schnell,
+  und FloorTwin hält das für Lüften. Schalte **Entwicklung → Nach Besuch und Kochen kein Lüften annehmen**
+  (`two_node_airing_not_above_model`) ein. Ein Abfall zählt dann nur als Lüften, wenn der Raum danach kälter ist als berechnet.
 - **Tagesmuster im Beobachter (0.109.0, in Erprobung):** FloorTwin lernt, zu welcher Uhrzeit das Haus regelmäßig
   wärmer oder kühler ist als erwartet. Bisher hat dieses Muster die unerklärte Wärme im Plan je nach Uhrzeit um
   mehrere kWh verschoben. Schalte **Entwicklung → Tagesmuster im Beobachter** ein, dann bleibt der Plan ruhiger. Die

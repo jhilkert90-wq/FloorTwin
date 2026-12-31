@@ -150,6 +150,34 @@ def calm_pause(p: tn.TwoNodeParams, c: Dict[str, Any], state: Dict[str, Any], no
     return c
 
 
+START_KEEP_MIN = 30.0       # a begun start is given up only after this long without demand
+
+
+def keep_start(p: tn.TwoNodeParams, c: Dict[str, Any], state: Dict[str, Any], now: float, running: bool, screed: float,
+               min_kw: float) -> Dict[str, Any]:
+    """A start of controller C once begun goes on (``cascade_calm``, under trial).
+
+    The degree minutes need up to an hour to reach the start.  A demand that is 0 for a moment sent them back up, and
+    the start began all over (31 Dec 2026: twice in one morning).  Until the compressor runs the smallest heat is
+    kept, unless there was no demand for ``START_KEEP_MIN``.  ``c``: the result of :func:`cascade`, changed in place;
+    to be called before :func:`calm_pause`.  ``state["start_wanted"]``: when the start was last wanted."""
+    last = state.get("start_wanted")
+    if running or not config.CASCADE_CALM:
+        state["start_wanted"] = None
+    elif c["off"] and last is not None:
+        if 0.0 <= now - float(last) < 60.0 * START_KEEP_MIN - 60.0:
+            c.update(off=False, power_kw=rnd(min_kw), outlet_raw=rnd(screed + min_kw / p.kw if p.kw > 0 else screed, 2), start_kept=True)
+        else:
+            state["start_wanted"] = None
+    return c
+
+
+def start_wanted(c: Dict[str, Any], state: Dict[str, Any], now: float, running: bool) -> None:
+    """Remember a start under way, after :func:`calm_pause` has had its say."""
+    if config.CASCADE_CALM and not running and not c["off"] and not c.get("start_kept") and not c.get("after_dhw"):      # after hot water it runs already
+        state["start_wanted"] = float(now)
+
+
 def emergency_curve(p: tn.TwoNodeParams, target: float, outdoor: Optional[float],
                     gain: float = None) -> float:
     """Heating curve of the model (steady state) – used without observer."""

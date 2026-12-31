@@ -1065,7 +1065,7 @@ function freqlimitHTML(F) {
     ${(F.checks || []).length ? chartCard("fl-check", tr("Profil gegen Messung"), chartH(280), tr("Jeder Punkt ein Abgleich aus 5 eingeschwungenen Minuten im Zeitraum. Auf der Linie stimmt das Profil; größere Abweichungen verschieben die Korrektur des Temperaturbereichs um ein Fünftel.")) : ""}
     ${(F.ice_samples || []).length >= 5 ? chartCard("fl-ice", tr("Vereisung → Leistung"), chartH(280), tr("Jeder Punkt 5 eingeschwungene Minuten. Die Steigung nutzt die Grenze, um bei Eis nachzuregeln.")) : ""}
     ${(F.offset || []).length ? chartCard("fl-off", tr("Korrektur je 2-K-Bereich"), chartH(260), `${tr("Balken: Fehler, der nach der Korrektur noch bleibt. Grün: höchstens {0} kW, das passt. Orange: mehr. Blass: weniger als 10 Abgleiche. Kein Balken: noch keiner.", [fmt(F.offset_ok_kw, 2)])} ${F.offset_by_hz ? tr("Rauten: die gelernte Korrektur unter 30 Hz und ab 30 Hz.") : tr("Raute: die gelernte Korrektur.")} ${tr("Sie muss nicht null sein. Negativ: die Wärmepumpe liefert weniger als das Profil.")}`) : ""}
-    ${(F.floor || []).length ? chartCard("fl-floor", tr("Kleinste Frequenz je Außentemperatur"), chartH(240), `${tr("Punkte: gelernt. Linie: kleinste Frequenz, mit der der Plan als kleinster Dauerleistung rechnet.")}${F.min_hz > F.low_min_hz && F.low_zone_above_c != null ? ` ${tr("Ab {0} °C gilt fest die eingestellte Mindestfrequenz {1} Hz: dort lernt FloorTwin nichts, die Wärmepumpe regelt selbst (FloorTwin führt nur die Gradminuten).", [fmt(F.low_zone_above_c, 1), F.low_min_hz])}` : ""}`) : ""}
+    ${(F.floor || []).length ? chartCard("fl-floor", tr("Kleinste Frequenz je Außentemperatur"), chartH(240), F.floor_auto ? `${tr("Punkte und Linie: aus dem Verdichterprofil gelernt. Mit dieser kleinsten Frequenz rechnen der Speicherplan und die Verdichtergrenze.")}${F.floor_from_c != null ? ` ${tr("Ab {0} °C läuft die Wärmepumpe unter {1} Hz und regelt selbst (FloorTwin führt nur die Gradminuten).", [fmt(F.floor_from_c, 1), F.min_hz])}` : ""}` : `${tr("Punkte: gelernt. Linie: kleinste Frequenz, mit der der Plan als kleinster Dauerleistung rechnet.")}${F.min_hz > F.low_min_hz && F.low_zone_above_c != null ? ` ${tr("Ab {0} °C gilt fest die eingestellte Mindestfrequenz {1} Hz: dort lernt FloorTwin nichts, die Wärmepumpe regelt selbst (FloorTwin führt nur die Gradminuten).", [fmt(F.low_zone_above_c, 1), F.low_min_hz])}` : ""}`) : ""}
   </div>`);
   return parts.join("");
 }
@@ -1196,6 +1196,7 @@ function drawFreqlimit(F) {
   if (fe) {
     const f = F.floor || [];
     const marks = [{ yAxis: F.min_hz, name: `${tr("kleinste Grenze {0} Hz", [F.min_hz])}` }];
+    if (F.floor_from_c != null) marks.push({ xAxis: F.floor_from_c, name: tr("ab {0} °C", [fmt(F.floor_from_c, 1)]) });
     chart(fe).setOption({
       animation: false, grid: { left: 48, right: 14, top: 14, bottom: 40 },
       tooltip: itemTip((p) => `${p.data[0]} °C: ${fmt(p.data[1], 1)} Hz`),

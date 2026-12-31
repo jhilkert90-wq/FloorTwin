@@ -133,6 +133,7 @@ DEFAULTS: Dict[str, Any] = {
     "two_node_airing_drop_k": 0.25,             # 0.43.0: room fall that counts as airing; 0 = off
     "two_node_airing_window_min": 10,           # 0.46.0: ... within this many minutes (10–60; was 60)
     "two_node_airing_own_trend": False,         # 0.123.0 (under trial): the room's own slow fall before does not count as airing
+    "two_node_airing_not_above_model": False,   # under trial: a fall that ends above the calculated room is no airing
     "two_node_fit_airing_drop_k": 0.25,         # 0.60.0: the fit's own airing filter (fall in 60 min); 0 = off
     "two_node_fit_heat_balance": False,         # 0.99.0 (under trial): use the set fitted with the measured heat
     "pv_forecast_formats": False,               # 0.103.0 (under trial): Solcast, lists, several forecast sensors
@@ -150,6 +151,7 @@ DEFAULTS: Dict[str, Any] = {
     "cascade_slab_hours": 2.5,
     "cascade_calm": False,                  # 0.131.0 (under trial): controller C with the filtered room and a minimum pause
     "cascade_after_dhw": False,             # 0.132.0 (under trial): controller C goes on heating right after hot water, by its demand then
+    "cascade_cop": False,                   # under trial: the tuning of controller C counts electricity by the learned net COP (ctune.py)
     "cascade_autotune": False,              # 0.124.0 (under trial): controller C tunes itself (ctune.py)
     "cascade_i_zone_k": 0.15,               # integrate only room errors within ±this [K]
     # --- nightly fit -------------------------------------------------------
@@ -227,6 +229,7 @@ DEFAULTS: Dict[str, Any] = {
     "hp_gm_no_step_limit": True,            # 0.110.0, default since 0.127.0: degree minutes without the step limit, heat again in a defrost
     "hp_freq_limit_window": False,          # 0.115.0 (under trial): one frequency per heating window, setpoint and hot water calm
     "hp_freq_limit_window_budget_kwh": 0.5,  # under trial with it: the limit changes only for more than this at the window's end
+    "hp_freq_limit_floor_line": False,      # under trial: smallest frequency over the outdoor temperature, learned (floorline.py)
     "hp_freq_limit_correction_by_hz": False,  # under trial: profile correction per frequency, converted when the profile is relearned
     "storage_comfort_reserve_k": 0.05,      # planning reserve above the lower band edge (0.37.0)
     "storage_reserve_k_per_k": 0.0,         # 0.91.0: extra reserve per K of outdoor forecast error and hour into a dear stretch (0 = off)

@@ -14,6 +14,12 @@ A combination replaces the values in force only when it is better on days it was
 (``MIN_GAIN``) and by more than the scatter between two-day blocks (``GAIN_Z``).
 
 The result is learned while switched off, too; :func:`gains` hands it to the control only with the option on.
+
+**With the COP** (``cascade_cop``, under trial): the same replays judged a second time, now with their electricity
+(:func:`electricity`), priced with the net COP per frequency that the storage plan uses and that every night learns on
+(:func:`floortwin.dfprofile.el_curve`, defrosts included).  One percent of the electricity counts like ``W_EL`` / 100 K
+of distance to the target, and the distance may grow by ``MAX_OFF_K`` at most.  A longer screed time looks further ahead, so controller C pauses less and refills less at
+full power.  The result stands beside the usual one (``rec["cop"]``).
 """
 
 from __future__ import annotations
@@ -49,6 +55,8 @@ NOISE_K = 0.01                       # room sensor
 CALM_NOISE = 0.2                     # ... what of it is left in the observer's room (cascade_calm)
 COLD_K = 0.1                         # further below the target than this counts twice more
 W_COLD, W_START, W_MOVE = 2.0, 0.02, 0.0005      # K per K, K per start a day, K per K of supply movement a day
+W_EL = 2.0                           # cascade_cop: K per whole electricity of the weeks (1 % less is worth 0.02 K)
+MAX_OFF_K = 0.05                     # cascade_cop: so much more distance to the target than without the COP at most
 
 Gains = Tuple[float, float, float]
 _CACHE: Dict[str, Any] = {}
@@ -85,8 +93,23 @@ def tuned(rec: Optional[Dict[str, Any]]) -> Optional[Gains]:
     return None
 
 
+def with_cop(rec: Optional[Dict[str, Any]]) -> Optional[Gains]:
+    """The values found with the electricity counted (``cascade_cop``), while they belong to the options in force."""
+    return tuned(_cop_record(rec))
+
+
+def _cop_record(rec: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """The part of ``rec`` found with the COP, in the form of a record of its own."""
+    cop = (rec or {}).get("cop")
+    return {**cop, "options": (rec or {}).get("options")} if isinstance(cop, dict) else None
+
+
 def gains() -> Gains:
     """What controller C works with now."""
+    if config.CASCADE_COP:
+        found = with_cop(record())
+        if found:
+            return found
     return (tuned(record()) if config.CASCADE_AUTOTUNE else None) or options()
 
 
@@ -107,6 +130,7 @@ class Replay:
     count: np.ndarray        # rows that count for the costs
     target: Any              # one value, or one per step
     gm: Optional[Dict[str, float]] = None        # the heat pump's degree minutes (hpsim.limits)
+    curves: Optional[List[Any]] = None           # electricity of net heat per step (dfprofile.el_curve), None without a net COP
     warm: float = 0.0        # the compressor's warm-up before a start [min] (hpdelay)
 
 
@@ -126,6 +150,18 @@ def _heat_limits(ta: np.ndarray, p: tn.TwoNodeParams) -> Tuple[np.ndarray, np.nd
     hi = lim.get("max_kw") or [p.p_max] * len(temps)
     lo = np.asarray(lo, dtype=float)
     return lo[back], np.maximum(np.asarray(hi, dtype=float), lo + 0.1)[back]
+
+
+def _curves(ta: np.ndarray) -> Optional[List[Any]]:
+    """The learned electricity curve per step, by whole degrees; above the last known temperature that one."""
+    from .planeval import _limits
+    temps, back = np.unique(np.round(ta), return_inverse=True)
+    found = (_limits([float(v) for v in temps]) or {}).get("el_curve") or []
+    known = [i for i, c in enumerate(found) if c]
+    if not known:
+        return None
+    near = [found[min(known, key=lambda j: abs(j - i))] for i in range(len(temps))]
+    return [near[i] for i in back]
 
 
 def prepare(g: pd.DataFrame, p: tn.TwoNodeParams) -> Optional[Replay]:
@@ -158,7 +194,7 @@ def prepare(g: pd.DataFrame, p: tn.TwoNodeParams) -> Optional[Replay]:
     return Replay(ta=ta, known=known, true=known + np.nan_to_num(_filled(rest.to_numpy())),
                   dist=np.nan_to_num(_filled(obs["dist"].to_numpy())), slow=np.nan_to_num(_filled(obs["slow"].to_numpy())),
                   fire=fire, dhw=np.nan_to_num(dhw), sink=p.kv * np.nan_to_num(valve), q_min=lo, q_max=hi,
-                  count=measured & heats & (fire <= 0.0), target=round(float(np.nanmedian(room)), 2))
+                  curves=_curves(ta), count=measured & heats & (fire <= 0.0), target=round(float(np.nanmedian(room)), 2))
 
 
 WANTED_KW = 0.05            # less is no heat (cycle.PLAN_OFF_KW)
@@ -197,9 +233,10 @@ def simulate(d: Replay, p: tn.TwoNodeParams, values: Gains, plant: float = 1.0,
         noise = noise * CALM_NOISE
     if begin:
         room, screed, hp = float(begin["room"]), float(begin["screed"]), begin["hp"]
-        state = {k: v for k, v in (begin.get("state") or {}).items() if k in ("i", "ti", "pause_since")}
-        if state.get("pause_since"):
-            state["pause_since"] = float(state["pause_since"]) - float(begin.get("now") or 0.0)      # the replay starts at 0
+        state = {k: v for k, v in (begin.get("state") or {}).items() if k in ("i", "ti", "pause_since", "start_wanted")}
+        for key in ("pause_since", "start_wanted"):
+            if state.get(key):
+                state[key] = float(state[key]) - float(begin.get("now") or 0.0)      # the replay starts at 0
         base, heat, noise = begin.get("base"), float(begin.get("heat") or 0.0), np.zeros(n)
     charge = dict((begin or {}).get("precharge") or {})
     leads = after_dhw(begin)                              # 0.132.0: the degree minutes are led during hot water
@@ -219,7 +256,7 @@ def simulate(d: Replay, p: tn.TwoNodeParams, values: Gains, plant: float = 1.0,
         now, blocked, before, demand = k * 600.0, d.dhw[k] > 0.5, hp.starts, 0.0
         lo, hi = float(d.q_min[k]), float(d.q_max[k])
         if blocked:
-            state["pause_since"] = None
+            state["pause_since"] = state["start_wanted"] = None
             charged += 1
         else:
             if charged and leads:
@@ -242,7 +279,10 @@ def simulate(d: Replay, p: tn.TwoNodeParams, values: Gains, plant: float = 1.0,
                                    sink_ff=sink, values=values)
             if c["off"] and k < go_on_until and demand_soon(k, go_on_until - k):
                 controller.go_on(p, c, screed, lo)
+            running = hp.est()["status"] == "running"
+            controller.keep_start(p, c, state, now, running, screed, lo)
             controller.calm_pause(p, c, state, now, room + noise[k], float(target[k]), screed, boost)
+            controller.start_wanted(c, state, now, running)
             if charge and boost <= 0:
                 charge["last_kw"] = float(c["power_kw"] or 0.0)
             demand, est = float(c["power_kw"] or 0.0), hp.est()
@@ -286,6 +326,22 @@ def costs(d: Replay, runs: List[Dict[str, np.ndarray]]) -> Dict[str, np.ndarray]
     return parts
 
 
+def electricity(d: Replay, p: tn.TwoNodeParams, r: Dict[str, np.ndarray], plant: float = 1.0) -> np.ndarray:
+    """Electricity per day [kWh] of a replay by the learned net COP.  What the house stored or gave back that day is
+    taken off at the day's mean price, or a day that ends with a warm screed would look wasteful."""
+    from . import dfprofile
+    assert d.curves is not None
+    first, n = WARMUP_DAYS * 144, len(d.ta)
+    days = (n - first) // 144
+    el = np.array([dfprofile.el_of(float(q), c) if q > 0.0 else 0.0 for q, c in zip(r["heat"], d.curves)]) * tn.STEP_H
+    cut = slice(first, first + days * 144)
+    per_day, heat = el[cut].reshape(days, 144).sum(axis=1), r["heat"][cut].reshape(days, 144).sum(axis=1) * tn.STEP_H
+    stored = p.cr * np.append(r["room"], r["end"][0]) + p.cs * plant * np.append(r["screed"], r["end"][1])
+    edges = stored[first + 144 * np.arange(days + 1)]
+    price = float(per_day.sum()) / max(1e-6, float(heat.sum()))
+    return per_day - np.diff(edges) * price
+
+
 # ---------------------------------------------------------------------------- the choice
 def _gain(a: np.ndarray, b: np.ndarray) -> Tuple[float, float]:
     """How much cheaper ``b`` is than ``a`` per day, and its standard error from two-day blocks."""
@@ -294,15 +350,12 @@ def _gain(a: np.ndarray, b: np.ndarray) -> Tuple[float, float]:
     return float(np.nanmean(d)), float(m.std(ddof=1) / np.sqrt(len(m))) if len(m) > 1 else float("inf")
 
 
-def choose(d: Replay, p: tn.TwoNodeParams, current: Gains) -> Dict[str, Any]:
-    """Replay all combinations and compare the best one with ``current`` on days it was not chosen on."""
-    grid = [current] + [v for v in ((kp, ti, s) for kp in KPS for ti in TIS for s in SLABS) if v != current]
-    found = [costs(d, [simulate(d, p, v, f) for f in PLANTS]) for v in grid]
-    cost = np.array([f["cost"] for f in found])
-    good = np.isfinite(cost[0])
-    if good.sum() < MIN_DAYS:
-        return {"status": "few_data", "days": int(good.sum())}
+def _pick(grid: List[Gains], found: List[Dict[str, np.ndarray]], cost: np.ndarray, at: int) -> Dict[str, Any]:
+    """The cheapest combination by ``cost`` (combination × day) against ``grid[at]``, on days it was not chosen on."""
     best = int(np.argmin(np.nanmean(cost, axis=1)))
+    if np.nanmean(cost[at]) <= np.nanmean(cost[best]):
+        best = at
+    good = np.isfinite(cost[at])
     # held out: every period is judged with the combination that was best in the others
     held = np.full(cost.shape[1], np.nan)
     fold = np.arange(cost.shape[1]) * FOLDS // cost.shape[1]
@@ -310,21 +363,53 @@ def choose(d: Replay, p: tn.TwoNodeParams, current: Gains) -> Dict[str, Any]:
         if (good & (fold == f)).any() and (good & (fold != f)).any():
             pick = int(np.argmin(np.nanmean(cost[:, fold != f], axis=1)))
             held[fold == f] = cost[pick, fold == f]
-    gain, se = _gain(cost[0], held)
-    share = gain / max(1e-6, float(np.nanmean(cost[0])))
-    why = ("same" if best == 0 else "small" if share < MIN_GAIN else "noise" if not gain >= GAIN_Z * se else "ok")
+    gain, se = _gain(cost[at], held)
+    share = gain / max(1e-6, float(np.nanmean(cost[at])))
+    why = ("same" if best == at else "small" if share < MIN_GAIN else "noise" if not gain >= GAIN_Z * se else "ok")
 
     def out(i: int) -> Dict[str, Any]:
         return {"values": [round(v, 4) for v in grid[i]],
                 **{k: round(float(np.nanmean(v)), 4) for k, v in found[i].items()}}
 
-    return {"status": "ok", "why": why, "days": int(good.sum()), "current": out(0), "best": out(best),
-            "gain_share": round(share, 4), "gain": round(gain, 5), "gain_se": round(se, 5) if np.isfinite(se) else None}
+    return {"why": why, "current": out(at), "best": out(best), "gain_share": round(share, 4), "gain": round(gain, 5),
+            "gain_se": round(se, 5) if np.isfinite(se) else None}
+
+
+def choose(d: Replay, p: tn.TwoNodeParams, current: Gains, current_cop: Optional[Gains] = None) -> Dict[str, Any]:
+    """Replay all combinations and compare the best one with ``current`` on days it was not chosen on.  ``cop``: the
+    same with the electricity counted, against ``current_cop``; absent while no net COP is learned."""
+    grid = [current] + [v for v in ((kp, ti, s) for kp in KPS for ti in TIS for s in SLABS) if v != current]
+    now_cop = current_cop or current
+    if now_cop not in grid:
+        grid.append(now_cop)
+    runs = [[simulate(d, p, v, f) for f in PLANTS] for v in grid]
+    found = [costs(d, r) for r in runs]
+    cost = np.array([f["cost"] for f in found])
+    good = np.isfinite(cost[0])
+    if good.sum() < MIN_DAYS:
+        return {"status": "few_data", "days": int(good.sum())}
+    out = {"status": "ok", "days": int(good.sum()), **_pick(grid, found, cost, 0)}
+    if d.curves is not None:
+        el = np.array([np.mean([electricity(d, p, r, f) for r, f in zip(rs, PLANTS)], axis=0) for rs in runs])
+        el[:, ~good] = np.nan
+        at = grid.index(now_cop)
+        both = cost + W_EL * (el / float(np.nanmean(el[at])) - 1.0)
+        for f, e, c in zip(found, el, both):
+            f.update(el_kwh=e, cost=c)
+        off = [float(np.nanmean(f["off_k"])) for f in found]
+        most = off[grid.index(tuple(out["best"]["values"]))] + MAX_OFF_K
+        judged = np.where(np.array([[o > most and i != at] for i, o in enumerate(off)]), np.inf, both)
+        judged[:, ~good] = np.nan
+        out["cop"] = _pick(grid, found, judged, at)
+    return out
 
 
 def wanted() -> bool:
     """0.126.0: switched on without a result for the options in force – do not wait for the next night."""
-    return bool(config.CASCADE_AUTOTUNE) and (record() or {}).get("options") != [round(v, 4) for v in options()]
+    rec = record() or {}
+    if not (config.CASCADE_AUTOTUNE or config.CASCADE_COP):
+        return False
+    return rec.get("options") != [round(v, 4) for v in options()] or bool(config.CASCADE_COP and "cop" not in rec)
 
 
 def nightly(store: pd.DataFrame, now: Optional[datetime] = None) -> Dict[str, Any]:
@@ -334,10 +419,10 @@ def nightly(store: pd.DataFrame, now: Optional[datetime] = None) -> Dict[str, An
     path = tf._path(FILE)
     rec = tf._read_json(path) or {}
     opts = [round(v, 4) for v in options()]
-    if rec.get("options") == opts and rec.get("at") and rec.get("status") == "ok" \
+    if rec.get("options") == opts and rec.get("at") and rec.get("status") == "ok" and "cop" in rec \
             and ts - pd.Timestamp(rec["at"]) < pd.Timedelta(days=CHOOSE_DAYS) - pd.Timedelta(hours=2):
         return {k: rec.get(k) for k in ("status", "why", "values", "at")}
-    before = tuned(rec)
+    before, before_cop = tuned(rec), with_cop(rec)
     p = tf.load_auto_params() or tf.config_params()
     g = tf.window_grid(store, ts)[0]
     g = g[g.index >= ts - pd.Timedelta(days=DAYS + WARMUP_DAYS)]
@@ -347,17 +432,22 @@ def nightly(store: pd.DataFrame, now: Optional[datetime] = None) -> Dict[str, An
         saved = state_store.load()
         d.gm = hpsim.limits(saved.get("hp_gm"))
         d.warm = hpdelay.warm_up_min(saved.get("hp_delay")) if config.HP_DELAY_IN_PLAN else 0.0
-    found = choose(d, p, before or options()) if d is not None else {"status": "few_data", "days": len(g) // 144}
-    if found["status"] == "ok" and found["why"] == "ok":
-        values: Optional[List[float]] = found["best"]["values"]
-    else:
-        values = None if before is None else [round(v, 4) for v in before]
-    if values == opts:                                   # back at the options
-        values = None
-    out = {**found, "values": values, "options": opts, "at": ts.isoformat()}
-    if values is not None:
-        same = values == rec.get("values") and rec.get("since")
-        out["since"] = rec["since"] if same else ts.isoformat()
+    found = choose(d, p, before or options(), before_cop or (before if config.CASCADE_AUTOTUNE else None) or options()) if d is not None else {"status": "few_data", "days": len(g) // 144}
+    cop = found.pop("cop", None)
+
+    def in_force(res: Dict[str, Any], old: Optional[Gains], was: Dict[str, Any]) -> Dict[str, Any]:
+        values: Optional[List[float]] = res["best"]["values"] if res.get("why") == "ok" else None if old is None else [round(v, 4) for v in old]
+        if values == opts and res is not cop:                # back at the options (with the COP kept: the other result must not step in)
+            values = None
+        since = {} if values is None else {"since": was["since"] if values == was.get("values") and was.get("since") else ts.isoformat()}
+        return {**res, "values": values, **since}
+
+    out = {**in_force(found, before, rec), "options": opts, "at": ts.isoformat()}
+    if cop is not None or found["status"] == "ok":
+        out["cop"] = None if cop is None else in_force(cop, before_cop, rec.get("cop") or {})
+    elif rec.get("cop"):
+        out["cop"] = rec["cop"]                              # too few days: what was found stays
+    values = out["values"]
     tf._write_json(path, out)
     LOGGER.info("Controller C tuning: %s (%s), values %s, options %s", out["status"], out.get("why"), values, opts)
     return out

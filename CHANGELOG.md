@@ -8,7 +8,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.133.0] - 2026-12-31
+
+### Added
+- **Learn the smallest frequency per outdoor temperature** (`hp_freq_limit_floor_line`, page *Entwicklung*, off): FloorTwin learns from the
+  compressor profile how low the heat pump goes at each outdoor temperature, and from that also the temperature from which it runs below
+  the lowest limit. `hp_freq_limit_low_zone_above_c` and `hp_freq_limit_low_min_hz` are then only the start values. The chart
+  *Kleinste Frequenz je Außentemperatur* shows the line.
+- **Controller C minds the electricity** (`cascade_cop`, page *Entwicklung*, off): its weekly tuning also counts the electricity, by the COP
+  per frequency that FloorTwin learns every night. In one house 4 to 5 % less electricity in the replay, with the room 0.12 instead of 0.09 K
+  from the target on average.
+- **No airing after visitors and cooking** (`two_node_airing_not_above_model`, page *Entwicklung*, off): a fast fall that ends above the
+  calculated room no longer switches the room sensor off.
+
 ### Changed
+- **Calmer controller C** (`cascade_calm`) no longer takes back a start once begun when the demand falls to 0 for a short time.
 - The documentation and the description of `indoor_temp_entity` now say which room sensor suits: the mean of several rooms or a single
   sensor in a hallway. The living room alone works, but its forecast was half as accurate in a test house. Nothing changes in the control.
 
@@ -2866,7 +2880,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.132.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.133.0...HEAD
+[0.133.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.132.1...v0.133.0
 [0.132.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.132.0...v0.132.1
 [0.132.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.131.0...v0.132.0
 [0.131.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.130.0...v0.131.0

@@ -195,12 +195,15 @@ configuration:
   hp_freq_limit_gm_target:
     name: '[WP] Gradminuten während der Begrenzung'
     description: 'Während die Grenze die Leistung bestimmt, führt FloorTwin die Gradminuten auf diese Tiefe, damit die Wärmepumpe eine hohe Stufe will. Mindestens 20 GM über GM-Start minus Startdifferenz Zusatzheizung (NIBE: Stufe 3 unter GM-Start minus 3/4 davon, z. B. -312).'
+  hp_freq_limit_floor_line:
+    name: '[WP] Kleinste Frequenz je Außentemperatur lernen (in Erprobung)'
+    description: 'FloorTwin lernt aus dem Verdichterprofil, wie tief die Wärmepumpe bei jeder Außentemperatur geht, und daraus auch, ab wann sie unter der kleinsten Grenze (25 Hz) läuft. Aus: Es gelten die beiden Einstellungen darunter. Schalter und Auswertung auf der Seite „Entwicklung“.'
   hp_freq_limit_low_zone_above_c:
     name: '[WP] Bereich 20–25 Hz ab Außentemperatur'
-    description: 'Ab dieser Außentemperatur darf die Wärmepumpe zwischen ihrer Mindestfrequenz und der kleinsten Grenze (25 Hz) laufen. In diesem Bereich regelt die Wärmepumpe die Frequenz selbst: FloorTwin führt nur die Gradminuten auf GM-Start minus Toleranz. Darunter ist die kleinste Grenze die Untergrenze. Wird mehr Wärme gebraucht als bei 25 Hz, gilt wieder die Frequenzgrenze.'
+    description: 'Ab dieser Außentemperatur darf die Wärmepumpe zwischen ihrer Mindestfrequenz und der kleinsten Grenze (25 Hz) laufen. In diesem Bereich regelt die Wärmepumpe die Frequenz selbst: FloorTwin führt nur die Gradminuten auf GM-Start minus Toleranz. Darunter ist die kleinste Grenze die Untergrenze. Wird mehr Wärme gebraucht als bei 25 Hz, gilt wieder die Frequenzgrenze. Mit hp_freq_limit_floor_line nur der Startwert, bis FloorTwin die Temperatur selbst gelernt hat.'
   hp_freq_limit_low_min_hz:
     name: '[WP] Mindestfrequenz der Wärmepumpe'
-    description: 'Die in der Wärmepumpe eingestellte kleinste Verdichterfrequenz (z. B. 20 Hz). Untergrenze ab der Außentemperatur oben.'
+    description: 'Die in der Wärmepumpe eingestellte kleinste Verdichterfrequenz (z. B. 20 Hz). Untergrenze ab der Außentemperatur oben. Mit hp_freq_limit_floor_line nur der Startwert.'
   hp_freq_limit_low_gm_tolerance:
     name: '[WP] Gradminuten-Toleranz unter 25 Hz'
     description: 'Im Bereich 20–25 Hz führt FloorTwin die Gradminuten bei laufendem Verdichter auf GM-Start minus diesen Wert (flach: die Wärmepumpe bleibt in ihrer kleinsten Stufe). Mindestens 20 GM über GM-Start minus Startdifferenz Zusatzheizung.'
@@ -327,6 +330,11 @@ configuration:
     description: >-
       Fiel der Raum schon in den 2 Stunden davor, zieht FloorTwin dieses Tempo ab, bevor es einen Abfall als
       Lüften wertet. Aus: wie bisher. Schalter und Auswertung auf der Seite „Entwicklung“.
+  two_node_airing_not_above_model:
+    name: '[Modell] Nach Besuch und Kochen kein Lüften annehmen (in Erprobung)'
+    description: >-
+      Fällt der Raum schnell, ist danach aber noch wärmer als berechnet, wertet FloorTwin das nicht als Lüften und
+      nutzt die gemessene Temperatur weiter. Aus: wie bisher. Schalter und Auswertung auf der Seite „Entwicklung“.
   two_node_weather_loss:
     name: '[Modell] Verzögerung der Wände und Wind (in Erprobung)'
     description: >-
@@ -396,10 +404,13 @@ configuration:
       Start ist der Einschaltzeitpunkt von fireplace_status_entity.
   cascade_calm:
     name: "[Regler C] Ruhiger regeln (in Erprobung)"
-    description: "Regler C rechnet mit der geglätteten Raumtemperatur statt mit dem Rohwert des Fühlers und hält eine Pause mindestens storage_min_pause_hours durch, solange der Raum nicht mehr als 0,05 K unter dem Sollwert liegt und kein Warmwasser ansteht. Aus: wie bisher. Schalter und Auswertung auf der Seite „Entwicklung“."
+    description: "Regler C rechnet mit der geglätteten Raumtemperatur statt mit dem Rohwert des Fühlers und hält eine Pause mindestens storage_min_pause_hours durch, solange der Raum nicht mehr als 0,05 K unter dem Sollwert liegt und kein Warmwasser ansteht. Einen begonnenen Start nimmt er nicht zurück. Aus: wie bisher. Schalter und Auswertung auf der Seite „Entwicklung“."
   cascade_after_dhw:
     name: "[Regler C] Nach dem Warmwasser direkt weiterheizen (in Erprobung)"
     description: "Regler C rechnet während einer Warmwasserladung voraus, ob er an ihrem Ende oder in der Stunde danach Wärme braucht, und lässt die Wärmepumpe dann ohne Pause weiterheizen. Braucht hp_start_estimate_entity. Aus: Es zählt sein Bedarf von vor der Ladung. Schalter und Auswertung auf der Seite „Entwicklung“."
+  cascade_cop:
+    name: "[Regler C] Auf den Stromverbrauch achten (in Erprobung)"
+    description: "FloorTwin spielt einmal pro Woche die letzten 4 Wochen mit 48 Kombinationen der Werte von Regler C nach und zählt dabei den Strom mit, nach dem gelernten COP je Frequenz und Außentemperatur. Geht cascade_autotune vor. Aus: Nur der Raum zählt. Schalter und Auswertung auf der Seite „Entwicklung“."
   cascade_autotune:
     name: '[Regler C] Selbst abstimmen (in Erprobung)'
     description: FloorTwin spielt einmal pro Woche die letzten 4 Wochen mit 48 Kombinationen aus Verstärkung,

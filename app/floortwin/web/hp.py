@@ -164,7 +164,7 @@ def freqlimit_view(hours: float = 24.0) -> Dict[str, Any]:
     enabled = bool(getattr(config, "HP_FREQ_LIMIT_ENABLED", False) and config.HP_COMPRESSOR_FREQUENCY_ENTITY)
     if not enabled:
         return {"enabled": False}
-    from .. import freqlimit
+    from .. import floorline, freqlimit
     from .. import state as state_store
     try:
         fst = (state_store.load() or {}).get("freqlimit") or {}
@@ -187,6 +187,7 @@ def freqlimit_view(hours: float = 24.0) -> Dict[str, Any]:
     samples = [{"gap": _f(s[1]), "loss_pct": _f(s[2] * 100.0, 1)} for s in ice.get("samples") or []
                if isinstance(s, (list, tuple)) and len(s) >= 3]
     floors = freqlimit.learned_floors(fst)
+    line = floorline.points() if floorline.enabled() else []
     heat_all = [e for e in fst.get("log") or [] if isinstance(e, dict) and e.get("kind") == "heat"]
     return {
         "enabled": True, "series": series, "checks": checks, "ice_samples": samples,
@@ -194,7 +195,9 @@ def freqlimit_view(hours: float = 24.0) -> Dict[str, Any]:
         "checks_total": len(heat_all), "checks_changed": sum(1 for e in heat_all if e.get("changed")),
         "offset": [{k: _f(v) for k, v in r.items()} for r in heatcorr.per_temperature(fst)],   # 0.118.0: with the error left
         "offset_by_hz": heatcorr.enabled(), "offset_ok_kw": heatcorr.OK_KW,
-        "floor": [{"temp_c": int(k), "hz": _f(floors[k], 1)} for k in sorted(floors, key=int)],
+        "floor": [{"temp_c": _f(c, 0), "hz": _f(hz, 1)} for c, hz, _ in line] if line else
+                 [{"temp_c": int(k), "hz": _f(floors[k], 1)} for k in sorted(floors, key=int)],
+        "floor_auto": bool(line), "floor_from_c": floorline.crossing(float(freqlimit.min_hz())) if line else None,
         "floor_line": [[_f(t, 1), _f(hz, 1)] for t, hz in freqlimit.floor_line(fst)],
         "min_hz": freqlimit.min_hz(), "low_min_hz": freqlimit.low_min_hz(),
         "low_zone_above_c": _f(getattr(config, "HP_FREQ_LIMIT_LOW_ZONE_ABOVE_C", None), 1),

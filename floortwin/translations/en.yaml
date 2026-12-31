@@ -202,12 +202,15 @@ configuration:
   hp_freq_limit_gm_target:
     name: '[HP] Degree minutes while limiting'
     description: 'While the cap sets the power, FloorTwin steers the degree minutes to this depth so the heat pump wants a high stage. Kept at least 20 GM above gm_start minus the aux start difference (NIBE: stage 3 below gm_start minus 3/4 of it, e.g. -312).'
+  hp_freq_limit_floor_line:
+    name: '[HP] Learn the smallest frequency per outdoor temperature (under trial)'
+    description: 'FloorTwin learns from the compressor profile how low the heat pump goes at each outdoor temperature, and thus also from when it runs below the lowest cap (25 Hz). Off: the two settings below count. Switch and results on the page "Development".'
   hp_freq_limit_low_zone_above_c:
     name: '[HP] 20–25 Hz range from outdoor temperature'
-    description: 'From this outdoor temperature the heat pump may run between its minimum frequency and the lowest cap (25 Hz). In this range the heat pump sets the frequency itself: FloorTwin only steers the degree minutes to gm_start minus the tolerance. Below it the lowest cap is the lower bound. When more heat is needed than at 25 Hz, the frequency cap applies again.'
+    description: 'From this outdoor temperature the heat pump may run between its minimum frequency and the lowest cap (25 Hz). In this range the heat pump sets the frequency itself: FloorTwin only steers the degree minutes to gm_start minus the tolerance. Below it the lowest cap is the lower bound. When more heat is needed than at 25 Hz, the frequency cap applies again. With hp_freq_limit_floor_line only the start value until FloorTwin has learned the temperature itself.'
   hp_freq_limit_low_min_hz:
     name: '[HP] Minimum frequency of the heat pump'
-    description: 'The smallest compressor frequency set in the heat pump (e.g. 20 Hz). Lower bound from the outdoor temperature above.'
+    description: 'The smallest compressor frequency set in the heat pump (e.g. 20 Hz). Lower bound from the outdoor temperature above. With hp_freq_limit_floor_line only the start value.'
   hp_freq_limit_low_gm_tolerance:
     name: '[HP] Degree-minute tolerance below 25 Hz'
     description: 'In the 20–25 Hz range FloorTwin steers the degree minutes of the running compressor to gm_start minus this value (shallow: the heat pump stays in its smallest stage). Kept at least 20 GM above gm_start minus the aux start difference.'
@@ -334,6 +337,11 @@ configuration:
     description: >-
       If the room was already falling in the 2 hours before, FloorTwin takes that pace off before it counts a
       fall as airing. Off: as before. Switch and results on the page "Development".
+  two_node_airing_not_above_model:
+    name: '[Model] No airing after visitors and cooking (under trial)'
+    description: >-
+      If the room falls fast but is still warmer than calculated afterwards, FloorTwin does not count it as airing and
+      goes on using the measured temperature. Off: as before. Switch and results on the page "Development".
   two_node_weather_loss:
     name: '[Model] Delay of the walls and wind (under trial)'
     description: >-
@@ -400,10 +408,13 @@ configuration:
       fireplace_status_entity turned on.
   cascade_calm:
     name: "[Controller C] Calmer control (under trial)"
-    description: "Controller C works with the filtered room temperature instead of the sensor's raw value and keeps a pause for at least storage_min_pause_hours, as long as the room is not more than 0.05 K below the target and no hot water is due. Off: as before. Switch and results on the page \"Development\"."
+    description: "Controller C works with the filtered room temperature instead of the sensor's raw value and keeps a pause for at least storage_min_pause_hours, as long as the room is not more than 0.05 K below the target and no hot water is due. It does not take back a start once begun. Off: as before. Switch and results on the page \"Development\"."
   cascade_after_dhw:
     name: "[Controller C] Go on heating right after hot water (under trial)"
     description: "During a hot water charge controller C works out whether it will want heat at the end of the charge or in the hour after it, and then lets the heat pump go on heating without a pause. Needs hp_start_estimate_entity. Off: its demand from before the charge counts. Switch and results on the page \"Development\"."
+  cascade_cop:
+    name: "[Controller C] Mind the electricity (under trial)"
+    description: "Once a week FloorTwin replays the last 4 weeks with 48 combinations of controller C's values and counts the electricity too, by the learned COP per frequency and outdoor temperature. Takes precedence over cascade_autotune. Off: only the room counts. Switch and results on the page \"Development\"."
   cascade_autotune:
     name: '[Controller C] Tune itself (under trial)'
     description: Once a week FloorTwin replays the last 4 weeks with 48 combinations of gain, integral time and

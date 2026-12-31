@@ -1,5 +1,16 @@
 # Learnings
 
+## Smallest frequency, COP of controller C, New Year's Eve (2026-12-31, owner's export of 18:46)
+- Smallest frequency from the profile's histogram: 37 Hz at −11 °C, 35 at −9, 33 at −7, 30 at −5, 28 at −3, 25 at −1, 22 at 1, 20 from 3 °C up. The limit
+  of 25 Hz is crossed at −1.0 °C (set: 0 °C). The old assumption was 0.16 to 0.20 kW too low at 0 to 1 °C and 0.7 kW too low at −9 °C.
+- Controller C, 24 h: room 0.05 K from the target on average, 99 % within ±0.2 K. COP 5.1 at 18–29 Hz, 4.0 at 30–44, 3.5 from 45 Hz, and 41 % of
+  the heat came from 45 Hz and more: refills after pauses.
+- Replay over 28 days (26 counted): 4 / 24 h / 2.5 h needs 14.6 kWh a day, 2 / 0 / 6 h 13.9 (−4.9 %), distance 0.083 → 0.121 K, starts 0.7 → 0 a day. The
+  lever is the screed time, because it is also the look-ahead. Choosing the pace of a refill by the COP in every cycle changed nothing.
+- Weight of the electricity: with 1 K the advantage was within the scatter, with 2 K it was clear (gain 0.052 ± 0.021).
+- Evening with guests from 16:00, raclette and airing: room up to 22.75 °C, falls taken as airing, observer room 22.33 against 22.5 to 22.7 °C
+  measured, demand 5 to 5.7 kW instead of 4.4 to 2.3 (17:08 to 18:25, open loop). Unusual day, mind it in analyses.
+
 ## The house learned from one room sensor (2026-12-31, owner's export of 13:09, asked by the owner)
 - Fit code of FloorTwin with heat balance, one room sensor at a time, 13 Nov to 31 Dec, 5 held-out blocks, measured weather and heat,
   windows without fire. Error of the sensor's own forecast after 8 / 24 h [K]: reference 0.120 / 0.177, Flur EG 0.125 / 0.168,

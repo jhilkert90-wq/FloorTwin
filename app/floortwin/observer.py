@@ -451,7 +451,7 @@ class Observer:
             cov = f @ cov @ f.T + q
             remaining -= dt
         predicted = x.copy()
-        room_ok = self._room_usable(now, m, num(inp.get("room")))
+        room_ok = self._room_usable(now, m, num(inp.get("room")), float(predicted[0]))
         rows, z, r_diag = [], [], []
         if m.valve > 0.0 or valve_prev > 0.0:
             self.state["valve_t"] = float(now)
@@ -518,7 +518,13 @@ class Observer:
                 "corr_room_kw": rnd(p.cr * (x[0] - predicted[0]) / dt_all, 4) if settled else None,
                 "corr_h": rnd(dt_all, 4)}
 
-    def _room_usable(self, now: float, m: Measurement, last_room: Optional[float]) -> bool:
+    @staticmethod
+    def _above_model(room: float, expected: Optional[float]) -> bool:
+        """The room is at least as warm as the model expects: whatever made it fall, no heat is missing
+        (``two_node_airing_not_above_model``, under trial)."""
+        return bool(config.TWO_NODE_AIRING_NOT_ABOVE_MODEL) and expected is not None and room >= expected
+
+    def _room_usable(self, now: float, m: Measurement, last_room: Optional[float], expected: Optional[float] = None) -> bool:
         """Whether the room reading corrects the state (0.43.0).
 
         * Airing: the room fell by ``two_node_airing_drop_k`` within ``two_node_airing_window_min``
@@ -530,6 +536,9 @@ class Observer:
           room again (the disturbance keeps its value from before the dip).
           0.123.0 (``two_node_airing_own_trend``, under trial): what the room was already falling before the
           window (:func:`own_fall_k_per_h`) is taken off the fall first.  Logged also while switched off.
+          ``two_node_airing_not_above_model`` (under trial): a fall that ends above ``expected``, the room the
+          model carries on, is no airing: guests or cooking warmed the room first (31 Dec 2026: the room was held
+          at 22.33 °C for over an hour while 22.5 to 22.7 °C were measured).  An airing under way ends there, too.
         * Template dropout: a single jump of ``RT_JUMP_K`` against the last reading is skipped
           once; if the next reading confirms it, it is used.
         """
@@ -543,7 +552,7 @@ class Observer:
         if isinstance(dip, dict):
             ref, t0 = float(dip["ref"]), float(dip["t0"])
             timeout = now - t0 >= tdd.OBSERVER_DIP_MAX_STEPS * 600.0 - 90.0
-            if m.room >= ref - tdd.DIP_RECOVER_K or timeout or drop_k <= 0:
+            if m.room >= ref - tdd.DIP_RECOVER_K or timeout or drop_k <= 0 or self._above_model(m.room, expected):
                 self.state["dip"] = None
                 self.state["dip_ended"] = True
                 LOGGER.info("Observer: airing over (room %.2f °C, before %.2f °C%s)", m.room, ref,
@@ -571,6 +580,9 @@ class Observer:
                 slow = fall - own < drop_k
                 self._fall = {"fall_k": rnd(fall), "own_k": rnd(own), "slow": slow}
                 airing = not (slow and config.TWO_NODE_AIRING_OWN_TREND)
+            if airing and expected is not None and m.room >= expected:
+                self._fall["above_model"] = True          # logged while switched off, too
+                airing = not self._above_model(m.room, expected)
             if airing:
                 self.state["dip"] = {"ref": float(max(recent)), "t0": float(now)}
                 self.state["rt_skip"] = False

@@ -1,5 +1,9 @@
 # Progress
 
+## Added / fixed (0.133.0)
+- Under trial: `hp_freq_limit_floor_line` (`floorline.py`), `cascade_cop` (`ctune.electricity`, `_pick`), `two_node_airing_not_above_model`
+  (`observer._above_model`). `cascade_calm`: a begun start is kept (`controller.keep_start`).
+
 ## Fixed (0.132.1)
 - The heating curve's cost lacked the heat of open return valves (`storage.curve_heat(valve_kw)`, `valves.save_hours`, `stats` `vo`).
 - `tests/test_cost_order.py`: the owner's order heating curve > controller C > storage plan.

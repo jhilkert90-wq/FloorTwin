@@ -84,6 +84,8 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
 - **Calmer (`cascade_calm`, 0.131.0, under trial, off):** the room temperature comes from the observer instead of the raw sensor, and
   a pause (demand 0) lasts `storage_min_pause_hours`. The demand returns earlier when the room is more than 0.05 K below the target
   or the screed is raised for hot water; a charge ends the pause. The log has both demands (`C.calm`) and `C.pause_held_min`.
+  Since 0.133.0 a begun start is kept: while the compressor stands and heat was wanted, a demand of 0 is replaced by the smallest heat
+  (`C.start_kept`) until there was no demand for 30 min. Before, one such cycle sent the degree minutes back up and began a new pause.
 - **After hot water (`cascade_after_dhw`, 0.132.0, under trial, off):** during a charge the demand that decides about the degree minutes
   (see *Hot water and degree minutes*) is no longer the one from before the charge but the largest one controller C will have between the
   expected end of the charge and 1 h later. For it the room and the screed are carried on without heat until then. With 0.05 kW or more the
@@ -103,6 +105,13 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
   option on at the next control cycle, as does switching on without a result (0.126.0: `floortwin.fit --controller-c`, a
   low-priority process, once per setting). With the option on, the tuned
   values also count wherever controller C is only computed: savings comparison, statistics, load forecast without a plan.
+- **With the electricity (`cascade_cop`, 0.133.0, under trial, off):** the same replays are judged a second time with their electricity.
+  It comes from the learned net COP per frequency and outdoor temperature (the curves of the storage plan, relearned every night, defrosts
+  included; above the last learned temperature that one's curve). Heat that the house stored or gave back in a day is taken off at the
+  mean price of the heat. 1 % of the electricity counts like 0.02 K of distance to the target, and the mean distance may be at most 0.05 K
+  larger than with the best combination without the COP. The same tests on held-out days apply. The result is in `controller_c.json` under `cop`, also while off; switched
+  on its values come before those of `cascade_autotune`, and without them those or the options count. It is computed once a week, at once when
+  switched on without a result. Prices do not count. With the storage plan in charge only the comparisons with controller C change.
 - **Pausing:** when the screed needs no heat, FloorTwin sends an outlet below the current one.
   The NIBE then reduces its degree minutes and pauses.
 - **Price and PV:** three offsets set the comfort band of the storage planner; they do not shift
@@ -1266,6 +1275,11 @@ maximum). With the frequency limit FloorTwin publishes the cap for the wanted he
   below `hp_freq_limit_low_zone_above_c`; from there up `hp_freq_limit_low_min_hz` holds. 0.87.3: a
   step more than 6 Hz above a colder step within 5 K is implausible and skipped (a defrost's
   ramp-up had taught 48 Hz at 0 °C next to 25 Hz at −2 °C, and the plan paused the night).
+- **Learned line (`hp_freq_limit_floor_line`, 0.133.0, under trial, off):** the smallest frequency over the outdoor temperature comes from
+  the time per frequency in the compressor profile, per 2 K the median of the lowest frequencies held (at least 60 min), never rising towards the warm side, straight
+  between the steps and held for 3 K beyond the last. The 20–25 Hz range begins where the line falls below `hp_freq_limit_min_hz`.
+  Where there is no line, `hp_freq_limit_low_zone_above_c`, `hp_freq_limit_low_min_hz` and the minima per 1 °C count as before. The plan's
+  smallest heat, the smallest-stage mode and the forecast use it; the published limit does not go below `hp_freq_limit_min_hz`.
 - **Learning gates since 0.46.0:** the open defrost balance no longer blocks the learning (at
   −3…−6 °C it was open in nearly every cycle, so nothing was ever learned); only the defrost and
   20 min after it (the NIBE runs ~15 min at its maximum, ignoring the cap). A cycle counts as
@@ -2083,6 +2097,10 @@ every day. Three additions:
   before it is compared with the threshold. Replayed over 45 days with 0.07 K in 20 min: 46 instead of 63 detections, mean error
   over 1, 2, 4 and 8 h 0.0883 K both times; with 0.08 K 32 instead of 38 detections, 0.0891 instead of 0.0888 K. The sudden fall of 25 Dec, 11:02, stays detected. A
   fall that starts right after a rise (sun gone) has no trend before it and still counts as airing. The nightly fit keeps its own rule.
+- **Fall above the calculated room (`two_node_airing_not_above_model`, 0.133.0, under trial, off):** guests, cooking or sun warm the room
+  fast, and it falls fast afterwards. Switched on, a fall only counts as airing when the room is then colder than the model's room; an airing under
+  way ends as soon as the room is above it. Logged also while off (`observer.airing_fall.above_model`). Replay of the evening of 31 Dec
+  2026: the room was held at 22.33 °C for over an hour while 22.5 to 22.7 °C were measured, about 2.7 kWh too much demand.
 - **Airing in the nightly fit** (0.60.0, `two_node_fit_airing_drop_k`, default 0.25 K, 0 = off):
   the fit leaves out time windows in which the room fell this much **within one hour**. Until
   0.59.0 it used the observer's setting above. With the owner's sensitive observer setting

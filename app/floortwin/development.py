@@ -500,12 +500,12 @@ def _falls(path: str, since: float) -> List[Dict[str, Any]]:
                     r = json.loads(line)
                     f, ts = r["observer"]["airing_fall"], datetime.fromisoformat(str(r["ts"])).timestamp()
                     e = {"ts": ts, "last": ts, "fall": float(f["fall_k"]), "own": float(f["own_k"]), "slow": bool(f["slow"]),
-                         "airing": bool(r["observer"].get("airing"))}
+                         "above": bool(f.get("above_model")), "airing": bool(r["observer"].get("airing"))}
                 except (ValueError, KeyError, TypeError):
                     continue
-                # with the function on, a slow fall is reported in every cycle; a sudden one after it is an airing
-                if out and ts - out[-1]["last"] <= AIRING_SAME_S and out[-1]["slow"] and not out[-1]["airing"]:
-                    if e["slow"]:
+                # a fall that is no airing is reported in every cycle; one after it that is an airing takes its place
+                if out and ts - out[-1]["last"] <= AIRING_SAME_S and (out[-1]["slow"] or out[-1]["above"]) and not out[-1]["airing"]:
+                    if e["slow"] or e["above"]:
                         out[-1]["last"] = ts
                         continue
                     out.pop()
@@ -533,6 +533,40 @@ def airing_results() -> Optional[Dict[str, Any]]:
             "rows": [[datetime.fromtimestamp(e["ts"], location.tz()).strftime(fmt), f"{num(e['fall'], 2)} K", f"{num(e['own'], 2)} K",
                       t("Abkühlen") if e["slow"] else t("Lüften"), t("Lüften") if e["airing"] else t("Abkühlen")]
                      for e in reversed(found[-AIRING_ROWS:])]}
+
+
+def above_model_results() -> Optional[Dict[str, Any]]:
+    """Falls of the room that ended above the calculated room, also while switched off."""
+    from . import location
+    found = airing_results() and _FALLS.get("rows")
+    if not found:
+        return {"text": t("Der Vergleich beginnt mit dem nächsten schnellen Abfall der Raumtemperatur."), "columns": [], "rows": []}
+    above = [e for e in found if e["above"]]
+    fmt = "%d.%m. %H:%M" if current() == "de" else "%m-%d %H:%M"
+    return {"text": t("In den letzten {d} Tagen fiel der Raum {n}-mal so schnell wie beim Lüften, {m}-mal davon blieb er wärmer als berechnet.",
+                      d=RESET_DAYS, n=len(found), m=len(above)),
+            "columns": [t("Zeit"), t("Abfall"), t("mit dieser Funktion"), t("gewertet als")] if above else [],
+            "rows": [[datetime.fromtimestamp(e["ts"], location.tz()).strftime(fmt), f"{num(e['fall'], 2)} K", t("kein Lüften"),
+                      t("Lüften") if e["airing"] else t("kein Lüften")] for e in reversed(above[-AIRING_ROWS:])]}
+
+
+def floor_line_results() -> Optional[Dict[str, Any]]:
+    """The learned smallest frequency over the outdoor temperature beside the set one, also while switched off."""
+    from . import floorline, freqlimit, state
+    pts = floorline.points()
+    if not pts:
+        return {"text": t("Noch zu wenige Messwerte: FloorTwin braucht für mindestens zwei Temperaturen je eine Stunde bei kleinster Frequenz."),
+                "columns": [], "rows": []}
+    fst = state.load().get("freqlimit") or {}
+    low, cross = freqlimit.min_hz(), floorline.crossing(float(freqlimit.min_hz()))
+    while len(pts) > 1 and pts[-1][1] == pts[-2][1]:                       # the flat end is one row
+        pts.pop()
+    text = t("Aus dem Verdichterprofil gelernt.")
+    if cross is not None:
+        text += " " + t("Ab {t} °C läuft die Wärmepumpe von selbst unter {hz} Hz, eingestellt sind {s} °C.", t=num(cross, 1), hz=low,
+                        s=num(config.HP_FREQ_LIMIT_LOW_ZONE_ABOVE_C, 1))
+    return {"text": text, "columns": [t("Außentemperatur"), t("bisher angenommen"), t("gelernt")],
+            "rows": [[t("ab {t} °C", t=num(c, 0)) if c == pts[-1][0] else f"{num(c, 0)} °C", f"{num(freqlimit.set_floor_hz(c, fst), 0)} Hz", f"{num(hz, 0)} Hz"] for c, hz, _ in pts]}
 
 
 AFTER_ROWS = 8                  # hot water charges shown on the page
@@ -786,10 +820,38 @@ def ctune_results() -> Optional[Dict[str, Any]]:
     if ctune.tuned(r) is None and r.get("options") != [round(v, 4) for v in ctune.options()]:
         text += " " + t("Die Einstellungen von Regler C sind inzwischen geändert, ein neues Ergebnis folgt eingeschaltet in einigen Minuten, sonst nach der nächsten Nacht.")
 
+    return _gains_table(text, now, best)
+
+
+def cop_results() -> Optional[Dict[str, Any]]:
+    """The last tuning of controller C with the electricity counted (``cascade_cop``), also while switched off."""
+    from . import ctune
+    rec = ctune.record() or {}
+    r = rec.get("cop")
+    if rec.get("status") == "few_data" and not r:
+        return {"text": t("Noch zu wenige Messwerte: FloorTwin braucht mindestens {n} Tage Heizbetrieb.", n=ctune.MIN_DAYS), "columns": [], "rows": []}
+    if not r:
+        return {"text": t("Noch keine Auswertung. Sie beginnt eingeschaltet mit dem nächsten Regelzyklus, sonst in der Nacht. FloorTwin braucht dafür den gelernten COP je Frequenz."),
+                "columns": [], "rows": []}
+    now, best, why = r["current"], r["best"], r["why"]
+    if why == "ok":
+        text = (t("FloorTwin hat neue Werte übernommen:") if config.CASCADE_COP else t("Vorschlag, den FloorTwin eingeschaltet nutzt:")) + " " + \
+            t("{p} % weniger Strom, mittlerer Abstand zum Soll {b} statt {a} K.", p=num(100.0 * (1.0 - best["el_kwh"] / max(1e-6, now["el_kwh"])), 1),
+              a=num(now["off_k"], 2), b=num(best["off_k"], 2))
+    elif why == "noise":
+        text = t("Die Werte bleiben: Andere Werte könnten besser sein, der Vorteil ist aber noch nicht sicher genug.")
+    else:
+        text = t("Die Werte bleiben: Keine andere Kombination regelt dieses Haus deutlich besser.")
+    return _gains_table(text + " " + t("Nachgespielt mit {n} Heiztagen, FloorTwin prüft jede Woche neu.", n=rec.get("days") or "–"), now, best)
+
+
+def _gains_table(text: str, now: Dict[str, Any], best: Dict[str, Any]) -> Dict[str, Any]:
+    """Two combinations of controller C's values side by side."""
     def row(name: str, f: Callable[[Dict[str, Any]], str]) -> List[str]:
         return [name, f(now), f(best)]
 
-    return {"text": text, "columns": ["", t("bisherige Werte"), t("beste Kombination")], "rows": [
+    power = [row(t("Strom am Tag"), lambda x: f"{num(x['el_kwh'], 1)} kWh")] if "el_kwh" in now else []
+    return {"text": text, "columns": ["", t("bisherige Werte"), t("beste Kombination")], "rows": power + [
         row(t("Verstärkung"), lambda x: num(x["values"][0], 1)),
         row(t("Nachstellzeit"), lambda x: f"{num(x['values'][1], 0)} h" if x["values"][1] else t("aus")),
         row(t("Estrichzeit"), lambda x: f"{num(x['values'][2], 1)} h"),
@@ -885,6 +947,21 @@ def after_dhw_results() -> Optional[Dict[str, Any]]:
 
 
 FEATURES: List[Feature] = [
+    Feature(option="hp_freq_limit_floor_line", name=N_("Kleinste Frequenz je Außentemperatur lernen"),
+            text=N_("Unter der kleinsten Frequenzgrenze regelt die Wärmepumpe ihre Frequenz selbst, und je kälter es ist, desto höher bleibt sie. Bisher nimmt FloorTwin ab einer eingestellten Außentemperatur immer die eingestellte Mindestfrequenz an. Eingeschaltet lernt es aus dem Verdichterprofil, wie tief die Wärmepumpe bei jeder Außentemperatur wirklich geht. Daraus ergibt sich auch die Außentemperatur, ab der sie unter der Grenze läuft. Die beiden Einstellungen dafür zählen dann nur noch, solange nichts gelernt ist. Der Speicherplan plant dadurch mit der richtigen kleinsten Wärme, Regler C erkennt richtig, wann die kleinste Stufe reicht. Die gesendete Grenze ändert sich dadurch nicht."),
+            since="0.133.0", place=N_("Einstellungen → Experteneinstellungen → Verdichter"),
+            measured=N_("Gemessen an einem Haus: 20 Hz ab 3 °C, 22 Hz bei 1 °C, 25 Hz bei −1 °C, 28 Hz bei −3 °C und 35 Hz bei −9 °C. Bisher angenommen waren 20 Hz ab 0 °C und 25 Hz bei −9 °C, das sind bis zu 0,2 kW zu wenig bei 0 bis 1 °C und 0,7 kW zu wenig bei −9 °C."),
+            results=floor_line_results),
+    Feature(option="cascade_cop", name=N_("Regler C achtet auf den Stromverbrauch"),
+            text=N_("Eine Wärmepumpe braucht bei hoher Frequenz mehr Strom für dieselbe Wärme. Regler C kennt bisher nur die Raumtemperatur: Er pausiert und holt die Wärme danach mit hoher Leistung nach. Eingeschaltet spielt FloorTwin wie bei der Selbstabstimmung jede Woche die letzten 4 Wochen mit 48 Kombinationen seiner Werte nach und zählt dabei auch den Strom. Grundlage ist der COP je Frequenz und Außentemperatur, den FloorTwin jede Nacht weiterlernt und den auch der Speicherplan nutzt, Abtauungen eingerechnet. 1 % weniger Strom zählt so viel wie 0,02 K Abstand zum Soll. Im Mittel darf der Raum dabei höchstens 0,05 K weiter vom Soll abweichen. Die gefundenen Werte gehen denen der Selbstabstimmung vor. Der Strompreis zählt nicht, den berücksichtigt nur der Speicherplan. Heizt der Speicherplan, wirkt die Funktion nur in den Vergleichen mit Regler C."),
+            since="0.133.0", place=N_("Einstellungen → Experteneinstellungen → Regler C"),
+            measured=N_("Nachgespielt mit 26 Heiztagen eines Hauses: 4 bis 5 % weniger Strom bei gleicher Wärme, kaum noch Starts statt 0,7 am Tag. Der mittlere Abstand zum Soll steigt dafür von knapp 0,09 auf 0,12 K."),
+            results=cop_results),
+    Feature(option="two_node_airing_not_above_model", name=N_("Nach Besuch und Kochen kein Lüften annehmen"),
+            text=N_("Fällt der Raum schnell, hält FloorTwin das für Lüften und nutzt die gemessene Raumtemperatur bis zu eine Stunde lang nicht. Nach Besuch, Kochen oder Sonne fällt der Raum aber auch schnell, weil er vorher ungewöhnlich warm wurde. FloorTwin rechnete dann mit einem zu kalten Raum und heizte zu viel. Eingeschaltet zählt ein Abfall nur als Lüften, wenn der Raum danach kälter ist, als das Modell ihn erwartet. Ist er noch wärmer, fehlt keine Wärme, und die gemessene Temperatur zählt weiter. Das gilt für den Speicherplan und für Regler C."),
+            since="0.133.0", place=N_("Einstellungen → Experteneinstellungen → Unerklärte Wärme und Lüften"),
+            measured=N_("Nachgerechnet für einen Abend mit Besuch und Raclette: Die gemessenen 22,5 bis 22,7 °C zählten über eine Stunde lang nicht, FloorTwin rechnete mit 22,33 °C. Mit der Funktion sinkt der Wärmebedarf in dieser Zeit von über 5 auf 4,4 bis 2,3 kW, zusammen rund 2,7 kWh. Echtes Lüften am selben Abend wird weiter erkannt."),
+            results=above_model_results),
     Feature(option="cascade_after_dhw", name=N_("Nach dem Warmwasser direkt weiterheizen"),
             text=N_("Während einer Warmwasserladung führt FloorTwin die Gradminuten so, dass die Wärmepumpe danach entweder direkt weiterheizt oder ausgeht. Regler C entscheidet das bisher nach seinem Wärmebedarf vor der Ladung. Stand die Heizung da gerade still, geht die Wärmepumpe nach der Ladung aus und muss neu anlaufen, obwohl der Boden inzwischen ausgekühlt ist. Eingeschaltet rechnet Regler C voraus, wie viel Wärme er am Ende der Ladung und in der Stunde danach braucht. Braucht er welche, heizt die Wärmepumpe ohne Pause weiter, bis dahin mit kleinster Leistung. Braucht er keine, geht sie aus, auch wenn vor der Ladung geheizt wurde. Dafür muss FloorTwin die Gradminuten kennen. Der Speicherplan plant die Zeit nach dem Warmwasser schon selbst. Heizt er, ändert die Funktion nichts."),
             since="0.132.0", place=N_("Einstellungen → Experteneinstellungen → Regler C"),
@@ -896,7 +973,7 @@ FEATURES: List[Feature] = [
             measured=N_("Gemessen an einem Haus über 4 Tage: Vom Abschalten bis zum Stillstand vergingen 42 bis 48 min mit zusammen etwa 1,6 kWh Wärme. Vom Start bis zur ersten Wärme vergingen 47 bis 63 min, davon 3 bis 17 min Aufwärmen."),
             results=delay_results),
     Feature(option="cascade_calm", name=N_("Regler C ruhiger regeln"),
-            text=N_("Der Raumfühler meldet oft Sprünge von 0,05 K. Bei hoher Verstärkung ändert ein solcher Sprung den Wärmebedarf von Regler C um rund ein halbes Kilowatt und kann die Wärmepumpe sogar abschalten. Eingeschaltet rechnet Regler C mit der geglätteten Raumtemperatur, wie es der Speicherplan schon tut. Außerdem hält er eine Heizpause mindestens so lange durch, wie in den Einstellungen als kürzeste Pause steht (Standard 3 Stunden). Früher heizt er nur, wenn der Raum mehr als 0,05 K unter dem Sollwert liegt oder Warmwasser ansteht. Heizt der Speicherplan, ändert die Funktion nur dessen Vergleich mit Regler C."),
+            text=N_("Der Raumfühler meldet oft Sprünge von 0,05 K. Bei hoher Verstärkung ändert ein solcher Sprung den Wärmebedarf von Regler C um rund ein halbes Kilowatt und kann die Wärmepumpe sogar abschalten. Eingeschaltet rechnet Regler C mit der geglätteten Raumtemperatur, wie es der Speicherplan schon tut. Außerdem hält er eine Heizpause mindestens so lange durch, wie in den Einstellungen als kürzeste Pause steht (Standard 3 Stunden). Früher heizt er nur, wenn der Raum mehr als 0,05 K unter dem Sollwert liegt oder Warmwasser ansteht. Einen begonnenen Start nimmt er nicht zurück: Bis der Verdichter läuft, bleibt mindestens die kleinste Leistung angefordert, auch wenn der Bedarf für kurze Zeit auf 0 fällt. Heizt der Speicherplan, ändert die Funktion nur dessen Vergleich mit Regler C."),
             since="0.131.0", place=N_("Einstellungen → Experteneinstellungen → Regler C"),
             measured=N_("Beobachtet an einem Haus: Ein Fühlersprung von 0,05 K senkte den Bedarf von 0,97 auf 0,35 kW, geglättet waren es im selben Moment nur 0,01 K. Eine Pause dauerte 1,8 Stunden, danach startete die Wärmepumpe bei 0,2 K zu warmem Raum. Nachgespielt über 28 Tage bewegt sich der Vorlauf damit rund 15 % weniger, der Raum bleibt gleich nah am Sollwert, die Zahl der Starts bleibt etwa gleich."),
             results=calm_results),

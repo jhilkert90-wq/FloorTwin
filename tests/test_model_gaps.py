@@ -496,3 +496,43 @@ def test_airing_card_lists_each_fall_once(tmp_path, monkeypatch):
     assert [row[1:] for row in r["rows"]] == [["0,25 K", "0,05 K", "Lüften", "Lüften"], ["0,08 K", "0,05 K", "Abkühlen", "Abkühlen"],
                                               ["0,08 K", "0,05 K", "Abkühlen", "Lüften"]]
     assert "3-mal" in r["text"] and "2-mal" in r["text"]
+
+
+# ---------------------------------------------------------------------------
+# 0.133.0: a fall that ends above the calculated room is no airing (``two_node_airing_not_above_model``)
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("on", [False, True])
+def test_a_fall_above_the_calculated_room_is_no_airing(small_threshold, on):
+    config.set_option("two_node_airing_not_above_model", on)
+    try:
+        r = _falls([22.3] * 6 + [22.6, 22.75, 22.6, 22.55, 22.5], False)          # guests: a jump, then half of it gone
+        fall = next(x for x in r if "airing_fall" in x)
+        assert fall["airing_fall"]["above_model"] is True and fall["airing"] is (not on) and fall["room_measured"] is on
+        r = _falls([22.3] * 6 + [22.1], False)[-1]                                # colder than calculated: airing
+        assert r["airing"] is True and "above_model" not in r["airing_fall"]
+        r = _falls([22.3] * 6 + [22.1, 22.12], False)[-1]                         # and it stays one
+        assert r["airing"] is True
+    finally:
+        config.set_option("two_node_airing_not_above_model", False)
+
+
+def test_the_card_lists_the_falls_above_the_calculated_room(tmp_path, monkeypatch):
+    import json
+    import time
+    from datetime import datetime, timezone
+
+    from floortwin import development
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(development, "_FALLS", {})
+    assert "beginnt" in development.above_model_results()["text"]
+
+    def line(ago, airing, **kw):
+        fall = {"fall_k": 0.1, "own_k": 0.0, "slow": False, **kw}
+        return json.dumps({"ts": datetime.fromtimestamp(time.time() - 60 * ago, timezone.utc).isoformat(),
+                           "observer": {"airing": airing, "airing_fall": fall}})
+    (tmp_path / "floortwin_log.jsonl").write_text("\n".join([line(600, True), line(400, True, above_model=True),
+                                                             line(100, False, above_model=True), line(90, False, above_model=True)]) + "\n")
+    development._FALLS.clear()
+    r = development.above_model_results()
+    assert [row[1:] for row in r["rows"]] == [["0,10 K", "kein Lüften", "kein Lüften"], ["0,10 K", "kein Lüften", "Lüften"]]
+    assert "3-mal" in r["text"] and "2-mal" in r["text"]

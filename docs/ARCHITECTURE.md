@@ -1035,6 +1035,9 @@ the image (pyyaml was missing 0.81.0–0.88.0).
   4-min heat > 0.2 kW short → `mode_switch="cap"`, cap ≤ min + 4 Hz, `low_block_until` = now +
   `LOW_BLOCK_MIN` 30; `freq_tick` writes it and sets `_fl_ctx["mode"]`. `adjust_limits`: plan min
   heat = heat at `floor_hz` per hour.
+- 0.133.0: `floorline.py` (`hp_freq_limit_floor_line`): `points(prof)` from `hp_profile.json` `hist`, `hz_at`, `crossing`. `floor_hz` asks
+  `line_hz` first, then `set_floor_hz` (threshold, set minimum, minima per 1 °C); `low_zone_at` likewise. `learned_floors` and
+  `floor_is_set` always go by the set threshold. Pass `prof` where it is at hand.
 - 0.111.1: no learning in the 20–25 Hz range. `floor_hz` returns `low_min_hz()` there;
   `learned_floors(st)` filters the steps from the threshold up, `drop_set_floors` removes them,
   `floor_is_set(temp)` stops both learners. `floor_line(st)` feeds the chart. This replaces the
@@ -1098,7 +1101,8 @@ the image (pyyaml was missing 0.81.0–0.88.0).
   `RT_JUMP_K` against the last reading is skipped once (`state["rt_skip"]`). `observe` reports
   `room_measured` and `airing`. 0.123.0: a fall over the threshold is also reported as `airing_fall` = `fall_k`, `own_k`
   (`own_fall_k_per_h` over `TREND_H` before the window × window) and `slow`; with `two_node_airing_own_trend` (under trial) a
-  `slow` one starts no dip. `development.airing_results` reads it from the cycle log. The replay `observer_disturbance_series` leaves dip rows out.
+  `slow` one starts no dip. 0.133.0: `above_model` when the room is at or above the predicted one; with
+  `two_node_airing_not_above_model` it starts no dip and ends one under way. `development.airing_results` reads it from the cycle log. The replay `observer_disturbance_series` leaves dip rows out.
 - `gains.py`: `fit_coefficients` fits `N_HARMONICS` (3) sine/cosine pairs of the UTC hour to the
   training windows' errors (finite-difference sensitivities with `data.predict(..., extra_gain=)`,
   ridge); `learn_profile` (nightly in `fit.run`, after the fit) checks the validation MAE 4 h
@@ -1427,6 +1431,10 @@ are left out on purpose. `state["dist_replay_01090"]`: the one-time recomputatio
   setting and process, never next to the nightly run.
 - `hpdrive.gm_limits(attrs)` is the only place that decides start, stop and additional-heat difference: sensor attribute, then option.
   `cforecast.remember_gm` keeps the sensor's values in `state["hp_gm"]`, so that the nightly replay (`hpsim.limits`) has them.
+- `cascade_cop` (0.133.0): `choose` returns a second result `cop` from the same replays, `electricity` prices them with
+  `planeval._limits(...)["el_curve"]` (`dfprofile.el_curve`), `_pick` is the shared choice. `gains()`: `with_cop` → tuned values → options.
+- `controller.keep_start` / `start_wanted` (0.133.0, `cascade_calm`) stand before and after `calm_pause`, in the cycle and in `ctune.simulate`;
+  state `ctrl["start_wanted"]`. The heat held after hot water does not count as a start.
 
 ### Forecast of controller C (`cforecast.py`, 0.125.0)
 - `cforecast.run` calls `ctune.simulate(begin=…)` with the measured start (room, screed, running, supply) and 24 h of own inputs from

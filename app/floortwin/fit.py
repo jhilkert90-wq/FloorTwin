@@ -1327,9 +1327,9 @@ def _tune_controller_c() -> Optional[str]:
     """Tune controller C as soon as it is switched on, when the data are there."""
     global _PROC, _CTUNE_TRIED
     from . import ctune
-    if not ctune.wanted() or _CTUNE_TRIED == ctune.options():
+    if not ctune.wanted() or _CTUNE_TRIED == (ctune.options(), bool(config.CASCADE_COP)):
         return None
-    _CTUNE_TRIED = ctune.options()
+    _CTUNE_TRIED = (ctune.options(), bool(config.CASCADE_COP))
     try:
         _PROC = _spawn("--controller-c")
     except Exception as exc:

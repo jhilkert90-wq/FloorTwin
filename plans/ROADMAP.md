@@ -29,7 +29,7 @@
 The list of everything that is not finished. Update it when something lands or a decision is made.
 
 ### Under trial – built, waiting for the owner's release
-19 features on the page "Entwicklung". The table in `memory-bank/activeContext.md` says what each one still needs.
+26 features on the page "Entwicklung". The table in `memory-bank/activeContext.md` says what each one still needs.
 
 | When | Check with an export |
 |---|---|
@@ -44,6 +44,8 @@ Without a date, because the owner's house cannot test them: guided setup, more P
 
 ### Waiting for data
 - **Start and stop delay, calm controller C** (`hp_delay_in_plan`, `cascade_calm`, 0.131.0, under trial): check on 9 January.
+- **Electricity in the tuning of controller C, learned smallest frequency, no airing after visitors** (`cascade_cop`,
+  `hp_freq_limit_floor_line`, `two_node_airing_not_above_model`, 0.133.0, under trial): check on 9 January.
 - **Heating right after hot water** (`cascade_after_dhw`, 0.132.0, under trial): check on 9 January.
 - **Corrections of the lowering:** relearn `kv` with the basement valve open, morning part of the daily pattern, comfort
   start from the measured room. The lowering log only collects while the storage plan is in charge.

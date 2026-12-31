@@ -398,10 +398,12 @@ def control_view() -> Dict[str, Any]:
     kp, ti, slab = ctune.gains()
     values = t("Regler C arbeitet mit Verstärkung {kp}, Nachstellzeit {ti} h und Estrichzeit {slab} h", kp=i18n.num(kp, 1),
                ti=i18n.num(ti, 0), slab=i18n.num(slab, 1))
-    own = bool(config.CASCADE_AUTOTUNE) and ctune.tuned(ctune.record()) is not None
+    rec = ctune.record()
+    own = bool(config.CASCADE_AUTOTUNE) and ctune.tuned(rec) is not None
+    thrifty = bool(config.CASCADE_COP) and ctune.with_cop(rec) is not None
     return {"mode": mode, "sending": str(config.MODE) == "active",
             "modes": [{"key": k, "label": t(label), "text": t(text)} for k, label, text in CONTROL_MODES],
-            "values": values + (t(" (selbst abgestimmt).") if own else ".")}
+            "values": values + (t(" (mit Blick auf den Strom abgestimmt).") if thrifty else t(" (selbst abgestimmt).") if own else ".")}
 
 
 def set_control(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
@@ -428,7 +430,7 @@ EXPERT_AREAS: List[Tuple[str, List[Tuple[str, Tuple[str, ...], Tuple[str, ...]]]
           "comfort_start_after_fall", "room_control_mode", "room_control_max_shift_k"),
          ("storage_comfort_reserve_k", "storage_reserve_k_per_k", "storage_comfort_weight", "balance_room_source", "balance_compare")),
         (N_("Regler C"),
-         ("cascade_autotune", "cascade_kp", "cascade_ti_hours", "cascade_slab_hours", "dhw_precharge_steady", "cascade_calm", "cascade_after_dhw"),
+         ("cascade_autotune", "cascade_cop", "cascade_kp", "cascade_ti_hours", "cascade_slab_hours", "dhw_precharge_steady", "cascade_calm", "cascade_after_dhw"),
          ("cascade_i_zone_k",)),
         (N_("Vorlauf"),
          ("deadband_k", "max_step_up_k", "max_step_down_k"),
@@ -438,7 +440,7 @@ EXPERT_AREAS: List[Tuple[str, List[Tuple[str, Tuple[str, ...], Tuple[str, ...]]]
     (N_("Wärmepumpe"), [
         (N_("Verdichter"),
          ("hp_freq_limit_enabled", "hp_freq_limit_min_hz", "hp_freq_limit_max_hz",
-          "hp_freq_limit_low_zone_above_c", "hp_freq_limit_low_min_hz", "hp_min_heat_kw", "two_node_p_max_kw", "storage_min_run_hours", "storage_min_pause_hours", "hp_delay_in_plan",
+          "hp_freq_limit_floor_line", "hp_freq_limit_low_zone_above_c", "hp_freq_limit_low_min_hz", "hp_min_heat_kw", "two_node_p_max_kw", "storage_min_run_hours", "storage_min_pause_hours", "hp_delay_in_plan",
           "storage_start_cost_eur", "hp_start_max_delay_min"),
          ("hp_freq_limit_entity", "storage_heat_limits_from_profile",
           "storage_ramp_kw_per_h", "heating_min_thermal_power_kw")),
@@ -481,7 +483,7 @@ EXPERT_AREAS: List[Tuple[str, List[Tuple[str, Tuple[str, ...], Tuple[str, ...]]]
          ("two_node_gain_profile", "disturbance_forecast"),
          ("two_node_profile_observer", "two_node_disturbance_keep", "two_node_missing_heat", "two_node_disturbance_sigma_kw",
           "two_node_disturbance_decay_hours", "two_node_disturbance_slow_hours", "two_node_airing_drop_k",
-          "two_node_airing_window_min", "two_node_airing_own_trend", "two_node_fit_airing_drop_k")),
+          "two_node_airing_window_min", "two_node_airing_own_trend", "two_node_airing_not_above_model", "two_node_fit_airing_drop_k")),
         (N_("Modellwerte"),
          ("two_node_cr", "two_node_cs", "two_node_r", "two_node_u"),
          ("two_node_uw", "two_node_gpv", "two_node_dpv", "two_node_bl", "two_node_gfp", "two_node_q0", "two_node_s0",

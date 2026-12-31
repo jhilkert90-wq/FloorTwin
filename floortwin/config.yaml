@@ -1,6 +1,6 @@
 # FloorTwin add-on. options = config.BASIC (shown in HA), schema = all of config.DEFAULTS; expert options are optional (tests/test_addon_config.py).
 name: FloorTwin
-version: "0.132.1"
+version: "0.133.0"
 slug: floortwin
 image: ghcr.io/jhilkert90-wq/floortwin-{arch}
 description: Digital twin for underfloor heating with a heat pump. Plans the heat for the cheapest hours (prices, PV,
@@ -114,6 +114,7 @@ schema:
   hp_freq_limit_max_hz: int(40,200)?
   hp_freq_limit_control_entity: str?
   hp_freq_limit_gm_target: int(-2000,0)?
+  hp_freq_limit_floor_line: bool?
   hp_freq_limit_low_zone_above_c: float(-20,20)?
   hp_freq_limit_low_min_hz: int(10,40)?
   hp_freq_limit_low_gm_tolerance: int(5,140)?
@@ -165,6 +166,7 @@ schema:
   two_node_airing_drop_k: float(0.0,2.0)?
   two_node_airing_window_min: int(10,60)?
   two_node_airing_own_trend: bool?
+  two_node_airing_not_above_model: bool?
   two_node_fit_airing_drop_k: float(0.0,2.0)?
   two_node_params_source: list(config|auto)?
   fireplace_duration_hours: float?
@@ -173,6 +175,7 @@ schema:
   cascade_slab_hours: float?
   cascade_calm: bool?
   cascade_after_dhw: bool?
+  cascade_cop: bool?
   cascade_autotune: bool?
   cascade_i_zone_k: float(0.0,2.0)?
   two_node_fit_enabled: bool?

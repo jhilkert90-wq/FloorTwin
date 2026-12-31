@@ -1080,7 +1080,7 @@ class FloorTwin:
                                    bounds=bounds, slab_boost=boost,
                                    sink_ff=sink_ff)
             if use_plan:
-                self.ctrl["pause_since"] = None                # the plan keeps its own pauses
+                self.ctrl["pause_since"] = self.ctrl["start_wanted"] = None      # the plan keeps its own pauses
             else:
                 if x[0] is not None:                           # both ways, for the page "Entwicklung"
                     other = controller.cascade(p, before, now, m.room if config.CASCADE_CALM else float(x[0]), target_eff, x[1], ta_ff,
@@ -1089,7 +1089,12 @@ class FloorTwin:
                     both_kw = (other, c["power_kw"]) if config.CASCADE_CALM else (c["power_kw"], other)
                     c["calm"] = {"raw_kw": rnd(both_kw[0], 2), "calm_kw": rnd(both_kw[1], 2)}
                 self._go_on_after_dhw(p, c, m, x, states, now)
+                turning = self._compressor_runs(states, delivered)
+                low = self._min_heat_now(m.outdoor, states)
+                low = float(config.HP_MIN_HEAT_KW if low is None else low)
+                controller.keep_start(p, c, self.ctrl, now, turning, x[1], low)
                 controller.calm_pause(p, c, self.ctrl, now, room_c, target_eff, x[1], boost)
+                controller.start_wanted(c, self.ctrl, now, turning)
                 if c.get("pause_held_min"):
                     LOGGER.info("Controller C: the pause goes on for %s min (demand %.2f kW)", c["pause_held_min"], c["power_wanted_kw"])
             both = None if use_plan else self._dhw_precharge_both(p, steady_kw)
@@ -1293,6 +1298,10 @@ class FloorTwin:
             controller.go_on(p, c, float(x[1]), float(config.HP_MIN_HEAT_KW if low is None else low))
             LOGGER.info("Controller C: heating goes on after the hot water with %.2f kW (%.2f kW wanted within %.0f min)",
                         c["power_kw"], soon, 60.0 * left)
+
+    def _compressor_runs(self, states: Dict[str, Any], delivered: Optional[float]) -> bool:
+        freq = self._freq_now(states)
+        return freq > 5.0 if freq is not None else bool(delivered is not None and delivered >= 0.3)
 
     # -- outputs ---------------------------------------------------------------
     def _publish(self, pub, row, p_source, x, m, outlet, c, pred4, price_info, target_eff) -> None:

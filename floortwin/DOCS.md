@@ -530,6 +530,16 @@ FloorTwin plans the sun ahead with `pv_forecast_entity`.
   it has and does not wait for the night (0.126.0). The table there shows the result while the function is off, too. Switched off,
   your settings apply again. Only for heat pumps that start and stop by degree minutes like the NIBE and adapt their output;
   leave it off with any other.
+- **Controller C minds the electricity (0.133.0, under trial):** at a high frequency the heat pump needs more electricity for the
+  same heat. Switch on **Entwicklung → Regler C achtet auf den Stromverbrauch** (`cascade_cop`). The weekly tuning of
+  controller C then counts the electricity too, by the COP per frequency that FloorTwin goes on learning every night. 1 % less
+  electricity counts as much as 0.02 K, and the room may be at most 0.05 K further from the target on average. Its values come
+  before those of `cascade_autotune`. The table there shows electricity and distance to the target, also while the function is off.
+- **Learn the smallest frequency (0.133.0, under trial):** the colder it is, the higher the smallest frequency the heat pump reaches.
+  Switch on **Entwicklung → Kleinste Frequenz je Außentemperatur lernen** (`hp_freq_limit_floor_line`). FloorTwin then
+  takes it from the compressor profile and finds out itself from which outdoor temperature the heat pump runs below the
+  lowest limit. `hp_freq_limit_low_zone_above_c` and `hp_freq_limit_low_min_hz` then only count until something is learned. The
+  chart on the page *Wärmepumpe & Warmwasser* shows the line.
 - **Pre-heating before hot water (0.130.0, under trial):** the floor gets no heat during a hot water charge, so controller C
   raises the screed in the 3 hours before. So far the amount follows its demand right before that, even if it was catching up
   after a heating pause. Switch on **Entwicklung → Vorheizen vor Warmwasser mit aktuellem Bedarf** (`dhw_precharge_steady`),
@@ -544,7 +554,8 @@ FloorTwin plans the sun ahead with `pv_forecast_entity`.
 - **Calmer controller C (0.131.0, under trial):** a room sensor often moves in steps of 0.05 K, and controller C answers each one
   with another heat demand. Switch on **Entwicklung → Regler C ruhiger regeln** (`cascade_calm`). It then works with the filtered
   room temperature, like the storage plan, and keeps a heating pause for at least `storage_min_pause_hours`. It heats earlier
-  only when the room is more than 0.05 K below the target or hot water is due. The table there compares both demands.
+  only when the room is more than 0.05 K below the target or hot water is due. A start once begun is not taken back (0.133.0).
+  The table there compares both demands.
 - **Go on heating right after hot water (0.132.0, under trial):** if the heating pauses before a hot water charge, the heat pump
   stops after it and needs almost an hour for a new start, even when the floor has cooled down. Switch on **Entwicklung → Nach dem
   Warmwasser direkt weiterheizen** (`cascade_after_dhw`). Controller C then works out during the charge whether it will want heat at its
@@ -565,6 +576,9 @@ FloorTwin plans the sun ahead with `pv_forecast_entity`.
   heating pause reaches it too. Switch on **Entwicklung → Langsames Abkühlen ist kein Lüften** (`two_node_airing_own_trend`). The
   pace at which the room was already falling in the 2 hours before then no longer counts. The table there shows every fast fall
   and how it was counted, also while the function is off.
+- **No airing after visitors and cooking (0.133.0, under trial):** if the room was unusually warm, it falls fast afterwards, and
+  FloorTwin takes that for airing. Switch on **Entwicklung → Nach Besuch und Kochen kein Lüften annehmen**
+  (`two_node_airing_not_above_model`). A fall then only counts as airing when the room is colder afterwards than calculated.
 - **Daily pattern in the observer (0.109.0, under trial):** FloorTwin learns at which time of day the house is
   regularly warmer or cooler than expected. So far this pattern moved the unexplained heat in the plan with the time
   of day, by several kWh. Switch on **Entwicklung → Tagesmuster im Beobachter**, and the plan stays calmer. The table

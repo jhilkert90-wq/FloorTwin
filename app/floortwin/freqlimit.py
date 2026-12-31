@@ -33,6 +33,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 import numpy as np
 
 from . import config
+from . import floorline
 from . import heatcorr
 from . import hpprofile
 
@@ -115,35 +116,46 @@ def low_min_hz() -> int:
     return int(min(int(config.HP_FREQ_LIMIT_LOW_MIN_HZ), min_hz()))
 
 
-def low_zone_at(temp: Optional[float]) -> bool:
-    """From ``hp_freq_limit_low_zone_above_c`` up the NIBE may run below the lowest cap (0.48.0)."""
+def _set_zone_at(temp: Optional[float]) -> bool:
+    """From the set ``hp_freq_limit_low_zone_above_c`` up the NIBE may run below the lowest cap (0.48.0)."""
     return temp is not None and min_hz() > low_min_hz() \
         and float(temp) >= float(config.HP_FREQ_LIMIT_LOW_ZONE_ABOVE_C)
 
 
-def low_zone(st: Dict[str, Any], temp: Optional[float]) -> bool:
+def line_hz(temp: Optional[float], prof: Optional[Dict[str, Any]] = None) -> Optional[float]:
+    """The smallest frequency of the learned line in whole Hz (:mod:`floorline`); None with the option off or
+    where nothing was learned – then the set threshold and minimum count."""
+    hz = floorline.hz_at(temp, prof) if floorline.enabled() else None
+    return None if hz is None else float(round(hz))
+
+
+def low_zone_at(temp: Optional[float], prof: Optional[Dict[str, Any]] = None) -> bool:
+    """Whether the NIBE may run below the lowest cap at ``temp``: by the learned line, else by the set threshold."""
+    hz = line_hz(temp, prof)
+    return _set_zone_at(temp) if hz is None else hz < min_hz()
+
+
+def low_zone(st: Dict[str, Any], temp: Optional[float], prof: Optional[Dict[str, Any]] = None) -> bool:
     """:func:`low_zone_at` with a hysteresis of ``LOW_ZONE_HYST_K`` (kept in ``st["low_zone"]``)."""
-    if temp is None or min_hz() <= low_min_hz():
+    if temp is None:
         st["low_zone"] = False
         return False
-    thr = float(config.HP_FREQ_LIMIT_LOW_ZONE_ABOVE_C)
-    on = float(temp) >= (thr - LOW_ZONE_HYST_K if st.get("low_zone") else thr)
+    on = low_zone_at(temp, prof) or bool(st.get("low_zone") and low_zone_at(float(temp) + LOW_ZONE_HYST_K, prof))
     st["low_zone"] = bool(on)
     drop_set_floors(st)
     return bool(on)
 
 
 def floor_is_set(temp: Optional[float]) -> bool:
-    """0.111.1 (owner): in the 20–25 Hz range the smallest frequency is the set one
-    (``hp_freq_limit_low_min_hz``), nothing is learned there – judged by the temperature and by its
-    1-°C step."""
-    return temp is not None and (low_zone_at(temp) or low_zone_at(int(round(float(temp)))))
+    """0.111.1 (owner): in the 20–25 Hz range above the set threshold no minimum per 1 °C is learned – judged by
+    the temperature and by its 1-°C step.  The line (:mod:`floorline`) learns there from the profile."""
+    return temp is not None and (_set_zone_at(temp) or _set_zone_at(int(round(float(temp)))))
 
 
 def learned_floors(st: Optional[Dict[str, Any]]) -> Dict[str, Any]:
-    """The learned smallest frequencies that count: the 1-°C steps below the 20–25 Hz range.  Steps
-    inside it (learned before 0.111.1 or before the threshold was moved) are ignored."""
-    return {k: v for k, v in ((st or {}).get("floor") or {}).items() if not low_zone_at(int(k))}
+    """The learned smallest frequencies that count: the 1-°C steps below the set threshold.  Steps
+    above it (learned before 0.111.1 or before the threshold was moved) are ignored."""
+    return {k: v for k, v in ((st or {}).get("floor") or {}).items() if not _set_zone_at(int(k))}
 
 
 def drop_set_floors(st: Dict[str, Any]) -> None:
@@ -293,7 +305,7 @@ def plan_freqs(heat_net: List[Optional[float]], temps: List[Optional[float]],
         f, qc, src = curve(t, prof)
         if not f:
             continue
-        lo = float(floor_hz(t, st))
+        lo = float(floor_hz(t, st, prof=prof))
         grid = np.arange(lo, hi + 0.5, 1.0)
         base = np.interp(grid, f, qc)
         if src == "bins" and res.get("coef"):
@@ -308,14 +320,20 @@ def plan_freqs(heat_net: List[Optional[float]], temps: List[Optional[float]],
     return out
 
 
-def floor_hz(temp: Optional[float] = None,
-             st: Optional[Dict[str, Any]] = None, low: Optional[bool] = None) -> float:
-    """The lowest reachable frequency (0.48.0): below ``hp_freq_limit_low_zone_above_c`` the lowest
-    settable cap – or the smallest frequency learned at this temperature (in frost the NIBE runs
-    28–33 Hz with a 25-Hz cap); from there up always the NIBE's own set minimum
-    ``hp_freq_limit_low_min_hz`` (0.111.1: nothing learned there).  ``low`` overrides the threshold test (hysteresis of
-    :func:`decide`)."""
-    zone = low_zone_at(temp) if low is None else bool(low)
+def floor_hz(temp: Optional[float] = None, st: Optional[Dict[str, Any]] = None, low: Optional[bool] = None,
+             prof: Optional[Dict[str, Any]] = None) -> float:
+    """The lowest reachable frequency (0.48.0).  With ``hp_freq_limit_floor_line`` the learned line, where there
+    is one.  Else below ``hp_freq_limit_low_zone_above_c`` the lowest settable cap – or the smallest frequency
+    learned at this temperature (in frost the NIBE runs 28–33 Hz with a 25-Hz cap); from there up always the
+    NIBE's own set minimum ``hp_freq_limit_low_min_hz`` (0.111.1: nothing learned there).  ``low`` overrides the
+    threshold test (hysteresis of :func:`decide`)."""
+    line = line_hz(temp, prof)
+    return set_floor_hz(temp, st, low) if line is None else line
+
+
+def set_floor_hz(temp: Optional[float] = None, st: Optional[Dict[str, Any]] = None, low: Optional[bool] = None) -> float:
+    """:func:`floor_hz` by the set threshold and minimum and the minima per 1 °C, without the learned line."""
+    zone = _set_zone_at(temp) if low is None else bool(low)
     if zone:
         return float(low_min_hz())
     lo = float(min_hz())
@@ -325,14 +343,17 @@ def floor_hz(temp: Optional[float] = None,
     return lo
 
 
-def floor_line(st: Optional[Dict[str, Any]]) -> List[Tuple[float, float]]:
-    """Points (outdoor °C, Hz) of the smallest frequency the plan uses, for the chart: from the
-    coldest learned step up, with the step at ``hp_freq_limit_low_zone_above_c``."""
+def floor_line(st: Optional[Dict[str, Any]], prof: Optional[Dict[str, Any]] = None) -> List[Tuple[float, float]]:
+    """Points (outdoor °C, Hz) of the smallest frequency the plan uses, for the chart: the learned line with
+    ``hp_freq_limit_floor_line``, else from the coldest learned step up, with the step at
+    ``hp_freq_limit_low_zone_above_c``."""
+    if floorline.enabled() and floorline.points(prof):
+        return [(t, hz) for t, hz, _ in floorline.points(prof)]
     keys = [int(k) for k in learned_floors(st)]
     if not keys:
         return []
     thr = float(config.HP_FREQ_LIMIT_LOW_ZONE_ABOVE_C)
-    zone = low_zone_at(thr)
+    zone = _set_zone_at(thr)
     end = max(max(keys) + 1.0, thr) if zone else max(keys) + 1.0
     temps = [t for t in np.arange(min(keys), end + 1e-9, 0.5) if not (zone and t >= thr - 1e-9)]
     pts = [(round(float(t), 1), floor_hz(float(t), st, low=False)) for t in temps]
@@ -346,14 +367,14 @@ def adjust_limits(lim: Optional[Dict[str, Any]], temps: List[float], st: Optiona
                   prof: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
     """Plan limits while the limit is on: the smallest continuous heat is the heat at
     :func:`floor_hz` (20 Hz from ``hp_freq_limit_low_zone_above_c`` up, the 25-Hz cap or the learned
-    smallest frequency below)."""
+    smallest frequency below; with ``hp_freq_limit_floor_line`` the learned line)."""
     if not lim or not lim.get("min_kw"):
         return lim
     prof = prof if prof is not None else hpprofile.load()
     out = dict(lim)
     lo, flo = [], []
     for i, t in enumerate(temps):
-        fl = floor_hz(float(t), st)
+        fl = floor_hz(float(t), st, prof=prof)
         q = heat_at(fl, float(t), st, prof)
         q = lim["min_kw"][i] if q is None else float(q)
         lo.append(round(q, 3))
@@ -799,8 +820,9 @@ def decide(st: Dict[str, Any], now: float, *, on: bool, sending: bool, demand_kw
         out.update(status="released", reason=reason)
         return out
     prof = prof if prof is not None else hpprofile.load()
-    zone = low_zone(st, float(temp))
-    fl = floor_hz(float(temp), st, low=zone)
+    zone = low_zone(st, float(temp), prof)
+    line = line_hz(float(temp), prof)
+    fl = floor_hz(float(temp), st, low=zone, prof=prof)
     gap = float(temp) - float(evap) if evap is not None else None
     fac = ice_factor(st, float(temp), gap)
     win = window() if window is not None else None
@@ -857,7 +879,7 @@ def decide(st: Dict[str, Any], now: float, *, on: bool, sending: bool, demand_kw
     out.update(mode=mode, wanted_kw=round(float(demand_kw), 3), would_hz=hz, source=r["source"],
                predicted_kw=round(q_floor if mode in ("smallest", "low") else (heat_at(hz, float(temp), st, prof) or 0.0) * fac, 3),
                floor_hz=int(round(fl)), floor_kw=round(q_floor, 3), offset_kw=round(offset_kw(st, float(temp), fl if mode in ("smallest", "low") else hz, prof), 3),
-               floor_learned=not zone and floor_learned(st, float(temp)) is not None and fl > float(min_hz()),
+               floor_learned=line is not None or (not zone and floor_learned(st, float(temp)) is not None and fl > float(min_hz())),
                low_zone=bool(zone), low_min_hz=low_min_hz() if zone else None,
                low_cap_kw=None if q_cap_low is None else round(q_cap_low, 3),
                ice_factor=round(fac, 3), ice_extra_hz=extra, trim_kw=round(trim, 3),

@@ -2,6 +2,17 @@
 Entries are kept as they were written: "Next", "Open" and "Current focus" in here are outdated. The current state and
 the open questions are in activeContext.md. New blocks go directly below this comment, newest first, unchanged. -->
 
+## Versions 0.118.0 to 0.121.1, moved on 2026-12-31 with 0.133.0
+- 0.121.1 (28 Dec): gaps after a restart no longer count as a valve movement; export of 28 Dec 19:56 checked, account of the heating
+  windows right within 0.15 kWh. `two_node_missing_heat` is on since 28 Dec 13:14. No defrost yet since 0.121.0.
+- 0.121.0 (28 Dec): missing heat in the plan plus steady valves (`two_node_missing_heat`), under trial; two fixes of the calm control's
+  account. From the owner's bug search in the export of 28 Dec; he chose to build both.
+- 0.120.0 (28 Dec): the pages show live values, not the cycle's (owner: "always the live data"). Standing wish for new views.
+- 0.119.0 (28 Dec): calm control after its first night: countdown of the heat pump, no learning while it ignores the limit, plan
+  starts from net heat, reasons for the difference to the plan. All behind `hp_freq_limit_window`.
+- 0.118.0 (27 Dec): profile correction per frequency (`heatcorr.py`), under trial; chart of the correction shows the error left,
+  green = fits; "Wärme je Heizfenster" is the first card and always visible (owner could not find it).
+
 ## Versions 0.116.0 and 0.117.0, moved on 2026-12-31
 - 0.117.0 (27 Dec): the lowering log also has the overshoot after a heating stop, inside the band too (owner asked).
 - 0.116.0 (27 Dec): the lowering log also has raises and every time outside the band with "avoidable?" (owner asked).

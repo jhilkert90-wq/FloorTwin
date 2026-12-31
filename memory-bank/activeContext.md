@@ -1,14 +1,16 @@
 # Active context
 
-_Last updated: 2026-12-31 (0.132.1)_
+_Last updated: 2026-12-31 (0.133.0)_
 
 Only what a new session needs. Keep this file below 15 KB: replace outdated text instead of adding a section per
 release, and move finished blocks unchanged to the top of `activeContext-archive.md`.
 
 ## Current state
-- FloorTwin (newest version 0.132.1) controls the owner's heating (`mode: active`, weighted room control since 2026-12-19). Since 30 Dec 14:23
+- FloorTwin (newest version 0.133.0) controls the owner's heating (`mode: active`, weighted room control since 2026-12-19). Since 30 Dec 14:23
   controller C is in charge (`storage_mode: shadow`, `cascade_autotune` on), before that the storage plan. `productContext.md` describes the installation.
-- Documentation (31 Dec, unreleased): which room sensor suits (hallway or mean, not the living room alone), approved by the owner; numbers in
+- 0.133.0 (31 Dec): from the owner's question about the 25-Hz threshold and the export of New Year's Eve: `hp_freq_limit_floor_line`, `cascade_cop`,
+  `two_node_airing_not_above_model`, all under trial; `cascade_calm` keeps a begun start. All approved by the owner.
+- Documentation (31 Dec): which room sensor suits (hallway or mean, not the living room alone), approved by the owner; numbers in
   `learnings.md`.
 - 0.132.1 (31 Dec): the heating curve's cost contains the open basement valve; the owner's order of costs is a test. Open for him:
   `storage_comfort_reserve_k` 0.1 makes the plan dearer than controller C after a pause (see `learnings.md`). README savings predate the fix.
@@ -32,15 +34,6 @@ release, and move finished blocks unchanged to the top of `activeContext-archive
 - 0.123.0 (30 Dec): the room's own slow fall is no airing (`two_node_airing_own_trend`), asked for by the owner, under trial. Fewer
   false alarms, no better forecast.
 - 0.122.0 (28 Dec): chart of the heating windows shows the parts per frequency; the account stays per window.
-- 0.121.1 (28 Dec): gaps after a restart no longer count as a valve movement; export of 28 Dec 19:56 checked, account of the heating
-  windows right within 0.15 kWh. `two_node_missing_heat` is on since 28 Dec 13:14. No defrost yet since 0.121.0.
-- 0.121.0 (28 Dec): missing heat in the plan plus steady valves (`two_node_missing_heat`), under trial; two fixes of the calm control's
-  account. From the owner's bug search in the export of 28 Dec; he chose to build both.
-- 0.120.0 (28 Dec): the pages show live values, not the cycle's (owner: "always the live data"). Standing wish for new views.
-- 0.119.0 (28 Dec): calm control after its first night: countdown of the heat pump, no learning while it ignores the limit, plan
-  starts from net heat, reasons for the difference to the plan. All behind `hp_freq_limit_window`.
-- 0.118.0 (27 Dec): profile correction per frequency (`heatcorr.py`), under trial; chart of the correction shows the error left,
-  green = fits; "Wärme je Heizfenster" is the first card and always visible (owner could not find it).
 - Older versions: `activeContext-archive.md`.
 
 ## Features under trial (page "Entwicklung", all off by default)
@@ -50,6 +43,9 @@ Export of 30 Dec: all on except `two_node_fit_heat_balance`, `sun_season`, `sun_
 
 | Option | Since | Missing for the release |
 |---|---|---|
+| `cascade_cop` | 0.133.0 | off until he switches it on; real days with its values: COP and starts against the replay (−4 to −5 % electricity), room within ±0.2 K, stable from week to week. 9 January |
+| `hp_freq_limit_floor_line` | 0.133.0 | off until he switches it on; smallest heat of the plan against the measured one around 0 °C and in frost. 9 January |
+| `two_node_airing_not_above_model` | 0.133.0 | off until he switches it on; the falls on the card against real airing; rest of the evening of 31 Dec. 9 January |
 | `cascade_after_dhw` | 0.132.0 | off until he switches it on; charges with controller C: pause until heat on the card, demand after against what came. 9 January |
 | `hp_delay_in_plan` | 0.131.0 | off until he switches it on; needs days with the storage plan: measured run-on and warm-up on the card, withdrawn stops, heat of the first hour against the plan. 9 January |
 | `cascade_calm` | 0.131.0 | off until he switches it on; days with controller C: jumps of the demand on the card, length of the pauses, room. 9 January |
@@ -76,7 +72,7 @@ Export of 30 Dec: all on except `two_node_fit_heat_balance`, `sun_season`, `sun_
 
 ## Next steps
 0. The full list of open work is `plans/ROADMAP.md` ("Open list"); the dates are on the owner's review page.
-1. The owner updates to 0.132.1, switches on `cascade_after_dhw` and lets controller C heat for 1–2 days.
+1. The owner updates to 0.133.0, switches on the three new options and lets controller C heat for 1–2 days.
 2. The owner sends an export after a few days up to a week. Check the open questions 1 to 8 with it.
 3. Ask the owner for the release of each feature that is ready.
 4. January: replace the 20 days of savings in the README by the whole December.

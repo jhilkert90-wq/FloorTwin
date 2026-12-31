@@ -48,8 +48,8 @@ A code review that looked for unusual settings and faults. With working sensors 
   evaluation. Doubled names and a setup without a regulated room are now reported.
 
 ### Changed
-- The example automation for a silent add-on also lifts the frequency limit when FloorTwin sets it itself (`hp_freq_limit_control_entity`). **Please add the new
-  lines** to your automation; they are in the documentation and in the guided setup.
+- The example automation for a silent add-on also lifts the frequency limit. **Please add the new lines** if your heat pump gets its limit from FloorTwin,
+  through `hp_freq_limit_control_entity` or an automation of your own; they are in the documentation, step 5.
 
 ## [0.133.0] - 2026-12-31
 

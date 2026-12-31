@@ -195,9 +195,11 @@ shadow and active. The switch checks everything needed first and works from the 
            (supply {{ states('number.heat_pump_supply_setpoint') }} °C). Please check the add-on.
    ```
 
-   Does FloorTwin set the compressor's frequency limit itself (`hp_freq_limit_control_entity`)? Then add these
-   lines above `- action: notify…` (0.133.1). Otherwise the last limit stays in the heat pump while the add-on
-   is stopped, and on a cold day it can then be too low. The value is your `hp_freq_limit_max_hz`:
+   Does your heat pump get its frequency limit from FloorTwin, through `hp_freq_limit_control_entity` or through an
+   automation of your own with `sensor.floortwin_compressor_max_hz`? Then add these lines above
+   `- action: notify…` (0.133.1). Otherwise the last limit stays in the heat pump while the add-on is stopped, and
+   on a cold day it can then be too low. The entity is the one of your heat pump, the value your
+   `hp_freq_limit_max_hz`:
 
    ```yaml
      # FloorTwin is silent: lift its last frequency limit, else it stays in the heat pump

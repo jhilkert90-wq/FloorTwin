@@ -257,7 +257,7 @@ def minute(st: Dict[str, Any], now: float, *, phase: str, freq: Optional[float],
     cur = w.get("cur")
     if gap and cur and (cur["losing"] or phase in ("defrost", "after_defrost")):
         cur["gap"] = True                                  # 0.121.0: a restart in the defrost: its loss is unknown
-    if cur and last is not None and not 0.0 <= float(now) - float(last) <= UNSEEN_MIN * 60.0:
+    if cur and last is not None and abs(float(now) - float(last)) > UNSEEN_MIN * 60.0:
         cur["unseen"] = True                               # 0.133.1: a defrost may lie in there, or the clock was changed
     idle = net_kw is None or net_kw <= 0.0                 # the plan wants no heat ...
     if dhw or phase == "off" or (idle and not cur):

@@ -65,8 +65,8 @@ Export of 30 Dec: all on except `two_node_fit_heat_balance`, `sun_season`, `sun_
 
 ## Next steps
 0. The full list of open work is `plans/ROADMAP.md` ("Open list"); the dates are on the owner's review page.
-1. The owner updates to 0.133.1, switches on the three new options of 0.133.0 and lets controller C heat for 1–2 days. If FloorTwin sets
-   his frequency limit (`hp_freq_limit_control_entity`), he adds the new lines to his automation "FloorTwin silent" (`DOCS.md`).
+1. The owner updates to 0.133.1, switches on the three new options of 0.133.0 and lets controller C heat for 1–2 days. He adds the
+   new lines to his automation "FloorTwin silent" (`DOCS.md`): his limit goes to the heat pump through an automation (export of 31 Dec).
 2. The owner sends an export after a few days up to a week. Check the open questions 1 to 8 with it.
 3. Ask the owner for the release of each feature that is ready.
 4. January: replace the 20 days of savings in the README by the whole December.

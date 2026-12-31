@@ -289,9 +289,10 @@ def _window(st, start, minutes, phase="heat"):
     return start + 60.0 * minutes
 
 
-@pytest.mark.parametrize("gap_min,length,full", [(3, 83.0, True), (120, 80.0, False), (-3000, 80.0, False)])
+@pytest.mark.parametrize("gap_min,length,full", [(3, 83.0, True), (120, 80.0, False), (-3000, 80.0, False), (-3, 77.0, True)])
 def test_a_defrost_nobody_saw(gap_min, length, full):
-    """The add-on was off for two hours in a heating window: it is not known as a window of three hours."""
+    """The add-on was off for two hours in a heating window: it is not known as a window of three hours.  A clock put
+    right by a few minutes changes nothing."""
     st = {}
     t = _window(st, 1.0e9, 30)
     heatwindow.minute(st, t, phase="defrost", freq=40.0, power_kw=-2.0, net_kw=3.0, temp=0.0)

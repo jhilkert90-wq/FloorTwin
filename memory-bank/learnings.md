@@ -5,7 +5,9 @@
   (157 runs of 8 cycles with the final code, none ends with an error); every leaf of the stored state replaced by nonsense (about 450 places, about 30 of them stopped every cycle for good); 190 damaged
   files; every page in a real browser in 28 situations; the clock 30 days ahead and back. The unit tests were green all the time.
 - **Nothing changes in normal operation:** 66 cycles with hot water, defrost, fire, PV and prices, 0.133.0 against 0.133.1, features off and on: every
-  row of the cycle log is the same in all three storage modes. Worth repeating for every release that says "no change".
+  row of the cycle log is the same in all three storage modes. The same with the owner's export of 31 Dec (own options, learned state and
+  measurements, 152 cycles, plan and controller C). Worth repeating for every release that says "no change". A replay must not tick past the next
+  cycle: after a restart the cycles are closer than ten minutes, and the clock then jumps back.
 - **Same causes again and again:** `now - t < limit` with a `t` from the future (computer without a clock battery); a value that is read back from
   a file without a check; an exception that only reaches the add-on's log; what FloorTwin once set and does not take back.
 - Home Assistant answers 400 when `return_response` is asked of a service without an answer: `notify_service` had never worked. Test calls against

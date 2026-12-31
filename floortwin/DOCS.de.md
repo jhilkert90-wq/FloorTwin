@@ -205,9 +205,10 @@ alles Nötige und wirkt ab dem nächsten Zyklus.
            (Vorlauf {{ states('number.heat_pump_supply_setpoint') }} °C). Bitte das Add-on prüfen.
    ```
 
-   Stellt FloorTwin die Frequenzgrenze des Verdichters selbst (`hp_freq_limit_control_entity`)? Dann füge diese
-   Zeilen über `- action: notify…` ein (0.133.1). Sonst bleibt die letzte Grenze in der Wärmepumpe, solange das
-   Add-on steht, und an einem kalten Tag kann sie dann zu niedrig sein. Der Wert ist dein `hp_freq_limit_max_hz`:
+   Bekommt deine Wärmepumpe ihre Frequenzgrenze von FloorTwin, über `hp_freq_limit_control_entity` oder über eine
+   eigene Automation mit `sensor.floortwin_compressor_max_hz`? Dann füge diese Zeilen über `- action: notify…` ein
+   (0.133.1). Sonst bleibt die letzte Grenze in der Wärmepumpe, solange das Add-on steht, und an einem kalten Tag
+   kann sie dann zu niedrig sein. Die Entität ist die deiner Wärmepumpe, der Wert dein `hp_freq_limit_max_hz`:
 
    ```yaml
      # FloorTwin schweigt: seine letzte Frequenzgrenze aufheben, sonst bleibt sie in der Wärmepumpe

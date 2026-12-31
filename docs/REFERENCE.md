@@ -1060,7 +1060,8 @@ FloorTwin adapts the outlet of controller C (or of the storage plan) to this (0.
   logged plans and the heat accounts stay as they were.
   0.121.0: a restart of the add-on during a defrost leaves its loss unknown; neither it nor a defrost with less than 5 booked
   minutes teaches a loss. When the plan wants no heat, the window stays open until the compressor really stops; that time is not booked.
-  0.133.1: with more than 15 minutes unseen (the add-on was stopped) a window counts with its booked minutes only, not as a full one.
+  0.133.1: with more than 15 minutes unseen (the add-on was stopped, or the clock was changed by more) a window counts with its booked
+  minutes only, not as a full one.
   0.126.0: windows ended by a pause or hot water, and those that began with old ice, count for the length as "at least this
   long" (survival median). The loss of the next defrost counts with the share of similar windows that ended with a defrost
   (`defrost_share`), in full once the countdown runs. While controller C asks for the heat, the account only levels out the defrost:

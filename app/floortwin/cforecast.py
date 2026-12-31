@@ -85,7 +85,8 @@ def run(p: tn.TwoNodeParams, *, room: float, screed: float, target: Any, ta: Any
                      fire=np.zeros(n), dhw=_steps(blocked, n), sink=p.kv * _steps(valve, n), q_min=lo, q_max=hi,
                      count=np.ones(n, dtype=bool), target=_steps(target, n), gm=limits)
     r = ctune.simulate(d, p, ctune.gains(), begin={"room": room, "screed": screed, "hp": hp, "state": state,
-                                                   "base": setpoint, "heat": heat, "now": now, "precharge": precharge})
+                                                   "base": setpoint, "heat": heat, "now": now, "precharge": precharge,
+                                                   "gm_known": (est or {}).get("gm_now") is not None})
 
     def hourly(a: np.ndarray) -> np.ndarray:
         return a.reshape(-1, PER_H)

@@ -84,6 +84,13 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
 - **Calmer (`cascade_calm`, 0.131.0, under trial, off):** the room temperature comes from the observer instead of the raw sensor, and
   a pause (demand 0) lasts `storage_min_pause_hours`. The demand returns earlier when the room is more than 0.05 K below the target
   or the screed is raised for hot water; a charge ends the pause. The log has both demands (`C.calm`) and `C.pause_held_min`.
+- **After hot water (`cascade_after_dhw`, 0.132.0, under trial, off):** during a charge the demand that decides about the degree minutes
+  (see *Hot water and degree minutes*) is no longer the one from before the charge but the largest one controller C will have between the
+  expected end of the charge and 1 h later. For it the room and the screed are carried on without heat until then. With 0.05 kW or more the
+  degree minutes are led to just below `gm_start` and the heat pump goes straight on; below it they rise and it stops. If controller C wants
+  no heat yet right after the charge but still within that hour, it holds the smallest heat (`C.after_dhw`). Needs the degree minutes
+  (`hp_start_estimate_entity`). Log: `blocking_setpoint.last_kw` and `ahead_kw`, also while off. The forecast and the replay of
+  `cascade_autotune` do the same with the option on. An executed storage plan decides by its own planned heat, as before.
 - **Tuning itself (`cascade_autotune`, 0.124.0, under trial, off):** once a week the nightly run replays the last 28 days
   (at least 7 with floor heating, 14 before 0.126.0) with gain 1 to 4, integral time 0, 12, 24 h and screed time 1.5 to 6 h. The house is the
   learned model with a screed 25 % lighter and 30 % heavier than learned, the heat it could not explain included; the heat pump

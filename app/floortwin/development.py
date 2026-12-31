@@ -535,6 +535,8 @@ def airing_results() -> Optional[Dict[str, Any]]:
                      for e in reversed(found[-AIRING_ROWS:])]}
 
 
+AFTER_ROWS = 8                  # hot water charges shown on the page
+AFTER_MAX_H = 3.0               # no heat for longer after a charge: the heat pump stayed off
 PRECHARGE_ROWS = 8              # charges shown on the page
 _CHARGES: Dict[str, Any] = {}
 
@@ -815,7 +817,79 @@ def balance_compare_results() -> Optional[Dict[str, Any]]:
             "columns": [t("Ventilstand"), t("Nächte"), t("vorher"), t("erwartet"), t("gemessen")], "rows": rows}
 
 
+_AFTER: Dict[str, Any] = {}
+
+
+def _after_rows(path: str, since: float) -> List[Dict[str, Any]]:
+    """Hot water charges with controller C in the cycle log: its demand before and after, and how long the floor waited."""
+    out: List[Dict[str, Any]] = []
+    charging = False
+    for name in (path + ".1", path):
+        try:
+            fh = open(name, encoding="utf-8")
+        except OSError:
+            continue
+        with fh:
+            for line in fh:
+                if '"blocking_setpoint"' not in line and (not out or "wait_min" in out[-1]):
+                    charging = False
+                    continue
+                try:
+                    r = json.loads(line)
+                    at, bs = datetime.fromisoformat(str(r["ts"])).timestamp(), r.get("blocking_setpoint") or {}
+                    if "ahead_kw" in bs:
+                        if not charging:
+                            out.append({"start": at})
+                        out[-1].update(end=at, last=float(bs["last_kw"]), ahead=float(bs["ahead_kw"]))
+                        charging = True
+                        continue
+                    if not out or "wait_min" in out[-1]:
+                        continue
+                    charging = False
+                    heat = ((r.get("C") or {}).get("hp") or {}).get("delivered_kw")
+                    if at - out[-1]["end"] > AFTER_MAX_H * 3600.0:
+                        out[-1]["wait_min"] = None                          # no heat for hours: it was not wanted
+                    elif heat is not None and float(heat) >= 0.3:
+                        # the row holds the mean since the cycle before; the first one after the charge is "at once"
+                        out[-1]["wait_min"] = max(0.0, (at - out[-1]["end"]) / 60.0 - 2.0 * float(config.CYCLE_INTERVAL_MINUTES))
+                except (ValueError, KeyError, TypeError):
+                    continue
+    return [e for e in out if e["start"] >= since]
+
+
+def after_dhw_results() -> Optional[Dict[str, Any]]:
+    """Controller C's demand before and at the end of each charge (0.132.0), also while switched off."""
+    from . import location
+    if not config.HP_START_ESTIMATE_ENTITY:
+        return {"text": t("Dafür braucht FloorTwin den Sensor mit den Gradminuten der Wärmepumpe (hp_start_estimate_entity)."), "columns": [], "rows": []}
+    now = time.time()
+    if now - float(_AFTER.get("at") or 0.0) > 600.0:
+        path = os.path.join(str(config.DATA_DIR), "floortwin_log.jsonl")
+        _AFTER.update(at=now, rows=_after_rows(path, now - RESET_DAYS * 86400.0))
+    found = _AFTER["rows"]
+    if not found:
+        return {"text": t("Der Vergleich beginnt mit der nächsten Warmwasserladung, während Regler C heizt. Heizt der Speicherplan, gibt es keinen."), "columns": [], "rows": []}
+    fmt = "%d.%m. %H:%M" if current() == "de" else "%m-%d %H:%M"
+
+    def wait(e: Dict[str, Any]) -> str:
+        if "wait_min" not in e:
+            return "–"
+        if e["wait_min"] is None:
+            return t("blieb aus")
+        return t("keine") if e["wait_min"] < 5.0 else t("etwa {n} min", n=num(e["wait_min"], 0))
+
+    return {"text": t("Die letzten Warmwasserladungen mit Regler C. Bisher zählt der Bedarf davor, eingeschaltet der Bedarf danach."),
+            "columns": [t("Zeit"), t("Bedarf davor"), t("Bedarf danach"), t("Pause bis zur Wärme")],
+            "rows": [[datetime.fromtimestamp(e["start"], location.tz()).strftime(fmt), f"{num(e['last'], 1)} kW", f"{num(e['ahead'], 1)} kW", wait(e)]
+                     for e in reversed(found[-AFTER_ROWS:])]}
+
+
 FEATURES: List[Feature] = [
+    Feature(option="cascade_after_dhw", name=N_("Nach dem Warmwasser direkt weiterheizen"),
+            text=N_("Während einer Warmwasserladung führt FloorTwin die Gradminuten so, dass die Wärmepumpe danach entweder direkt weiterheizt oder ausgeht. Regler C entscheidet das bisher nach seinem Wärmebedarf vor der Ladung. Stand die Heizung da gerade still, geht die Wärmepumpe nach der Ladung aus und muss neu anlaufen, obwohl der Boden inzwischen ausgekühlt ist. Eingeschaltet rechnet Regler C voraus, wie viel Wärme er am Ende der Ladung und in der Stunde danach braucht. Braucht er welche, heizt die Wärmepumpe ohne Pause weiter, bis dahin mit kleinster Leistung. Braucht er keine, geht sie aus, auch wenn vor der Ladung geheizt wurde. Dafür muss FloorTwin die Gradminuten kennen. Der Speicherplan plant die Zeit nach dem Warmwasser schon selbst. Heizt er, ändert die Funktion nichts."),
+            since="0.132.0", place=N_("Einstellungen → Experteneinstellungen → Regler C"),
+            measured=N_("Nachgerechnet für ein Haus bei 5,9 °C, 2 Stunden Warmwasser nach einer Heizpause: Die Lücke von 50 Minuten entfällt, die höchste Leistung danach sinkt von 3,4 auf 3,0 kW, der Raum bleibt bis zu 0,04 K wärmer. Simuliert über 28 Tage mit einer Ladung am Tag: 0,04 statt 0,5 Verdichterstarts am Tag bei gleicher Wärme."),
+            results=after_dhw_results),
     Feature(option="hp_delay_in_plan", name=N_("Start- und Stoppverzögerung einrechnen"),
             text=N_("Zwischen der Entscheidung und der Wärmepumpe liegt Zeit: Bis zum Start müssen erst die Gradminuten fallen und der Verdichter aufwärmen, nach dem Abschalten läuft er weiter, bis die Gradminuten gestiegen sind. Eingeschaltet rechnet der Speicherplan beides mit ein: Er beginnt früher, wenn die Wärme zu einer bestimmten Zeit da sein soll, und schaltet früher ab, weil der Nachlauf noch Wärme bringt. Eine beschlossene Heizpause nimmt er nur zurück, wenn es sich deutlich lohnt oder der Raum zu kalt würde. Beide Zeiten misst FloorTwin selbst, auch ausgeschaltet. Heizt Regler C, wirkt nur das Aufwärmen, und zwar in seiner Selbstabstimmung."),
             since="0.131.0", place=N_("Einstellungen → Experteneinstellungen → Verdichter"),

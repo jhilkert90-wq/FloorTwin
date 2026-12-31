@@ -161,6 +161,14 @@ def prepare(g: pd.DataFrame, p: tn.TwoNodeParams) -> Optional[Replay]:
                   count=measured & heats & (fire <= 0.0), target=round(float(np.nanmedian(room)), 2))
 
 
+WANTED_KW = 0.05            # less is no heat (cycle.PLAN_OFF_KW)
+
+
+def after_dhw(begin: Optional[Dict[str, Any]] = None) -> bool:
+    """``cascade_after_dhw`` works: it needs the heat pump's degree minutes, in a forecast also their value now."""
+    return bool(config.CASCADE_AFTER_DHW and config.HP_START_ESTIMATE_ENTITY) and (begin is None or bool(begin.get("gm_known")))
+
+
 def simulate(d: Replay, p: tn.TwoNodeParams, values: Gains, plant: float = 1.0,
              begin: Optional[Dict[str, Any]] = None) -> Dict[str, np.ndarray]:
     """Controller C with ``values`` in closed loop: room, screed, supply setpoint, heat and starts per step.
@@ -175,6 +183,7 @@ def simulate(d: Replay, p: tn.TwoNodeParams, values: Gains, plant: float = 1.0,
     ahead = max(1, int(round(2.0 * values[2] / tn.STEP_H)))
     cum = [np.concatenate([[0.0], np.cumsum(a)]) for a in (d.ta, d.known, d.sink)]
     stays = float(disturbance_profile(ahead).mean())
+    window = int(round(controller.AFTER_DHW_H / tn.STEP_H))
     bounds = (float(config.CLAMP_MIN_ABS), float(config.CLAMP_MAX_ABS))
     capped = bool(config.HP_FREQ_LIMIT_ENABLED)
     target = np.broadcast_to(np.asarray(d.target, dtype=float), n)
@@ -193,13 +202,32 @@ def simulate(d: Replay, p: tn.TwoNodeParams, values: Gains, plant: float = 1.0,
             state["pause_since"] = float(state["pause_since"]) - float(begin.get("now") or 0.0)      # the replay starts at 0
         base, heat, noise = begin.get("base"), float(begin.get("heat") or 0.0), np.zeros(n)
     charge = dict((begin or {}).get("precharge") or {})
+    leads = after_dhw(begin)                              # 0.132.0: the degree minutes are led during hot water
+    charged, go_on_until = 0, -1                          # steps of the charge so far; the step up to which it goes on
+    share = disturbance_profile(ahead + window + 1)
+
+    def demand_soon(k: int, steps: int) -> bool:
+        e = min(n, k + steps + ahead + 1)
+        dist, slow = float(d.dist[k]), float(d.slow[k])
+        slow = 0.0 if slow * dist <= 0 else slow if abs(slow) <= abs(dist) else dist
+        return controller.demand_ahead(p, state, room + noise[k], screed, target[k:e], d.ta[k:e],
+                                       d.known[k:e] + slow + (dist - slow) * share[:e - k], d.sink[k:e], start_h=0.0,
+                                       window_h=steps * tn.STEP_H, values=values) >= WANTED_KW
+
     out = {k: np.zeros(n) for k in ("room", "screed", "setpoint", "heat", "starts")}
     for k in range(n):
         now, blocked, before, demand = k * 600.0, d.dhw[k] > 0.5, hp.starts, 0.0
         lo, hi = float(d.q_min[k]), float(d.q_max[k])
         if blocked:
             state["pause_since"] = None
+            charged += 1
         else:
+            if charged and leads:
+                wanted = demand_soon(k, window)
+                hp.after_hot_water(10 * charged, wanted, lo)
+                go_on_until = k + window if wanted else -1
+                base = hp.supply if wanted else base              # held at the supply once the target is reached
+            charged = 0
             j = min(n, k + ahead)
             ta_ff, known, sink = ((c[j] - c[k]) / (j - k) for c in cum)
             dist, slow = float(d.dist[k]), float(d.slow[k])
@@ -212,6 +240,8 @@ def simulate(d: Replay, p: tn.TwoNodeParams, values: Gains, plant: float = 1.0,
             c = controller.cascade(p, state, now, room + noise[k], float(target[k]), screed, ta_ff, gain,
                                    freeze=d.fire[k] > 0 or boost > 0, bounds=bounds, slab_boost=boost,
                                    sink_ff=sink, values=values)
+            if c["off"] and k < go_on_until and demand_soon(k, go_on_until - k):
+                controller.go_on(p, c, screed, lo)
             controller.calm_pause(p, c, state, now, room + noise[k], float(target[k]), screed, boost)
             if charge and boost <= 0:
                 charge["last_kw"] = float(c["power_kw"] or 0.0)

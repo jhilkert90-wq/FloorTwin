@@ -279,8 +279,10 @@ def explain(row: Optional[Dict[str, Any]], lock_minutes: Optional[float] = None,
         reasons = ", ".join(str(r) for r in row["blocking"]) if isinstance(row["blocking"], list) else str(row["blocking"])
         from .data import hp_state
         kind = {"defrost": t("Abtauung"), "dhw": t("Warmwasser")}.get(hp_state(row))     # 0.73.0
+        goes_on = (row.get("blocking_setpoint") or {}).get("phase") == "gm_steer"           # 0.132.0
         out.append(_item("Sperre", (f"{kind} ({reasons})" if kind else reasons)
-                         + t(" – FloorTwin sendet nichts, bis sie endet.")))
+                         + (t(" – danach heizt die Wärmepumpe direkt weiter, FloorTwin führt dafür schon die Gradminuten.") if goes_on
+                            else t(" – FloorTwin sendet nichts, bis sie endet."))))
     elif row.get("grace"):
         out.append(_item("Nach Sperre", t("der letzte Vorlauf wird noch kurz gehalten.")))
     if row.get("mode") == "shadow" or row.get("sent") is False and not row.get("blocking"):

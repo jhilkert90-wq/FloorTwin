@@ -2,6 +2,10 @@
 Entries are kept as they were written: "Next", "Open" and "Current focus" in here are outdated. The current state and
 the open questions are in activeContext.md. New blocks go directly below this comment, newest first, unchanged. -->
 
+## Versions 0.116.0 and 0.117.0, moved on 2026-12-31
+- 0.117.0 (27 Dec): the lowering log also has the overshoot after a heating stop, inside the band too (owner asked).
+- 0.116.0 (27 Dec): the lowering log also has raises and every time outside the band with "avoidable?" (owner asked).
+
 ## Versions 0.114.0 and 0.115.0, moved on 2026-12-31
 - 0.115.0 (27 Dec): calm control per heating window (`heatwindow.py`), the owner's idea, under trial. One frequency from defrost
   to defrost, learning per situation, steady supply setpoint, no speeding up before hot water. Its account runs while off, too.

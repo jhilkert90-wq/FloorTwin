@@ -555,6 +555,11 @@ Mit `pv_forecast_entity` plant FloorTwin die Sonne im Voraus.
   Er rechnet dann wie der Speicherplan mit der geglätteten Raumtemperatur und hält eine Heizpause mindestens
   `storage_min_pause_hours` durch. Früher heizt er nur, wenn der Raum mehr als 0,05 K unter dem Sollwert liegt oder Warmwasser
   ansteht. Die Tabelle dort vergleicht beide Bedarfe.
+- **Nach dem Warmwasser direkt weiterheizen (0.132.0, in Erprobung):** Pausiert die Heizung vor einer Warmwasserladung, geht die
+  Wärmepumpe danach aus und braucht fast eine Stunde für einen neuen Start, auch wenn der Boden ausgekühlt ist. Schalte **Entwicklung →
+  Nach dem Warmwasser direkt weiterheizen** (`cascade_after_dhw`) ein. Regler C rechnet dann während der Ladung aus, ob er an ihrem Ende
+  oder in der Stunde danach Wärme braucht, und die Wärmepumpe heizt ohne Pause weiter. Braucht `hp_start_estimate_entity`. Die Tabelle
+  dort vergleicht beides, auch solange die Funktion aus ist. Der Speicherplan plant das selbst; heizt er, ändert sich nichts.
 - **Ausgefallenes Warmwasser (0.131.0):** Lädt die Wärmepumpe nach dem Go nicht, obwohl der Speicher Wärme braucht, plant
   FloorTwin ab 2 Stunden später eine weitere Ladung, bis das Fenster endet. Eine Ladung, die du inzwischen von Hand startest,
   ersetzt sie. Nach zwei Fehlversuchen bittet dich die Seite *Warmwasser*, an der Wärmepumpe nach einem Alarm zu sehen.

@@ -401,6 +401,9 @@ configuration:
   cascade_calm:
     name: "[Controller C] Calmer control (under trial)"
     description: "Controller C works with the filtered room temperature instead of the sensor's raw value and keeps a pause for at least storage_min_pause_hours, as long as the room is not more than 0.05 K below the target and no hot water is due. Off: as before. Switch and results on the page \"Development\"."
+  cascade_after_dhw:
+    name: "[Controller C] Go on heating right after hot water (under trial)"
+    description: "During a hot water charge controller C works out whether it will want heat at the end of the charge or in the hour after it, and then lets the heat pump go on heating without a pause. Needs hp_start_estimate_entity. Off: its demand from before the charge counts. Switch and results on the page \"Development\"."
   cascade_autotune:
     name: '[Controller C] Tune itself (under trial)'
     description: Once a week FloorTwin replays the last 4 weeks with 48 combinations of gain, integral time and

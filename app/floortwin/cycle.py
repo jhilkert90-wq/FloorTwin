@@ -20,7 +20,7 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
-from . import balance_job, import_job, blocking, comfortguard, copmap_job, building, cforecast, config, ctune, dfprofile, freqctl, freqlimit, hpdelay, hpdrive, hpprofile, controller, cooling, defrostdue, fit, fireplace, forecast, heatwindow, livefile, loadforecast, loosefix, outputs, dhw, dhw_calib, pricefill, presence, pricing, rooms, storage
+from . import balance_job, import_job, blocking, comfortguard, copmap_job, building, cforecast, config, ctune, dfprofile, freqctl, freqlimit, hpdelay, hpdrive, hpprofile, hpsim, controller, cooling, defrostdue, fit, fireplace, forecast, heatwindow, livefile, loadforecast, loosefix, outputs, dhw, dhw_calib, pricefill, presence, pricing, rooms, storage
 from . import model as tn
 from . import gains, health, household, lowering, missingheat, solar, stats, sunestimate
 from . import state as state_store
@@ -29,12 +29,7 @@ from .price import get_hp_power_tracker
 
 PLAN_OFF_KW = 0.05               # planned heat below this = no heat (outlet below the screed)
 PLAN_PREV_MAX_H = 2.0            # an older previous plan is not used for the plan-change cost
-GM_STEER_BELOW = 20.0            # 0.37.0: during hot water the GM are steered to gm_start − this ...
-GM_FLOOR_MARGIN = 50.0           # ... but at least this far above the floor (gm_start − aux start difference)
-GM_STEER_MIN = 15.0              # the GM gap is closed in about this many minutes ...
-GM_STEER_MAX_K = 10.0            # ... with the setpoint at most this far from the measured supply
 AFTER_DHW_H = 0.5                # heat planned up to this long after the expected DHW end counts
-GM_DEADBAND = 10.0               # GM this close to the target: setpoint = supply (hold)
 DHW_RATE_MIN_OCC = 0.1          # 0.73.1: a planned charge taking this share of hour 0 → drive the rate
 PLAN_FOLLOW_SHARE = 0.5        # 0.59.0: share of (plan − C) the prediction expects the heat pump to deliver
 LOGGER = logging.getLogger(__name__)
@@ -1009,9 +1004,11 @@ class FloorTwin:
         if is_blocking:
             extra = {"blocking_reasons": reasons}
             try:
-                self._blocking_setpoint(pub, row, states, m, x, extra)
+                self._blocking_setpoint(pub, row, states, m, x, extra, p)
             except Exception:
                 LOGGER.warning("Setpoint during blocking failed", exc_info=True)
+            if m.dhw and x is not None and not (self.storage_active() and self.plan_now):
+                self._c_forecast_dhw(row, p, m, x, states, now)
             return self._finish(row, pub, outputs.STATE_BLOCKING, extra)
 
         target = num(self.ha.get_state(config.TARGET_INDOOR_TEMP_ENTITY, states))
@@ -1091,6 +1088,7 @@ class FloorTwin:
                                                bounds=bounds, slab_boost=boost, sink_ff=sink_ff)["power_kw"]
                     both_kw = (other, c["power_kw"]) if config.CASCADE_CALM else (c["power_kw"], other)
                     c["calm"] = {"raw_kw": rnd(both_kw[0], 2), "calm_kw": rnd(both_kw[1], 2)}
+                self._go_on_after_dhw(p, c, m, x, states, now)
                 controller.calm_pause(p, c, self.ctrl, now, room_c, target_eff, x[1], boost)
                 if c.get("pause_held_min"):
                     LOGGER.info("Controller C: the pause goes on for %s min (demand %.2f kW)", c["pause_held_min"], c["power_wanted_kw"])
@@ -1276,6 +1274,25 @@ class FloorTwin:
                                      f"not executed: {row['storage_fallback']}" if row.get("storage_fallback")
                                      else f"not executed: {source}")
         return self._finish(row, pub, code, extra)
+
+    def _go_on_after_dhw(self, p: Any, c: Dict[str, Any], m: Any, x: Any, states: Dict[str, Any], now: float) -> None:
+        """0.132.0 (``cascade_after_dhw``): the charge just ended with the heat pump led to go on.  Controller C wants no
+        heat yet but within the hour: the smallest heat until then, instead of a stop and a new start."""
+        since = self.ctrl.get("after_dhw")
+        if since is None:
+            return
+        left = controller.AFTER_DHW_H - (now - float(since)) / 3600.0
+        if not config.CASCADE_AFTER_DHW or left <= 0.0:
+            self.ctrl["after_dhw"] = None
+        elif c["off"]:
+            soon = self._c_demand_ahead(p, m, x, states, 0.0, left)
+            if soon is None or soon < PLAN_OFF_KW:
+                self.ctrl["after_dhw"] = None
+                return
+            low = self._min_heat_now(m.outdoor, states)
+            controller.go_on(p, c, float(x[1]), float(config.HP_MIN_HEAT_KW if low is None else low))
+            LOGGER.info("Controller C: heating goes on after the hot water with %.2f kW (%.2f kW wanted within %.0f min)",
+                        c["power_kw"], soon, 60.0 * left)
 
     # -- outputs ---------------------------------------------------------------
     def _publish(self, pub, row, p_source, x, m, outlet, c, pred4, price_info, target_eff) -> None:
@@ -1747,11 +1764,27 @@ class FloorTwin:
         # sensor.ml_heating_wp_load_forecast is never written).
         pub.own(outputs.LOAD_FORECAST_ENTITY, value, attrs, digits=4)
 
-    def _heat_after_dhw(self) -> Dict[str, Any]:
+    def _c_demand_ahead(self, p: Any, m: Any, x: Any, states: Dict[str, Any], start_h: float, window_h: float) -> Optional[float]:
+        """Controller C's demand from ``start_h`` to ``window_h`` later when no heat comes until then (0.132.0)."""
+        target = num(self.ha.get_state(config.TARGET_INDOOR_TEMP_ENTITY, states))
+        if p is None or x is None or target is None or m.outdoor is None:
+            return None
+        now = datetime.fromtimestamp(float(self._now), tz=timezone.utc)
+        hours = int(math.ceil(start_h + window_h + 2.0 * ctune.gains()[2])) + 1
+        ta, gain = forecast.horizon_inputs(p, m, self.ha, states, hours, disturbance_kw=x[2],
+                                           disturbance_slow_kw=self.observer.slow_dist, now=now)
+        valve = forecast.valve_steps(p, m, hours, now)
+        shift = float(self.room_shift[0]) if self.room_shift is not None and len(self.room_shift) else 0.0
+        return controller.demand_ahead(p, self.ctrl, float(x[0]), float(x[1]), target + shift, ta, gain,
+                                       0.0 if valve is None else p.kv * np.asarray(valve, dtype=float),
+                                       start_h=start_h, window_h=window_h)
+
+    def _heat_after_dhw(self, p: Any = None, m: Any = None, x: Any = None, states: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """Heat wanted right after the running hot water charge (0.37.0).
 
         Storage active: the planned floor heat from the hour the charge is expected to end up to
-        ``AFTER_DHW_H`` later; otherwise controller C's last demand before the blocking."""
+        ``AFTER_DHW_H`` later; otherwise controller C's last demand before the blocking, or with ``cascade_after_dhw``
+        (0.132.0, under trial) the one it will have when the charge ends (:func:`controller.demand_ahead`)."""
         prep = self.dhw_prep or {}
         end_h = float(prep.get("remaining_h") or 0.0)
         if self.storage_active() and self.plan_now:
@@ -1760,14 +1793,22 @@ class FloorTwin:
             k, k2 = int(np.floor(end_h + 1e-9)), int(np.floor(end_h + AFTER_DHW_H + 1e-9))
             after = max([float(v or 0.0) for v in heat[k:k2 + 1]] or [0.0])
             return {"kw": after, "source": "storage", "end_h": rnd(end_h, 2)}
-        return {"kw": float(self.ctrl.get("hp", {}).get("last_demand_kw") or 0.0), "source": "C",
-                "end_h": rnd(end_h, 2)}
+        last = float(self.ctrl.get("hp", {}).get("last_demand_kw") or 0.0)
+        out: Dict[str, Any] = {"kw": last, "source": "C", "end_h": rnd(end_h, 2)}
+        try:                                               # both ways, for the page "Entwicklung"
+            soon = self._c_demand_ahead(p, m, x, states or {}, end_h, controller.AFTER_DHW_H)
+        except Exception:
+            LOGGER.warning("Demand of controller C after hot water failed", exc_info=True)
+            soon = None
+        if soon is not None:
+            ahead = bool(config.CASCADE_AFTER_DHW)
+            out.update(last_kw=last, ahead_kw=soon, ahead=ahead, kw=soon if ahead else last)
+        return out
 
     @staticmethod
     def gm_target(gm_start: float, aux: Optional[float] = None) -> Dict[str, float]:
         """GM to reach during hot water: just below gm_start, safely above the heat pump's floor."""
-        floor = float(gm_start) - (float(config.HP_GM_AUX_START_DIFFERENCE) if aux is None else float(aux))
-        return {"target": max(float(gm_start) - GM_STEER_BELOW, floor + GM_FLOOR_MARGIN), "floor": floor}
+        return hpdrive.dhw_gm_target(gm_start, float(config.HP_GM_AUX_START_DIFFERENCE) if aux is None else float(aux))
 
     def _defrost_due(self, now: float, last_t, states: Dict[str, Any], m, x, row: Dict[str, Any]) -> None:
         """Heat still due for the next defrost (0.110.0, ``defrostdue``): booked and logged always,
@@ -1796,7 +1837,7 @@ class FloorTwin:
                 return max(v, base if base is not None else v)
         return m.outlet if base is None else base
 
-    def _blocking_setpoint(self, pub, row, states, m, x, extra: Dict[str, Any]) -> None:
+    def _blocking_setpoint(self, pub, row, states, m, x, extra: Dict[str, Any], p: Any = None) -> None:
         """During DHW / defrost: show the heat pump what FloorTwin wants (0.19.1).
 
         The NIBE keeps counting degree minutes against the last requested supply while it makes hot
@@ -1807,8 +1848,8 @@ class FloorTwin:
         * hot water and heat wanted after it (0.37.0, ``gm_steer``): the GM are steered to just below
           gm_start (``gm_target``) – at the end of the charge the heat pump sees negative GM and goes
           straight on heating instead of stopping and starting again 40 min later.  Setpoint =
-          measured supply + (GM − target) / ``GM_STEER_MIN`` (the GM change by setpoint − supply per
-          minute), at most ±``GM_STEER_MAX_K``; during a defrost inside the charge it is held;
+          measured supply + (GM − target) / ``DHW_GM_MIN`` (the GM change by setpoint − supply per
+          minute), at most ±``DHW_GM_MAX_K``; during a defrost inside the charge it is held;
         * heat wanted, no GM known: the measured heating supply – GM-neutral;
         * heat wanted again, but "off" was sent before the defrost (0.110.0, ``hp_gm_no_step_limit``): the
           supply the plan expects, so the GM do not go on rising to the stop;
@@ -1822,7 +1863,7 @@ class FloorTwin:
             bool(config.DHW_STATUS_ENTITY and config.DHW_STATUS_ENTITY in reasons)
         after = None
         if dhw_on:
-            after = self._heat_after_dhw()
+            after = self._heat_after_dhw(p, m, x, states)
             demand, src = max(0.0, after["kw"]), after["source"] + "_after_dhw"
         elif self.storage_active() and self.plan_now:
             demand, src = max(0.0, float(self.plan_now["heat_kw"][0])), "storage"
@@ -1858,8 +1899,7 @@ class FloorTwin:
             if defrost_now and base is not None and self.state.get("blocking_phase") == "gm_steer":
                 raw, gm["held"] = base, "defrost"
             else:
-                push = 0.0 if abs(gap) < GM_DEADBAND else float(np.clip(gap / GM_STEER_MIN, -GM_STEER_MAX_K,
-                                                                         GM_STEER_MAX_K))
+                push = hpdrive.dhw_gm_push(gap)
                 raw = float(m.outlet) + push
                 gm["push_k"] = rnd(push, 2)
         else:
@@ -1875,6 +1915,9 @@ class FloorTwin:
                 "raw": rnd(raw, 2), "outlet": outlet, "steps": final["steps"]}
         if after is not None:
             info["dhw_end_h"] = after.get("end_h")
+            if "last_kw" in after:                         # 0.132.0: by either demand, for the page "Entwicklung"
+                info.update(last_kw=rnd(after["last_kw"], 2), ahead_kw=rnd(after["ahead_kw"], 2))
+                self.ctrl["after_dhw"] = float(getattr(self, "_now", time.time())) if after["ahead"] and not off else None
         if gm:
             info.update({k: (rnd(v, 1) if isinstance(v, float) else v) for k, v in gm.items()})
         self.state["blocking_phase"] = phase
@@ -2196,7 +2239,7 @@ class FloorTwin:
             for s, g, q in zip(sup, gross, heat)]
 
     def _c_forecast(self, row: Dict[str, Any], p: tn.TwoNodeParams, m: Any, x: Any, states: Dict[str, Any], now: datetime, est: Optional[Dict[str, Any]], running: bool,
-                    delivered: Optional[float], outlet: float) -> None:
+                    delivered: Optional[float], outlet: float, target: Optional[float] = None) -> None:
         """0.125.0: what controller C will do (:mod:`floortwin.cforecast`), for the displays only."""
         try:
             hours = cforecast.HOURS                       # the control's own horizon may be shorter
@@ -2212,12 +2255,27 @@ class FloorTwin:
             blocked = np.maximum(cforecast.blocked_steps((self.dhw_prep or {}).get("fixed_occ"), n),
                                  cforecast.charge_steps(self.dhw_choice, n))
             row["c_forecast"] = cforecast.run(
-                p, room=float(x[0]) if config.CASCADE_CALM and x[0] is not None else m.room, screed=x[1], target=float(row["target"]) + np.asarray(shift, dtype=float), ta=ta, known=gain,
+                p, room=float(x[0]) if config.CASCADE_CALM and x[0] is not None else m.room, screed=x[1], target=float(row["target"] if target is None else target) + np.asarray(shift, dtype=float), ta=ta, known=gain,
                 true=true, valve=valve, blocked=blocked, precharge=self._dhw_planned(),
                 warm_min=hpdelay.warm_up_min(self.state.get("hp_delay")), now=now.timestamp(), fst=self.state.get("freqlimit"),
                 state=self.ctrl, est=est, supply=m.outlet, running=running, delivered=delivered, setpoint=outlet)
         except Exception:
             LOGGER.warning("Forecast of controller C failed", exc_info=True)
+
+    def _c_forecast_dhw(self, row: Dict[str, Any], p: tn.TwoNodeParams, m: Any, x: Any, states: Dict[str, Any], now: float) -> None:
+        """0.132.0: the forecast during a hot water charge, too; before, the pages kept the one from before it for an hour
+        and then showed the storage plan's comparison line."""
+        target = num(self.ha.get_state(config.TARGET_INDOOR_TEMP_ENTITY, states))
+        outlet = num(self.state.get("last_calc"))
+        if target is None or m.room is None or m.outdoor is None or outlet is None:
+            return
+        est, bs = hpdrive.read_start_estimate(states), row.get("blocking_setpoint") or {}
+        goes_on = bs.get("phase") in ("gm_steer", "gm_neutral")
+        if est and est.get("gm_now") is not None and est.get("gm_start") is not None and not config.CASCADE_AFTER_DHW:
+            # the emulator holds the degree minutes during a charge: begin with the ones they are led to
+            est = dict(est, gm_now=bs["target"] if bs.get("phase") == "gm_steer" else
+                       est["gm_now"] if goes_on else float(est.get("gm_stop") or 0.0) + hpsim.GM_ABOVE_STOP)
+        self._c_forecast(row, p, m, x, states, datetime.fromtimestamp(now, tz=timezone.utc), est, goes_on, 0.0, outlet, target)
 
     def _heat_path(self, n: int, source: str, expected: Optional[Dict[str, Any]] = None) -> Optional[np.ndarray]:
         """Heat per model step the prediction follows after its first hour (0.59.0), or None.

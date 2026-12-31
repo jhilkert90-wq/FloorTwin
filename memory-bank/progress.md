@@ -1,5 +1,9 @@
 # Progress
 
+## Fixed (0.132.1)
+- The heating curve's cost lacked the heat of open return valves (`storage.curve_heat(valve_kw)`, `valves.save_hours`, `stats` `vo`).
+- `tests/test_cost_order.py`: the owner's order heating curve > controller C > storage plan.
+
 ## Added / fixed (0.132.0)
 - Under trial: `cascade_after_dhw` (`controller.demand_ahead`, `go_on`): controller C goes on heating right after hot water, by its demand then.
 - Fixed (display): `c_forecast` during a charge, too; "Warum" says that the heat pump goes on when the degree minutes are led.

@@ -1517,7 +1517,7 @@ same prices and PV. Where to see it:
 - (0.75.0) a third comparison, **nur Heizkurve**: what the heat pump would cost with no controller
   and no storage, strictly by the outdoor temperature. Heat per hour = the building's loss at the
   room target minus the model's base gain, U × (target − outdoor) − q0, never below 0 (no sun,
-  fireplace or PV); electricity = that heat ÷ the measured hourly COP at that outdoor temperature
+  fireplace or PV), plus `kv` × the expected open share of the return valves (0.132.1, `curve_valve_kwh`); electricity = that heat ÷ the measured hourly COP at that outdoor temperature
   (the COP map, defrost included); cost = electricity × the price of that hour, PV not used. Plan
   outputs `curve_heat_kwh`, `curve_el_kwh`, `curve_cost_eur`, `savings_vs_curve_eur` and per hour
   `curve_heat_kw`. Shown wherever the cost with and without storage appears: Übersicht card,
@@ -1748,7 +1748,9 @@ shown apart and never added up (0.75.1): no total heat, electricity, performance
   - **nur Heizkurve** (0.90.0, the owner's definition) = the heat pump sets the supply strictly by
     the outdoor temperature, ideally tuned for the room target, and knows nothing of the fireplace,
     the sun or the room temperature: heat = U·(target − outdoor) − q0 every hour, in the
-    statistics and in the plan alike. (0.79.0–0.89.0 replayed a curve that met the day's real
+    statistics and in the plan alike. Since 0.132.1 plus `kv` × the open share of the return valves in
+    that hour (measured per hour, `valve_hours.json`, kept at night; `vo` of the cycle until then): the
+    plan, C and the measured heat contain this heat, without it the curve looked too cheap. (0.79.0–0.89.0 replayed a curve that met the day's real
     gains; it needed hardly more heat than the real house and hid the gain of using sun and fire.)
   - **ohne Speicher** (0.75.2) = controller C, recomputed after the day has ended: from the
     house's state at midnight, with the day's real outdoor temperature and the real gains (fire,

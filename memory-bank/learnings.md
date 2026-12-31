@@ -1,5 +1,13 @@
 # Learnings
 
+## Order of the three costs (2026-12-31, owner's exports of 09:36 and 13:09)
+- The curve lacked `kv` × open share: valve open since 20 Dec, 0.42 kW = 10 kWh a day. Plan of 09:31: curve 3.54 → 4.30 € (plan 3.29 €).
+  December in the statistics: 197.83 → 207.16 €, saving 53.10 → 62.43 €; the two negative days (25 and 28 Dec) became positive.
+- Plan dearer than controller C at 13:04 (3.98 against 3.50 €): the reserve of 0.1 K equals the lowering of 0.1 K, so the plan may never go
+  below the target; after a pause (screed 23.2 °C) and hot water that takes 4.8 kW in the dear evening. Reserve 0.05: 3.64 €, 0: 3.45 €.
+  The run-on, the hot water and the cost tolerance change it by 2 ct at most.
+- Controller C's cost does not know the hot-water hours (kept on purpose). With a screed 1.5 K too cold that alone can turn the order.
+
 ## Heating gap after hot water with controller C (2026-12-31, owner's screenshot of 12:08)
 - The degree minutes were already led during a charge (0.37.0), but controller C decided by `last_demand_kw` from before it. After a pause
   that is 0, so they rose to +100 and the heating began about 50 min after the charge with a peak. The storage plan was not affected.

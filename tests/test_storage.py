@@ -709,3 +709,24 @@ def test_graduated_deviation_cost_leaves_pv_hours_free():
     config.set_option("storage_deviation_cost_eur_per_kwh", 0.02)
     r = _plan([0.40] * H, surplus=surplus)
     assert r["deviation_cost_hours"] == H - 4
+
+
+def test_heating_curve_pays_for_open_return_valves():
+    """0.132.1 (owner, 31 Dec 2026): the basement valve was open all day; plan and baseline contained its heat,
+    the curve did not and looked cheaper than both."""
+    p = tn.TwoNodeParams(kv=0.42)
+    n = np.zeros(N)
+    share = np.r_[np.ones(N // 2), np.zeros(N // 2)]
+    ss = tn.steady_state(p, 22.3, 0.0, p.q0)
+    gain = np.full(N, p.q0)
+    out = {}
+    for name, v in (("open", share), ("shut", None)):
+        base = lf.simulate_heat(p, 22.3, ss["slab"], n, gain, 22.3, valve=v)
+        out[name] = storage.plan(p, room=22.3, screed=ss["slab"], ta=n, gain=gain, target=22.3, prices=[0.3] * H,
+                                 pv_surplus_kw=[0.0] * H, cop=[4.6] * H, baseline_heat=base, valve=v)
+    a, b = out["open"], out["shut"]
+    assert a["curve_valve_kwh"] == pytest.approx(0.42 * 12, abs=0.02) and b["curve_valve_kwh"] == 0.0
+    assert a["curve_heat_kwh"] - b["curve_heat_kwh"] == pytest.approx(0.42 * 12, abs=0.02)
+    assert a["curve_heat_kw"][0] - a["curve_heat_kw"][-1] == pytest.approx(0.42, abs=2e-3)
+    assert a["curve_cost_eur"] > b["curve_cost_eur"]
+    assert storage.curve_heat(0.2, 0.4, 22.0, 30.0, 0.42) == 0.0          # no heating: the valve takes nothing

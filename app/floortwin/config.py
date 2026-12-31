@@ -149,6 +149,7 @@ DEFAULTS: Dict[str, Any] = {
     "cascade_ti_hours": 12.0,
     "cascade_slab_hours": 2.5,
     "cascade_calm": False,                  # 0.131.0 (under trial): controller C with the filtered room and a minimum pause
+    "cascade_after_dhw": False,             # 0.132.0 (under trial): controller C goes on heating right after hot water, by its demand then
     "cascade_autotune": False,              # 0.124.0 (under trial): controller C tunes itself (ctune.py)
     "cascade_i_zone_k": 0.15,               # integrate only room errors within ±this [K]
     # --- nightly fit -------------------------------------------------------

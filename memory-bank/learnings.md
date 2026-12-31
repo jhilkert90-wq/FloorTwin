@@ -1,5 +1,14 @@
 # Learnings
 
+## Heating gap after hot water with controller C (2026-12-31, owner's screenshot of 12:08)
+- The degree minutes were already led during a charge (0.37.0), but controller C decided by `last_demand_kw` from before it. After a pause
+  that is 0, so they rose to +100 and the heating began about 50 min after the charge with a peak. The storage plan was not affected.
+- Replay (5.9 °C, 2.2 h charge from a pause, room 22.4, target 22.3): gap 50 min → 0, peak 3.4 → 3.0 kW, room up to 0.04 K warmer, no start.
+  Synthetic 28 days, one charge a day: starts 0.54 → 0.04 a day, heat the same, distance to the target 0.047 → 0.049 K.
+- Smoothing the demand (`cascade_calm`) does not close the gap: a demand of 0 stays 0. Closing it flattens the demand by itself.
+- Emulator: after leading the degree minutes the setpoint in force is the supply. Left at the "off" value of before, the step limit let the
+  degree minutes run to the stop within an hour, which looked like a fault of the idea.
+
 ## Delays of the heat pump (2026-12-31, owner's export of 09:36)
 - Measured 28 to 31 Dec: stop decided → compressor off 42 to 48 min at about 2.1 kW (1.6 kWh, not in the 3.0 kWh "too much" of the window);
   start announced → heat 47 to 63 min, of it 3 to 17 min after the degree minutes had reached −200.

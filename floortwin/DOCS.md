@@ -533,6 +533,11 @@ FloorTwin plans the sun ahead with `pv_forecast_entity`.
   with another heat demand. Switch on **Entwicklung → Regler C ruhiger regeln** (`cascade_calm`). It then works with the filtered
   room temperature, like the storage plan, and keeps a heating pause for at least `storage_min_pause_hours`. It heats earlier
   only when the room is more than 0.05 K below the target or hot water is due. The table there compares both demands.
+- **Go on heating right after hot water (0.132.0, under trial):** if the heating pauses before a hot water charge, the heat pump
+  stops after it and needs almost an hour for a new start, even when the floor has cooled down. Switch on **Entwicklung → Nach dem
+  Warmwasser direkt weiterheizen** (`cascade_after_dhw`). Controller C then works out during the charge whether it will want heat at its
+  end or in the hour after it, and the heat pump goes on without a pause. Needs `hp_start_estimate_entity`. The table there compares
+  both, also while the function is off. The storage plan plans this itself; while it heats, nothing changes.
 - **Hot water that did not come (0.131.0):** if the heat pump does not charge after the go although the tank needs heat,
   FloorTwin plans another charge from 2 hours later on, until the window ends. A charge you start by hand in the meantime takes its
   place. After two failures the page *Warmwasser* asks you to look for an alarm at the heat pump.

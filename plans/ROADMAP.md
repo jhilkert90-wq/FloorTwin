@@ -44,6 +44,7 @@ Without a date, because the owner's house cannot test them: guided setup, more P
 
 ### Waiting for data
 - **Start and stop delay, calm controller C** (`hp_delay_in_plan`, `cascade_calm`, 0.131.0, under trial): check on 9 January.
+- **Heating right after hot water** (`cascade_after_dhw`, 0.132.0, under trial): check on 9 January.
 - **Corrections of the lowering:** relearn `kv` with the basement valve open, morning part of the daily pattern, comfort
   start from the measured room. The lowering log only collects while the storage plan is in charge.
 - **Sweet spot of the compressor:** COP per frequency on mild days and a reaction to BT16 before a defrost. Analysis only until

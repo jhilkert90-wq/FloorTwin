@@ -48,6 +48,17 @@ class HeatPump:
         return {"status": "running" if self.running else "waiting", "gm_now": self.gm, "gm_start": self.start,
                 "gm_stop": self.stop, "gm_aux": self.aux, "supply": self.supply, "minutes_to_start": None}
 
+    def after_hot_water(self, minutes: float, wanted: bool, q_min: float) -> None:
+        """A charge of ``minutes`` ends (0.132.0, ``cascade_after_dhw``): the degree minutes were led to just below the
+        start (``wanted``) or up above the stop.  With degree minutes below the stop the compressor, which runs for the
+        hot water, goes straight on heating: no new start, no warm-up."""
+        from .hpdrive import dhw_gm_push, dhw_gm_target
+        target = dhw_gm_target(self.start, self.aux)["target"] if wanted else self.stop + GM_ABOVE_STOP
+        for _ in range(int(minutes)):
+            self.gm -= dhw_gm_push(self.gm - target)
+        self.running, self.warmed = self.gm < self.stop, 0.0
+        self.q = max(self.q, q_min) if self.running else 0.0
+
     def minutes(self, n: int, setpoint: float, screed: float, kw_per_k: float, q_min: float, q_max: float,
                 cap_kw: float, blocked: bool = False) -> float:
         """Run ``n`` minutes with one setpoint; the mean heat into the floor [kW]."""

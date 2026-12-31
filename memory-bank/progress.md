@@ -1,5 +1,9 @@
 # Progress
 
+## Added / fixed (0.132.0)
+- Under trial: `cascade_after_dhw` (`controller.demand_ahead`, `go_on`): controller C goes on heating right after hot water, by its demand then.
+- Fixed (display): `c_forecast` during a charge, too; "Warum" says that the heat pump goes on when the degree minutes are led.
+
 ## Added / fixed (0.131.0)
 - Fixed: a hot-water go without a charge was booked as done with a cold tank; now `st["retry"]`, another charge 2 h later (`dhw.retry`).
 - Fixed (display): `c_forecast` with warm-up and a smallest heat from the own heating windows; run-on in the heating-window tooltip.

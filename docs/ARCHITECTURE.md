@@ -1433,6 +1433,11 @@ are left out on purpose. `state["dist_replay_01090"]`: the one-time recomputatio
   `forecast.horizon_inputs`; `known` is what the controller knows, `true` adds the missing heat. About 0.1 s per cycle.
 - `cycle._c_forecast` writes `c_forecast` into the log row only when `C.source` is "C". `web/data.timeline` puts it into `heat` and
   `room` and the storage plan into `base` and `base_room`; `controls` says who is in charge, `hist.ctl` who was.
+- During hot water `cycle._c_forecast_dhw` writes it too (0.132.0). The emulator holds the degree minutes while blocked, so with
+  `cascade_after_dhw` off the forecast begins with the value they are led to.
+- `controller.demand_ahead` (0.132.0) is the one place for the demand after a charge, used by `cycle._c_demand_ahead` and `ctune.simulate`;
+  `controller.go_on` holds the smallest heat, `hpsim.HeatPump.after_hot_water` leads the emulator's degree minutes with the steps of
+  `hpdrive.dhw_gm_push`. `ctrl["after_dhw"]`: time of the last cycle of a charge after which the heating goes on.
 - `planeval.band_comfort(c_k=…)` judges each cycle by the band of its control.
 
 ### Delays of the heat pump (`hpdelay.py`, `hp_delay_in_plan`, 0.131.0)

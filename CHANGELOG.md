@@ -8,6 +8,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.132.0] - 2026-12-31
+
+### Added
+- **Go on heating right after hot water** (`cascade_after_dhw`, under trial, off by default): with controller C in charge the heat pump
+  stopped after a hot water charge when the heating had been pausing before it, and needed about 50 minutes for a new start although the
+  floor had cooled down. Now controller C works out during the charge how much heat it will want at its end and in the hour after it. If
+  it wants some, the heat pump goes on without a pause; if not, it stops. The card on *Entwicklung* compares both for every charge, also
+  while the function is off. The storage plan already did this by its plan. Needs `hp_start_estimate_entity`.
+
+### Fixed
+- The forecast of the next hours stays up to date during a hot water charge while controller C heats. Before, the pages kept the one from
+  before the charge and after an hour showed the comparison line of the storage plan instead. Only the display was affected.
+- *Warum macht der Regler das?* no longer says that FloorTwin sends nothing while it leads the degree minutes during hot water.
+
 ## [0.131.0] - 2026-12-31
 
 ### Added
@@ -2840,7 +2854,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.131.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.132.0...HEAD
+[0.132.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.131.0...v0.132.0
 [0.131.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.130.0...v0.131.0
 [0.130.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.129.0...v0.130.0
 [0.129.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.128.1...v0.129.0

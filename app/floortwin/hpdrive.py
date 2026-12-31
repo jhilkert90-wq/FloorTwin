@@ -175,6 +175,24 @@ def too_much(info: Dict[str, Any]) -> bool:
     return info.get("phase") == "running" and d is not None and w is not None and d > w + SURPLUS_KW
 
 
+DHW_GM_BELOW = 20.0        # 0.37.0: during hot water the GM are steered to gm_start − this ...
+DHW_GM_FLOOR_MARGIN = 50.0  # ... but at least this far above the floor (gm_start − aux start difference)
+DHW_GM_MIN = 15.0          # the GM gap is closed in about this many minutes ...
+DHW_GM_MAX_K = 10.0        # ... with the setpoint at most this far from the measured supply
+DHW_GM_DEADBAND = 10.0     # GM this close to the target: setpoint = supply (hold)
+
+
+def dhw_gm_target(gm_start: float, aux: float) -> Dict[str, float]:
+    """GM to reach during hot water: just below gm_start, safely above the heat pump's floor."""
+    floor = float(gm_start) - float(aux)
+    return {"target": max(float(gm_start) - DHW_GM_BELOW, floor + DHW_GM_FLOOR_MARGIN), "floor": floor}
+
+
+def dhw_gm_push(gap: float) -> float:
+    """Setpoint above the measured supply [K] that brings the GM to the target, ``gap`` = GM − target."""
+    return 0.0 if abs(gap) < DHW_GM_DEADBAND else min(DHW_GM_MAX_K, max(-DHW_GM_MAX_K, gap / DHW_GM_MIN))
+
+
 GM_TARGET_BAND = 10.0      # 0.44.0: GM within this of the target = hold (setpoint at the supply)
 GM_TARGET_MIN = 20.0       # reach the target in about this many minutes ...
 GM_PUSH_MIN_K, GM_PUSH_MAX_K = 0.5, 6.0   # ... with a push of at least / at most this

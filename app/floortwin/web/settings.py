@@ -428,7 +428,7 @@ EXPERT_AREAS: List[Tuple[str, List[Tuple[str, Tuple[str, ...], Tuple[str, ...]]]
           "comfort_start_after_fall", "room_control_mode", "room_control_max_shift_k"),
          ("storage_comfort_reserve_k", "storage_reserve_k_per_k", "storage_comfort_weight", "balance_room_source", "balance_compare")),
         (N_("Regler C"),
-         ("cascade_autotune", "cascade_kp", "cascade_ti_hours", "cascade_slab_hours", "dhw_precharge_steady", "cascade_calm"),
+         ("cascade_autotune", "cascade_kp", "cascade_ti_hours", "cascade_slab_hours", "dhw_precharge_steady", "cascade_calm", "cascade_after_dhw"),
          ("cascade_i_zone_k",)),
         (N_("Vorlauf"),
          ("deadband_k", "max_step_up_k", "max_step_down_k"),

@@ -95,6 +95,42 @@ def cascade(p: tn.TwoNodeParams, state: Dict[str, Any], now: float, room: float,
     }
 
 
+AFTER_DHW_H = 1.0           # heat wanted up to this long after a charge: the heat pump goes on without a stop
+
+
+def demand_ahead(p: tn.TwoNodeParams, state: Dict[str, Any], room: float, screed: float, target: Any, ta: Any, gain: Any,
+                 sink: Any, *, start_h: float, window_h: float = AFTER_DHW_H, values: Optional[tuple] = None) -> float:
+    """Controller C's largest demand [kW] between ``start_h`` and ``window_h`` later when no heat comes until then
+    (0.132.0, ``cascade_after_dhw``).
+
+    The hot water charge ends at ``start_h``.  A stop and a new start take about an hour (degree minutes, warm-up), so
+    a demand that comes back within the window is worth going on for.  ``ta``, ``gain`` and ``sink`` [kW] per step from
+    now; ``state`` is only read."""
+    gains = values or ctune.gains()
+    ta = np.asarray(ta, dtype=float)
+    n = len(ta)
+    gain, sink, target = (np.broadcast_to(np.asarray(v, dtype=float), n) for v in (gain, sink, target))
+    first = max(0, int(round(start_h / tn.STEP_H)))
+    last = min(n - 1, first + int(round(window_h / tn.STEP_H)))
+    ahead = max(1, int(round(2.0 * gains[2] / tn.STEP_H)))
+    best = 0.0
+    for k in range(last + 1):
+        if k >= min(first, last) and (k - first) % 3 == 0:                      # every half hour is enough
+            j = min(n, k + ahead)
+            c = cascade(p, dict(state), 0.0, room, float(target[k]), screed, float(ta[k:j].mean()), float(gain[k:j].mean()),
+                        freeze=True, sink_ff=float(sink[k:j].mean()), values=gains)
+            best = max(best, float(c["power_kw"] or 0.0))
+        room, screed = (float(v) for v in tn.step(p, room, screed, ta[k], gain[k], -sink[k]))
+    return best
+
+
+def go_on(p: tn.TwoNodeParams, c: Dict[str, Any], screed: float, min_kw: float) -> None:
+    """Right after hot water controller C wants no heat yet, but soon: the smallest heat until then (0.132.0).
+
+    ``c``: the result of :func:`cascade`, changed in place."""
+    c.update(off=False, power_kw=rnd(min_kw), outlet_raw=rnd(screed + min_kw / p.kw if p.kw > 0 else screed, 2), after_dhw=True)
+
+
 def calm_pause(p: tn.TwoNodeParams, c: Dict[str, Any], state: Dict[str, Any], now: float, room: float, target: float,
                screed: float, slab_boost: float = 0.0) -> Dict[str, Any]:
     """A pause of controller C lasts ``storage_min_pause_hours`` (0.131.0, ``cascade_calm``, under trial).

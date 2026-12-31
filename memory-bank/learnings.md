@@ -1,5 +1,25 @@
 # Learnings
 
+## Code review with edge cases (0.133.1, 2026-12-31, asked for by the owner)
+- **What found the bugs:** closed loops on the simulated house (`tests/fake_ha.py`) with random options from the schema and random sensor states
+  (157 runs of 8 cycles with the final code, none ends with an error); every leaf of the stored state replaced by nonsense (about 450 places, about 30 of them stopped every cycle for good); 190 damaged
+  files; every page in a real browser in 28 situations; the clock 30 days ahead and back. The unit tests were green all the time.
+- **Nothing changes in normal operation:** 66 cycles with hot water, defrost, fire, PV and prices, 0.133.0 against 0.133.1, features off and on: every
+  row of the cycle log is the same in all three storage modes. The same with the owner's export of 31 Dec (own options, learned state and
+  measurements, 152 cycles, plan and controller C). Worth repeating for every release that says "no change". A replay must not tick past the next
+  cycle: after a restart the cycles are closer than ten minutes, and the clock then jumps back.
+- **Same causes again and again:** `now - t < limit` with a `t` from the future (computer without a clock battery); a value that is read back from
+  a file without a check; an exception that only reaches the add-on's log; what FloorTwin once set and does not take back.
+- Home Assistant answers 400 when `return_response` is asked of a service without an answer: `notify_service` had never worked. Test calls against
+  the real rules of the API, not against a fake that accepts everything.
+- A thermostat entity can say `heat_cool`, a template `on`; before, both meant "off" and the house got no heat.
+- A DS18B20 reports −127 (no contact) or 85 °C (just powered); InfluxDB stamps aggregates without a time with 1970; Excel writes semicolons and a
+  mark at the start, PowerShell UTF-16; Octopus Energy has half-hour prices.
+- `os.replace` alone does not survive a power failure on every file system: fsync first.
+- After a gap the documented automation takes over after 45 minutes, but nobody lifted the last frequency limit: on a cold day the heating curve
+  then runs with a limit chosen for mild weather.
+- An `assert` inside a function that the code under test wraps in `except Exception` is swallowed: check the result outside.
+
 ## Smallest frequency, COP of controller C, New Year's Eve (2026-12-31, owner's export of 18:46)
 - Smallest frequency from the profile's histogram: 37 Hz at −11 °C, 35 at −9, 33 at −7, 30 at −5, 28 at −3, 25 at −1, 22 at 1, 20 from 3 °C up. The limit
   of 25 Hz is crossed at −1.0 °C (set: 0 °C). The old assumption was 0.16 to 0.20 kW too low at 0 to 1 °C and 0.7 kW too low at −9 °C.

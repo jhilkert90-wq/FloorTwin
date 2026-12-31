@@ -8,6 +8,7 @@
   power while it heats (input for the PV share).
 """
 import logging
+import math
 from collections import deque
 from datetime import date, datetime, timedelta, timezone, tzinfo
 from typing import Any, Dict, List, Optional, Tuple
@@ -91,7 +92,7 @@ class PriceOptimizer:
             urgent = not self._price_entries or self._cache_date != now_local.date()
             waiting = now_local.hour >= 13 and not self._has_tomorrow
             limit = EMPTY_RETRY_MINUTES if urgent else FAST_RETRY_MINUTES if waiting else RETRY_MINUTES
-            if since < limit:
+            if 0.0 <= since < limit:               # negative: the clock was set back
                 return
         self._last_attempt = now
 
@@ -136,7 +137,7 @@ class PriceOptimizer:
         """Parse raw Tibber entries into ``_price_entries`` and update cache
         metadata.
 
-        If the raw data has 15-minute resolution it is automatically
+        Raw data finer than an hour (15 or 30 minutes) is automatically
         merged to 60-minute (hourly) entries by averaging the prices
         within each clock hour.
         """
@@ -145,6 +146,8 @@ class PriceOptimizer:
             try:
                 ts = datetime.fromisoformat(str(item["start_time"]))
                 price = float(item["price"])
+                if not math.isfinite(price):
+                    raise ValueError("no price")
                 entries.append((ts, price))
             except (KeyError, TypeError, ValueError) as exc:
                 logger.debug("Skipping invalid price entry %s: %s", item, exc)
@@ -181,20 +184,14 @@ class PriceOptimizer:
     def _merge_to_hourly_if_needed(
         entries: List[Tuple[datetime, float]],
     ) -> List[Tuple[datetime, float]]:
-        """Merge 15-minute price entries to hourly by averaging.
+        """Merge price entries of less than an hour to hourly ones by averaging.
 
-        Detection: if the first two entries are exactly 15 minutes apart
-        the data is treated as quarter-hourly.  Entries are grouped by
-        their clock hour (truncated to HH:00) and the mean price of each
-        group becomes the hourly price.
-
-        If the data is already hourly (or any other resolution) the
-        entries are returned unchanged.
+        Detection: any two entries less than an hour apart, so quarter-hour prices and (0.133.1) the
+        half-hour prices of Octopus Energy; before, only a list that began with two quarters was
+        merged.  Entries are grouped by their clock hour (truncated to HH:00) and the mean price of
+        each group becomes the hourly price.  Hourly entries are returned unchanged.
         """
-        if len(entries) < 2:
-            return entries
-        delta = entries[1][0] - entries[0][0]
-        if delta != timedelta(minutes=15):
+        if not any(timedelta(0) < b[0] - a[0] < timedelta(hours=1) for a, b in zip(entries, entries[1:])):
             return entries
 
         # Group by the start of each clock hour
@@ -208,7 +205,7 @@ class PriceOptimizer:
             for hour_start, prices in sorted(hourly.items())
         ]
         logger.info(
-            "Merged %d quarter-hourly entries → %d hourly entries",
+            "Merged %d entries of less than an hour → %d hourly entries",
             len(entries),
             len(merged),
         )

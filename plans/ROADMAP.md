@@ -73,6 +73,7 @@ Without a date, because the owner's house cannot test them: guided setup, more P
 - Finer frequency bins in the defrost profile around 70 Hz: is the step there real?
 - Basement as a node of its own; fires in the fit (too rare so far).
 - Hold a low frequency cap while the heat pump is stopping (question 24 in `activeContext.md`).
+- Report a hot-water or defrost status that stays "on" for hours, and the other rare cases left out in 0.133.1 (question 28 there).
 
 ## Done
 Details are in `CHANGELOG.md`, `memory-bank/decisions.md` and `learnings.md`. The long background texts of the old items 1 to 21
@@ -97,6 +98,7 @@ are in this file's git history (before 2026-12-30).
 | Controller C: weekly tuning ([plan](CONTROLLER_AUTOTUNE.md), under trial), own forecast | 0.124.0 to 0.126.0 |
 | Next defrost in the plan, no short pauses, degree minutes without the step limit | 0.110.0, released 0.127.0 |
 | Every feature checked with the storage plan and with controller C (`tests/test_both_modes.py`) | 0.126.0 |
+| Code review with edge cases: errors, sensors, options, clock, import, balancing (`tests/test_review_cycle.py`, `test_review_parts.py`) | 0.133.1 |
 
 ## Plan for cooling with controller C
 Prerequisites:

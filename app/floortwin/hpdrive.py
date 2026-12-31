@@ -66,6 +66,8 @@ def gm_limits(attrs: Optional[Dict[str, Any]] = None) -> Dict[str, Optional[floa
     None while neither knows it."""
     a = attrs or {}
     start, stop, aux = (_num(a.get(k)) for k in ("gm_start", "gm_stop", "gm_aux_start_difference"))
+    if start is not None and start >= 0.0:
+        start = None                                      # 0 = not read yet, above it a cooling value
     if start is None and float(config.HP_GM_START) < 0.0:
         start = float(config.HP_GM_START)
     if stop is None:

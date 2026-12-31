@@ -32,7 +32,7 @@ configuration:
     description: 'Außenfühler, am besten der der Wärmepumpe. Er bestimmt, wie viel Wärme das Haus verliert.'
   heating_control_entity:
     name: '[Kern] Betriebsart der Heizung'
-    description: 'Klima-Entität oder Sensor mit der Betriebsart. FloorTwin liest heat, auto, cool und off; bei off wird nichts gesendet. Leer = es wird immer geheizt.'
+    description: 'Klima-Entität oder Sensor mit der Betriebsart. FloorTwin liest heat, auto, heat_cool und on als Heizen, dazu cool und off; bei off wird nichts gesendet. Leer = es wird immer geheizt.'
   outlet_temp_entity:
     name: '[Kern] Vorlauftemperatur'
     description: 'Gemessene Vorlauftemperatur der Wärmepumpe.'
@@ -146,7 +146,7 @@ configuration:
     description: Kleinere Änderungen werden nicht gesendet.
   fallback_room_missing_min:
     name: '[Vorlauf] Heizkurve bei fehlendem Raumfühler nach min (Standard 30)'
-    description: 'Liefert der Raumfühler so lange keinen Wert, sendet FloorTwin die Heizkurve des Modells aus Ziel und Außentemperatur, statt den letzten Vorlauf stehen zu lassen. 0 = nie.'
+    description: 'Liefert der Raumfühler so lange keinen Wert, sendet FloorTwin die Heizkurve des Modells aus Ziel und Außentemperatur, statt den letzten Vorlauf stehen zu lassen. Fehlen Solltemperatur oder Betriebsart so lange, gilt ihr letzter Wert weiter. 0 = nie.'
   outlet_round_digits:
     name: '[Vorlauf] Nachkommastellen'
     description: Rundung des gesendeten Vorlaufs.
@@ -506,7 +506,7 @@ configuration:
     description: Erlaubte Spitze über dem Kühl-Ziel.
   notify_service:
     name: '[Meldungen] Benachrichtigungsdienst'
-    description: 'Optional, z. B. notify.mobile_app_mein_handy: FloorTwin meldet Ausfälle der Eingangssensoren (auch der Heizkreise) und wenn Home Assistant nicht erreichbar war direkt als Push. Leer = nur der Sensor sensor.floortwin_notification.'
+    description: 'Optional, z. B. notify.mobile_app_mein_handy: FloorTwin meldet Ausfälle der Eingangssensoren (auch der Heizkreise), wenn Home Assistant nicht erreichbar war und wenn die Regelung mehrmals hintereinander nicht rechnen konnte, direkt als Push. Leer = nur der Sensor sensor.floortwin_notification.'
   mqtt_discovery:
     name: '[MQTT] Sensoren über MQTT-Discovery'
     description: FloorTwin legt seine eigenen Sensoren über MQTT als Gerät „FloorTwin“ an – mit eindeutiger ID, in Home Assistant änderbar. Aus oder ohne Broker schreibt FloorTwin sie über die REST-API (ohne eindeutige ID).

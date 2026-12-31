@@ -1316,11 +1316,26 @@ _CTUNE_TRIED: Any = None                        # 0.126.0: the options controlle
 def _spawn(*args: str) -> subprocess.Popen:
     """``floortwin.fit`` as a low-priority process of its own, so the control loop never waits."""
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    _trim_log(_path("fit_run.log"))
     # The child keeps its own copy of the file descriptor; the parent closes its copy right away.
     with open(_path("fit_run.log"), "a", encoding="utf-8") as log:
         return subprocess.Popen([sys.executable, "-m", "floortwin.fit", *args], cwd=root, stdout=log,
                                 stderr=subprocess.STDOUT,
                                 preexec_fn=(lambda: os.nice(10)) if hasattr(os, "nice") else None)
+
+
+def _trim_log(path: str, limit: int = 2_000_000, keep: int = 500_000) -> None:
+    """0.133.1: the nightly run's output grew without an end; keep its newest part."""
+    try:
+        if os.path.getsize(path) <= limit:
+            return
+        with open(path, "rb") as fh:
+            fh.seek(-keep, os.SEEK_END)
+            tail = fh.read()
+        with open(path, "wb") as fh:
+            fh.write(tail[tail.find(b"\n") + 1:])
+    except OSError:
+        LOGGER.debug("fit_run.log not trimmed", exc_info=True)
 
 
 def _tune_controller_c() -> Optional[str]:
@@ -1340,10 +1355,7 @@ def _tune_controller_c() -> Optional[str]:
 
 
 def _due(now_local: datetime, last: Optional[Dict[str, Any]]) -> bool:
-    try:
-        hh, mm = (int(x) for x in str(config.TWO_NODE_FIT_TIME).split(":", 1))
-    except ValueError:
-        hh, mm = 3, 15
+    hh, mm = config.time_of_day(config.TWO_NODE_FIT_TIME, (3, 15))
     if (now_local.hour, now_local.minute) < (hh, mm):
         return False
     return not last or last.get("date") != now_local.date().isoformat()

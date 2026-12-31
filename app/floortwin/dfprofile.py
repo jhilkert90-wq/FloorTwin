@@ -86,8 +86,10 @@ def empty() -> Dict[str, Any]:
 def load() -> Dict[str, Any]:
     try:
         with open(_path(), encoding="utf-8") as fh:
-            st = json.load(fh) or {}
+            st = json.load(fh)
     except (OSError, ValueError):
+        return empty()
+    if not isinstance(st, dict):
         return empty()
     if st.get("version") == 1:
         st = migrate_v1(st)
@@ -970,7 +972,7 @@ def maybe_backfill(ha_client: Any) -> bool:
     if not configured() or (st0.get("last_ts") and not relearn and not old_events) or (_THREAD is not None and _THREAD.is_alive()):
         return False
     now = datetime.now(timezone.utc).timestamp()
-    if _LAST_TRY is not None and now - _LAST_TRY < RETRY_S:
+    if _LAST_TRY is not None and 0.0 <= now - _LAST_TRY < RETRY_S:
         return False
     with _LOCK:
         if _THREAD is not None and _THREAD.is_alive():

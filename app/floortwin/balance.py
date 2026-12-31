@@ -23,7 +23,7 @@ and the optimiser only moves the rooms *relative to each other*.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -60,6 +60,15 @@ EQUAL_RMS_TOL_K = 0.005
 # ---------------------------------------------------------------------------
 # Setup (edited in the dashboard, stored as JSON)
 # ---------------------------------------------------------------------------
+def _minute(text: Any) -> Optional[int]:
+    """Minute of the day of "HH:MM", None when it is no time of day."""
+    try:
+        hour, minute = (int(x) for x in str(text).split(":"))
+    except ValueError:
+        return None
+    return 60 * hour + minute if 0 <= hour <= 23 and 0 <= minute <= 59 else None
+
+
 @dataclass
 class Room:
     name: str
@@ -119,6 +128,12 @@ class Setup:
     def circuits_of(self, room: str) -> List[Circuit]:
         return [c for c in self.circuits if c.room == room]
 
+    def night(self, day: pd.Timestamp) -> Tuple[pd.Timestamp, pd.Timestamp]:
+        """Start and end of the night that ends on ``day`` (its local midnight).  A window over midnight begins the
+        evening before (0.133.1: 22:00 to 06:00 never gave a valid night)."""
+        start, end = _minute(self.night_start) or 0, _minute(self.night_end) or 0
+        first = day if start < end else (day - pd.Timedelta(hours=12)).normalize()
+        return first + pd.Timedelta(minutes=start), day + pd.Timedelta(minutes=end)
 
     def validate(self) -> List[str]:
         """Plausibility messages (shown on the dashboard, in its language); empty = fine."""
@@ -126,6 +141,15 @@ class Setup:
         names = [r.name for r in self.rooms]
         if len(set(names)) != len(names):
             msgs.append(t("Raumnamen sind nicht eindeutig."))
+        for rows, text in ((self.circuits, N_("Die Namen der Heizkreise sind nicht eindeutig.")),
+                           (self.distributors, N_("Die Namen der Verteiler sind nicht eindeutig."))):
+            if len({x.name for x in rows}) != len(rows):               # 0.133.1
+                msgs.append(t(text))
+        if self.rooms and not any(r.role == "regulate" for r in self.rooms):
+            msgs.append(t("Mindestens ein Raum braucht die Rolle „regeln“."))
+        start, end = _minute(self.night_start), _minute(self.night_end)
+        if start is None or end is None or start == end:
+            msgs.append(t("Das Nachtfenster braucht zwei verschiedene Uhrzeiten, zum Beispiel 22:00 und 06:00."))
         dists = {d.name for d in self.distributors}
         for r in self.rooms:
             if r.role not in ROLES:

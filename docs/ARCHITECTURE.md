@@ -12,10 +12,11 @@ knowledge: `memory-bank/`.
    entities into `states` for up to `STATUS_HOLD_S` (30 min), so every reader sees the same (also
    `blocking_changed`). Legacy lock first (0.56.0): when `outputs.legacy_active(states)` the publisher
    turns inactive before any path that publishes (off, cooling, blocking, missing sensors). Climate
-   mode from `heating_control_entity` (heat/auto → heating, cool → cooling; empty → always heating,
-   0.56.0). A missing outdoor temperature takes `forecast.outdoor_now` (the weather forecast's
-   value now, None without a forecast); then (0.92.3) `state["last_outdoor"]` for up to
-   `OUTDOOR_HOLD_S` (6 h); still missing → status 4. A missing room is status 4 for
+   mode from `heating_control_entity` (`config.climate_mode`: heat, auto, heat_cool, on → heating, cool → cooling;
+   empty → always heating, 0.56.0). `_hold_inputs` (0.133.1) puts the last target and mode into `states` once they
+   have been away for `fallback_room_missing_min`. A missing outdoor temperature takes `forecast.outdoor_now` (the
+   weather forecast's value now, None without a forecast); then (0.92.3) `state["last_outdoor"]` for up to
+   `OUTDOOR_HOLD_S` (6 h), with a room value without an end (0.133.1); still missing → status 4. A missing room is status 4 for
    `fallback_room_missing_min`, then `_room_missing` lets the cycle send `controller.emergency_curve`
    (`not ready`, source `room_missing`, status 1). Controller "A" of the comparison
    (`row["A"]`, 0.57.0) is `cycle._actual_outlet`: FloorTwin's setpoint while sending; in shadow
@@ -338,7 +339,9 @@ An hourly LP (scipy HiGHS, about 40 ms):
 ## Hydraulic balancing (`balance.py`, `balance_job.py`, `web/circuits.py`, `balance_csv.py`, 0.20.0)
 Room-by-room balancing assistant (plan: `plans/HYDRAULIC_BALANCING.md`). `balance.py` is the pure
 core; `balance_job.py` keeps `balance.json` (setup, revisions, nights, summary, recommendation) and
-runs from the cycle once a day 15 min after the night window (or when the dashboard left
+runs from the cycle (0.133.1: `maybe_start`, in a thread of its own; `editing()` locks the store between the two
+processes, and a run that finds the owner's entries changed does not write but starts again) once a day 15 min after
+the night window (`Setup.night`, also over midnight; or when the dashboard left
 `balance_run_now`; 0.61.1: due when no run happened since that time, not "no run today", and
 today's night still missing is retried at most hourly, `RETRY_MISSING`): it fetches the night plus 3 h before from the HA history (5-min zero-order
 hold, unavailable breaks the hold), evaluates the nights of the last 7 days that are not stored
@@ -764,7 +767,9 @@ of the first fit.
   day chunks from an unaligned start lost the row at every chunk border (`grid_index` only keeps
   complete intervals) and a window needs 20 contiguous hours. `fit.load_store` fills a single
   missing row between two valid rows by interpolation (`fill_single_holes`).
-- `influx_import.read_files`: the layout comes from the first line (`detect_layout`). Wide files
+- `influx_import.read_files`: the layout comes from the first line (`detect_layout`), as does the separator
+  (`_separator`); `_text` reads UTF-8 with a mark and UTF-16, `add` drops times before `EARLIEST` or in the future, a
+  file that fails is `UNREADABLE` in the layouts (0.133.1). Wide files
   (`sensordaten`, `RT`, Grafana) and HA history CSVs (`entity_id,state,last_changed`) are read with
   pandas in chunks of `WIDE_CHUNK_ROWS` (`_numeric` vectorises on/off and comma decimals; values
   kept as float32 until merged); influx1/2 go through the row parser. Empty series are dropped.
@@ -834,7 +839,7 @@ of the first fit.
   the import's substitute.
 
 ## Files (`/config/floortwin/` = add-on config folder)
-`floortwin_state.json`, `floortwin_log.jsonl` (+ `.1`, read by `web/data._tail_lines`, `planeval.read_rows`,
+`floortwin_state.json` (+ `.bak`, `.failed`, 0.133.1), `floortwin_log.jsonl` (+ `.1`, read by `web/data._tail_lines`, `planeval.read_rows`,
 `export.read_cycles`, `report.load_log` and `stats` since 0.77.1), `two_node_data/`
 (store, auto parameters, fit history/status, `fit_flag`, `hp_profile.json`, `sun_profile.json`). The add-on maps only this folder (0.101.0: no `all_addon_configs`).
 
@@ -862,7 +867,9 @@ it is missing or older than max(15 min, 2.5 cycles).
 `cycle._run_cycle` calls `health.update(ha, states, now, pub)` after the states are read and
 `health.ha_unreachable(now)` in the network branch. `health.inputs()` builds the watch list from the
 options and `balance_job.setup_of`. Events go to `health.json`, the notification sensor
-(`Publisher.own`) and, with `notify_service`, to `HAClient._service`.
+(`Publisher.own`) and, with `notify_service`, to `HAClient.call_service` (0.133.1: `_service` asks for an answer,
+which Home Assistant refuses for notify services). `units.possible` / `RANGES` judge a number; `get_state`, the check
+and `convert_history` use the same limits.
 `health.maybe_start_history` runs `history_stats` in a thread at most once an hour; `view()` feeds
 `/api/sensors`. `FloorTwin.needs_rerun(now)` (asked by the main loop next to `blocking_changed`)
 uses `HAClient.entity_exists` (True / False / None) to re-publish after an HA restart.
@@ -1478,6 +1485,20 @@ inner filter. It is not part of the observer's saved state. Everyone who uses `x
 know" has to add `value_at(profile, now)`: the cycle's current gains for the building load do, `forecast.disturbance_steps`
 and `missingheat.evaluate` instead take nothing out, `planeval.hourly_inputs` adds the row's `state.profile_kw`. That key is
 in the row only while the option is on, so old and new rows can stand side by side.
+
+## Faults and recovery (0.133.1)
+- `cycle.run_cycle` catches every exception of `_run_cycle`: `_cycle_failed` publishes status 7 with `at=` the last good
+  cycle (`state["last_good"]`), after `ERROR_CYCLES` (3) with `health.cycles_failed` and `_free_frequency`. The third one in a
+  row first tries `_other_state`: `state.set_aside()`, then the copy, then `state.fresh()`; row `state_replaced`.
+- `_free_frequency(outage=)`: one release of the frequency cap through `_freqlimit(idle=True)`; an outage only after
+  `CAP_HOLD_S` (30 min, `freqlimit["idle_since"]`). `_freqlimit_control` also releases its own cap when `mode` is no longer
+  active, never while the legacy add-on runs.
+- `config.LIMITS` / `PAIRS` act in `config.apply`; `_GIVEN` keeps the options as stored, `SWAPPED` tells the guided setup.
+- `state.save`: fsync before the rename, `.bak` every `BACKUP_EVERY_S`. `Observer._sound` starts the filter again when its state is
+  not three finite numbers with their covariance. `_json_safe` keeps NaN out of the log, `web/server.JSONResponse` out of the pages.
+- Time: every "how long ago" that decides something is written `0 <= now - t < limit`, so a time stamp from the future (the clock was
+  ahead) counts as over; `run_forever` leaves its wait when the clock goes back.
+- Tests: `tests/test_review_cycle.py` (closed loop on the simulated house in all three storage modes), `tests/test_review_parts.py`.
 
 ## Heartbeat (`heartbeat.py`, 0.98.0)
 `__main__.run_forever` calls `beat()` around every cycle; `heartbeat.Watch` in the web process

@@ -19,6 +19,8 @@ from .observer import Measurement, disturbance_series
 LOGGER = logging.getLogger(__name__)
 _WEATHER_CACHE: Dict[str, Any] = {"t": 0.0, "values": [], "points": [], "humidity": [], "wind": [], "sky": []}
 WEATHER_CACHE_S = 30 * 60
+WEATHER_RETRY_S = 5 * 60    # 0.133.1: a weather service that does not answer is asked again only after this time
+_TRIED: Dict[str, Any] = {"t": 0.0, "ha": None}       # the last attempt without an answer
 WEATHER_HOURS = 48          # always fetch the longest horizon (load forecast)
 
 # Outdoor forecast bias (0.27.0).  The legacy add-on shifted every forecast hour by the full
@@ -58,9 +60,15 @@ def bias_state() -> Dict[str, Any]:
     return _BIAS
 
 
+def _untimed(now: Optional[float] = None) -> List[float]:
+    """The forecast of a service without timestamps from the next hour on; hours gone by since it came are dropped."""
+    age_h = ((time.time() if now is None else now) - float(_WEATHER_CACHE["t"])) / 3600.0
+    return list(_WEATHER_CACHE["values"][max(0, int(age_h)):])
+
+
 def _forecast_at(ts: float) -> Optional[float]:
     points = _WEATHER_CACHE.get("points") or []
-    if not points:
+    if not points or ts > max(t for t, _ in points) + 3600.0:      # an old forecast says nothing about now
         return None
     xs = np.array([t for t, _ in points], dtype=float)
     ys = np.array([v for _, v in points], dtype=float)
@@ -133,8 +141,10 @@ def outdoor_hourly(ha: Any, n: int, now_value: Optional[float],
     weather = str(config.OPENWEATHERMAP_TEMP_ENTITY or "")
     if _WEATHER_CACHE.get("entity") not in (None, weather):          # 0.108.2: another weather service
         _WEATHER_CACHE.update(t=0.0, values=[], points=[], humidity=[], wind=[], sky=[], entity=None)
-    if time.time() - _WEATHER_CACHE["t"] > WEATHER_CACHE_S or not (_WEATHER_CACHE["values"]
-                                                                    or _WEATHER_CACHE["points"]):
+    old = not 0.0 <= time.time() - _WEATHER_CACHE["t"] <= WEATHER_CACHE_S or not (_WEATHER_CACHE["values"] or _WEATHER_CACHE["points"])
+    # 0.133.1: a cycle asks several times; without this each of them waited for the time-out of every request
+    waiting = _TRIED["ha"] is ha and 0.0 <= time.time() - _TRIED["t"] < WEATHER_RETRY_S
+    if old and not waiting:
         points, values = [], []
         try:
             if hasattr(ha, "get_hourly_forecast_points"):
@@ -145,9 +155,11 @@ def outdoor_hourly(ha: Any, n: int, now_value: Optional[float],
                 points = []
         except Exception:
             LOGGER.debug("Weather forecast failed", exc_info=True)
+        got = bool(points or values)
+        _TRIED.update(t=0.0 if got else time.time(), ha=None if got else ha)
         humidity = []
         try:                                          # 0.28.0: humidity for the defrost profile
-            if hasattr(ha, "get_hourly_forecast_humidity"):
+            if got and hasattr(ha, "get_hourly_forecast_humidity"):
                 humidity = ha.get_hourly_forecast_humidity(config.OPENWEATHERMAP_TEMP_ENTITY,
                                                            max(n, WEATHER_HOURS) + 2) or []
         except Exception:
@@ -155,32 +167,34 @@ def outdoor_hourly(ha: Any, n: int, now_value: Optional[float],
         wind_pts = []
         try:                                          # 0.76.0: wind for the wind heat loss
             from . import wind
-            if wind.configured() and hasattr(ha, "get_hourly_forecast_wind"):
+            if got and wind.configured() and hasattr(ha, "get_hourly_forecast_wind"):
                 wind_pts = ha.get_hourly_forecast_wind(config.OPENWEATHERMAP_TEMP_ENTITY,
                                                        max(n, WEATHER_HOURS) + 2) or []
         except Exception:
             LOGGER.debug("Wind forecast failed", exc_info=True)
         sky = []
         try:                                          # 0.106.0: clouds for the sun without a PV sensor
-            if solar.estimated() and hasattr(ha, "get_hourly_forecast_sky"):
+            if got and solar.estimated() and hasattr(ha, "get_hourly_forecast_sky"):
                 sky = [(t, k) for t, cond, cover in ha.get_hourly_forecast_sky(
                     config.OPENWEATHERMAP_TEMP_ENTITY, max(n, WEATHER_HOURS) + 2) or []
                     if (k := sunestimate.from_weather(cond, cover)) is not None]
         except Exception:
             LOGGER.debug("Cloud forecast failed", exc_info=True)
-        if points or values:
+        if got:
             _WEATHER_CACHE.update(t=time.time(), values=values, points=points, humidity=humidity, wind=wind_pts,
                                   sky=sky, entity=weather)
     now_ts = (now or datetime.now(timezone.utc)).timestamp()
     points = _WEATHER_CACHE.get("points") or []
-    if points:
+    if points and max(t for t, _ in points) < now_ts:        # 0.133.1: all of it is over – the value now holds instead
+        fc = []
+    elif points:
         xs = np.array([t for t, _ in points], dtype=float)
         ys = np.array([v for _, v in points], dtype=float)
         order = np.argsort(xs)
         xs, ys = xs[order], ys[order]
         fc = [float(np.interp(now_ts + h * 3600.0, xs, ys)) + bias_k(h, now_ts) for h in range(1, n + 1)]
     else:
-        fc = list(_WEATHER_CACHE["values"][:n])
+        fc = _untimed()[:n]
     first = now_value if now_value is not None else (fc[0] if fc else 5.0)
     out = [first] + fc
     while len(out) < n + 1:
@@ -201,20 +215,22 @@ def outdoor_now(ha: Any, now: Optional[datetime] = None) -> Optional[float]:
     except Exception:
         LOGGER.debug("Weather forecast for the outdoor temperature failed", exc_info=True)
         return None
-    if not (_WEATHER_CACHE.get("values") or _WEATHER_CACHE.get("points")):
-        return None
+    if not _WEATHER_CACHE.get("points"):
+        return float(first) if _untimed() else None
     ts = (now or datetime.now(timezone.utc)).timestamp()
     at = _forecast_at(ts)
-    return float(first) if at is None else at + bias_k(0.0, ts)
+    return None if at is None else at + bias_k(0.0, ts)
 
 
 def wind_steps(n: int, now_ms: Optional[float], now: Optional[datetime] = None) -> Optional[np.ndarray]:
     """Wind [m/s] per 10-min step from now: the measured value fades into the cached forecast
     over the first 3 hours; None without either (0.76.0)."""
+    t0 = (now or datetime.now(timezone.utc)).timestamp()
     pts = _WEATHER_CACHE.get("wind") or []
+    if pts and max(t for t, _ in pts) < t0:                  # 0.133.1: an old forecast, all of it is over
+        pts = []
     if not pts and now_ms is None:
         return None
-    t0 = (now or datetime.now(timezone.utc)).timestamp()
     ts = t0 + np.arange(n) * tn.STEP_H * 3600.0
     if pts:
         xs = np.array([t for t, _ in pts], dtype=float)

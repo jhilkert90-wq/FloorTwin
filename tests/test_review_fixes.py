@@ -197,7 +197,7 @@ def test_ha_client_requests(monkeypatch):
 
     class Resp:
         def __init__(self, data, code=200):
-            self._d, self.code = data, code
+            self._d, self.code, self.status_code = data, code, code
 
         def raise_for_status(self):
             if self.code >= 400:
@@ -491,7 +491,7 @@ def test_outdoor_forecast_bias_fades_and_learns_the_lasting_part():
     now = datetime(2026, 12, 3, 5, 0, tzinfo=timezone.utc)
     start = now.timestamp()
     ha = FakeHA()
-    ha.get_hourly_forecast_points = lambda e, n: [(start + 3600 * k, -2.0) for k in range(30)]
+    ha.get_hourly_forecast_points = lambda e, n: [(start + 3600 * k, -2.0) for k in range(50)]
     forecast.outdoor_hourly(ha, 3, -2.5, now)                    # fills the cache
     info = forecast.update_bias(-2.5, now)
     assert info["error_k"] == pytest.approx(-0.5)

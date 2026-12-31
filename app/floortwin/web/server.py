@@ -25,7 +25,8 @@ import time
 from typing import Any, Dict, Optional
 
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse as PlainJSONResponse
+from fastapi.responses import Response
 from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 
@@ -37,6 +38,16 @@ LOGGER = logging.getLogger(__name__)
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 INGRESS_GATEWAY = "172.30.32.2"       # Home Assistant Supervisor ingress proxy
+
+
+class JSONResponse(PlainJSONResponse):
+    """0.133.1: one value that is no number (nan, inf) becomes empty; it used to stop the whole page."""
+
+    def render(self, content: Any) -> bytes:
+        try:
+            return super().render(content)
+        except ValueError:
+            return super().render(model._clean(content))
 
 
 def ingress_hosts() -> set:

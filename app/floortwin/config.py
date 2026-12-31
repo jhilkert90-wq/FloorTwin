@@ -14,9 +14,10 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import sys
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
 LOGGER = logging.getLogger(__name__)
 
@@ -303,6 +304,66 @@ OPTIONS_FILE = os.environ.get("FLOORTWIN_OPTIONS", "/data/options.json")
 _module = sys.modules[__name__]
 
 
+# Limits of the number options that have none in the add-on's schema.  A value outside can be stored there; the control
+# must not stop because of it (0 as heat capacity, step limit or cycle time): below → the default, above → the largest.
+LIMITS: Dict[str, Tuple[float, float]] = {
+    "cycle_interval_minutes": (1, 60), "legacy_lock_minutes": (0, 1440), "clamp_min_abs": (5.0, 60.0), "clamp_max_abs": (10.0, 70.0),
+    "max_step_up_k": (0.1, 50.0), "max_step_down_k": (0.1, 50.0), "deadband_k": (0.0, 5.0), "outlet_round_digits": (0, 3),
+    "off_margin_k": (0.0, 20.0), "grace_minutes": (0, 240), "defrost_recovery_grace_minutes": (0, 240),
+    "two_node_cr": (0.1, 500.0), "two_node_cs": (0.1, 500.0), "two_node_r": (0.01, 50.0), "two_node_u": (0.005, 5.0),
+    "two_node_gpv": (0.0, 50.0), "two_node_bl": (0.0, 1.0), "two_node_gfp": (0.0, 50.0), "two_node_q0": (-10.0, 10.0),
+    "two_node_s0": (-10.0, 10.0), "two_node_eta": (0.05, 2.0), "two_node_flow_lpm": (0.5, 500.0), "two_node_p_max_kw": (0.5, 200.0),
+    "two_node_horizon_hours": (2, 48), "two_node_disturbance_sigma_kw": (0.0, 1.0), "two_node_disturbance_decay_hours": (0.0, 240.0),
+    "fireplace_duration_hours": (0.0, 24.0), "cascade_kp": (0.0, 50.0), "cascade_ti_hours": (0.0, 1000.0), "cascade_slab_hours": (0.5, 24.0),
+    "two_node_fit_window_days": (1, 3650), "two_node_fit_validation_days": (1, 60), "two_node_fit_max_step": (0.0, 10.0),
+    "price_cache_refresh_minutes": (5, 1440), "feed_in_tariff_eur_kwh": (-1.0e4, 1.0e4), "hp_expected_power_fallback_kw": (0.0, 50.0),
+    "hp_power_min_samples": (1, 1000), "hp_power_window_hours": (1, 168), "hp_power_min_on_w": (0, 5000),
+    "heating_min_thermal_power_kw": (0.0, 50.0), "cooling_min_thermal_power_kw": (-50.0, 0.0), "cooling_clamp_min_abs": (5.0, 30.0),
+    "cooling_shutdown_margin_k": (0.0, 20.0), "cooling_min_power_kw": (0.1, 50.0), "cooling_comfort_band_k": (0.0, 5.0),
+}
+PAIRS = (("clamp_min_abs", "clamp_max_abs"), ("hp_freq_limit_min_hz", "hp_freq_limit_max_hz"), ("cop_min_value", "cop_max_value"))
+_WARNED: Dict[str, str] = {}               # one line in the log per bad value, not one per reload
+_GIVEN: Dict[str, Any] = {}                # the options as stored, before the limits
+SWAPPED: set = set()                       # lower options of PAIRS that stand above their upper one now
+
+
+def _warn(key: str, text: str, mark: str = "") -> None:
+    if _WARNED.get(mark or key) != text:
+        _WARNED[mark or key] = text
+        LOGGER.warning("Option %s: %s", key, text)
+
+
+def limited(key: str, value: Any) -> Any:
+    """``value`` of a number option inside :data:`LIMITS`; "nan" / "inf" count as not set."""
+    default = DEFAULTS[key]
+    if isinstance(default, bool) or not isinstance(value, (int, float)):
+        return value
+    if not math.isfinite(value):
+        _warn(key, f"{value} is no number, {default} is used")
+        return default
+    lo, hi = LIMITS.get(key, (-math.inf, math.inf))
+    if lo <= value <= hi:
+        _WARNED.pop(key, None)
+        return value
+    used = default if value < lo else hi
+    _warn(key, f"{value} is outside {lo} to {hi}, {used} is used")
+    return used
+
+
+def _check_pairs() -> None:
+    """Limits that contradict each other: a lower one above the upper one would hold the control on one value."""
+    SWAPPED.clear()
+    for low, high in PAIRS:
+        a, b = getattr(_module, low.upper()), getattr(_module, high.upper())
+        if a > b:
+            SWAPPED.add(low)
+            _warn(low, f"{a} is above {high} ({b}), both are swapped", mark=f"{low} > {high}")
+            setattr(_module, low.upper(), b)
+            setattr(_module, high.upper(), a)
+        else:
+            _WARNED.pop(f"{low} > {high}", None)
+
+
 def _coerce(default: Any, value: Any) -> Any:
     if value is None:
         return default
@@ -316,7 +377,7 @@ def _coerce(default: Any, value: Any) -> Any:
     if isinstance(default, int) and not isinstance(default, bool):
         try:
             return int(float(value))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return default
     if isinstance(default, float):
         try:
@@ -328,8 +389,11 @@ def _coerce(default: Any, value: Any) -> Any:
 
 def apply(options: Dict[str, Any]) -> None:
     """Set the module attributes from ``options`` (missing keys -> defaults)."""
+    global _GIVEN
+    _GIVEN = dict(options)
     for key, default in DEFAULTS.items():
-        setattr(_module, key.upper(), _coerce(default, options.get(key)))
+        setattr(_module, key.upper(), limited(key, _coerce(default, options.get(key))))
+    _check_pairs()
     if not str(_module.DATA_DIR).strip():
         _module.DATA_DIR = DEFAULTS["data_dir"]   # an empty data_dir would crash-loop the add-on
     for alias, key in ALIASES.items():
@@ -339,9 +403,7 @@ def apply(options: Dict[str, Any]) -> None:
 
 def set_option(key: str, value: Any) -> None:
     """Change one option at runtime (tests, dashboard previews)."""
-    opts = dict(getattr(_module, "OPTIONS", {}))
-    opts[key] = value
-    apply(opts)
+    apply({**_GIVEN, key: value})
 
 
 _OPTIONS_MTIME: Dict[str, float] = {}
@@ -401,12 +463,23 @@ def blocking_entities() -> list:
                         DISINFECTION_STATUS_ENTITY, DHW_BOOST_HEATER_ENTITY) if e]  # noqa: F821
 
 
+def time_of_day(text: Any, default: Tuple[int, int]) -> Tuple[int, int]:
+    """(hour, minute) of an option like "03:15"; "24:00" is midnight, anything else that is no time of day gives
+    ``default`` (0.133.1: "25:00" was never reached, so the nightly learning never ran)."""
+    try:
+        hour, minute = (int(x) for x in str(text).strip().split(":", 1))
+    except ValueError:
+        return default
+    hour = 0 if (hour, minute) == (24, 0) else hour
+    return (hour, minute) if 0 <= hour <= 23 and 0 <= minute <= 59 else default
+
+
 def climate_mode(state: Any) -> str:
     """'heating', 'cooling' or 'off' from the heating control entity state."""
     if state is None:
         return "off"
     s = str(state).lower().strip()
-    if s in ("heat", "auto", "heating"):
+    if s in ("heat", "auto", "heating", "heat_cool", "on"):       # heat_cool: a thermostat that switches by itself
         return "heating"
     if s in ("cool", "cooling"):
         return "cooling"

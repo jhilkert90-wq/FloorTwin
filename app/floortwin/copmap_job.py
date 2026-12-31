@@ -193,7 +193,7 @@ def maybe_start(ha_client: Any, lstate: Dict[str, Any]) -> bool:
     if not asked and lstate.get("cop_map_history"):
         return False
     now = datetime.now(timezone.utc).timestamp()
-    if not asked and _LAST_TRY is not None and now - _LAST_TRY < RETRY_S:
+    if not asked and _LAST_TRY is not None and 0.0 <= now - _LAST_TRY < RETRY_S:
         return False
     with _LOCK:
         if _THREAD is not None and _THREAD.is_alive():

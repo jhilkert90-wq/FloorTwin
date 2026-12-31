@@ -121,7 +121,7 @@ def test_hours_of_day_follow_daylight_saving(monkeypatch):
     state = {"household_profile": {"kw": [float(h) for h in range(24)], "n": [household.MIN_SAMPLES] * 24}}
     kw = household.hourly_kw(state, now, 16)
     assert kw[4:6] == [1.0, 3.0] and kw[14] == 12.0                # 02:00 is skipped; 10 UTC = 12 CEST
-    household.update(state, datetime(2026, 3, 29, 10, 30, tzinfo=UTC), 99.0)
+    household.update(state, datetime(2026, 3, 29, 10, 30, tzinfo=UTC), 9.0)
     assert state["household_profile"]["n"][12] == household.MIN_SAMPLES + 1
 
 

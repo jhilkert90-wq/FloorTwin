@@ -46,7 +46,7 @@ SOLVER_DE = {"milp": N_("Ein/Aus-Plan"), "lp_fallback": N_("Rückfall (ohne Ein/
 def clamp_days(days: Any, default: int = 3) -> int:
     try:
         d = int(float(days))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
     return d if d in DAYS else default
 
@@ -56,7 +56,7 @@ def _cached(key: Any, fn: Callable[[], Dict[str, Any]], now: Optional[float] = N
     key = (i18n.current(), key)                          # 0.78.0: one cache per language
     with _LOCK:
         hit = _CACHE.get(key)
-        if hit and now - hit[0] < TTL_S:
+        if hit and 0.0 <= now - hit[0] < TTL_S:
             return hit[1]
     out = _clean(fn())
     with _LOCK:
@@ -591,7 +591,7 @@ def start_replay(body: Any, tune: bool = False, bands: bool = False) -> Dict[str
     if tune or bands:                                          # 0.82.1: its own range, 14 days by default
         try:
             d = int(float(days))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             d = TUNE_DEFAULT_DAYS
         d = d if d in TUNE_DAYS else TUNE_DEFAULT_DAYS
     else:

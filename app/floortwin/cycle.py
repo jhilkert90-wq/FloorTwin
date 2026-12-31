@@ -22,8 +22,9 @@ import numpy as np
 
 from . import balance_job, import_job, blocking, comfortguard, copmap_job, building, cforecast, config, ctune, dfprofile, freqctl, freqlimit, hpdelay, hpdrive, hpprofile, hpsim, controller, cooling, defrostdue, fit, fireplace, forecast, heatwindow, livefile, loadforecast, loosefix, outputs, dhw, dhw_calib, pricefill, presence, pricing, rooms, storage
 from . import model as tn
-from . import gains, health, household, lowering, missingheat, solar, stats, sunestimate
+from . import gains, health, household, lowering, missingheat, solar, stats, sunestimate, units
 from . import state as state_store
+from .ha import _json_safe
 from .observer import LEADS_H, MAX_GAP_S, REPLAY_H, Observer, active_params, iso, num, read_measurement, rnd
 from .price import get_hp_power_tracker
 
@@ -47,7 +48,9 @@ LOG_FILE = "floortwin_log.jsonl"
 LOG_MAX_BYTES = 20 * 1024 * 1024
 RERUN_AFTER_S = 60.0                     # 0.89.0: retry / probe interval after an outage
 STATUS_HOLD_S = 1800.0                   # 0.108.2: an unavailable status keeps its last value this long
-OUTDOOR_HOLD_S = 6 * 3600.0              # 0.92.3: the last outdoor value stands in for this long
+OUTDOOR_HOLD_S = 6 * 3600.0              # 0.92.3: the last outdoor value stands in for this long (0.133.1: longer with a room value)
+CAP_HOLD_S = 1800.0                      # 0.133.1: an outage shorter than this keeps the frequency cap
+ERROR_CYCLES = 3                         # 0.133.1: failed cycles in a row before the push message and the cap's release
 
 
 def _json_default(obj: Any) -> Any:
@@ -101,9 +104,6 @@ class FloorTwin:
         self.ha = ha
         self.room_shift = None                       # 0.84.0: per-step target shift (room_control_mode active)
         os.makedirs(str(config.DATA_DIR), exist_ok=True)
-        self.state = state_store.load()
-        self.observer = Observer(self.state.get("observer"))
-        self.load = self.state.setdefault("load_forecast", {})
         self.defrost_due_kwh = 0.0                   # 0.110.0: heat the next defrost will take
         self.plan_now: Optional[Dict[str, Any]] = None     # valid storage plan of this cycle
         self._by_plan = True                                 # 0.126.0: the storage plan asks for the heat, not controller C
@@ -118,9 +118,26 @@ class FloorTwin:
         self._fl_tick_t = 0.0
         self._fl_tick: Optional[Dict[str, Any]] = None
         self._last_status: Optional[int] = None              # 0.89.0: fast re-publish after outages
+        self._failed = 0                                     # 0.133.1: cycles in a row that ended with an error
         self._last_t = 0.0
         self._last_sent = False
         self._probe_t = 0.0
+        self.log_path = os.path.join(str(config.DATA_DIR), LOG_FILE)
+        try:
+            self._use_state(state_store.load())
+        except Exception:                                    # noqa: BLE001 - else the add-on could not start any more
+            LOGGER.warning("Stored state not usable – its copy or an empty one is used", exc_info=True)
+            state_store.set_aside()
+            try:
+                self._use_state(state_store.load_copy() or state_store.fresh())
+            except Exception:                                # noqa: BLE001 - broken, too
+                self._use_state(state_store.fresh())
+
+    def _use_state(self, state: Dict[str, Any]) -> None:
+        """Go on with this stored state (at the start and in :meth:`_other_state`)."""
+        self.state = state
+        self.observer = Observer(self.state.get("observer"))
+        self.load = self.state.setdefault("load_forecast", {})
         # expected heat pump power survives restarts (PV offset does not jump to the fallback)
         saved = self.state.get("hp_power_samples")
         restored = get_hp_power_tracker().load(saved) if saved else 0
@@ -145,7 +162,6 @@ class FloorTwin:
                 LOGGER.info("Heat pump: correction %.2f K reset once (run-floor wind-up fixed)", float(hp["corr"]))
             hp["corr"] = 0.0
             self.state["hp_corr_reset_0262"] = True
-        self.log_path = os.path.join(str(config.DATA_DIR), LOG_FILE)
 
     # -- helpers --------------------------------------------------------------
     def _log(self, row: Dict[str, Any]) -> None:
@@ -153,7 +169,7 @@ class FloorTwin:
             if os.path.exists(self.log_path) and os.path.getsize(self.log_path) > LOG_MAX_BYTES:
                 os.replace(self.log_path, self.log_path + ".1")
             with open(self.log_path, "a", encoding="utf-8") as fh:
-                fh.write(json.dumps(row, default=_json_default) + "\n")
+                fh.write(json.dumps(_json_safe(row), default=_json_default) + "\n")      # NaN is no JSON
         except OSError:
             LOGGER.debug("Log write failed", exc_info=True)
         try:                                     # 0.75.0: price, controller C and target per hour
@@ -245,12 +261,15 @@ class FloorTwin:
     def _freqlimit(self, pub, row: Dict[str, Any], now: float, states: Dict[str, Any], *, demand_kw: float,
                    temp: Optional[float], dhw_on: bool, blocked: bool, hold: bool = False,
                    why: Optional[str] = None, net_kw: Optional[float] = None,
-                   max_kw: Optional[float] = None) -> Dict[str, Any]:
+                   max_kw: Optional[float] = None, idle: bool = False) -> Dict[str, Any]:
         """Compressor frequency limit (0.44.0): learn, decide, publish; returns the decision.
 
         ``net_kw`` (0.115.0): the planned heat that has to arrive, defrosts included – for the account of the
-        heating window (:mod:`floortwin.heatwindow`); None = not planned for heating."""
+        heating window (:mod:`floortwin.heatwindow`); None = not planned for heating.
+        ``idle`` (0.133.1): FloorTwin controls nothing now – one release, see :meth:`_free_frequency`."""
         st = self.state.setdefault("freqlimit", {})
+        if not idle:
+            st.pop("idle_since", None)
         on = freqlimit.enabled(self.ha, states)
         freq = self._freq_now(states)
         evap = None
@@ -294,6 +313,8 @@ class FloorTwin:
             except Exception:
                 LOGGER.warning("Frequency limit failed – released", exc_info=True)
                 info = {"enabled": on, "hz": freqlimit.max_hz(), "mode": None, "status": "error"}
+        if idle and on:
+            info["reason"] = "inactive"
         st["last_status"] = info.get("status")
         info["freq_now_hz"] = None if freq is None else int(round(float(freq)))     # 0.46.0: for the charts
         info["delivered_kw"] = None if self._delivered is None else round(float(self._delivered), 3)
@@ -307,7 +328,7 @@ class FloorTwin:
             except Exception:
                 LOGGER.debug("Frequency-limit learning status failed", exc_info=True)
         try:
-            info.update(self._freqlimit_control(pub, states, info, now, on))
+            info.update(self._freqlimit_control(pub, states, info, now, on and not idle))
         except Exception:
             LOGGER.warning("Frequency limit control entity failed", exc_info=True)
         held = st.get("held") or {}
@@ -318,6 +339,8 @@ class FloorTwin:
                         "wanted_kw": info.get("wanted_kw"), "temp": temp, "sending": bool(pub.active),
                         "blocking": bool(blocked and why in ("dhw", "defrost")) or bool(hold),
                         "attrs": {k: v for k, v in info.items() if k not in ("hz", "learn")}}
+        if idle:                                       # the minute loop pauses: a cooling floor is no defrost
+            self._fl_ctx = self._fl_tick = None
         if self._fl_tick:
             info["tick"] = self._fl_tick
         if on or config.HP_FREQ_LIMIT_ENABLED or info.get("control_written"):
@@ -328,6 +351,23 @@ class FloorTwin:
             except Exception:
                 LOGGER.debug("Frequency limit publish failed", exc_info=True)
         return info
+
+    def _free_frequency(self, pub, row: Dict[str, Any], now: float, states: Dict[str, Any], outdoor: Optional[float],
+                        dhw_on: bool, outage: bool = False) -> None:
+        """0.133.1: heating off, cooling, or a sensor away – the heat pump gets its full frequency range back.
+
+        Before, the last cap stayed in it for as long as that lasted, and the next hot-water charge ran at the
+        smallest frequency.  Released once, then the setting is left alone.  An ``outage`` keeps the cap for
+        ``CAP_HOLD_S``: most are over sooner."""
+        st = self.state.setdefault("freqlimit", {})
+        since = st["idle_since"] = min(float(st.get("idle_since") or now), now)
+        if outage and now - since < CAP_HOLD_S:
+            return
+        try:
+            self._freqlimit(pub, row, now, states, demand_kw=0.0, temp=self._source_temp(outdoor, states), dhw_on=dhw_on,
+                            blocked=True, why="dhw" if dhw_on else "inactive", idle=True)
+        except Exception:
+            LOGGER.warning("Frequency limit not released", exc_info=True)
 
     def _humidity_now(self) -> Optional[float]:
         """Outdoor humidity of the current plan hour [%]."""
@@ -379,7 +419,7 @@ class FloorTwin:
         ctx = self._fl_ctx
         if not ctx or not ctx.get("enabled") or not config.HP_COMPRESSOR_FREQUENCY_ENTITY:
             return None
-        if now - self._fl_tick_t < freqctl.TICK_S - 1.0:
+        if 0.0 <= now - self._fl_tick_t < freqctl.TICK_S - 1.0:       # negative: the clock was set back
             return None
         self._fl_tick_t = float(now)
         ents = [e for e in (config.HP_COMPRESSOR_FREQUENCY_ENTITY, config.THERMAL_POWER_ENTITY, config.HP_START_ESTIMATE_ENTITY,
@@ -463,21 +503,28 @@ class FloorTwin:
             base = lo if lo is not None else 0.0
             target = base + round((target - base) / step) * step
         target = round(target, 3)
-        if not on:
-            last = st.get("control_written")
-            if not last or last.get("release"):
-                out["control_skipped"] = "switched_off"
-                return out
-        if not pub.active:
+        last = st.get("control_written") or {}
+        if not on and (not last or last.get("release")):
+            out["control_skipped"] = "switched_off"
+            return out
+        # 0.133.1: from active back to shadow the own cap (untouched since) must not stay in the heat pump
+        own = bool(last and not last.get("release") and cur is not None and abs(cur - float(last.get("value") or 0.0)) < 0.5)
+        back = own and str(config.MODE) != "active" and not outputs.legacy_active(states)
+        if not pub.active and not back:
             out["control_skipped"] = f"shadow – would write {target:g}"
+            return out
+        if cur is None and (not on or back):
+            out["control_skipped"] = "unavailable"       # tried again next cycle: the release happens only once
             return out
         if cur is not None and abs(cur - target) < 0.5:
             out["control_skipped"] = "unchanged"
+            if not on or back:
+                last["release"] = True
             return out
         if self.ha.set_number(ent, int(target) if float(target).is_integer() else target):
-            st["control_written"] = {"value": target, "at": float(now), "release": not on}
+            st["control_written"] = {"value": target, "at": float(now), "release": bool(not on or back)}
             out["control_written"] = target
-            LOGGER.info("Frequency limit: %s set to %g Hz%s", ent, target, " (released)" if not on else "")
+            LOGGER.info("Frequency limit: %s set to %g Hz%s", ent, target, " (released)" if not on or back else "")
         else:
             out["control_skipped"] = "error"
         return out
@@ -534,6 +581,32 @@ class FloorTwin:
                 states[e] = dict(states.get(e) or {"entity_id": e}, state="on" if last[e]["on"] else "off")
                 held.append(e)
         return held
+
+    def _hold_inputs(self, states: Dict[str, Any], now: float, row: Dict[str, Any]) -> None:
+        """0.133.1: target or heating control without a value for ``fallback_room_missing_min`` – go on with the last one
+        (in ``states``, so the plan and controller C see the same).  Before, nothing was sent for as long as it
+        lasted, and the heat pump kept its last setpoint, in frost also the "off" of a pause."""
+        limit = float(config.FALLBACK_ROOM_MISSING_MIN or 0)
+        last = self.state.get("inputs_last")
+        last = last if isinstance(last, dict) else {}
+        keep = {}
+        for e, what in ((config.HEATING_CONTROL_ENTITY, "mode"), (config.TARGET_INDOOR_TEMP_ENTITY, "target"),
+                        (config.TARGET_INDOOR_TEMP_COOLING_ENTITY, "target")):
+            if not e:
+                continue
+            if self.ha.get_state(e, states) is not None:
+                keep[e] = {"state": states[e].get("state"), "unit": units.unit_of(states[e]), "t": float(now)}
+                continue
+            old = last.get(e)
+            if not old:
+                continue
+            keep[e] = old = dict(old, t=min(float(old["t"]), now))
+            missing_min = (now - old["t"]) / 60.0
+            if limit > 0 and missing_min >= limit:
+                states[e] = {"entity_id": e, "state": old["state"], "attributes": {"unit_of_measurement": old["unit"]}}
+                row.setdefault("inputs_held", {})[what] = {"entity": e, "value": old["state"], "age_min": round(missing_min)}
+                LOGGER.warning("%s has had no value for %.0f min – going on with the last one (%s)", e, missing_min, old["state"])
+        self.state["inputs_last"] = keep
 
     def _note_sensors(self, m: Any, p: tn.TwoNodeParams, now: float, row: Dict[str, Any]) -> None:
         """0.108.2: another room or return sensor – :meth:`Observer.new_sensor`.  The first cycle after the
@@ -606,10 +679,11 @@ class FloorTwin:
     def _finish(self, row: Dict[str, Any], pub: outputs.Publisher, code: int,
                 attrs: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         row["status"] = code
+        self.state["last_good"] = float(getattr(self, "_now", time.time()))
         try:
             pub.status(code, attrs)
         except Exception:
-            LOGGER.debug("Status publish failed", exc_info=True)
+            LOGGER.warning("Status not published", exc_info=True)
         self._log(row)
         self._save()
         return row
@@ -658,11 +732,66 @@ class FloorTwin:
         row: Dict[str, Any] = {}
         try:
             row = self._run_cycle(now)
+            self._failed = 0
+            self.state.pop("failed_since", None)
+        except Exception as exc:                 # noqa: BLE001 - shown, reported and tried again next cycle
+            LOGGER.exception("Cycle failed")
+            other = self._other_state(now) if self._failed + 1 == ERROR_CYCLES else None
+            row = self._cycle_failed(now, exc) if other is None else other
         finally:
             self._last_status = row.get("status") if isinstance(row, dict) else None
             self._last_sent = bool(isinstance(row, dict) and row.get("sent"))
             self._last_t = now
             self._probe_t = now
+        return row
+
+    def _other_state(self, now: float) -> Optional[Dict[str, Any]]:
+        """0.133.1: one broken value in the stored state would end every cycle with an error, for good.
+
+        After ``ERROR_CYCLES`` of them the cycle runs with the copy of the state, then with an empty one, and what works
+        stays.  When both fail, the state is not the reason and stays as it is (None)."""
+        old = self.state
+        state_store.set_aside()
+        for name, state in (("copy", state_store.load_copy()), ("empty", state_store.fresh())):
+            if state is None:
+                continue
+            try:
+                self._use_state(state)
+                row = self._run_cycle(now)
+            except Exception:                    # noqa: BLE001 - the next one, or the old one again
+                LOGGER.info("The cycle fails with the %s state as well", name)
+                continue
+            self._failed = 0
+            row["state_replaced"] = name
+            LOGGER.warning("The stored state made every cycle fail – going on with %s", "its copy" if name == "copy" else "an empty one")
+            return row
+        self._use_state(old)
+        return None
+
+    def _cycle_failed(self, now: float, exc: Exception) -> Dict[str, Any]:
+        """0.133.1: the cycle ended with an error, so no setpoint was computed.  Before, only the add-on's log knew: the
+        status stayed "OK" while the heat pump kept an old setpoint.
+
+        The status says so and keeps ``last_updated`` of the last good cycle: the automation then takes over with the
+        heating curve.  After ``ERROR_CYCLES`` in a row a push message goes out and the frequency cap is released."""
+        self._failed += 1
+        text = f"{type(exc).__name__}: {exc}"[:200]
+        row: Dict[str, Any] = {"type": "cycle", "ts": iso(now), "mode": config.MODE, "status": outputs.STATE_ERROR, "error": text}
+        try:
+            since = float(self.state.setdefault("failed_since", float(now)))
+            states = self.ha.get_all_states()
+            pub = outputs.Publisher(self.ha, str(config.MODE) == "active" and not outputs.legacy_active(states))
+            good = num(self.state.get("last_good"))
+            pub.status(outputs.STATE_ERROR, {"error": text, "since": iso(since), "failed_cycles": self._failed},
+                       at=since if good is None else good)
+            if self._failed >= ERROR_CYCLES:
+                dhw_on = bool(self.ha.get_state(config.DHW_STATUS_ENTITY, states, is_binary=True)) if config.DHW_STATUS_ENTITY else False
+                self._free_frequency(pub, row, now, states, num(self.ha.get_state(config.OUTDOOR_TEMP_ENTITY, states)), dhw_on)
+            if self._failed == ERROR_CYCLES:
+                health.cycles_failed(self.ha, self._failed, text)
+        except Exception:                        # noqa: BLE001 - Home Assistant is probably away, too
+            LOGGER.warning("The error could not be reported", exc_info=True)
+        self._log(row)
         return row
 
     def _run_cycle(self, now: float) -> Dict[str, Any]:
@@ -730,10 +859,11 @@ class FloorTwin:
         except Exception:
             LOGGER.debug("Statistics update not started", exc_info=True)
         try:                                     # hydraulic balancing: once a day after the night
-            balance_job.maybe_run(self.ha, now_local)
+            balance_job.maybe_start(self.ha, now_local)
         except Exception:
             LOGGER.warning("Hydraulic balancing evaluation failed", exc_info=True)
 
+        self._hold_inputs(states, now, row)
         if config.HEATING_CONTROL_ENTITY:
             raw_mode = self.ha.get_state(config.HEATING_CONTROL_ENTITY, states)
             mode = config.climate_mode(raw_mode)
@@ -755,8 +885,11 @@ class FloorTwin:
             m.outdoor = forecast.outdoor_now(self.ha, datetime.fromtimestamp(now, tz=timezone.utc))
             row["outdoor_from_forecast"] = m.outdoor is not None
         last_out = self.state.get("last_outdoor") or {}
-        if m.outdoor is None and last_out.get("t") is not None and now - float(last_out["t"]) <= OUTDOOR_HOLD_S:
-            m.outdoor = float(last_out["value"])  # 0.92.3: neither sensor nor forecast – the last value
+        if m.outdoor is None and last_out.get("t") is not None \
+                and (now - float(last_out["t"]) <= OUTDOOR_HOLD_S or m.room is not None):
+            # 0.92.3: neither sensor nor forecast – the last value.  0.133.1: with a room temperature for as long as it
+            # takes (an empty sensor battery): the room corrects what is wrong with it, a frozen setpoint does not
+            m.outdoor = float(last_out["value"])
             row["outdoor_held"] = {"value": m.outdoor, "age_min": round((now - float(last_out["t"])) / 60.0)}
         elif m.outdoor is not None and not row.get("outdoor_from_forecast"):
             self.state["last_outdoor"] = {"value": float(m.outdoor), "t": float(now)}
@@ -994,12 +1127,15 @@ class FloorTwin:
                 LOGGER.warning("Load forecast failed", exc_info=True)
 
         if mode == "off":
-            if config.HEATING_CONTROL_ENTITY and raw_mode is None:
+            no_mode = bool(config.HEATING_CONTROL_ENTITY and raw_mode is None)
+            self._free_frequency(pub, row, now, states, m.outdoor, bool(m.dhw), outage=no_mode)
+            if no_mode:
                 # 0.89.0: unavailable / unknown is a missing sensor, not "heating off" (nothing is sent)
-                return self._finish(row, pub, outputs.STATE_MISSING_SENSORS,
-                                    {"missing": [str(config.HEATING_CONTROL_ENTITY)]})
+                row["missing"] = [str(config.HEATING_CONTROL_ENTITY)]
+                return self._finish(row, pub, outputs.STATE_MISSING_SENSORS, {"missing": row["missing"]})
             return self._finish(row, pub, outputs.STATE_OFF)
         if mode == "cooling":
+            self._free_frequency(pub, row, now, states, m.outdoor, bool(m.dhw))
             return self._cooling(row, pub, p, m, states)
         if is_blocking:
             extra = {"blocking_reasons": reasons}
@@ -1018,6 +1154,8 @@ class FloorTwin:
                                               (config.INDOOR_TEMP_ENTITY, "indoor_temp_entity", m.room),
                                               (config.OUTDOOR_TEMP_ENTITY, "outdoor_temp_entity", m.outdoor))
                        if v is None]
+            self._free_frequency(pub, row, now, states, m.outdoor, bool(m.dhw), outage=True)
+            row["missing"] = missing                             # 0.133.1: the pages name them
             return self._finish(row, pub, outputs.STATE_MISSING_SENSORS, {"missing": missing})
 
         price_info: Dict[str, Any] = {}
@@ -1270,7 +1408,7 @@ class FloorTwin:
         self.state["last_calc"] = outlet
         if pub.active:
             self.state["last_sent"] = outlet
-        row["sent"] = bool(pub.active)
+        row["sent"] = bool(pub.active and config.TARGET_OUTLET_TEMP_ENTITY)
         self._publish(pub, row, p_source, x, m, outlet, c, pred4, price_info, target_eff)
         extra = {"outlet": outlet, "target": rnd(target_eff, 2), "controller": source,
                  "legacy_lock": row.get("legacy_lock", False)}
@@ -1308,13 +1446,16 @@ class FloorTwin:
         digits = int(config.OUTLET_ROUND_DIGITS)
         acc = self.observer.accuracy()
         attrs_c = {k: v for k, v in c.items() if k not in ("outlet",)}
+        try:                                     # 0.133.1: first and on its own – nothing else may keep it back
+            pub.shared(config.TARGET_OUTLET_TEMP_ENTITY, outlet, digits=digits)
+        except Exception:
+            LOGGER.warning("Setpoint not published", exc_info=True)
         try:
             pub.own("sensor.floortwin_outlet", outlet, {"target": rnd(target_eff, 2), "sent": pub.active,
                                                         "actual_outlet": (row.get("A") or {}).get("outlet"),
                                                         "actual_outlet_source": (row.get("A") or {}).get("source"),
                                                         "params_source": p_source}, digits=digits)
             pub.own("sensor.floortwin_controller", c.get("slab_target"), attrs_c)
-            pub.shared(config.TARGET_OUTLET_TEMP_ENTITY, outlet, digits=digits)
             if x is not None:
                 pub.shared("sensor.ml_heating_two_node_slab_temp", x[1], {
                     "room_estimate": rnd(x[0]), "disturbance_kw": rnd(x[2], 4),
@@ -1328,7 +1469,7 @@ class FloorTwin:
             self._publish_fit(pub)
             self._publish_price(pub, price_info)
         except Exception:
-            LOGGER.debug("Publishing failed", exc_info=True)
+            LOGGER.warning("Not every sensor was published", exc_info=True)
 
     def _publish_fit(self, pub) -> None:
         status = fit.status()
@@ -1698,7 +1839,7 @@ class FloorTwin:
                  "total_wh": int(round(sum(el) * 1000.0)), "deadline_hours": deadline_h, "ttl_minutes": 30,
                  "extra_from_h": dem.get("extra_from_h"), "manual": dem.get("manual"),
                  "manual_event": dem.get("manual_event"), "mandatory_done": bool(
-                     dhw.day_state(st, dhw._local(now).date().isoformat())["mandatory_done"]),
+                     dhw.day_state(st, dhw.service_day(dhw._local(now)).isoformat())["mandatory_done"]),
                  "from_standstill": plan.get("dhw_from_standstill") if source == "storage_plan" else None,
                  "calibrated_at": (st.get("calib") or {}).get("at"),
                  "calibration_running": dhw_calib.running(),
@@ -1936,7 +2077,7 @@ class FloorTwin:
         self.state["last_calc"] = outlet
         if pub.active:
             self.state["last_sent"] = outlet
-        row["sent"] = bool(pub.active)
+        row["sent"] = bool(pub.active and config.TARGET_OUTLET_TEMP_ENTITY)
         pub.own("sensor.floortwin_outlet", outlet, {"sent": pub.active, "blocking": True,
                                                     "blocking_setpoint": info["phase"],
                                                     **({"gm_target": gm["target"]} if gm else {})},
@@ -2220,7 +2361,7 @@ class FloorTwin:
             self.state["run_seen_off"] = True
             return 0.0
         since = self.state.get("run_since")
-        if since is None:
+        if since is None or float(since) > now:               # later than now: the clock was set back
             since = now if self.state.get("run_seen_off") else now - 1e6
             self.state["run_since"] = since
         return max(0.0, float(config.STORAGE_MIN_RUN_HOURS) - (now - float(since)) / 3600.0)
@@ -2341,8 +2482,8 @@ class FloorTwin:
         Assistant, and when an entity FloorTwin writes over REST is gone (Home Assistant restarted:
         REST states do not survive it).  Probes at most once a minute."""
         if self._last_status == outputs.STATE_NETWORK:
-            return now - self._last_t >= RERUN_AFTER_S
-        if now - self._probe_t < RERUN_AFTER_S:
+            return not 0.0 <= now - self._last_t < RERUN_AFTER_S
+        if 0.0 <= now - self._probe_t < RERUN_AFTER_S:        # negative: the clock was set back
             return False
         self._probe_t = now
         entity = None

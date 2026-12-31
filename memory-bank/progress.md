@@ -1,5 +1,12 @@
 # Progress
 
+## Fixed (0.133.1, code review)
+- Control: one broken value (state, option) no longer ends every cycle; status 7 with the time of the last good cycle; frequency cap released when
+  FloorTwin controls nothing; impossible sensor values, target / mode / outdoor sensor away for long; clock set back; weather time-outs.
+- Hot-water window over midnight, half-hour prices, push messages, °F forecasts, import of Excel files and after a restart, balancing in the
+  background and with a night over midnight, pages with nan and with the reason when nothing is sent.
+- Tests: `tests/test_review_cycle.py` (all three storage modes), `tests/test_review_parts.py`. Left out: question 28 in `activeContext.md`.
+
 ## Added / fixed (0.133.0)
 - Under trial: `hp_freq_limit_floor_line` (`floorline.py`), `cascade_cop` (`ctune.electricity`, `_pick`), `two_node_airing_not_above_model`
   (`observer._above_model`). `cascade_calm`: a begun start is kept (`controller.keep_start`).

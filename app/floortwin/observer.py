@@ -408,8 +408,20 @@ class Observer:
         LOGGER.info("Observer (re)started: room %.2f °C, screed %.2f °C, disturbance %+.2f kW", m.room, screed, slow)
         return True
 
+    def _sound(self) -> bool:
+        """0.133.1: a NaN in the state would stay in it for good."""
+        try:
+            x, cov = np.array(self.state["x"], dtype=float), np.array(self.state["P"], dtype=float)
+        except (KeyError, TypeError, ValueError):
+            return False
+        return x.shape == (3,) and cov.shape == (3, 3) and bool(np.isfinite(x).all() and np.isfinite(cov).all()) \
+            and isinstance(self.state.get("t"), (int, float))
+
     def observe(self, now: float, m: Measurement, p: tn.TwoNodeParams,
                 interval_power_kw: Optional[float] = None) -> Dict[str, Any]:
+        if self.ready and not self._sound():
+            LOGGER.warning("Observer: broken values in its state – started again")
+            self.state.update(self.fresh())
         last_t = self.state.get("t")
         if not self.ready or last_t is None or now - last_t > MAX_GAP_S or now < last_t:
             ok = self.reset(now, m, p)
@@ -572,7 +584,7 @@ class Observer:
             # 0.80.0: not while a fire burns or within 2 h after it – the room then falls fast as the
             # fire's heat leaves (owner: 3 of 16 airing starts in 14 days came after a fire)
             window_s = tdd.window_steps() * 600.0 + 90.0          # one 10-min cycle late still counts
-            recent = [o[1] for o in self.state["obs"] if now - o[0] <= window_s]
+            recent = [o[1] for o in self.state["obs"] if 0.0 <= now - o[0] <= window_s]
             fall = max(recent) - m.room if recent else 0.0
             airing = bool(recent) and fall >= drop_k
             if airing:
@@ -786,7 +798,7 @@ class Observer:
     # -- prediction tracking -------------------------------------------------
     def _record_obs(self, now: float, m: Measurement) -> None:
         if m.room is not None:
-            obs = self.state["obs"]
+            obs = self.state["obs"] = [o for o in self.state["obs"] if o[0] <= now]      # the clock was set back
             if not obs or now > obs[-1][0]:
                 obs.append([float(now), float(m.room)])
         cutoff = now - OBS_KEEP_S

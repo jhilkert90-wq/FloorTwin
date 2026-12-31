@@ -9,7 +9,7 @@ unknown or missing unit counts as FloorTwin's unit.
 from __future__ import annotations
 
 import logging
-from typing import Any, Callable, Dict, Optional, Set
+from typing import Any, Callable, Dict, Optional, Set, Tuple
 
 from . import config
 
@@ -24,6 +24,16 @@ TEMP_KEYS = ("indoor_temp_entity", "outdoor_temp_entity", "outlet_temp_entity", 
              "hp_source_temperature_entity", "hp_evaporator_temperature_entity", "hp_supply_setpoint_entity",
              "dhw_load_temp_entity", "dhw_top_temp_entity")
 FLOW_KEYS = ("flow_rate_entity",)
+
+# Values no sensor of this kind can really have: a DS18B20 without contact reports −127 or 85, a value in °F without its
+# unit reads as 70 °C in the living room.  Such a value counts as "no value" (missing sensor), never as a measurement.
+# Wide on purpose: a cold empty house must be heated, and a thermostat turned "off" may report 4.5 °C or 0 as its target.
+RANGES = {"indoor_temp_entity": (-20.0, 50.0), "target_indoor_temp_entity": (0.0, 45.0), "target_indoor_temp_cooling_entity": (0.0, 45.0),
+          "outdoor_temp_entity": (-60.0, 65.0), "hp_source_temperature_entity": (-60.0, 65.0), "hp_evaporator_temperature_entity": (-70.0, 90.0),
+          "outlet_temp_entity": (-30.0, 110.0), "inlet_temp_entity": (-30.0, 110.0), "hp_supply_setpoint_entity": (-30.0, 110.0),
+          "dhw_load_temp_entity": (-20.0, 110.0), "dhw_top_temp_entity": (-20.0, 110.0), "fireplace_temp_entity": (-60.0, 1200.0),
+          **{k: (-1.0e6, 1.0e6) for k in POWER_KEYS}, "flow_rate_entity": (-1.0e4, 1.0e4)}
+NUMBER_DOMAINS = ("sensor", "number", "input_number")
 
 _POWER = {"w": 1.0, "kw": 1000.0, "mw": 1.0e6}
 _FLOW = {"l/min": 1.0, "lpm": 1.0, "l/h": 1.0 / 60.0, "m³/h": 1000.0 / 60.0, "m3/h": 1000.0 / 60.0,
@@ -65,9 +75,38 @@ def kinds() -> Dict[str, str]:
     return out
 
 
+def limits() -> Dict[str, Tuple[float, float]]:
+    """{entity_id: (lowest, highest) possible value}; an entity with two roles keeps the narrower range."""
+    out: Dict[str, Tuple[float, float]] = {}
+    for key, (lo, hi) in RANGES.items():
+        ent = str(getattr(config, key.upper(), "") or "")
+        if ent:
+            a, b = out.get(ent, (lo, hi))
+            out[ent] = (max(a, lo), min(b, hi))
+    return out
+
+
+def possible(entity_id: str, value: Any, unit: Any) -> bool:
+    """False for a number of a configured input that cannot be a measurement (:data:`RANGES`)."""
+    rng = limits().get(entity_id)
+    if rng is None:
+        return True
+    try:
+        v = convert(entity_id, float(value), unit)
+    except (TypeError, ValueError):
+        return True                                   # no number: judged elsewhere
+    return rng[0] <= v <= rng[1]
+
+
+def _kind(entity_id: str, unit: Any, known: Dict[str, str]) -> Optional[str]:
+    """Kind of an entity.  Room, return and supply sensors of the circuit setup are no options, so they are not listed:
+    their °F is converted all the same (K is not: without a role it is more likely a difference)."""
+    return known.get(entity_id) or ("temperature" if _norm(unit) == "°f" else None)
+
+
 def convert(entity_id: str, value: float, unit: Any) -> float:
     """``value`` of ``entity_id`` in FloorTwin's unit (unchanged for entities that are no input)."""
-    kind = kinds().get(entity_id)
+    kind = _kind(entity_id, unit, kinds())
     if not kind:
         return value
     u = _norm(unit)
@@ -89,20 +128,28 @@ def convert_history(raw: Any, unit_for: Callable[[str], Any]) -> Any:
     """
     if not isinstance(raw, list):
         return raw
-    kmap = kinds()
+    kmap, rngs = kinds(), limits()
     for series in raw:
         if not isinstance(series, list) or not series:
             continue
         ent = (series[0] or {}).get("entity_id") if isinstance(series[0], dict) else None
-        kind = kmap.get(ent or "")
-        fn = converter(kind, unit_for(ent)) if kind else None
-        if fn is None:
+        if not ent or (ent not in kmap and str(ent).split(".", 1)[0] not in NUMBER_DOMAINS):
+            continue                                  # a valve, a person: nothing to convert, no request for its unit
+        unit = unit_for(ent)
+        kind, rng = _kind(ent, unit, kmap), rngs.get(ent)
+        fn = converter(kind, unit) if kind else None
+        if fn is None and rng is None:
             continue
         for rec in series:
             if not isinstance(rec, dict):
                 continue
             try:
-                rec["state"] = repr(fn(float(rec.get("state"))))
+                v = float(rec.get("state"))
             except (TypeError, ValueError):
-                pass
+                continue
+            v = fn(v) if fn else v
+            if rng is not None and not rng[0] <= v <= rng[1]:
+                rec["state"] = "unavailable"          # nothing is learned from it
+            elif fn is not None:
+                rec["state"] = repr(v)
     return raw

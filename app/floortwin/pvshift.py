@@ -32,6 +32,7 @@ MIN_DAYS = 5
 MIN_GAIN = 0.03              # the best lag must beat no shift by 3 %
 PV_MIN_W = 50.0              # pairs where forecast and measurement are both (almost) dark are skipped
 MATCH_S = 600.0              # a measurement within 10 min of the target time
+FIXED_MAX_MIN = 720.0        # a longer fixed shift is a typing error
 _CACHE: Dict[str, Any] = {}
 
 
@@ -66,9 +67,10 @@ def fixed_min() -> Optional[float]:
     if v in ("", "auto"):
         return None
     try:
-        return float(v)
+        x = float(v.replace(",", "."))
     except ValueError:
         return None
+    return x if abs(x) <= FIXED_MAX_MIN else None          # 0.133.1: "nan", "inf" or a typing error: learned
 
 
 def shift_min() -> float:

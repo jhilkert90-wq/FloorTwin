@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
+from .. import outputs
 from ..i18n import N_, t
 from ..i18n import num as _de
 
@@ -270,6 +271,21 @@ def explain(row: Optional[Dict[str, Any]], lock_minutes: Optional[float] = None,
                                                     "letzten Wert ({v} °C, vor {n} min).",
                                                     v=_de((row["outdoor_held"] or {}).get("value"), 1),
                                                     n=_de((row["outdoor_held"] or {}).get("age_min"), 0))))
+    held = row.get("inputs_held") if isinstance(row.get("inputs_held"), dict) else {}      # 0.133.1
+    if held.get("target"):
+        out.append(_item("Solltemperatur fehlt", t("{e} liefert seit {n} min keinen Wert – FloorTwin rechnet mit dem letzten ({v}).",
+                                                   e=held["target"].get("entity"), n=_de(held["target"].get("age_min"), 0), v=held["target"].get("value"))))
+    if held.get("mode"):
+        out.append(_item("Betriebsart fehlt", t("{e} liefert seit {n} min keinen Wert – FloorTwin rechnet mit dem letzten ({v}).",
+                                                e=held["mode"].get("entity"), n=_de(held["mode"].get("age_min"), 0), v=held["mode"].get("value"))))
+    if row.get("status") == outputs.STATE_NETWORK:
+        out.append(_item("Home Assistant", t("war beim letzten Regelzyklus nicht erreichbar, der letzte Vorlauf bleibt. FloorTwin versucht es jede Minute wieder.")))
+    if row.get("status") == outputs.STATE_MISSING_SENSORS and isinstance(row.get("missing"), list):
+        out.append(_item("Fühler fehlen", t("kein Wert von {e}. FloorTwin hat keinen neuen Vorlauf berechnet, der letzte bleibt.",
+                                            e=", ".join(str(e) for e in row["missing"]))))
+    if row.get("status") == outputs.STATE_ERROR:
+        out.append(_item("Fehler", t("der letzte Regelzyklus brach ab ({e}), es wurde kein Vorlauf berechnet. Einzelheiten stehen im Protokoll des Add-ons.",
+                                     e=row.get("error"))))
     if row.get("storage_fallback"):
         raw = str(row["storage_fallback"])
         why = t(FALLBACK_DE[raw]) if raw in FALLBACK_DE else raw

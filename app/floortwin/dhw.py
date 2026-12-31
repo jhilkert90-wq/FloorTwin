@@ -340,6 +340,8 @@ def cross_h(st: Dict[str, Any], value: Optional[float], now: float, threshold: f
 def _hm(spec: str, default: str):
     try:
         h, m = (int(x) for x in str(spec or default).strip().split(":")[:2])
+        if h == 24:                                # "24:00" is midnight, not 23:00
+            return 0, 0
         return min(23, max(0, h)), min(59, max(0, m))
     except (TypeError, ValueError):
         h, m = (int(x) for x in default.split(":"))
@@ -367,6 +369,13 @@ def window(day: date, tz) -> tuple:
 
 def _local(t: float) -> datetime:
     return datetime.fromtimestamp(t, tz=timezone.utc).astimezone()
+
+
+def service_day(local: datetime) -> date:
+    """The day whose hot-water window counts at ``local``: with a window over midnight (22:00–06:00) the early
+    hours still belong to the evening before, else it is the calendar day."""
+    before = local.date() - timedelta(days=1)
+    return before if local < window(before, local.tzinfo)[1] else local.date()
 
 
 def _flag(name: str) -> str:
@@ -417,14 +426,15 @@ def take_manual_request(st: Dict[str, Any], now: float) -> Optional[str]:
         except OSError:
             pass
         local = _local(now)
-        ds = day_state(st, local.date().isoformat())
+        day = service_day(local)
+        ds = day_state(st, day.isoformat())
         if cancel:
             if ds.get("manual") == "pending":
                 ds["manual"] = "cancelled"
                 LOGGER.info("DHW: manual charge taken back")
                 out = "cancelled"
             continue
-        ws, we = window(local.date(), local.tzinfo)
+        ws, we = window(day, local.tzinfo)
         if not ws <= local < we:
             LOGGER.info("DHW: manual charge requested outside today's window (%s–%s) – ignored",
                         ws.strftime("%H:%M"), we.strftime("%H:%M"))
@@ -448,23 +458,27 @@ def day_state(st: Dict[str, Any], day: str) -> Dict[str, Any]:
 def demand(st: Dict[str, Any], now: float, load_temp: Optional[float], top_temp: Optional[float]) -> Dict[str, Any]:
     """Which charge is due: ``kind`` mandatory / extra / None, with its window and heat."""
     local = _local(now)
-    day = local.date()
+    this = day = service_day(local)
     ws, we = window(day, local.tzinfo)
     if local >= we:                                # today's window is over: tomorrow's charge
         day = day + timedelta(days=1)
         ws, we = window(day, local.tzinfo)
+    ahead = (this + timedelta(days=1)).isoformat()
+    for key in [k for k in st.get("days") or {} if k > ahead]:      # booked while the clock was ahead: not done yet
+        st["days"].pop(key)
     ds = day_state(st, day.isoformat())
     heat = heat_needed(st, load_temp)
     kind, reason, extra_from = None, "done", None
-    today = day_state(st, local.date().isoformat())
-    if today.get("manual") == "pending" and day != local.date():      # today's window is over
-        today["manual"] = "expired"
-        LOGGER.info("DHW: manual charge not started before the window ended – expired")
+    today = day_state(st, this.isoformat())
+    for key, old in st["days"].items():
+        if key < day.isoformat() and old.get("manual") == "pending":             # its window is over
+            old["manual"] = "expired"
+            LOGGER.info("DHW: manual charge not started before the window ended – expired")
     if not ds["mandatory_done"]:
         kind, reason = ("mandatory", "mandatory_open") if heat >= MIN_HEAT_KWH else (None, "tank_warm")
     elif ds.get("manual") == "pending":                                # 0.61.0: dashboard button
         kind, reason = ("manual", "manual_requested") if heat >= MIN_HEAT_KWH else (None, "tank_warm")
-    elif ds["charges"] < int(config.DHW_MAX_CHARGES_PER_DAY) and not ds["extra_done"] and day == local.date():
+    elif ds["charges"] < int(config.DHW_MAX_CHARGES_PER_DAY) and not ds["extra_done"] and day == this:
         # 0.34.0: the top sensor's learned cooling says when it falls below the threshold
         left_h = (we - local).total_seconds() / 3600.0
         extra_from = cross_h(st, top_temp, now, float(config.DHW_EXTRA_CHARGE_BELOW_C), left_h)
@@ -520,7 +534,7 @@ def track(st: Dict[str, Any], now: float, dhw_on: bool, load_temp: Optional[floa
         if minutes < CHARGE_MIN_MINUTES:
             LOGGER.info("DHW ended after %.1f min – too short to count as a charge", minutes)
             return "end"
-        day = _local(float(run["start"])).date().isoformat()
+        day = service_day(_local(float(run["start"]))).isoformat()
         ds = day_state(st, day)
         ds["charges"] += 1
         st["retry"] = None                         # 0.131.0: the missed charge has been made up for
@@ -871,7 +885,7 @@ def go_step(st: Dict[str, Any], now: float, dhw_on: bool, start_now: bool, dem: 
             return "done"
         if not g.get("seen_on") and now - float(g["since"]) >= float(config.DHW_GO_MINUTES) * 60.0:
             st["go"] = None
-            day = g.get("day") or _local(now).date().isoformat()
+            day = g.get("day") or service_day(_local(now)).isoformat()
             if heat_needed(st, load_temp) >= MIN_HEAT_KWH and (top_temp is None or float(top_temp) < float(config.DHW_EXTRA_CHARGE_BELOW_C)):
                 before = retry(st, day) or {}
                 st["retry"] = {"day": day, "since": before.get("since") or g["since"], "at": now + RETRY_H * 3600.0,

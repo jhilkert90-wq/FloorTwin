@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import csv
 import io
+import math
 from datetime import date, datetime
 from typing import Any, Dict, List, Optional
 
 import pandas as pd
 
-from . import balance
+from . import balance, config
 from .i18n import N_
 
 GOAL_DE = {"open": N_("möglichst offen"), "balanced": N_("ausgewogen"), "equal": N_("genau angleichen")}
@@ -94,7 +95,7 @@ def _num(v: Any, default: float = 0.0) -> float:
         f = float(str(v).replace(",", "."))
     except (TypeError, ValueError):
         return default
-    return default if f != f else f
+    return f if math.isfinite(f) else default             # 0.133.1: "inf" ended up in the file and stopped the page
 
 
 def _flag(v: Any) -> bool:
@@ -171,11 +172,9 @@ def _circuits_table(header: List[str], rows: List[List[str]]) -> pd.DataFrame:
 
 
 def _time(v: str, default: str) -> str:
-    try:
-        h, _, m = str(v).strip().partition(":")
-        return f"{int(h):02d}:{int(m or 0):02d}"
-    except ValueError:
-        return default
+    h, _, m = str(v).strip().partition(":")
+    hour, minute = config.time_of_day(f"{h}:{m or 0}", (-1, 0))
+    return default if hour < 0 else f"{hour:02d}:{minute:02d}"
 
 
 def _date(v: str) -> Optional[date]:

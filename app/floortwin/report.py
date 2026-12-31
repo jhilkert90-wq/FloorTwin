@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import pandas as pd
 from .i18n import N_, dec, num, t
-from . import location
+from . import config, location
 
 
 LEADS = (1.0, 2.0, 4.0, 8.0)
@@ -429,10 +429,7 @@ def history_table(path: str, limit: int = 60) -> pd.DataFrame:
 
 def next_run(fit_time: str, last_run: Optional[Dict[str, Any]], now: Optional[datetime] = None) -> datetime:
     now = (now or datetime.now().astimezone())
-    try:
-        hh, mm = (int(x) for x in str(fit_time).split(":", 1))
-    except ValueError:
-        hh, mm = 3, 15
+    hh, mm = config.time_of_day(fit_time, (3, 15))
     today = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
     ran_today = bool(last_run and last_run.get("date") == now.date().isoformat())
     if now < today and not ran_today:

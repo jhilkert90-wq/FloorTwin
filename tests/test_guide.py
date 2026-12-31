@@ -172,12 +172,12 @@ def test_watching_time(house):
 # ---------------------------------------------------------------- automation
 def _doc_blocks(name):
     text = (DOCS / name).read_text(encoding="utf-8")
-    return [textwrap.dedent(b) for b in re.findall(r"^ *```yaml\n(.*?)^ *```$", text, re.S | re.M)][:2]
+    return [textwrap.dedent(b) for b in re.findall(r"^ *```yaml\n(.*?)^ *```$", text, re.S | re.M)][:3]
 
 
 @pytest.mark.parametrize("lang,name", [("de", "DOCS.de.md"), ("en", "DOCS.md")])
 def test_the_text_is_the_one_of_the_documentation(lang, name):
-    assert [i18n.t(guide_yaml.SUPPLY, lang), i18n.t(guide_yaml.SILENT, lang)] == _doc_blocks(name)
+    assert [i18n.t(guide_yaml.SUPPLY, lang), i18n.t(guide_yaml.SILENT, lang), textwrap.dedent(i18n.t(guide_yaml.LIMIT, lang))] == _doc_blocks(name)
 
 
 def test_the_automation_has_the_own_entities(house):
@@ -194,6 +194,22 @@ def test_the_automation_has_the_own_entities(house):
     assert [re.search(r"float\(([^)]*)\)", v[k]).group(1) for k in ("at_0", "rise", "lowest", "highest")] == ["28.41", "0.412", "20", "36"]
     assert "sensor.out'" in v["outdoor"] and supply["triggers"][0]["entity_id"] == "sensor.my_supply"
     assert silent["actions"][-1]["action"] == "notify.my_phone"
+
+
+@pytest.mark.parametrize("lang", ["de", "en"])
+def test_a_silent_add_on_leaves_no_frequency_limit_behind(house, lang):
+    """0.133.1: the limit FloorTwin sets itself stays in the heat pump when the add-on stops; the automation lifts it."""
+    i18n.set_system_language(lang)
+    guide.save_target("number.hp")
+    _set(hp_freq_limit_enabled=True, notify_service="mobile_app_x")
+    assert [a.get("action") for a in yaml.safe_load(guide.automation(house.states)["silent"])["actions"]][2:] == ["mobile_app_x"]
+    _set(hp_freq_limit_control_entity="input_number.max_hz", hp_freq_limit_max_hz=95)
+    silent = guide.automation(house.states)["silent"]
+    actions = yaml.safe_load(silent)["actions"]
+    assert actions[2] == {"action": "input_number.set_value", "target": {"entity_id": "input_number.max_hz"}, "data": {"value": 95}}
+    assert actions[3]["action"] == "mobile_app_x" and guide.HERE not in silent       # first the limit: a failed message stops the rest
+    _set(hp_freq_limit_enabled=False)
+    assert "max_hz" not in guide.automation(house.states)["silent"]
 
 
 def test_does_the_heat_pump_follow(house):

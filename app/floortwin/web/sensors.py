@@ -230,7 +230,7 @@ def check(s: Sensor, entity: str, st: Dict[str, Any]) -> Tuple[str, str]:
         if mode:
             return "ok", f"{entity} · {mode}"
         return ("ok", f"{entity} · {t('aus')}") if raw.lower() == "off" else (
-            "warn", t("{e} meldet „{s}“ – FloorTwin kennt heat, auto, cool und off und liest das als aus.", e=entity, s=raw[:20]))
+            "warn", t("{e} meldet „{s}“ – FloorTwin kennt heat, auto, heat_cool, on, cool und off und liest das als aus.", e=entity, s=raw[:20]))
     try:
         value = float(raw)
     except ValueError:

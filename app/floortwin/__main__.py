@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 import sys
 import time
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Optional, Union
 
 from . import config
 from . import heartbeat
@@ -31,9 +31,15 @@ def describe(row: dict) -> str:
         "" if row.get("sent") else ", not sent"))
 
 
-def run_forever(ft: Any, interval_s: float, *, max_cycles: Optional[int] = None,
+def interval_s() -> float:
+    """``cycle_interval_minutes`` as it is now (0.133.1: a change counts without a restart)."""
+    return max(1.0, float(config.CYCLE_INTERVAL_MINUTES)) * 60.0
+
+
+def run_forever(ft: Any, interval_s: Union[float, Callable[[], float]], *, max_cycles: Optional[int] = None,
                 clock: Callable[[], float] = time.time, sleep: Callable[[float], None] = time.sleep) -> int:
     """Cycle loop; ``max_cycles`` / ``clock`` / ``sleep`` exist for tests."""
+    every = interval_s if callable(interval_s) else lambda: interval_s
     done = 0
     while max_cycles is None or done < max_cycles:
         started = clock()
@@ -46,15 +52,21 @@ def run_forever(ft: Any, interval_s: float, *, max_cycles: Optional[int] = None,
         done += 1
         if max_cycles is not None and done >= max_cycles:
             break
-        while clock() - started < interval_s:
-            sleep(min(POLL_S, max(1.0, interval_s - (clock() - started))))
+        # negative (0.133.1): the clock was set back – do not wait until it has caught up
+        while 0.0 <= clock() - started < every():
+            sleep(min(POLL_S, max(1.0, every() - (clock() - started))))
             tick = getattr(ft, "freq_tick", None)
             if tick is not None:
                 try:
                     tick(clock())                      # 0.47.0: minute loop of the frequency limit
                 except Exception:
                     LOG.debug("Frequency loop failed", exc_info=True)
-            if ft.blocking_changed():
+            try:                                       # 0.133.1: an error here ended the whole add-on
+                changed = ft.blocking_changed()
+            except Exception:
+                LOG.warning("Hot water / defrost not checked between two cycles", exc_info=True)
+                changed = False
+            if changed:
                 LOG.info("Blocking state changed – running a cycle now")
                 break
             rerun = getattr(ft, "needs_rerun", None)
@@ -79,7 +91,7 @@ def main() -> int:
     ha = create_ha_client()
     location.load_saved()                          # 0.79.0: HA time zone, longitude and currency
     location.apply(ha.get_config() if hasattr(ha, "get_config") else None)
-    run_forever(FloorTwin(ha), max(1, int(config.CYCLE_INTERVAL_MINUTES)) * 60)
+    run_forever(FloorTwin(ha), interval_s)
     return 0
 
 

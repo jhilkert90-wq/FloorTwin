@@ -34,6 +34,7 @@ TARGET = sensors.Sensor(TARGET_KEY, N_("Vorlauf-Sollwert der Wärmepumpe"), "set
                         ("vorlauf", "supply", "setpoint", "soll", "flow", "waermepumpe", "heat_pump"))
 DOC_TARGET, DOC_OUTDOOR = "number.heat_pump_supply_setpoint", "sensor.outdoor_temperature"
 DOC_NOTIFY, DOC_SUPPLY = "notify.mobile_app_my_phone", "sensor.ml_vorlauftemperatur"
+DOC_LIMIT, HERE = "number.heat_pump_max_frequency", "#LIMIT#"
 WATCH_DAYS = 3                          # recommended days in shadow
 FOLLOW_TOL_K = 1.0
 LOW, HIGH = (10.0, 35.0), (20.0, 55.0)  # what clamp_min_abs and clamp_max_abs may be here
@@ -195,6 +196,7 @@ def automation(states: Optional[Dict[str, Any]] = None) -> Dict[str, str]:
     states = states or {}
     entity = target()
     supply, silent = t(guide_yaml.SUPPLY), t(guide_yaml.SILENT)
+    silent = silent.replace(f"  - action: {DOC_NOTIFY}", f"{HERE}  - action: {DOC_NOTIFY}")
     attrs = (states.get(building.CURVE_ENTITY) or {}).get("attributes") or {}
     for name, key in (("at_0", "supply_at_0"), ("rise", "rise_per_k"), ("lowest", "lowest"), ("highest", "highest")):
         try:                                             # own values where the curve would be missing
@@ -213,6 +215,11 @@ def automation(states: Optional[Dict[str, Any]] = None) -> Dict[str, str]:
         for old, new in swap:
             text = text.replace(old, new)
         out.append(text)
+    limit, block = str(config.HP_FREQ_LIMIT_CONTROL_ENTITY or ""), ""
+    if config.HP_FREQ_LIMIT_ENABLED and "." in limit:        # 0.133.1: the last limit would stay in the heat pump
+        block = t(guide_yaml.LIMIT).replace(DOC_LIMIT, limit).replace("number.set_value", limit.split(".", 1)[0] + ".set_value")
+        block = re.sub(r"value: \d+", f"value: {int(config.HP_FREQ_LIMIT_MAX_HZ)}", block)
+    out[1] = out[1].replace(HERE, block)
     return {"supply": out[0], "silent": out[1]}
 
 
@@ -288,7 +295,8 @@ def requirements(states: Optional[Dict[str, Any]], now: Optional[float] = None) 
         {"ok": setup.cycle_item(last_cycle(), now)["level"] == "ok", "text": t("Die Regelschleife läuft")},
         {"ok": not outputs.legacy_active(states, datetime.fromtimestamp(now, tz=timezone.utc)),
          "text": t("Das alte Add-on ML Heating läuft nicht")},
-        {"ok": bool(config.TARGET_OUTLET_TEMP_ENTITY) and float(config.CLAMP_MIN_ABS) < float(config.CLAMP_MAX_ABS),
+        {"ok": bool(config.TARGET_OUTLET_TEMP_ENTITY) and float(config.CLAMP_MIN_ABS) < float(config.CLAMP_MAX_ABS)
+         and "clamp_min_abs" not in config.SWAPPED,
          "text": t("Ausgabe und Grenzen für den Vorlauf sind eingestellt")},
     ]
 

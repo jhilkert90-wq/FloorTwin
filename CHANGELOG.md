@@ -8,6 +8,49 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.133.1] - 2026-12-31
+
+A code review that looked for unusual settings and faults. With working sensors and valid options the heating runs as before.
+
+### Fixed
+**Control, with the storage plan and with controller C**
+- **An error no longer stops the heating for good.** One broken value in FloorTwin's stored state, or an option such as 0 for the heat capacity, ended
+  every calculation, and the status still said "OK". FloorTwin now goes on with a copy of its state and uses the default for an impossible
+  option. If a calculation fails, the status says *Fehler*, your automation changes to the heating curve after 45 minutes,
+  and after three failures a push message is sent.
+- **The frequency limit no longer stays in the heat pump** when the heating is switched off, when cooling, when FloorTwin goes back to shadow mode or
+  when a sensor is missing for 30 minutes. Before, the next hot water could run at the smallest frequency.
+- **Impossible sensor values** (−127 °C, 85 °C in the living room) count as "no value" and are reported; the control used them, and the house model learned from
+  them. "Diagnose → Sensoren" names them.
+- **Target temperature or operating mode without a value** for 30 minutes: FloorTwin goes on with the last one. Before, the heat pump kept its last setpoint,
+  also a "no heat" in frost. The outdoor sensor may now be away for longer than 6 hours while the room sensor works.
+- A thermostat that reports `heat_cool` or a sensor that reports `on` means heating; both were read as "off".
+- **Clock set back** (a small computer that started with a wrong time): FloorTwin waited until the clock had caught up, and hot water, learning and the
+  minimum run time stood still for as long.
+- **Hot-water window over midnight** (e.g. 22:00 to 06:00): the hours after midnight were never used. "24:00" as the end now means midnight.
+- A weather service that does not answer no longer delays every calculation, an outdated forecast no longer counts as the weather now, and homes in °F
+  get their forecast in °C.
+- **Half-hour prices** (Octopus Energy) were taken for hours.
+- A start value of the degree minutes of 0 or more (not read yet) is ignored; a wrong value at one of FloorTwin's sensors no longer keeps the setpoint back.
+
+**Messages and pages**
+- **Push messages with `notify_service`** never arrived, because Home Assistant refused the call.
+- The overview says which sensor is missing, that Home Assistant is unreachable or that a calculation failed. One value that is no number no longer
+  stops a whole page.
+- The expert settings refuse values the control cannot use, and a lower limit above the upper one.
+
+**Import, learning and hydraulic balancing**
+- **Old measurements:** files from Excel (semicolons, UTF-16) and in °F can be read, wrong years are left out, one broken file no longer stops all others, and an
+  import cut off by a restart is finished.
+- The nightly learning runs also with an impossible time such as "25:00". A heating window during which the add-on was stopped, a spike of the
+  household meter and hours of a wrong clock are no longer learned.
+- **Heating circuits:** a reading entered during the nightly evaluation was lost, a night window over midnight never gave a result, and the control waited for the
+  evaluation. Doubled names and a setup without a regulated room are now reported.
+
+### Changed
+- The example automation for a silent add-on also lifts the frequency limit. **Please add the new lines** if your heat pump gets its limit from FloorTwin,
+  through `hp_freq_limit_control_entity` or an automation of your own; they are in the documentation, step 5.
+
 ## [0.133.0] - 2026-12-31
 
 ### Added
@@ -2880,7 +2923,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.133.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.133.1...HEAD
+[0.133.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.133.0...v0.133.1
 [0.133.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.132.1...v0.133.0
 [0.132.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.132.0...v0.132.1
 [0.132.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.131.0...v0.132.0

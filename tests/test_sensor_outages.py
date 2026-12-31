@@ -52,21 +52,25 @@ def test_room_fallback_can_be_switched_off():
 
 
 def test_room_fallback_needs_target_and_outdoor():
-    ha, ft = _running()
+    ha = FakeHA(BASE)
     del ha.values["sensor.room"]
-    del ha.values["input_number.target"]
+    del ha.values["input_number.target"]                # never seen: nothing to go on with
+    ft = cycle.FloorTwin(ha)
     ft.run_cycle(T0 + 600)
     row = ft.run_cycle(T0 + 600 + 40 * 60)
-    assert row["status"] == outputs.STATE_MISSING_SENSORS
+    assert row["status"] == outputs.STATE_MISSING_SENSORS and "inputs_held" not in row
 
 
-def test_outdoor_away_uses_the_last_value_for_six_hours():
+def test_outdoor_away_uses_the_last_value_and_after_six_hours_only_with_a_room():
     ha, ft = _running(FakeHA(dict(BASE, **{"sensor.outdoor": -3.0})))
     del ha.values["sensor.outdoor"]
     row = ft.run_cycle(T0 + 600)
     assert row["status"] == outputs.STATE_OK
     assert row["outdoor_held"] == {"value": -3.0, "age_min": 10}
-    row = ft.run_cycle(T0 + 7 * 3600)                  # older than six hours: missing again
+    row = ft.run_cycle(T0 + 7 * 3600)                  # 0.133.1: the room corrects it, so the control goes on
+    assert row["status"] != outputs.STATE_MISSING_SENSORS and row["outdoor_held"] == {"value": -3.0, "age_min": 420}
+    del ha.values["sensor.room"]                       # neither of the two: nothing left to control with
+    row = ft.run_cycle(T0 + 7 * 3600 + 600)
     assert row["status"] == outputs.STATE_MISSING_SENSORS and "outdoor_held" not in row
 
 

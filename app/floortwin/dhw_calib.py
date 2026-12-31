@@ -280,7 +280,7 @@ def due(st: Dict[str, Any], now_local: datetime) -> bool:
         return True
     last = datetime.fromisoformat(calib["at"]).astimezone(now_local.tzinfo)
     night = now_local.replace(hour=NIGHT_TIME[0], minute=NIGHT_TIME[1], second=0, microsecond=0)
-    return now_local >= night and last < night
+    return now_local >= night and not night <= last <= now_local + timedelta(hours=1)      # or done "in the future"
 
 
 def maybe_start(ha_client: Any, st: Dict[str, Any], now_local: datetime) -> bool:
@@ -289,7 +289,7 @@ def maybe_start(ha_client: Any, st: Dict[str, Any], now_local: datetime) -> bool
         return False
     asked = requested()
     now = now_local.timestamp()
-    if not asked and _LAST_TRY is not None and now - _LAST_TRY < RETRY_S:
+    if not asked and _LAST_TRY is not None and 0.0 <= now - _LAST_TRY < RETRY_S:
         return False
     with _LOCK:
         _LAST_TRY = now

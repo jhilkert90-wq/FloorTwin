@@ -167,7 +167,7 @@ FloorTwin runs without the owner's NIBE set-up. All entity options start empty; 
 
 | Option | What |
 |---|---|
-| `indoor_temp_entity` | room temperature (mean of the rooms) |
+| `indoor_temp_entity` | room temperature (mean of several rooms or a hallway; see "Which room sensor?" in the add-on documentation) |
 | `target_indoor_temp_entity` | room target (e.g. an `input_number`) |
 | `outdoor_temp_entity` | outdoor temperature, needed to learn the house; during an outage the weather forecast's value now (`openweathermap_temp_entity`), without both the status is "Fühler fehlen" |
 | `outlet_temp_entity` | supply temperature of the floor loop |

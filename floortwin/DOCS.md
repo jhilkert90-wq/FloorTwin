@@ -56,6 +56,18 @@ shadow and active. The switch checks everything needed first and works from the 
    | `inlet_temp_entity` | return temperature, needed to learn the house |
    | `thermal_power_entity` | heat output, if you have a heat meter; without it heat = flow × spread, so set `flow_rate_entity` or the flow in the setup |
 
+   **Which room sensor?** FloorTwin learns the house from exactly one sensor, the one in `indoor_temp_entity`. The storage
+   plan and controller C both use it.
+   - A good choice is the mean of several rooms or a single sensor in a hallway, away from direct sun, a fireplace, draughts and
+     the floor-heating manifold. In a test house the model predicted the room temperature as well with a hallway sensor as with
+     the mean.
+   - The living room alone is a stopgap. Fireplace, sun and people act on it directly: in the test house the error of the
+     forecast was twice as large (0.24 instead of 0.12 K after 8 hours), and while the fireplace burns the other rooms easily
+     get too cool. A second sensor in a quiet room, averaged with the first, already helps a lot.
+   - Rooms whose comfort matters to you get their weight under **Diagnose → Räume**. They count that way without disturbing
+     the house model.
+   - If you change the sensor later, FloorTwin learns the house again from the new sensor's history in Home Assistant.
+
    Units are read from each sensor (W or kW, °C or °F, l/min or m³/h); time zone and currency
    come from Home Assistant's general settings.
 2. **Check the setup.** **Einstellungen → Einrichtung prüfen** (0.94.0) marks each point green,

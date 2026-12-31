@@ -28,7 +28,7 @@ configuration:
   indoor_temp_entity:
     name: '[Core] Indoor Temperature Sensor'
     description: Primary indoor temperature sensor the system tries to maintain at the target setpoint.
-      Use a reliable, representative sensor (e.g. average of main living areas).
+      Use a reliable, representative sensor (e.g. the mean of several rooms or a hallway sensor; the living room alone is less accurate).
   outdoor_temp_entity:
     name: '[Core] Outdoor Temperature Sensor'
     description: Outdoor temperature sensor. Ideally a compensated sensor located near the heat pump.

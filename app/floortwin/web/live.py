@@ -14,7 +14,7 @@ import time
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
-from .. import blocking, config, dfprofile, livefile
+from .. import blocking, config, dfprofile, livefile, standstill
 from ..ha import HAClient
 from ..hpdrive import read_start_estimate
 from ..hpprofile import RUNNING_HZ
@@ -62,6 +62,7 @@ def _overlay(r: Dict[str, Any], sts: Dict[str, Any], now: float) -> Dict[str, An
     out = dict(r)
     if isinstance(r.get("status_hangs"), dict):                  # 0.133.2: the control takes these as off
         sts = {**sts, **{e: dict(sts.get(e) or {}, state="off") for e in r["status_hangs"]}}
+    sts = {**sts, **{e: dict(sts.get(e) or {}, state="unavailable") for e in standstill.left_out(r)}}         # 0.134.0
     m = read_measurement(HAClient, sts, now)
     meas = dict(r.get("meas") or {})
     for k in MEASURED:

@@ -1,13 +1,15 @@
 # Active context
 
-_Last updated: 2026-12-31 (0.133.2)_
+_Last updated: 2027-01-01 (0.134.0)_
 
 Only what a new session needs. Keep this file below 15 KB: replace outdated text instead of adding a section per
 release, and move finished blocks unchanged to the top of `activeContext-archive.md`.
 
 ## Current state
-- FloorTwin (newest version 0.133.2) controls the owner's heating (`mode: active`, weighted room control since 2026-12-19). Since 30 Dec 14:23
+- FloorTwin (newest version 0.134.0) controls the owner's heating (`mode: active`, weighted room control since 2026-12-19). Since 30 Dec 14:23
   controller C is in charge (`storage_mode: shadow`, `cascade_autotune` on), before that the storage plan. `productContext.md` describes the installation.
+- 0.134.0 (1 Jan): a room sensor that stands still (empty battery) is reported and the heating curve takes over (`room_sensor_standstill`), under
+  trial; the owner chose it on a decision card. His room temperature is a mean of several sensors, so for him it finds the single rooms.
 - 0.133.2 (31 Dec): second part of the review: a hot-water or defrost status that hangs on "on" counts as off after 6 / 2 hours; entities typed with a
   space; unreadable bytes in the log; memory of the export; a nightly run that hangs.
 - 0.133.1 (31 Dec): code review asked for by the owner ("think of every edge case a user could set or that could happen"): about 40 bugs fixed,
@@ -24,11 +26,6 @@ release, and move finished blocks unchanged to the top of `activeContext-archive
   decided pauses in the plan (`hp_delay_in_plan`), calmer controller C (`cascade_calm`), both under trial. An earlier stop of C was replayed and not built.
 - 0.130.0 (31 Dec): controller C's forecast knows the pre-charge before hot water (owner's export of 31 Dec, 00:51: 2.15 shown,
   3.13 kW wanted); `dhw_precharge_steady` under trial. Both approved by the owner.
-- 0.129.0 (30 Dec): the 0.5 kWh of the calm control are an option (`hp_freq_limit_window_budget_kwh`, 0.1 to 1.0), asked for by the
-  owner; edited on the card of `hp_freq_limit_window`, released together with it.
-- 0.128.1 (30 Dec): "Modell & Fit" opens again (found by the owner; a function name used twice in `app.js`, broken since 0.128.0 in every mode).
-- 0.128.0 (30 Dec): hydraulic balancing: test change and before/after comparison (`balance_compare`), under trial. His valves are unchanged so far.
-- 0.127.0 (30 Dec): the three options of 0.110.0 released by the owner, on by default, now in the expert settings.
 - Older versions: `activeContext-archive.md`.
 
 ## Features under trial (page "Entwicklung", all off by default)
@@ -38,6 +35,7 @@ Export of 30 Dec: all on except `two_node_fit_heat_balance`, `sun_season`, `sun_
 
 | Option | Since | Missing for the release |
 |---|---|---|
+| `room_sensor_standstill` | 0.134.0 | off until he switches it on; longest standstill and limit of his 13 sensors on the card, no false alarm in two weeks. 9 and 23 January |
 | `cascade_cop` | 0.133.0 | off until he switches it on; real days with its values: COP and starts against the replay (−4 to −5 % electricity), room within ±0.2 K, stable from week to week. 9 January |
 | `hp_freq_limit_floor_line` | 0.133.0 | off until he switches it on; smallest heat of the plan against the measured one around 0 °C and in frost. 9 January |
 | `two_node_airing_not_above_model` | 0.133.0 | off until he switches it on; the falls on the card against real airing; rest of the evening of 31 Dec. 9 January |
@@ -67,8 +65,8 @@ Export of 30 Dec: all on except `two_node_fit_heat_balance`, `sun_season`, `sun_
 
 ## Next steps
 0. The full list of open work is `plans/ROADMAP.md` ("Open list"); the dates are on the owner's review page.
-1. The owner updates to 0.133.2, switches on the three new options of 0.133.0 and lets controller C heat for 1–2 days. He adds the
-   new lines to his automation "FloorTwin silent" (`DOCS.md`): his limit goes to the heat pump through an automation (export of 31 Dec).
+1. The owner updates to 0.134.0, switches on the new options of 0.133.0 and 0.134.0 and lets controller C heat for 1–2 days. He creates the automation
+   "FloorTwin silent" with the lines for his frequency limit (`DOCS.md`; asked for and sent on 1 Jan): the limit goes through an automation of his own.
 2. The owner sends an export after a few days up to a week. Check the open questions 1 to 8 with it.
 3. Ask the owner for the release of each feature that is ready.
 4. January: replace the 20 days of savings in the README by the whole December.
@@ -138,8 +136,7 @@ Export of 30 Dec: all on except `two_node_fit_heat_balance`, `sun_season`, `sun_
 25. Heat transfer of tiles in the assistant (10.8 W/(m²·K)): no measurements from a house with tiles.
 26. Cooling: is 17/18 °C the NIBE's limit or a dew-point protection? A summer export is missing too.
 27. Not tested on real installations: guided setup, Solcast, a house without PV.
-28. A room sensor that keeps its last value (empty battery) is not noticed, because Home Assistant goes on showing the number. The owner was asked on
-    31 Dec (report and heating curve / report only / leave it); numbers in `learnings.md`. Do not build before his answer.
+28. (answered 1 Jan: report and heating curve, built as `room_sensor_standstill`)
 
 ## Deferred on purpose
 - Cooling with controller C (needs summer data), see `plans/ROADMAP.md`.

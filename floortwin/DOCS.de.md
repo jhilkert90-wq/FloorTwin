@@ -219,6 +219,22 @@ alles Nötige und wirkt ab dem nächsten Zyklus.
          value: 120
    ```
 
+   Gibt eine eigene Automation die Grenze weiter? Dann füge ganz am Ende, unter der Meldung, auch diese Zeilen an
+   (0.134.0). `sensor.floortwin_compressor_max_hz` hat oft noch denselben Wert wie vorher, wenn FloorTwin wieder da
+   ist. Deine Automation sieht dann keine Änderung, und die Wärmepumpe läuft ohne Grenze weiter:
+
+   ```yaml
+     # FloorTwin ist wieder da: seine Grenze gilt wieder
+     - wait_template: >-
+         {% set at = as_timestamp(state_attr('sensor.floortwin_status', 'last_updated'), none) %}
+         {{ at is not none and as_timestamp(now()) - at < 45 * 60 }}
+     - action: number.set_value
+       target:
+         entity_id: number.heat_pump_max_frequency
+       data:
+         value: "{{ states('sensor.floortwin_compressor_max_hz') | int(120) }}"
+   ```
+
    **Warum das Alter geprüft wird (0.98.0):** Wenn das Add-on stoppt oder hängt, behält
    `sensor.ml_vorlauftemperatur` seinen letzten Wert. Eine Automation, die ihn nur kopiert, würde
    diesen Wert tagelang senden, auch wenn es kälter wird. `sensor.floortwin_status` trägt in jedem
@@ -786,6 +802,16 @@ aussetzen.
   behält ihren letzten Sollwert. Danach sendet FloorTwin die Heizkurve des Modells aus Sollwert und
   Außentemperatur (Status *Heizkurve*, unter „Warum?“ steht *Raumfühler fehlt*), bis der Raum wieder da ist.
   Die Expertenoption `fallback_room_missing_min` stellt die Wartezeit ein (0 = nie ohne den Raum senden).
+- **Raumfühler, der stehen bleibt (0.134.0, in Erprobung):** Ist seine Batterie leer, zeigt Home Assistant oft den letzten
+  Wert weiter an, und FloorTwin regelt nach einer Temperatur, die es nicht mehr gibt. Mit `room_sensor_standstill` (Seite
+  **Entwicklung**) wird ein Raumfühler, der seit `room_sensor_standstill_hours` (Standard 6) keinen neuen Wert mehr hatte,
+  gemeldet und zählt als fehlend, bis sich sein Wert ändert. Für die Raumtemperatur übernimmt sofort die gelernte
+  Heizkurve, beim Speicherplan wie bei Regler C (unter „Warum?“ steht *Raumfühler steht still*); ein einzelner Raum der
+  Seite *Heizkreise* fällt nur aus dem gewichteten Mittel heraus. Die Grenze passt sich an den Fühler an: Sie ist
+  mindestens doppelt so lang wie sein längster Stillstand der letzten 7 Tage und viermal so lang, wenn er sich noch
+  meldet, nur immer mit demselben Wert. Bildet Home Assistant deine Raumtemperatur aus mehreren Fühlern? Dann bewegt sie
+  sich weiter, wenn einer davon stehen bleibt. Trage deshalb die einzelnen Fühler auf der Seite *Heizkreise* ein; der
+  stehen gebliebene wird dann dort gemeldet.
 - **Außentemperatur:** Ohne den Sensor nimmt FloorTwin den Wert der Wetterprognose für jetzt; fehlt auch der,
   den letzten Messwert (unter „Warum?“ steht *Außentemperatur fehlt*). Seit 0.133.1 gilt das, solange der
   Raumfühler misst, denn der Raum gleicht aus, was daran falsch ist; ohne den Raum gilt sie nach 6 Stunden als

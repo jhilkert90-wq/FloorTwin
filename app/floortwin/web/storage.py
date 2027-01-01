@@ -22,7 +22,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence
 from .. import config, i18n
 from .. import storage_texts as tx
 from ..i18n import N_, t
-from .data import _f, _parse_ts, last_cycle, log_path, recent_cycles
+from .data import _f, _parse_ts, last_cycle, log_path, newest_plan, no_forecast_text, recent_cycles
 from .model import _clean
 
 TTL_S = 300.0
@@ -209,7 +209,9 @@ def storage_view() -> Dict[str, Any]:
         m = len(ch) // 2
         median = ch[m] if len(ch) % 2 else (ch[m - 1] + ch[m]) / 2.0
     withdrawn = sum(1 for r in rows if (r.get("storage") or {}).get("start_withdrawn"))
+    over = newest_plan(rows) is None                     # 0.134.0: the last plan no longer says what comes
     out.update({
+        "over": over, "no_plan": no_forecast_text(rows) if over else None,
         "available": True, "ts": row.get("ts"), "target": _f(row.get("target")),
         "sent": _f((row.get("C") or {}).get("outlet"), 1),
         "room_now": _f((row.get("meas") or {}).get("room")), "screed_now": _f((row.get("state") or {}).get("screed")),

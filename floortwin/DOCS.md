@@ -210,6 +210,22 @@ shadow and active. The switch checks everything needed first and works from the 
          value: 120
    ```
 
+   Is it an automation of your own that passes the limit on? Then add these lines at the very end as well, below the
+   message (0.134.0). `sensor.floortwin_compressor_max_hz` often has the same value as before when FloorTwin is back.
+   Your automation then sees no change, and the heat pump goes on without a limit:
+
+   ```yaml
+     # FloorTwin is back: its limit counts again
+     - wait_template: >-
+         {% set at = as_timestamp(state_attr('sensor.floortwin_status', 'last_updated'), none) %}
+         {{ at is not none and as_timestamp(now()) - at < 45 * 60 }}
+     - action: number.set_value
+       target:
+         entity_id: number.heat_pump_max_frequency
+       data:
+         value: "{{ states('sensor.floortwin_compressor_max_hz') | int(120) }}"
+   ```
+
    **Why the age check (0.98.0):** when the add-on stops or hangs, `sensor.ml_vorlauftemperatur`
    keeps its last value. An automation that only copies it would send that value for days, also
    when it gets colder. `sensor.floortwin_status` carries `last_updated` from every cycle, also
@@ -766,6 +782,15 @@ stand out.
   the target and the outdoor temperature (status *Heizkurve*, "Warum?" says *Raumfühler fehlt*)
   until the room is back. The expert option `fallback_room_missing_min` sets the wait (0 = never
   send without the room).
+- **Room sensor that stands still (0.134.0, under trial):** when its battery is empty, Home Assistant often goes on showing
+  the last value, and FloorTwin controls a temperature that no longer exists. With `room_sensor_standstill` (page
+  **Entwicklung**) a room sensor that has had no new value for `room_sensor_standstill_hours` (default 6) is reported and
+  counts as missing until its value changes. For the room temperature the learned heating curve takes over at once, with the
+  storage plan and with controller C alike ("Warum?" says *Raumfühler steht still*); a single room of the page *Heizkreise*
+  only leaves the weighted mean. The limit adapts to the sensor: it is at least twice its longest standstill of the last 7
+  days, and four times as long for a sensor that still reports, always with the same value. Does Home Assistant form your
+  room temperature from several sensors? Then it goes on moving when one of them stops. So enter the single sensors on the
+  page *Heizkreise*; the one that stops is then reported there.
 - **Outdoor temperature:** without the sensor FloorTwin takes the weather forecast's value for
   now; without that too, the last measured value ("Warum?" says *Außentemperatur fehlt*). Since 0.133.1
   that holds for as long as the room sensor works, because the room corrects what is wrong with it;

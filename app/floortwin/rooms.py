@@ -29,7 +29,7 @@ from typing import Any, Dict, List, Optional, Sequence
 import numpy as np
 import pandas as pd
 
-from . import config, location, solar
+from . import config, location, solar, standstill
 
 LOGGER = logging.getLogger(__name__)
 
@@ -552,6 +552,7 @@ def nightly(ha_client: Any, house: pd.DataFrame, now: Optional[datetime] = None)
     kept = forget_changed(load_grid(), rooms)
     grid, info = ingest(ha_client, kept, rooms, now)
     save_grid(grid, now)
+    grid = standstill.without_rooms(grid, {r.name: str(r.entity) for r in rooms})      # 0.134.0
     model = fit_all(house, grid, rooms, now)
     model["ingest"] = info
     try:                                              # 0.87.0: input for the circuit balancing

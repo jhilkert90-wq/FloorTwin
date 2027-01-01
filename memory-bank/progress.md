@@ -1,5 +1,12 @@
 # Progress
 
+## Added / fixed (0.134.0)
+- Under trial: `room_sensor_standstill` (`standstill.py`, `cycle._standing_still`): a room sensor without a new value for hours is reported and counts as
+  missing (heating curve, out of the room mean, not learned from). Tests: `tests/test_standstill.py`, every control test in all three storage modes.
+- Documentation: an own automation that passes the frequency limit on needs two more steps in "FloorTwin silent" for the time FloorTwin is back.
+- Pages: no old plan as what comes (`web/data.newest_plan`, `nothing_planned`, `no_forecast_text`), "Warum?" names the heating curve, the chart without a
+  plan keeps one time axis (`barW`). Tests: `tests/test_web.py`.
+
 ## Fixed (0.133.2, code review, second part)
 - A hot-water or defrost status that hangs on "on" (`blocking.hanging`, `cycle._ignore_hanging`): off after 6 / 2 h, reported, not learned from.
 - Entities typed with a space or capitals (`config.typed`); unreadable bytes in the log; memory of the export (`export._write_cycles`); a nightly run

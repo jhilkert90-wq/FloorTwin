@@ -79,6 +79,74 @@ def test_last_cycle_need_skips_rows_without_plan(log):
     assert data.last_cycle("storage")["ts"] == log[-1]["ts"]
 
 
+def _after(log, rows):
+    """The log with ``rows`` after it, ten minutes apart: (status, source, minutes) each, without a storage plan."""
+    t, out = datetime.fromisoformat(log[-1]["ts"]), []
+    for status, source, minutes in rows:
+        for _ in range(minutes // 10):
+            t += timedelta(minutes=10)
+            row = _row(t, status=status, C={"source": source} if source else None)
+            row.pop("storage")
+            out.append(row)
+    _write_log(log + out)
+    return out
+
+
+@pytest.mark.parametrize("mode", ["active", "shadow"])
+@pytest.mark.parametrize("rows, words", [
+    ([(4, None, 20), (8, "room_missing", 10)], "gelernte Heizkurve"),               # room sensor missing, then the heating curve
+    ([(8, "fallback", 10)], "gelernte Heizkurve"),                                  # the observer is not ready
+    ([(8, "room_missing", 30), (2, None, 20)], "gelernte Heizkurve"),               # hot water in the meantime
+    ([(6, None, 10)], "Heizung ist aus"), ([(9, None, 10)], "Kühlbetrieb"),
+    ([(4, None, 70)], "Fühler fehlt"),                                              # fallback_room_missing_min = 0
+    ([(7, None, 70)], None)])                                                       # errors: the plan is just too old
+def test_an_old_plan_is_not_what_comes(client, log, mode, rows, words):
+    """0.134.0: once the heating curve has taken over, the heating is off or the plan is an hour old, no page shows the
+    last storage plan as the hours to come."""
+    config.set_option("storage_mode", mode)
+    for r in log[-3:]:
+        r["c_forecast"] = {"heat_kw": [2.0] * 24, "target": [22.3] * 24}
+        r["storage"].update(dhw_start_h=3.0, dhw_occ=[0, 0, 0, 1.0, 0])
+        r["C"]["source"] = "storage" if mode == "active" else "C"
+    _after(log, rows)
+    tl = client.get("/api/timeline").json()
+    assert tl["plan"] == [] and not tl["has_plan"] and tl["costs"] == {} and tl["dhw_window"] is None
+    assert words in tl["no_plan"] if words else tl["no_plan"] is None
+    assert tl["controls"] is None if words else tl["controls"] == ("storage" if mode == "active" else "C")
+    now = client.get("/api/now").json()
+    assert now["savings_eur"] is None and now["plan_cost_eur"] is None and now["cop"] is None and now["slab_target"] == 24.9
+    plan = client.get("/api/loop").json()["plan"]
+    assert plan["on"] and plan["status"] is None and plan["heat_kw"] is None
+    assert data.cop_context(data.last_cycle()) is None
+    page = client.get("/api/storage").json()                                        # the page names the plan's time
+    assert page["available"] and page["over"] and page["ts"] == log[-1]["ts"] and page["no_plan"] == tl["no_plan"]
+    # the next plan counts again
+    last = datetime.fromisoformat(data.last_cycle()["ts"]) + timedelta(minutes=10)
+    with open(data.log_path(), "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(_row(last)) + "\n")
+    tl = client.get("/api/timeline").json()
+    assert tl["plan"][0]["t"] == last.isoformat() and tl["no_plan"] is None and tl["has_plan"]
+    assert not client.get("/api/storage").json()["over"] and client.get("/api/now").json()["savings_eur"] == 1.17
+
+
+def test_the_charts_without_a_plan():
+    """0.134.0: the reason in place of the plan, and no bar without a neighbour, which would stretch the time axis."""
+    with open(os.path.join(ROOT, "app/floortwin/web/static/app.js"), encoding="utf-8") as fh:
+        js = fh.read()
+    for needle in ("noPlan() || noteC()", "if (!plan.length) return noPlan() ||", "bars.length > 1 ? share : 8", 'barWidth: barW(plan, "60%")'):
+        assert needle in js
+    assert js.count("barWidth: barW(plan)") == 4 and 'barWidth: "70%"' not in js
+
+
+@pytest.mark.parametrize("rows", [[(4, None, 20)], [(3, None, 50)], [(7, None, 30), (2, None, 20)]])
+def test_a_short_interruption_keeps_the_plan(client, log, rows):
+    config.set_option("storage_mode", "active")
+    _after(log, rows)
+    tl = client.get("/api/timeline").json()
+    assert tl["plan_ts"] == log[-1]["ts"] and len(tl["plan"]) == 5 and tl["controls"] == "storage" and tl["no_plan"] is None
+    assert client.get("/api/now").json()["savings_eur"] == 1.17 and not client.get("/api/storage").json()["over"]
+
+
 def test_no_log_gives_valid_empty_views():
     assert data.last_cycle() is None
     assert data.now_view(None) == {"available": False}
@@ -1090,6 +1158,12 @@ def test_why_legacy_lock_and_plan_not_executed():
     assert items[1]["key"] == "Speicherplan nicht ausgeführt" and "Beobachter nicht bereit" in items[1]["text"]
     assert "eine Weile" in why.explain(_row(t0, legacy_lock=True))[0]["text"]
     assert "solver: infeasible" in why.explain(_row(t0, storage_fallback="solver: infeasible"))[0]["text"]
+    assert "hält Regler C das Ziel" in why.explain(_row(t0, storage_fallback="solver: infeasible", C={"source": "C"}))[0]["text"]
+    for source in ("fallback", "curve_outside_hours"):                 # 0.134.0: the heating curve heats then, not controller C
+        item = why.explain(_row(t0, storage_fallback="observer not ready", C={"source": source}))[0]
+        assert item["key"] == "Speicherplan nicht ausgeführt" and item["text"] == "(Beobachter nicht bereit). In diesem Zyklus gilt die gelernte Heizkurve."
+    items = why.explain(_row(t0, storage_fallback="indoor temperature missing", C={"source": "room_missing"}, room_fallback={"missing_min": 40}))
+    assert items[0]["key"] == "Raumfühler fehlt" and "Speicherplan nicht ausgeführt" not in [i["key"] for i in items]
     assert all(i["key"] not in ("Legacy-Add-on aktiv", "Speicherplan nicht ausgeführt") for i in why.explain(_row(t0)))
 
 

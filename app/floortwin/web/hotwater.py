@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional
 
 from .. import config
 from . import live
-from .data import _f, dhw_window, last_cycle, recent_cycles
+from .data import _f, dhw_window, last_cycle, newest_plan, recent_cycles
 from .hp import clamp_hours
 from ..i18n import N_, num, t
 
@@ -72,7 +72,7 @@ def dhw_view(hours: float = 48.0) -> Dict[str, Any]:
         dd = r.get("dhw") or {}
         hist.append({"t": r.get("ts"), "top": _f(dd.get("top_temp"), 1), "load": _f(dd.get("load_temp"), 1),
                      "charging": bool((r.get("meas") or {}).get("dhw")), "go": dd.get("status") == "go"})
-    plan_row = newest if (newest or {}).get("storage", {}).get("heat_kw") else last_cycle("storage")
+    plan_row = newest_plan(rows)                                    # 0.134.0: none once the heating curve has taken over
     ms = dhw_mod.manual_state(d)
     keys = ("status", "reason", "planned_start", "duration_h", "heat_kwh", "el_kwh", "load_temp", "top_temp",
             "window_start", "window_end", "charges_today", "charges_learned", "from_data", "rate_kw", "cop",

@@ -8,6 +8,23 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.134.0] - 2027-01-01
+
+### Added
+- **Room sensors that stand still (`room_sensor_standstill`, under trial, off, page *Entwicklung*).** When the battery of a room sensor is empty, Home Assistant often
+  goes on showing its last value, and FloorTwin controls a temperature that no longer exists: in a simulated house the room drifted 1 K away from the
+  target within a day, with the storage plan as with controller C. Switched on, a room sensor without a new value for 6 hours (`room_sensor_standstill_hours`)
+  is reported and counts as missing until its value changes. For the room temperature the learned heating curve takes over at once; a single room only
+  leaves the weighted mean, and nothing is learned from these hours. The limit adapts to the sensor: it is at least twice its longest standstill of the last 7
+  days. The card shows both for every room sensor, also while the feature is off.
+
+### Fixed
+- **Automation "FloorTwin is silent" in the documentation.** Where an automation of your own passes FloorTwin's frequency limit on, two more steps at the end
+  are needed. Without them the heat pump could go on without a limit after FloorTwin was back, until the limit changed.
+- **Pages while nothing is planned** (room sensor missing for longer, heating off). "Heute geplant", the chart on *Plan & Speicher*, the savings and the
+  hot-water window went on showing the last plan, however old it was. Now the reason stands there, and the old plan is called "Letzter Plan". "Warum?" said that
+  controller C holds the target although the learned heating curve did. Without a plan the chart's time axis was also stretched.
+
 ## [0.133.2] - 2026-12-31
 
 More faults from the same code review. With working sensors the heating runs as before.
@@ -2942,7 +2959,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.133.2...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.134.0...HEAD
+[0.134.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.133.2...v0.134.0
 [0.133.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.133.1...v0.133.2
 [0.133.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.133.0...v0.133.1
 [0.133.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.132.1...v0.133.0

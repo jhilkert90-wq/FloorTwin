@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import math
 import os
@@ -118,6 +119,18 @@ class HAClient:
         if resp.status_code == 404:
             return False
         return True if resp.ok else None
+
+    def last_reported(self, entity_id: str) -> Optional[float]:
+        """When the entity last sent its state, also the same one again (0.134.0); None = not known.
+
+        Only a template tells it: ``/api/states`` keeps the time of the last change of the state or its attributes."""
+        try:
+            resp = requests.post(f"{self.url}/api/template", headers=self.headers, timeout=self.timeout,
+                                 json={"template": "{{ states[%s].last_reported.timestamp() }}" % json.dumps(entity_id)})
+            resp.raise_for_status()
+            return float(resp.text)
+        except (requests.RequestException, ValueError):      # gone, or Home Assistant before 2024.4
+            return None
 
     def delete_state(self, entity_id: str) -> bool:
         """``DELETE /api/states/<id>`` (0.88.0): drops a state written over REST, so an MQTT entity

@@ -946,7 +946,43 @@ def after_dhw_results() -> Optional[Dict[str, Any]]:
                      for e in reversed(found[-AFTER_ROWS:])]}
 
 
+def standstill_results() -> Optional[Dict[str, Any]]:
+    """Since when every room sensor has had its value and from when on it counts as standing still (0.134.0), also while
+    switched off."""
+    from . import location, standstill
+    from .web import live
+    found = standstill.view(live.states())
+    if not found["sensors"]:
+        return {"text": t("Dafür braucht FloorTwin einen Raumfühler."), "columns": [], "rows": []}
+
+    def span(h: Optional[float]) -> str:
+        return "–" if h is None else t("{n} min", n=num(60.0 * h, 0)) if h < 1.0 else t("{n} h", n=num(h, 1))
+
+    def name(room: str) -> str:
+        return room or t("Raumtemperatur")
+
+    def at(ts: Optional[float]) -> str:
+        return t("noch nicht") if ts is None else datetime.fromtimestamp(ts, location.tz()).strftime("%d.%m. %H:%M" if current() == "de" else "%m-%d %H:%M")
+
+    out: Dict[str, Any] = {
+        "text": t("Stand jetzt. Steht ein Fühler länger still als in der letzten Spalte, zählt er eingeschaltet nicht mehr mit."),
+        "columns": [t("Fühler"), t("ohne neuen Wert seit"), t("längster Stillstand in 7 Tagen"), t("steht still ab")],
+        "rows": [[name(s["room"]), span(s["hours"]) + (" ⚠" if s["still"] else ""), span(s["longest_h"]), span(s["limit_h"])] for s in found["sensors"]]}
+    if found["periods"]:
+        out["more"] = [{"title": t("Erkannte Stillstände"), "text": t("Auch aus der Zeit, in der die Funktion ausgeschaltet war."),
+                        "columns": [t("Fühler"), t("letzter Wert"), t("neuer Wert"), t("Dauer")],
+                        "rows": [[name(p["room"]), at(p["since"]), at(p["until"]), span(p["hours"])] for p in found["periods"][:STILL_ROWS]]}]
+    return out
+
+
+STILL_ROWS = 10                 # standstills shown on the page
+
 FEATURES: List[Feature] = [
+    Feature(option="room_sensor_standstill", name=N_("Stehen gebliebene Raumfühler erkennen"),
+            text=N_("Ist die Batterie eines Raumfühlers leer, zeigt Home Assistant oft seinen letzten Wert weiter an. FloorTwin regelt dann nach einer Temperatur, die es nicht mehr gibt. Eingeschaltet achtet es darauf, wie lange die Raumtemperatur und die Fühler der Räume von der Seite „Heizkreise“ keinen neuen Wert mehr hatten. Dauert das zu lange, kommt eine Meldung, und der Fühler zählt nicht mehr, bis sich sein Wert wieder ändert. Fehlt so die Raumtemperatur, übernimmt die gelernte Heizkurve, beim Speicherplan wie bei Regler C. Ein einzelner Raum fällt nur aus dem gewichteten Raummittel heraus. Gelernt wird aus dieser Zeit nichts. Zu lange heißt: länger als die Stunden unten und länger als das Doppelte des längsten Stillstands der letzten 7 Tage. So passt sich die Grenze an Fühler mit groben Stufen an. Meldet sich ein Fühler noch, nur immer mit demselben Wert, wartet FloorTwin viermal so lange. Bildet Home Assistant deine Raumtemperatur aus mehreren Fühlern, bewegt sie sich weiter, wenn einer davon stehen bleibt. Dann wird nur dieser eine Raum gemeldet, wenn er auf der Seite „Heizkreise“ steht."),
+            since="0.134.0", place=N_("Einstellungen → Experteneinstellungen → Räume und Komfort"),
+            measured=N_("Simuliert mit einem Fühler, der einen Tag lang 0,2 K neben dem Raum stehen bleibt: Der Raum lief bis zu 1,0 K (Regler C) und 1,1 K (Speicherplan) vom Sollwert weg, mit der Funktion höchstens 0,24 und 0,31 K. In den Messwerten eines Hauses (13 Fühler, 47 Tage) gab es keinen Fehlalarm, der längste normale Stillstand dauerte 4,2 Stunden."),
+            values=(Value("room_sensor_standstill_hours", 3.0, 48.0, "h"),), results=standstill_results),
     Feature(option="hp_freq_limit_floor_line", name=N_("Kleinste Frequenz je Außentemperatur lernen"),
             text=N_("Unter der kleinsten Frequenzgrenze regelt die Wärmepumpe ihre Frequenz selbst, und je kälter es ist, desto höher bleibt sie. Bisher nimmt FloorTwin ab einer eingestellten Außentemperatur immer die eingestellte Mindestfrequenz an. Eingeschaltet lernt es aus dem Verdichterprofil, wie tief die Wärmepumpe bei jeder Außentemperatur wirklich geht. Daraus ergibt sich auch die Außentemperatur, ab der sie unter der Grenze läuft. Die beiden Einstellungen dafür zählen dann nur noch, solange nichts gelernt ist. Der Speicherplan plant dadurch mit der richtigen kleinsten Wärme, Regler C erkennt richtig, wann die kleinste Stufe reicht. Die gesendete Grenze ändert sich dadurch nicht."),
             since="0.133.0", place=N_("Einstellungen → Experteneinstellungen → Verdichter"),

@@ -154,6 +154,15 @@ configuration:
   fallback_room_missing_min:
     name: '[Outlet] Heating curve after the room sensor is missing for min (default 30)'
     description: 'When the room sensor gives no value for this long, FloorTwin sends the model''s heating curve from the target and the outdoor temperature instead of leaving the last supply setpoint. When the target or the operating mode is missing for this long, its last value goes on counting. 0 = never.'
+  room_sensor_standstill:
+    name: '[Rooms] Notice room sensors that stand still (under trial)'
+    description: >-
+      A room sensor that has had no new value for hours (empty battery) is reported and no longer counts until its value
+      changes: the heating curve takes over, a single room leaves the room mean. Off: as before. Switch and results on
+      the page "Development".
+  room_sensor_standstill_hours:
+    name: '[Rooms] Room sensor stands still from h (default 6, under trial)'
+    description: 'A sensor stands still when it has had no new value for at least this long. For sensors with coarse steps FloorTwin waits longer by itself: twice the longest standstill of the last 7 days. Raise it if a working sensor is reported. 3 to 48.'
   outlet_round_digits:
     name: '[Outlet] Decimals'
     description: Rounding of the outlet setpoint.

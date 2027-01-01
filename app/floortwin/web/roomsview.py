@@ -14,10 +14,10 @@ from typing import Any, Dict, List, Optional
 
 import pandas as pd
 
-from .. import config, location, rooms
+from .. import config, location, rooms, standstill
 from ..i18n import t
 from . import live as livevalues
-from .data import _f, last_cycle_with, recent_cycles
+from .data import _f, last_cycle, last_cycle_with, recent_cycles
 
 LOGGER = logging.getLogger(__name__)
 
@@ -50,12 +50,13 @@ def rooms_view(hours: float = 48.0) -> Dict[str, Any]:
     per_live = live.get("rooms") or {}
     mrooms = model.get("rooms") or {}
     target = _f(live.get("target"))
+    still = standstill.left_out(last_cycle())             # 0.134.0
     table = []
     for r in setup:
         m = mrooms.get(r.name) or {}
         lv = per_live.get(r.name) or {}
         table.append({
-            "name": r.name, "entity": r.entity, "role": r.role,
+            "name": r.name, "entity": r.entity, "role": r.role, "still": r.entity in still,
             "weight": float(stored.get(r.name, rooms.default_weight(r))),
             "weight_default": rooms.default_weight(r),
             "offset_k": float(offs.get(r.name, rooms.default_offset(r))), "offset_default": rooms.default_offset(r),
@@ -76,7 +77,7 @@ def rooms_view(hours: float = 48.0) -> Dict[str, Any]:
         "live": {k: live.get(k) for k in ("status", "target", "reference", "weighted_mean", "weighted_error_k", "target_ref",
                                           "weighted_mean_smooth", "weighted_error_smooth_k", "shift_k", "shift_1h_k", "shift_3h_k", "limited", "weight_sum")}
         if live else None,
-        "live_ts": (row or {}).get("ts"),
+        "live_ts": (row or {}).get("ts"), "reference_still": str(config.INDOOR_TEMP_ENTITY or "") in still,
         "fitted_at": model.get("fitted_at"), "ingest": model.get("ingest"),
         "rooms": table, "history": _history(hours),
         "balance": _balance_block(model, setup),

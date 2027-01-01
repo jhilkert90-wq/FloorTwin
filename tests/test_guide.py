@@ -170,14 +170,26 @@ def test_watching_time(house):
 
 
 # ---------------------------------------------------------------- automation
-def _doc_blocks(name):
+def _doc_blocks(name, n=3):
     text = (DOCS / name).read_text(encoding="utf-8")
-    return [textwrap.dedent(b) for b in re.findall(r"^ *```yaml\n(.*?)^ *```$", text, re.S | re.M)][:3]
+    return [textwrap.dedent(b) for b in re.findall(r"^ *```yaml\n(.*?)^ *```$", text, re.S | re.M)][:n]
 
 
 @pytest.mark.parametrize("lang,name", [("de", "DOCS.de.md"), ("en", "DOCS.md")])
 def test_the_text_is_the_one_of_the_documentation(lang, name):
     assert [i18n.t(guide_yaml.SUPPLY, lang), i18n.t(guide_yaml.SILENT, lang), textwrap.dedent(i18n.t(guide_yaml.LIMIT, lang))] == _doc_blocks(name)
+
+
+@pytest.mark.parametrize("name", ["DOCS.de.md", "DOCS.md"])
+def test_the_lines_for_an_own_limit_automation_fit_in(name):
+    """0.134.0: one block above the message, the other at the very end; the limit comes back once FloorTwin is there again."""
+    _, silent, lift, back = _doc_blocks(name, 4)
+    at = "  - action: notify.mobile_app_my_phone"
+    whole = yaml.safe_load(silent.replace(at, textwrap.indent(lift, "  ") + at) + textwrap.indent(back, "  "))
+    assert [next(iter(a)) if "action" not in a else a["action"] for a in whole["actions"]] == [
+        "delay", "condition", "number.set_value", "notify.mobile_app_my_phone", "wait_template", "number.set_value"]
+    first, last = whole["actions"][2], whole["actions"][5]
+    assert first["target"] == last["target"] and "sensor.floortwin_compressor_max_hz" in last["data"]["value"]
 
 
 def test_the_automation_has_the_own_entities(house):

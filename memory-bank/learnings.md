@@ -1,5 +1,28 @@
 # Learnings
 
+## Room sensors that stand still (0.134.0, 2027-01-01)
+- Owner's export of 31 Dec, 12 rooms and the room mean, 47 days of 10-minute values: longest normal standstill 4.2 h (Flur EG), K3 3.2, the mean 3.7 h, all
+  others mostly below 1 h. A limit of 6 h gives no false alarm with any factor.
+- The same values rounded, as coarser sensors would show them, false alarms of all 13 sensors (of the mean): steps of 0.1 K 450 (48) with a fixed
+  limit of 6 h, 28 (2) with 1.5 times the longest standstill of 7 days, 7 (0) with 2 times, 1 with 3 times; steps of 0.2 K 704 / 38 / 19 / 10; steps of
+  0.5 K 469 / 46 / 36 / 24.
+- Simulated house, sensor 24 h at 0.2 K below / above the real room, then working again. Controller C: room +1.00 / −0.71 K off the target, with the
+  feature +0.24 / −0.14 K, and 0.09 / 0.02 K on average in the 24 h after instead of 0.57 / 0.37 K. Storage plan: +1.14 / −0.40 K, with the
+  feature +0.31 / +0.08 K.
+- Home Assistant: `/api/states` keeps the `last_reported` of the last change; only a template tells the real one (`ha.last_reported`, checked with a real
+  core 2026.2). MQTT sensors do not write an unchanged value at all, so "still reports" is seen with few integrations; the factor on the own history does
+  the work.
+- A mean of several sensors goes on moving when one of them stops. His room temperature is such a mean: there only the single room is found.
+- After a power failure on a computer without a clock battery the clock jumps by the hours it lasted once it is set, and every `last_changed` since the
+  start then looks that old. So every sensor is new again after an hour without a check (`standstill.GAP_S`).
+- Hot water, its window and the load forecast for EOS do not need the room: with the room sensor away for days they go on as before, in every mode.
+- The switch on or off gives the same 152 cycles of the owner's export of 31 Dec, with the storage plan and with controller C, and the same as 0.133.2.
+- The storage plan is computed in every cycle of the heating season, also during hot water and defrosts (none of 152 cycles without). So a newest
+  cycle without a plan always means an outage, an error or "heating off", and the last plan is not what comes: pages read it with
+  `web/data.newest_plan()`, never with `last_cycle("storage")` alone (that one is for "the last plan from …").
+- ECharts: a bar series with no or one value on a time axis takes its `barWidth` share of the whole axis and stretches that axis (three grids with one
+  time axis no longer match). `barW()` in `app.js` gives such bars 8 px.
+
 ## Code review with edge cases (0.133.1, 2026-12-31, asked for by the owner)
 - **What found the bugs:** closed loops on the simulated house (`tests/fake_ha.py`) with random options from the schema and random sensor states
   (157 runs of 8 cycles with the final code, none ends with an error); every leaf of the stored state replaced by nonsense (about 450 places, about 30 of them stopped every cycle for good); 190 damaged

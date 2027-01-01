@@ -26,7 +26,7 @@ from typing import Any, Dict, Iterator, List, Optional
 import numpy as np
 import pandas as pd
 
-from . import balance, config, location
+from . import balance, config, location, standstill
 from .i18n import N_, t
 
 LOGGER = logging.getLogger(__name__)
@@ -344,6 +344,7 @@ def _evaluate_day(ha: Any, data: Dict[str, Any], day: pd.Timestamp, target_fallb
     frame = night_frame(ha, setup_of_revision(data, rev_id), day.to_pydatetime(), tz)
     if frame is None:
         return False
+    frame = standstill.without_rooms(frame, {r.entity: r.entity for r in setup_of(data).rooms if r.entity}, 0.0)      # 0.134.0
     target = float(frame["target"].median()) if "target" in frame and frame["target"].notna().any() \
         else target_fallback
     rec = balance.night_record(frame, setup_of_revision(data, rev_id), target)

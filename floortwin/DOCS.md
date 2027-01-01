@@ -339,7 +339,8 @@ compressor profile that full power is less efficient than medium power), then **
 compressor starts**, then **the longest runs**. One number sets how much calm may cost:
 **Mehrkosten für Ruhe** (`storage_cost_tolerance_pct`). Pick a profile in **Plan & Speicher →
 Simulation**: *Sparsam* 0 %, *Ausgewogen* 3 % (default), *Ruhig* 8 %, or *Eigene*. The plan is
-never dearer than control without the store.
+never dearer than control without the store. Hot water does not take part in this: it stays at the time that is cheapest by
+price and PV surplus (0.140.1).
 
 Every run starts gently: the first hour at the smallest power (+ 0.2 kW), then at most
 `storage_ramp_kw_per_h` (default 0.8 kW) more per hour. The plan starts heating earlier for it,

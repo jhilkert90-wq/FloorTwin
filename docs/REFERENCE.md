@@ -948,6 +948,9 @@ adds artificial € weights. It solves three short MILPs in a row:
    C* + `storage_cost_tolerance_pct` (default 3 %, 0–20), and never above controller C without the
    store;
 3. the most run hours with that cost and at most those starts.
+
+Hot water keeps the start of the first step (0.140.1): price and PV decide about it, the extra cost for calm is for the heating only.
+
 Smoothing, plan change and deviation cost stay only as tiny internal tie-breaks (0.002 €/kW,
 0.003 €/kWh) against numerical zig-zag; the start cost is 0. The result carries `objective`,
 `cost_optimum_eur`, `tolerance_pct` and `stages` (3 = all solved; a stage that does not finish
@@ -2643,7 +2646,8 @@ German column names; the import also reads the English ones (`room`, `sensor`, `
   - the expected PV surplus (0.70.0) as a yellow line in the heat chart and a column "PV kW" in
     the hourly table; "Heute geplant" on Übersicht marks those hours with a yellow stroke;
   - hot water (0.63.1): the planned charge as a light-blue bar plus a shaded window labelled
-    "Warmwasser"; past charges are shaded the same way. The expected fireplace heat, if any, is an
+    "Warmwasser"; past charges are shaded the same way. While controller C is in charge these are the charge it will make
+    (0.140.1), not the one of the storage plan, which only compares. The expected fireplace heat, if any, is an
     outline on top of the planned heat. (0.74.0) The hot-water bar stands behind the heat bar
     instead of on top of it, and a short dash marks the floor heat in the minutes without hot water;
   - the plan as a table per hour, with the column "WW kW" for planned hot water; (0.74.0) in a

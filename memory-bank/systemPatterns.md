@@ -147,7 +147,8 @@ and its own previous calculation in shadow.
 - Convex COP segments; terminal stored heat ≥ baseline.
 - Baseline = controller C as hourly blocks.
 - Objective (0.82.0): goals by default – solved in stages (cost C*, then fewest starts, then most
-  run hours, each within C* + `storage_cost_tolerance_pct` and never above controller C);
+  run hours, each within C* + `storage_cost_tolerance_pct` and never above controller C; the hot-water start of
+  the first stage is kept, 0.140.1);
   `storage_objective: weights` keeps the € weights. Soft-start rows are a separate block that may
   be dropped when infeasible; the cycle caps the heat sent by the same ramp.
 - Comfort start (0.83.0, `comfortguard.py`): in `_storage_plan` before the solve. Room without heat

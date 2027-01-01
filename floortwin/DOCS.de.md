@@ -353,7 +353,8 @@ er, dass volle Leistung weniger effizient ist als mittlere), dann **möglichst w
 dann **möglichst lange Läufe**. Eine Zahl legt fest, wie viel Ruhe kosten darf: **Mehrkosten für Ruhe**
 (`storage_cost_tolerance_pct`). Wähle ein Profil unter **Plan & Speicher → Simulation**: *Sparsam* 0 %,
 *Ausgewogen* 3 % (Vorgabe), *Ruhig* 8 % oder *Eigene*. Der Plan ist nie teurer als die Regelung ohne
-Speicher.
+Speicher. Das Warmwasser nimmt daran nicht teil: es bleibt zu der Zeit, die nach Preis und PV-Überschuss am günstigsten ist
+(0.140.1).
 
 Jeder Lauf beginnt sanft: die erste Stunde mit der kleinsten Leistung (+ 0,2 kW), danach höchstens
 `storage_ramp_kw_per_h` (Vorgabe 0,8 kW) mehr je Stunde. Der Plan beginnt dafür früher mit dem Heizen,

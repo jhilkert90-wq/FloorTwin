@@ -1,5 +1,9 @@
 # Progress
 
+## Fixed (0.140.1)
+- Hot water in the storage plan stays at the cheapest start in the stages for fewer starts and longer runs (`storage.plan`). Charts with controller C in charge
+  show the decided charge (`web/data.decided_charge`). Tests: `tests/test_dhw.py`, `tests/test_cforecast.py` (`shadow`, `off`, `active`).
+
 ## Added / fixed (0.140.0)
 - Cooling: `cooling_min_outdoor_c` in the planner and for the start; firmer start without degree minutes. Tests: `tests/test_cooling.py`, all three storage modes.
 

@@ -491,3 +491,26 @@ def test_plan_drives_the_rate_before_a_planned_charge():
         c = _plan_outlet_rate(occ)
         assert "plan_rate_kw" not in c and c["plan_net_kw"] == pytest.approx(1.956)
     assert "plan_rate_kw" not in _plan_outlet_rate(0.5, heat=0.0)            # no heat planned
+
+
+# ------------------------------------------------------------------ 0.140.1: price and PV decide, not the calm plan
+@pytest.mark.parametrize("prices,surplus,hours", [
+    ([0.30] * 24, [0.0] * 9 + [1.0] * 4 + [0.0] * 11, range(9, 14)),                              # PV at 9 to 13
+    ([0.30] * 24, [0.0] * 9 + [1.6] * 4 + [0.0] * 11, range(9, 14)),
+    ([0.24] * 6 + [0.30] * 5 + [0.20] * 2 + [0.34] * 11, [0.0] * 24, range(10, 13)),              # cheapest at 11 and 12
+])
+def test_the_calm_plan_leaves_the_hot_water_at_its_cheapest_start(prices, surplus, hours):
+    """Fewer starts and longer runs within the cost tolerance are for the heating: the solver was free to put the hot
+    water at any start, here at 2, the window's first (as in the owner's log of 31 December)."""
+    config.set_option("storage_objective", "goals")
+    n = 24 * 6
+    ss = tn.steady_state(P, 22.3, 0.0, P.q0)
+    ta, gain = np.full(n, 0.0), np.full(n, P.q0)
+    base = lf.simulate_heat(P, 22.3, ss["slab"], ta, gain, 22.3)
+    starts = []
+    for tol in (0.0, 8.0):
+        config.set_option("storage_cost_tolerance_pct", tol)
+        r = storage.plan(P, room=22.3, screed=ss["slab"], ta=ta, gain=gain, target=22.3, prices=prices, pv_surplus_kw=surplus,
+                         cop=[3.5] * 24, baseline_heat=base, dhw=_cands(24, list(range(2, 14))), running_now=True)
+        starts.append(r["dhw_start_h"])
+    assert starts[0] == starts[1] and starts[1] in hours

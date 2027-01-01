@@ -1543,3 +1543,9 @@
 - `app.js` is one script without modules: a second top-level function of the same name replaces the first without any error. The API
   tests stayed green, only the browser showed it. `test_no_function_name_twice` in `tests/test_web.py` checks the names; after changes to
   `app.js` open every page in a browser as well (Playwright), in every storage mode.
+
+## Hot water at the window's start (0.140.1, export of 31 Dec 2026)
+- Stages 2 and 3 of the goals have the cost only as a tie-break of 1e-4 / 1e-3, far below the solver's gap (1e-3 of about 20 run hours). Everything the stage's
+  goal does not name is free within the tolerance: the hot water went to 02:00, the first candidate. Anything else that must stay cheap needs its own bound there.
+- On his inputs with random prices and PV, 5 % tolerance: charge up to 5 ct dearer before (0.175 against 0.120 €), within 1 ct of the cheapest after; starts the same or fewer.
+- The cheapest start of the whole plan can lie next to the cheapest hour: the charge takes the hour from the floor, which could store cheap or PV heat in it.

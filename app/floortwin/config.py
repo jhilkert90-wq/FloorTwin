@@ -53,6 +53,9 @@ DEFAULTS: Dict[str, Any] = {
     "fireplace_temp_entity": "",
     "sun_protection_entity": "",
     "wind_speed_entity": "",       # 0.76.0: wind speed sensor (optional; forecast from the weather entity)
+    "fireplace_savings": False,             # 0.136.0 (under trial): what the fireplace saves, in the statistics
+    "fireplace_water_jacket": False,        # 0.136.0 (under trial): it heats the hot water too
+    "fireplace_water_temp_entity": "",      # ... seen by this tank sensor; empty = dhw_load_temp_entity
     "irradiance_entity": "",       # 0.106.0: brightness or global irradiance (only used without a PV sensor)
     "return_valve_entities": "",   # 0.42.0: valves that take heat from the floor loop (comma list)
     "dhw_status_entity": "",

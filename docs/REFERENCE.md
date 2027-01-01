@@ -1838,6 +1838,16 @@ shown apart and never added up (0.75.1): no total heat, electricity, performance
   `fixed_price_eur_kwh` (0.90.0, 0 = off) fills every hour without a recorded price, so older
   months get costs too (`fixed_price_hours`); without Tibber or a price sensor it is the price of
   the plan as well (`storage.flat_price`). The cost chart starts at the first period with costs.
+- **Fireplace (0.136.0, `fireplace_savings`, `fireplace_water_jacket`, under trial, off; `firesave.py`):** heating and hot water apart, the sum in euros only.
+  - Heating: heat into the room = learned fireplace heat (`k` · share of the temperature; with the on/off sensor only the constant heat). Saved = this minus the heat
+    lost while the room is above the target and above its temperature at the start of the fire (`u` · K · h), at most the house's need (heating curve) from the start of the fire
+    until 24 h after its end or the next fire. Electricity by the same model as the heating curve and the day factor; price = mean of these hours weighted with the need, PV
+    surplus the heat pump left at the feed-in tariff.
+  - Hot water: rise of `fireplace_water_temp_entity` or `dhw_load_temp_entity` while the fireplace is at least 2 K hotter than the tank (on/off sensor only: on, and 1 h after), no
+    charge runs and none ended in the last 20 min. A rise counts from 1 K and 1 K/h; a fall by more than 0.3 K ends it. Heat = rise × litres (learned for the load
+    sensor, `dhw_volume_l` for an own sensor); electricity by the learned hot-water COP; price = what hot water cost within 7 days before and after. Not seen: heat during a charge and heat
+    tapped while the fire burns, so the number is rather too low.
+  - File `two_node_data/fire_hours.json` (fireplace temperatures, room, rise per hour; collected with the features off too).
 - Files: `two_node_data/stats_hours.json` (measured hours), `two_node_data/stats_plan_hours.json`
   (price, controller-C replay heat, COP and target per hour; replayed days); hours older than four
   years are dropped. Both are in the analysis export, with the day table `tables/stats_days.csv`.

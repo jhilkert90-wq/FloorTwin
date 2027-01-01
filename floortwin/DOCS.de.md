@@ -427,6 +427,7 @@ Konfigurationsoptionen anzeigen lässt.
 | `pv_power_entity`, `pv_forecast_entity` | PV-Leistung jetzt und ihre Prognose |
 | `openweathermap_temp_entity` | Wetter-Entität mit stündlicher Prognose |
 | `fireplace_temp_entity` | Temperatur am Kamin oder Rauchrohr; leer = kein Kamin |
+| `fireplace_water_temp_entity` | nur mit Wassertasche: der Fühler im Speicher, der steigt, wenn der Kamin ihn heizt; leer = `dhw_load_temp_entity` (NIBE: BT6) |
 | `dhw_status_entity`, `defrost_status_entity` | Warmwasser- und Abtaustatus der Wärmepumpe |
 | `target_outlet_temp_entity` | wohin der Vorlauf-Sollwert geschrieben wird |
 | `clamp_min_abs`, `clamp_max_abs` | niedrigste und höchste Vorlauftemperatur, die je gesendet wird |
@@ -692,6 +693,14 @@ Einspeisevergütung):
   den Raumsollwert; sie weiß nichts von Kamin, Sonne oder Raumtemperatur und heizt an einem sonnigen Frosttag
   deshalb weiter. Die Wärme offener Rücklauf-Ventile (`return_valve_entities`, zum Beispiel ein Kellerkreis)
   zählt bei ihr wie bei den anderen beiden mit (0.132.1).
+
+**Was der Kamin spart (0.136.0, in Erprobung).** Schalte auf der Seite **Entwicklung** `fireplace_savings` ein. *Statistik* zeigt dann je
+Tag, Monat und Jahr, wie viel Wärme, Strom und Geld der Kamin spart. Wärme, die den Raum nur über den Sollwert aufheizt, und Wärme, die das Haus in den
+24 Stunden danach nicht braucht, zählt nicht. Hat dein Kamin eine Wassertasche, die den Warmwasserspeicher heizt? Dann schalte auch
+`fireplace_water_jacket` ein: Warmwasser steht dann neben dem Heizen, mit einer Summe in Euro. FloorTwin erkennt diese Wärme daran, dass die
+Speichertemperatur steigt, während der Kamin heiß ist und keine Ladung läuft. Welcher Fühler passt, hängt von der Anlage ab: Bei NIBE ist es BT6, sonst
+der Fühler auf der Höhe des Speichers, die der Kamin heizt. Ein Pufferspeicher nur fürs Heizen ist kein Warmwasser, trage seinen Fühler also nicht ein. Die
+Wärme in den Raum ist aus der Kamintemperatur gerechnet, nicht gemessen.
 
 Für C und die Heizkurve kommt der Strom aus demselben Modell wie beim Plan: bei Frost der gemessene
 Netto-COP je Leistung mit den Abtauungen, jeden Tag abgeglichen mit dem, was das Haus wirklich brauchte.

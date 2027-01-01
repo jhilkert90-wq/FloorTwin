@@ -76,9 +76,11 @@ def _all_ok(res: Any) -> bool:
 
 def _fireplace(ha_client: Any, forget: Optional[float]) -> Any:
     """Read the fireplace's history again; ``forget``: first drop the fires until then (the import's)."""
-    from . import fireplace
+    from . import fireplace, firesave
     if forget is not None and fireplace.configured():
         fireplace.forget_import(forget)
+    if firesave.configured():                            # the next hourly update of the statistics reads it again
+        firesave.forget_import(forget if forget is not None else 0.0)
     return fireplace.fetch(ha_client, reset=True)
 
 

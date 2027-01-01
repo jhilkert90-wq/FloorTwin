@@ -2,6 +2,16 @@
 Entries are kept as they were written: "Next", "Open" and "Current focus" in here are outdated. The current state and
 the open questions are in activeContext.md. New blocks go directly below this comment, newest first, unchanged. -->
 
+## Versions 0.130.0 to 0.132.1, moved on 2027-01-01 with 0.136.0
+- 0.132.1 (31 Dec): the heating curve's cost contains the open basement valve; the owner's order of costs is a test. Open for him:
+  `storage_comfort_reserve_k` 0.1 makes the plan dearer than controller C after a pause (see `learnings.md`). README savings predate the fix.
+- 0.132.0 (31 Dec): controller C goes on heating right after hot water (`cascade_after_dhw`), asked for by the owner, under trial;
+  forecast during a charge.
+- 0.131.0 (31 Dec): a hot-water go without a charge is planned again (29 Dec: alarm at the heat pump, he handles it); start delay, run-on and
+  decided pauses in the plan (`hp_delay_in_plan`), calmer controller C (`cascade_calm`), both under trial. An earlier stop of C was replayed and not built.
+- 0.130.0 (31 Dec): controller C's forecast knows the pre-charge before hot water (owner's export of 31 Dec, 00:51: 2.15 shown,
+  3.13 kW wanted); `dhw_precharge_steady` under trial. Both approved by the owner.
+
 ## Versions 0.127.0 to 0.129.0, moved on 2027-01-01 with 0.134.0
 - 0.129.0 (30 Dec): the 0.5 kWh of the calm control are an option (`hp_freq_limit_window_budget_kwh`, 0.1 to 1.0), asked for by the
   owner; edited on the card of `hp_freq_limit_window`, released together with it.

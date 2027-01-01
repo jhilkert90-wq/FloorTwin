@@ -54,7 +54,7 @@ spread, the house and the heat pump; the Statistics page tracks them for you.
 |---|---|
 | 🏠 **Underfloor heating with a heat pump** | a model-based controller instead of a heating curve: steady room temperature, long compressor runs, no overshoot after sunny afternoons |
 | ⚡ **A dynamic tariff or a PV system** | an hourly plan that shifts heat into cheap and sunny hours and shows what it saved, per day, month and year |
-| 🔥 **A fireplace or a stove** | a learned fire model from a temperature sensor at the fireplace: how much heat a fire brings into the room and how long it keeps heating – the floor rests meanwhile |
+| 🔥 **A fireplace or a stove** | a learned fire model from a temperature sensor at the fireplace: how much heat a fire brings into the room and how long it keeps heating – the floor rests meanwhile. Under trial: what the fireplace saves in euros, hot water from a water jacket included |
 | 📊 **A love for data** | the twin's states, learned profiles, COP map, plan against reality, a multi-day replay and a full export for your own analysis |
 
 ## Works with any heat pump

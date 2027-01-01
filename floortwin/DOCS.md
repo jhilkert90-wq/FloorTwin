@@ -413,6 +413,7 @@ configuration options*.
 | `pv_power_entity`, `pv_forecast_entity` | PV production now and its forecast |
 | `openweathermap_temp_entity` | weather entity with an hourly forecast |
 | `fireplace_temp_entity` | temperature at the fireplace or flue; empty = no fireplace |
+| `fireplace_water_temp_entity` | only with a water jacket: the tank sensor that rises when the fireplace heats it; empty = `dhw_load_temp_entity` (NIBE: BT6) |
 | `dhw_status_entity`, `defrost_status_entity` | hot-water and defrost state of the heat pump |
 | `target_outlet_temp_entity` | where the outlet setpoint is written |
 | `clamp_min_abs`, `clamp_max_abs` | lowest and highest supply temperature ever sent |
@@ -671,6 +672,13 @@ electricity at the feed-in tariff):
   for the room target; it knows nothing of the fireplace, the sun or the room temperature, so it
   keeps heating on a sunny frost day. The heat of open return valves (`return_valve_entities`, e.g. a
   basement circuit) counts for it as for the other two (0.132.1).
+
+**What the fireplace saves (0.136.0, under trial).** Switch on `fireplace_savings` on the page **Entwicklung**. *Statistik* then shows
+per day, month and year the heat, the electricity and the money the fireplace saves. Heat that only warms the room above the target, and heat the
+house does not need in the 24 hours after, does not count. Does your fireplace have a water jacket that heats the hot-water tank? Then switch on
+`fireplace_water_jacket` too: hot water is shown next to heating, with a sum in euros. FloorTwin sees this heat by the tank temperature rising while the
+fireplace is hot and no charge runs. Which sensor fits depends on the system: NIBE has BT6, otherwise take the one at the height of the tank the fireplace
+heats. A buffer tank for heating only is not hot water, so do not enter its sensor. The heat into the room is calculated from the fireplace temperature, not measured.
 
 For C and the curve the electricity comes from the same model as the plan: in frost the measured
 net COP per power with the defrosts, matched each day to what the house really used.

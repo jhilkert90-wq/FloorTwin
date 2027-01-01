@@ -84,6 +84,15 @@ configuration:
     name: '[Solar] Kamin-Temperaturfühler'
     description: Temperatur am Kamin bzw. Abgas (NIBE BT53). FloorTwin lernt daraus jede Nacht die Wärme in den
       Raum und den Verlauf eines Feuers und plant damit. Leer = nur der Kaminstatus (an/aus).
+  fireplace_savings:
+    name: '[Kamin] Ersparnis in der Statistik (in Erprobung)'
+    description: 'Zeigt auf der Seite Statistik je Tag, Monat und Jahr, wie viel Wärme, Strom und Geld der Kamin spart. Braucht fireplace_temp_entity oder fireplace_status_entity. Seite "Entwicklung". Vorgabe aus.'
+  fireplace_water_jacket:
+    name: '[Kamin] Wassertasche heizt das Warmwasser (in Erprobung)'
+    description: 'Für Kamine mit Wassertasche: Die Wärme im Warmwasserspeicher zählt zur Ersparnis, erkannt am Steigen der Speichertemperatur ohne laufende Ladung. Seite "Entwicklung". Vorgabe aus.'
+  fireplace_water_temp_entity:
+    name: '[Kamin] Speichertemperatur für die Wassertasche'
+    description: Fühler im Warmwasserspeicher, der steigt, wenn der Kamin ihn heizt (optional). Leer = dhw_load_temp_entity, bei NIBE BT6.
   sun_protection_entity:
     name: '[Kern] Sonnenschutz'
     description: Binärsensor, an während die Beschattung unten ist (optional).

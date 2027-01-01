@@ -37,7 +37,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
-from . import config, ctune, history_overlay
+from . import config, ctune, firesave, history_overlay
 from . import data as tdd
 
 LOGGER = logging.getLogger(__name__)
@@ -343,6 +343,10 @@ def maybe_update(ha_client: Any, now: Optional[float] = None) -> bool:
                 update(ha_client, reset=relearn)
             except Exception:                            # pragma: no cover - logged, never fatal
                 LOGGER.exception("Statistics update failed")
+            try:                                         # 0.136.0: the fireplace's hours
+                firesave.update(ha_client, reset=relearn)
+            except Exception:                            # never fatal, tried again in an hour
+                LOGGER.warning("Fireplace hours not updated", exc_info=True)
 
         _THREAD = threading.Thread(target=_run, name="stats-update", daemon=True)
         _THREAD.start()
@@ -911,6 +915,7 @@ def summary(period: str = "day", now: Optional[datetime] = None) -> Dict[str, An
     feed = max(0.0, float(config.FEED_IN_TARIFF_EUR_KWH))
     fixed = fixed_price()
     agg: Dict[str, Dict[str, Any]] = {}
+    known: Dict[str, Dict[str, Any]] = {}            # 0.136.0: what the fireplace's savings need per hour
     per_day: Dict[str, Dict[str, Any]] = {}          # 0.91.0: the saving against C, split per day
     fields = ("hours", "priced", "fixed", "hh", "hw", "eh", "ew", "es", "hc", "ec", "eh_p", "ew_p", "cost_h",
               "cost_w", "cost_s", "curve_heat", "curve_el", "curve_cost", "curve_actual", "curve_hours",
@@ -938,6 +943,11 @@ def summary(period: str = "day", now: Optional[datetime] = None) -> Dict[str, An
         if e_curve is not None:
             a["curve_heat"] += q_curve or 0.0
             a["curve_el"] += e_curve
+        el3 = [float(r.get(k) or 0.0) for k in ("eh", "ew", "es")]
+        sur_h = float(r.get("sur") or 0.0)
+        known[key] = {"ta": ta, "tg": _num(pl.get("tg")) or tg_default, "need": q_curve, "day": k_day, "price": price,
+                      "sur": sur_h, "used": sum(el3), "ew": el3[1],
+                      "pw": None if price is None else hour_price(price, feed, sur_h, sum(el3))}
         cr = _num(pl.get("cr"))
         e_c = model.el(cr, ta) if cr is not None else None
         e_c = e_c * k_day if e_c is not None else None
@@ -988,6 +998,12 @@ def summary(period: str = "day", now: Optional[datetime] = None) -> Dict[str, An
         if d["sv"]:
             a["sv"] = a.get("sv", 0.0) + float(np.mean(d["sv"]))
             a["sv_days"] = a.get("sv_days", 0) + 1
+    fire = _fire_savings(known, p, model, feed)
+    fire_on = fire is not None and firesave.enabled()
+    fire_of: Dict[str, List[Dict[str, float]]] = {}
+    if fire_on:
+        for key, rec in fire["saved"].items():
+            fire_of.setdefault(_period_key(key, period), []).append(rec)
     rows = []
     for k in sorted(agg, reverse=True)[:PERIODS[period]]:
         a = agg[k]
@@ -1022,6 +1038,7 @@ def summary(period: str = "day", now: Optional[datetime] = None) -> Dict[str, An
             "save_timing_eur": eur(a.get("save_t", 0.0), c_ok), "save_qty_eur": eur(a.get("save_q", 0.0), c_ok),
             "save_bound_eur": eur(a.get("save_b", 0.0), c_ok),
             "save_planned_eur": eur(a.get("sv", 0.0), c_ok and a.get("sv_days", 0) > 0),
+            **(firesave.totals(fire_of.get(k, []), PRICE_COVER, firesave.jacket()) if fire_on else {}),
         })
     days = plan_store.get("replay_days") or {}
     return {"period": period, "rows": rows, "configured": configured(), "running": running(),
@@ -1030,4 +1047,20 @@ def summary(period: str = "day", now: Optional[datetime] = None) -> Dict[str, An
             "replayed_days": sum(1 for v in days.values() if (v or {}).get("status") == "ok"),
             "implausible_days": sorted(d for d, v in days.items() if (v or {}).get("status") == "implausible"),
             "el_model": model.source, "fixed_price_eur_kwh": fixed,
-            "price_cover_min": PRICE_COVER}
+            "price_cover_min": PRICE_COVER, "fire": {"water": firesave.jacket()} if fire_on else None,
+            "fires": firesave.fires(fire["saved"], fire["hours"]) if fire is not None else []}
+
+
+def _fire_savings(known: Dict[str, Dict[str, Any]], p: Any, model: ElModel, feed: float) -> Optional[Dict[str, Any]]:
+    """0.136.0: what the fireplace saved per hour (:mod:`firesave`), also while the features are off (their cards)."""
+    from . import state as state_store
+    if not firesave.configured():
+        return None
+    hours = firesave.load()["hours"]
+    try:
+        saved = firesave.savings(hours, known, float(p.gfp), float(p.u), model.el,
+                                 (state_store.load() or {}).get("dhw") or {}, feed)
+    except Exception:                                    # noqa: BLE001 - the other statistics stay
+        LOGGER.warning("Fireplace savings not calculated", exc_info=True)
+        return None
+    return {"hours": hours, "saved": saved}

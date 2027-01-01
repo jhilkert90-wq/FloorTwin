@@ -68,7 +68,8 @@ Who heated is a property of the cycle (`C.source`: `storage` or `C`), never of t
 "The compressor follows late" lives in `hpdelay.py` only (learned warm-up and run-on, decided pauses). `heat_kw[0]` = 0 can mean "start now,
 heat later": ask `start_now`. A go without a charge is never "done" while the tank is cold (`dhw.retry`).
 Degree-minute limits come only from `hpdrive.gm_limits` (sensor attribute, then option). Views ask `web/data.c_in_charge` who heats:
-`heat`/`room` in the timeline are always what will happen, `base` is the comparison.
+`heat`/`room` in the timeline are always what will happen, `base` is the comparison. The plan that still says what comes is `web/data.newest_plan`
+(0.134.0): None once the heating curve heats, the heating is off or an hour has passed without a plan; `controls` is then None and `no_plan` says why.
 - Feed-forward: the steady-state screed for the target, at the outdoor temperature and gains
   averaged over 2 × `cascade_slab_hours`.
 - Screed target = steady + Kp·(error + I/Ti).
@@ -108,6 +109,8 @@ and its own previous calculation in shadow.
 - Long work (history, balancing, import) never runs in the cycle; what two processes write needs a lock (`balance_job.editing`).
 - An on/off status can hang on "on" (0.133.2): whatever suspends the control needs a longest time (`blocking.max_on_h`), after which it counts as
   off, is reported and teaches nothing. The override goes into `states`, so every reader agrees.
+- A value can be old without looking so (0.134.0): a room sensor that stands still is put to "unavailable" in `states` right after the health check, so
+  everything below treats it as missing. Learning asks `standstill.without` / `without_rooms`; the stored grids keep what Home Assistant said.
 - Read a log or any file of lines with `errors="replace"`, and never all rows of the cycle log at once (40 MB of JSON are 400 MB of objects): stream
   them, or give `planeval.read_rows(keys=)`.
 

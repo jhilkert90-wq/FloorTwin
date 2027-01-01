@@ -29,7 +29,7 @@
 The list of everything that is not finished. Update it when something lands or a decision is made.
 
 ### Under trial – built, waiting for the owner's release
-26 features on the page "Entwicklung". The table in `memory-bank/activeContext.md` says what each one still needs.
+27 features on the page "Entwicklung". The table in `memory-bank/activeContext.md` says what each one still needs.
 
 | When | Check with an export |
 |---|---|
@@ -43,6 +43,7 @@ The list of everything that is not finished. Update it when something lands or a
 Without a date, because the owner's house cannot test them: guided setup, more PV forecasts, sun heat without PV.
 
 ### Waiting for data
+- **Room sensors that stand still** (`room_sensor_standstill`, 0.134.0, under trial): no false alarm in two weeks? Check on 9 and 23 January.
 - **Start and stop delay, calm controller C** (`hp_delay_in_plan`, `cascade_calm`, 0.131.0, under trial): check on 9 January.
 - **Electricity in the tuning of controller C, learned smallest frequency, no airing after visitors** (`cascade_cop`,
   `hp_freq_limit_floor_line`, `two_node_airing_not_above_model`, 0.133.0, under trial): check on 9 January.

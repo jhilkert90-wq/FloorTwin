@@ -1441,6 +1441,8 @@ When there is no valid plan in a cycle:
 - the room temperature is missing (0.92.3): for `fallback_room_missing_min` minutes (default 30)
   nothing is sent ("Fühler fehlen"), then the model heating curve from target and outdoor
   temperature (`controller: room_missing`, row `room_fallback`), until the room is back; 0 = never;
+- the room sensor stands still (0.134.0, `room_sensor_standstill`, under trial): the same at once, `room_fallback` with
+  `still: true`, see [Room sensors that stand still](#room-sensors-that-stand-still-room_sensor_standstill-01340-under-trial-off);
 - the outdoor temperature is missing: the weather forecast's value now with the learned correction (0.108.2; before, the
   value of +1 h, from which the correction was learned in turn), else (0.92.3) the last
   measured value (row `outdoor_held`), since 0.133.1 for as long as the room temperature is there, without it for up
@@ -1453,7 +1455,9 @@ How to see whether the plan runs (`storage_mode: active`):
   mit"); without a plan the text ends with "– Speicherplan ungültig, Regler C ohne Offsets". The
   attribute `storage_plan` is `executed` or `not executed: <reason>`, and `controller` is
   `storage`, `C`, `fallback`, `room_missing` (0.92.3) or `curve_outside_hours`;
-- dashboard ("Warum?" on Übersicht): a warning "Speicherplan nicht ausgeführt (reason)";
+- dashboard ("Warum?" on Übersicht): a warning "Speicherplan nicht ausgeführt (reason)", with what heats instead. "Heute geplant", the chart, the
+  savings and the hot-water window follow the last plan only until the heating curve takes over, the heating is switched off or the plan is an hour old;
+  then the pages say why there is no forecast (0.134.0);
 - log: `Storage plan executed: …` every cycle, or the warning `Storage active but no valid plan
   this cycle (reason)`.
 
@@ -2251,6 +2255,7 @@ One rule: what lasts must not learn from what is missing or momentary.
 | no thermal power, and supply or return missing (not during hot water) | the same; the heat is assumed to be what the floor gives off, and the screed becomes less certain, so room and return correct it | `meas.missing: ["heat"]` |
 | hot water, defrost, disinfection, booster or fireplace status unavailable | last value for 30 minutes, then off; a charge whose end is unknown counts but teaches nothing | `status_held` |
 | hot water, disinfection or booster status on for 6 hours, defrost status for 2 (0.133.2) | counts as off until it really has been off: the control goes on, all heat counts for the floor, the charge counts but teaches nothing, and a report names the entity. A gap of more than 90 minutes starts the count again | `status_hangs` (hours) |
+| room sensor without a new value for hours (0.134.0, `room_sensor_standstill`, under trial) | counts as missing until its value changes: heating curve, or out of the room mean; a report names it; nothing is learned from these hours | `standstill` (since, hours, does) |
 | another room or return sensor | the difference of the readings moves room or screed, the disturbance takes over its effect on floor heat and loss; the lasting part follows with 12 h; the replay uses only hours of this sensor | `new_sensor` |
 | another sensor of a room, the fireplace, outdoor temperature, weather service, household or price | the learned values of that source start again (`rooms_sensors.json`, `fireplace.json`, `outdoor_bias.json`) | add-on log |
 | options file unreadable while running | the current options stay, read again in the next cycle | add-on log |
@@ -2405,7 +2410,8 @@ next to the fixed value. The statistics and the expected-power sensor keep the f
   reads as no value, and since 0.133.1 a number no sensor of its kind can have (`units.RANGES`: room −20 to
   50 °C, target 0 to 45 °C, outdoor −60 to 65 °C, supply and return −30 to 110 °C …). A DS18B20 without
   contact reports −127 or 85 °C; such values are not learned from the history either. Since 0.133.2 also a hot-water or
-  defrost status that hangs on "on" (`blocking.hanging`).
+  defrost status that hangs on "on" (`blocking.hanging`), and with `room_sensor_standstill` (0.134.0) a room sensor
+  that stands still (at once, without waiting for the next check).
   Pending until the next check at least 5 min later → `failed`; back before →
   `short`; back after → `recovered` with minutes. A failed cycle (HA unreachable) gives one
   `ha_unreachable` event with its duration. Store `health.json`, last 200 events.
@@ -2421,6 +2427,31 @@ next to the fixed value. The statistics and the expected-power sensor keep the f
   gives status 4 (missing sensors) with the entity in `missing`, not 6 (off). Nothing is sent for
   `fallback_room_missing_min` minutes, then the last mode counts (0.133.1). `heat`, `auto`, `heat_cool` and `on`
   mean heating.
+
+### Room sensors that stand still (`room_sensor_standstill`, 0.134.0, under trial, off)
+- **Watched:** `indoor_temp_entity` and the sensors of the rooms on the page *Heizkreise*. Home Assistant's `last_changed`
+  tells since when a sensor has had its value.
+- **Limit:** the larger of `room_sensor_standstill_hours` (default 6, 3 to 48) and twice the longest standstill of the last 7
+  days (`still_h` in `health.json`, hourly with the history of the outages). Outages do not end a standstill there, and one
+  that ended with a jump (more than 0.1 K and more than twice the sensor's usual step) does not count: that was the new battery. A
+  sensor that still reports the same value within the limit (`last_updated`, or `last_reported` by a template, Home Assistant
+  2024.4) gets four times as long. A new sensor is judged after 2 hours, and so is every sensor after FloorTwin
+  was stopped for more than an hour (after a power failure the clock may jump, and every value then looks hours old).
+- **Until when:** until the value changes. Once found, a restart of Home Assistant or of FloorTwin and an outage in between do not
+  end it. Before that, a restart of Home Assistant begins the count again, because it renews `last_changed`. Raising the hours ends
+  it, too (a false alarm, not kept as a standstill).
+- **What follows:** the reference sensor → the learned heating curve at once (status *Heizkurve*, source `room_missing`), in
+  every `storage_mode`; with `fallback_room_missing_min` = 0 it is only reported and its old value still counts. A single room →
+  out of the weighted mean (`room_control_mode`); without any room left the plain target counts. One event `failed` with the state
+  `still` and one `recovered`, by sensor and push.
+- **Learning:** the hours without a new value stay out of the house model, controller C's tuning, the room models and the balancing
+  nights. The stored grids keep them.
+- **Switched off** nothing changes, but the standstills are found and logged all the same (row `standstill`, state `room_still`), so
+  the page *Entwicklung* can show what the feature would do in your house.
+- **Checked:** simulation of a sensor that stands still for 24 h at 0.2 K beside the room: room up to +1.0 K off the target with
+  controller C and up to +1.1 K with the storage plan, with the feature at most 0.24 and 0.31 K. In 47 days of 13 sensors the
+  longest normal standstill was 4.2 h, so no false alarm. The same values rounded to steps of 0.1 K: 7 false alarms in all, with
+  a fixed limit of 6 h 450.
 
 ### A cycle that ends with an error (0.133.1)
 - Status 7 (*Fehler*) with `error`, `since` and `failed_cycles`; no setpoint. `last_updated` stays at the last good

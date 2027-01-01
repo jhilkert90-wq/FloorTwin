@@ -250,10 +250,11 @@ const rateTxt = (p) => `${tr("Heizen {0} kW im Mittel = {1} kW in den {2} min oh
 
 /* 0.125.0: while controller C is in charge the charts show what it will do; the storage plan is the line to compare with */
 const byC = () => !!(S.timeline && S.timeline.controls === "C");
+const noPlan = () => { const x = (S.timeline || {}).no_plan; return x ? `<p class="sub">${esc(x)}</p>` : ""; };      // 0.134.0: why nothing is planned
 const noteC = () => (byC() ? `<p class="sub">${tr("Regler C steuert. Gezeigt ist, was er voraussichtlich tut.")}${(S.timeline || {}).has_plan ? " " + tr("Der Speicherplan rechnet nur zum Vergleich mit.") : ""}</p>` : "");
 function stripSVG(W) {
   const plan = (S.timeline && S.timeline.plan) || [];
-  if (!plan.length) return tr("<p class=\"sub\">Kein Speicherplan (Speicherplan aus oder noch nicht gerechnet).</p>");
+  if (!plan.length) return noPlan() || tr("<p class=\"sub\">Kein Speicherplan (Speicherplan aus oder noch nicht gerechnet).</p>");
   const cls = priceClass(plan);
   const col = { cheap: css("--cheap"), exp: css("--exp"), mid: css("--price"), none: css("--line") };
   const maxH = Math.max(5.5, ...plan.map((p) => Math.max(p.rate || 0, p.heat || 0, p.dhw || 0) + (p.fire || 0)));
@@ -309,7 +310,7 @@ function overviewCards() {
   const diff = n.room != null && n.target != null ? n.room - n.target : null;
   const CF = (S.extras || {}).comfort || null;          // 0.93.0: judged by the comfort band, not ± 0.2 K
   const bLo = CF && CF.band_lower_k != null ? CF.band_lower_k : 0.2, bHi = CF && CF.band_upper_k != null ? CF.band_upper_k : 0.2;
-  const roomState = diff == null ? "" : diff < -bLo - 0.02 ? tr("zu kalt") : diff > bHi + 0.02 ? tr("zu warm") : tr("im Band");
+  const roomState = diff == null ? "" : ` · ${diff < -bLo - 0.02 ? tr("zu kalt") : diff > bHi + 0.02 ? tr("zu warm") : tr("im Band")}`;
   const when = dhwWhen();
   const dhwSub = [when && n.dhw_status === "planned" ? null : DHW_STATUS[n.dhw_status] || n.dhw_status, DHW_REASON[n.dhw_reason] || n.dhw_reason]
     .filter(Boolean).join(" · ") + when;
@@ -317,7 +318,7 @@ function overviewCards() {
   const c = (k, v, sub, extra = "") => `<div class="card"><div class="k">${k}</div><div class="v">${v}</div><div class="sub">${sub}</div>${extra}</div>`;
   const cards = [
     ...(X.setup && X.setup.bad ? [c(tr("Einrichtung"), `${X.setup.bad} <small>${tr("offen")}</small>`, `${esc((X.setup.titles || []).join(" · "))} · <a href="#/einstellungen">${tr("Einrichtung prüfen")}</a>`)] : []),
-    c(tr("Raum"), `${fmt(n.room, 2)} <small>°C</small>`, `<span title="${esc(targetHint(n))}">${targetText(n, false)}</span> · ${roomState}`, sparkSVG(hist.map((r) => r.room), css("--room"))),
+    c(tr("Raum"), `${fmt(n.room, 2)} <small>°C</small>`, `<span title="${esc(targetHint(n))}">${targetText(n, false)}</span>${roomState}`, sparkSVG(hist.map((r) => r.room), css("--room"))),
     n.hp_state === "defrost"
       ? c(tr("Wärmepumpe"), tr("Abtauung"), `${tr("holt")} ${fmt(Math.abs(n.heat_kw || 0))} ${tr("kW aus dem Estrich ·")} ${n.defrost_today != null ? n.defrost_today : "–"} ${tr("Abtauungen heute")}`, sparkSVG(hist.map((r) => r.hz), css("--heat")))
       : c(tr("Wärmepumpe"), `${n.hz != null ? n.hz : "–"} <small>Hz${n.cap_hz != null ? " / " + n.cap_hz : ""}</small>`,
@@ -412,7 +413,7 @@ function renderFire(root) {
     xAxis: axisX(), yAxis: [axisY({ name: "kW", min: 0, nameGap: 10, nameTextStyle: { color: css("--mu") } }), axisY({ show: hasT, name: "°C", nameGap: 10, position: "right", splitLine: { show: false }, nameTextStyle: { color: css("--mu") }, axisLabel: { color: css("--mu"), formatter: (v) => fmt(v, 0) } })],
     series: [ln(tr("Kamin kW"), hist.map((r) => [r.t, r.fire]), css("--fire"), { areaStyle: { color: css("--fire"), opacity: 0.2 } }),
       ...(hasT ? [ln(tr("Kamintemperatur"), hist.map((r) => [r.t, r.fire_temp]), css("--tx2"), { yAxisIndex: 1, lineStyle: { color: css("--tx2"), width: 1.2 } })] : []),
-      { name: tr("Kamin erwartet (Plan)"), type: "bar", barWidth: "60%", data: plan.map((p) => [p.t, p.fire || 0]), itemStyle: { color: css("--fire"), opacity: 0.55 } }] });
+      { name: tr("Kamin erwartet (Plan)"), type: "bar", barWidth: barW(plan, "60%"), data: plan.map((p) => [p.t, p.fire || 0]), itemStyle: { color: css("--fire"), opacity: 0.55 } }] });
 }
 
 /* ------------------------------------------------------------------ Plan (shared time axis) */
@@ -426,7 +427,7 @@ function renderPlan(root) {
     return;
   }
   root.innerHTML = `
-    <div class="card"><h3>${byC() ? tr("24 h zurück · {0} h mit Regler C", [(tl.plan || []).length || 24]) : tr("24 h zurück · {0} h Plan", [(tl.plan || []).length || 24])}</h3>${noteC()}<div id="tl" class="chart" style="height:560px"></div>
+    <div class="card"><h3>${noPlan() ? tr("24 h zurück") : byC() ? tr("24 h zurück · {0} h mit Regler C", [(tl.plan || []).length || 24]) : tr("24 h zurück · {0} h Plan", [(tl.plan || []).length || 24])}</h3>${noPlan() || noteC()}<div id="tl" class="chart" style="height:560px"></div>
       <div class="legend"><span><i style="background:${css("--room")}"></i>${tr("Raum")}</span><span><i class="dash" style="color:${css("--room")}"></i>${byC() ? tr("Raum erwartet") : tr("Raum Plan")}</span>${plan.some((p) => p.base != null) ? `<span><i class="dot" style="color:${css("--mu")}"></i>${byC() ? tr("mit Speicherplan") : tr("ohne Speicher")}</span>` : ""}<span><i style="background:${css("--room")};opacity:.25;height:8px"></i>${byC() ? tr("Komfortband (±{0} K)", [num((tl.band || {}).c_k || 0)]) : tr("Komfortband (−{0} / +{1} K)", [num((tl.band || {}).below_k || 0), num((tl.band || {}).above_k || 0)])}</span>${(tl.band || {}).pv_k > ((tl.band || {}).above_k || 0) + 0.001 ? `<span><i style="background:${css("--warn")};opacity:.4;height:8px"></i>${tr("Vorheizen mit PV bis")}</span>` : ""}
       <span><i style="background:${css("--heat")}"></i>${tr("Wärme")}</span><span><i style="background:${css("--dhw")}"></i>${tr("Warmwasser")}</span>${(tl.plan || []).some((p) => (p.pv || 0) > 0.01) ? `<span><i style="background:${css("--warn")}"></i>${tr("PV-Überschuss (kW el)")}</span>` : ""}${(tl.history || []).some((r) => (r.pv || 0) > 0.01) || (tl.plan || []).some((p) => (p.pv_fc || 0) > 0.01) ? `<span><i style="background:${css("--cheap")}"></i>${tr("PV (kW el, gestrichelt: Prognose)")}</span>` : ""}${(tl.plan || []).some((p) => p.hz != null) ? `<span><i style="background:${css("--plan")}"></i>${tr("Verdichter Hz (Plan, laut Profil)")}</span>` : ""}${fireLegend()}<span><i style="background:${css("--cheap")}"></i>${tr("günstig")}</span><span><i style="background:${css("--price")}"></i>${tr("mittel")}</span><span><i style="background:${css("--exp")}"></i>${tr("teuer")}</span></div></div>
     ${isExpert() ? `<div class="card mt"><h3>${byC() ? tr("Regler C je Stunde") : tr("Plan je Stunde")}</h3><div id="ptab" class="scroll"></div></div>` : ""}`;
@@ -436,6 +437,9 @@ function renderPlan(root) {
   c.setOption(timelineOption(hist, plan, tl));
   if ($("#ptab")) $("#ptab").innerHTML = planTable(plan, tl.costs || {});
 }
+
+// 0.134.0: without two bars ECharts takes the share of the whole axis and stretches the time axis
+const barW = (bars, share = "70%") => (bars.length > 1 ? share : 8);
 
 function timelineOption(hist, plan, tl) {
   const tx = css("--tx"), mu = css("--mu"), line = css("--line");
@@ -448,7 +452,7 @@ function timelineOption(hist, plan, tl) {
   const grids = [{ top: 26, height: "30%" }, { top: "41%", height: "24%" }, { top: "71%", height: "17%" }];
   const left = 44, right = 40;
   const xMin = hist.length ? new Date(hist[0].t).getTime() : now - 24 * HOUR;
-  const xMax = plan.length ? new Date(plan[plan.length - 1].t).getTime() + HOUR : now + 24 * HOUR;
+  const xMax = (plan.length ? new Date(plan[plan.length - 1].t).getTime() : Math.max(now, tl.dhw_window ? new Date(tl.dhw_window.end).getTime() : 0)) + HOUR;
   const xAxis = grids.map((g, i) => ({
     type: "time", gridIndex: i, min: xMin, max: xMax, axisLine: { lineStyle: { color: line } },
     axisLabel: { show: i === 2, color: mu, formatter: (v) => `${hh(v)}h` }, splitLine: { show: false }, axisTick: { show: false },
@@ -487,13 +491,13 @@ function timelineOption(hist, plan, tl) {
       lineStyle: { color: css("--heat"), width: 1 }, areaStyle: { color: css("--heat"), opacity: 0.55 }, itemStyle: { color: css("--heat") }, markLine: nowLine },
     ...(hist.some((r) => (r.fire || 0) > 0.05) ? [{ name: tr("Kamin"), type: "line", xAxisIndex: 1, yAxisIndex: 1, showSymbol: false, stack: "hist",
       data: hist.map((r) => [r.t, r.fire || 0]), lineStyle: { width: 0 }, areaStyle: { color: css("--fire"), opacity: 0.6 }, itemStyle: { color: css("--fire") } }] : []),
-    { name: byC() ? tr("Wärme erwartet") : tr("Wärme Plan"), type: "bar", xAxisIndex: 1, yAxisIndex: 1, barWidth: "70%", stack: "plan", data: plan.map((p) => [new Date(p.t).getTime() + HOUR / 2, p.heat]),
+    { name: byC() ? tr("Wärme erwartet") : tr("Wärme Plan"), type: "bar", xAxisIndex: 1, yAxisIndex: 1, barWidth: barW(plan), stack: "plan", data: plan.map((p) => [new Date(p.t).getTime() + HOUR / 2, p.heat]),
       itemStyle: { color: css("--heat"), opacity: 0.9 },
       markArea: { silent: true, itemStyle: { color: css("--dhw"), opacity: 0.14 }, label: { color: css("--dhw"), fontSize: 10, position: "insideTop" }, data: dhwAreas(hist, tl.dhw_window) } },
-    { name: tr("Warmwasser Plan"), type: "bar", xAxisIndex: 1, yAxisIndex: 1, barWidth: "70%", barGap: "-100%", z: 1,
+    { name: tr("Warmwasser Plan"), type: "bar", xAxisIndex: 1, yAxisIndex: 1, barWidth: barW(plan), barGap: "-100%", z: 1,
       data: plan.map((p) => [new Date(p.t).getTime() + HOUR / 2, (p.dhw || 0) > 0.01 ? p.dhw : null]), itemStyle: { color: css("--dhw"), opacity: 0.45, borderRadius: [2, 2, 0, 0] } },
     ...(plan.some((p) => p.rate != null) ? [rateSeries(plan.map((p) => [new Date(p.t).getTime() + HOUR / 2, p.rate]), 1)] : []),
-    ...(plan.some((p) => (p.fire || 0) > 0.01) ? [{ name: tr("Kamin erwartet"), type: "bar", xAxisIndex: 1, yAxisIndex: 1, barWidth: "70%", stack: "plan",
+    ...(plan.some((p) => (p.fire || 0) > 0.01) ? [{ name: tr("Kamin erwartet"), type: "bar", xAxisIndex: 1, yAxisIndex: 1, barWidth: barW(plan), stack: "plan",
       data: plan.map((p) => [new Date(p.t).getTime() + HOUR / 2, (p.fire || 0) > 0.01 ? p.fire : null]), itemStyle: { color: css("--fire"), borderRadius: [2, 2, 0, 0] } }] : []),
     ...(plan.some((p) => (p.pv || 0) > 0.01) ? [{ name: tr("PV-Überschuss (kW el)"), type: "line", xAxisIndex: 1, yAxisIndex: 1, showSymbol: false, step: "middle", z: 5,
       data: plan.map((p) => [new Date(p.t).getTime() + HOUR / 2, p.pv || 0]), lineStyle: { color: css("--warn"), width: 2 },
@@ -509,7 +513,7 @@ function timelineOption(hist, plan, tl) {
       data: plan.map((p) => [new Date(p.t).getTime() + HOUR / 2, p.hz]), lineStyle: { color: css("--plan"), width: 2 }, itemStyle: { color: css("--plan") } }] : []),
     { name: byC() ? tr("Wärme mit Speicherplan") : tr("Wärme ohne Speicher"), type: "line", xAxisIndex: 1, yAxisIndex: 1, showSymbol: false, step: "middle",
       data: plan.map((p) => [new Date(p.t).getTime() + HOUR / 2, p.base]), lineStyle: { color: css("--heat2"), width: 1.2, type: [3, 3] }, itemStyle: { color: css("--heat2") } },
-    { name: tr("Preis"), type: "bar", xAxisIndex: 2, yAxisIndex: 2, barWidth: "70%", markLine: nowLine,
+    { name: tr("Preis"), type: "bar", xAxisIndex: 2, yAxisIndex: 2, barWidth: barW(plan), markLine: nowLine,
       data: plan.map((p) => ({ value: [new Date(p.t).getTime() + HOUR / 2, p.price], itemStyle: { color: pcol[cls(p.price)], borderRadius: 2 } })) },
   ];
   return {
@@ -593,7 +597,7 @@ function loopBlocks(L) {
   const pauseTxt = pause && L.ts ? ` ${tr("· Pause {0}–{1} h", [hh(new Date(L.ts).getTime() + pause.from * 3600e3), hh(new Date(L.ts).getTime() + pause.to * 3600e3)])}` : "";
   return {
     input: { title: tr("Ziel + Preis · PV · Wetter"), val: `${fmt(L.input.target)} °C`, sub: `${fmt(L.input.price_ct, 1)} ct · ${fmt(L.input.outdoor)} °C · ` + (L.input.fire_kw != null ? `${tr("Kamin {0} kW", [fmt(L.input.fire_kw, 1)])}` : `PV ${fmt(L.input.pv_kw, 1)} kW`), col: "--room" },
-    plan: { title: tr("① Speicherplan"), val: p.heat_kw != null ? `${fmt(p.heat_kw)} kW` : "–", sub: p.status ? `${tr("spart {0} €", [fmt(p.savings_eur, 2)])}${pauseTxt}` : tr("aus"), col: "--plan", active: ctl.source === "storage" },
+    plan: { title: tr("① Speicherplan"), val: p.heat_kw != null ? `${fmt(p.heat_kw)} kW` : "–", sub: p.status ? `${tr("spart {0} €", [fmt(p.savings_eur, 2)])}${pauseTxt}` : p.on ? tr("kein Plan") : tr("aus"), col: "--plan", active: ctl.source === "storage" },
     ctl: { title: tr("② Regelung (C)"), val: `${tr("VL")} ${fmt(ctl.outlet)} °C`, sub: `${tr("Estrich-Soll")} ${fmt(ctl.slab_target)}`, col: "--plan" },
     gm: { title: tr("③ Gradminuten-Steuerung (GM)"), val: `GM ${fmt(g.now, 0)} → ${fmt(g.target, 0)}`, sub: `${PHASE_DE[g.phase] || g.phase || "–"}${g.cap_hz != null ? tr(" · Grenze ") + g.cap_hz + " Hz" : ""}`, col: "--warn", active: true },
     hp: { title: tr("④ Wärmepumpe"), val: hp.state === "defrost" ? `${tr("Abtauung · {0} kW", [fmt(hp.heat_kw)])}` : `${hp.hz != null ? hp.hz : "–"} Hz · ${fmt(hp.heat_kw)} kW`, sub: `COP ${fmt(hp.cop, 2)} · ${hp.defrost_today != null ? hp.defrost_today : "–"} ${tr("Abtauungen")}`, col: "--heat" },
@@ -1722,14 +1726,15 @@ function pollReplay(tries = 0) {
     else document.querySelectorAll('button[data-action="storage_replay"], button[data-action="storage_autotune"], button[data-action="storage_bandtune"]').forEach((b) => { b.disabled = false; });
   }, 1500);
 }
-const stoShadow = (D) => (D.mode === "shadow" ? `<p class="msgbox info">${tr("Dieser Plan rechnet nur mit. Die Heizung steuert Regler C.")} <a href="#/einstellungen">${tr("Umschalten in den Einstellungen")}</a></p>` : "");
+const stoTitle = (D) => (D.over ? tr("Letzter Plan") : tr("Plan jetzt"));                // 0.134.0
+const stoShadow = (D) => (D.over ? (D.no_plan ? `<p class="msgbox info">${esc(D.no_plan)}</p>` : "") : D.mode === "shadow" ? `<p class="msgbox info">${tr("Dieser Plan rechnet nur mit. Die Heizung steuert Regler C.")} <a href="#/einstellungen">${tr("Umschalten in den Einstellungen")}</a></p>` : "");
 function renderStorage(root) {
   const D = S.storage || {};
   if (D.mode === "off") { root.innerHTML = `<div class="card"><h3>${tr("Estrich als Speicher")}</h3><p>${md(D.mode_text)}</p><p class="sub"><a href="#/einstellungen">${tr("Umschalten in den Einstellungen")}</a></p></div>`; return; }
   if (!D.available) { root.innerHTML = `<div class="card"><h3>${tr("Estrich als Speicher")}</h3><p class="msgbox info">${esc(D.no_plan || tr("Noch kein Plan."))}</p><p class="sub">${md(D.mode_text || "")}</p></div>`; return; }
   const sim = !!S.stoSim;
   if (!isExpert()) {                     // 0.93.0: the standard view – the plan's figures and the savings
-    root.innerHTML = `<div class="card"><h3>${tr("Plan jetzt")} <span class="sub">${tr("von")} ${esc(dayTime(D.ts))}</span></h3>${stoShadow(D)}${stoKpis(D, true)}</div>
+    root.innerHTML = `<div class="card"><h3>${stoTitle(D)} <span class="sub">${tr("von")} ${esc(dayTime(D.ts))}</span></h3>${stoShadow(D)}${stoKpis(D, true)}</div>
       ${savingsHTML()}
       ${expertHint(tr("Simulation, Estrich und Vorlauf, COP, Plan gegen Wirklichkeit und Nachspielen zeigt die Ansicht Experte."))}`;
     drawStorageExtras();
@@ -1742,7 +1747,7 @@ function renderStorage(root) {
     }));
     return;
   }
-  root.innerHTML = `<div class="card"><h3>${tr("Plan jetzt")} <span class="sub">${tr("von")} ${esc(dayTime(D.ts))}${sim ? tr(" · Simulation") : ""}</span></h3>${stoShadow(D)}${stoKpis(D)}</div>
+  root.innerHTML = `<div class="card"><h3>${stoTitle(D)} <span class="sub">${tr("von")} ${esc(dayTime(D.ts))}${sim ? tr(" · Simulation") : ""}</span></h3>${stoShadow(D)}${stoKpis(D)}</div>
     ${stoFormHTML(D)}
     <div class="grid g-why mt">
       ${chartCard("sto1", tr("Wärme, Preis und Grenzen"), chartH(300), [D.price_text, D.limits_text].filter(Boolean).map(md).join(" "))}
@@ -2174,13 +2179,13 @@ function renderSensors(root) {
   const kind = { failed: tr("ausgefallen"), recovered: tr("wieder da"), short: tr("kurz ausgefallen"), ha_unreachable: tr("Home Assistant nicht erreichbar") };
   const failed = H.rows.filter((r) => r.failed_since);
   const rows = H.rows.map((r) => `<tr${r.failed_since ? ' class="on"' : ""}><td class="wrap">${esc(r.role)}<br><span class="sub"><code>${esc(r.entity)}</code></span></td>
-    <td class="txt">${r.failed_since ? `<span class="pill warn">${tr("ausgefallen seit {0}", [dayTime(r.failed_since)])}</span>` : r.pending_since ? `<span class="pill info">${tr("gestört seit {0}", [dayTime(r.pending_since)])}</span>` : esc(r.state == null ? "–" : `${r.state}${r.unit ? " " + r.unit : ""}`)}</td>
+    <td class="txt">${r.failed_since ? `<span class="pill warn">${r.still ? tr("steht still seit {0}", [dayTime(r.failed_since)]) : tr("ausgefallen seit {0}", [dayTime(r.failed_since)])}</span>` : r.pending_since ? `<span class="pill info">${tr("gestört seit {0}", [dayTime(r.pending_since)])}</span>` : esc(r.state == null ? "–" : `${r.state}${r.unit ? " " + r.unit : ""}`)}</td>
     <td>${r.outages_7d == null ? "–" : String(r.outages_7d)}</td><td>${r.minutes_7d == null ? "–" : fmt(r.minutes_7d, 0)}</td>
     <td class="txt">${r.last_outage ? dayTime(r.last_outage) : "–"}</td></tr>`).join("");
-  const evs = (H.events || []).map((e) => `<tr><td class="txt">${dayTime(e.at)}</td><td class="txt">${esc(kind[e.kind] || e.kind)}</td>
+  const evs = (H.events || []).map((e) => `<tr><td class="txt">${dayTime(e.at)}</td><td class="txt">${esc(e.kind === "failed" && e.state === "still" ? tr("steht still") : kind[e.kind] || e.kind)}</td>
     <td class="wrap">${esc(e.role || "")}${e.entity ? `<br><span class="sub"><code>${esc(e.entity)}</code></span>` : ""}</td><td>${e.minutes != null ? fmt(e.minutes, 0) : "–"}</td></tr>`).join("");
   root.innerHTML = `<div class="card"><h3>${tr("Eingangssensoren")}</h3>
-    <p class="sub">${tr("Jeder Fühler, den FloorTwin liest – auch die der Heizkreise. Ausgefallen = in Home Assistant nicht verfügbar, unbekannt, nicht vorhanden, mit einem unmöglichen Messwert (z. B. −127 °C) oder als Warmwasser- oder Abtau-Status seit Stunden auf „an“. Besteht ein Ausfall beim nächsten Zyklus (nach mindestens {0} min) noch, wird er als ausgefallen gemeldet und später mit Dauer als wieder da; ist er bis dahin vorbei, kommt eine Meldung „kurz ausgefallen“. Ausfälle in {1} Tagen aus dem Verlauf von Home Assistant (zählt auch kurze).", [fmt(H.confirm_min, 0), H.history_days])}</p>
+    <p class="sub">${tr("Jeder Fühler, den FloorTwin liest – auch die der Heizkreise. Ausgefallen = in Home Assistant nicht verfügbar, unbekannt, nicht vorhanden, mit einem unmöglichen Messwert (z. B. −127 °C) oder als Warmwasser- oder Abtau-Status seit Stunden auf „an“. Besteht ein Ausfall beim nächsten Zyklus (nach mindestens {0} min) noch, wird er als ausgefallen gemeldet und später mit Dauer als wieder da; ist er bis dahin vorbei, kommt eine Meldung „kurz ausgefallen“. Ausfälle in {1} Tagen aus dem Verlauf von Home Assistant (zählt auch kurze).", [fmt(H.confirm_min, 0), H.history_days])}${(H.rows || []).some((r) => r.still) ? ` ${tr("Steht still = ein Raumfühler, der seit Stunden keinen neuen Wert hatte (Seite Entwicklung).")}` : ""}</p>
     <p>${failed.length ? `<span class="pill warn">${tr("{0} ausgefallen", [failed.length])}</span>` : `<span class="pill ok">${tr("alle verfügbar")}</span>`} <span class="sub">${H.checked_at ? tr("geprüft {0}", [dayTime(H.checked_at)]) : tr("noch nicht geprüft")}${H.history_at ? " · " + tr("Verlauf ausgewertet {0}", [dayTime(H.history_at)]) : ""}</span></p>
     <div class="scroll"><table class="t"><thead><tr><th>${tr("Fühler")}</th><th>${tr("jetzt")}</th><th>${tr("Ausfälle {0} T", [H.history_days])}</th><th>${tr("Minuten")}</th><th>${tr("letzter Ausfall")}</th></tr></thead><tbody>${rows}</tbody></table></div></div>
     <div class="card mt"><h3>${tr("Meldungen")}</h3>
@@ -2225,7 +2230,7 @@ function renderRooms(root) {
     <p><span class="pill info">${esc(modeText[R.mode] || R.mode || "–")}</span> <span class="sub">${tr("größte Verschiebung ±{0} K", [fmt(R.max_shift_k, 1)])}</span></p>
     <div>${modeBtns} <span class="act-msg sub"></span></div>${actionNote()}
     ${R.mode === "off" ? `<p class="sub">${tr("Im Modus aus werden keine Raummodelle gelernt. Mit shadow lernt FloorTwin sie in der nächsten Nacht und zeigt hier das gewichtete Mittel, ohne zu regeln.")}</p>` : ""}
-    ${L.status === "ok" ? `<p class="sub mt">${tr("Die Regelung nutzt die geglätteten Werte; Duschen und Lüften bewegen sie kaum.")}</p><div class="grid g-4 mt">${kpi(tr("Gewichtetes Raummittel"), `${fmt(L.weighted_mean_smooth ?? L.weighted_mean, 2)} <small>°C</small>`, `${tr("Mittlere Abweichung vom Raumziel")} ${signed(L.weighted_error_smooth_k ?? L.weighted_error_k, 2)} K${L.weighted_mean_smooth != null ? ` · ${tr("gemessen {0} °C ({1} K)", [fmt(L.weighted_mean, 2), signed(L.weighted_error_k, 2)])}` : ""}`)}${kpi(tr("Referenzfühler"), `${fmt(L.reference, 2)} <small>°C</small>`, L.reference != null && L.target_ref != null ? tr("{0} K zum Ziel für den Referenzfühler", [signed(L.reference - L.target_ref, 2)]) : "")}${kpi(tr("Ziel"), `${fmt(L.target, 2)} <small>°C</small>`)}${kpi(tr("Ziel für den Referenzfühler"), `${fmt(L.target_ref, 2)} <small>°C</small>`, `${signed(L.shift_k, 2)} K · ${tr("in 3 h")} ${signed(L.shift_3h_k, 2)} K${L.limited ? " · " + tr("begrenzt") : ""}${R.mode === "shadow" ? " · " + tr("nur angezeigt") : ""}<br>${tr("Übersetzt das Raumziel auf den Referenzfühler; geheizt wird nach dem Abstand des Referenzfühlers zu diesem Ziel.")}`)}</div>` : ""}
+    ${L.status === "ok" ? `<p class="sub mt">${tr("Die Regelung nutzt die geglätteten Werte; Duschen und Lüften bewegen sie kaum.")}</p><div class="grid g-4 mt">${kpi(tr("Gewichtetes Raummittel"), `${fmt(L.weighted_mean_smooth ?? L.weighted_mean, 2)} <small>°C</small>`, `${tr("Mittlere Abweichung vom Raumziel")} ${signed(L.weighted_error_smooth_k ?? L.weighted_error_k, 2)} K${L.weighted_mean_smooth != null ? ` · ${tr("gemessen {0} °C ({1} K)", [fmt(L.weighted_mean, 2), signed(L.weighted_error_k, 2)])}` : ""}`)}${kpi(tr("Referenzfühler"), `${R.reference_still ? "–" : fmt(L.reference, 2)} <small>°C</small>`, R.reference_still ? `<span class="pill warn">${tr("steht still")}</span>` : L.reference != null && L.target_ref != null ? tr("{0} K zum Ziel für den Referenzfühler", [signed(L.reference - L.target_ref, 2)]) : "")}${kpi(tr("Ziel"), `${fmt(L.target, 2)} <small>°C</small>`)}${kpi(tr("Ziel für den Referenzfühler"), `${fmt(L.target_ref, 2)} <small>°C</small>`, `${signed(L.shift_k, 2)} K · ${tr("in 3 h")} ${signed(L.shift_3h_k, 2)} K${L.limited ? " · " + tr("begrenzt") : ""}${R.mode === "shadow" ? " · " + tr("nur angezeigt") : ""}<br>${tr("Übersetzt das Raumziel auf den Referenzfühler; geheizt wird nach dem Abstand des Referenzfühlers zu diesem Ziel.")}`)}</div>` : ""}
   </div>`;
   if (!R.configured) {
     root.innerHTML = `${head}<div class="card mt"><p class="sub">${tr("Keine Räume mit Fühler im Heizkreis-Setup (Diagnose → Heizkreise).")}</p></div>`;
@@ -2233,7 +2238,7 @@ function renderRooms(root) {
     return;
   }
   const trow = (cells) => `<tr>${cells.map((c) => `<td>${c}</td>`).join("")}</tr>`;
-  const live = (R.rooms || []).map((r) => trow([esc(r.name), fmt(r.weight, 1), fmt(r.temp, 2), fmt(r.temp_smooth, 2), fmt(r.room_target, 2), signed(r.error_smooth_k ?? r.error_k, 2), signed(r.d, 2), signed(r.d_1h, 2), signed(r.d_3h, 2), r.model && r.model.accepted ? tr("Modell") : tr("konstant")])).join("");
+  const live = (R.rooms || []).map((r) => trow([esc(r.name), fmt(r.weight, 1), r.still ? `<span class="pill warn">${tr("steht still")}</span>` : fmt(r.temp, 2), fmt(r.temp_smooth, 2), fmt(r.room_target, 2), signed(r.error_smooth_k ?? r.error_k, 2), signed(r.d, 2), signed(r.d_1h, 2), signed(r.d_3h, 2), r.model && r.model.accepted ? tr("Modell") : tr("konstant")])).join("");
   const mrows = (R.rooms || []).map((r) => {
     const m = r.model || {};
     const st = !r.model ? tr("noch nicht gelernt") : m.status === "ok" ? (m.accepted ? "✔" : tr("✘ nicht besser als konstant")) : esc(m.status === "too_little_data" ? tr("zu wenig Daten") : m.status === "no_history" ? tr("kein Verlauf") : m.status || "–");

@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
-from .. import outputs
+from .. import outputs, standstill
 from ..i18n import N_, t
 from ..i18n import num as _de
 
@@ -247,7 +247,14 @@ def cop_sentence(cop: Optional[Dict[str, Any]]) -> Optional[Dict[str, str]]:
 
 
 FALLBACK_DE = {"no plan": N_("kein gültiger Plan"), "fallback": N_("Beobachter nicht bereit – Heizkurve des Modells"),
-               "curve_outside_hours": N_("außerhalb von active_hours – Heizkurve")}
+               "curve_outside_hours": N_("außerhalb von active_hours – Heizkurve"), "observer not ready": N_("Beobachter nicht bereit")}
+
+
+STILL = {                       # 0.134.0: a room sensor without a new value for hours, by what follows (standstill.consequence)
+    "room": N_("{e} hat seit {h} h keinen neuen Wert, vielleicht ist die Batterie leer. Der Raum zählt nicht mit, bis sich der Wert wieder ändert."),
+    "curve": N_("{e} hat seit {h} h keinen neuen Wert, vielleicht ist die Batterie leer. FloorTwin heizt nach der gelernten Heizkurve, bis sich der Wert wieder ändert."),
+    "value": N_("{e} hat seit {h} h keinen neuen Wert, vielleicht ist die Batterie leer. FloorTwin rechnet mit dem alten Wert weiter, weil die Heizkurve als Ersatz "
+                "ausgeschaltet ist (fallback_room_missing_min = 0).")}
 
 
 def explain(row: Optional[Dict[str, Any]], lock_minutes: Optional[float] = None,
@@ -262,7 +269,12 @@ def explain(row: Optional[Dict[str, Any]], lock_minutes: Optional[float] = None,
         out.append(_item("Legacy-Add-on aktiv", t("es schreibt noch sensor.ml_heating_state. FloorTwin sendet erst, "
                                                   "wenn es {wait} nichts mehr geschrieben hat – Legacy-Add-on stoppen.",
                                                   wait=wait)))
-    if row.get("room_fallback"):                     # 0.92.3
+    still = row.get("standstill") if isinstance(row.get("standstill"), dict) else {}                         # 0.134.0
+    names = standstill.watched() if still else {}
+    for e, f in still.items():
+        if f.get("does") in STILL:
+            out.append(_item("Raumfühler steht still", t(STILL[f["does"]], e=f"{names[e]} ({e})" if names.get(e) else e, h=_de(f.get("hours"), 0))))
+    if row.get("room_fallback") and not (row["room_fallback"] or {}).get("still"):                     # 0.92.3
         out.append(_item("Raumfühler fehlt", t("seit {n} min kein Raumwert – FloorTwin sendet die Heizkurve des "
                                                "Modells aus Ziel und Außentemperatur.",
                                                n=_de((row["room_fallback"] or {}).get("missing_min"), 0))))
@@ -289,11 +301,12 @@ def explain(row: Optional[Dict[str, Any]], lock_minutes: Optional[float] = None,
     if row.get("status") == outputs.STATE_ERROR:
         out.append(_item("Fehler", t("der letzte Regelzyklus brach ab ({e}), es wurde kein Vorlauf berechnet. Einzelheiten stehen im Protokoll des Add-ons.",
                                      e=row.get("error"))))
-    if row.get("storage_fallback"):
+    if row.get("storage_fallback") and not row.get("room_fallback"):        # 0.134.0: the room sensor's item says it then
         raw = str(row["storage_fallback"])
         why = t(FALLBACK_DE[raw]) if raw in FALLBACK_DE else raw
-        out.append(_item("Speicherplan nicht ausgeführt", t("({why}). In diesem Zyklus hält Regler C das Ziel ohne "
-                                                            "Preis-/PV-Offsets.", why=why)))
+        curve = (row.get("C") or {}).get("source") in ("fallback", "curve_outside_hours")
+        out.append(_item("Speicherplan nicht ausgeführt", t("({why}). In diesem Zyklus gilt die gelernte Heizkurve.", why=why) if curve
+                         else t("({why}). In diesem Zyklus hält Regler C das Ziel ohne Preis-/PV-Offsets.", why=why)))
     if row.get("blocking"):
         reasons = ", ".join(str(r) for r in row["blocking"]) if isinstance(row["blocking"], list) else str(row["blocking"])
         from .data import hp_state

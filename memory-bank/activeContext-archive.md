@@ -2,6 +2,13 @@
 Entries are kept as they were written: "Next", "Open" and "Current focus" in here are outdated. The current state and
 the open questions are in activeContext.md. New blocks go directly below this comment, newest first, unchanged. -->
 
+## Versions 0.127.0 to 0.129.0, moved on 2027-01-01 with 0.134.0
+- 0.129.0 (30 Dec): the 0.5 kWh of the calm control are an option (`hp_freq_limit_window_budget_kwh`, 0.1 to 1.0), asked for by the
+  owner; edited on the card of `hp_freq_limit_window`, released together with it.
+- 0.128.1 (30 Dec): "Modell & Fit" opens again (found by the owner; a function name used twice in `app.js`, broken since 0.128.0 in every mode).
+- 0.128.0 (30 Dec): hydraulic balancing: test change and before/after comparison (`balance_compare`), under trial. His valves are unchanged so far.
+- 0.127.0 (30 Dec): the three options of 0.110.0 released by the owner, on by default, now in the expert settings.
+
 ## Versions 0.122.0 to 0.126.0, moved on 2026-12-31 with 0.133.1
 - 0.126.0 (30 Dec): owner's rule: everything new is checked with the storage plan and with controller C (`tests/test_both_modes.py`).
   Found with it: heating windows without a defrost, account and lowering log while controller C heats. Tuning at once when switched on.

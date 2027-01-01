@@ -22,7 +22,7 @@ import numpy as np
 
 from . import balance_job, import_job, blocking, comfortguard, copmap_job, building, cforecast, config, ctune, dfprofile, freqctl, freqlimit, hpdelay, hpdrive, hpprofile, hpsim, controller, cooling, defrostdue, fit, fireplace, forecast, heatwindow, livefile, loadforecast, loosefix, outputs, dhw, dhw_calib, pricefill, presence, pricing, rooms, storage
 from . import model as tn
-from . import gains, health, household, lowering, missingheat, solar, stats, sunestimate, units
+from . import gains, health, household, lowering, missingheat, solar, standstill, stats, sunestimate, units
 from . import state as state_store
 from .ha import _json_safe
 from .observer import LEADS_H, MAX_GAP_S, REPLAY_H, Observer, active_params, iso, num, read_measurement, rnd
@@ -119,6 +119,7 @@ class FloorTwin:
         self._fl_tick: Optional[Dict[str, Any]] = None
         self._last_status: Optional[int] = None              # 0.89.0: fast re-publish after outages
         self._failed = 0                                     # 0.133.1: cycles in a row that ended with an error
+        self._still: Dict[str, Dict[str, Any]] = {}          # 0.134.0: the room sensors that stand still in this cycle
         self._last_t = 0.0
         self._last_sent = False
         self._probe_t = 0.0
@@ -600,6 +601,24 @@ class FloorTwin:
             _as_off(states, hangs)
             row["status_hangs"] = {e: round(h, 1) for e, h in hangs.items()}
 
+    def _standing_still(self, states: Dict[str, Any], now: float, row: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+        """0.134.0: the room sensors that have shown an old value for hours (:mod:`floortwin.standstill`), also while
+        ``room_sensor_standstill`` is off: then they are only logged."""
+        try:
+            found = standstill.update(self.state, self.ha, states, now)
+        except Exception:
+            LOGGER.warning("Room sensors not checked for a standstill", exc_info=True)
+            return {}
+        if found:
+            row["standstill"] = {e: dict(f, since=iso(f["since"]), hours=round((now - f["since"]) / 3600.0, 1)) for e, f in found.items()}
+        return found
+
+    def _without_standing_still(self, states: Dict[str, Any], found: Dict[str, Dict[str, Any]]) -> None:
+        """They count as missing (in ``states``, so everything that reads them sees the same): the learned heating curve
+        takes over at once, a single room leaves the weighted mean."""
+        for e in standstill.left_out({"standstill": found}):
+            states[e] = dict(states.get(e) or {"entity_id": e}, state="unavailable")
+
     def _hold_inputs(self, states: Dict[str, Any], now: float, row: Dict[str, Any]) -> None:
         """0.133.1: target or heating control without a value for ``fallback_room_missing_min`` – go on with the last one
         (in ``states``, so the plan and controller C see the same).  Before, nothing was sent for as long as it
@@ -732,16 +751,18 @@ class FloorTwin:
     def _room_missing(self, now: float, m: Any, target: Optional[float], row: Dict[str, Any]) -> bool:
         """0.92.3: True when the room sensor has been missing for ``fallback_room_missing_min`` and
         the model heating curve should be sent (target and outdoor known).  Before, nothing was sent
-        and the heat pump kept the last supply setpoint for as long as the sensor was away."""
+        and the heat pump kept the last supply setpoint for as long as the sensor was away.
+        0.134.0: a sensor that stands still has been missing since its last new value, so the curve comes at once."""
         if m.room is not None:
             self.state.pop("room_missing_since", None)
             return False
-        since = float(self.state.setdefault("room_missing_since", float(now)))
+        still = self._still.get(str(config.INDOOR_TEMP_ENTITY)) or {}
+        since = float(still["since"] if still.get("does") == "curve" else self.state.setdefault("room_missing_since", float(now)))
         missing_min = (now - since) / 60.0
         limit = float(config.FALLBACK_ROOM_MISSING_MIN or 0)
-        if limit <= 0 or missing_min < limit or target is None or m.outdoor is None:
+        if limit <= 0 or (missing_min < limit and not still.get("does")) or target is None or m.outdoor is None:
             return False
-        row["room_fallback"] = {"missing_min": round(missing_min), "since": iso(since)}
+        row["room_fallback"] = {"missing_min": round(missing_min), "since": iso(since), **({"still": True} if still.get("does") else {})}
         LOGGER.warning("Room temperature missing for %.0f min – sending the model heating curve", missing_min)
         return True
 
@@ -836,11 +857,13 @@ class FloorTwin:
             return row
         # 0.56.0: the legacy lock comes first – the off / cooling / blocking / missing paths
         # below also publish (status, blocking setpoint) and must not write while it runs.
+        self._still = still = self._standing_still(states, now, row)
         try:                                     # 0.89.0: sensor health, outage notifications
-            row["health"] = health.update(self.ha, states, now, pub, self._hanging())
+            row["health"] = health.update(self.ha, states, now, pub, self._hanging(), still)
             health.maybe_start_history(self.ha, now)
         except Exception:
             LOGGER.warning("Sensor health check failed", exc_info=True)
+        self._without_standing_still(states, still)          # after the check, which must see the sensor as it is
         if pub.active and outputs.legacy_active(states):
             LOGGER.warning("Legacy add-on still active – FloorTwin does not send (stop the legacy add-on)")
             pub.active = False

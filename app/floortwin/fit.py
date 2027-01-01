@@ -38,7 +38,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
-from . import config, history_overlay, location, solar
+from . import config, history_overlay, location, solar, standstill
 from . import data as tdd
 from . import model as tn
 
@@ -1183,6 +1183,7 @@ def run(do_ingest: bool = True, do_fit: bool = True, ha_client: Any = None) -> D
         measured, store = store, sunestimate.apply(store)
     else:
         measured = store
+    store = standstill.without(store)           # 0.134.0: not from a room sensor that stood still
     if do_fit:
         try:                                    # fireplace heat and course from its temperature (0.35.0)
             from . import fireplace
@@ -1296,7 +1297,7 @@ def main(argv=None) -> int:
     if args.controller_c:
         from . import ctune, sunestimate
         store = load_store()
-        ctune.nightly(sunestimate.apply(store) if solar.estimated() else store)
+        ctune.nightly(standstill.without(sunestimate.apply(store) if solar.estimated() else store))
         return 0
     summary = run(do_ingest=not args.no_ingest, do_fit=not args.no_fit)
     fit = summary.get("fit") or {}

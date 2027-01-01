@@ -12,7 +12,8 @@ import os
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
-from .. import config
+from .. import config, outputs
+from ..i18n import N_, t
 
 LOGGER = logging.getLogger(__name__)
 
@@ -98,12 +99,56 @@ def _has_controller(row: Dict[str, Any]) -> bool:
 
 def current() -> tuple:
     """0.73.0: the newest cycle and, while it lacks controller C's values (a lock returns before C),
-    the newest cycle that has them."""
+    the newest cycle that has them (without its storage plan, once that no longer says what comes)."""
     row = last_cycle()
     prev = None
     if row is not None and not _has_controller(row):
         prev = last_cycle_with(_has_controller)
+        if prev and prev.get("storage") and newest_plan() is None:                       # 0.134.0
+            prev = {k: v for k, v in prev.items() if k != "storage"}
     return row, prev
+
+
+FORECAST_MAX_AGE_S = 3600.0                         # an older plan or forecast no longer says what comes
+CURVE_SOURCES = ("room_missing", "fallback")        # the heating curve heats and nothing is planned (cycle.py)
+NO_FORECAST = {outputs.STATE_OFF: N_("Die Heizung ist aus, deshalb gibt es keine Vorschau."),
+               outputs.STATE_COOLING_INACTIVE: N_("Im Kühlbetrieb gibt es keine Vorschau."),
+               outputs.STATE_MISSING_SENSORS: N_("Ein Fühler fehlt, deshalb gibt es keine Vorschau."),
+               "curve": N_("Gerade gilt die gelernte Heizkurve, deshalb gibt es keine Vorschau.")}
+
+
+def _by_curve(row: Dict[str, Any]) -> bool:
+    return (row.get("C") or {}).get("source") in CURVE_SOURCES
+
+
+def nothing_planned(row: Dict[str, Any]) -> bool:
+    """0.134.0: this cycle ends every plan and forecast before it: the heating curve heats (room temperature missing,
+    observer not ready), the heating is off or cools.  Hot water, a defrost or an error end nothing."""
+    return _by_curve(row) or row.get("status") in (outputs.STATE_OFF, outputs.STATE_COOLING_INACTIVE)
+
+
+def newest_plan(rows: Optional[List[Dict[str, Any]]] = None) -> Optional[Dict[str, Any]]:
+    """The newest cycle (of ``rows``, oldest first, or of the log) whose storage plan still says what comes, or None."""
+    newest = None
+    for row in reversed(rows) if rows else _tail_lines(log_path(), lambda r: False):
+        at = _parse_ts(row.get("ts"))
+        newest = newest or at
+        if nothing_planned(row) or (at and newest and (newest - at).total_seconds() > FORECAST_MAX_AGE_S):
+            return None
+        if (row.get("storage") or {}).get("heat_kw"):
+            return row
+    return None
+
+
+def no_forecast_text(rows: List[Dict[str, Any]]) -> Optional[str]:
+    """Why nothing is planned, in a sentence; None when the rows do not tell."""
+    for row in reversed(rows[-12:]):
+        key = "curve" if _by_curve(row) else row.get("status")
+        if key in NO_FORECAST:
+            return t(NO_FORECAST[key])
+        if (row.get("C") or {}).get("source"):
+            return None
+    return None
 
 
 def hp_state(row: Dict[str, Any]) -> str:
@@ -133,7 +178,7 @@ def hp_state(row: Dict[str, Any]) -> str:
 
 def cop_context(row: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     """0.73.0: the plan's COP this hour and the defrost profile's breakdown at its conditions."""
-    plan_row = row if (row or {}).get("storage", {}).get("heat_kw") else last_cycle("storage")
+    plan_row = row if (row or {}).get("storage", {}).get("heat_kw") else newest_plan()
     sto = (plan_row or {}).get("storage") or {}
     cops = sto.get("cop") or []
     if not cops or cops[0] is None:
@@ -310,9 +355,6 @@ def plan_pauses(sto: Dict[str, Any], start_ts: Optional[str] = None) -> List[Dic
     return out
 
 
-C_FORECAST_MAX_AGE_S = 3600.0
-
-
 def c_in_charge(row: Optional[Dict[str, Any]]) -> bool:
     """0.125.0: controller C heats, not the storage plan: chosen, or because there is no valid plan.  A cycle
     that says neither (hot water, defrost) goes by the option."""
@@ -326,9 +368,11 @@ def c_forecast(rows: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
         return None
     newest = _parse_ts(rows[-1].get("ts"))
     for r in reversed(rows[-12:]):
+        if nothing_planned(r):                           # 0.134.0
+            return None
         if (r.get("c_forecast") or {}).get("heat_kw"):
             at = _parse_ts(r.get("ts"))
-            return r if at and newest and (newest - at).total_seconds() <= C_FORECAST_MAX_AGE_S else None
+            return r if at and newest and (newest - at).total_seconds() <= FORECAST_MAX_AGE_S else None
     return None
 
 
@@ -376,7 +420,7 @@ def timeline(hours: float = 24.0) -> Dict[str, Any]:
             "ctl": c.get("source"),                      # 0.125.0: who heated – the band follows it
             "pv_sur": _f(((r.get("storage") or {}).get("pv_surplus_kw") or [None])[0]),
         })
-    row = rows[-1] if rows and (rows[-1].get("storage") or {}).get("heat_kw") else last_cycle("storage")
+    row = newest_plan(rows)
     plan = []
     if row:
         sto = row.get("storage") or {}
@@ -422,8 +466,10 @@ def timeline(hours: float = 24.0) -> Dict[str, Any]:
     band = {"c_k": COMFORT_C_BAND_K, "below_k": _f(getattr(config, "PRICE_EXPENSIVE_OFFSET_K", 0.0)),
             "above_k": _f(getattr(config, "PRICE_CHEAP_OFFSET_K", 0.0)),
             "pv_k": _f(getattr(config, "PV_OFFSET_K", 0.0))}
+    why_none = None if plan else no_forecast_text(rows)                     # 0.134.0
     return {"history": hist, "plan": plan, "plan_ts": (own or row or {}).get("ts"), "band": band,
-            "controls": "C" if c_in_charge(rows[-1] if rows else None) else "storage",
+            "controls": None if why_none else "C" if c_in_charge(rows[-1] if rows else None) else "storage",
+            "no_plan": why_none,
             "has_plan": bool(row) and str(config.STORAGE_MODE) != "off",
             "dhw_window": dhw_window(row, newest),
             "costs": {k: _f((row or {}).get("storage", {}).get(k)) for k in
@@ -524,8 +570,8 @@ def loop_view(row: Optional[Dict[str, Any]], prev: Optional[Dict[str, Any]] = No
     st = row.get("state") or {}
     fl = row.get("freqlimit") or {}
     sto = row.get("storage") or {}
-    if not sto.get("heat_kw"):                       # 0.73.0: a lock has no plan block – show the last plan
-        sto = (last_cycle("storage") or {}).get("storage") or {}
+    if not sto.get("heat_kw"):                       # 0.73.0: a cycle without a plan – show the last one while it counts
+        sto = (newest_plan() or {}).get("storage") or {}
         if sto.get("heat_kw") and n["plan_kw"] is None:
             n["plan_kw"] = _f(sto["heat_kw"][0], 3)
             n["pause"] = plan_pauses(sto)
@@ -536,7 +582,7 @@ def loop_view(row: Optional[Dict[str, Any]], prev: Optional[Dict[str, Any]] = No
         "input": {"target": n["target"], "price_ct": None if price is None else round(price * 100, 1),
                   "outdoor": n["outdoor"], "pv_kw": n["pv_kw"],
                   "fire_kw": n["fire"].get("kw") if n["fire"].get("active") else None},
-        "plan": {"status": sto.get("status"), "heat_kw": n["plan_kw"], "savings_eur": n["savings_eur"],
+        "plan": {"on": str(config.STORAGE_MODE) != "off", "status": sto.get("status"), "heat_kw": n["plan_kw"], "savings_eur": n["savings_eur"],
                  "pauses": n["pause"], "solver": sto.get("solver"), "solve_ms": _f(sto.get("solve_ms"), 0),
                  "prices_known_hours": sto.get("prices_known_hours"),
                  "stored_diff_kwh": n.get("stored_diff_kwh"), "stored_diff_eur": n.get("stored_diff_eur"),

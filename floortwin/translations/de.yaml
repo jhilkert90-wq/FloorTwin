@@ -147,6 +147,15 @@ configuration:
   fallback_room_missing_min:
     name: '[Vorlauf] Heizkurve bei fehlendem Raumfühler nach min (Standard 30)'
     description: 'Liefert der Raumfühler so lange keinen Wert, sendet FloorTwin die Heizkurve des Modells aus Ziel und Außentemperatur, statt den letzten Vorlauf stehen zu lassen. Fehlen Solltemperatur oder Betriebsart so lange, gilt ihr letzter Wert weiter. 0 = nie.'
+  room_sensor_standstill:
+    name: '[Räume] Stehen gebliebene Raumfühler erkennen (in Erprobung)'
+    description: >-
+      Ein Raumfühler, der seit Stunden keinen neuen Wert hatte (Batterie leer), wird gemeldet und zählt nicht mehr, bis
+      sich sein Wert ändert: Die Heizkurve übernimmt, ein einzelner Raum fällt aus dem Raummittel heraus. Aus: wie
+      bisher. Schalter und Auswertung auf der Seite „Entwicklung“.
+  room_sensor_standstill_hours:
+    name: '[Räume] Raumfühler steht still ab h (Standard 6, in Erprobung)'
+    description: 'Ein Fühler steht still, wenn er mindestens so lange keinen neuen Wert hatte. Bei Fühlern mit groben Stufen wartet FloorTwin von selbst länger: doppelt so lange wie der längste Stillstand der letzten 7 Tage. Höher stellen, wenn ein heiler Fühler gemeldet wird. 3 bis 48.'
   outlet_round_digits:
     name: '[Vorlauf] Nachkommastellen'
     description: Rundung des gesendeten Vorlaufs.

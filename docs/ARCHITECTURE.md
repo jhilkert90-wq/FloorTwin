@@ -11,7 +11,9 @@ knowledge: `memory-bank/`.
 1. Read all states. After the health check `_hold_status` (0.108.2) puts the last value of unavailable on/off
    entities into `states` for up to `STATUS_HOLD_S` (30 min), so every reader sees the same (also
    `blocking_changed`). `_ignore_hanging` (0.133.2) then puts "off" there for a hot-water, disinfection or booster status
-   that has been on for `blocking.MAX_ON_H` (6 h) or a defrost status for `MAX_DEFROST_H` (2 h). Legacy lock first (0.56.0): when `outputs.legacy_active(states)` the publisher
+   that has been on for `blocking.MAX_ON_H` (6 h) or a defrost status for `MAX_DEFROST_H` (2 h). `_standing_still` (0.134.0)
+   runs before the health check, `_without_standing_still` after it puts "unavailable" there for a room sensor that stands still
+   (`standstill.py`, only with `room_sensor_standstill`). Legacy lock first (0.56.0): when `outputs.legacy_active(states)` the publisher
    turns inactive before any path that publishes (off, cooling, blocking, missing sensors). Climate
    mode from `heating_control_entity` (`config.climate_mode`: heat, auto, heat_cool, on → heating, cool → cooling;
    empty → always heating, 0.56.0). `_hold_inputs` (0.133.1) puts the last target and mode into `states` once they
@@ -468,7 +470,8 @@ Checked on the owner's house: Cr +1 %, Cs +1 %, R +7 %, U −2 % vs the fit.
   - `_tail_lines` reads the log backwards in chunks; `last_cycle(need)` and
     `recent_cycles(hours)` build on it.
   - Views: `now_view`, `timeline(hours)` (history plus the newest storage plan, band from the
-    price offsets) and `loop_view` (the blocks of the control-loop diagram).
+    price offsets) and `loop_view` (the blocks of the control-loop diagram). `newest_plan` ends the plan
+    when the heating curve takes over, the heating is off or the plan is an hour old (0.134.0).
 - `web/hp.py` (0.64.0): views for the Verlauf and Wärmepumpe pages.
   - `history(hours)`: per-cycle series bucketed to at most 600 points, plan values as a series
     shifted by +1 h, and range statistics (heat energy skips log gaps over 30 min);
@@ -1505,10 +1508,16 @@ in the row only while the option is on, so old and new rows can stand side by si
   `dhw.track(known=False)` ends the charge without learning, `health.update(hangs=)` reports it (state `hangs`),
   `web/live._overlay` shows the same, and `blocking_changed` answers yes only once it really is off. `data._hangs` and
   `dhw_calib.evaluate` leave such hours out of the history.
+- A room sensor that stands still (`standstill.py`, `room_sensor_standstill`, 0.134.0, under trial): `update` runs in every cycle before the
+  health check, also while the option is off. `state["room_still"]` = `first` (watched since), `since` (last new value), `flags` (found: value, since,
+  used), `log` (ended ones, 400 days). `limit_h` takes `still_h` from `health.history_stats` (`longest_h`). What follows is `consequence`:
+  `curve`, `room`, `value` (`fallback_room_missing_min` = 0) or None (off). `left_out(row)` names the sensors the cycle masked as unavailable; `web/live`
+  and `web/roomsview` use it, so the pages agree with the control. Learning: `without(store)` in `fit.run`, `without_rooms` in `rooms.nightly` and
+  `balance_job`; the stored grids are not changed.
 - Logs are read with `errors="replace"` (0.133.2; `tests/test_log_rotation.py` finds a reader without it). `fit.running` ends a run
   after `MAX_RUN_H`. `config.typed` cleans entity ids.
 - Tests: `tests/test_review_cycle.py` (closed loop on the simulated house in all three storage modes), `tests/test_review_parts.py`,
-  `tests/test_status_hangs.py`.
+  `tests/test_status_hangs.py`, `tests/test_standstill.py`.
 
 ## Heartbeat (`heartbeat.py`, 0.98.0)
 `__main__.run_forever` calls `beat()` around every cycle; `heartbeat.Watch` in the web process

@@ -172,7 +172,8 @@ formula is in [docs/REFERENCE.md](docs/REFERENCE.md).
 - **Access:** FloorTwin reads and writes only its own folder. The dashboard is reached through Home
   Assistant; the port without a login (read-only) is off unless you switch it on.
 - **Outages:** after Home Assistant was unreachable or restarted, FloorTwin writes its sensors
-  again within about a minute; an unavailable heating control counts as missing sensors.
+  again within about a minute; an unavailable heating control counts as missing sensors. A room sensor with an empty
+  battery that keeps its last value is noticed too (under trial).
 - FloorTwin can run **next to or instead of** the earlier add-on
   [ML Heating Underfloor](https://github.com/jhilkert90-wq/ml_heating_underfloor): the shared
   sensors keep their entity ids, and FloorTwin never sends while that add-on is active.

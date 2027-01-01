@@ -25,7 +25,7 @@ import time
 from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from . import config, pvforecast, units
+from . import config, pvforecast, standstill, units
 from .i18n import t
 
 LOGGER = logging.getLogger(__name__)
@@ -35,6 +35,7 @@ NOTIFY_ENTITY = "sensor.floortwin_notification"
 BAD_STATES = ("unavailable", "unknown", "", "nan", "inf", "-inf")   # 0.95.1: nan / inf = no value
 IMPLAUSIBLE = "implausible"
 HANGS = "hangs"                                      # 0.133.2: a hot-water or defrost status on for hours
+STILL = "still"                                      # 0.134.0: a room sensor without a new value for hours
 CONFIRM_MIN = 5.0
 MAX_EVENTS = 200
 HISTORY_DAYS = 7
@@ -167,6 +168,8 @@ def _message(events: List[Dict[str, Any]]) -> str:
             parts.append(t("Unmöglicher Messwert, FloorTwin verwendet ihn nicht: {role} ({entity})", role=ev["role"], entity=ev["entity"]))
         elif ev["kind"] == "failed" and ev.get("state") == HANGS:
             parts.append(t("Hängt seit Stunden auf „an“, FloorTwin regelt ohne ihn weiter: {role} ({entity})", role=ev["role"], entity=ev["entity"]))
+        elif ev["kind"] == "failed" and ev.get("state") == STILL:
+            parts.append(_still_text(ev))
         elif ev["kind"] == "failed":
             parts.append(t("Ausgefallen: {role} ({entity})", role=ev["role"], entity=ev["entity"]))
         elif ev["kind"] == "recovered":
@@ -180,12 +183,24 @@ def _message(events: List[Dict[str, Any]]) -> str:
     return "; ".join(parts)
 
 
-def update(ha: Any, states: Dict[str, Any], now: float, pub: Any = None, hangs: Iterable[str] = ()) -> Dict[str, Any]:
+def _still_text(ev: Dict[str, Any]) -> str:
+    """0.134.0: a room sensor stands still (battery empty?) and what FloorTwin does about it."""
+    h = round((float(_ts(ev["at"]) or 0.0) - float(_ts(ev["since"]) or 0.0)) / 3600.0)
+    what = {"curve": t("FloorTwin heizt ohne ihn nach der Heizkurve"), "value": t("FloorTwin rechnet mit dem alten Wert weiter")}.get(
+        str(ev.get("does")), t("der Raum zählt nicht mehr mit"))
+    return t("Seit {h} h kein neuer Wert (Batterie leer?), {what}: {role} ({entity})", h=h, what=what, role=ev["role"], entity=ev["entity"])
+
+
+def update(ha: Any, states: Dict[str, Any], now: float, pub: Any = None, hangs: Iterable[str] = (),
+           still: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:
     """Check the inputs of this cycle, record events, write the notification sensor.  ``hangs``: the status
-    entities the last cycle left out (:func:`floortwin.blocking.hanging`)."""
+    entities the last cycle left out (:func:`floortwin.blocking.hanging`).  ``still``: the room sensors that stand still
+    (:func:`floortwin.standstill.update`), {entity: {"since": …, "does": what follows, None while switched off}}."""
     watched = inputs()
     roles = dict(watched)
-    bad = {**{e: HANGS for e in hangs if e in roles}, **failed_now(states, watched)}
+    idle = {e for e, f in (still or {}).items() if not f.get("does")}        # switched off: seen, not reported
+    still = {e: f for e, f in (still or {}).items() if e in roles and e not in idle}
+    bad = {**{e: HANGS for e in hangs if e in roles}, **{e: STILL for e in still}, **failed_now(states, watched)}
     with _LOCK:
         data = load()
         pending: Dict[str, str] = dict(data.get("pending") or {})     # seen failed, not yet confirmed
@@ -200,6 +215,12 @@ def update(ha: Any, states: Dict[str, Any], now: float, pub: Any = None, hangs: 
                         "at": _iso(now), "since": down, "minutes": round(minutes, 1)})
         for entity, state in bad.items():
             if entity in failed:
+                continue
+            if state == STILL:                    # waited for hours already
+                failed[entity] = _iso(float(still[entity]["since"]))
+                pending.pop(entity, None)
+                new.append({"kind": "failed", "entity": entity, "role": roles[entity], "at": _iso(now), "since": failed[entity],
+                            "state": state, "does": still[entity].get("does")})
                 continue
             since = pending.get(entity)
             if since is None:
@@ -221,7 +242,7 @@ def update(ha: Any, states: Dict[str, Any], now: float, pub: Any = None, hangs: 
                     new.append({"kind": "short", "entity": entity, "role": roles[entity],
                                 "at": _iso(now), "since": since, "minutes": round(minutes, 1)})
         for entity in list(failed):
-            if entity not in roles:                # no longer configured: dropped without an event
+            if entity not in roles or (entity in idle and entity not in bad):       # no longer configured or reported: no event
                 failed.pop(entity)
                 continue
             if entity not in bad:
@@ -243,7 +264,7 @@ def update(ha: Any, states: Dict[str, Any], now: float, pub: Any = None, hangs: 
             if isinstance(st, dict):
                 values[entity] = [str(st.get("state", ""))[:40], (st.get("attributes") or {}).get("unit_of_measurement")]
         data.update(pending=pending, failed=failed, counts=counts, events=events, checked_at=_iso(now),
-                    watched=len(watched), values=values)
+                    watched=len(watched), values=values, still=sorted(still))
         save(data)
     for ev in new:
         LOGGER.warning("Sensor health: %s %s %s", ev["kind"], ev.get("entity"), ev.get("minutes", ""))
@@ -329,12 +350,15 @@ def history_stats(ha: Any, now: Optional[float] = None) -> Optional[Dict[str, An
     if not isinstance(raw, list):
         return None
     per: Dict[str, Any] = {e: {"n": 0, "minutes": 0.0, "last": None, "seen": False} for e, _ in watched}
+    room_sensors = standstill.watched()                  # 0.134.0
     for series in raw:
         if not isinstance(series, list) or not series or not isinstance(series[0], dict):
             continue
         ent = series[0].get("entity_id")
         if ent in per:
             per[ent] = dict(outages_from_history(series, start, now), seen=True)
+            if ent in room_sensors:
+                per[ent]["still_h"] = standstill.longest_h(series, start)
     out = {"at": _iso(now), "days": HISTORY_DAYS, "per": per}
     with _LOCK:
         data = load()
@@ -376,7 +400,7 @@ def view() -> Dict[str, Any]:
         v = values.get(entity) or [None, None]
         rows.append({
             "entity": entity, "role": role, "state": v[0], "unit": v[1],
-            "failed_since": failed.get(entity), "pending_since": pending.get(entity),
+            "failed_since": failed.get(entity), "pending_since": pending.get(entity), "still": entity in (data.get("still") or []),
             "outages_7d": h.get("n"), "minutes_7d": h.get("minutes"), "last_outage": h.get("last"),
             "outages_seen": (counts.get(entity) or {}).get("n", 0),
         })

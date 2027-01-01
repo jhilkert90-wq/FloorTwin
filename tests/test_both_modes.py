@@ -143,3 +143,24 @@ def test_heating_curve_counts_the_open_valve(mode, caplog):
     if mode != "off":
         assert sto["curve_valve_kwh"] > 0.0
     assert any(h.get("vo") == 1.0 for h in stats.load_plan()["hours"].values())
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_the_suns_heat_counts_and_is_shown(mode, caplog):
+    """The arrow from PV to the room: with every controller the same sun is shown, and the control wants less heat for it."""
+    from floortwin.web import data
+    demand = {}
+    for pv in (0.0, 2000.0):
+        ha, house = _house(mode, set())
+        ha.values["sensor.pv"] = pv
+        ft = cycle.FloorTwin(ha)
+        ft.observer.state.update(t=T0 - 600, x=[house.tr, house.ts, 0.0], P=[[4e-4, 0, 0], [0, 0.05, 0], [0, 0, 1e-4]])
+        row = ft.run_cycle(T0)
+        _check(mode, ha, [row], caplog)
+        shown = data.now_view(row)["sun_heat_kw"]
+        assert shown == 0.0 if pv == 0.0 else shown > 1.0
+        demand[pv] = row["C"]["slab_steady"] if mode != "active" else row["storage"]["heat_kw"]
+    if mode == "active":
+        assert sum(demand[2000.0]) < sum(demand[0.0])
+    else:
+        assert demand[2000.0] < demand[0.0]

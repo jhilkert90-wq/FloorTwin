@@ -295,7 +295,7 @@ Browser beginnt mit Standard. Ein Link auf eine Diagnoseseite (z. B. *Heizkreise
 
 | Seite | Was du siehst |
 |---|---|
-| **Übersicht** | Energiefluss jetzt, den Plan von heute als Streifen, „Warum macht der Regler das?“, Raum, Wärmepumpe, *Im Komfortband* (unten) und die Ersparnis |
+| **Übersicht** | Energiefluss jetzt (der Pfeil von PV zum Raum ist die Sonnenwärme durch die Fenster, aus der PV-Leistung geschätzt), den Plan von heute als Streifen, „Warum macht der Regler das?“, Raum, Wärmepumpe, *Im Komfortband* (unten) und die Ersparnis |
 | **Plan & Speicher** | die letzten 24 h und den Plan auf einer Zeitachse, Ersparnis und Kosten des Plans und die Ersparnis je Plan; in *Experte* auch die Stundentabelle, Wärme, Preis und Grenzen je Stunde, Raumband, Estrich, COP, eine Was-wäre-wenn-Simulation, geplant gegen geliefert und Nachrechnungen vergangener Tage |
 | **Statistik** | Wärme, Strom, Arbeitszahl (COP über den Zeitraum) und Kosten je Tag, Woche, Monat und Jahr; Heizen und Warmwasser getrennt; Ersparnis gegen zwei Vergleiche (unten) |
 | **Wärmepumpe & Warmwasser** | die Wärmepumpe jetzt, ihre Frequenzbegrenzung und die Abtauungen von heute, dann Warmwasserspeicher und Plan (falls eingerichtet); in *Experte* das gelernte Leistungsprofil, die Diagramme zu Begrenzung und Abtauung und die Lernknöpfe |

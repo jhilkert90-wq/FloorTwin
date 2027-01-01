@@ -1,13 +1,14 @@
 # Active context
 
-_Last updated: 2027-01-01 (0.134.0)_
+_Last updated: 2027-01-01 (0.135.0)_
 
 Only what a new session needs. Keep this file below 15 KB: replace outdated text instead of adding a section per
 release, and move finished blocks unchanged to the top of `activeContext-archive.md`.
 
 ## Current state
-- FloorTwin (newest version 0.134.0) controls the owner's heating (`mode: active`, weighted room control since 2026-12-19). Since 30 Dec 14:23
+- FloorTwin (newest version 0.135.0) controls the owner's heating (`mode: active`, weighted room control since 2026-12-19). Since 30 Dec 14:23
   controller C is in charge (`storage_mode: shadow`, `cascade_autotune` on), before that the storage plan. `productContext.md` describes the installation.
+- 0.135.0 (1 Jan): arrow with the sun's heat from PV to the room in "Energiefluss jetzt" (`data.sun_heat`), approved by the owner; display only.
 - 0.134.0 (1 Jan): a room sensor that stands still (empty battery) is reported and the heating curve takes over (`room_sensor_standstill`), under
   trial; the owner chose it on a decision card. His room temperature is a mean of several sensors, so for him it finds the single rooms.
 - 0.133.2 (31 Dec): second part of the review: a hot-water or defrost status that hangs on "on" counts as off after 6 / 2 hours; entities typed with a
@@ -65,7 +66,7 @@ Export of 30 Dec: all on except `two_node_fit_heat_balance`, `sun_season`, `sun_
 
 ## Next steps
 0. The full list of open work is `plans/ROADMAP.md` ("Open list"); the dates are on the owner's review page.
-1. The owner updates to 0.134.0, switches on the new options of 0.133.0 and 0.134.0 and lets controller C heat for 1–2 days. He creates the automation
+1. The owner updates to 0.135.0, switches on the new options of 0.133.0 and 0.134.0 and lets controller C heat for 1–2 days. He creates the automation
    "FloorTwin silent" with the lines for his frequency limit (`DOCS.md`; asked for and sent on 1 Jan): the limit goes through an automation of his own.
 2. The owner sends an export after a few days up to a week. Check the open questions 1 to 8 with it.
 3. Ask the owner for the release of each feature that is ready.

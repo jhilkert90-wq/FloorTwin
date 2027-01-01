@@ -1130,6 +1130,8 @@
  "Sonnenschutz über den Tag": "Sun protection over the day",
  "Sonnenwärme am Nachmittag (zusätzlich)": "Afternoon solar heat (additional)",
  "Sonnenwärme je kW PV": "Solar heat per kW PV",
+ "Sonne {0} kW": "Sun {0} kW",
+ "Sonnenwärme im Raum, aus der PV-Leistung geschätzt. Die Regelung rechnet mit ihr, auch ohne PV-Überschuss.": "Sun heat in the room, estimated from the PV power. The control counts on it, also without a PV surplus.",
  "Sonstiges": "Other",
  "Spanne im Zeitraum": "Range in the period",
  "Sparsam": "Economical",

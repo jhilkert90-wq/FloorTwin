@@ -8,6 +8,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.135.0] - 2027-01-01
+
+### Added
+- **The sun's heat in "Energiefluss jetzt".** An arrow leads from PV to the room with the heat the sun gives the room now, as the fireplace has one. The
+  control has always counted on this heat, with the storage plan as with controller C, also without a PV surplus; only the picture lacked it. The number is
+  estimated from the PV power with the values learned for your house and the sun protection, and follows both live. Without sun there is no arrow.
+
 ## [0.134.0] - 2027-01-01
 
 ### Added
@@ -2959,7 +2966,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.134.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.135.0...HEAD
+[0.135.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.134.0...v0.135.0
 [0.134.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.133.2...v0.134.0
 [0.133.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.133.1...v0.133.2
 [0.133.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.133.0...v0.133.1

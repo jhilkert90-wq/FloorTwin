@@ -1,5 +1,9 @@
 # Progress
 
+## Added (0.135.0)
+- "Energiefluss jetzt": arrow from PV to the room with the sun's heat (`web/data.sun_heat`, live PV and sun protection). Tests: `tests/test_live.py`,
+  `tests/test_both_modes.py` (the sun lowers the demand of plan and controller C, the same heat is shown).
+
 ## Added / fixed (0.134.0)
 - Under trial: `room_sensor_standstill` (`standstill.py`, `cycle._standing_still`): a room sensor without a new value for hours is reported and counts as
   missing (heating curve, out of the room mean, not learned from). Tests: `tests/test_standstill.py`, every control test in all three storage modes.

@@ -70,6 +70,8 @@ def _overlay(r: Dict[str, Any], sts: Dict[str, Any], now: float) -> Dict[str, An
             meas[k] = getattr(m, k)
     if value(sts, config.PV_POWER_ENTITY) is not None:
         meas["pv_kw"] = m.pv_kw
+    if config.SUN_PROTECTION_ENTITY and HAClient.get_state(config.SUN_PROTECTION_ENTITY, sts, is_binary=True) is not None:
+        meas["sun"] = m.sun
     known = {e for e in config.blocking_entities() if HAClient.get_state(e, sts, is_binary=True) is not None}
     if config.DHW_STATUS_ENTITY in known:
         meas["dhw"] = m.dhw

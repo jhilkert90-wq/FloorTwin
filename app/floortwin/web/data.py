@@ -287,6 +287,7 @@ def _now_view(row: Dict[str, Any]) -> Dict[str, Any]:
         "heat_kw": _f(m.get("power_kw"), 3),
         "outdoor": _f(m.get("outdoor"), 1),
         "pv_kw": _f(m.get("pv_kw")),
+        "sun_heat_kw": sun_heat(row),
         "dhw_running": bool(m.get("dhw")),
         "hz": fl.get("freq_now_hz"),
         "cap_hz": fl.get("hz"),
@@ -322,6 +323,26 @@ def _now_view(row: Dict[str, Any]) -> Dict[str, Any]:
         "fire": fire_view(row),
         "steps": list(c.get("steps") or []),
     }
+
+
+def sun_heat(row: Dict[str, Any]) -> Optional[float]:
+    """Heat of the sun in the room [kW] as the control counts it: the PV power (without PV the estimated sun) with the
+    learned factors and the sun protection, at the time of the values.  Nothing else of the room's gains is in it."""
+    m = row.get("meas") or {}
+    try:
+        from .. import model as tn
+        from .. import solar
+        from ..observer import active_params, logged_sun_kw
+        sun = logged_sun_kw(m)
+        if sun is None:
+            return None
+        p, _ = active_params()
+        at = datetime.fromisoformat(str((row.get("live") or {}).get("ts") or row.get("ts"))).timestamp()
+        kw = tn.gains_kw(p, sun, m.get("sun") or 0.0, afternoon_share=tn.afternoon(at), season=solar.season(at)) - p.q0
+        return _f(max(0.0, float(kw)))
+    except Exception:                                            # noqa: BLE001 - display only
+        LOGGER.debug("Sun heat failed", exc_info=True)
+        return None
 
 
 def fire_view(row: Dict[str, Any]) -> Dict[str, Any]:

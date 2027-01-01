@@ -282,7 +282,7 @@ A link to a Diagnose page (e.g. *Heizkreise* from the settings) opens it in both
 
 | Page | What you see |
 |---|---|
-| **Übersicht** | energy flow now, today's plan as a strip, "Why is the controller doing this?", room, heat pump, *Im Komfortband* (below) and the savings |
+| **Übersicht** | energy flow now (the arrow from PV to the room is the sun's heat through the windows, estimated from the PV power), today's plan as a strip, "Why is the controller doing this?", room, heat pump, *Im Komfortband* (below) and the savings |
 | **Plan & Speicher** | the last 24 h and the plan on one time axis, the plan's saving and costs and the saving per plan; in *Experte* also the hourly table, heat, price and limits per hour, room band, screed, COP, a what-if simulation, planned against delivered and replays of past days |
 | **Statistik** | heat, electricity, performance factor (COP over the period) and cost per day, week, month and year; heating and hot water separately; savings against two references (below) |
 | **Wärmepumpe & Warmwasser** | the heat pump now, its frequency limit and today's defrosts, then the hot-water tank and plan (if set up); in *Experte* the learned power profile, the limit's and defrost's charts and the learning buttons |

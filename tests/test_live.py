@@ -128,3 +128,21 @@ def test_rooms_and_sensor_list(ha):
     assert b["rooms"]["Kitchen"] == {"temp": 22.0, "error_k": 0.0, "weight": 1.0} and b["rooms"]["Bath"]["temp"] == 21.4
     v = live.sensors({"rows": [{"entity": "sensor.room", "state": "21.0", "unit": None}, {"entity": "sensor.gone", "state": "1"}]})
     assert [r["state"] for r in v["rows"]] == ["22.4", "1"]
+
+
+def test_the_suns_heat_follows_pv_and_sun_protection(ha, monkeypatch):
+    """The arrow from PV to the room: what the control counts, from the PV power and the blinds of now."""
+    for k, v in {"TWO_NODE_PARAMS_SOURCE": "config", "TWO_NODE_GPV": 1.2, "TWO_NODE_DPV": 0.0, "TWO_NODE_BL": 0.5,
+                 "TWO_NODE_Q0": 0.3, "SUN_PROTECTION_ENTITY": "binary_sensor.blinds"}.items():
+        monkeypatch.setattr(config, k, v)
+    assert data.now_view(live.row())["sun_heat_kw"] == 1.08                 # 0.9 kW PV, without the base gain q0
+    ha["binary_sensor.blinds"] = {"state": "on", "attributes": {}}
+    assert data.now_view(live.row())["sun_heat_kw"] == 0.54
+    ha["sensor.pv"]["state"] = "0"
+    assert data.now_view(live.row())["sun_heat_kw"] == 0.0
+    r = data.last_cycle()
+    assert data.now_view(r)["sun_heat_kw"] == 0.34                          # without Home Assistant: the cycle's 0.28 kW
+    r["meas"]["sun_est_kw"] = 2.0                                           # a house without PV: the estimated sun
+    assert data.now_view(r)["sun_heat_kw"] == 2.4
+    del r["meas"]["sun_est_kw"], r["meas"]["pv_kw"]
+    assert data.now_view(r)["sun_heat_kw"] is None

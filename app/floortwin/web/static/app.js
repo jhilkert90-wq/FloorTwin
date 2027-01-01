@@ -229,6 +229,14 @@ function flowSVG(W) {
   s += `<text x="${W / 2}" y="${narrow ? 146 : 196}" fill="${c.heat2}" font-size="11" text-anchor="middle">${tr("VL")} ${fmt(n.outlet)} °C</text>`;
   s += `<path d="M${W - bw / 2 - 10},198 C${W - bw / 2 - 10},240 ${W / 2 + bw / 2 + 40},252 ${W / 2 + bw / 2 + 6},252" fill="none" stroke="${c.heat}" stroke-width="2.4" marker-end="url(#arh)"/>`;
   s += `<path d="M${10 + bw / 2},88 L${10 + bw / 2},116" stroke="${c.plan}" stroke-width="1.6" stroke-dasharray="3 3"/>`;
+  // the sun's heat through the windows, past the screed box straight into the room
+  if ((n.sun_heat_kw || 0) >= 0.05) {
+    const x = W / 2 + bw / 2 + 6;
+    s += `<g><title>${esc(tr("Sonnenwärme im Raum, aus der PV-Leistung geschätzt. Die Regelung rechnet mit ihr, auch ohne PV-Überschuss."))}</title>` +
+      `<defs><marker id="ars" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="${c.warn}"/></marker></defs>` +
+      `<path d="M${W - 10},50 L${W - 8},50 Q${W - 3},50 ${W - 3},55 L${W - 3},270 Q${W - 3},276 ${W - 9},276 L${x},276" fill="none" stroke="${c.warn}" stroke-width="2.4" marker-end="url(#ars)"/>` +
+      `<text x="${W - 10}" y="296" fill="${c.warn}" font-size="12" text-anchor="end" font-weight="600">${esc(tr("Sonne {0} kW", [fmt(n.sun_heat_kw)]))}</text></g>`;
+  }
   if (fire) {
     const fc = css("--fire");
     const sub = fire.burning ? `${fmt(fire.temp, 0)} ${tr("°C · seit {0} h", [fmt(fire.age_h)])}` : `${tr("glüht nach · {0} °C", [fmt(fire.temp, 0)])}`;

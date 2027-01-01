@@ -2525,7 +2525,9 @@ German column names; the import also reads the English ones (`room`, `sensor`, `
 
 **Pages**
 - **Übersicht**
-  - energy flow: outside, heat pump, screed, room, PV;
+  - energy flow: outside, heat pump, screed, room, PV; (0.135.0) an arrow from PV to the room with the sun's heat from
+    0.05 kW up: `(gpv + dpv in the afternoon) · PV · (1 − bl · sun protection)` with the parameters in use, PV power and sun
+    protection of now (without PV the estimated sun of the last cycle);
   - "Heute geplant": the price of each plan hour and the planned heat (0.63.1):
     - price colours: green cheap (more than 0.5 ct below the day's median), red expensive (more
       than 1 ct above), grey middle;

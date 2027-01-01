@@ -23,7 +23,29 @@
 | Price / PV | three target offsets (cheap +, expensive −, PV +); the legacy percentile and cost modes are replaced (0.7.0) |
 | "Heat pump off" | handled by the NIBE via degree minutes: FloorTwin sends an outlet below the current one; the lower, the faster the pause |
 | Cooling | prepared (shadow log); active in a later release |
-| Versioning | Semantic Versioning, Keep a Changelog, see `docs/RELEASING.md` |
+| Versioning | Semantic Versioning, Keep a Changelog, 1.x heating and 2.x cooling released, see `docs/RELEASING.md` |
+
+## Way to 1.0.0 (2027-01-01)
+1.x means heating released, 2.x cooling released (owner). Target for 1.0.0: 3 April 2027.
+
+| Until | Phase | Work |
+|---|---|---|
+| 13 February | Try out | controller C until 23 January, the storage plan from 24 January: `hp_delay_in_plan`, `two_node_missing_heat`, `comfort_start_after_fall` and `lowering_log` only gather data with the plan in charge |
+| 27 February | Decide and clean up | every feature under trial released, removed or left there on purpose; overlapping correction variants removed; the gaps below closed |
+| 27 March | Calm phase | bug fixes only; two weeks with the storage plan, from 13 March two weeks with controller C |
+| 3 April | Release | when the criteria are met; a fix that changes the control starts the four weeks again |
+
+Gaps to close (found in 0.135.0):
+- a new format of `floortwin_state.json` starts empty and its copy is overwritten within 3 hours: convert, keep a backup;
+- a renamed option is ignored without a word: take over the old name;
+- no test of an update with the data and options of an older version; no list of the public interface under test;
+- Python packages without fixed versions; the image is published without having been started once;
+- a fresh installation and restoring a backup were never tried on a real Home Assistant;
+- `breaking_versions` in `floortwin/config.yaml` for later breaks (automatic updates stop there).
+
+Criteria for the calm phase (proposal): no breaking change, no open or new bug that changes the control, no outage caused by
+FloorTwin, at most 12 avoidable hours below the comfort band in 14 days (14 to 27 December: 23), both modes 14 days each,
+update test green, fresh installation and restore done once.
 
 ## Open list (checked against 0.128.0, 2026-12-30)
 The list of everything that is not finished. Update it when something lands or a decision is made.
@@ -34,17 +56,17 @@ The list of everything that is not finished. Update it when something lands or a
 | When | Check with an export |
 |---|---|
 | 2 January | daily pattern in the observer, unexplained heat kept, import per area, wall delay (first weekly choice), lowering log, first days of controller C, heating windows without a defrost |
-| 9 January | calm control, correction per frequency, missing heat, slow fall is no airing, earlier comfort start, heat balance, fireplace forecast |
+| 9 January | calm control, correction per frequency, slow fall is no airing, heat balance, fireplace forecast |
 | 9 January | five nights with controller C? then the owner sets the test change of the valves |
 | 23 January | wall delay (four weeks), tuning of controller C, presence, hydraulic balancing before and after |
-| 7 February | lowering log: decide on the corrections |
+| 13 February | with the storage plan in charge since 24 January: lowering log (decide on the corrections), missing heat, earlier comfort start, start and stop delay |
 | 3 April, 5 June | sun heat over the year |
 
 Without a date, because the owner's house cannot test them: guided setup, more PV forecasts, sun heat without PV.
 
 ### Waiting for data
 - **Room sensors that stand still** (`room_sensor_standstill`, 0.134.0, under trial): no false alarm in two weeks? Check on 9 and 23 January.
-- **Start and stop delay, calm controller C** (`hp_delay_in_plan`, `cascade_calm`, 0.131.0, under trial): check on 9 January.
+- **Start and stop delay, calm controller C** (`hp_delay_in_plan`, `cascade_calm`, 0.131.0, under trial): check on 13 February and 9 January.
 - **Electricity in the tuning of controller C, learned smallest frequency, no airing after visitors** (`cascade_cop`,
   `hp_freq_limit_floor_line`, `two_node_airing_not_above_model`, 0.133.0, under trial): check on 9 January.
 - **Heating right after hot water** (`cascade_after_dhw`, 0.132.0, under trial): check on 9 January.

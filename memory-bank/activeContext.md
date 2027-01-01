@@ -41,17 +41,17 @@ Export of 30 Dec: all on except `two_node_fit_heat_balance`, `sun_season`, `sun_
 | `hp_freq_limit_floor_line` | 0.133.0 | off until he switches it on; smallest heat of the plan against the measured one around 0 °C and in frost. 9 January |
 | `two_node_airing_not_above_model` | 0.133.0 | off until he switches it on; the falls on the card against real airing; rest of the evening of 31 Dec. 9 January |
 | `cascade_after_dhw` | 0.132.0 | off until he switches it on; charges with controller C: pause until heat on the card, demand after against what came. 9 January |
-| `hp_delay_in_plan` | 0.131.0 | off until he switches it on; needs days with the storage plan: measured run-on and warm-up on the card, withdrawn stops, heat of the first hour against the plan. 9 January |
+| `hp_delay_in_plan` | 0.131.0 | off until he switches it on; needs days with the storage plan: measured run-on and warm-up on the card, withdrawn stops, heat of the first hour against the plan. 13 February |
 | `cascade_calm` | 0.131.0 | off until he switches it on; days with controller C: jumps of the demand on the card, length of the pauses, room. 9 January |
 | `dhw_precharge_steady` | 0.130.0 | off until he switches it on; needs nights with controller C and a planned charge: raise by both demands on the card, room after the charge. 9 January |
 | `balance_compare` | 0.128.0 | 5 nights with controller C, then the owner turns 5 valves (about 9 January), 7 nights after; is the measured effect near the expected one? 23 January |
 | `cascade_autotune` | 0.124.0 | on; first run right after the update to 0.126.0, then weekly; results of several weeks about the same, replay fits the days with controller C. 23 January |
 | `two_node_airing_own_trend` | 0.123.0 | on; does the list on the card match when he really aired? Replay fits 0.07 K better than 0.08 K. 9 January |
-| `two_node_missing_heat` | 0.121.0 | on since 28 Dec; `better` after 5 days, 24 h error, room not colder than planned; also after a new parameter set. 9 January |
+| `two_node_missing_heat` | 0.121.0 | on since 28 Dec; `better` after 5 days, 24 h error, room not colder than planned; also after a new parameter set. 13 February |
 | `hp_freq_limit_correction_by_hz` | 0.118.0 | on; error left per frequency range below that of the usual way, also after a relearned profile. 9 January |
 | `hp_freq_limit_window` | 0.115.0 | on; changes a day (45 → about 10?), length and heat error, windows without a defrost (0.126.0), room after hot water; `hp_freq_limit_window_budget_kwh` other than 0.5? 2 and 9 January |
 | `presence_entities` | 0.114.0 | on since 26 Dec; 14 days and 5 absences; does FloorTwin use it, and is the evening power lower? 23 January |
-| `comfort_start_after_fall` | 0.113.0 | on since 26 Dec; does it come before real falls below the band, and not needlessly with the 0.10 K reserve? 9 January |
+| `comfort_start_after_fall` | 0.113.0 | on since 26 Dec; does it come before real falls below the band, and not needlessly with the 0.10 K reserve? 13 February |
 | `lowering_log` | 0.112.0 | is on since 26 Dec; about 20 lowerings and raises, times outside the band; then decide on the corrections (question 8b) |
 | `two_node_weather_loss` | 0.111.0 | on since 24 Dec; found 16 h with wind, not used yet; the choice stays about the same; error after 24 h. 23 January |
 | `two_node_profile_observer` | 0.109.0 | is on (export of 25 Dec); about a week of data |
@@ -66,6 +66,7 @@ Export of 30 Dec: all on except `two_node_fit_heat_balance`, `sun_season`, `sun_
 
 ## Next steps
 0. The full list of open work is `plans/ROADMAP.md` ("Open list"); the dates are on the owner's review page.
+   The way to 1.0.0 (3 April 2027) is there too: controller C until 23 January, storage plan from 24 January; 1.x heating, 2.x cooling.
 1. The owner updates to 0.135.0, switches on the new options of 0.133.0 and 0.134.0 and lets controller C heat for 1–2 days. He creates the automation
    "FloorTwin silent" with the lines for his frequency limit (`DOCS.md`; asked for and sent on 1 Jan): the limit goes through an automation of his own.
 2. The owner sends an export after a few days up to a week. Check the open questions 1 to 8 with it.

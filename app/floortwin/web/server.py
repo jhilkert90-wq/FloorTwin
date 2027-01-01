@@ -414,7 +414,7 @@ def create_app() -> FastAPI:
             try:
                 message = await run_in_threadpool(backups.place, target[0], target[1])
             except BackupError as exc:
-                raise HTTPException(status_code=400, detail=exc.text())
+                raise HTTPException(status_code=400, detail=exc.text()) from exc
             return JSONResponse({"ok": True, "message": message}, headers=no_cache)
         what = await run_in_threadpool(settings.place_upload, kind, target[0], target[1])
         return JSONResponse({"ok": True, "message": t("{name} gespeichert ({mb} MB). {what}", name=target[1],

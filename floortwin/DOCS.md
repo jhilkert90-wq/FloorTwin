@@ -646,6 +646,7 @@ FloorTwin plans the sun ahead with `pv_forecast_entity`.
 | `sensor.floortwin_room_weighted` | weighted mean of the rooms and the target for the reference sensor (room control) |
 | `sensor.floortwin_notification` | number of input sensors unavailable now; attributes `failed`, `last_event`, `message`, `event_id`, `events` |
 | `sensor.floortwin_backup` | time of the last backup, only with `backup_enabled`; attributes `backups`, `size_mb`, `failed` |
+| `sensor.floortwin_heating_limit`, `sensor.floortwin_cooling_start`, `sensor.floortwin_hvac_demand` | limits of the mean outdoor temperature and what to do now, only with `hvac_demand_enabled` |
 | `sensor.ml_heating_state`, `sensor.ml_heating_two_node_*` | shared with the legacy add-on, same meaning |
 
 The full list with every attribute is in the reference.
@@ -859,6 +860,70 @@ that holds your automations and helpers.
 If FloorTwin was already in active mode, the mode of the backup counts. *Learned data only* helps when the model has learned something
 wrong: settings, heating circuits and statistics stay as they are. A damaged file or one of a newer version is refused, and
 nothing changes.
+
+## Heating limit and cooling start for any heat pump (0.138.0, under trial)
+With `hvac_demand_enabled` (page **Entwicklung**, off by default) FloorTwin writes three sensors:
+
+| Sensor | Content |
+|---|---|
+| `sensor.floortwin_heating_limit` | below this mean outdoor temperature the house needs heat |
+| `sensor.floortwin_cooling_start` | above this one it needs cooling |
+| `sensor.floortwin_hvac_demand` | what to do now: `heat`, `neutral` (neither) or `cool` |
+
+**How the limits come about.** At a certain outdoor temperature the house holds its target without heating or cooling, because sun,
+people and appliances replace the loss. FloorTwin computes it from the house model. Much sun lowers both limits, dull days raise them.
+Outdoor temperature and sun count half from the last 24 hours and half from the forecast of the next 24 hours. If one of the two is missing,
+the other counts alone. The cooling start follows `target_indoor_temp_cooling_entity` and `cooling_comfort_band_k` and is always at least
+2 K above the heating limit.
+
+**How the demand is chosen.** FloorTwin compares the mean outdoor temperature of these 48 hours with both limits. A demand lasts at least
+6 hours, and `neutral` always lies between `heat` and `cool`. The state is `unknown` when FloorTwin lacks data for more than 6 hours and
+after the function was switched off. The room temperature of now and the dew point are not looked at: protecting the floor against
+condensation is up to the heat pump or your own automation.
+
+**What your heat pump does with it is up to you.** FloorTwin's own control does not change. Two ways:
+- **Own automation:** it reads `sensor.floortwin_hvac_demand` and switches your heat pump.
+- **Settings of the heat pump:** if it has a heating limit and a cooling start as `number` or `input_number`, enter them in
+  `heating_limit_control_entity` and `cooling_start_control_entity` (*Settings → Sensors → Heat pump*). FloorTwin then writes both limits there, only in
+  active mode, in steps of 0.5 °C and at most once an hour. When you switch the function off, the values from before come back. The heat pump
+  compares them with its own mean outdoor temperature, so it may switch earlier or later than the sensor.
+
+**Example: filter time of the mean outdoor temperature (NIBE).** A NIBE heat pump compares a mean outdoor temperature with its heating limit and
+its cooling start. Every change of the filter time lets this mean start again at the outdoor temperature of now (reported by a user). So the
+example changes it between 23 and 24 hours, but only when the mean of the heat pump does not fit the demand and the outdoor temperature of now does.
+Then the heat pump follows at once. The limits in the heat pump have to be the same, so enter the two entities above as well. Replace
+`sensor.outdoor_temperature`, `sensor.heat_pump_mean_outdoor` and `number.filter_time` with your own entities:
+
+```yaml
+alias: FloorTwin – filter time of the heat pump
+mode: single
+triggers:
+  - trigger: time_pattern
+    minutes: "/10"
+variables:
+  all: >-
+    {{ ['sensor.floortwin_hvac_demand', 'sensor.floortwin_heating_limit', 'sensor.floortwin_cooling_start',
+        'sensor.outdoor_temperature', 'sensor.heat_pump_mean_outdoor', 'number.filter_time'] | map('states') | list }}
+  demand: "{{ states('sensor.floortwin_hvac_demand') }}"
+  limit: "{{ states('sensor.floortwin_heating_limit') | float(0) }}"
+  start: "{{ states('sensor.floortwin_cooling_start') | float(0) }}"
+  outdoor: "{{ states('sensor.outdoor_temperature') | float(0) }}"
+  mean: "{{ states('sensor.heat_pump_mean_outdoor') | float(0) }}"
+conditions:
+  - condition: template
+    value_template: "{{ 'unknown' not in all and 'unavailable' not in all }}"
+  - condition: template
+    value_template: >-
+      {{ (demand == 'heat' and outdoor <= limit - 1 and mean > limit - 1)
+         or (demand == 'neutral' and limit < outdoor < start and not limit < mean < start)
+         or (demand == 'cool' and outdoor >= start + 1 and mean < start + 1) }}
+actions:
+  - action: number.set_value
+    target:
+      entity_id: number.filter_time
+    data:
+      value: "{{ 23 if states('number.filter_time') | float(0) == 24 else 24 }}"
+```
 
 ## FAQ
 **FloorTwin does not heat.**

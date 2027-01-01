@@ -667,6 +667,7 @@ Mit `pv_forecast_entity` plant FloorTwin die Sonne im Voraus.
 | `sensor.floortwin_room_weighted` | gewichtetes Mittel der Räume und der Sollwert für den Referenzsensor (Raumregelung) |
 | `sensor.floortwin_notification` | Zahl der Eingänge ohne Wert; Attribute `failed`, `last_event`, `message`, `event_id`, `events` |
 | `sensor.floortwin_backup` | Zeit der letzten Sicherung, nur mit `backup_enabled`; Attribute `backups`, `size_mb`, `failed` |
+| `sensor.floortwin_heating_limit`, `sensor.floortwin_cooling_start`, `sensor.floortwin_hvac_demand` | Grenzen der mittleren Außentemperatur und was jetzt zu tun ist, nur mit `hvac_demand_enabled` |
 | `sensor.ml_heating_state`, `sensor.ml_heating_two_node_*` | gemeinsam mit dem alten Add-on, gleiche Bedeutung |
 
 Die vollständige Liste mit jedem Attribut steht in der Referenz.
@@ -884,6 +885,70 @@ Backup enthält auch deine Automationen und Helfer.
 War FloorTwin schon in der Betriebsart aktiv, gilt die Betriebsart aus der Sicherung. *Nur Gelerntes* hilft, wenn das Modell etwas
 Falsches gelernt hat: Einstellungen, Heizkreise und Statistik bleiben, wie sie sind. Eine beschädigte Datei oder eine aus einer neueren
 Version lehnt FloorTwin ab, und nichts ändert sich.
+
+## Heizgrenze und Kühlstart für jede Wärmepumpe (0.138.0, in Erprobung)
+Mit `hvac_demand_enabled` (Seite **Entwicklung**, ab Werk aus) schreibt FloorTwin drei Sensoren:
+
+| Sensor | Inhalt |
+|---|---|
+| `sensor.floortwin_heating_limit` | unter dieser mittleren Außentemperatur braucht das Haus Wärme |
+| `sensor.floortwin_cooling_start` | über dieser braucht es Kühlung |
+| `sensor.floortwin_hvac_demand` | was jetzt zu tun ist: `heat` (heizen), `neutral` (nichts von beidem) oder `cool` (kühlen) |
+
+**Wie die Grenzen entstehen.** Bei einer bestimmten Außentemperatur hält das Haus seinen Sollwert ohne Heizen und Kühlen, weil Sonne,
+Menschen und Geräte den Verlust ersetzen. FloorTwin rechnet sie aus dem Hausmodell. Viel Sonne senkt beide Grenzen, trübe Tage heben sie.
+Außentemperatur und Sonne zählen je zur Hälfte aus den letzten 24 Stunden und aus der Vorhersage für die nächsten 24 Stunden. Fehlt eines
+von beiden, zählt das andere allein. Der Kühlstart richtet sich nach `target_indoor_temp_cooling_entity` und `cooling_comfort_band_k` und liegt immer
+mindestens 2 K über der Heizgrenze.
+
+**Wie der Bereich gewählt wird.** FloorTwin vergleicht das Mittel der Außentemperatur dieser 48 Stunden mit beiden Grenzen. Ein Bereich gilt
+mindestens 6 Stunden, und zwischen `heat` und `cool` liegt immer `neutral`. Der Zustand ist `unknown`, wenn FloorTwin länger als 6 Stunden
+Daten fehlen und nachdem die Funktion ausgeschaltet wurde. Die Raumtemperatur von jetzt und den Taupunkt beachtet sie nicht: Den Boden vor
+Tauwasser zu schützen ist Sache der Wärmepumpe oder deiner Automation.
+
+**Was deine Wärmepumpe daraus macht, legst du fest.** Die Regelung von FloorTwin ändert sich nicht. Zwei Wege:
+- **Eigene Automation:** Sie liest `sensor.floortwin_hvac_demand` und schaltet deine Wärmepumpe.
+- **Einstellungen der Wärmepumpe:** Hat sie Heizgrenze und Kühlstart als `number` oder `input_number`, trage sie in
+  `heating_limit_control_entity` und `cooling_start_control_entity` ein (*Einstellungen → Sensoren → Wärmepumpe*). FloorTwin schreibt beide Grenzen dann hinein, nur im
+  aktiven Betrieb, in Schritten von 0,5 °C und höchstens einmal je Stunde. Schaltest du die Funktion aus, kommen die Werte von vorher zurück. Die Wärmepumpe
+  vergleicht sie mit ihrer eigenen mittleren Außentemperatur, sie kann also früher oder später umschalten als der Sensor.
+
+**Beispiel: Filterzeit der mittleren Außentemperatur (NIBE).** Eine NIBE-Wärmepumpe vergleicht eine mittlere Außentemperatur mit ihrer Heizgrenze und
+ihrem Kühlstart. Jede Änderung der Filterzeit lässt dieses Mittel bei der Außentemperatur von jetzt neu beginnen (Angabe eines Nutzers). Das
+Beispiel wechselt sie deshalb zwischen 23 und 24 Stunden, aber nur, wenn das Mittel der Wärmepumpe nicht zum Bereich passt, die Außentemperatur von jetzt aber schon.
+Dann folgt die Wärmepumpe sofort. Die Grenzen in der Wärmepumpe müssen dieselben sein, trage also auch die beiden Entitäten von oben ein. Ersetze
+`sensor.outdoor_temperature`, `sensor.heat_pump_mean_outdoor` und `number.filter_time` durch deine eigenen Entitäten:
+
+```yaml
+alias: FloorTwin – Filterzeit der Wärmepumpe
+mode: single
+triggers:
+  - trigger: time_pattern
+    minutes: "/10"
+variables:
+  all: >-
+    {{ ['sensor.floortwin_hvac_demand', 'sensor.floortwin_heating_limit', 'sensor.floortwin_cooling_start',
+        'sensor.outdoor_temperature', 'sensor.heat_pump_mean_outdoor', 'number.filter_time'] | map('states') | list }}
+  demand: "{{ states('sensor.floortwin_hvac_demand') }}"
+  limit: "{{ states('sensor.floortwin_heating_limit') | float(0) }}"
+  start: "{{ states('sensor.floortwin_cooling_start') | float(0) }}"
+  outdoor: "{{ states('sensor.outdoor_temperature') | float(0) }}"
+  mean: "{{ states('sensor.heat_pump_mean_outdoor') | float(0) }}"
+conditions:
+  - condition: template
+    value_template: "{{ 'unknown' not in all and 'unavailable' not in all }}"
+  - condition: template
+    value_template: >-
+      {{ (demand == 'heat' and outdoor <= limit - 1 and mean > limit - 1)
+         or (demand == 'neutral' and limit < outdoor < start and not limit < mean < start)
+         or (demand == 'cool' and outdoor >= start + 1 and mean < start + 1) }}
+actions:
+  - action: number.set_value
+    target:
+      entity_id: number.filter_time
+    data:
+      value: "{{ 23 if states('number.filter_time') | float(0) == 24 else 24 }}"
+```
 
 ## Häufige Fragen
 **FloorTwin heizt nicht.**

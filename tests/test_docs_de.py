@@ -54,11 +54,12 @@ def _logic(node):
 def test_same_automations():
     """The logic is identical; only names, comments and messages are translated."""
     en, de = ([yaml.safe_load(textwrap.dedent(b)) for b in YAML.findall(t)] for t in (EN, DE))
-    assert len(en) == 6 and _logic(en) == _logic(de)
+    assert len(en) == 7 and _logic(en) == _logic(de)
     whole = [[d for d in docs if isinstance(d, dict)] for docs in (en, de)]                   # without the lines to add (0.133.1)
-    assert [len(w) for w in whole] == [4, 4]
+    assert [len(w) for w in whole] == [5, 5]
     templates = [re.findall(r"\{[{%].*?[%}]\}", str(d["actions"])) for d in (whole[0][1], whole[1][1], whole[0][3], whole[1][3])]
     assert templates[0] == templates[1] and templates[2] == templates[3]
+    assert whole[0][4]["variables"] == whole[1][4]["variables"]                                 # filter time (0.138.0)
 
 
 def test_every_basic_option_and_link():

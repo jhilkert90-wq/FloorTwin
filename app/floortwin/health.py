@@ -42,7 +42,7 @@ HISTORY_DAYS = 7
 HISTORY_EVERY_S = 3600.0
 # options FloorTwin writes (outputs), not inputs
 OUTPUT_OPTIONS = ("target_outlet_temp_entity", "hp_freq_limit_entity", "dhw_go_entity",
-                  "hp_freq_limit_control_entity")
+                  "hp_freq_limit_control_entity", "heating_limit_control_entity", "cooling_start_control_entity")
 
 _LOCK = threading.Lock()
 _HIST_THREAD: Optional[threading.Thread] = None

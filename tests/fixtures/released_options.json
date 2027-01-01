@@ -72,6 +72,8 @@
   "hp_evaporator_temperature_entity",
   "hp_expected_power_fallback_kw",
   "hp_freq_limit_control_entity",
+  "heating_limit_control_entity",
+  "cooling_start_control_entity",
   "hp_freq_limit_enabled",
   "hp_freq_limit_entity",
   "hp_freq_limit_gm_target",

@@ -217,6 +217,12 @@ configuration:
   hp_freq_limit_control_entity:
     name: '[HP] Frequency limit control entity (optional)'
     description: 'A number or input_number entity (e.g. the heat pump''s max. compressor frequency). FloorTwin sets it directly to the cap – only in active mode, only when the value changes, the max. value during hot water and once when the limit is switched off. Empty = only the output sensor.'
+  heating_limit_control_entity:
+    name: '[HP] Heating limit of the heat pump (optional)'
+    description: 'A number or input_number entity with the outdoor temperature above which the heat pump no longer heats (NIBE: ''stop heating''). FloorTwin writes its heating limit there, only in active mode, in steps of 0.5 °C and at most once an hour. When switched off, the value from before comes back. Needs hvac_demand_enabled. Empty = only the sensor.'
+  cooling_start_control_entity:
+    name: '[HP] Cooling start of the heat pump (optional)'
+    description: 'Like heating_limit_control_entity, for the outdoor temperature from which the heat pump cools (NIBE: ''start cooling''). Empty = only the sensor.'
   hp_freq_limit_gm_target:
     name: '[HP] Degree minutes while limiting'
     description: 'While the cap sets the power, FloorTwin steers the degree minutes to this depth so the heat pump wants a high stage. Kept at least 20 GM above gm_start minus the aux start difference (NIBE: stage 3 below gm_start minus 3/4 of it, e.g. -312).'
@@ -551,6 +557,9 @@ configuration:
   mqtt_discovery_prefix:
     name: '[MQTT] Discovery prefix'
     description: Prefix of Home Assistant's MQTT integration, usually homeassistant.
+  hvac_demand_enabled:
+    name: '[Operation] Heating limit and cooling start (under trial)'
+    description: 'Computes heating limit and cooling start from outdoor temperature and PV of the last and the next 24 hours and writes three sensors for any heat pump. The control does not change. Switch on the page "Entwicklung" (Development).'
   backup_enabled:
     name: '[Operation] Automatic backup (under trial)'
     description: >-

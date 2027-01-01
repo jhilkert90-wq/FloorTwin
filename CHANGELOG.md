@@ -8,6 +8,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.138.0] - 2027-01-01
+
+### Added
+- **Heating limit and cooling start for any heat pump (`hvac_demand_enabled`, under trial, off, page *Entwicklung*).** Three sensors:
+  `sensor.floortwin_heating_limit`, `sensor.floortwin_cooling_start` and `sensor.floortwin_hvac_demand` with `heat`, `neutral` or `cool`. Computed from the
+  house model, with outdoor temperature and sun of the last and the next 24 hours. FloorTwin's own control does not change, with the storage plan as
+  with controller C.
+- `heating_limit_control_entity`, `cooling_start_control_entity` (optional): settings of the heat pump FloorTwin writes both limits to, in active mode.
+- Documentation: example automation for the filter time of the heat pump's mean outdoor temperature.
+
 ## [0.137.0] - 2027-01-01
 
 ### Added
@@ -2993,7 +3003,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.137.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.138.0...HEAD
+[0.138.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.137.0...v0.138.0
 [0.137.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.136.0...v0.137.0
 [0.136.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.135.0...v0.136.0
 [0.135.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.134.0...v0.135.0

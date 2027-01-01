@@ -501,7 +501,7 @@ EXPERT_AREAS: List[Tuple[str, List[Tuple[str, Tuple[str, ...], Tuple[str, ...]]]
     (N_("System"), [
         (N_("Betrieb"),
          ("cycle_interval_minutes", "active_hours", "notify_service"),
-         ("backup_enabled", "legacy_lock_minutes", "data_dir")),
+         ("backup_enabled", "hvac_demand_enabled", "legacy_lock_minutes", "data_dir")),
         (N_("Zusätzliche Sensoren"),                      # easier with the picker in "Einrichtung prüfen"
          ("wind_speed_entity", "irradiance_entity", "sun_protection_entity", "return_valve_entities", "household_power_entity",
           "presence_entities",
@@ -509,7 +509,7 @@ EXPERT_AREAS: List[Tuple[str, List[Tuple[str, Tuple[str, ...], Tuple[str, ...]]]
           "hp_supply_setpoint_entity", "hp_compressor_frequency_entity", "hp_start_estimate_entity"),
          ("fireplace_status_entity", "fireplace_water_temp_entity", "disinfection_status_entity", "dhw_boost_heater_entity",
           "hp_evaporator_temperature_entity", "hp_time_to_defrost_entity", "hp_source_temperature_entity",
-          "hp_freq_limit_control_entity", "hp_freq_limit_switch_entity", "target_indoor_temp_cooling_entity")),
+          "hp_freq_limit_control_entity", "heating_limit_control_entity", "cooling_start_control_entity", "hp_freq_limit_switch_entity", "target_indoor_temp_cooling_entity")),
         ("MQTT",
          ("mqtt_discovery", "mqtt_host", "mqtt_port", "mqtt_username", "mqtt_password"),
          ("mqtt_discovery_prefix",)),

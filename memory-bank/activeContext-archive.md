@@ -2,6 +2,14 @@
 Entries are kept as they were written: "Next", "Open" and "Current focus" in here are outdated. The current state and
 the open questions are in activeContext.md. New blocks go directly below this comment, newest first, unchanged. -->
 
+## Versions 0.133.0 to 0.133.2, moved on 2027-01-01 with 0.138.0
+- 0.133.2 (31 Dec): second part of the review: a hot-water or defrost status that hangs on "on" counts as off after 6 / 2 hours; entities typed with a
+  space; unreadable bytes in the log; memory of the export; a nightly run that hangs.
+- 0.133.1 (31 Dec): code review asked for by the owner ("think of every edge case a user could set or that could happen"): about 40 bugs fixed,
+  no new option, normal operation unchanged. Findings and how they were searched: `learnings.md`; design: `systemPatterns.md`, "Faults".
+- 0.133.0 (31 Dec): from the owner's question about the 25-Hz threshold and the export of New Year's Eve: `hp_freq_limit_floor_line`, `cascade_cop`,
+  `two_node_airing_not_above_model`, all under trial; `cascade_calm` keeps a begun start. All approved by the owner.
+
 ## Versions 0.130.0 to 0.132.1, moved on 2027-01-01 with 0.136.0
 - 0.132.1 (31 Dec): the heating curve's cost contains the open basement valve; the owner's order of costs is a test. Open for him:
   `storage_comfort_reserve_k` 0.1 makes the plan dearer than controller C after a pause (see `learnings.md`). README savings predate the fix.

@@ -124,6 +124,8 @@ are in this file's git history (before 2026-12-30).
 | Code review with edge cases: errors, sensors, options, clock, import, balancing (`tests/test_review_cycle.py`, `test_review_parts.py`) | 0.133.1 |
 
 ## Plan for cooling with controller C
+When to cool at all is answered since 0.138.0 (`hvacdemand.py`, `sensor.floortwin_hvac_demand`, under trial). The rest is open.
+
 Prerequisites:
 - summer data (export to follow);
 - an offline replay against the legacy early detection;

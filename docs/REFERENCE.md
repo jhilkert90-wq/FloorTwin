@@ -2409,6 +2409,8 @@ next to the fixed value. The statistics and the expected-power sensor keep the f
 | `sensor.floortwin_room_weighted` | weighted room mean [°C] (0.84.0, room_control_mode shadow / active); attributes `target_ref`, `shift_k`, `weighted_error_k`, `room_control_mode`, `rooms` (temperature, weight, offset, deviation from its target, deviation in 3 h per room) |
 | `sensor.floortwin_compressor_max_hz` | compressor frequency limit in Hz (`hp_freq_limit_entity`, 0.44.0); `hp_freq_limit_max_hz` when not limiting; with `hp_freq_limit_control_entity` the same value is set on that number entity (0.45.0) |
 | `sensor.floortwin_backup` | time of the newest good backup (`device_class` timestamp, 0.137.0), only with `backup_enabled`; attributes `backups`, `size_mb`, `failed` |
+| `sensor.floortwin_heating_limit`, `sensor.floortwin_cooling_start` | limits of the mean outdoor temperature [°C] (0.138.0), only with `hvac_demand_enabled`; attributes `outdoor_mean`, `outdoor_last_24h`, `outdoor_next_24h`, `gains_kw`, `gains_last_24h_kw`, `gains_next_24h_kw`, `unexplained_kw`, `target_indoor` |
+| `sensor.floortwin_hvac_demand` | `heat`, `neutral` or `cool` (0.138.0), only with `hvac_demand_enabled`; attributes `since`, `heating_limit`, `cooling_start`, `outdoor_mean`, `held` |
 | `sensor.floortwin_notification` | sensor health (0.89.0): state = number of input sensors unavailable now; attributes `failed` (role, entity, since), `last_event` (kind `failed` / `recovered` / `short` / `ha_unreachable`, entity, role, at, minutes), `message`, `event_id`, `events` (last 10), `watched` |
 
 ### Outages (0.89.0)
@@ -2464,6 +2466,22 @@ next to the fixed value. The statistics and the expected-power sensor keep the f
   longest normal standstill was 4.2 h, so no false alarm. The same values rounded to steps of 0.1 K: 7 false alarms in all, with
   a fixed limit of 6 h 450.
 
+### Heating limit, cooling start, demand (`hvac_demand_enabled`, 0.138.0, under trial, off)
+- **Limits** (`hvacdemand.py`): heating limit = target − G / U, cooling start = cooling target (or target) + `cooling_comfort_band_k` − G / U, at least
+  2 K above the heating limit; the heating limit stays between 0 °C and the target. G = lasting gains (sun, base gain, daily pattern, wind,
+  walls) + unexplained heat smoothed over 96 h. Fireplace and absence are left out.
+- **Means:** outdoor temperature and gains are each the mean of the last 24 h (hourly means, at least 20 of them) and of the forecast of the next
+  24 h. The weather forecast has to reach 18 h ahead, the PV forecast 12 h; otherwise the past counts alone, and the other way round.
+- **Demand:** mean outdoor temperature against the limits, hysteresis ±0.3 K, at least 6 h per demand, never straight from `heat` to `cool`.
+  Without data the last answer holds 6 h, then the sensors are `unknown`.
+- **Writing** (`heating_limit_control_entity`, `cooling_start_control_entity`, number or input_number, °C or °F): only while FloorTwin sends and the
+  legacy add-on is not active, steps of 0.5 °C and of the entity, within its min and max, at most once an hour. The value found before the first
+  write comes back once when the option or the entity is taken away or `mode` leaves active, unless it was changed by hand.
+- Computed in every cycle, in every climate and storage mode, also while switched off (log `hvac_demand`, `hvac_written`; card on the page
+  *Entwicklung*). Nothing in FloorTwin's own control reads it.
+- **Replay** (owner's house, May to November 2026, perfect forecast): 68 changes, heating limit 13.4 to 16.1 °C as a monthly mean. 112 changes with
+  only the past or only the forecast for both values.
+
 ### Backups (`backup_enabled`, 0.137.0, under trial, off)
 - **File:** `/share/floortwin/floortwin_<date>_<time>_<kind>.zip` with `backup.json` (format, version, time, size and SHA-256 of every
   file), `options.json` (as saved, without the password) and `data/…`. Without `/share` the folder is `backups` in the data folder.
@@ -2504,7 +2522,8 @@ next to the fixed value. The statistics and the expected-power sensor keep the f
 
 ## Cooling
 FloorTwin does not control cooling yet. In cooling mode it sends nothing and reports status 9,
-but the cooling planner computes and logs. Use the legacy add-on in summer.
+but the cooling planner computes and logs. Use the legacy add-on in summer. When to cool at all says
+`sensor.floortwin_hvac_demand` (`hvac_demand_enabled`, 0.138.0), for any heat pump.
 
 ## Logs
 Every cycle writes a few lines to the add-on log that explain the decision, for example:

@@ -130,6 +130,20 @@ def bias_k(h: float, now_ts: Optional[float] = None) -> float:
     return max(-BIAS_MAX_K, min(BIAS_MAX_K, corr))
 
 
+def weather_known(now: datetime, hours: float = 18.0) -> bool:
+    """Does the weather forecast of the last request reach ``hours`` ahead?  Without one :func:`outdoor_hourly` repeats the value now."""
+    points = _WEATHER_CACHE.get("points") or []
+    if points:
+        return max(t for t, _ in points) >= now.timestamp() + hours * 3600.0
+    return len(_untimed()) >= hours
+
+
+def pv_known(states: Dict[str, Any], now: datetime, hours: float = 12.0) -> bool:
+    """Does the PV forecast reach ``hours`` ahead (0.138.0)?  Beyond its end :func:`pv_hourly_w` counts no sun."""
+    series = _pv_series(states)
+    return bool(series) and max(series).timestamp() >= now.timestamp() + hours * 3600.0
+
+
 def outdoor_hourly(ha: Any, n: int, now_value: Optional[float],
                    now: Optional[datetime] = None) -> List[float]:
     """[now, +1 h, ..., +n h] outdoor temperatures (forecast, gaps filled).

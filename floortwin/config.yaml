@@ -1,6 +1,6 @@
 # FloorTwin add-on. options = config.BASIC (shown in HA), schema = all of config.DEFAULTS; expert options are optional (tests/test_addon_config.py).
 name: FloorTwin
-version: "0.136.0"
+version: "0.137.0"
 slug: floortwin
 image: ghcr.io/jhilkert90-wq/floortwin-{arch}
 description: Digital twin for underfloor heating with a heat pump. Plans the heat for the cheapest hours (prices, PV,
@@ -13,6 +13,7 @@ startup: services
 init: false
 map:
 - "addon_config:rw"
+- "share:rw"
 ingress: true
 ingress_port: 3001
 panel_icon: "mdi:floor-plan"
@@ -279,3 +280,4 @@ schema:
   mqtt_password: password?
   mqtt_discovery_prefix: str?
   data_dir: str?
+  backup_enabled: bool?

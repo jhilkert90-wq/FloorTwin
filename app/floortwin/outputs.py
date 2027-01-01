@@ -147,6 +147,8 @@ OWN: Dict[str, Dict[str, Any]] = {
                                        "friendly_name": N_("FloorTwin Gewichtetes Raummittel"), **_TEMP},   # 0.84.0
     "sensor.floortwin_notification": {"unique_id": "floortwin_notification", "icon": "mdi:bell-alert",   # 0.89.0
                                       "friendly_name": N_("FloorTwin Sensor-Ausfälle")},
+    "sensor.floortwin_backup": {"unique_id": "floortwin_backup", "icon": "mdi:archive-clock", "device_class": "timestamp",   # 0.137.0
+                                "friendly_name": N_("FloorTwin Letzte Sicherung")},
 }
 FREQ_LIMIT_DEFAULT = "sensor.floortwin_compressor_max_hz"
 DHW_GO_DEFAULT = "sensor.floortwin_dhw_go"

@@ -666,6 +666,7 @@ Mit `pv_forecast_entity` plant FloorTwin die Sonne im Voraus.
 | `sensor.floortwin_wp_load_forecast` | Lastprognose der Wärmepumpe (z. B. für EOS Connect) |
 | `sensor.floortwin_room_weighted` | gewichtetes Mittel der Räume und der Sollwert für den Referenzsensor (Raumregelung) |
 | `sensor.floortwin_notification` | Zahl der Eingänge ohne Wert; Attribute `failed`, `last_event`, `message`, `event_id`, `events` |
+| `sensor.floortwin_backup` | Zeit der letzten Sicherung, nur mit `backup_enabled`; Attribute `backups`, `size_mb`, `failed` |
 | `sensor.ml_heating_state`, `sensor.ml_heating_two_node_*` | gemeinsam mit dem alten Add-on, gleiche Bedeutung |
 
 Die vollständige Liste mit jedem Attribut steht in der Referenz.
@@ -857,6 +858,32 @@ bemerkt den Wechsel:
 von Home Assistant. FloorTwin prüft jede Minute, ob sein Vorlauf-Sollwert (oder sein Status) noch da ist, und
 rechnet sonst sofort einen Zyklus. Nach einem Zyklus, der Home Assistant nicht erreichte, versucht es das nach
 einer statt nach zehn Minuten wieder.
+
+## Sicherung und Neuinstallation (0.137.0)
+Auf der Seite **Entwicklung** macht die Karte *Sicherung* jederzeit eine Sicherung (*Jetzt sichern*), bietet jede zum Herunterladen an
+und spielt sie zurück. Eine Sicherung enthält die Einstellungen, das Hausmodell, alles Gelernte, die Heizkreise und die Statistik. Nicht
+dabei sind das MQTT-Passwort und Rohdateien, die du für einen Verlaufsimport hochgeladen hast.
+
+Mit `backup_enabled` (Seite **Entwicklung**, ab Werk aus) macht FloorTwin jeden Tag um 4:30 Uhr eine, etwa einmal in der Woche mit
+dem Regelprotokoll, dazu eine vor dem ersten Lauf einer neuen Version und vor einem Verlaufsimport. Es bleiben die letzten 7 Tage,
+4 Wochen und 12 Monate. Von Hand gemachte und hochgeladene bleiben, bis du sie löschst. Gelingt zwei Tage lang keine, kommt eine
+Meldung über `notify_service`.
+
+**Wo sie liegen.** In `/share/floortwin`. Dieser Ordner bleibt beim Deinstallieren des Add-ons erhalten. Gegen ein defektes Gerät hilft nur
+eine Kopie an einem anderen Ort: Lade eine herunter, oder nimm den Ordner *share* in das automatische Backup von Home Assistant auf. Nur dieses
+Backup enthält auch deine Automationen und Helfer.
+
+**Nach einer Neuinstallation:**
+1. Installiere und starte FloorTwin. Solange kein Raumfühler eingetragen ist, steht die Karte *Sicherung* auch auf der Seite **Einstellungen**.
+2. Wähle eine Sicherung aus der Liste, oder lade zuerst eine heruntergeladene Datei hoch.
+3. Wähle, was zurückkommt: alles, nur Einstellungen oder nur Gelerntes. Drücke *Zurückspielen*.
+4. FloorTwin sichert den jetzigen Stand, startet sich neu und spielt die Sicherung zurück. Das dauert weniger als eine Minute.
+5. Die Karte nennt Fühler, die Home Assistant nicht kennt. FloorTwin läuft im Schattenbetrieb und sendet nichts, bis du `mode` auf
+   `active` stellst.
+
+War FloorTwin schon in der Betriebsart aktiv, gilt die Betriebsart aus der Sicherung. *Nur Gelerntes* hilft, wenn das Modell etwas
+Falsches gelernt hat: Einstellungen, Heizkreise und Statistik bleiben, wie sie sind. Eine beschädigte Datei oder eine aus einer neueren
+Version lehnt FloorTwin ab, und nichts ändert sich.
 
 ## Häufige Fragen
 **FloorTwin heizt nicht.**

@@ -846,7 +846,7 @@ of the first fit.
 ## Files (`/config/floortwin/` = add-on config folder)
 `floortwin_state.json` (+ `.bak`, `.failed`, 0.133.1), `floortwin_log.jsonl` (+ `.1`, read by `web/data._tail_lines`, `planeval.read_rows`,
 `export.read_cycles`, `report.load_log` and `stats` since 0.77.1), `two_node_data/`
-(store, auto parameters, fit history/status, `fit_flag`, `hp_profile.json`, `sun_profile.json`). The add-on maps only this folder (0.101.0: no `all_addon_configs`).
+(store, auto parameters, fit history/status, `fit_flag`, `hp_profile.json`, `sun_profile.json`). The add-on maps this folder (0.101.0: no `all_addon_configs`) and, for the backups, `share` (0.137.0).
 
 ## Outputs (`outputs.py`, `ha.py`)
 All outputs go through `outputs.Publisher` and `HAClient.set_state` (REST `POST /api/states`,
@@ -1569,3 +1569,12 @@ async and skips the language middleware, so it never waits for Home Assistant or
 - `pvforecast.py` turns the attributes of the configured sensors into one series (UTC → W);
   `forecast._pv_series` uses it only with `pv_forecast_formats`. `note_source` runs before the PV corrections
   learn, `since()` cuts their log rows at the last change of the sensors.
+
+## Backups (`backup.py`, 0.137.0, under trial)
+- `part_of(rel)` is the only list: everything in the data folder is taken except `SKIP_*`; `settings`, `history`, `log`, else `learned`. A new data
+  file is in the backup by itself; `tests/test_backup.py` demands that one left out is in `SKIP_FILES`.
+- `create` writes `.tmp`, reads it again with `check` (names, SHA-256) and renames it. The dashboard process calls it directly, the control loop in a
+  thread (`maybe_start`).
+- Restore: `request_restore` (dashboard) → `backup_restore.json` → `run_forever` ends when `ready()` → `main` calls `os.execv` → `at_start()` restores
+  before `FloorTwin` exists. So no thread, cache or old state can write over the restored files.
+- `web/backups.py` is the card; the web process reads the options again when the file changed (`LanguageMiddleware`).

@@ -20,7 +20,7 @@ from typing import Any, Dict, Iterable, List, Optional
 
 import numpy as np
 
-from . import balance_job, import_job, blocking, comfortguard, copmap_job, building, cforecast, config, ctune, dfprofile, freqctl, freqlimit, hpdelay, hpdrive, hpprofile, hpsim, controller, cooling, defrostdue, fit, fireplace, firesave, forecast, heatwindow, livefile, loadforecast, loosefix, outputs, dhw, dhw_calib, pricefill, presence, pricing, rooms, storage
+from . import backup, balance_job, import_job, blocking, comfortguard, copmap_job, building, cforecast, config, ctune, dfprofile, freqctl, freqlimit, hpdelay, hpdrive, hpprofile, hpsim, controller, cooling, defrostdue, fit, fireplace, firesave, forecast, heatwindow, livefile, loadforecast, loosefix, outputs, dhw, dhw_calib, pricefill, presence, pricing, rooms, storage
 from . import model as tn
 from . import gains, health, household, lowering, missingheat, solar, standstill, stats, sunestimate, units
 from . import state as state_store
@@ -903,6 +903,11 @@ class FloorTwin:
             balance_job.maybe_start(self.ha, now_local)
         except Exception:
             LOGGER.warning("Hydraulic balancing evaluation failed", exc_info=True)
+        try:                                     # 0.137.0 (under trial): today's backup
+            backup.maybe_start(self.ha, now)
+            backup.publish(pub)
+        except Exception:
+            LOGGER.warning("Backup not started", exc_info=True)
 
         self._hold_inputs(states, now, row)
         if config.HEATING_CONTROL_ENTITY:

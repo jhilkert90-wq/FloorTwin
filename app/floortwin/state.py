@@ -7,13 +7,15 @@ import logging
 import os
 import shutil
 import time
-from typing import Any, Dict, Optional
+from typing import Any, Callable, Dict, Optional
 
 from . import config
 
 LOGGER = logging.getLogger(__name__)
 STATE_FILE = "floortwin_state.json"
 VERSION = 1
+# 0.137.0: format n → n + 1.  A new format needs its step here, else everything learned would be lost with the update
+UPGRADES: Dict[int, Callable[[Dict[str, Any]], Dict[str, Any]]] = {}
 BACKUP = ".bak"
 FAILED = ".failed"                 # a state every cycle failed with, set aside by :func:`set_aside`
 BACKUP_EVERY_S = 3.0 * 3600.0
@@ -38,7 +40,29 @@ def fresh() -> Dict[str, Any]:
 def _read(name: str) -> Optional[Dict[str, Any]]:
     with open(name, encoding="utf-8") as fh:
         data = json.load(fh)
-    return data if isinstance(data, dict) and data.get("version") == VERSION else None
+    return _upgrade(data, name) if isinstance(data, dict) else None
+
+
+def _upgrade(data: Dict[str, Any], name: str) -> Optional[Dict[str, Any]]:
+    """The state in today's format, None without a way to it.  The file as it was stays beside it (``….v1``): the
+    next save replaces the state, and the second copy a few hours later."""
+    was = data.get("version")
+    if was == VERSION:
+        return data
+    kept = f"{path()}.v{was}" if isinstance(was, int) else path() + ".old"
+    if not os.path.exists(kept):
+        try:
+            shutil.copyfile(name, kept)
+        except OSError:
+            LOGGER.warning("State of format %s not kept", was, exc_info=True)
+    while isinstance(data.get("version"), int) and data["version"] in UPGRADES and data["version"] < VERSION:
+        step = data["version"]
+        data = {**UPGRADES[step](data), "version": step + 1}
+    if data.get("version") == VERSION:
+        LOGGER.info("State converted from format %s to %s", was, VERSION)
+        return data
+    LOGGER.warning("State has the unknown format %s – starting fresh, the file is kept as %s", was, kept)
+    return None
 
 
 def load_copy() -> Optional[Dict[str, Any]]:

@@ -501,7 +501,7 @@ EXPERT_AREAS: List[Tuple[str, List[Tuple[str, Tuple[str, ...], Tuple[str, ...]]]
     (N_("System"), [
         (N_("Betrieb"),
          ("cycle_interval_minutes", "active_hours", "notify_service"),
-         ("legacy_lock_minutes", "data_dir")),
+         ("backup_enabled", "legacy_lock_minutes", "data_dir")),
         (N_("Zusätzliche Sensoren"),                      # easier with the picker in "Einrichtung prüfen"
          ("wind_speed_entity", "irradiance_entity", "sun_protection_entity", "return_valve_entities", "household_power_entity",
           "presence_entities",

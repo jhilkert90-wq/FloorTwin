@@ -2408,6 +2408,7 @@ next to the fixed value. The statistics and the expected-power sensor keep the f
 | `sensor.floortwin_dhw_go` | hot-water release (`dhw_go_entity`, `dhw_go_format`) |
 | `sensor.floortwin_room_weighted` | weighted room mean [°C] (0.84.0, room_control_mode shadow / active); attributes `target_ref`, `shift_k`, `weighted_error_k`, `room_control_mode`, `rooms` (temperature, weight, offset, deviation from its target, deviation in 3 h per room) |
 | `sensor.floortwin_compressor_max_hz` | compressor frequency limit in Hz (`hp_freq_limit_entity`, 0.44.0); `hp_freq_limit_max_hz` when not limiting; with `hp_freq_limit_control_entity` the same value is set on that number entity (0.45.0) |
+| `sensor.floortwin_backup` | time of the newest good backup (`device_class` timestamp, 0.137.0), only with `backup_enabled`; attributes `backups`, `size_mb`, `failed` |
 | `sensor.floortwin_notification` | sensor health (0.89.0): state = number of input sensors unavailable now; attributes `failed` (role, entity, since), `last_event` (kind `failed` / `recovered` / `short` / `ha_unreachable`, entity, role, at, minutes), `message`, `event_id`, `events` (last 10), `watched` |
 
 ### Outages (0.89.0)
@@ -2462,6 +2463,26 @@ next to the fixed value. The statistics and the expected-power sensor keep the f
   controller C and up to +1.1 K with the storage plan, with the feature at most 0.24 and 0.31 K. In 47 days of 13 sensors the
   longest normal standstill was 4.2 h, so no false alarm. The same values rounded to steps of 0.1 K: 7 false alarms in all, with
   a fixed limit of 6 h 450.
+
+### Backups (`backup_enabled`, 0.137.0, under trial, off)
+- **File:** `/share/floortwin/floortwin_<date>_<time>_<kind>.zip` with `backup.json` (format, version, time, size and SHA-256 of every
+  file), `options.json` (as saved, without the password) and `data/…`. Without `/share` the folder is `backups` in the data folder.
+- **Content:** every file of the data folder except what is made anew within minutes or is true only for this installation (live values, MQTT and
+  import status, sensor health, language, location), requests of the dashboard, logs of the processes, raw import files and files above 200 MB.
+  The cycle log is in every backup by hand, before a restore, and in an automatic one when the last with it is 6.5 days old.
+- **When:** automatic once a day from 4:30 (later when the add-on was off), not during the nightly fit or an import, next try after an hour; `update`
+  before the first run of another version; `import` before a history import is applied or removed; `restore` before every restore, also while the
+  option is off; `manual` and `upload` from the card.
+- **Kept:** automatic ones the newest 7, the newest 4 with log and the first of each of 12 months; 3 `update`; 3 `restore` and `import` together;
+  `manual` and `upload` for good. When a JSON file of the data is unreadable, nothing old is removed.
+- **Restoring:** the card checks the file and leaves `backup_restore.json`; the control loop waits for the fit and the import, starts itself again and
+  restores before it reads anything. Parts: everything; settings (options, heating circuits, room weights and offsets, import mapping); learned
+  (the rest without statistics, grids and logs). Files of the part that are not in the backup are removed. Options first: when the Supervisor refuses
+  them, nothing changes. Cut off in the middle it runs again at the next start, at most three times.
+- **Not taken over:** the data folder and the password; `mode: active` unless FloorTwin is active now; what the heating was doing at
+  that moment (pause, hot-water go, last setpoint, integral), so the control starts as after a standstill.
+- **Older versions:** options are taken over under their new names (`config.RENAMED`), the state is converted (`state.UPGRADES`) and its old file kept as
+  `floortwin_state.json.v<n>`. A backup of a newer version is refused.
 
 ### A cycle that ends with an error (0.133.1)
 - Status 7 (*Fehler*) with `error`, `since` and `failed_cycles`; no setpoint. `last_updated` stays at the last good

@@ -36,11 +36,10 @@
 | 3 April | Release | when the criteria are met; a fix that changes the control starts the four weeks again |
 
 Gaps to close (found in 0.135.0):
-- a new format of `floortwin_state.json` starts empty and its copy is overwritten within 3 hours: convert, keep a backup;
-- a renamed option is ignored without a word: take over the old name;
+- (closed in 0.137.0) a new format of `floortwin_state.json` is converted (`state.UPGRADES`), a renamed option taken over (`config.RENAMED`);
 - no test of an update with the data and options of an older version; no list of the public interface under test;
 - Python packages without fixed versions; the image is published without having been started once;
-- a fresh installation and restoring a backup were never tried on a real Home Assistant;
+- a fresh installation and restoring a backup (`backup.py`, 0.137.0) were never tried on a real Home Assistant;
 - `breaking_versions` in `floortwin/config.yaml` for later breaks (automatic updates stop there).
 
 Criteria for the calm phase (proposal): no breaking change, no open or new bug that changes the control, no outage caused by
@@ -51,7 +50,7 @@ update test green, fresh installation and restore done once.
 The list of everything that is not finished. Update it when something lands or a decision is made.
 
 ### Under trial – built, waiting for the owner's release
-29 features on the page "Entwicklung". The table in `memory-bank/activeContext.md` says what each one still needs.
+30 features on the page "Entwicklung". The table in `memory-bank/activeContext.md` says what each one still needs.
 
 | When | Check with an export |
 |---|---|

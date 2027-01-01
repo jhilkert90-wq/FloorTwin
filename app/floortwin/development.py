@@ -1014,6 +1014,10 @@ def standstill_results() -> Optional[Dict[str, Any]]:
 STILL_ROWS = 10                 # standstills shown on the page
 
 FEATURES: List[Feature] = [
+    Feature(option="backup_enabled", name=N_("Automatische Sicherung"),
+            text=N_("Eingeschaltet sichert FloorTwin jeden Tag um 4:30 Uhr seine Einstellungen, alles Gelernte und die Statistik, einmal in der Woche auch das Regelprotokoll. Dazu kommt eine Sicherung vor dem ersten Lauf einer neuen Version und vor einem Verlaufsimport. Jede Sicherung wird nach dem Schreiben geprüft. Es bleiben die letzten 7 Tage, 4 Wochen und 12 Monate. Gelingt zwei Tage lang keine, kommt eine Meldung über notify_service. Der Sensor sensor.floortwin_backup zeigt die Zeit der letzten Sicherung. Von Hand sichern und zurückspielen kannst du unten jederzeit, auch ausgeschaltet. An der Regelung ändert die Funktion nichts, beim Speicherplan wie bei Regler C."),
+            since="0.137.0", place=N_("Einstellungen"),
+            measured=N_("Die Daten eines Hauses nach 7 Wochen ergeben eine Sicherung von 0,8 MB, mit Regelprotokoll bis etwa 6 MB.")),
     Feature(option="fireplace_savings", name=N_("Ersparnis durch den Kamin in der Statistik"),
             text=N_("Heizt der Kamin den Raum, muss die Wärmepumpe weniger heizen. Eingeschaltet zeigt die Seite Statistik je Tag, Monat und Jahr, wie viel Wärme, Strom und Geld das spart. Die Wärme des Kamins kommt aus dem gelernten Kaminmodell. Nicht alles davon ist gespart: Was den Raum über den Sollwert aufheizt, geht verloren, und mehr als das Haus in den 24 Stunden danach braucht, kann der Kamin nicht ersetzen. Beides zieht FloorTwin ab. Der Strom ergibt sich aus der Arbeitszahl der Wärmepumpe in diesen Stunden, das Geld aus ihren Strompreisen. Das gilt beim Speicherplan wie bei Regler C, an der Regelung ändert es nichts."),
             since="0.136.0", place=N_("Statistik"),

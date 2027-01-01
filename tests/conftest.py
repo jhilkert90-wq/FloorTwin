@@ -36,6 +36,7 @@ def floortwin_config(tmp_path, monkeypatch):
     price._hp_tracker = None
     from floortwin import mqtt                     # 0.88.0: no broker unless a test sets one
     monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
+    monkeypatch.setenv("FLOORTWIN_BACKUP_DIR", str(tmp_path / "share" / "floortwin"))      # never the real /share
     mqtt.reset()
     mqtt.CLIENT_FACTORY = None
     yield opts

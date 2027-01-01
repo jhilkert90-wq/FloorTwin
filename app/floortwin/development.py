@@ -1011,9 +1011,51 @@ def standstill_results() -> Optional[Dict[str, Any]]:
     return out
 
 
+def hvac_results() -> Optional[Dict[str, Any]]:
+    """Limits and demand of now with the numbers behind them, and the last changes (0.138.0), also while switched off."""
+    from . import hvacdemand, location
+    from .web import data
+    res = hvacdemand.view(data.last_cycle())
+    if not res:
+        return None
+    if res.get("demand") is None:
+        why = {"target": N_("Dafür braucht FloorTwin die Soll-Raumtemperatur."),
+               "outdoor": N_("Dafür braucht FloorTwin eine Wetterprognose oder 20 Stunden Messwerte der Außentemperatur."),
+               "sun": N_("Dafür braucht FloorTwin eine PV-Prognose oder 20 Stunden Messwerte der PV-Leistung.")}
+        return {"text": t(why.get(str(res.get("missing")), why["outdoor"])), "columns": [], "rows": []}
+    names = {"heat": N_("heat: heizen"), "neutral": N_("neutral: weder heizen noch kühlen"), "cool": N_("cool: kühlen")}
+
+    def val(v: Any, unit: str) -> str:
+        return "–" if v is None else f"{num(v, 1)} {unit}"
+
+    def at(ts: float) -> str:
+        return datetime.fromtimestamp(ts, location.tz()).strftime("%d.%m. %H:%M" if current() == "de" else "%m-%d %H:%M")
+
+    out: Dict[str, Any] = {
+        "text": t("Jetzt: {d} (seit {s}). Heizgrenze {h}, Kühlstart {c}, Außentemperatur im Mittel {o}.", d=t(names[res["demand"]]),
+                  s=at(res["since"]), h=val(res["heating_limit"], "°C"), c=val(res["cooling_start"], "°C"), o=val(res["outdoor_mean"], "°C")),
+        "columns": [t("Mittel aus"), t("Außentemperatur"), t("Sonne und andere Wärme")],
+        "rows": [[t("den letzten 24 Stunden"), val(res.get("outdoor_last_24h"), "°C"), val(res.get("gains_last_24h_kw"), "kW")],
+                 [t("den nächsten 24 Stunden"), val(res.get("outdoor_next_24h"), "°C"), val(res.get("gains_next_24h_kw"), "kW")],
+                 [t("unerklärter Wärme mehrerer Tage"), "–", val(res.get("unexplained_kw"), "kW")],
+                 [t("Zusammen"), val(res["outdoor_mean"], "°C"), val(res["gains_kw"], "kW")]]}
+    past = hvacdemand.changes(res)
+    if past:
+        out["more"] = [{"title": t("Letzte Wechsel"), "text": t("Auch aus der Zeit, in der die Funktion ausgeschaltet war."),
+                        "columns": [t("Zeit"), t("Bereich"), t("Außentemperatur im Mittel"), t("Heizgrenze"), t("Kühlstart")],
+                        "rows": [[at(c["t"]), t(names.get(str(c.get("to")), str(c.get("to")))), val(c.get("outdoor"), "°C"),
+                                  val(c.get("limit"), "°C"), val(c.get("start"), "°C")] for c in past]}]
+    return out
+
+
 STILL_ROWS = 10                 # standstills shown on the page
 
 FEATURES: List[Feature] = [
+    Feature(option="hvac_demand_enabled", name=N_("Heizgrenze und Kühlstart"),
+            text=N_("Drei Sensoren für eine beliebige Wärmepumpe: sensor.floortwin_heating_limit (Heizgrenze), sensor.floortwin_cooling_start (Kühlstart) und sensor.floortwin_hvac_demand mit dem, was jetzt zu tun ist: heat, neutral oder cool. Die Grenzen rechnet FloorTwin aus dem Hausmodell. Viel Sonne senkt beide, trübe Tage heben sie. Außentemperatur und Sonne zählen je zur Hälfte aus den letzten 24 Stunden und aus der Vorhersage für die nächsten 24 Stunden. Ein Bereich gilt mindestens 6 Stunden, und zwischen heat und cool liegt immer neutral. Was deine Wärmepumpe daraus macht, legst du mit einer eigenen Automation fest. Hat sie Einstellungen für Heizgrenze und Kühlstart, kannst du sie unter Sensoren → Wärmepumpe eintragen, dann schreibt FloorTwin die beiden Grenzen im aktiven Betrieb direkt hinein. Den Taupunkt beachtet die Funktion nicht. An der Regelung ändert sie nichts, beim Speicherplan wie bei Regler C."),
+            since="0.138.0", place=N_("Einstellungen → Experteneinstellungen → Betrieb"),
+            measured=N_("Nachgerechnet mit den Daten eines Hauses von Mai bis November 2026: Die Heizgrenze lag im Monatsmittel zwischen 13,4 und 16,1 °C, der Kühlstart 2 K darüber. Der Bereich wechselte 68-mal. Nur mit der Vergangenheit oder nur mit der Vorhersage wären es 112 Wechsel gewesen."),
+            results=hvac_results),
     Feature(option="backup_enabled", name=N_("Automatische Sicherung"),
             text=N_("Eingeschaltet sichert FloorTwin jeden Tag um 4:30 Uhr seine Einstellungen, alles Gelernte und die Statistik, einmal in der Woche auch das Regelprotokoll. Dazu kommt eine Sicherung vor dem ersten Lauf einer neuen Version und vor einem Verlaufsimport. Jede Sicherung wird nach dem Schreiben geprüft. Es bleiben die letzten 7 Tage, 4 Wochen und 12 Monate. Gelingt zwei Tage lang keine, kommt eine Meldung über notify_service. Der Sensor sensor.floortwin_backup zeigt die Zeit der letzten Sicherung. Von Hand sichern und zurückspielen kannst du unten jederzeit, auch ausgeschaltet. An der Regelung ändert die Funktion nichts, beim Speicherplan wie bei Regler C."),
             since="0.137.0", place=N_("Einstellungen"),

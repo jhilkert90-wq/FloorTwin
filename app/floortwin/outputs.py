@@ -149,6 +149,12 @@ OWN: Dict[str, Dict[str, Any]] = {
                                       "friendly_name": N_("FloorTwin Sensor-Ausfälle")},
     "sensor.floortwin_backup": {"unique_id": "floortwin_backup", "icon": "mdi:archive-clock", "device_class": "timestamp",   # 0.137.0
                                 "friendly_name": N_("FloorTwin Letzte Sicherung")},
+    "sensor.floortwin_heating_limit": {"unique_id": "floortwin_heating_limit", "icon": "mdi:home-thermometer-outline", **_TEMP,   # 0.138.0
+                                       "friendly_name": N_("FloorTwin Heizgrenze")},
+    "sensor.floortwin_cooling_start": {"unique_id": "floortwin_cooling_start", "icon": "mdi:snowflake-thermometer", **_TEMP,
+                                       "friendly_name": N_("FloorTwin Kühlstart")},
+    "sensor.floortwin_hvac_demand": {"unique_id": "floortwin_hvac_demand", "icon": "mdi:hvac",
+                                     "friendly_name": N_("FloorTwin Heizen, Kühlen oder nichts")},
 }
 FREQ_LIMIT_DEFAULT = "sensor.floortwin_compressor_max_hz"
 DHW_GO_DEFAULT = "sensor.floortwin_dhw_go"

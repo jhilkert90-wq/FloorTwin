@@ -1578,3 +1578,10 @@ async and skips the language middleware, so it never waits for Home Assistant or
 - Restore: `request_restore` (dashboard) → `backup_restore.json` → `run_forever` ends when `ready()` → `main` calls `os.execv` → `at_start()` restores
   before `FloorTwin` exists. So no thread, cache or old state can write over the restored files.
 - `web/backups.py` is the card; the web process reads the options again when the file changed (`LanguageMiddleware`).
+
+## Heating limit, cooling start, demand (`hvacdemand.py`, 0.138.0, under trial)
+- Called from `run_cycle` (`_hvac_demand`) beside the building load, before the early returns, so it runs in heating, cooling and off.
+- State `hvac_demand` in `floortwin_state.json`: hourly means of a day (`past`), `unexplained_kw`, `demand`, `since`, `changes`, `written`.
+- `next_means` uses `forecast.horizon_inputs` with a measurement without fire and absence; `forecast.weather_known` / `pv_known` say whether the forecast
+  reaches far enough, because both fill the rest with the value now or no sun.
+- `write` is the only part that touches the heat pump; it keeps the value found before (`before`) and sets it back.

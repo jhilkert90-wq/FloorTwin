@@ -20,7 +20,7 @@ from typing import Any, Dict, Iterable, List, Optional
 
 import numpy as np
 
-from . import backup, balance_job, import_job, blocking, comfortguard, copmap_job, building, cforecast, config, ctune, dfprofile, freqctl, freqlimit, hpdelay, hpdrive, hpprofile, hpsim, controller, cooling, defrostdue, fit, fireplace, firesave, forecast, heatwindow, livefile, loadforecast, loosefix, outputs, dhw, dhw_calib, pricefill, presence, pricing, rooms, storage
+from . import backup, balance_job, import_job, blocking, comfortguard, copmap_job, building, cforecast, config, ctune, dfprofile, freqctl, freqlimit, hpdelay, hvacdemand, hpdrive, hpprofile, hpsim, controller, cooling, defrostdue, fit, fireplace, firesave, forecast, heatwindow, livefile, loadforecast, loosefix, outputs, dhw, dhw_calib, pricefill, presence, pricing, rooms, storage
 from . import model as tn
 from . import gains, health, household, lowering, missingheat, solar, standstill, stats, sunestimate, units
 from . import state as state_store
@@ -477,6 +477,26 @@ class FloorTwin:
             hpdelay.observe(self.state.setdefault("hp_delay", {}), now, freq, hpdrive.read_start_estimate(states), blocked)
         except Exception:
             LOGGER.warning("Learning the heat pump's delays failed", exc_info=True)
+
+    def _hvac_demand(self, pub, p: tn.TwoNodeParams, m: Any, states: Dict[str, Any], now: float, x: Any, row: Dict[str, Any]) -> None:
+        """0.138.0: see :mod:`floortwin.hvacdemand`.  Every cycle in every climate and storage mode; changes nothing in the control."""
+        st = self.state.setdefault("hvac_demand", {})
+        gain = None
+        if m.outdoor is not None and "pv" not in (m.missing or []):
+            gain = float(tn.gains_kw(p, m.sun_kw, m.sun, 0.0, 0.0, afternoon_share=tn.afternoon(now), season=solar.season(now))) \
+                + gains.value_at(self.observer.profile, now) + _wind_now(p, m) + _walls_now(p, m)
+        res = hvacdemand.update(st, now, p, m, self.ha, states, num(self.ha.get_state(config.TARGET_INDOOR_TEMP_ENTITY, states)),
+                                num(self.ha.get_state(config.TARGET_INDOOR_TEMP_COOLING_ENTITY, states))
+                                if config.TARGET_INDOOR_TEMP_COOLING_ENTITY else None, gain,
+                                x[2] if x and not self.observer.in_dip else None, self.observer.slow_dist)
+        row["hvac_demand"] = res
+        written = hvacdemand.write(self.ha, st, states, res, now, pub.active, not outputs.legacy_active(states))
+        if written:
+            row["hvac_written"] = written
+        hvacdemand.publish(pub, st, res)
+        if config.HVAC_DEMAND_ENABLED:
+            LOGGER.info("Limits: heating below %s °C, cooling above %s °C, outdoor mean %s °C → %s", res.get("heating_limit"),
+                        res.get("cooling_start"), res.get("outdoor_mean"), res.get("demand") or f"unknown ({res.get('missing')} missing)")
 
     def _freqlimit_control(self, pub, states: Dict[str, Any], info: Dict[str, Any], now: float,
                            on: bool) -> Dict[str, Any]:
@@ -1093,6 +1113,10 @@ class FloorTwin:
                                    m.outdoor, p_source)
         except Exception:
             LOGGER.warning("Heating curve sensor failed", exc_info=True)
+        try:                                     # 0.138.0 (under trial): heating limit, cooling start, demand – computed also while off
+            self._hvac_demand(pub, p, m, states, now, x, row)
+        except Exception:
+            LOGGER.warning("Heating limit and cooling start failed", exc_info=True)
         a_out, a_src = self._actual_outlet(states, m, pub.active, row.get("published_outlet"))
         row["A"] = {"outlet": a_out, "source": a_src}
         if config.HP_SUPPLY_SETPOINT_ENTITY:     # 0.94.0: does the heat pump follow? (setup check)

@@ -91,6 +91,8 @@ DEFAULTS: Dict[str, Any] = {
     "hp_freq_limit_min_hz": 25,             # the heat pump's lowest settable cap
     "hp_freq_limit_max_hz": 120,            # published when the limit is not used (= no limit)
     "hp_freq_limit_control_entity": "",     # optional number./input_number. FloorTwin sets directly (0.45.0)
+    "heating_limit_control_entity": "",     # 0.138.0: optional number./input_number. that gets the heating limit (hvacdemand.py)
+    "cooling_start_control_entity": "",     # ... and the cooling start
     "hp_freq_limit_gm_target": -325,        # GM depth while limiting (NIBE stage 3 below gm_start − 3/4 · 150)
     "hp_freq_limit_low_zone_above_c": 1.0,  # 0.48.0: from this outdoor °C the NIBE itself runs 20–25 Hz (GM-led)
     "hp_freq_limit_low_min_hz": 20,         # ... down to its configured minimum frequency
@@ -269,6 +271,7 @@ DEFAULTS: Dict[str, Any] = {
     # --- storage -----------------------------------------------------------
     "data_dir": "/config/floortwin",
     "backup_enabled": False,                # 0.137.0 (under trial): a backup every day and before every update (backup.py)
+    "hvac_demand_enabled": False,           # 0.138.0 (under trial): sensors heating limit, cooling start, demand (hvacdemand.py)
 }
 
 # Attribute names used by the modules taken over from the legacy add-on.

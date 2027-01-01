@@ -210,6 +210,12 @@ configuration:
   hp_freq_limit_control_entity:
     name: '[WP] Steuer-Entität Frequenzgrenze (optional)'
     description: 'Eine number- oder input_number-Entität (z. B. die maximale Verdichterfrequenz der Wärmepumpe). FloorTwin setzt sie direkt auf die Grenze – nur im aktiven Betrieb, nur bei Änderung, während Warmwasser auf den Maximalwert und einmal beim Ausschalten der Begrenzung. Leer = nur der Ausgangs-Sensor.'
+  heating_limit_control_entity:
+    name: '[WP] Heizgrenze der Wärmepumpe (optional)'
+    description: 'Eine number- oder input_number-Entität mit der Außentemperatur, über der die Wärmepumpe nicht mehr heizt (NIBE: „Heizstopp“). FloorTwin schreibt seine Heizgrenze hinein, nur im aktiven Betrieb, in Schritten von 0,5 °C und höchstens einmal je Stunde. Beim Ausschalten kommt der Wert von vorher zurück. Braucht hvac_demand_enabled. Leer = nur der Sensor.'
+  cooling_start_control_entity:
+    name: '[WP] Kühlstart der Wärmepumpe (optional)'
+    description: 'Wie heating_limit_control_entity, für die Außentemperatur, ab der die Wärmepumpe kühlt (NIBE: „Kühlstart“). Leer = nur der Sensor.'
   hp_freq_limit_gm_target:
     name: '[WP] Gradminuten während der Begrenzung'
     description: 'Während die Grenze die Leistung bestimmt, führt FloorTwin die Gradminuten auf diese Tiefe, damit die Wärmepumpe eine hohe Stufe will. Mindestens 20 GM über GM-Start minus Startdifferenz Zusatzheizung (NIBE: Stufe 3 unter GM-Start minus 3/4 davon, z. B. -312).'
@@ -543,6 +549,9 @@ configuration:
   mqtt_discovery_prefix:
     name: '[MQTT] Discovery-Präfix'
     description: Präfix der MQTT-Integration in Home Assistant, meist homeassistant.
+  hvac_demand_enabled:
+    name: '[Betrieb] Heizgrenze und Kühlstart (in Erprobung)'
+    description: 'Berechnet Heizgrenze und Kühlstart aus Außentemperatur und PV der letzten und der nächsten 24 Stunden und schreibt drei Sensoren für eine beliebige Wärmepumpe. Die Regelung ändert sich nicht. Schalter auf der Seite „Entwicklung“.'
   backup_enabled:
     name: '[Betrieb] Automatische Sicherung (in Erprobung)'
     description: >-

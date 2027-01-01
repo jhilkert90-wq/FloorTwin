@@ -1,5 +1,16 @@
 # Learnings
 
+## Heating limit and cooling start (0.138.0, 2027-01-01)
+- Owner's data May to November 2026: 24 h is the best averaging time of the outdoor temperature (61 to 80 % of the need). The balance is at 14.5 °C on average; by PV per day
+  10 / 30 / 60 / 80 kWh at 16.5 / 15.6 / 14.4 / 13.5 °C. Best fixed limits 14 °C heating off, 16 °C cooling on.
+- From the house model alone (no fixed number) the same comes out: monthly means 13.4 to 16.1 °C. The unexplained heat has to be smoothed: error of the gains of the next
+  24 h 0.93 / 0.60 / 0.52 kW with 6 / 24 / 96 h. With 6 h the demand changed 426 times.
+- Comparing with the forecast mean alone gave more hours above the band than with the past mean, because heating ends earlier and cooling also ends earlier.
+- A cooling start less than 2 K above the heating limit did not make the room better.
+- Owner, 1 Jan: on his NIBE every change of the filter time (menu 4.9.2) sets the mean outdoor temperature to the outdoor temperature of now. His Node-RED
+  flow switches it between 23 and 24 h to move the heat pump into heating, neutral or cooling. The example automation in `DOCS.md` does the same; not tried.
+- `forecast.outdoor_hourly` repeats the value now when there is no forecast, `pv_hourly_w` counts no sun beyond its end: ask `weather_known` / `pv_known` first.
+
 ## Backup (0.137.0, 2027-01-01)
 - Owner's data of 31 Dec: 0.8 MB without the cycle log; a day of log is 2.3 MB, 0.28 MB zipped, so a full log (2 × 20 MB) is about 5 MB.
 - The analysis export is no backup: sun, valve and PV profiles, fireplace, `rooms_sensors.json`, `setup_guide.json` and the applied import are not in it.

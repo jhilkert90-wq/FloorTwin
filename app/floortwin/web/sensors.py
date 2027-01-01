@@ -67,6 +67,10 @@ SENSORS: List[Sensor] = [
            N_("Diese Einstellung der Wärmepumpe schreibt FloorTwin selbst, wenn die Frequenzbegrenzung an ist.")),
     Sensor("hp_freq_limit_switch_entity", N_("Schalter für die Frequenzbegrenzung"), "on_off", _ON, ("freq", "hz", "limit", "begrenz"), HP,
            N_("Schaltet die Frequenzbegrenzung im laufenden Betrieb. Leer = die Option entscheidet.")),
+    Sensor("heating_limit_control_entity", N_("Einstellung der Heizgrenze"), "setpoint", (-10.0, 40.0), ("heizgrenze", "heating_limit", "stop_heating", "heizstopp", "heizen"), HP,
+           N_("Die Außentemperatur, über der die Wärmepumpe nicht mehr heizt (NIBE: „Heizstopp“). FloorTwin schreibt seine Heizgrenze hinein, wenn die Funktion „Heizgrenze und Kühlstart“ an ist. Leer = nur der Sensor.")),
+    Sensor("cooling_start_control_entity", N_("Einstellung des Kühlstarts"), "setpoint", (-10.0, 45.0), ("kuhlstart", "kühlstart", "start_cooling", "cooling_start", "kuehlen", "kühlen"), HP,
+           N_("Die Außentemperatur, ab der die Wärmepumpe kühlt (NIBE: „Kühlstart“). FloorTwin schreibt seinen Kühlstart hinein, wenn die Funktion „Heizgrenze und Kühlstart“ an ist. Leer = nur der Sensor.")),
     # --- hot water
     Sensor("dhw_status_entity", N_("Warmwasser wird bereitet"), "on_off", _ON, ("warmwasser", "ww", "dhw", "hot_water", "brauchwasser"), HOT,
            N_("An, solange Warmwasser bereitet wird. Ohne ihn zählt die Ladung als Heizwärme.")),

@@ -1,5 +1,9 @@
 # Progress
 
+## Added (0.138.0)
+- Under trial: `hvac_demand_enabled` (`hvacdemand.py`): heating limit, cooling start, demand (`heat` / `neutral` / `cool`); optional `heating_limit_control_entity`,
+  `cooling_start_control_entity`. Tests: `tests/test_hvacdemand.py`, in all three storage modes and in heating, cooling and off.
+
 ## Added (0.137.0)
 - Under trial: `backup_enabled` (`backup.py`, `web/backups.py`): daily backup, before updates and imports, by hand, download, upload, restore of everything or a
   part; `state.UPGRADES`, `config.RENAMED`. Tests: `tests/test_backup.py` (restore into a new installation in all three storage modes).

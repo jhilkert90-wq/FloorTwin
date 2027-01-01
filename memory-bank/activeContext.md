@@ -1,13 +1,15 @@
 # Active context
 
-_Last updated: 2027-01-01 (0.138.0)_
+_Last updated: 2027-01-01 (0.139.0)_
 
 Only what a new session needs. Keep this file below 15 KB: replace outdated text instead of adding a section per
 release, and move finished blocks unchanged to the top of `activeContext-archive.md`.
 
 ## Current state
-- FloorTwin (newest version 0.138.0) controls the owner's heating (`mode: active`, weighted room control since 2026-12-19). Since 30 Dec 14:23
+- FloorTwin (newest version 0.139.0) controls the owner's heating (`mode: active`, weighted room control since 2026-12-19). Since 30 Dec 14:23
   controller C is in charge (`storage_mode: shadow`, `cascade_autotune` on), before that the storage plan. `productContext.md` describes the installation.
+- 0.139.0 (1 Jan): cooling planner and control (`coolplan.py`, `cooldrive.py`), ordered by the owner, under trial, tab "Kühlung" on "Entwicklung". Only simulated;
+  his heat pump needs cooling allowed, target 23 °C for cooling, dew point, battery entities. First real use in May 2027.
 - 0.138.0 (1 Jan): heating limit, cooling start and demand as neutral sensors for any heat pump (`hvacdemand.py`, `hvac_demand_enabled`), asked for by the owner,
   under trial. What the heat pump does with them is up to the user. He plans to switch the NIBE by its filter time. Cooling control itself: 2.x.
 - 0.137.0 (1 Jan): backup and restore (`backup.py`, `backup_enabled`), chosen by the owner on a decision card, under trial. Never tried on a real Home Assistant.
@@ -15,8 +17,6 @@ release, and move finished blocks unchanged to the top of `activeContext-archive
 - 0.135.0 (1 Jan): arrow with the sun's heat from PV to the room in "Energiefluss jetzt" (`data.sun_heat`), approved by the owner; display only.
 - 0.134.0 (1 Jan): a room sensor that stands still (empty battery) is reported and the heating curve takes over (`room_sensor_standstill`), under
   trial; the owner chose it on a decision card. His room temperature is a mean of several sensors, so for him it finds the single rooms.
-- Documentation (31 Dec): which room sensor suits (hallway or mean, not the living room alone), approved by the owner; numbers in
-  `learnings.md`.
 - Open from 0.132.1: `storage_comfort_reserve_k` 0.1 makes the plan dearer than controller C after a pause (see `learnings.md`); README savings predate the fix.
 - Older versions: `activeContext-archive.md`.
 
@@ -27,6 +27,7 @@ Export of 30 Dec: all on except `two_node_fit_heat_balance`, `sun_season`, `sun_
 
 | Option | Since | Missing for the release |
 |---|---|---|
+| `cooling_plan_enabled`, `cooling_control_enabled` | 0.139.0 | off until he switches them on; planner first: plan against real room on warm days (30 April), then the control on his NIBE: degree minutes, stage, supply limit, learned error |
 | `hvac_demand_enabled` | 0.138.0 | off until he switches it on; demand against what house and NIBE did in the transition (March to May), number of changes; written limits tried on a real heat pump. 23 January, 30 April |
 | `backup_enabled` | 0.137.0 | off until he switches it on; two weeks of daily backups without an error; a restore tried once on a real Home Assistant. 23 January |
 | `fireplace_savings`, `fireplace_water_jacket` | 0.136.0 | off until he switches them on; some fires: heat and euros plausible, next charge shorter by about the heat shown. 23 January |
@@ -61,7 +62,7 @@ Export of 30 Dec: all on except `two_node_fit_heat_balance`, `sun_season`, `sun_
 ## Next steps
 0. The full list of open work is `plans/ROADMAP.md` ("Open list"); the dates are on the owner's review page.
    The way to 1.0.0 (3 April 2027) is there too: controller C until 23 January, storage plan from 24 January; 1.x heating, 2.x cooling.
-1. The owner updates to 0.138.0, switches on `backup_enabled` and `hvac_demand_enabled`, switches on the new options of 0.133.0 and 0.134.0 and lets controller C heat for 1–2 days. He creates the automation
+1. The owner updates to 0.139.0, switches on `backup_enabled` and `hvac_demand_enabled`, switches on the new options of 0.133.0 and 0.134.0 and lets controller C heat for 1–2 days. He creates the automation
    "FloorTwin silent" with the lines for his frequency limit (`DOCS.md`; asked for and sent on 1 Jan): the limit goes through an automation of his own.
 2. The owner sends an export after a few days up to a week. Check the open questions 1 to 8 with it.
 3. Ask the owner for the release of each feature that is ready.

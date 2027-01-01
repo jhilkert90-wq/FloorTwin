@@ -259,6 +259,17 @@ DEFAULTS: Dict[str, Any] = {
     "cooling_shutdown_margin_k": 1.0,
     "cooling_min_power_kw": 1.5,
     "cooling_comfort_band_k": 0.3,
+    "cooling_plan_enabled": False,          # 0.139.0 (under trial): best start for a long cooling run (coolplan.py)
+    "cooling_control_enabled": False,       # 0.139.0 (under trial): FloorTwin leads the heat pump while cooling (cooldrive.py)
+    "cooling_battery_enabled": True,        # the plan counts PV and the battery's state of charge
+    "cooling_battery_min_soc": 20.0,        # % that stay in the battery for the house
+    "cooling_certainty_pct": 80.0,          # the room stays below the band with this certainty; 50 = the bare forecast
+    "cooling_precool_k": 0.5,               # lowest room, this far below the target
+    "cooling_start_reserve_k": 1.3,         # warmth of the screed a start needs (long runs)
+    "cooling_dew_point_entity": "",         # the highest dew point of the cooled rooms; empty = no dew point limit
+    "cooling_dew_point_reserve_k": 2.0,     # supply at least this far above it
+    "cooling_gm_entity": "",                # degree minutes of the heat pump; empty = gm_now of hp_start_estimate_entity
+    "cooling_gm_start": 100.0,                # the compressor starts to cool from here (NIBE menu 1.9.5)
     # --- sensor health (0.89.0, health.py) -------------------------------------
     "notify_service": "",                   # e.g. notify.mobile_app_phone: push on sensor outages (empty = off)
     # --- own sensors via MQTT discovery (0.88.0, mqtt.py) ----------------------

@@ -20,7 +20,7 @@ from typing import Any, Dict, Iterable, List, Optional
 
 import numpy as np
 
-from . import backup, balance_job, import_job, blocking, comfortguard, copmap_job, building, cforecast, config, ctune, dfprofile, freqctl, freqlimit, hpdelay, hvacdemand, hpdrive, hpprofile, hpsim, controller, cooling, defrostdue, fit, fireplace, firesave, forecast, heatwindow, livefile, loadforecast, loosefix, outputs, dhw, dhw_calib, pricefill, presence, pricing, rooms, storage
+from . import backup, balance_job, import_job, blocking, comfortguard, copmap_job, building, cforecast, config, ctune, dfprofile, freqctl, freqlimit, hpdelay, hvacdemand, hpdrive, hpprofile, hpsim, controller, cooldrive, cooling, coolplan, defrostdue, fit, fireplace, firesave, forecast, heatwindow, livefile, loadforecast, loosefix, outputs, dhw, dhw_calib, pricefill, presence, pricing, rooms, storage
 from . import model as tn
 from . import gains, health, household, lowering, missingheat, solar, standstill, stats, sunestimate, units
 from . import state as state_store
@@ -1038,6 +1038,12 @@ class FloorTwin:
             LOGGER.info("Climate mode: %s reports %r during %s – treated as %s", config.HEATING_CONTROL_ENTITY,
                         raw_mode, "blocking" if is_blocking else "grace", mode)
 
+        if config.COOLING_CONTROL_ENABLED and coolplan.wanted(mode, raw_mode, self.state.get("hvac_demand") or {},
+                                                               coolplan.state(self.state), now, m):
+            row["cooling_decided"] = str(raw_mode)        # 0.139.0: the sensor shows what the heat pump does, FloorTwin decides
+            mode = self.state["last_active_mode"] = "cooling"
+        if mode == "cooling":                         # 0.139.0: cold is negative, whatever the sensor says
+            m.power_kw = coolplan.signed_kw(coolplan.state(self.state), m, self._freq_now(states))
         # observer – every cycle
         last_t = self.observer.state.get("t")
         dhw_unknown = None                            # 0.108.2: status unavailable – what it was before
@@ -1045,6 +1051,8 @@ class FloorTwin:
             dhw_unknown = bool(status_before["on"])
         energies = loadforecast.interval_energies(self.ha, float(last_t), now, dhw_unknown, no_dhw=dhw_hangs) if last_t else None
         ip = energies["heat_mean_kw"] if energies else None
+        if mode == "cooling" and ip is not None and not m.dhw and coolplan.state(self.state).get("unsigned"):
+            ip = m.power_kw if abs(ip) < 0.1 else -abs(ip) if m.outlet is None or m.inlet is None or m.outlet < m.inlet + 0.5 else ip
         delivered = ip if ip is not None else m.power_kw          # heat into the floor since the last cycle
         self._delivered = delivered
         if energies:                                  # measured energy of the interval (plan vs reality)
@@ -1092,6 +1100,8 @@ class FloorTwin:
                              else {"profile_kw": rnd(gains.value_at(self.observer.profile, now), 4)})} if x else None,
                    blocking=reasons or None, grace=grace,
                    published_outlet=num(self.ha.get_state(config.TARGET_OUTLET_TEMP_ENTITY, states)))
+        if mode == "heating" and self.state.pop("cooling_was_sent", False):
+            row["published_outlet"] = self.state["last_sent"] = None    # 0.139.0: no step limit from a setpoint for cooling
         row["missing_heat_kw"] = missingheat.current_kw()        # 0.97.0; in the plan: storage.missing_heat_kw
         # building heat load at the target (every cycle, every mode)
         try:
@@ -1117,6 +1127,11 @@ class FloorTwin:
             self._hvac_demand(pub, p, m, states, now, x, row)
         except Exception:
             LOGGER.warning("Heating limit and cooling start failed", exc_info=True)
+        try:                                     # 0.139.0 (under trial): when to cool; learns the heat pump's cooling also while off
+            self._cooling_plan(pub, p, m, x, states, now, mode, defrost_on, row)
+        except Exception:
+            row.pop("cooling_plan", None)
+            LOGGER.warning("Cooling plan failed", exc_info=True)
         a_out, a_src = self._actual_outlet(states, m, pub.active, row.get("published_outlet"))
         row["A"] = {"outlet": a_out, "source": a_src}
         if config.HP_SUPPLY_SETPOINT_ENTITY:     # 0.94.0: does the heat pump follow? (setup check)
@@ -1205,6 +1220,8 @@ class FloorTwin:
                 # 0.89.0: unavailable / unknown is a missing sensor, not "heating off" (nothing is sent)
                 row["missing"] = [str(config.HEATING_CONTROL_ENTITY)]
                 return self._finish(row, pub, outputs.STATE_MISSING_SENSORS, {"missing": row["missing"]})
+            if coolplan.state(self.state).get("drive"):
+                return self._cooling_control(row, pub, m, states, over=True)
             return self._finish(row, pub, outputs.STATE_OFF)
         if mode == "cooling":
             self._free_frequency(pub, row, now, states, m.outdoor, bool(m.dhw))
@@ -2533,11 +2550,14 @@ class FloorTwin:
     def storage_active() -> bool:
         return str(config.STORAGE_MODE) == "active"
 
-    # -- cooling (prepared) ----------------------------------------------------
+    # -- cooling ---------------------------------------------------------------
     def _cooling(self, row, pub, p, m, states) -> Dict[str, Any]:
+        """Cooling mode.  0.139.0 (under trial): FloorTwin leads the heat pump (``cooling_control_enabled``), the same in
+        every storage mode; otherwise it only logs its plan."""
+        if config.COOLING_CONTROL_ENABLED or config.COOLING_PLAN_ENABLED or coolplan.state(self.state).get("drive"):
+            return self._cooling_control(row, pub, m, states)
         if str(config.COOLING_MODE) == "shadow" and self.observer.ready and m.room is not None:
-            target_entity = config.TARGET_INDOOR_TEMP_COOLING_ENTITY or config.TARGET_INDOOR_TEMP_ENTITY
-            target = num(self.ha.get_state(target_entity, states))
+            target = self._cooling_target(states)
             if target is not None:
                 try:
                     x = self.observer.x
@@ -2549,6 +2569,105 @@ class FloorTwin:
                 except Exception:
                     LOGGER.warning("Cooling planner failed", exc_info=True)
         return self._finish(row, pub, outputs.STATE_COOLING_INACTIVE)
+
+    def _cooling_target(self, states) -> Optional[float]:
+        return num(self.ha.get_state(config.TARGET_INDOOR_TEMP_COOLING_ENTITY or config.TARGET_INDOOR_TEMP_ENTITY, states))
+
+    def _cooling_plan(self, pub, p, m, x, states, now: float, mode: str, defrost: bool, row: Dict[str, Any]) -> None:
+        """0.139.0: see :mod:`floortwin.coolplan`.  Every cycle in every climate mode; sends nothing."""
+        st = coolplan.state(self.state)
+        if mode == "heating":
+            st.pop("drive", None)                                # the next cooling mode begins anew
+        freq = self._freq_now(states)
+        floor_cold = bool(not m.dhw and not defrost and m.power_kw is not None and m.power_kw < -coolplan.RUNNING_KW
+                          and m.outlet is not None and m.inlet is not None and m.outlet < m.inlet
+                          and (mode == "cooling" or (m.outdoor is not None and m.outdoor > coolplan.WARM_C)))
+        runs = floor_cold and (freq is None or freq > 5.0)
+        el_w = num(self.ha.get_state(config.POWER_CONSUMPTION_ENTITY, states)) if config.POWER_CONSUMPTION_ENTITY else None
+        coolplan.learn(st, now, p, m, x[1] if x else None, None if el_w is None else el_w / 1000.0, runs)
+        if not (config.COOLING_PLAN_ENABLED or config.COOLING_CONTROL_ENABLED):
+            return
+        dew = num(self.ha.get_state(config.COOLING_DEW_POINT_ENTITY, states)) if config.COOLING_DEW_POINT_ENTITY else None
+        lim = coolplan.supply_limit(st, now, dew)
+        pl = coolplan.plant(st, p)
+        airing = bool(x) and self.observer.in_dip                # the room comes back: as the model carries it on, no reason to stop
+        room, target = coolplan.room_now(st, now, x[0] if airing else m.room), self._cooling_target(states)
+        on = cooldrive.is_on(st.setdefault("drive", {})) if config.COOLING_CONTROL_ENABLED and mode == "cooling" else runs
+        plan: Dict[str, Any] = {"action": None, "missing": None}
+        for what, gone in (("room", room is None), ("target", target is None), ("outdoor", m.outdoor is None),
+                           ("dew_point", lim["missing"]), ("model", x is None or not 0.0 <= (self.observer.age_s(now) or 0.0) <= MAX_GAP_S)):
+            if gone:
+                plan["missing"] = what
+                break
+        else:
+            at = datetime.fromtimestamp(now, tz=timezone.utc)
+            ta, gain = forecast.horizon_inputs(p, m, self.ha, states, coolplan.HORIZON_H, disturbance_kw=x[2],
+                                               disturbance_slow_kw=self.observer.slow_dist, now=at)
+            rooms_, screeds = coolplan.passive(p, room, x[1], ta, gain)
+            if mode == "heating":
+                (st.get("error") or {}).pop("open", None)        # the heat pump heats: nothing to judge
+                error = float((st.get("error") or {}).get("k") or coolplan.ERROR_K)
+            else:
+                error = coolplan.learn_error(st, now, p, 0.0 if m.dhw else m.power_kw, None if airing else m.room, rooms_[int(round(24.0 / tn.STEP_H))])
+            bat = coolplan.battery(states, self.state, at, m.pv_kw) if config.COOLING_BATTERY_ENABLED else None
+            plan = coolplan.choose(p, rooms_, screeds, pl, lim["limit"], target, on, bat, error)
+            plan.update(target=rnd(target, 2), error_k=rnd(error, 2), room=rnd(room, 2), soc=None if bat is None else rnd(100.0 * bat.kwh / bat.capacity, 0),
+                        expected_supply=rnd(x[1] - pl.kw / p.kw + pl.offset, 2) if p.kw > 0 else None)
+        plan.update(t=float(now), cooling=runs, airing=airing, limit=rnd(lim["limit"], 2), limit_by=lim["by"], dew_point=rnd(lim["dew"], 2),
+                    cold_kw=rnd(pl.kw, 2), spread_k=rnd(pl.spread, 2), el_kw=rnd(pl.el_kw, 2), learned_h=rnd(pl.learned_h, 1))
+        row["cooling_plan"] = plan
+        start = plan.get("start_in_h")
+        attrs = {k: v for k, v in plan.items() if k != "t"}
+        attrs["start_at"] = None if start is None else iso(now + 3600.0 * start)
+        attrs["end_at"] = None if start is None or plan.get("run_h") is None else iso(now + 3600.0 * (start + plan["run_h"]))
+        pub.own("sensor.floortwin_cooling_plan", start, attrs)
+        LOGGER.info("Cooling: %s, start in %s h for %s h, room at most %s °C (without cooling %s °C), supply limit %s °C, battery %s %%",
+                    plan.get("action") or f"no plan ({plan.get('missing')} missing)", start, plan.get("run_h"), plan.get("peak_planned"),
+                    plan.get("peak_passive"), plan.get("limit"), plan.get("soc"))
+
+    def _cooling_control(self, row, pub, m, states, over: bool = False) -> Dict[str, Any]:
+        """0.139.0: cooling mode with the plan: the setpoint for the heat pump.  Only the trial option sends it.
+        ``over``: cooling mode just ended, a run that still goes on is stopped."""
+        now, st = float(self._now), coolplan.state(self.state)
+        plan = row.get("cooling_plan")
+        if over or not config.COOLING_CONTROL_ENABLED:
+            drive = dict(st.pop("drive", None) or {})
+            if not (drive.get("sent") and pub.active):
+                return self._finish(row, pub, outputs.STATE_OFF if over else outputs.STATE_COOLING_INACTIVE)
+            blocked = "mode_off" if over else "switched_off"     # once more, so that no start stays behind in the heat pump
+        else:
+            drive = st.setdefault("drive", {})
+            blocked = "outside_hours" if row.get("outside_active_hours") else "no_plan" if not plan or plan.get("action") is None else None
+        freq, plan = self._freq_now(states), plan or {}
+        # the plan could not be made: the lower limit of the heat pump is all that is known
+        limit = num(plan.get("limit")) or float(config.COOLING_CLAMP_MIN_ABS)
+        runs = bool(plan.get("cooling")) or bool(freq is not None and freq > 5.0 and not m.dhw)
+        res = cooldrive.decide(drive, now, plan, runs, m.outlet, limit, bool(m.dhw), blocked)
+        sp: Dict[str, Any] = {"phase": "hot_water", "setpoint": None}
+        if not m.dhw:                                            # during hot water the setpoint stays as it is
+            sp = cooldrive.setpoint(res["on"], runs, m.outlet, num(plan.get("expected_supply")),
+                                    cooldrive.gm_now(self.ha, states, hpdrive.read_start_estimate(states)), limit,
+                                    now - float(res["since"] or 0.0))
+        outlet = sp["setpoint"]
+        row["cooling"] = dict(sp, **res, blocked=blocked, missing=plan.get("missing"), limit=rnd(limit, 2))
+        row["sent"] = bool(outlet is not None and pub.active and config.TARGET_OUTLET_TEMP_ENTITY)
+        if outlet is not None:
+            drive["last"] = outlet
+            if pub.active:
+                drive["sent"] = self.state["cooling_was_sent"] = True
+            digits = int(config.OUTLET_ROUND_DIGITS)
+            pub.shared(config.TARGET_OUTLET_TEMP_ENTITY, outlet, digits=digits)
+            pub.own("sensor.floortwin_outlet", outlet, {"target": plan.get("target"), "sent": pub.active, "cooling": sp["phase"]}, digits=digits)
+        LOGGER.info("Cooling control: %s (%s) → supply setpoint %s °C (%s)", sp["phase"], blocked or res["why"], outlet,
+                    "sent" if row["sent"] else "not sent")
+        code = outputs.STATE_MISSING_SENSORS if sp["phase"] == "no_supply" or plan.get("missing") in ("room", "target", "outdoor", "dew_point") \
+            else outputs.STATE_COOLING
+        if over:
+            if runs or m.dhw:
+                st["drive"] = drive                              # until the compressor stands
+            code = outputs.STATE_OFF
+        return self._finish(row, pub, code, {"outlet": outlet, "cooling": sp["phase"], "controller": "cooling",
+                                             **({"missing": [plan.get("missing") or "supply"]} if code == outputs.STATE_MISSING_SENSORS else {})})
 
     # -- between cycles ----------------------------------------------------------
     def needs_rerun(self, now: float) -> bool:

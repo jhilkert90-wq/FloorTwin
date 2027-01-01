@@ -2242,7 +2242,10 @@ function wireBackup() {
   if (up) up.addEventListener("click", () => { const f = $("#backupfile").files; if (f.length) uploadFiles("backup", Array.from(f), $("#backupmsg")); });
 }
 function renderDevelopment(root) {
-  const F = (S.development || {}).features || [];
+  const all = (S.development || {}).features || [];
+  const tabs = [["", tr("Heizen und Allgemeines")], ["cooling", tr("Kühlung")]].filter(([g]) => all.some((f) => (f.group || "") === g));
+  if (!tabs.some(([g]) => g === S.devTab)) S.devTab = tabs.length ? tabs[0][0] : "";        // 0.139.0: a tab of its own for cooling
+  const F = all.filter((f) => (f.group || "") === S.devTab);
   const table = (T) => T.rows.length ? `<div class="scroll"><table class="t"><thead><tr>${T.columns.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${T.rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : "";
   const cards = F.map((f) => `<div class="card mt"><h3>${esc(f.name)} <span class="pill ${f.on ? "ok" : ""}">${f.on ? tr("an") : tr("aus")}</span></h3>
     <p>${esc(f.text)}</p>
@@ -2250,11 +2253,15 @@ function renderDevelopment(root) {
     ${f.results ? `<p class="sub"><b>${tr("Bei dir:")}</b> ${esc(f.results.text)}</p>${table(f.results)}${(f.results.more || []).map((m) => `<h4>${esc(m.title)}</h4><p class="sub">${esc(m.text)}</p>${table(m)}`).join("")}` : !f.live ? "" : `<p class="sub"><b>${tr("Bei dir:")}</b> ${tr("noch keine Ergebnisse, die ersten kommen nach dem nächsten nächtlichen Lauf")}</p>`}
     ${(f.values || []).map((v) => `<div class="form"><p><b>${esc(v.name)}</b><br><span class="sub">${esc(v.help)} <code>${esc(v.option)}</code></span></p>
       ${S.meta && S.meta.ingress ? `<input type="text" class="in n" inputmode="decimal" size="6" data-devval="${esc(v.option)}" aria-label="${esc(v.name)}" value="${esc(decMark(v.value))}"> ${esc(v.unit)} ${actionBtn("dev_value", tr("Speichern"), { reload: true })} <span class="act-msg sub"></span>` : `${esc(decMark(v.value))} ${esc(v.unit)}`}</div>`).join("")}
+    ${(f.switches || []).map((v) => `<div class="form"><p><b>${esc(v.name)}</b> <span class="pill ${v.on ? "ok" : ""}">${v.on ? tr("an") : tr("aus")}</span><br><span class="sub">${esc(v.help)} <code>${esc(v.option)}</code></span></p>
+      ${S.meta && S.meta.ingress ? `${actionBtn("dev_value", v.on ? tr("Ausschalten") : tr("Einschalten"), { body: { option: v.option, value: !v.on }, reload: true })} <span class="act-msg sub"></span>` : ""}</div>`).join("")}
     <p class="sub">${tr("Seit Version {0} · kommt nach der Freigabe nach: {1}", [esc(f.since), esc(f.place)])} · <code>${esc(f.option)}</code></p>
     ${S.meta && S.meta.ingress ? `<div>${actionBtn("dev_switch", f.on ? tr("Ausschalten") : tr("Einschalten"), { body: { option: f.option, on: !f.on }, primary: !f.on, reload: true })} <span class="act-msg sub"></span></div>` : ""}</div>`).join("");
   root.innerHTML = `${dirtyNote()}<div class="card"><h3>${tr("Entwicklung")}</h3>
     <p class="sub">${tr("Neue Funktionen erscheinen zuerst hier und sind ausgeschaltet. Ausgeschaltet rechnet FloorTwin genau wie ohne sie. Nach der Freigabe ziehen sie an ihren festen Platz um; deine Einstellung bleibt dabei erhalten.")}</p>
-    ${F.length ? actionNote() : `<p>${tr("Zurzeit ist nichts in Erprobung.")}</p>`}</div>${backupHTML()}${cards}`;
+    ${all.length ? actionNote() : `<p>${tr("Zurzeit ist nichts in Erprobung.")}</p>`}
+    ${tabs.length > 1 ? `<div class="seg mt" role="group" aria-label="${esc(tr("Bereich"))}">${tabs.map(([g, l]) => `<button type="button" data-devtab="${g}" class="${g === S.devTab ? "on" : ""}" aria-pressed="${g === S.devTab}">${l}</button>`).join("")}</div>` : ""}</div>${S.devTab === "" ? backupHTML() : ""}${cards}`;
+  root.querySelectorAll("[data-devtab]").forEach((b) => b.addEventListener("click", () => { S.devTab = b.dataset.devtab; renderDevelopment(root); }));
   wireBackup();
   wireActions(root);
   wireForms(root);
@@ -2263,6 +2270,7 @@ function renderDevelopment(root) {
 
 COLLECT.dev_value = (b) => {
   const el = b.parentElement.querySelector("[data-devval]");
+  if (!el) return JSON.parse(b.dataset.body);                    // a yes/no option
   return { option: el.dataset.devval, value: numIn(el.value) };
 };
 

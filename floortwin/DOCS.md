@@ -646,6 +646,7 @@ FloorTwin plans the sun ahead with `pv_forecast_entity`.
 | `sensor.floortwin_room_weighted` | weighted mean of the rooms and the target for the reference sensor (room control) |
 | `sensor.floortwin_notification` | number of input sensors unavailable now; attributes `failed`, `last_event`, `message`, `event_id`, `events` |
 | `sensor.floortwin_backup` | time of the last backup, only with `backup_enabled`; attributes `backups`, `size_mb`, `failed` |
+| `sensor.floortwin_cooling_plan` | hours until the best start of cooling, only with `cooling_plan_enabled` or `cooling_control_enabled` |
 | `sensor.floortwin_heating_limit`, `sensor.floortwin_cooling_start`, `sensor.floortwin_hvac_demand` | limits of the mean outdoor temperature and what to do now, only with `hvac_demand_enabled` |
 | `sensor.ml_heating_state`, `sensor.ml_heating_two_node_*` | shared with the legacy add-on, same meaning |
 
@@ -924,6 +925,51 @@ actions:
     data:
       value: "{{ 23 if states('number.filter_time') | float(0) == 24 else 24 }}"
 ```
+
+## Cooling (0.139.0, under trial)
+
+Both parts are off by default and are on the page **Entwicklung**, tab **Kühlung**. So far they were only tried in a simulation, not on a heat pump.
+
+**Planner (`cooling_plan_enabled`).** It computes when cooling should begin and end, and sends nothing. The aim is a room of at most the target plus
+`cooling_comfort_band_k`. The room temperature of now does not decide, the forecast for the next 24 hours does:
+
+- **Start:** the latest full hour with which the room still stays below the limit. The screed has to be warm enough, or the supply soon reaches its lower
+  limit and the heat pump switches off.
+- **End:** as soon as the cold stored in the screed is enough. Until then it goes on, so runs are long and few.
+- **Certainty:** FloorTwin learns how far its forecast is off in your house and keeps a distance.
+- **Airing** does not end a run.
+
+**Control (`cooling_control_enabled`).** FloorTwin leads the heat pump after this plan through the same supply setpoint as for heating, only in active mode.
+The setpoint controls the degree minutes: start, a run at the smallest stage, stop. There is one way of cooling; prices do not count, and it is the
+same with the storage plan and with controller C.
+
+**Who decides about cooling.** If `heating_control_entity` is a sensor that only shows what the heat pump does now, FloorTwin decides itself, by the
+demand of the section above. A thermostat, a switch or a selection is your order: then it cools only while that says `cool`. Manual hot water always
+goes first. **The heat pump itself has to allow cooling**, for example by its own cooling start; FloorTwin cannot switch that on.
+
+**What to enter** (*Settings → Sensors*):
+
+| Option | What |
+|---|---|
+| `target_indoor_temp_cooling_entity` | target room temperature for cooling, for example 23 °C; empty = the target for heating |
+| `cooling_dew_point_entity` | the highest dew point of the cooled rooms; without it only the heat pump's own limit counts, and the floor can get wet |
+| `cooling_gm_entity` | degree minutes of the heat pump; empty = `gm_now` of `hp_start_estimate_entity` |
+| `battery_soc_entity`, `battery_capacity_kwh` | state of charge and size of the battery |
+| `cooling_clamp_min_abs` | lowest supply temperature, the same value as in the heat pump |
+
+**Settings:**
+
+| Option | Default | Meaning |
+|---|---|---|
+| `cooling_battery_enabled`, `cooling_battery_min_soc` | on, 20 % | count the battery: cool with PV that is left over, or from the battery down to this charge |
+| `cooling_certainty_pct` | 80 % | how sure the room should stay below the limit; 50 = the bare forecast |
+| `cooling_precool_k` | 0.5 K | lowest room temperature, this far below the target (only a guard) |
+| `cooling_start_reserve_k` | 1.3 K | warmth of the screed a start needs, for long runs |
+| `cooling_dew_point_reserve_k` | 2 K | supply at least this far above the dew point |
+| `cooling_gm_start` | 100 | degree minutes at which the heat pump starts cooling (NIBE menu 1.9.5) |
+
+If room, target or outdoor temperature are missing, or the dew point for more than 3 hours, FloorTwin does not cool. A room that is more than 0.3 K above the limit
+is cooled even with an empty battery.
 
 ## FAQ
 **FloorTwin does not heat.**

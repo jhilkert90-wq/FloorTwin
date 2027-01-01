@@ -522,8 +522,7 @@ configuration:
     description: 'Every defrost is booked as a ± energy balance (kWh taken and returned). If the balance is still negative this long after the defrost signal, the rest goes into the delivered-heat feedback as a shortfall.'
   cooling_mode:
     name: '[Cooling] Cooling planner'
-    description: 0.4.0 does not control cooling. shadow = the planner computes and logs in cooling mode;
-      off = disabled.
+    description: 'The simple planner of 0.4.0: shadow = computes and logs in cooling mode, off = disabled. It does not control. cooling_plan_enabled replaces it.'
   cooling_clamp_min_abs:
     name: '[Cooling] Supply shutdown limit (°C)'
     description: Below this supply the compressor stops.
@@ -536,6 +535,39 @@ configuration:
   cooling_comfort_band_k:
     name: '[Cooling] Comfort band (K)'
     description: Allowed peak above the cooling target.
+  cooling_plan_enabled:
+    name: '[Cooling] Cooling planner (under trial)'
+    description: 'Computes the best start of the cooling in every climate mode and writes it to sensor.floortwin_cooling_plan. Sends nothing. Replaces the planner of cooling_mode. Switch on the page "Entwicklung" (Development).'
+  cooling_control_enabled:
+    name: '[Cooling] Cooling controller (under trial)'
+    description: 'In cooling mode FloorTwin sets the supply setpoint after the cooling planner, only in active operation (mode: active). Switch on the page "Entwicklung" (Development).'
+  cooling_battery_enabled:
+    name: '[Cooling] Count the battery''s state of charge'
+    description: 'On: cooling uses PV that is left over, or the battery while it is above its lower limit. Needs battery_soc_entity and battery_capacity_kwh. Off: only room, screed and weather decide.'
+  cooling_battery_min_soc:
+    name: '[Cooling] State of charge that stays in the battery (%)'
+    description: 'Below it FloorTwin does not cool from the battery. Default: 20.'
+  cooling_certainty_pct:
+    name: '[Cooling] Certainty of the forecast (%)'
+    description: 'How sure the room should stay below target plus comfort band for the next 24 hours. FloorTwin learns how far its forecast is off and keeps that distance. Higher = cool earlier and longer. 50 = the forecast without a distance. Default: 80.'
+  cooling_precool_k:
+    name: '[Cooling] Lowest room temperature, this far below the target (K)'
+    description: 'Only a guard: cooling should not make the room colder than this. Otherwise the forecast decides when a run ends. Smaller = more and shorter runs and more overheating. Default: 0.5.'
+  cooling_start_reserve_k:
+    name: '[Cooling] Warmth of the screed for a start (K)'
+    description: 'The return must be this far above lower limit plus spread before cooling begins. More gives longer runs and longer pauses. Default: 1.3.'
+  cooling_dew_point_entity:
+    name: '[Cooling] Dew point of the cooled rooms (optional)'
+    description: 'Sensor with the highest dew point of all cooled rooms in °C. Empty = FloorTwin knows no dew point and only keeps cooling_clamp_min_abs.'
+  cooling_dew_point_reserve_k:
+    name: '[Cooling] Distance to the dew point (K)'
+    description: 'The supply stays this far above the dew point. Default: 2.0.'
+  cooling_gm_entity:
+    name: '[Cooling] Degree minutes of the heat pump (optional)'
+    description: 'Sensor with the current degree minutes. Empty = attribute gm_now of hp_start_estimate_entity. Without both the controller only sets the supply setpoint.'
+  cooling_gm_start:
+    name: '[Cooling] Degree minutes from which cooling starts'
+    description: 'The heat pump''s start value for cooling (NIBE: menu 1.9.5), as a positive number. Default: 100.'
   notify_service:
     name: '[Alerts] Notify service'
     description: 'Optional, e.g. notify.mobile_app_my_phone: FloorTwin pushes outages of its input sensors (circuit sensors included), when Home Assistant was unreachable and when the control could not compute several times in a row. Empty = only the sensor sensor.floortwin_notification.'

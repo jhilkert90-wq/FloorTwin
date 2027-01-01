@@ -514,8 +514,7 @@ configuration:
     description: 'Jedes Abtauen wird als ±-Energiebilanz gebucht (entnommene und zurückgelieferte kWh). Ist die Bilanz so lange nach dem Abtau-Signal noch negativ, geht der Rest als Defizit in die Wärme-Rückführung.'
   cooling_mode:
     name: '[Kühlen] Kühlplaner'
-    description: 0.4.0 regelt das Kühlen nicht. shadow = Planer rechnet im Kühlmodus mit und loggt; off
-      = aus.
+    description: 'Der einfache Planer von 0.4.0: shadow = rechnet im Kühlmodus mit und loggt, off = aus. Er regelt nicht. cooling_plan_enabled ersetzt ihn.'
   cooling_clamp_min_abs:
     name: '[Kühlen] Abschaltgrenze Vorlauf (°C)'
     description: Unter diesem Vorlauf schaltet der Verdichter ab.
@@ -528,6 +527,39 @@ configuration:
   cooling_comfort_band_k:
     name: '[Kühlen] Komfortband (K)'
     description: Erlaubte Spitze über dem Kühl-Ziel.
+  cooling_plan_enabled:
+    name: '[Kühlen] Kühlplaner (in Erprobung)'
+    description: 'Berechnet in jeder Betriebsart den besten Startzeitpunkt der Kühlung und schreibt ihn in sensor.floortwin_cooling_plan. Sendet nichts. Ersetzt den Planer von cooling_mode. Schalter auf der Seite „Entwicklung“.'
+  cooling_control_enabled:
+    name: '[Kühlen] Kühlregler (in Erprobung)'
+    description: 'FloorTwin stellt im Kühlbetrieb den Vorlauf-Sollwert nach dem Kühlplaner, nur im aktiven Betrieb (mode: active). Schalter auf der Seite „Entwicklung“.'
+  cooling_battery_enabled:
+    name: '[Kühlen] Ladestand des Akkus beachten'
+    description: 'Ein: Gekühlt wird mit übrigem PV-Strom oder aus dem Akku, solange er über seiner unteren Grenze ist. Braucht battery_soc_entity und battery_capacity_kwh. Aus: Nur Raum, Estrich und Wetter entscheiden.'
+  cooling_battery_min_soc:
+    name: '[Kühlen] Ladestand, der im Akku bleibt (%)'
+    description: 'Darunter kühlt FloorTwin nicht aus dem Akku. Standard: 20.'
+  cooling_certainty_pct:
+    name: '[Kühlen] Sicherheit der Vorhersage (%)'
+    description: 'So sicher soll der Raum in den nächsten 24 Stunden unter Ziel und Komfortband bleiben. FloorTwin lernt, wie weit seine Vorhersage danebenliegt, und hält diesen Abstand. Höher = früher und länger kühlen. 50 = die Vorhersage ohne Abstand. Standard: 80.'
+  cooling_precool_k:
+    name: '[Kühlen] Niedrigste Raumtemperatur, so weit unter dem Ziel (K)'
+    description: 'Nur ein Schutz: Kühler soll der Raum durch die Kühlung nicht werden. Wann ein Lauf endet, entscheidet sonst die Vorhersage. Kleiner = öfter und kürzer kühlen und mehr Überhitzung. Standard: 0,5.'
+  cooling_start_reserve_k:
+    name: '[Kühlen] Wärmevorrat im Estrich für einen Start (K)'
+    description: 'So weit muss der Rücklauf über Untergrenze plus Spreizung liegen, bevor eine Kühlung beginnt. Mehr gibt längere Läufe und längere Pausen. Standard: 1,3.'
+  cooling_dew_point_entity:
+    name: '[Kühlen] Taupunkt der gekühlten Räume (optional)'
+    description: 'Sensor mit dem höchsten Taupunkt aller gekühlten Räume in °C. Leer = FloorTwin kennt keinen Taupunkt und hält nur cooling_clamp_min_abs ein.'
+  cooling_dew_point_reserve_k:
+    name: '[Kühlen] Abstand zum Taupunkt (K)'
+    description: 'So weit bleibt der Vorlauf über dem Taupunkt. Standard: 2,0.'
+  cooling_gm_entity:
+    name: '[Kühlen] Gradminuten der Wärmepumpe (optional)'
+    description: 'Sensor mit den aktuellen Gradminuten. Leer = Attribut gm_now von hp_start_estimate_entity. Ohne beides stellt der Regler nur den Vorlauf-Sollwert.'
+  cooling_gm_start:
+    name: '[Kühlen] Gradminuten, ab denen die Kühlung startet'
+    description: 'Startwert der Wärmepumpe für das Kühlen (NIBE: Menü 1.9.5), als positive Zahl. Standard: 100.'
   notify_service:
     name: '[Meldungen] Benachrichtigungsdienst'
     description: 'Optional, z. B. notify.mobile_app_mein_handy: FloorTwin meldet Ausfälle der Eingangssensoren (auch der Heizkreise), wenn Home Assistant nicht erreichbar war und wenn die Regelung mehrmals hintereinander nicht rechnen konnte, direkt als Push. Leer = nur der Sensor sensor.floortwin_notification.'

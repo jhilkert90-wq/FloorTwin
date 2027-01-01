@@ -113,6 +113,7 @@ FORECAST_MAX_AGE_S = 3600.0                         # an older plan or forecast 
 CURVE_SOURCES = ("room_missing", "fallback")        # the heating curve heats and nothing is planned (cycle.py)
 NO_FORECAST = {outputs.STATE_OFF: N_("Die Heizung ist aus, deshalb gibt es keine Vorschau."),
                outputs.STATE_COOLING_INACTIVE: N_("Im Kühlbetrieb gibt es keine Vorschau."),
+               outputs.STATE_COOLING: N_("Im Kühlbetrieb gibt es keine Vorschau."),
                outputs.STATE_MISSING_SENSORS: N_("Ein Fühler fehlt, deshalb gibt es keine Vorschau."),
                "curve": N_("Gerade gilt die gelernte Heizkurve, deshalb gibt es keine Vorschau.")}
 
@@ -124,7 +125,7 @@ def _by_curve(row: Dict[str, Any]) -> bool:
 def nothing_planned(row: Dict[str, Any]) -> bool:
     """0.134.0: this cycle ends every plan and forecast before it: the heating curve heats (room temperature missing,
     observer not ready), the heating is off or cools.  Hot water, a defrost or an error end nothing."""
-    return _by_curve(row) or row.get("status") in (outputs.STATE_OFF, outputs.STATE_COOLING_INACTIVE)
+    return _by_curve(row) or row.get("status") in (outputs.STATE_OFF, outputs.STATE_COOLING_INACTIVE, outputs.STATE_COOLING)
 
 
 def newest_plan(rows: Optional[List[Dict[str, Any]]] = None) -> Optional[Dict[str, Any]]:

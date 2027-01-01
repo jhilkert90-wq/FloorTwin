@@ -66,6 +66,7 @@ MOMENT = ("blocking", "blocking_reasons", "blocking_end", "blocking_phase", "las
           "plan_prev", "plan_q_applied", "fire", "fire_run", "fire_temp_last", "fire_t0", "status_last", "status_hangs", "inputs_last",
           "last_good", "last_outdoor", "controller")
 MOMENT_DHW = ("go", "run", "busy_until", "choice", "retry")
+MOMENT_COOLING = ("drive", "run", "room", "dew")
 
 _LOCK = threading.Lock()
 _THREAD: Optional[threading.Thread] = None
@@ -589,6 +590,9 @@ def _forget_moment(path: str) -> None:
     if isinstance(data.get("dhw"), dict):
         for key in MOMENT_DHW:
             data["dhw"].pop(key, None)
+    if isinstance(data.get("cooling"), dict):
+        for key in MOMENT_COOLING:
+            data["cooling"].pop(key, None)
     if isinstance(data.get("observer"), dict):
         data["observer"].update(x=None)                  # starts anew, with what is known of the unexplained heat
     with open(path, "w", encoding="utf-8") as fh:

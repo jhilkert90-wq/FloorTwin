@@ -1,5 +1,15 @@
 # Learnings
 
+## Cooling (0.139.0, 2027-01-01)
+- Replay June to August 2026 (17 °C limit, forecast error 0.3 K): ending a run at 22.8 °C costs most. Share above 23.3 °C / starts: old rule 25 % / 94; lowest room
+  22.8 with 80 % certainty 21 % / 103; 22.5 without 18 % / 89, with 12 % / 92; 22.3 with 10 % / 88. Price: about 20 % of the time below 22.5 °C.
+- A longer stop hysteresis brought nothing. Cooling also while the demand is `neutral` neither (5.2 instead of 5.7 % above), so one demand decides everything.
+- The screed limits everything: a start needs 1.3 K of warmth above limit and spread, or runs get short.
+- NIBE, cooling (May to October 2026): degree minutes change by supply − setpoint (slope 0.99); more than 50 above the start value raise the stage while the
+  supply has room. Held at start + 25 it stays at the smallest stage (simulated).
+- Airing: 32 falls of the room during cooling runs were found in the summer data; the planner takes the model's room meanwhile.
+- State that a page or a broken file can spoil is read through one function (`coolplan.state`); the fuzz run found eight places without it.
+
 ## Heating limit and cooling start (0.138.0, 2027-01-01)
 - Owner's data May to November 2026: 24 h is the best averaging time of the outdoor temperature (61 to 80 % of the need). The balance is at 14.5 °C on average; by PV per day
   10 / 30 / 60 / 80 kWh at 16.5 / 15.6 / 14.4 / 13.5 °C. Best fixed limits 14 °C heating off, 16 °C cooling on.

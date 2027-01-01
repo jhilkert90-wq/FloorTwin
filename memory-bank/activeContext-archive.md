@@ -2,6 +2,9 @@
 Entries are kept as they were written: "Next", "Open" and "Current focus" in here are outdated. The current state and
 the open questions are in activeContext.md. New blocks go directly below this comment, newest first, unchanged. -->
 
+- Documentation (31 Dec): which room sensor suits (hallway or mean, not the living room alone), approved by the owner; numbers in
+  `learnings.md`.
+
 ## Versions 0.133.0 to 0.133.2, moved on 2027-01-01 with 0.138.0
 - 0.133.2 (31 Dec): second part of the review: a hot-water or defrost status that hangs on "on" counts as off after 6 / 2 hours; entities typed with a
   space; unreadable bytes in the log; memory of the export; a nightly run that hangs.

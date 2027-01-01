@@ -1,5 +1,9 @@
 # Progress
 
+## Added (0.139.0)
+- Under trial: `cooling_plan_enabled` (`coolplan.py`), `cooling_control_enabled` (`cooldrive.py`), tab "Kühlung" on "Entwicklung" (`development.COOLING_TAB`).
+  Tests: `tests/test_cooling.py`, `tests/cool_house.py` (NIBE with degree minutes, minute by minute), in all three storage modes.
+
 ## Added (0.138.0)
 - Under trial: `hvac_demand_enabled` (`hvacdemand.py`): heating limit, cooling start, demand (`heat` / `neutral` / `cool`); optional `heating_limit_control_entity`,
   `cooling_start_control_entity`. Tests: `tests/test_hvacdemand.py`, in all three storage modes and in heating, cooling and off.

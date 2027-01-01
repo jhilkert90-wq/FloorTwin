@@ -36,12 +36,13 @@ STATE_OFF = 6
 STATE_ERROR = 7
 STATE_FALLBACK = 8
 STATE_COOLING_INACTIVE = 9
+STATE_COOLING = 10              # 0.139.0: FloorTwin leads the cooling
 # Mapping to the legacy meaning of sensor.ml_heating_state:
 # 0 OK, 1 reduced confidence, 2 blocking, 3 network, 4 missing sensors,
 # 6 off, 7 error.
 LEGACY_CODE = {STATE_OK: 0, STATE_BLOCKING: 2, STATE_NETWORK: 3, STATE_MISSING_SENSORS: 4,
                STATE_GRACE: 2, STATE_OFF: 6, STATE_ERROR: 7, STATE_FALLBACK: 1,
-               STATE_COOLING_INACTIVE: 6}
+               STATE_COOLING_INACTIVE: 6, STATE_COOLING: 0}
 STATE_TEXT = {
     STATE_OK: N_("OK – Regler C aktiv"),
     STATE_BLOCKING: N_("Sperre (Warmwasser/Enteisen) – nichts gesendet"),
@@ -52,6 +53,7 @@ STATE_TEXT = {
     STATE_ERROR: N_("Fehler"),
     STATE_FALLBACK: N_("Heizkurve des Modells (Beobachter nicht bereit oder außerhalb der aktiven Zeiten)"),
     STATE_COOLING_INACTIVE: N_("Kühlen: FloorTwin regelt noch nicht (nur Planer-Log)"),
+    STATE_COOLING: N_("Kühlen: FloorTwin regelt"),
 }
 
 _TEMP = {"unit_of_measurement": "°C", "device_class": "temperature", "state_class": "measurement"}
@@ -138,7 +140,7 @@ OWN: Dict[str, Dict[str, Any]] = {
                                            "unit_of_measurement": "Hz", "device_class": "frequency",
                                            "state_class": "measurement"},
     "sensor.floortwin_cooling_plan": {"unique_id": "floortwin_cooling_plan", "icon": "mdi:snowflake",
-                                      "friendly_name": N_("FloorTwin Kühlplaner (vorbereitet)"),
+                                      "friendly_name": N_("FloorTwin Kühlen: Stunden bis zum Start"),
                                       "unit_of_measurement": "h", "device_class": "duration",
                                       "state_class": "measurement"},
     "sensor.floortwin_dhw_go": {"unique_id": "floortwin_dhw_go", "icon": "mdi:water-boiler",
@@ -219,6 +221,8 @@ class Publisher:
             text = t("OK – Speicherplan aktiv") if self.active else t("Shadow – Speicherplan rechnet mit (nichts gesendet)")
         elif code == STATE_OK and not self.active:
             text = t("Shadow – Regler C rechnet mit (nichts gesendet)")
+        elif code == STATE_COOLING and not self.active:
+            text = t("Kühlen: Regler rechnet mit (nichts gesendet)")
         if code == STATE_OK and str((attrs or {}).get("storage_plan", "")).startswith("not executed"):
             text += t(" – Speicherplan ungültig, Regler C ohne Offsets")
         extra = dict(attrs or {})

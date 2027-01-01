@@ -2398,13 +2398,13 @@ next to the fixed value. The statistics and the expected-power sensor keep the f
 | `sensor.ml_heating_two_node_mae` / `_fit` | prediction accuracy / nightly fit |
 | `sensor.floortwin_outlet` | outlet (also in shadow); attributes `actual_outlet` / `actual_outlet_source` (what the heating really runs with: `hp_setpoint`, `legacy`, `measured_supply`, or `floortwin` while sending) |
 | `sensor.floortwin_controller` | screed target and controller details |
-| `sensor.floortwin_status` | status text; attribute `code`: 0 controller C, 2 blocking, 3 network, 4 sensors, 5 hold after blocking, 6 off, 7 error, 8 heating curve, 9 cooling not active |
+| `sensor.floortwin_status` | status text; attribute `code`: 0 controller C, 2 blocking, 3 network, 4 sensors, 5 hold after blocking, 6 off, 7 error, 8 heating curve, 9 cooling not active, 10 FloorTwin cools (0.139.0) |
 | `sensor.floortwin_storage_plan` | screed-storage plan (shadow): heat this hour, plan per hour, expected savings |
 | `sensor.floortwin_heating_curve` | learned heating curve [°C] (0.100.0): the supply that holds the plain target in steady state at the outdoor temperature of now, without PV, sun, fireplace, unexplained heat and storage plan; attributes `supply_at_0`, `rise_per_k` (supply = supply_at_0 − rise_per_k · outdoor), `lowest`, `highest` (`clamp_min_abs`, `clamp_max_abs`), `target_indoor`, `outdoor_temp`, `params_source`. Every cycle, every mode. The only MQTT sensor without an availability topic: it keeps its value while the add-on is stopped, for the fallback of the example automation |
 | `sensor.floortwin_building_load_kw` | building heat load at the target room temperature [kW] = U · (target − outdoor), without gains (FloorTwin's counterpart of `sensor.ml_heating_building_curve_kw`); attributes: `net_load_now_kw` (minus the current gains: PV, fireplace, base gain, unexplained heat), `load_with_base_gain_kw`, U, balance outdoor temperatures and the curve `heating_outdoor_temps` / `heating_values` / `heating_poly_coeffs` (every cycle, every mode) |
 | `sensor.floortwin_hp_expected_power` | expected heat pump + household power (every mode); in active mode also `sensor.ml_heating_hp_expected_power` |
 | `sensor.floortwin_wp_load_forecast` | heat pump load forecast for EOS Connect, `attributes.forecast` (every mode) |
-| `sensor.floortwin_cooling_plan` | cooling planner (prepared, cooling mode only): hours until the planned start, `unknown` when no cooling is needed |
+| `sensor.floortwin_cooling_plan` | hours until the best start of cooling (0.139.0: with `cooling_plan_enabled` or `cooling_control_enabled`, in every mode), `unknown` when none is needed; attributes `action`, `start_at`, `end_at`, `run_h`, `ends_by`, `peak_passive`, `peak_planned`, `limit`, `soc_start` |
 | `sensor.floortwin_dhw_go` | hot-water release (`dhw_go_entity`, `dhw_go_format`) |
 | `sensor.floortwin_room_weighted` | weighted room mean [°C] (0.84.0, room_control_mode shadow / active); attributes `target_ref`, `shift_k`, `weighted_error_k`, `room_control_mode`, `rooms` (temperature, weight, offset, deviation from its target, deviation in 3 h per room) |
 | `sensor.floortwin_compressor_max_hz` | compressor frequency limit in Hz (`hp_freq_limit_entity`, 0.44.0); `hp_freq_limit_max_hz` when not limiting; with `hp_freq_limit_control_entity` the same value is set on that number entity (0.45.0) |
@@ -2521,9 +2521,32 @@ next to the fixed value. The statistics and the expected-power sensor keep the f
 - **The nightly run (0.133.2)** is ended when it has taken 20 hours; the next night starts a new one.
 
 ## Cooling
-FloorTwin does not control cooling yet. In cooling mode it sends nothing and reports status 9,
-but the cooling planner computes and logs. Use the legacy add-on in summer. When to cool at all says
-`sensor.floortwin_hvac_demand` (`hvac_demand_enabled`, 0.138.0), for any heat pump.
+Under trial since 0.139.0, both options off. Switched off, FloorTwin sends nothing in cooling mode and reports status 9; `cooling_mode: shadow` logs the old,
+simple plan. Use the legacy add-on then.
+
+- **Planner (`coolplan.py`, `cooling_plan_enabled`):** passive room forecast over 36 h (house model, weather, sun, pattern, unexplained heat) plus the cold of
+  the smallest stage, one course per full hour of the next 24 h. Of all starts within 0.1 K·h above the band of the best one the latest wins.
+  - Limit = target + `cooling_comfort_band_k`. Each value of the forecast gets z(`cooling_certainty_pct`) · sigma · √(h / 24) on top.
+  - Sigma: error of the forecast after 24 h, learned hourly (the cold that really came is carried along with the same model, airing is left out). Starts at
+    0.3 K with the weight of 48 hours, memory 14 days, one forecast counts 1 K at most.
+  - A run ends when the cold stored already keeps the room below the limit for 24 h, when the room gets `cooling_precool_k` below the target within 6 h, at
+    the supply limit, or at the lower limit of the battery.
+  - A start needs: supply of the smallest stage ≥ limit + `cooling_start_reserve_k`, and PV surplus ≥ its electricity or 2 h of cooling in the battery above
+    `cooling_battery_min_soc`. A room 0.3 K above the limit is cooled all the same.
+  - Supply limit = max(`cooling_clamp_min_abs`, dew point + `cooling_dew_point_reserve_k`). Last dew point and room count for 3 h.
+  - Power, spread and electricity of the smallest stage are learned from runs longer than 30 min (`cooling_min_power_kw` until then).
+- **Control (`cooldrive.py`, `cooling_control_enabled`):** degree minutes change by supply − setpoint per minute. Start: setpoint below the supply, so that they
+  reach `cooling_gm_start` + 15 in a cycle; run: held at + 25 (smallest stage); stop: setpoint above the supply. A run lasts at least 60 min (not at the supply
+  limit), a pause 60 min; no compressor within 90 min = new try after a pause. Status 10, shared status 0.
+- **Cooling mode:** `heating_control_entity` says `cool`; if it is a `sensor.`, also while the demand (`hvacdemand.py`, not older than 6 h) is `cool` or a run
+  is on and the heat pump does not heat the floor (log `cooling_decided`). When it ends during a run, the setpoint stops the compressor first.
+- The thermal power is negative while cooling. Sensors without a sign are corrected in cooling mode by supply and return.
+- **Sensor:** `sensor.floortwin_cooling_plan`; log `cooling_plan`, `cooling`.
+- **Replay** June to August 2026 (owner's house, 17 °C limit, forecast error 0.3 K after a day): 92 starts (measured 153), 12 % of the time above 23.3 °C (31 %),
+  at most 24.2 °C (25.4 °C), 5 % more cold. With a lowest room of 22.8 °C: 103 starts, 21 %.
+- **Open:** the nightly fit and the history import read the thermal power with the sensor's own sign.
+
+When to cool at all also says `sensor.floortwin_hvac_demand` (`hvac_demand_enabled`, 0.138.0), for any heat pump.
 
 ## Logs
 Every cycle writes a few lines to the add-on log that explain the decision, for example:

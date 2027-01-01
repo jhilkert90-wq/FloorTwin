@@ -18,8 +18,16 @@ The "public interface" is:
 - the `sensor.floortwin_*` sensors;
 - the files in the data folder.
 
-**1.0.0** follows when heating control has run through a winter, and cooling through a
-summer, without breaking changes.
+Options on the dashboard page *Entwicklung* (features under trial) are not part of it: they may change or go
+in any version.
+
+## What the major versions mean
+- **1.x: heating is released.** 1.0.0 follows when heating control has run through a heating season, the last
+  four weeks of it with bug fixes only, no breaking change and the release criteria met. Target: 3 April 2027.
+- **2.x: cooling is released.** Until then cooling is tried out in 1.x, switched off by default, on the page
+  *Entwicklung*. Breaking changes wait for 2.0.0: any earlier one would need the 2 for itself.
+
+The steps and criteria are in `plans/ROADMAP.md`.
 
 ## Where the version lives
 `floortwin/config.yaml` (what Home Assistant installs), `app/floortwin/__init__.py` and

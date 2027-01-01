@@ -38,7 +38,7 @@ knowledge: `memory-bank/`.
    (option `disturbance_forecast`, default `fade` = True); `_comfort_start` gets the plan's gain plus
    `forecast.disturbance_steps`, the predictions along the storage plan C's gain minus it;
    controller C and the cooling planner keep `carry=True`.
-3. Off → status 6; cooling → cooling planner log, status 9; blocking → status 2.
+3. Off → status 6; cooling → `_cooling`, status 9 or 10 (0.139.0); blocking → status 2.
 4. Target = target entity. The price/PV offsets never shift it (0.13.0); they are only the
    storage planner's comfort band (`price_expensive_offset_k` below, `price_cheap_offset_k` and
    `pv_offset_k` above). `pricing.current_info` runs for the expected heat pump power and
@@ -1585,3 +1585,12 @@ async and skips the language middleware, so it never waits for Home Assistant or
 - `next_means` uses `forecast.horizon_inputs` with a measurement without fire and absence; `forecast.weather_known` / `pv_known` say whether the forecast
   reaches far enough, because both fill the rest with the value now or no sun.
 - `write` is the only part that touches the heat pump; it keeps the value found before (`before`) and sets it back.
+
+## Cooling (`coolplan.py`, `cooldrive.py`, 0.139.0, under trial)
+- `_cooling_plan` runs right after `_hvac_demand` in every cycle and climate mode: learns always, plans only with one of the options on. `_cooling_control`
+  runs in cooling mode instead of the heating path, so storage plan and controller C never see it.
+- The house model is linear: `courses` adds the cold to the passive forecast and simulates all starts at once with numpy.
+- `coolplan.wanted` turns a status sensor's "off" or "heat" into cooling mode; a thermostat is never overruled.
+- State `cooling` in `floortwin_state.json`: `plant`, `error` (`k`, `n`, `open`), `dew`, `room`, `run`, `drive`. Read it only through `coolplan.state`, which
+  drops damaged pieces. A restored backup forgets `drive`, `run`, `room`, `dew` (`backup.MOMENT_COOLING`).
+- `cooling_was_sent` makes the first heating cycle forget the cold setpoint, so that its steps are not limited from there.

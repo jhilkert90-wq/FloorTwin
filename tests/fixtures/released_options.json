@@ -17,6 +17,8 @@
   "cooling_comfort_band_k",
   "cooling_min_power_kw",
   "cooling_min_thermal_power_kw",
+  "cooling_dew_point_entity",
+  "cooling_gm_entity",
   "cooling_mode",
   "cooling_shutdown_margin_k",
   "cop_bin_width_k",

@@ -51,6 +51,8 @@ class Feature:
     on: Any = True                  # option value for on ...
     off: Any = False                # ... and off
     values: Tuple[Value, ...] = ()  # numbers that belong to it, edited on its card; they move with it
+    switches: Tuple[str, ...] = ()  # yes/no options that belong to it
+    group: str = ""                 # tab on the page, "" = the first one
     results: Optional[Callable[[], Optional[Dict[str, Any]]]] = None     # live: {"text", "columns", "rows"}, "more": further tables with a "title"
 
 
@@ -1048,10 +1050,113 @@ def hvac_results() -> Optional[Dict[str, Any]]:
     return out
 
 
+def _c(v: Any, digits: int = 1, unit: str = "°C") -> str:
+    return "–" if v is None else f"{num(v, digits)} {unit}"
+
+
+def _clock(ts: float, day: bool = True) -> str:
+    from . import location
+    form = ("%d.%m. " if current() == "de" else "%m-%d ") if day else ""
+    return datetime.fromtimestamp(ts, location.tz()).strftime(form + "%H:%M")
+
+
+_COOL_ENDS = {"supply_limit": N_("der Vorlauf erreicht die Untergrenze"), "cool_enough": N_("die Vorhersage braucht keine Kühlung mehr"),
+              "lowest_room": N_("der Raum wird sonst zu kühl"),
+              "battery": N_("der Akku ist leer"), "plan": N_("nach Plan"), "heat_pump": N_("die Wärmepumpe hat selbst aufgehört"),
+              "no_start": N_("der Verdichter ist nicht gestartet"), "no_plan": N_("kein Plan, ein Messwert fehlt"),
+              "outside_hours": N_("außerhalb der aktiven Zeiten"), "switched_off": N_("Regler ausgeschaltet"),
+              "mode_off": N_("kein Kühlbetrieb mehr")}
+
+
+def cooling_plan_results() -> Optional[Dict[str, Any]]:
+    """The cooling plan of now (0.139.0)."""
+    from .web import data
+    row = data.last_cycle() or {}
+    c = row.get("cooling_plan")
+    if not c or not config.COOLING_PLAN_ENABLED and not config.COOLING_CONTROL_ENABLED or "t" not in c:
+        return None
+    gone = {"room": N_("Die Raumtemperatur fehlt."), "target": N_("Die Soll-Raumtemperatur fehlt."),
+            "outdoor": N_("Die Außentemperatur fehlt."), "dew_point": N_("Der Taupunkt fehlt seit mehr als 3 Stunden."),
+            "model": N_("Das Hausmodell ist noch nicht bereit.")}
+    if c.get("missing"):
+        return {"text": t("Kein Plan: {w}", w=t(gone.get(c["missing"], c["missing"]))), "columns": [], "rows": []}
+    now, start = float(c["t"]), c.get("start_in_h")
+    if c["action"] == "none":
+        text = t("Es muss nicht gekühlt werden. Der Raum bleibt ohne Kühlung bis {p}.", p=_c(c["peak_passive"]))
+    elif c.get("blocked"):
+        text = t("Der Raum wird ohne Kühlung bis {p} warm. Ein Start ist noch nicht möglich: Der Estrich ist zu kalt oder der Akku zu leer.", p=_c(c["peak_passive"]))
+    elif start is None:
+        text = t("Die Wärmepumpe kühlt.")
+    else:
+        end = _clock(now + 3600.0 * (start + float(c["run_h"])))
+        text = (t("Jetzt kühlen, voraussichtlich bis {e}.", e=end) if c["action"] in ("start", "run") else
+                t("Jetzt aufhören: {w}.", w=t(_COOL_ENDS.get(str(c.get("ends_by")), "nach Plan"))) if c["action"] == "stop" else
+                t("Bester Start: {s}, voraussichtlich bis {e}.", s=_clock(now + 3600.0 * start), e=end))
+    def begin(hours: Any, soc: Any) -> str:
+        return "–" if hours is None else _clock(now + 3600.0 * float(hours)) + ("" if soc is None else ", " + t("Akku {n} %", n=num(soc, 0)))
+
+    rows = [[t("Frühester möglicher Start"), begin(c.get("earliest_in_h"), c.get("soc_earliest"))], [t("Bester Start"), begin(start, c.get("soc_start"))]] \
+        if c["action"] in ("wait", "start") and start is not None else []
+    if c.get("airing"):
+        text += " " + t("Es wird gerade gelüftet, der Plan rechnet mit der Raumtemperatur des Modells weiter.")
+    rows += [[t("Wärmster Wert ohne Kühlung"), _c(c.get("peak_passive"))], [t("Wärmster Wert mit Kühlung"), _c(c.get("peak_planned"))],
+            [t("Kühlen zwischen"), f"{num(c['lower'], 1)} – {num(c['upper'], 1)} °C"],
+            [t("Abstand für die Sicherheit"), t("{s} K nach 24 Stunden, die Vorhersage liegt um {e} K daneben", s=num(c.get("spare_k") or 0.0, 2), e=num(c.get("error_k") or 0.0, 2))],
+            [t("Untergrenze für den Vorlauf"), _c(c.get("limit")) + " (" + (t("Taupunkt") if c.get("limit_by") == "dew_point" else t("Wärmepumpe")) + ")"],
+            [t("Kleinste Stufe"), t("{k} kW Kälte, {e} kW Strom, {s} K Spreizung", k=num(c["cold_kw"], 1), e=num(c["el_kw"], 2), s=num(c["spread_k"], 1))
+             + ("" if c.get("learned_h") else " (" + t("noch nicht gelernt") + ")")],
+            [t("Akku"), t("zählt nicht mit") if c.get("soc") is None else t("{n} %, am tiefsten {l} %", n=num(c["soc"], 0), l="–" if c.get("soc_lowest") is None else num(c["soc_lowest"], 0))]]
+    out: Dict[str, Any] = {"text": text, "columns": [t("Plan"), ""], "rows": rows}
+    path, cool, soc = c.get("room_path") or [], c.get("cool_path") or [], c.get("soc_path") or []
+    if path and c["action"] != "none":
+        out["more"] = [{"title": t("Die nächsten Stunden"), "text": t("Kühlen: Anteil der letzten drei Stunden."),
+                        "columns": [t("Zeit"), t("Raum"), t("Kühlen")] + ([t("Akku")] if soc else []),
+                        "rows": [[_clock(now + 3600.0 * (i + 1)), _c(path[i]), f"{num(100.0 * sum(cool[i - 2:i + 1]) / 3.0, 0)} %"]
+                                 + ([f"{num(soc[i], 0)} %"] if soc else []) for i in range(2, min(24, len(path)), 3)]}]
+    return out
+
+
+def cooling_control_results() -> Optional[Dict[str, Any]]:
+    """What the cooling controller does now and its last switches (0.139.0)."""
+    from .web import data
+    row = data.last_cycle() or {}
+    c = row.get("cooling")
+    if not config.COOLING_CONTROL_ENABLED:
+        return None
+    if not c:
+        return {"text": t("Der Regler arbeitet erst, wenn Kühlbetrieb ist."), "columns": [], "rows": []}
+    phases = {"run": N_("Die Wärmepumpe kühlt auf kleinster Stufe."), "start": N_("Die Wärmepumpe soll starten."),
+              "stop": N_("Die Wärmepumpe soll aufhören."), "idle": N_("Es wird nicht gekühlt."),
+              "hot_water": N_("Warmwasser läuft, der Vorlauf-Sollwert bleibt."), "no_supply": N_("Die Vorlauftemperatur fehlt, es wird nichts gesendet.")}
+    out: Dict[str, Any] = {
+        "text": t(phases.get(c["phase"], c["phase"])) + (" " + t("Gesendet.") if row.get("sent") else " " + t("Nicht gesendet.")),
+        "columns": [t("Vorlauf-Sollwert"), t("Untergrenze"), t("Gradminuten")],
+        "rows": [[_c(c.get("setpoint")), _c(c.get("limit")), "–" if c.get("gm") is None else num(c["gm"], 0)]]}
+    if c.get("log"):
+        out["more"] = [{"title": t("Letzte Starts und Stopps"), "text": "", "columns": [t("Zeit"), t("Was"), t("Warum")],
+                        "rows": [[_clock(e["t"]), t("Start") if e["on"] else t("Stopp"), t(_COOL_ENDS.get(str(e.get("why")), "nach Plan"))]
+                                 for e in reversed(c["log"])]}]
+    return out
+
+
 STILL_ROWS = 10                 # standstills shown on the page
 
+COOLING_TAB = "cooling"
+
 FEATURES: List[Feature] = [
-    Feature(option="hvac_demand_enabled", name=N_("Heizgrenze und Kühlstart"),
+    Feature(option="cooling_plan_enabled", name=N_("Kühlplaner: bester Startzeitpunkt"), group=COOLING_TAB,
+            text=N_("Rechnet aus, wann die Kühlung am besten beginnt, damit das Haus nicht überhitzt. Grundlage sind Hausmodell, Außentemperatur, Sonne und Wetterprognose. Der Planer wählt den spätesten Start, mit dem der Raum höchstens 0,3 K (cooling_comfort_band_k) über das Ziel kommt. Über Start und Ende entscheidet die Vorhersage, nicht die aktuelle Raumtemperatur: Gekühlt wird, wenn der Raum in den nächsten 24 Stunden nicht mit genügend Sicherheit (cooling_certainty_pct) unter dieser Grenze bleibt, und der Lauf endet, sobald die gespeicherte Kälte dafür reicht. Wie weit die Vorhersage danebenliegt, lernt FloorTwin in deinem Haus. Als Schutz gibt es eine niedrigste Raumtemperatur, 0,5 K (cooling_precool_k) unter dem Ziel. Das Ziel steht unter Sensoren → Kühlung als „Soll-Raumtemperatur beim Kühlen“. Vor einem Start muss der Estrich warm genug sein, sonst erreicht der Vorlauf bald die Untergrenze und die Wärmepumpe schaltet ab. Ist ein Taupunktfühler eingetragen (Sensoren → Kühlung), bleibt der Vorlauf darüber. Mit Akku rechnet der Planer den Ladestand aus PV, Hausverbrauch und Kühlung voraus: Gekühlt wird mit übrigem PV-Strom oder aus dem Akku, bis dieser an seiner unteren Grenze ist. Wird der Raum mehr als 0,3 K wärmer als erlaubt, kühlt er trotzdem. Strompreise zählen nicht. Der Planer sendet nichts und rechnet beim Speicherplan wie bei Regler C gleich."),
+            since="0.139.0", place=N_("Wärmepumpe & Warmwasser"),
+            measured=N_("Nachgerechnet für Juni bis August 2026 in einem Haus, mit 17 °C Untergrenze und einer Vorhersage, die nach 24 Stunden um 0,3 K danebenliegt: 92 statt 153 Starts, Läufe von 7,5 statt 4,2 Stunden, 12 statt 31 % der Zeit über 23,3 °C, höchstens 24,2 statt 25,4 °C, mit 5 % mehr Kälte."),
+            values=(Value("cooling_battery_min_soc", 0, 100, "%"), Value("cooling_certainty_pct", 50, 99, "%"), Value("cooling_precool_k", 0, 2, "K"),
+                    Value("cooling_start_reserve_k", 0, 5, "K"), Value("cooling_dew_point_reserve_k", 0, 10, "K")),
+            switches=("cooling_battery_enabled",), results=cooling_plan_results),
+    Feature(option="cooling_control_enabled", name=N_("Kühlregler"), group=COOLING_TAB,
+            text=N_("FloorTwin führt die Wärmepumpe im Kühlbetrieb nach dem Kühlplaner, der dafür immer mitrechnet. Gestellt wird der Vorlauf-Sollwert, derselbe Ausgang wie beim Heizen: zum Start unter den Vorlauf, damit die Gradminuten den Startwert erreichen, im Lauf nahe an den Vorlauf für die kleinste Stufe, zum Stopp darüber. Der Sollwert liegt nie unter der Untergrenze. Ist die Betriebsart (heating_control_entity) ein Sensor, der nur zeigt, was die Wärmepumpe gerade macht, entscheidet FloorTwin selbst, wann Kühlbetrieb ist, nach derselben Rechnung wie „Heizgrenze und Kühlstart“. Ein Thermostat oder Schalter gilt dagegen als Vorgabe: Dann arbeitet der Regler nur, wenn er auf Kühlen steht. Die Wärmepumpe selbst muss das Kühlen erlauben. Gesendet wird nur im aktiven Betrieb. Fehlen Raumtemperatur, Außentemperatur oder Taupunkt zu lange, wird nicht gekühlt. Es gibt einen Kühlregler, egal ob beim Heizen der Speicherplan oder Regler C führt."),
+            since="0.139.0", place=N_("Wärmepumpe & Warmwasser"),
+            measured=N_("Bisher nur in der Simulation geprüft, noch an keiner Wärmepumpe."),
+            values=(Value("cooling_gm_start", 10, 1000, "GM"),), results=cooling_control_results),
+    Feature(option="hvac_demand_enabled", name=N_("Heizgrenze und Kühlstart"), group=COOLING_TAB,
             text=N_("Drei Sensoren für eine beliebige Wärmepumpe: sensor.floortwin_heating_limit (Heizgrenze), sensor.floortwin_cooling_start (Kühlstart) und sensor.floortwin_hvac_demand mit dem, was jetzt zu tun ist: heat, neutral oder cool. Die Grenzen rechnet FloorTwin aus dem Hausmodell. Viel Sonne senkt beide, trübe Tage heben sie. Außentemperatur und Sonne zählen je zur Hälfte aus den letzten 24 Stunden und aus der Vorhersage für die nächsten 24 Stunden. Ein Bereich gilt mindestens 6 Stunden, und zwischen heat und cool liegt immer neutral. Was deine Wärmepumpe daraus macht, legst du mit einer eigenen Automation fest. Hat sie Einstellungen für Heizgrenze und Kühlstart, kannst du sie unter Sensoren → Wärmepumpe eintragen, dann schreibt FloorTwin die beiden Grenzen im aktiven Betrieb direkt hinein. Den Taupunkt beachtet die Funktion nicht. An der Regelung ändert sie nichts, beim Speicherplan wie bei Regler C."),
             since="0.138.0", place=N_("Einstellungen → Experteneinstellungen → Betrieb"),
             measured=N_("Nachgerechnet mit den Daten eines Hauses von Mai bis November 2026: Die Heizgrenze lag im Monatsmittel zwischen 13,4 und 16,1 °C, der Kühlstart 2 K darüber. Der Bereich wechselte 68-mal. Nur mit der Vergangenheit oder nur mit der Vorhersage wären es 112 Wechsel gewesen."),
@@ -1206,7 +1311,7 @@ FEATURES: List[Feature] = [
 
 
 def options() -> set:
-    return {f.option for f in FEATURES} | {v.option for f in FEATURES for v in f.values}
+    return {f.option for f in FEATURES} | {v.option for f in FEATURES for v in f.values} | {s for f in FEATURES for s in f.switches}
 
 
 def _find(option: str) -> Optional[Feature]:
@@ -1218,7 +1323,7 @@ def view() -> Dict[str, Any]:
     return {"features": [{"option": f.option, "name": t(f.name), "text": t(f.text), "since": f.since,
                           "place": t(f.place), "measured": t(f.measured) if f.measured else "",
                           "on": getattr(config, f.option.upper(), f.off) != f.off,
-                          "values": [_value(v) for v in f.values],
+                          "values": [_value(v) for v in f.values], "switches": [_switch_view(s) for s in f.switches], "group": f.group,
                           "live": f.results is not None, "results": _results(f)} for f in FEATURES]}
 
 
@@ -1229,10 +1334,19 @@ def _value(v: Value) -> Dict[str, Any]:
             "value": getattr(config, v.option.upper()), "low": v.low, "high": v.high, "unit": v.unit}
 
 
+def _switch_view(option: str) -> Dict[str, Any]:
+    from .web import settings
+    info = settings._addon_translations(current()).get(option) or {}
+    return {"option": option, "name": settings._plain(info.get("name") or option), "help": str(info.get("description") or ""),
+            "on": bool(getattr(config, option.upper()))}
+
+
 def set_value(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     """Store a number of a feature (``{"option": key, "value": number}``); the control uses it from the next cycle."""
     from .web import settings
     body = body if isinstance(body, dict) else {}
+    if isinstance(body.get("value"), bool) and any(body.get("option") in f.switches for f in FEATURES):      # 0.139.0
+        return settings.expert_save({"values": {body["option"]: body["value"]}})
     v = next((x for f in FEATURES for x in f.values if x.option == body.get("option")), None)
     if v is None:
         return {"ok": False, "message": t("Unbekannte Option.")}

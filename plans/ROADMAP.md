@@ -22,7 +22,7 @@
 | Legacy | stays installed, frozen on 0.3.x, fixes only |
 | Price / PV | three target offsets (cheap +, expensive −, PV +); the legacy percentile and cost modes are replaced (0.7.0) |
 | "Heat pump off" | handled by the NIBE via degree minutes: FloorTwin sends an outlet below the current one; the lower, the faster the pause |
-| Cooling | prepared (shadow log); active in a later release |
+| Cooling | planner and control under trial since 0.139.0; released as 2.x |
 | Versioning | Semantic Versioning, Keep a Changelog, 1.x heating and 2.x cooling released, see `docs/RELEASING.md` |
 
 ## Way to 1.0.0 (2027-01-01)
@@ -123,25 +123,9 @@ are in this file's git history (before 2026-12-30).
 | Every feature checked with the storage plan and with controller C (`tests/test_both_modes.py`) | 0.126.0 |
 | Code review with edge cases: errors, sensors, options, clock, import, balancing (`tests/test_review_cycle.py`, `test_review_parts.py`) | 0.133.1 |
 
-## Plan for cooling with controller C
-When to cool at all is answered since 0.138.0 (`hvacdemand.py`, `sensor.floortwin_hvac_demand`, under trial). The rest is open.
-
-Prerequisites:
-- summer data (export to follow);
-- an offline replay against the legacy early detection;
-- a fit of the cooling parameters (minimum compressor power, spread, shutdown limit).
-
-Steps:
-1. **Feasibility:** at minimum power the compressor can only run while
-   screed − ΔT_min ≥ shutdown limit (17/18 °C) + margin. The observer provides the screed
-   temperature and replaces the legacy RECOVERY gate.
-2. **Cooling planner:** passive forecast (heat pump off) over 12–24 h. If the peak exceeds the
-   target, plans of the form "on from X to Y at minimum power" are simulated. The latest or
-   cheapest plan that keeps the peak ≤ target + band wins, with PV hours preferred. There is no
-   fixed lead time and no PV cap.
-3. **Execution:**
-   - on: outlet = max(limit + margin, screed − ΔT_min);
-   - off: send the return temperature;
-   - minimum run and pause times;
-   - optionally a dew-point-dependent lower limit.
-4. Then FloorTwin runs all year; the legacy add-on remains only as a way back.
+## Cooling
+Built in 0.139.0 and under trial: demand (`hvacdemand.py`, 0.138.0), planner (`coolplan.py`) and control (`cooldrive.py`). Open until the release as 2.0.0:
+- a summer on the owner's heat pump (from May 2027), first only the planner, then the control;
+- sign of the thermal power in the nightly fit and the history import for sensors without a sign;
+- dew point sensors for two cooled rooms (owner), reserve above the dew point;
+- then the legacy add-on remains only as a way back.

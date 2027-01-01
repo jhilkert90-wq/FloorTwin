@@ -112,6 +112,10 @@ SENSORS: List[Sensor] = [
     # --- cooling
     Sensor("target_indoor_temp_cooling_entity", N_("Soll-Raumtemperatur beim Kühlen"), "temperature", (10.0, 30.0), ("soll", "target", "ziel", "kuehl", "kühl", "cool"), COOL,
            N_("Leer = derselbe Sollwert wie beim Heizen.")),
+    Sensor("cooling_dew_point_entity", N_("Taupunkt der gekühlten Räume"), "temperature", (-20.0, 35.0), ("taupunkt", "dew"), COOL,
+           N_("Der höchste Taupunkt aller Räume, die gekühlt werden. Beim Kühlen bleibt der Vorlauf darüber.")),
+    Sensor("cooling_gm_entity", N_("Gradminuten beim Kühlen"), "degree_minutes", (-5000.0, 5000.0), ("gradminuten", "degree_minutes", "gm"), COOL,
+           N_("Aktuelle Gradminuten der Wärmepumpe. Leer = gm_now aus dem Sensor „Minuten bis zum Start“.")),
 ]
 BY_KEY: Dict[str, Sensor] = {s.key: s for s in SENSORS}
 OUTPUTS = ("target_outlet_temp_entity", "hp_freq_limit_entity", "dhw_go_entity")
@@ -125,11 +129,11 @@ DOMAINS: Dict[str, Tuple[str, ...]] = {
 }
 _UNITS = {"percent": ("%",), "frequency": ("hz",), "minutes": ("min", "h", "s"), "wind": tuple(wind.TO_MS),
           "irradiance": ("lx", "lux", "klx", "w/m²", "w/m2")}
-LABEL = {"temperature": "°C", "power": "kW", "flow": "l/min", "percent": "%", "frequency": "Hz", "number": "Hz",
+LABEL = {"temperature": "°C", "power": "kW", "flow": "l/min", "percent": "%", "frequency": "Hz", "number": "Hz", "degree_minutes": "GM",
          "minutes": "min", "wind": "m/s", "irradiance": "W/m²"}
 ON_OFF = ("on", "off", "true", "false", "1", "0", "open", "closed", "heat", "idle")
 MODES = ("heat", "auto", "heating", "cool", "cooling", "off")
-NUMERIC = ("temperature", "power", "flow", "percent", "frequency", "number", "minutes", "wind", "irradiance")
+NUMERIC = ("temperature", "power", "flow", "percent", "frequency", "number", "minutes", "wind", "irradiance", "degree_minutes")
 
 
 def _attrs(st: Any) -> Dict[str, Any]:
@@ -241,7 +245,7 @@ def check(s: Sensor, entity: str, st: Dict[str, Any]) -> Tuple[str, str]:
         value = float(raw)
     except ValueError:
         return "warn", t("{e} liefert keine Zahl („{s}“).", e=entity, s=raw[:20])
-    if not unit and s.kind != "number":
+    if not unit and s.kind not in ("number", "degree_minutes"):
         hint = {"power": "W"}.get(s.kind, LABEL.get(s.kind, ""))
         return "warn", t("{e} hat keine Einheit – FloorTwin liest den Wert als {u}.", e=entity, u=hint)
     if not unit_ok(s.kind, unit):

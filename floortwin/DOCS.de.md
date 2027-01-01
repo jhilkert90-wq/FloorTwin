@@ -667,6 +667,7 @@ Mit `pv_forecast_entity` plant FloorTwin die Sonne im Voraus.
 | `sensor.floortwin_room_weighted` | gewichtetes Mittel der Räume und der Sollwert für den Referenzsensor (Raumregelung) |
 | `sensor.floortwin_notification` | Zahl der Eingänge ohne Wert; Attribute `failed`, `last_event`, `message`, `event_id`, `events` |
 | `sensor.floortwin_backup` | Zeit der letzten Sicherung, nur mit `backup_enabled`; Attribute `backups`, `size_mb`, `failed` |
+| `sensor.floortwin_cooling_plan` | Stunden bis zum besten Start der Kühlung, nur mit `cooling_plan_enabled` oder `cooling_control_enabled` |
 | `sensor.floortwin_heating_limit`, `sensor.floortwin_cooling_start`, `sensor.floortwin_hvac_demand` | Grenzen der mittleren Außentemperatur und was jetzt zu tun ist, nur mit `hvac_demand_enabled` |
 | `sensor.ml_heating_state`, `sensor.ml_heating_two_node_*` | gemeinsam mit dem alten Add-on, gleiche Bedeutung |
 
@@ -949,6 +950,51 @@ actions:
     data:
       value: "{{ 23 if states('number.filter_time') | float(0) == 24 else 24 }}"
 ```
+
+## Kühlung (0.139.0, in Erprobung)
+
+Beide Teile sind ab Werk aus und stehen auf der Seite **Entwicklung** im Reiter **Kühlung**. Bisher sind sie nur in der Simulation erprobt, noch an keiner Wärmepumpe.
+
+**Planer (`cooling_plan_enabled`).** Er rechnet aus, wann die Kühlung beginnen und enden soll, und sendet nichts. Ziel ist ein Raum von höchstens Sollwert plus
+`cooling_comfort_band_k`. Nicht die Raumtemperatur von jetzt entscheidet, sondern die Vorhersage für die nächsten 24 Stunden:
+
+- **Start:** die späteste volle Stunde, mit der der Raum noch unter der Grenze bleibt. Der Estrich muss warm genug sein, sonst erreicht der Vorlauf bald seine
+  Untergrenze und die Wärmepumpe schaltet ab.
+- **Ende:** sobald die Kälte im Estrich reicht. Bis dahin läuft sie weiter, so gibt es wenige und lange Läufe.
+- **Sicherheit:** FloorTwin lernt, wie weit seine Vorhersage in deinem Haus danebenliegt, und hält Abstand.
+- **Lüften** beendet einen Lauf nicht.
+
+**Regelung (`cooling_control_enabled`).** FloorTwin führt die Wärmepumpe nach diesem Plan über denselben Vorlauf-Sollwert wie beim Heizen, nur im aktiven Betrieb.
+Der Sollwert steuert die Gradminuten: Start, Lauf auf kleinster Stufe, Stopp. Es gibt eine Art zu kühlen, Preise zählen nicht, und beim Speicherplan
+ist alles gleich wie bei Regler C.
+
+**Wer über das Kühlen entscheidet.** Ist `heating_control_entity` ein Sensor, der nur zeigt, was die Wärmepumpe gerade macht, entscheidet FloorTwin selbst, nach
+dem Bedarf aus dem Abschnitt davor. Ein Thermostat, ein Schalter oder eine Auswahl ist deine Vorgabe: Dann wird nur gekühlt, solange dort `cool` steht. Manuelles
+Warmwasser geht immer vor. **Die Wärmepumpe selbst muss das Kühlen erlauben**, zum Beispiel über ihren eigenen Kühlstart; einschalten kann FloorTwin das nicht.
+
+**Was du einträgst** (*Einstellungen → Sensoren*):
+
+| Option | Was |
+|---|---|
+| `target_indoor_temp_cooling_entity` | Soll-Raumtemperatur beim Kühlen, zum Beispiel 23 °C; leer = der Sollwert vom Heizen |
+| `cooling_dew_point_entity` | der höchste Taupunkt der gekühlten Räume; ohne ihn zählt nur die Grenze der Wärmepumpe, und der Boden kann feucht werden |
+| `cooling_gm_entity` | Gradminuten der Wärmepumpe; leer = `gm_now` aus `hp_start_estimate_entity` |
+| `battery_soc_entity`, `battery_capacity_kwh` | Ladestand und Größe des Akkus |
+| `cooling_clamp_min_abs` | niedrigste Vorlauftemperatur, derselbe Wert wie in der Wärmepumpe |
+
+**Einstellungen:**
+
+| Option | Standard | Bedeutung |
+|---|---|---|
+| `cooling_battery_enabled`, `cooling_battery_min_soc` | an, 20 % | den Akku mitrechnen: kühlen mit übrigem PV-Strom oder aus dem Akku bis zu diesem Ladestand |
+| `cooling_certainty_pct` | 80 % | wie sicher der Raum unter der Grenze bleiben soll; 50 = die Vorhersage ohne Abstand |
+| `cooling_precool_k` | 0,5 K | niedrigste Raumtemperatur, so weit unter dem Ziel (nur ein Schutz) |
+| `cooling_start_reserve_k` | 1,3 K | Wärme, die der Estrich für einen Start braucht, für lange Läufe |
+| `cooling_dew_point_reserve_k` | 2 K | so weit bleibt der Vorlauf mindestens über dem Taupunkt |
+| `cooling_gm_start` | 100 | Gradminuten, bei denen die Wärmepumpe mit dem Kühlen beginnt (NIBE Menü 1.9.5) |
+
+Fehlen Raumtemperatur, Sollwert oder Außentemperatur, oder der Taupunkt länger als 3 Stunden, kühlt FloorTwin nicht. Ein Raum, der mehr als 0,3 K über der Grenze
+liegt, wird auch bei leerem Akku gekühlt.
 
 ## Häufige Fragen
 **FloorTwin heizt nicht.**

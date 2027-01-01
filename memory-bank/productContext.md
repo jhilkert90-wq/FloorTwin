@@ -48,7 +48,7 @@ Facts stated by the user unless marked otherwise.
   off now, so it is not an input.
 - **Cooling:** the minimum supply is limited to 17/18 °C. Below the limit the compressor stops,
   so the compressor mostly runs at minimum power. Pre-cooling the screed is the only lever.
-  Whether 17/18 °C is the NIBE limit or a dew-point protection is still open.
+  17/18 °C is a limit set in the NIBE, whatever the dew point is (owner, 2027-01-01). Aim in summer: 23 to 23.3 °C as the highest room temperature.
 - **Auxiliary heater:** off (owner, 2026-12-03). No outdoor humidity sensor; `weather.home`
   (also the outdoor forecast entity) provides an hourly humidity forecast.
 - **Defrost sensors (owner, 2026-12-03):** the NIBE has an evaporator sensor BT16 and a "time to

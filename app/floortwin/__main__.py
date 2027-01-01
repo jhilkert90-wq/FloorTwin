@@ -9,10 +9,12 @@ plan is re-planned and published within seconds).
 from __future__ import annotations
 
 import logging
+import os
 import sys
 import time
 from typing import Any, Callable, Optional, Union
 
+from . import backup
 from . import config
 from . import heartbeat
 from . import location
@@ -50,11 +52,13 @@ def run_forever(ft: Any, interval_s: Union[float, Callable[[], float]], *, max_c
             LOG.exception("Cycle failed")
         heartbeat.beat()
         done += 1
-        if max_cycles is not None and done >= max_cycles:
+        if max_cycles is not None and done >= max_cycles or backup.ready():
             break
         # negative (0.133.1): the clock was set back – do not wait until it has caught up
         while 0.0 <= clock() - started < every():
             sleep(min(POLL_S, max(1.0, every() - (clock() - started))))
+            if backup.ready():                         # 0.137.0: main() starts the program again, which restores
+                return done
             tick = getattr(ft, "freq_tick", None)
             if tick is not None:
                 try:
@@ -88,10 +92,15 @@ def main() -> int:
         logging.getLogger(noisy).setLevel(logging.WARNING)
     LOG.info("FloorTwin starting (mode=%s, params=%s, data=%s)", config.MODE,
              config.TWO_NODE_PARAMS_SOURCE, config.DATA_DIR)
+    backup.at_start()                              # 0.137.0: a requested restore, before anything reads the old data
     ha = create_ha_client()
     location.load_saved()                          # 0.79.0: HA time zone, longitude and currency
     location.apply(ha.get_config() if hasattr(ha, "get_config") else None)
     run_forever(FloorTwin(ha), interval_s)
+    if backup.requested():
+        LOG.info("A backup is to be restored – FloorTwin starts again")
+        logging.shutdown()
+        os.execv(sys.executable, [sys.executable, "-m", "floortwin"])
     return 0
 
 

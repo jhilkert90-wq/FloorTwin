@@ -5,7 +5,7 @@
   ``web/why.py``, ``web/hp.py``, ``web/hotwater.py``, ``web/circuits.py``, ``web/model.py``);
 - ``/api/export`` (0.66.0) the analysis ZIP, ingress only because it holds the options;
 - (0.67.0) ``/api/settings``, ``POST /api/wizard/preview`` (calculation only), ``POST
-  /api/upload/<import|seed>?name=`` (the raw file as the body, ingress only) and the Heizkreise
+  /api/upload/<import|seed|balance|backup>?name=`` (the raw file as the body, ingress only) and the Heizkreise
   CSV (``/api/balance/parse-csv`` ingress only, ``/api/balance/setup.csv``);
 - ``POST /api/action/<name>`` (0.65.0) the dashboard's buttons, ingress only and JSON only;
 - (0.94.0) the setup check is part of ``/api/settings``; ``/api/setup/entities?key=`` (ingress
@@ -26,12 +26,13 @@ from typing import Any, Dict, Optional
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse as PlainJSONResponse
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
 from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 
 from .. import __version__, config, development, heartbeat, i18n, location
-from . import circuits, data, guide, hotwater, hp, jobs, live, model, roomsview, settings, setup, status, statsview, storage, why
+from . import backups, circuits, data, guide, hotwater, hp, jobs, live, model, roomsview, settings, setup, status, statsview, storage, why
+from ..backup import BackupError
 from ..i18n import t
 
 LOGGER = logging.getLogger(__name__)
@@ -131,6 +132,8 @@ ACTIONS = {"dhw_manual": _action_dhw_manual, "dhw_manual_cancel": _action_dhw_ma
            "import_delete_file": lambda b: settings.remove_file(b),
            "seed_delete_file": lambda b: settings.remove_file(b, seed=True),
            "forget_off": lambda b: settings.forget_off(),
+           # 0.137.0: backups
+           "backup_now": backups.now, "backup_restore": backups.restore, "backup_delete": backups.remove,
            # 0.81.0: expert options
            "control_mode": settings.set_control,                      # 0.124.0: storage plan or controller C
            "expert_save": settings.expert_save, "expert_cleanup": lambda b: settings.expert_cleanup(),
@@ -192,6 +195,7 @@ class LanguageMiddleware:
         # 0.98.0: the watchdog's request must not wait for Home Assistant (system language)
         if scope.get("type") != "http" or scope.get("path") == "/api/health":
             return await self.app(scope, receive, send)
+        config.reload_if_changed()                       # 0.137.0: the control loop changes the options at a restore
         code = None
         for k, v in scope.get("headers") or []:
             if k == b"x-floortwin-lang":
@@ -364,6 +368,18 @@ def create_app() -> FastAPI:
     def development_page() -> JSONResponse:               # 0.98.0
         return JSONResponse(development.view(), headers=no_cache)
 
+    @app.get("/api/backup")
+    def backup_view(request: Request) -> JSONResponse:    # 0.137.0: names of files and sensors only with a login
+        return JSONResponse(backups.view() if is_ingress(request) else {"ingress": False}, headers=no_cache)
+
+    @app.get("/api/backup/file", dependencies=[Depends(require_ingress)])
+    def backup_file(name: str) -> Response:
+        from .. import backup
+        path = backup.path_of(name)
+        if path is None:
+            raise HTTPException(status_code=404, detail=t("Sicherung nicht gefunden."))
+        return FileResponse(path, media_type="application/zip", filename=name, headers=no_cache)
+
     @app.get("/api/setup/entities", dependencies=[Depends(require_ingress)])
     def setup_entities(key: str, everything: bool = False) -> JSONResponse:
         # 0.94.0: every fitting entity of the house (names included), so ingress only
@@ -384,7 +400,7 @@ def create_app() -> FastAPI:
         # the raw file as the body; a cross-site form cannot send this content type
         if (request.headers.get("content-type") or "").split(";")[0].strip() != "application/octet-stream":
             raise HTTPException(status_code=415, detail=t("Datei als application/octet-stream erwartet."))
-        target = settings.upload_target(kind, name)
+        target = backups.upload_target(name) if kind == "backup" else settings.upload_target(kind, name)
         if target is None:
             raise HTTPException(status_code=400, detail=t("Dateityp nicht erlaubt."))
         try:
@@ -394,6 +410,12 @@ def create_app() -> FastAPI:
         if declared > settings.UPLOAD_MAX_BYTES:
             raise HTTPException(status_code=413, detail=t("Datei zu groß (höchstens 1 GB)."))
         size = await _stream_to(request, target[0], target[1], settings.UPLOAD_MAX_BYTES)
+        if kind == "backup":
+            try:
+                message = await run_in_threadpool(backups.place, target[0], target[1])
+            except BackupError as exc:
+                raise HTTPException(status_code=400, detail=exc.text()) from exc
+            return JSONResponse({"ok": True, "message": message}, headers=no_cache)
         what = await run_in_threadpool(settings.place_upload, kind, target[0], target[1])
         return JSONResponse({"ok": True, "message": t("{name} gespeichert ({mb} MB). {what}", name=target[1],
                                                       mb=i18n.num(size / 1e6, 1), what=what)},

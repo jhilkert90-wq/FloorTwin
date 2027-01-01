@@ -551,6 +551,10 @@ configuration:
   mqtt_discovery_prefix:
     name: '[MQTT] Discovery prefix'
     description: Prefix of Home Assistant's MQTT integration, usually homeassistant.
+  backup_enabled:
+    name: '[Operation] Automatic backup (under trial)'
+    description: >-
+      Backs up settings, everything learned and the statistics to /share/floortwin every day, also before the first run of a new version and before a history import. Off: only by hand. Switch, list and restore on the page "Entwicklung" (Development).
   data_dir:
     name: '[Storage] Data folder'
     description: Folder for state, log and fit data (inside the add-on config folder).

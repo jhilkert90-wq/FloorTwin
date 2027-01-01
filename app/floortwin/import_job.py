@@ -262,6 +262,9 @@ def maybe_start(ha_client: Any) -> bool:
             return False
     if action not in ("apply", "remove", "areas"):
         action = "apply"
+    if asked and action != "areas":
+        from . import backup
+        backup.before_import()
     _THREAD = threading.Thread(target=run, args=(ha_client, action, True) if cut else (ha_client, action), name="history-import", daemon=True)
     _THREAD.start()
     return True

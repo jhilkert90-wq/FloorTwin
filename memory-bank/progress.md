@@ -1,5 +1,9 @@
 # Progress
 
+## Added (0.137.0)
+- Under trial: `backup_enabled` (`backup.py`, `web/backups.py`): daily backup, before updates and imports, by hand, download, upload, restore of everything or a
+  part; `state.UPGRADES`, `config.RENAMED`. Tests: `tests/test_backup.py` (restore into a new installation in all three storage modes).
+
 ## Added (0.136.0)
 - Under trial: `fireplace_savings`, `fireplace_water_jacket` (`firesave.py`, sensor `fireplace_water_temp_entity`): heat, electricity and money the fireplace saves, per day,
   month and year, with a sum in euros. Tests: `tests/test_firesave.py`, in all three storage modes.

@@ -78,6 +78,7 @@ details summary{cursor:pointer}
 .btn.act.primary{border-color:var(--plan)}
 .btn.act:disabled{opacity:.5;cursor:not-allowed}
 .warnbox{border:1px solid var(--warn);border-radius:9px;padding:8px 10px;color:var(--tx2)}
+.bkrow{display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding:9px 0}
 .msgbox{border:1px solid var(--line);border-left-width:4px;border-radius:9px;padding:8px 10px;color:var(--tx2);margin:0 0 10px}
 .msgbox.success{border-left-color:var(--cheap)}.msgbox.warning{border-left-color:var(--warn)}
 .msgbox.error{border-left-color:var(--exp)}.msgbox.info{border-left-color:var(--plan)}

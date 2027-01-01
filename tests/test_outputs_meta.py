@@ -13,7 +13,7 @@ T0 = 1_796_000_000.0
 # Home Assistant: device classes and the state classes they allow (None = no state_class)
 ALLOWED = {"temperature": {"measurement"}, "power": {"measurement"}, "frequency": {"measurement"},
            "duration": {"measurement", "total", "total_increasing"},
-           "energy": {None, "total", "total_increasing"}}
+           "energy": {None, "total", "total_increasing"}, "timestamp": {None}}
 
 
 @pytest.mark.parametrize("entity", sorted(outputs.OWN))
@@ -23,7 +23,7 @@ def test_own_metadata_is_complete(entity):
         assert meta.get(key), (entity, key)
     dc = meta.get("device_class")
     if dc:
-        assert meta.get("unit_of_measurement"), entity
+        assert bool(meta.get("unit_of_measurement")) == (dc != "timestamp"), entity       # a time has no unit
         assert meta.get("state_class") in ALLOWED[dc], entity
     if meta.get("state_class"):
         assert meta.get("unit_of_measurement"), entity

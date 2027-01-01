@@ -645,6 +645,7 @@ FloorTwin plans the sun ahead with `pv_forecast_entity`.
 | `sensor.floortwin_wp_load_forecast` | heat-pump load forecast (e.g. for EOS Connect) |
 | `sensor.floortwin_room_weighted` | weighted mean of the rooms and the target for the reference sensor (room control) |
 | `sensor.floortwin_notification` | number of input sensors unavailable now; attributes `failed`, `last_event`, `message`, `event_id`, `events` |
+| `sensor.floortwin_backup` | time of the last backup, only with `backup_enabled`; attributes `backups`, `size_mb`, `failed` |
 | `sensor.ml_heating_state`, `sensor.ml_heating_two_node_*` | shared with the legacy add-on, same meaning |
 
 The full list with every attribute is in the reference.
@@ -832,6 +833,32 @@ learns again without it, and keeps the old one as `floortwin_state.json.failed` 
 FloorTwin checks once a minute whether its outlet setpoint (or its status) is still there and, if
 not, runs a cycle at once. After a cycle that could not reach Home Assistant it tries again after
 one minute instead of ten.
+
+## Backup and new installation (0.137.0)
+On the page **Entwicklung** the card *Sicherung* makes a backup at any time (*Jetzt sichern*), offers each one for download and
+restores it. A backup holds the settings, the house model, everything learned, the heating circuits and the statistics. The MQTT
+password is not in it, nor are raw files you uploaded for a history import.
+
+With `backup_enabled` (page **Entwicklung**, off by default) FloorTwin makes one every day at 4:30, about once a week with the
+control log, and one before the first run of a new version and before a history import. The last 7 days, 4 weeks and 12 months
+stay, and those made by hand or uploaded stay until you delete them. If none succeeds for two days, a message comes via
+`notify_service`.
+
+**Where they are.** In `/share/floortwin`. This folder stays when the add-on is uninstalled. Against a broken device only a copy in
+another place helps: download one, or include the folder *share* in the automatic backup of Home Assistant. That backup is also the only one
+that holds your automations and helpers.
+
+**After a new installation:**
+1. Install and start FloorTwin. While no room sensor is entered, the card *Sicherung* is on the page **Einstellungen**, too.
+2. Choose a backup of the list, or upload a downloaded file first.
+3. Choose what to restore: everything, settings only or learned data only. Press *Zurückspielen*.
+4. FloorTwin backs up the present state, restarts itself and restores the backup. This takes less than a minute.
+5. The card names sensors Home Assistant does not know. FloorTwin runs in shadow mode and sends nothing until you set `mode` to
+   `active`.
+
+If FloorTwin was already in active mode, the mode of the backup counts. *Learned data only* helps when the model has learned something
+wrong: settings, heating circuits and statistics stay as they are. A damaged file or one of a newer version is refused, and
+nothing changes.
 
 ## FAQ
 **FloorTwin does not heat.**

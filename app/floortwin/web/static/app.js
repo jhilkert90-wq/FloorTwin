@@ -49,8 +49,8 @@ const PAGES = [
   { id: "plan", label: tr("Plan & Speicher"), render: combo(renderPlan, renderStorage), needs: ["now", "timeline", "storage", "stoSav"], expertNeeds: ["stoCop", "stoPe", "stoReplay"] },
   { id: "statistik", label: tr("Statistik"), render: renderStats, needs: ["stats", "jobs"] },
   { id: "waermepumpe", label: tr("Wärmepumpe & Warmwasser"), render: (root) => combo(renderHeatPump, hasFeature("dhw") ? renderDhw : null)(root), needs: ["hp", "freqlimit", "defrost", "jobs", "dhw"] },
-  { id: "einstellungen", label: tr("Einstellungen"), render: renderSettings, needs: ["settings"] },
-  { id: "entwicklung", label: tr("Entwicklung"), render: renderDevelopment, needs: ["development"], expert: true },
+  { id: "einstellungen", label: tr("Einstellungen"), render: renderSettings, needs: ["settings", "backup"] },
+  { id: "entwicklung", label: tr("Entwicklung"), render: renderDevelopment, needs: ["development", "backup"], expert: true },
   { id: "verlauf", label: tr("Verlauf"), render: renderHistory, needs: ["history"], diag: true },
   { id: "heizkreise", label: tr("Heizkreise"), render: renderCircuits, needs: ["circuits", "jobs"], diag: true },
   { id: "kamin", label: tr("Kamin"), render: renderFire, needs: ["now", "timeline", "extras"], diag: true, feature: "fireplace" },
@@ -126,7 +126,7 @@ function width(el, fallback = 600) { return Math.max(260, Math.floor((el && el.c
 async function load(keys) {
   const map = { now: "./api/now", why: "./api/why", timeline: "./api/timeline?hours=24", loop: "./api/loop",
     history: `./api/history?hours=${S.hours}`, freqlimit: `./api/freqlimit?hours=${S.hours}`, hp: "./api/hp", defrost: "./api/defrost",
-    dhw: "./api/dhw?hours=48", circuits: "./api/circuits", rooms: "./api/rooms", sensors: "./api/sensors", fit: "./api/fit", settings: "./api/settings", development: "./api/development",
+    dhw: "./api/dhw?hours=48", circuits: "./api/circuits", rooms: "./api/rooms", sensors: "./api/sensors", fit: "./api/fit", settings: "./api/settings", development: "./api/development", backup: "./api/backup",
     storage: "./api/storage", stoSav: `./api/storage/savings?days=${S.stoSavDays}`, stoCop: "./api/storage/copmap",
     stoPe: `./api/storage/planeval?days=${S.stoPeDays}`, stoReplay: "./api/storage/replay", extras: "./api/status_extras", jobs: "./api/jobs",
     stats: `./api/stats?period=${S.statPeriod || "day"}` };
@@ -2217,6 +2217,30 @@ function renderSensors(root) {
 }
 
 /* 0.98.0: features under trial – every new one starts here, switched off (app/floortwin/development.py) */
+/* 0.137.0: backups – on "Entwicklung", and on "Einstellungen" while nothing is set up yet (new installation) */
+function backupHTML() {
+  const B = S.backup || {};
+  if (!B.list) return `<div class="card mt"><h3>${tr("Sicherung")}</h3>${actionNote()}</div>`;
+  const R = B.restored;
+  const note = B.pending ? `<p class="msgbox info">${tr("Eine Sicherung wird gleich zurückgespielt. FloorTwin startet dafür neu.")}</p>`
+    : R ? `<p class="msgbox ${R.ok ? "info" : "warning"}">${esc(R.text)}${R.missing && R.missing.length ? `<br>${tr("Diese Fühler kennt Home Assistant nicht: {0}", [esc(R.missing.join(", "))])}` : R.ok && R.missing ? `<br>${tr("Alle eingetragenen Fühler sind in Home Assistant vorhanden.")}` : ""}</p>` : "";
+  const some = B.list.some((e) => e.ok) && !B.pending && S.meta && S.meta.ingress;
+  const parts = some ? `<p class="mt"><label>${tr("Was zurückspielen?")} <select id="backup-part">${B.parts.map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join("")}</select></label></p>` : "";
+  const rows = B.list.map((e) => `<div class="bkrow"><div><b>${esc(e.when)}</b> ${esc(e.kind)}<br><span class="sub">${[e.version, e.mb == null ? "" : `${e.mb} MB`, e.log ? tr("mit Protokoll") : ""].filter(Boolean).map(esc).join(" · ")}${e.ok ? "" : `<span class="err">${tr("beschädigt")}</span>`}</span></div>
+      <div>${e.ok && some ? actionBtn("backup_restore", tr("Zurückspielen"), { body: { name: e.name }, reload: true, confirm: tr("Die Sicherung vom {0} zurückspielen? Der jetzige Stand wird vorher gesichert, danach startet FloorTwin neu.", [e.when]) }) : ""} ${e.ok ? `<a class="btn act" href="./api/backup/file?name=${encodeURIComponent(e.name)}" download>${tr("Herunterladen")}</a>` : ""} ${actionBtn("backup_delete", tr("Löschen"), { body: { name: e.name }, reload: true, confirm: `${e.name} ${tr("löschen?")}` })} <span class="act-msg sub"></span></div></div>`).join("");
+  return `<div class="card mt" id="backup"><h3>${tr("Sicherung")}</h3>
+    <p class="sub">${tr("Eine Sicherung enthält die Einstellungen, das Hausmodell, alles Gelernte, die Heizkreise und die Statistik. Das MQTT-Passwort ist nicht dabei. Nach einer Neuinstallation spielst du sie hier zurück: aus der Liste oder aus einer hochgeladenen Datei.")}</p>
+    ${note}${B.error ? `<p class="msgbox warning">${esc(B.error)}</p>` : ""}
+    <div>${actionBtn("backup_now", tr("Jetzt sichern"), { primary: true, reload: true })} <span class="act-msg sub"></span></div>
+    <p class="mt"><label>${tr("Sicherung hochladen (ZIP)")} <input type="file" id="backupfile" accept=".zip"></label> <button class="btn" id="backupup">${tr("Hochladen")}</button> <span class="sub" id="backupmsg"></span></p>
+    ${rows ? parts + rows : `<p>${tr("Noch keine Sicherung vorhanden.")}</p>`}
+    <p class="sub">${B.own_folder ? tr("Die Sicherungen liegen im Datenordner des Add-ons ({0}). Lade sie herunter, bevor du FloorTwin deinstallierst.", [`<code>${esc(B.folder)}</code>`]) : tr("Die Sicherungen liegen in {0} und bleiben beim Deinstallieren des Add-ons erhalten. Gegen ein defektes Gerät hilft nur eine Kopie an einem anderen Ort: herunterladen, oder den Ordner „share“ im Backup von Home Assistant mitsichern.", [`<code>${esc(B.folder)}</code>`])}</p></div>`;
+}
+COLLECT.backup_restore = (b) => ({ ...JSON.parse(b.dataset.body), part: $("#backup-part").value });
+function wireBackup() {
+  const up = $("#backupup");
+  if (up) up.addEventListener("click", () => { const f = $("#backupfile").files; if (f.length) uploadFiles("backup", Array.from(f), $("#backupmsg")); });
+}
 function renderDevelopment(root) {
   const F = (S.development || {}).features || [];
   const table = (T) => T.rows.length ? `<div class="scroll"><table class="t"><thead><tr>${T.columns.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${T.rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : "";
@@ -2230,7 +2254,8 @@ function renderDevelopment(root) {
     ${S.meta && S.meta.ingress ? `<div>${actionBtn("dev_switch", f.on ? tr("Ausschalten") : tr("Einschalten"), { body: { option: f.option, on: !f.on }, primary: !f.on, reload: true })} <span class="act-msg sub"></span></div>` : ""}</div>`).join("");
   root.innerHTML = `${dirtyNote()}<div class="card"><h3>${tr("Entwicklung")}</h3>
     <p class="sub">${tr("Neue Funktionen erscheinen zuerst hier und sind ausgeschaltet. Ausgeschaltet rechnet FloorTwin genau wie ohne sie. Nach der Freigabe ziehen sie an ihren festen Platz um; deine Einstellung bleibt dabei erhalten.")}</p>
-    ${F.length ? actionNote() : `<p>${tr("Zurzeit ist nichts in Erprobung.")}</p>`}</div>${cards}`;
+    ${F.length ? actionNote() : `<p>${tr("Zurzeit ist nichts in Erprobung.")}</p>`}</div>${backupHTML()}${cards}`;
+  wireBackup();
   wireActions(root);
   wireForms(root);
   wireDiscard();
@@ -2781,6 +2806,7 @@ function renderSettings(root) {
   const expert = !isExpert() ? expertHint(tr("Die Experteneinstellungen (alle weiteren Optionen) zeigt die Ansicht Experte.")) : D.expert && D.expert.error ? secErr(D.expert) : expertHTML(D.expert, ing);
   root.innerHTML = `${dirtyNote()}
     ${controlHTML(D.control)}
+    ${(S.backup || {}).fresh ? backupHTML() : ""}
     ${D.guide && D.guide.error ? secErr(D.guide) : guideHTML(D.guide, ing)}
     ${fresh ? setup + house + expert : expert + setup + house}
     ${I.error ? secErr(I) : importHTML(I, ing)}
@@ -2789,6 +2815,7 @@ function renderSettings(root) {
   wireForms(root);
   wireDiscard();
   wireExpertHint(root);
+  wireBackup();
   wireKeep(root);
   const form = $("#wzform");
   if (form) {

@@ -1,5 +1,12 @@
 # Learnings
 
+## Backup (0.137.0, 2027-01-01)
+- Owner's data of 31 Dec: 0.8 MB without the cycle log; a day of log is 2.3 MB, 0.28 MB zipped, so a full log (2 × 20 MB) is about 5 MB.
+- The analysis export is no backup: sun, valve and PV profiles, fireplace, `rooms_sensors.json`, `setup_guide.json` and the applied import are not in it.
+- `import/status.json` must not be restored: with `running` in it `import_job._cut_off` would apply the import again.
+- The dashboard process keeps its own options; it did not see a change written by the control loop until it read the file again on requests.
+- Tried with the real program (control loop and dashboard, no Home Assistant) and the owner's data: restored into an empty folder, statistics identical.
+
 ## Heat of the fireplace into the tank (0.136.0, 2027-01-01)
 - Owner's exports 14 to 31 Dec, no charge running: BT6 rose 11.2 K (16 Dec), 10.0 K (23 Dec) and 4.9 K (29 Dec) during the three fires, 3 to 5 K/h. Without a fire a cold tank
   rose too, by up to 2.8 K in total and up to 0.9 K/h over rises of 1 K and more (heat sinks from the top; one jump of 0.8 K in 20 min). The limit of

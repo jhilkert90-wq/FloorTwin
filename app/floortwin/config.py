@@ -268,6 +268,7 @@ DEFAULTS: Dict[str, Any] = {
     "mqtt_discovery_prefix": "homeassistant",
     # --- storage -----------------------------------------------------------
     "data_dir": "/config/floortwin",
+    "backup_enabled": False,                # 0.137.0 (under trial): a backup every day and before every update (backup.py)
 }
 
 # Attribute names used by the modules taken over from the legacy add-on.
@@ -304,6 +305,8 @@ BASIC = (
 
 # 0.88.0: never shown on the dashboard, in the export or in the log
 SECRET_OPTIONS = ("mqtt_password",)
+# 0.137.0: old name → new name of an option; a value saved (or backed up) under the old name still counts
+RENAMED: Dict[str, str] = {}
 
 OPTIONS_FILE = os.environ.get("FLOORTWIN_OPTIONS", "/data/options.json")
 
@@ -406,9 +409,19 @@ def _coerce(default: Any, value: Any) -> Any:
     return value if isinstance(value, str) else str(value)
 
 
+def renamed(options: Dict[str, Any]) -> Dict[str, Any]:
+    """``options`` with the names of today; a value under the new name wins."""
+    out = {k: v for k, v in options.items() if k not in RENAMED}
+    for old, new in RENAMED.items():
+        if old in options:
+            out.setdefault(new, options[old])
+    return out
+
+
 def apply(options: Dict[str, Any]) -> None:
     """Set the module attributes from ``options`` (missing keys -> defaults)."""
     global _GIVEN
+    options = renamed(options)
     _GIVEN = dict(options)
     for key, default in DEFAULTS.items():
         setattr(_module, key.upper(), limited(key, _coerce(default, typed(key, options.get(key)))))

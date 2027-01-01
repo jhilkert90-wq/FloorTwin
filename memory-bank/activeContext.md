@@ -1,13 +1,14 @@
 # Active context
 
-_Last updated: 2027-01-01 (0.136.0)_
+_Last updated: 2027-01-01 (0.137.0)_
 
 Only what a new session needs. Keep this file below 15 KB: replace outdated text instead of adding a section per
 release, and move finished blocks unchanged to the top of `activeContext-archive.md`.
 
 ## Current state
-- FloorTwin (newest version 0.136.0) controls the owner's heating (`mode: active`, weighted room control since 2026-12-19). Since 30 Dec 14:23
+- FloorTwin (newest version 0.137.0) controls the owner's heating (`mode: active`, weighted room control since 2026-12-19). Since 30 Dec 14:23
   controller C is in charge (`storage_mode: shadow`, `cascade_autotune` on), before that the storage plan. `productContext.md` describes the installation.
+- 0.137.0 (1 Jan): backup and restore (`backup.py`, `backup_enabled`), chosen by the owner on a decision card, under trial. Never tried on a real Home Assistant.
 - 0.136.0 (1 Jan): what the fireplace saves, heating and hot water (`fireplace_savings`, `fireplace_water_jacket`), asked for by the owner, under trial.
 - 0.135.0 (1 Jan): arrow with the sun's heat from PV to the room in "Energiefluss jetzt" (`data.sun_heat`), approved by the owner; display only.
 - 0.134.0 (1 Jan): a room sensor that stands still (empty battery) is reported and the heating curve takes over (`room_sensor_standstill`), under
@@ -30,6 +31,7 @@ Export of 30 Dec: all on except `two_node_fit_heat_balance`, `sun_season`, `sun_
 
 | Option | Since | Missing for the release |
 |---|---|---|
+| `backup_enabled` | 0.137.0 | off until he switches it on; two weeks of daily backups without an error; a restore tried once on a real Home Assistant. 23 January |
 | `fireplace_savings`, `fireplace_water_jacket` | 0.136.0 | off until he switches them on; some fires: heat and euros plausible, next charge shorter by about the heat shown. 23 January |
 | `room_sensor_standstill` | 0.134.0 | off until he switches it on; longest standstill and limit of his 13 sensors on the card, no false alarm in two weeks. 9 and 23 January |
 | `cascade_cop` | 0.133.0 | off until he switches it on; real days with its values: COP and starts against the replay (−4 to −5 % electricity), room within ±0.2 K, stable from week to week. 9 January |
@@ -62,7 +64,7 @@ Export of 30 Dec: all on except `two_node_fit_heat_balance`, `sun_season`, `sun_
 ## Next steps
 0. The full list of open work is `plans/ROADMAP.md` ("Open list"); the dates are on the owner's review page.
    The way to 1.0.0 (3 April 2027) is there too: controller C until 23 January, storage plan from 24 January; 1.x heating, 2.x cooling.
-1. The owner updates to 0.136.0, switches on the new options of 0.133.0 and 0.134.0 and lets controller C heat for 1–2 days. He creates the automation
+1. The owner updates to 0.137.0, switches on `backup_enabled`, switches on the new options of 0.133.0 and 0.134.0 and lets controller C heat for 1–2 days. He creates the automation
    "FloorTwin silent" with the lines for his frequency limit (`DOCS.md`; asked for and sent on 1 Jan): the limit goes through an automation of his own.
 2. The owner sends an export after a few days up to a week. Check the open questions 1 to 8 with it.
 3. Ask the owner for the release of each feature that is ready.

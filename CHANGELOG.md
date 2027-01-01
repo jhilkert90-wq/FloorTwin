@@ -8,6 +8,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.137.0] - 2027-01-01
+
+### Added
+- **Backup and restore (under trial, page *Entwicklung*).** The new card *Sicherung* backs up settings, house model, everything
+  learned, heating circuits and statistics, offers each backup for download and restores it: everything, settings only or learned
+  data only. After a new installation the card is also on the page *Einstellungen*. With `backup_enabled` (off by default) FloorTwin makes a
+  backup every day at 4:30, before the first run of a new version and before a history import, and keeps 7 days, 4 weeks and 12 months. Works the
+  same with the storage plan and with controller C.
+- `sensor.floortwin_backup`: time of the last backup (only with `backup_enabled`).
+
+### Changed
+- The add-on may now write to Home Assistant's folder `share`. Backups are in `share/floortwin`, where they stay when the add-on is uninstalled.
+
+### Fixed
+- A stored state of another format is converted or kept beside the new one. Before, FloorTwin would have started empty and written over it.
+
 ## [0.136.0] - 2027-01-01
 
 ### Added
@@ -2977,7 +2993,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.136.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.137.0...HEAD
+[0.137.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.136.0...v0.137.0
 [0.136.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.135.0...v0.136.0
 [0.135.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.134.0...v0.135.0
 [0.134.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.133.2...v0.134.0

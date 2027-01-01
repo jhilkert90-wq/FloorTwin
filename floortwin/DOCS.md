@@ -966,6 +966,7 @@ goes first. **The heat pump itself has to allow cooling**, for example by its ow
 | `cooling_precool_k` | 0.5 K | lowest room temperature, this far below the target (only a guard) |
 | `cooling_start_reserve_k` | 1.3 K | warmth of the screed a start needs, for long runs |
 | `cooling_dew_point_reserve_k` | 2 K | supply at least this far above the dew point |
+| `cooling_min_outdoor_c` | 15 °C | the heat pump can cool from this outdoor temperature on (data sheet); below it no start, and cooling comes in good time before when heat follows |
 | `cooling_gm_start` | 100 | degree minutes at which the heat pump starts cooling (NIBE menu 1.9.5) |
 
 If room, target or outdoor temperature are missing, or the dew point for more than 3 hours, FloorTwin does not cool. A room that is more than 0.3 K above the limit

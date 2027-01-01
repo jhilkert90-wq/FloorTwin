@@ -32,6 +32,8 @@ def floortwin_config(tmp_path, monkeypatch):
     forecast._WEATHER_CACHE.update(t=0.0, values=[], points=[], humidity=[])
     forecast._BIAS.clear()
     forecast.FIRE_STATE.clear()
+    from floortwin.web import storage as web_storage      # no page of the test before (kept for some seconds)
+    web_storage.clear_cache()
     price._optimizer = None
     price._hp_tracker = None
     from floortwin import mqtt                     # 0.88.0: no broker unless a test sets one

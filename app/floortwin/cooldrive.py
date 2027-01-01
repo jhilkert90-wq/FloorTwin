@@ -102,7 +102,8 @@ def setpoint(on: bool, runs: bool, supply: Optional[float], expected: Optional[f
         raw = ref if gm is None else ref + max(-RUN_PUSH_K, min(RUN_PUSH_K, (gm - start - RUN_ABOVE_GM) / RUN_MIN))
     elif on:
         phase = "start"
-        raw = min(supply, lowest) - 1.0 if gm is None else supply - max(0.5, min(PUSH_MAX_K, (start + START_ABOVE_GM - gm) / CYCLE_MIN))
+        # degree minutes unknown: gently first, then firmly, because they fell far below 0 in a long pause
+        raw = (min(supply, lowest) - 1.0 if run_s < FRESH_S else supply - PUSH_MAX_K) if gm is None else supply - max(0.5, min(PUSH_MAX_K, (start + START_ABOVE_GM - gm) / CYCLE_MIN))
     elif runs:
         phase = "stop"
         raw = supply + (3.0 if gm is None else max(STOP_MIN_K, min(PUSH_MAX_K, gm / CYCLE_MIN)))

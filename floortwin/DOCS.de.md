@@ -991,6 +991,7 @@ Warmwasser geht immer vor. **Die Wärmepumpe selbst muss das Kühlen erlauben**,
 | `cooling_precool_k` | 0,5 K | niedrigste Raumtemperatur, so weit unter dem Ziel (nur ein Schutz) |
 | `cooling_start_reserve_k` | 1,3 K | Wärme, die der Estrich für einen Start braucht, für lange Läufe |
 | `cooling_dew_point_reserve_k` | 2 K | so weit bleibt der Vorlauf mindestens über dem Taupunkt |
+| `cooling_min_outdoor_c` | 15 °C | ab dieser Außentemperatur kann die Wärmepumpe kühlen (Datenblatt); darunter kein Start, und kommt danach Hitze, wird rechtzeitig vorher gekühlt |
 | `cooling_gm_start` | 100 | Gradminuten, bei denen die Wärmepumpe mit dem Kühlen beginnt (NIBE Menü 1.9.5) |
 
 Fehlen Raumtemperatur, Sollwert oder Außentemperatur, oder der Taupunkt länger als 3 Stunden, kühlt FloorTwin nicht. Ein Raum, der mehr als 0,3 K über der Grenze

@@ -557,6 +557,9 @@ configuration:
   cooling_gm_entity:
     name: '[Kühlen] Gradminuten der Wärmepumpe (optional)'
     description: 'Sensor mit den aktuellen Gradminuten. Leer = Attribut gm_now von hp_start_estimate_entity. Ohne beides stellt der Regler nur den Vorlauf-Sollwert.'
+  cooling_min_outdoor_c:
+    name: '[Kühlen] Ab dieser Außentemperatur kann die Wärmepumpe kühlen (°C)'
+    description: 'Darunter startet FloorTwin keine Kühlung und kühlt rechtzeitig vorher, wenn danach Hitze kommt. Den Wert nennt das Datenblatt der Wärmepumpe. -20 = keine Grenze. Standard: 15.'
   cooling_gm_start:
     name: '[Kühlen] Gradminuten, ab denen die Kühlung startet'
     description: 'Startwert der Wärmepumpe für das Kühlen (NIBE: Menü 1.9.5), als positive Zahl. Standard: 100.'

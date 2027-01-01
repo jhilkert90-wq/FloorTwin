@@ -85,6 +85,34 @@ def test_the_forecast_ends_a_run_not_the_room_of_now():
     assert cold["action"] == "stop" and cold["ends_by"] == "lowest_room"
 
 
+def test_no_cooling_below_the_outdoor_temperature_of_the_heat_pump():
+    """Johannes, 1 Jan 2027: a heat pump needs a lowest outdoor temperature to cool, his one 15 °C."""
+    ta = np.r_[np.full(4 * 6, 24.0), np.full(10 * 6, 12.0), np.full(N - 14 * 6, 30.0)]      # a cool night, then heat
+    gain = np.r_[np.full(14 * 6, 0.6), np.full(N - 14 * 6, 2.0)]
+    rooms, screeds = coolplan.passive(P, 23.2, 23.2, ta, gain)
+    args = (P, rooms, screeds, _plant(), 17.0, 23.0)
+    for now, want in ((24.0, True), (14.9, False), (15.0, True)):
+        c = coolplan.courses(P, rooms, screeds, np.arange(0, 144, 6), _plant(), 17.0, 22.5, 23.3, able=np.r_[now, ta[1:]] >= 15.0)
+        assert bool(c["ran"][0].any()) is want
+        assert not c["ran"][4 * 6:14 * 6].any()                                             # never in the cool night
+    config.set_option("cooling_min_outdoor_c", -20.0)
+    assert coolplan.choose(*args, ta=ta) == coolplan.choose(*args)
+    config.set_option("cooling_min_outdoor_c", 15.0)
+    cold = coolplan.choose(*args, ta=np.full(N, 10.0))
+    assert cold["action"] == "wait" and cold["cold_outside"] and cold["start_in_h"] is None
+    run = coolplan.choose(*args, running=True, ta=np.full(N, 14.0))
+    assert run["action"] == "run" and run["ends_by"] == "outdoor"                           # the heat pump ends it, not FloorTwin
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_the_control_waits_for_the_outdoor_temperature(mode, caplog):
+    h = CoolHouse(room=24.0, mean=13.0, swing=0.0, storage_mode=mode).hours(3)
+    assert h.starts == 0 and h.rows[-1]["cooling"]["on"] is False
+    config.set_option("cooling_min_outdoor_c", 10.0)
+    assert h.hours(2).starts == 1
+    _clean(caplog)
+
+
 def test_certainty_moves_the_limit():
     args = dict(room=23.0, screed=22.9, ta=18.0)
     gain = next(g for g in np.arange(0.0, 3.0, 0.02) if _choose(gain=g, **args)["peak_passive"] > 23.15)
@@ -262,7 +290,7 @@ def test_the_clock_set_back_does_not_hang():
     (True, False, 0.0, "start", 17.0, 17.0), (True, False, 95.0, "start", 19.0, 19.0), (True, True, 125.0, "run", 21.0, 21.0),
     (True, True, 40.0, "run", 19.4, 19.6), (True, True, 400.0, "run", 22.4, 22.6), (False, True, 125.0, "stop", 26.9, 27.1),
     (False, True, 2.0, "stop", 22.0, 22.0), (False, False, 10.0, "idle", 21.0, 21.0), (False, False, 90.0, "idle", 26.9, 27.1),
-    (False, False, -200.0, "idle", 20.0, 20.0), (True, False, None, "start", 18.0, 18.0), (True, True, None, "run", 21.0, 21.0),
+    (False, False, -200.0, "idle", 20.0, 20.0), (True, False, None, "start", 17.0, 17.0), (True, True, None, "run", 21.0, 21.0),
     (False, False, None, "idle", 23.0, 23.0), (False, True, None, "stop", 24.0, 24.0)])
 def test_setpoint(on, runs, gm, phase, low, high):
     r = cooldrive.setpoint(on, runs, 21.0, 19.0, gm, 17.0)
@@ -274,6 +302,8 @@ def test_setpoint_stays_above_the_limit_and_says_when_the_supply_is_missing():
     assert cooldrive.setpoint(False, False, 48.0, None, 50.0, 17.0)["setpoint"] == cooldrive.HIGHEST_C
     assert cooldrive.setpoint(True, True, None, 17.5, 0.0, 17.0)["setpoint"] is None
     assert cooldrive.setpoint(True, True, 22.0, 19.0, 125.0, 17.0, run_s=600.0)["setpoint"] == 19.0       # the supply still falls
+    assert cooldrive.setpoint(True, False, 21.0, 19.0, None, 15.0, run_s=600.0)["setpoint"] == 18.0       # degree minutes unknown: gently first
+    assert cooldrive.setpoint(True, False, 21.0, 19.0, None, 15.0, run_s=2400.0)["setpoint"] == 15.0
 
 
 # ---------------------------------------------------------------------------- in the control loop
@@ -389,7 +419,7 @@ def test_hot_water_during_a_run(caplog):
 @pytest.mark.parametrize("drop", [0.4, 1.0])
 def test_airing_ends_no_run(drop, caplog):
     """The owner's summer of 2026: 32 mornings with a fall of 0.1 to 1.3 K within an hour, mostly back an hour later."""
-    h = CoolHouse(mean=17.0, room=23.1, two_node_airing_drop_k=0.07, two_node_airing_window_min=20).hours(3)
+    h = CoolHouse(mean=17.0, room=23.1, cooling_min_outdoor_c=-20.0, two_node_airing_drop_k=0.07, two_node_airing_window_min=20).hours(3)
     write, air = h._write, [0.5, 1.0, 1.0, 0.8, 0.5, 0.3, 0.2, 0.1]
     h._write = lambda cold=0.0: (write(cold), h.ha.values.__setitem__("sensor.room", round(h.tr - drop * (air.pop(0) if air else 0.0), 2)))
     h.hours(3)

@@ -2610,7 +2610,8 @@ class FloorTwin:
             else:
                 error = coolplan.learn_error(st, now, p, 0.0 if m.dhw else m.power_kw, None if airing else m.room, rooms_[int(round(24.0 / tn.STEP_H))])
             bat = coolplan.battery(states, self.state, at, m.pv_kw) if config.COOLING_BATTERY_ENABLED else None
-            plan = coolplan.choose(p, rooms_, screeds, pl, lim["limit"], target, on, bat, error)
+            plan = coolplan.choose(p, rooms_, screeds, pl, lim["limit"], target, on, bat, error,
+                                   np.concatenate([[m.outdoor], ta[1:]]))
             plan.update(target=rnd(target, 2), error_k=rnd(error, 2), room=rnd(room, 2), soc=None if bat is None else rnd(100.0 * bat.kwh / bat.capacity, 0),
                         expected_supply=rnd(x[1] - pl.kw / p.kw + pl.offset, 2) if p.kw > 0 else None)
         plan.update(t=float(now), cooling=runs, airing=airing, limit=rnd(lim["limit"], 2), limit_by=lim["by"], dew_point=rnd(lim["dew"], 2),

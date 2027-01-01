@@ -101,6 +101,8 @@ SENSORS: List[Sensor] = [
     # --- fireplace
     Sensor("fireplace_temp_entity", N_("Kamintemperatur"), "temperature", (-10.0, 600.0), ("kamin", "ofen", "fire", "stove", "bt53"), FIRE,
            N_("Damit lernt FloorTwin, wie viel Wärme der Kamin gibt und wie lange er nachwirkt.")),
+    Sensor("fireplace_water_temp_entity", N_("Speichertemperatur für die Wassertasche"), "temperature", (5.0, 95.0), ("speicher", "puffer", "tank", "bt6", "solar"), FIRE,
+           N_("Nur für Kamine mit Wassertasche: der Fühler im Warmwasserspeicher, der steigt, wenn der Kamin ihn heizt. Leer = Ladefühler (bei NIBE BT6).")),
     Sensor("fireplace_status_entity", N_("Kamin brennt"), "on_off", _ON, ("kamin", "ofen", "fire", "stove"), FIRE,
            N_("An, solange der Kamin brennt. Mit Kamintemperatur nur die Reserve.")),
     # --- cooling

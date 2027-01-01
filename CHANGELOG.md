@@ -8,6 +8,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.136.0] - 2027-01-01
+
+### Added
+- **What the fireplace saves (`fireplace_savings`, under trial, off, page *Entwicklung*).** The page *Statistik* shows per day, month and year how much
+  heat, electricity and money the fireplace saves for heating. Heat that only warms the room above the target, and heat the house does not need in the 24
+  hours after, is taken off. Works with the storage plan and with controller C and changes nothing in the control.
+- **Fireplace with a water jacket (`fireplace_water_jacket`, under trial, off).** The heat the fire brings into the hot-water tank counts too, with a sum of both in
+  euros. FloorTwin sees it by the tank temperature (NIBE: BT6) rising while the fireplace is hot and no charge runs. In other systems another sensor in the tank can be
+  entered (`fireplace_water_temp_entity`). Switched on, such a rise no longer disturbs the learned cooling of the tank.
+  Both cards list the last fires, also while the features are off. Amounts in euros need known prices or `fixed_price_eur_kwh`.
+
 ## [0.135.0] - 2027-01-01
 
 ### Added
@@ -2966,7 +2977,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.135.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.136.0...HEAD
+[0.136.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.135.0...v0.136.0
 [0.135.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.134.0...v0.135.0
 [0.134.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.133.2...v0.134.0
 [0.133.2]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.133.1...v0.133.2

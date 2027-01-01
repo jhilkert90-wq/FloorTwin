@@ -20,7 +20,7 @@ from typing import Any, Dict, Iterable, List, Optional
 
 import numpy as np
 
-from . import balance_job, import_job, blocking, comfortguard, copmap_job, building, cforecast, config, ctune, dfprofile, freqctl, freqlimit, hpdelay, hpdrive, hpprofile, hpsim, controller, cooling, defrostdue, fit, fireplace, forecast, heatwindow, livefile, loadforecast, loosefix, outputs, dhw, dhw_calib, pricefill, presence, pricing, rooms, storage
+from . import balance_job, import_job, blocking, comfortguard, copmap_job, building, cforecast, config, ctune, dfprofile, freqctl, freqlimit, hpdelay, hpdrive, hpprofile, hpsim, controller, cooling, defrostdue, fit, fireplace, firesave, forecast, heatwindow, livefile, loadforecast, loosefix, outputs, dhw, dhw_calib, pricefill, presence, pricing, rooms, storage
 from . import model as tn
 from . import gains, health, household, lowering, missingheat, solar, standstill, stats, sunestimate, units
 from . import state as state_store
@@ -1769,7 +1769,8 @@ class FloorTwin:
         dhw.track(st, now, dhw_on, load_t, m.outdoor, ha=self.ha, freq=freq,
                   known=self.ha.get_state(config.DHW_STATUS_ENTITY, states, is_binary=True) is not None
                   and config.DHW_STATUS_ENTITY not in self._hanging())
-        dhw.learn_drop(st, now, load_t, top_t, dhw_on)
+        fired = firesave.heats_tank(getattr(m, "fire_temp", None), bool(getattr(m, "fireplace", 0.0)), load_t)
+        dhw.learn_drop(st, now, load_t, top_t, dhw_on or fired)                   # 0.136.0: not the tank's own cooling
         ended = dhw.go_step(st, now, dhw_on, False, {}, False, load_t, top_t)      # hold / end a go issued before
         manual_event = dhw.take_manual_request(st, now)         # 0.61.0: dashboard button
         dem = dhw.demand(st, now, load_t, top_t)

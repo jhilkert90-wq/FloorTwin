@@ -306,6 +306,42 @@ def fire_results() -> Optional[Dict[str, Any]]:
             "columns": [t("Beginn"), t("bisher"), t("neu"), t("gekommen")], "rows": rows}
 
 
+def _fires_saved() -> List[Dict[str, Any]]:
+    from . import stats
+    if time.time() - float(_SAVED.get("at") or 0.0) > 600.0:
+        _SAVED.update(at=time.time(), fires=stats.summary("day")["fires"])
+    return list(reversed(_SAVED["fires"]))[:FIRE_ROWS]
+
+
+_SAVED: Dict[str, Any] = {}
+
+
+def _fire_table(text: str, heat: str, el: str, eur: str, rise: bool) -> Dict[str, Any]:
+    from . import firesave, location
+    if not firesave.configured():
+        return {"text": t("Kein Kaminsensor eingetragen (fireplace_temp_entity)."), "columns": [], "rows": []}
+    found = [f for f in _fires_saved() if f[heat]]
+    if not found:
+        return {"text": t("Noch kein Feuer gefunden. FloorTwin liest den Verlauf stündlich."), "columns": [], "rows": []}
+    fmt = "%d.%m. %H:%M" if current() == "de" else "%m-%d %H:%M"
+    return {"text": text, "columns": [t("Beginn"), t("Anstieg im Speicher") if rise else t("Wärme in den Raum"), t("Wärme gespart"), t("Strom gespart"), t("Geld gespart")],
+            "rows": [[datetime.fromtimestamp(f["start"], location.tz()).strftime(fmt), f"{num(f['rise'], 1)} K" if rise else f"{num(f['fire_given_kwh'], 1)} kWh",
+                      f"{num(f[heat], 1)} kWh", f"{num(f[el], 1)} kWh", "–" if f[eur] is None else f"{num(f[eur], 2)} €"] for f in found]}
+
+
+def fire_saving_results() -> Optional[Dict[str, Any]]:
+    """What the last fires saved for heating (0.136.0), also while switched off."""
+    return _fire_table(t("Die letzten Feuer, nur das Heizen."), "fire_heat_kwh", "fire_el_kwh", "fire_heat_eur", False)
+
+
+def fire_water_results() -> Optional[Dict[str, Any]]:
+    """What the last fires saved for the hot water (0.136.0), also while switched off."""
+    from . import firesave
+    if firesave.configured() and not firesave.tank_entity():
+        return {"text": t("Dafür braucht FloorTwin die Speichertemperatur (dhw_load_temp_entity oder fireplace_water_temp_entity)."), "columns": [], "rows": []}
+    return _fire_table(t("Die letzten Feuer, bei denen der Warmwasserspeicher ohne Ladung wärmer wurde."), "fire_dhw_kwh", "fire_dhw_el_kwh", "fire_dhw_eur", True)
+
+
 def missing_results() -> Optional[Dict[str, Any]]:
     """Error of the room forecast with and without the missing heat (0.121.0), also while switched off."""
     from . import missingheat
@@ -978,6 +1014,16 @@ def standstill_results() -> Optional[Dict[str, Any]]:
 STILL_ROWS = 10                 # standstills shown on the page
 
 FEATURES: List[Feature] = [
+    Feature(option="fireplace_savings", name=N_("Ersparnis durch den Kamin in der Statistik"),
+            text=N_("Heizt der Kamin den Raum, muss die Wärmepumpe weniger heizen. Eingeschaltet zeigt die Seite Statistik je Tag, Monat und Jahr, wie viel Wärme, Strom und Geld das spart. Die Wärme des Kamins kommt aus dem gelernten Kaminmodell. Nicht alles davon ist gespart: Was den Raum über den Sollwert aufheizt, geht verloren, und mehr als das Haus in den 24 Stunden danach braucht, kann der Kamin nicht ersetzen. Beides zieht FloorTwin ab. Der Strom ergibt sich aus der Arbeitszahl der Wärmepumpe in diesen Stunden, das Geld aus ihren Strompreisen. Das gilt beim Speicherplan wie bei Regler C, an der Regelung ändert es nichts."),
+            since="0.136.0", place=N_("Statistik"),
+            measured=N_("Ein Feuer eines Hauses gab im Median rund 15 kWh in den Raum."),
+            results=fire_saving_results),
+    Feature(option="fireplace_water_jacket", name=N_("Kamin mit Wassertasche: Warmwasser zählt mit"),
+            text=N_("Nur für Kamine mit Wassertasche, die den Warmwasserspeicher mitheizen. Eingeschaltet kommt in der Statistik zur Ersparnis beim Heizen die beim Warmwasser dazu, mit einer Summe in Euro. FloorTwin erkennt sie daran, dass die Speichertemperatur steigt, während der Kamin heiß ist und keine Warmwasserladung läuft. Diese Wärme verkürzt die nächste Ladung oder erspart sie. Gerechnet wird mit dem gelernten Speichervolumen, der Arbeitszahl beim Warmwasser und dem Preis, den Warmwasser in den Tagen davor und danach wirklich gekostet hat. Wärme während einer laufenden Ladung zählt nicht mit, weil sie sich nicht trennen lässt. Bei NIBE ist der Fühler BT6, der Ladefühler. Bei anderen Anlagen passt der Fühler, der an der Stelle sitzt, die der Kamin heizt, oft der untere oder mittlere. Er lässt sich unter Sensoren als „Speichertemperatur für die Wassertasche“ eintragen. Außerdem lernt FloorTwin in dieser Zeit nicht, wie schnell der Speicher abkühlt. Das gilt beim Speicherplan wie bei Regler C. Braucht die Ersparnis durch den Kamin in der Statistik."),
+            since="0.136.0", place=N_("Einstellungen → Experteneinstellungen → Warmwasser"),
+            measured=N_("Drei Feuer eines Hauses im Dezember: Der Speicher wurde um 11, 10 und 5 K wärmer, das sind bei 400 l etwa 5,3, 4,8 und 2,3 kWh. Ohne Feuer stieg der Fühler höchstens 0,9 K je Stunde, mit Feuer 3 bis 5 K."),
+            results=fire_water_results),
     Feature(option="room_sensor_standstill", name=N_("Stehen gebliebene Raumfühler erkennen"),
             text=N_("Ist die Batterie eines Raumfühlers leer, zeigt Home Assistant oft seinen letzten Wert weiter an. FloorTwin regelt dann nach einer Temperatur, die es nicht mehr gibt. Eingeschaltet achtet es darauf, wie lange die Raumtemperatur und die Fühler der Räume von der Seite „Heizkreise“ keinen neuen Wert mehr hatten. Dauert das zu lange, kommt eine Meldung, und der Fühler zählt nicht mehr, bis sich sein Wert wieder ändert. Fehlt so die Raumtemperatur, übernimmt die gelernte Heizkurve, beim Speicherplan wie bei Regler C. Ein einzelner Raum fällt nur aus dem gewichteten Raummittel heraus. Gelernt wird aus dieser Zeit nichts. Zu lange heißt: länger als die Stunden unten und länger als das Doppelte des längsten Stillstands der letzten 7 Tage. So passt sich die Grenze an Fühler mit groben Stufen an. Meldet sich ein Fühler noch, nur immer mit demselben Wert, wartet FloorTwin viermal so lange. Bildet Home Assistant deine Raumtemperatur aus mehreren Fühlern, bewegt sie sich weiter, wenn einer davon stehen bleibt. Dann wird nur dieser eine Raum gemeldet, wenn er auf der Seite „Heizkreise“ steht."),
             since="0.134.0", place=N_("Einstellungen → Experteneinstellungen → Räume und Komfort"),

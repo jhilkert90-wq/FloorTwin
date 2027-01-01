@@ -21,6 +21,9 @@ Facts stated by the user unless marked otherwise.
   `sensor.solarwarme_solarkollektor_bt53_40043` (BT53); the owner finds on/off too inaccurate and
   wants it only as an optional backup (2026-12-03). On 2026-12-12 the fireplace temperature was
   unavailable for a while; the owner wants the last value kept instead of "fireplace off".
+- **Fireplace with a water jacket (owner, 2027-01-01):** it is connected to the heat pump with a water circuit of its own and heats the hot water as well,
+  seen by BT6 rising (NIBE control, VVM 500). The owner wants its savings per day, month and year, hot water included (a shorter or dropped charge),
+  the jacket as a switch, and the fireplace's savings as a sum in euros.
 - **Cost comparison (2026-12-12):** the owner wants every cost view to also show what the heat pump
   would cost with no controller and no storage, strictly by the outdoor temperature (heating
   curve, defrost included, no PV, the hourly price), plus day / month / year statistics with TAZ /

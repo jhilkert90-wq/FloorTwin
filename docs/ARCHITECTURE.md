@@ -1258,6 +1258,8 @@ the image (pyyaml was missing 0.81.0–0.88.0).
   price, `savings_vs_curve_eur` = curve − `plan_cost_eur`). The cycle adds it after `fire_saving`
   and logs the totals with the plan keys; `storage.simulate` adds it for the what-if.
   `web/data.curve_cost(sto, target)` reads it or computes it for older rows with `active_params()`.
+- `firesave.py` (0.136.0, under trial): `update` runs in the statistics' background thread after `stats.update`, `savings` per hour from `stats.summary` (`known`), `totals` per
+  period, `fires` for the cards; only measurements are stored, the learned values are applied when read. `heats_tank` keeps a fire out of `dhw.learn_drop`.
 - `stats.py`: `update(ha, now, since, reset)` reads `thermal_power_entity`,
   `power_consumption_entity`, `outdoor_temp_entity`, `dhw_status_entity` in daily chunks
   (`fit.parse_history`, `data.events_to_minutes`) and stores per UTC hour `hh`/`hw`/`eh`/`ew`

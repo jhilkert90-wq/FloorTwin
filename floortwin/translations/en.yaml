@@ -91,6 +91,15 @@ configuration:
     name: '[Solar] Fireplace Status Entity'
     description: A binary_sensor that is 'on' while the fireplace burns. With fireplace_temp_entity only the backup
       while the temperature is unavailable.
+  fireplace_savings:
+    name: '[Fireplace] Savings in the statistics (under trial)'
+    description: 'Shows on the page Statistik how much heat, electricity and money the fireplace saves per day, month and year. Needs fireplace_temp_entity or fireplace_status_entity. Dashboard page "Entwicklung". Default off.'
+  fireplace_water_jacket:
+    name: '[Fireplace] Water jacket heats the hot water (under trial)'
+    description: 'For fireplaces with a water jacket: the heat into the hot-water tank counts as saved, seen by a rising tank temperature while no charge runs. Dashboard page "Entwicklung". Default off.'
+  fireplace_water_temp_entity:
+    name: '[Fireplace] Tank temperature for the water jacket'
+    description: Sensor in the hot-water tank that rises when the fireplace heats it (optional). Empty = dhw_load_temp_entity, NIBE BT6.
   sun_protection_entity:
     name: '[Core] Sun protection'
     description: Binary sensor, on while the blinds are down (optional).

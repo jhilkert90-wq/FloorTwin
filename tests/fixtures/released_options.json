@@ -55,6 +55,7 @@
   "fireplace_duration_hours",
   "fireplace_status_entity",
   "fireplace_temp_entity",
+  "fireplace_water_temp_entity",
   "fixed_price_eur_kwh",
   "floor_min_spread_k",
   "flow_rate_entity",

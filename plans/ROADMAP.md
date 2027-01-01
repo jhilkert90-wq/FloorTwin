@@ -51,7 +51,7 @@ update test green, fresh installation and restore done once.
 The list of everything that is not finished. Update it when something lands or a decision is made.
 
 ### Under trial – built, waiting for the owner's release
-27 features on the page "Entwicklung". The table in `memory-bank/activeContext.md` says what each one still needs.
+29 features on the page "Entwicklung". The table in `memory-bank/activeContext.md` says what each one still needs.
 
 | When | Check with an export |
 |---|---|
@@ -65,6 +65,7 @@ The list of everything that is not finished. Update it when something lands or a
 Without a date, because the owner's house cannot test them: guided setup, more PV forecasts, sun heat without PV.
 
 ### Waiting for data
+- **Savings by the fireplace** (`fireplace_savings`, `fireplace_water_jacket`, 0.136.0, under trial): plausible after some fires? Check on 23 January.
 - **Room sensors that stand still** (`room_sensor_standstill`, 0.134.0, under trial): no false alarm in two weeks? Check on 9 and 23 January.
 - **Start and stop delay, calm controller C** (`hp_delay_in_plan`, `cascade_calm`, 0.131.0, under trial): check on 13 February and 9 January.
 - **Electricity in the tuning of controller C, learned smallest frequency, no airing after visitors** (`cascade_cop`,

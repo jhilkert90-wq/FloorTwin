@@ -1,5 +1,13 @@
 # Learnings
 
+## Heat of the fireplace into the tank (0.136.0, 2027-01-01)
+- Owner's exports 14 to 31 Dec, no charge running: BT6 rose 11.2 K (16 Dec), 10.0 K (23 Dec) and 4.9 K (29 Dec) during the three fires, 3 to 5 K/h. Without a fire a cold tank
+  rose too, by up to 2.8 K in total and up to 0.9 K/h over rises of 1 K and more (heat sinks from the top; one jump of 0.8 K in 20 min). The limit of
+  1 K/h alone would be tight; the condition that the jacket is hotter than the tank does most of the work (no false rise in 17 days).
+- BT7 (top) did not rise during the fires; the rise starts about 30 min or more after the fireplace crosses t0.
+- Replayed with k 5.7 kW and t0 48 °C: 58.9 kWh into the room, 56.9 kWh of it saved (3.69 €), 13.3 kWh into the tank (1.06 €), 4.75 € for three fires.
+- The heat pump's heat meter shows 0 while the jacket heats, so this heat is in no other number.
+
 ## Room sensors that stand still (0.134.0, 2027-01-01)
 - Owner's export of 31 Dec, 12 rooms and the room mean, 47 days of 10-minute values: longest normal standstill 4.2 h (Flur EG), K3 3.2, the mean 3.7 h, all
   others mostly below 1 h. A limit of 6 h gives no false alarm with any factor.

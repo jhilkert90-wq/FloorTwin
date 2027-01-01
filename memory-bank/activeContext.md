@@ -1,13 +1,14 @@
 # Active context
 
-_Last updated: 2027-01-01 (0.135.0)_
+_Last updated: 2027-01-01 (0.136.0)_
 
 Only what a new session needs. Keep this file below 15 KB: replace outdated text instead of adding a section per
 release, and move finished blocks unchanged to the top of `activeContext-archive.md`.
 
 ## Current state
-- FloorTwin (newest version 0.135.0) controls the owner's heating (`mode: active`, weighted room control since 2026-12-19). Since 30 Dec 14:23
+- FloorTwin (newest version 0.136.0) controls the owner's heating (`mode: active`, weighted room control since 2026-12-19). Since 30 Dec 14:23
   controller C is in charge (`storage_mode: shadow`, `cascade_autotune` on), before that the storage plan. `productContext.md` describes the installation.
+- 0.136.0 (1 Jan): what the fireplace saves, heating and hot water (`fireplace_savings`, `fireplace_water_jacket`), asked for by the owner, under trial.
 - 0.135.0 (1 Jan): arrow with the sun's heat from PV to the room in "Energiefluss jetzt" (`data.sun_heat`), approved by the owner; display only.
 - 0.134.0 (1 Jan): a room sensor that stands still (empty battery) is reported and the heating curve takes over (`room_sensor_standstill`), under
   trial; the owner chose it on a decision card. His room temperature is a mean of several sensors, so for him it finds the single rooms.
@@ -19,14 +20,7 @@ release, and move finished blocks unchanged to the top of `activeContext-archive
   `two_node_airing_not_above_model`, all under trial; `cascade_calm` keeps a begun start. All approved by the owner.
 - Documentation (31 Dec): which room sensor suits (hallway or mean, not the living room alone), approved by the owner; numbers in
   `learnings.md`.
-- 0.132.1 (31 Dec): the heating curve's cost contains the open basement valve; the owner's order of costs is a test. Open for him:
-  `storage_comfort_reserve_k` 0.1 makes the plan dearer than controller C after a pause (see `learnings.md`). README savings predate the fix.
-- 0.132.0 (31 Dec): controller C goes on heating right after hot water (`cascade_after_dhw`), asked for by the owner, under trial;
-  forecast during a charge.
-- 0.131.0 (31 Dec): a hot-water go without a charge is planned again (29 Dec: alarm at the heat pump, he handles it); start delay, run-on and
-  decided pauses in the plan (`hp_delay_in_plan`), calmer controller C (`cascade_calm`), both under trial. An earlier stop of C was replayed and not built.
-- 0.130.0 (31 Dec): controller C's forecast knows the pre-charge before hot water (owner's export of 31 Dec, 00:51: 2.15 shown,
-  3.13 kW wanted); `dhw_precharge_steady` under trial. Both approved by the owner.
+- Open from 0.132.1: `storage_comfort_reserve_k` 0.1 makes the plan dearer than controller C after a pause (see `learnings.md`); README savings predate the fix.
 - Older versions: `activeContext-archive.md`.
 
 ## Features under trial (page "Entwicklung", all off by default)
@@ -36,6 +30,7 @@ Export of 30 Dec: all on except `two_node_fit_heat_balance`, `sun_season`, `sun_
 
 | Option | Since | Missing for the release |
 |---|---|---|
+| `fireplace_savings`, `fireplace_water_jacket` | 0.136.0 | off until he switches them on; some fires: heat and euros plausible, next charge shorter by about the heat shown. 23 January |
 | `room_sensor_standstill` | 0.134.0 | off until he switches it on; longest standstill and limit of his 13 sensors on the card, no false alarm in two weeks. 9 and 23 January |
 | `cascade_cop` | 0.133.0 | off until he switches it on; real days with its values: COP and starts against the replay (−4 to −5 % electricity), room within ±0.2 K, stable from week to week. 9 January |
 | `hp_freq_limit_floor_line` | 0.133.0 | off until he switches it on; smallest heat of the plan against the measured one around 0 °C and in frost. 9 January |
@@ -67,7 +62,7 @@ Export of 30 Dec: all on except `two_node_fit_heat_balance`, `sun_season`, `sun_
 ## Next steps
 0. The full list of open work is `plans/ROADMAP.md` ("Open list"); the dates are on the owner's review page.
    The way to 1.0.0 (3 April 2027) is there too: controller C until 23 January, storage plan from 24 January; 1.x heating, 2.x cooling.
-1. The owner updates to 0.135.0, switches on the new options of 0.133.0 and 0.134.0 and lets controller C heat for 1–2 days. He creates the automation
+1. The owner updates to 0.136.0, switches on the new options of 0.133.0 and 0.134.0 and lets controller C heat for 1–2 days. He creates the automation
    "FloorTwin silent" with the lines for his frequency limit (`DOCS.md`; asked for and sent on 1 Jan): the limit goes through an automation of his own.
 2. The owner sends an export after a few days up to a week. Check the open questions 1 to 8 with it.
 3. Ask the owner for the release of each feature that is ready.

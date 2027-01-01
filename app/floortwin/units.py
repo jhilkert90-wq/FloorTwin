@@ -22,7 +22,7 @@ POWER_KEYS = ("thermal_power_entity", "power_consumption_entity", "pv_power_enti
 TEMP_KEYS = ("indoor_temp_entity", "outdoor_temp_entity", "outlet_temp_entity", "inlet_temp_entity",
              "target_indoor_temp_entity", "target_indoor_temp_cooling_entity", "fireplace_temp_entity",
              "hp_source_temperature_entity", "hp_evaporator_temperature_entity", "hp_supply_setpoint_entity",
-             "dhw_load_temp_entity", "dhw_top_temp_entity")
+             "dhw_load_temp_entity", "dhw_top_temp_entity", "fireplace_water_temp_entity")
 FLOW_KEYS = ("flow_rate_entity",)
 
 # Values no sensor of this kind can really have: a DS18B20 without contact reports −127 or 85, a value in °F without its
@@ -32,6 +32,7 @@ RANGES = {"indoor_temp_entity": (-20.0, 50.0), "target_indoor_temp_entity": (0.0
           "outdoor_temp_entity": (-60.0, 65.0), "hp_source_temperature_entity": (-60.0, 65.0), "hp_evaporator_temperature_entity": (-70.0, 90.0),
           "outlet_temp_entity": (-30.0, 110.0), "inlet_temp_entity": (-30.0, 110.0), "hp_supply_setpoint_entity": (-30.0, 110.0),
           "dhw_load_temp_entity": (-20.0, 110.0), "dhw_top_temp_entity": (-20.0, 110.0), "fireplace_temp_entity": (-60.0, 1200.0),
+          "fireplace_water_temp_entity": (-20.0, 110.0),
           **{k: (-1.0e6, 1.0e6) for k in POWER_KEYS}, "flow_rate_entity": (-1.0e4, 1.0e4)}
 NUMBER_DOMAINS = ("sensor", "number", "input_number")
 

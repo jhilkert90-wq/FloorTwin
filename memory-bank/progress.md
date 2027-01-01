@@ -1,5 +1,9 @@
 # Progress
 
+## Added (0.136.0)
+- Under trial: `fireplace_savings`, `fireplace_water_jacket` (`firesave.py`, sensor `fireplace_water_temp_entity`): heat, electricity and money the fireplace saves, per day,
+  month and year, with a sum in euros. Tests: `tests/test_firesave.py`, in all three storage modes.
+
 ## Added (0.135.0)
 - "Energiefluss jetzt": arrow from PV to the room with the sun's heat (`web/data.sun_heat`, live PV and sun protection). Tests: `tests/test_live.py`,
   `tests/test_both_modes.py` (the sun lowers the demand of plan and controller C, the same heat is shown).

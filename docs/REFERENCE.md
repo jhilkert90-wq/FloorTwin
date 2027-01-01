@@ -2533,6 +2533,8 @@ simple plan. Use the legacy add-on then.
     the supply limit, or at the lower limit of the battery.
   - A start needs: supply of the smallest stage ≥ limit + `cooling_start_reserve_k`, and PV surplus ≥ its electricity or 2 h of cooling in the battery above
     `cooling_battery_min_soc`. A room 0.3 K above the limit is cooled all the same.
+  - Outdoor temperature (0.140.0): no start below `cooling_min_outdoor_c` (15 °C), and the forecast counts no cooling there. A run that goes on below it is left to the
+    heat pump.
   - Supply limit = max(`cooling_clamp_min_abs`, dew point + `cooling_dew_point_reserve_k`). Last dew point and room count for 3 h.
   - Power, spread and electricity of the smallest stage are learned from runs longer than 30 min (`cooling_min_power_kw` until then).
 - **Control (`cooldrive.py`, `cooling_control_enabled`):** degree minutes change by supply − setpoint per minute. Start: setpoint below the supply, so that they

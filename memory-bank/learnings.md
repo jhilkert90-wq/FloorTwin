@@ -1,6 +1,8 @@
 # Learnings
 
 ## Cooling (0.139.0, 2027-01-01)
+- Lowest outdoor temperature (0.140.0): of 182 runs in 2026 none started below 14.2 °C, 13 between 14.2 and 15 °C. No run ended because it got cold: the coldest end was at
+  16.5 °C, so it is not known whether the heat pump also stops a run below 15 °C; the forecast assumes it. Replay with 15 °C: 100 instead of 91 starts, the same 12 % above 23.3 °C.
 - Replay June to August 2026 (17 °C limit, forecast error 0.3 K): ending a run at 22.8 °C costs most. Share above 23.3 °C / starts: old rule 25 % / 94; lowest room
   22.8 with 80 % certainty 21 % / 103; 22.5 without 18 % / 89, with 12 % / 92; 22.3 with 10 % / 88. Price: about 20 % of the time below 22.5 °C.
 - A longer stop hysteresis brought nothing. Cooling also while the demand is `neutral` neither (5.2 instead of 5.7 % above), so one demand decides everything.

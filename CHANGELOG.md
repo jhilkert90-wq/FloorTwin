@@ -8,6 +8,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.140.0] - 2027-01-01
+
+### Added
+- Cooling (under trial): `cooling_min_outdoor_c` (15 °C), the outdoor temperature from which on the heat pump can cool. Below it FloorTwin starts no cooling and
+  plans around it, so a hot day after a cool night is prepared for in time.
+
+### Fixed
+- Cooling (under trial) without a sensor for the degree minutes: after a long pause the first start could take more than 90 minutes and was given up.
+
 ## [0.139.0] - 2027-01-01
 
 ### Added
@@ -3016,7 +3025,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.139.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.140.0...HEAD
+[0.140.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.139.0...v0.140.0
 [0.139.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.138.0...v0.139.0
 [0.138.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.137.0...v0.138.0
 [0.137.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.136.0...v0.137.0

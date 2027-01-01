@@ -565,6 +565,9 @@ configuration:
   cooling_gm_entity:
     name: '[Cooling] Degree minutes of the heat pump (optional)'
     description: 'Sensor with the current degree minutes. Empty = attribute gm_now of hp_start_estimate_entity. Without both the controller only sets the supply setpoint.'
+  cooling_min_outdoor_c:
+    name: '[Cooling] The heat pump can cool from this outdoor temperature on (°C)'
+    description: 'Below it FloorTwin starts no cooling, and cools in good time before when heat follows. The data sheet of the heat pump gives the value. -20 = no limit. Default: 15.'
   cooling_gm_start:
     name: '[Cooling] Degree minutes from which cooling starts'
     description: 'The heat pump''s start value for cooling (NIBE: menu 1.9.5), as a positive number. Default: 100.'

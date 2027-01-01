@@ -266,6 +266,7 @@ DEFAULTS: Dict[str, Any] = {
     "cooling_certainty_pct": 80.0,          # the room stays below the band with this certainty; 50 = the bare forecast
     "cooling_precool_k": 0.5,               # lowest room, this far below the target
     "cooling_start_reserve_k": 1.3,         # warmth of the screed a start needs (long runs)
+    "cooling_min_outdoor_c": 15.0,          # the heat pump cools only from this outdoor temperature on
     "cooling_dew_point_entity": "",         # the highest dew point of the cooled rooms; empty = no dew point limit
     "cooling_dew_point_reserve_k": 2.0,     # supply at least this far above it
     "cooling_gm_entity": "",                # degree minutes of the heat pump; empty = gm_now of hp_start_estimate_entity

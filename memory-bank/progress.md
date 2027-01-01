@@ -1,5 +1,8 @@
 # Progress
 
+## Added / fixed (0.140.0)
+- Cooling: `cooling_min_outdoor_c` in the planner and for the start; firmer start without degree minutes. Tests: `tests/test_cooling.py`, all three storage modes.
+
 ## Added (0.139.0)
 - Under trial: `cooling_plan_enabled` (`coolplan.py`), `cooling_control_enabled` (`cooldrive.py`), tab "Kühlung" on "Entwicklung" (`development.COOLING_TAB`).
   Tests: `tests/test_cooling.py`, `tests/cool_house.py` (NIBE with degree minutes, minute by minute), in all three storage modes.

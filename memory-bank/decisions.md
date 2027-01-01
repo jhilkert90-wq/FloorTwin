@@ -331,3 +331,4 @@
 | 2027-01-01 | Cooling: one mode, prices do not count, the battery's state of charge counts and can be switched off, own tab "Kühlung" | the owner's words | several modes; price-led cooling |
 | 2027-01-01 | FloorTwin decides itself when to cool if `heating_control_entity` is a sensor | owner: the sensor shows what the heat pump does, what it shall do comes from the add-on, except manual hot water | a separate release entity (built, then dropped) |
 | 2027-01-01 | The forecast ends a cooling run, not the room of now; at most 23 to 23.3 °C with 80 % certainty; 22.5 °C only as a guard | owner asked for it and for a recommendation; replay: 12 instead of 25 % above 23.3 °C | stop at 22.8 °C (his first choice; 21 % even with the certainty) |
+| 2027-01-01 | Lowest outdoor temperature for cooling as an option, 15 °C; the planner counts no cooling below it, a run that goes on is not stopped | owner: his heat pump needs 15 °C; others differ | stop the run as well |

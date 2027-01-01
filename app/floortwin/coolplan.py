@@ -17,6 +17,9 @@ screed must be warm enough for a long run.
   ``cooling_certainty_pct``.  The error is learned (:func:`learn_error`).  Replay of June to August 2026 with an error of
   0.3 K after a day: 12 % of the time above the band with 80 %, 18 % with 50 %.
 * **Supply limit:** the larger of ``cooling_clamp_min_abs`` and dew point + ``cooling_dew_point_reserve_k``.
+* **Outdoor temperature** (``cooling_min_outdoor_c``): most heat pumps cool only above a certain one.  The forecast counts no
+  cooling below it, so a hot day after a cool night is prepared for on the day before or in the morning.  A run that goes
+  on below it is not stopped: the heat pump decides that itself.
 * **Battery** (``cooling_battery_enabled``): cooling needs PV that is left over, or a battery above
   ``cooling_battery_min_soc``.  The state of charge is carried through the forecast (PV, household, the cooling itself),
   so a battery that will be empty in the night moves the start to the evening before or to the sun of the next day.  A
@@ -259,7 +262,7 @@ def passive(p: tn.TwoNodeParams, room: float, screed: float, ta: np.ndarray, gai
 
 def courses(p: tn.TwoNodeParams, rooms: np.ndarray, screeds: np.ndarray, starts: np.ndarray, pl: Plant, limit: float,
             lower: float, upper: float, running: bool = False, bat: Optional[Battery] = None,
-            spare: Optional[np.ndarray] = None) -> Dict[str, np.ndarray]:
+            spare: Optional[np.ndarray] = None, able: Optional[np.ndarray] = None) -> Dict[str, np.ndarray]:
     """Simulate one course per start step: the model is linear, so the cold is added to the passive forecast."""
     ad, bd = _step_matrix(p)
     n, s = len(rooms) - 1, len(starts)
@@ -278,6 +281,7 @@ def courses(p: tn.TwoNodeParams, rooms: np.ndarray, screeds: np.ndarray, starts:
     room, ran, soc = np.empty((n, s)), np.zeros((n, s), dtype=bool), np.full((n, s), np.nan)
     begun = np.zeros(s, dtype=int)
     reserve = float(config.COOLING_START_RESERVE_K)
+    able = np.ones(n, dtype=bool) if able is None else able      # warm enough outside for the heat pump
     spare = np.zeros(n) if spare is None else spare             # what the forecast may be off, per hour ahead
     for i in range(n):
         tr, ts = rooms[i] + x[0], screeds[i] + x[1]
@@ -293,7 +297,7 @@ def courses(p: tn.TwoNodeParams, rooms: np.ndarray, screeds: np.ndarray, starts:
         peak = (fut + spare[i:i + len(fut), None]).max(axis=0)   # with the cold that is stored already
         # a run ends ...
         stop = np.select([run & (supply <= limit) & (i > 0 or not running), run & (peak <= upper), run & ~powered,
-                          run & (coldest < lower)], [1, 2, 3, 4], 0)
+                          run & (coldest < lower), run & (i > 0) & ~able[i]], [1, 2, 3, 4, 5], 0)
         ends = stop > 0
         new = ends & (end < 0)
         end[new], why[new] = i, stop[new]
@@ -301,7 +305,7 @@ def courses(p: tn.TwoNodeParams, rooms: np.ndarray, screeds: np.ndarray, starts:
         stopped[ends] = i
         # ... and begins
         warm = (supply >= limit + reserve) | (hot & (supply > limit + 0.3))
-        go = (~run & ~ends & (i >= starts) & warm & powered & (coldest >= lower + RESTART_K)
+        go = (~run & ~ends & able[i] & (i >= starts) & warm & powered & (coldest >= lower + RESTART_K)
               & (i - stopped >= MIN_PAUSE_H * per_h) & (peak > upper))
         run |= go
         begun += go
@@ -318,12 +322,13 @@ def courses(p: tn.TwoNodeParams, rooms: np.ndarray, screeds: np.ndarray, starts:
     return {"room": room, "ran": ran, "over": over, "first": first, "end": end, "why": why, "soc": soc, "starts": begun}
 
 
-WHY = {0: None, 1: "supply_limit", 2: "cool_enough", 3: "battery", 4: "lowest_room"}
+WHY = {0: None, 1: "supply_limit", 2: "cool_enough", 3: "battery", 4: "lowest_room", 5: "outdoor"}
 
 
 def choose(p: tn.TwoNodeParams, rooms: np.ndarray, screeds: np.ndarray, pl: Plant, limit: float, target: float,
-           running: bool = False, bat: Optional[Battery] = None, error_k: float = 0.0) -> Dict[str, Any]:
-    """The plan from a passive forecast.  ``action``: none | wait | start | run | stop."""
+           running: bool = False, bat: Optional[Battery] = None, error_k: float = 0.0,
+           ta: Optional[np.ndarray] = None) -> Dict[str, Any]:
+    """The plan from a passive forecast, ``ta``: outdoor temperature per step.  ``action``: none | wait | start | run | stop."""
     upper, lower = target + float(config.COOLING_COMFORT_BAND_K), target - float(config.COOLING_PRECOOL_K)
     per_h = int(round(1.0 / tn.STEP_H))
     n = len(rooms) - 1
@@ -335,10 +340,11 @@ def choose(p: tn.TwoNodeParams, rooms: np.ndarray, screeds: np.ndarray, pl: Plan
     if not running and not out["need"]:
         return dict(out, action="none")
     starts = np.zeros(1, dtype=int) if running else np.arange(0, min(START_H * per_h, n), per_h)
-    c = courses(p, rooms, screeds, starts, pl, limit, lower, upper, running, bat, spare)
+    able = None if ta is None else np.asarray(ta[:n], dtype=float) >= float(config.COOLING_MIN_OUTDOOR_C)
+    c = courses(p, rooms, screeds, starts, pl, limit, lower, upper, running, bat, spare, able)
     ok = np.flatnonzero((c["over"] <= c["over"].min() + TOL_KH) & (c["first"] >= 0))
     if not ok.size:                                             # no start possible: screed too cold or no electricity
-        return dict(out, action="wait", blocked=True, over_kh=rnd(c["over"].min(), 1))
+        return dict(out, action="wait", blocked=True, cold_outside=bool(able is not None and not able.any()), over_kh=rnd(c["over"].min(), 1))
     k = int(ok[-1])
     first, end = int(c["first"][k]), int(c["end"][k])
     out.update(start_in_h=rnd(first * tn.STEP_H, 1), run_h=rnd(((end if end >= 0 else n) - first) * tn.STEP_H, 1),

@@ -464,7 +464,7 @@ EXPERT_AREAS: List[Tuple[str, List[Tuple[str, Tuple[str, ...], Tuple[str, ...]]]
         (N_("Kühlung"),
          ("cooling_comfort_band_k", "cooling_clamp_min_abs", "cooling_plan_enabled", "cooling_control_enabled", "cooling_battery_enabled",
           "cooling_battery_min_soc", "cooling_dew_point_reserve_k"),
-         ("cooling_certainty_pct", "cooling_precool_k", "cooling_start_reserve_k", "cooling_gm_start", "cooling_shutdown_margin_k", "cooling_min_power_kw", "cooling_min_thermal_power_kw")),
+         ("cooling_certainty_pct", "cooling_precool_k", "cooling_start_reserve_k", "cooling_min_outdoor_c", "cooling_gm_start", "cooling_shutdown_margin_k", "cooling_min_power_kw", "cooling_min_thermal_power_kw")),
     ]),
     (N_("Speicherplan und Strom"), [
         (N_("Speicherplan"),

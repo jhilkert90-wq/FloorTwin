@@ -451,7 +451,7 @@ def test_a_state_of_an_unknown_format_is_kept_aside():
 def test_a_renamed_option_keeps_its_value(monkeypatch, clean):
     monkeypatch.setattr(config, "RENAMED", {"old_kp": "cascade_kp"})
     _house()
-    clean.write_text(json.dumps({"old_kp": 4.0, "gone": 1, "indoor_temp_entity": "sensor.room", "mode": "active"}))
+    clean.write_text(json.dumps({"data_dir": config.DATA_DIR, "old_kp": 4.0, "gone": 1, "indoor_temp_entity": "sensor.room", "mode": "active"}))
     config.load(str(clean))
     assert config.CASCADE_KP == 4.0
     backup.request_restore(backup.create("manual")["name"], "settings")

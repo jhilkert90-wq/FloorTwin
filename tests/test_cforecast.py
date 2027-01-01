@@ -172,3 +172,40 @@ def test_every_hour_is_judged_by_the_band_of_its_control():
     rows = [r(k, 22.4, "storage") for k in range(6)] + [r(k, 22.4, "C") for k in range(6, 11)] + [r(11, 22.4, None)]
     assert planeval.band_comfort(rows, 0.1, 0.5, c_k=0.2)["share"] == pytest.approx(0.5)
     assert planeval.band_comfort(rows, 0.1, 0.5)["share"] == 1.0
+
+
+# ------------------------------------------------------------------ 0.140.1: the decided hot water, not the storage plan's
+def _with_plans_charge(rows, **dhw):
+    """The storage plan, which only compares, has its charge in hour 3; ``dhw``: what FloorTwin decided."""
+    rows[-1]["storage"].update(heat_kw=[2.0] * 24, dhw_heat_kw=[0.0] * 3 + [5.0] + [0.0] * 20,
+                               dhw_occ=[0.0] * 3 + [1.0] + [0.0] * 20, dhw_start_h=3.0)
+    rows[-1]["dhw"] = dhw
+    _write_log(rows)
+    return data.timeline(24)
+
+
+@pytest.mark.parametrize("mode", ["shadow", "off"])
+@pytest.mark.parametrize("forecast", [True, False])
+def test_the_charts_show_the_charge_that_will_come(mode, forecast):
+    config.set_option("storage_mode", mode)
+    rows = _c_rows()
+    if not forecast:
+        rows[-1].pop("c_forecast")
+    at = datetime.fromisoformat(rows[-1]["ts"])
+    tl = _with_plans_charge(rows, status="planned", planned_start=(at + timedelta(hours=12.5)).isoformat(), duration_h=1.0,
+                            heat_kwh=5.0, source="cheapest")
+    assert {h: (p["dhw_occ"], p["dhw"]) for h, p in enumerate(tl["plan"]) if p["dhw_occ"]} == {12: (0.5, 2.5), 13: (0.5, 2.5)}
+    assert datetime.fromisoformat(tl["dhw_window"]["start"]) == at + timedelta(hours=12.5)
+    tl = _with_plans_charge(rows, status="no_demand")
+    assert not any(p["dhw"] for p in tl["plan"]) and tl["dhw_window"] is None
+    tl = _with_plans_charge(rows, status="running", duration_h=0.5, heat_kwh=2.5)
+    assert tl["plan"][0]["dhw_occ"] == 0.5 and not any(p["dhw"] for p in tl["plan"][1:])
+
+
+def test_with_the_storage_plan_in_charge_its_own_charge_stays():
+    config.set_option("storage_mode", "active")
+    rows = _c_rows()
+    rows[-1].pop("c_forecast")
+    rows[-1]["C"]["source"] = "storage"
+    tl = _with_plans_charge(rows, status="planned", planned_start=rows[-1]["ts"], duration_h=1.0, source="storage_plan")
+    assert [h for h, p in enumerate(tl["plan"]) if p["dhw"]] == [3] and tl["controls"] == "storage"

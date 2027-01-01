@@ -8,6 +8,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.140.1] - 2027-01-01
+
+### Fixed
+- Storage plan: hot water was often planned at the start of its window instead of at the cheapest time. With `storage_cost_tolerance_pct` above 0 the search
+  for fewer starts and longer runs could move it within the allowed extra cost. Now price and PV surplus decide.
+- With controller C in charge the charts on *Übersicht* and *Plan & Speicher* showed the hot water of the storage plan, which only compares. Now they show the
+  charge that will come, as "Warum macht der Regler das?" already did.
+
 ## [0.140.0] - 2027-01-01
 
 ### Added
@@ -3025,7 +3033,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.140.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.140.1...HEAD
+[0.140.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.140.0...v0.140.1
 [0.140.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.139.0...v0.140.0
 [0.139.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.138.0...v0.139.0
 [0.138.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.137.0...v0.138.0

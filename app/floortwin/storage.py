@@ -800,6 +800,11 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
             c2[iSt:iSt + H] = 1.0
             c2[iU:iU + nZ] = 1.0
             hi[iX] = 1.0 if x[iX] > 1e-6 else 0.0         # fewer starts are no reason to end the pause early
+            if nZ:                                        # 0.140.1: nor to move the hot water: its start stays the
+                best = float(cands[int(np.argmax(x[iZ:iZ + nZ]))]["start_h"])        # cheapest one (price and PV)
+                for j, cd in enumerate(cands):
+                    if abs(float(cd["start_h"]) - best) > 1e-6:
+                        hi[iZ + j] = hi[iU + j] = 0.0
             x2 = solve(c2 + 1e-4 * c, [cost_cap], STAGE_TIME_LIMIT_S)
             stage_info = {"cost_optimum_eur": round(c_star, 3), "tolerance_pct": round(tol * 100.0, 2)}
             if x2 is not None:

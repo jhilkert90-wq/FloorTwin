@@ -398,10 +398,34 @@ def c_forecast(rows: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     return None
 
 
-def _with_controller_c(plan: List[Dict[str, Any]], row: Dict[str, Any]) -> List[Dict[str, Any]]:
+def decided_charge(newest: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """The hot-water charge FloorTwin decided on (0.140.1), whoever heats: ``start``, ``end`` (datetimes), ``kw``."""
+    d = (newest or {}).get("dhw") or {}
+    a = _parse_ts(newest.get("ts")) if d.get("status") in ("running", "go") else _parse_ts(d.get("planned_start")) \
+        if d.get("status") == "planned" and d.get("planned_start") else None
+    if a is None:
+        return None
+    hours = float(d.get("duration_h") or 1.0)
+    return {"start": a, "end": a + timedelta(hours=hours), "kw": float(d.get("heat_kwh") or 0.0) / hours}
+
+
+def _with_charge(plan: List[Dict[str, Any]], charge: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The hours with the decided hot-water charge instead of the one of the storage plan, which only compares."""
+    for q in plan:
+        at, occ = _parse_ts(q.get("t")), 0.0
+        if charge and at:
+            occ = max(0.0, (min(at + timedelta(hours=1), charge["end"]) - max(at, charge["start"])).total_seconds() / 3600.0)
+        q.update(dhw_occ=_f(occ, 3), dhw=_f(occ * charge["kw"]) if occ else 0.0,
+                 rate=_f(freqlimit_rate(q["heat"], occ)) if occ and (q.get("heat") or 0.0) >= 0.05 else None)
+    return plan
+
+
+def _with_controller_c(plan: List[Dict[str, Any]], row: Dict[str, Any],
+                       charge: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
     """The hours as controller C will heat them; the storage plan stays as the line to compare with (``base``)."""
     cf, start = row["c_forecast"], _parse_ts(row.get("ts"))
-    hz = plan_hz({"heat_kw": cf["heat_kw"], "outdoor": cf.get("outdoor")})
+    hours = _with_charge([{"t": (start + timedelta(hours=h)).isoformat(), "heat": q} for h, q in enumerate(cf["heat_kw"])], charge)
+    hz = plan_hz({"heat_kw": cf["heat_kw"], "outdoor": cf.get("outdoor"), "dhw_occ": [q["dhw_occ"] for q in hours]})
     known = {_parse_ts(q["t"]).replace(second=0): q for q in plan if q.get("t")}
     out = []
     for h, heat in enumerate(cf["heat_kw"]):
@@ -414,7 +438,8 @@ def _with_controller_c(plan: List[Dict[str, Any]], row: Dict[str, Any]) -> List[
             return _f(v[h]) if h < len(v) else None
         out.append(dict(q, t=at.isoformat(), target=col("target"), heat=_f(heat), room=col("room_end_of_hour"),
                         screed=col("screed_end_of_hour"), supply=col("supply"), outdoor=_f(col("outdoor"), 1),
-                        base=q.get("heat"), base_room=q.get("room"), rate=None, hz=hz[h] if h < len(hz) else None))
+                        base=q.get("heat"), base_room=q.get("room"),
+                        dhw=hours[h]["dhw"], dhw_occ=hours[h]["dhw_occ"], rate=hours[h]["rate"], hz=hz[h] if h < len(hz) else None))
     return out
 
 
@@ -478,12 +503,13 @@ def timeline(hours: float = 24.0) -> Dict[str, Any]:
     newest = rows[-1] if rows else (row or last_cycle())
     own = c_forecast(rows)
     if own:
-        plan = _with_controller_c(plan, own)
+        plan = _with_controller_c(plan, own, decided_charge(newest))
     elif rows and c_in_charge(rows[-1]):
         # no forecast yet (first cycles after the update): at least not the plan's pauses as if they came
         for q in plan:
             q.update(heat=q["base"], room=q["base_room"], base=q["heat"], base_room=q["room"], screed=None, supply=None,
                      rate=None, hz=None)
+        plan = _with_charge(plan, decided_charge(newest))
     from .storage import COMFORT_C_BAND_K
     band = {"c_k": COMFORT_C_BAND_K, "below_k": _f(getattr(config, "PRICE_EXPENSIVE_OFFSET_K", 0.0)),
             "above_k": _f(getattr(config, "PRICE_CHEAP_OFFSET_K", 0.0)),
@@ -564,7 +590,11 @@ def dhw_window(plan_row: Optional[Dict[str, Any]], newest: Optional[Dict[str, An
 
     From the storage plan (``dhw_start_h`` and the hour shares ``dhw_occ``, as the old Speicher
     page); without a charge in the plan from the hot-water block of the newest row
-    (``planned_start`` + ``duration_h``, e.g. while controller C runs without the plan)."""
+    (``planned_start`` + ``duration_h``, e.g. while controller C runs without the plan).  While controller C is
+    in charge the storage plan's charge is only a comparison: the decided one counts (0.140.1)."""
+    if newest and newest.get("dhw") and c_in_charge(newest):
+        ch = decided_charge(newest)
+        return {"start": ch["start"].isoformat(), "end": ch["end"].isoformat()} if ch else None
     sto = (plan_row or {}).get("storage") or {}
     occ = [float(v or 0.0) for v in (sto.get("dhw_occ") or [])]
     start = _parse_ts((plan_row or {}).get("ts"))

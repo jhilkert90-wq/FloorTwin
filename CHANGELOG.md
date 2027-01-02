@@ -8,6 +8,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.143.0] - 2027-01-02
+
+### Added
+- **Make up for all missing heat (`hp_freq_limit_window_carry_all`, under trial, off, page *Entwicklung*).** With the calm control per heating window all planned
+  heat that is missing after early or long defrosts, for example in snow, goes to the next windows until it was delivered, also through hot water, at most
+  1.6 kW above the demand. So far at most 1 kWh went on, and only once. Works with the storage plan and with controller C.
+
 ## [0.142.0] - 2027-01-02
 
 ### Changed
@@ -3058,7 +3065,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.142.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.143.0...HEAD
+[0.143.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.142.0...v0.143.0
 [0.142.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.141.0...v0.142.0
 [0.141.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.140.1...v0.141.0
 [0.140.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.140.0...v0.140.1

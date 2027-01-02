@@ -769,6 +769,10 @@ configuration:
   hp_freq_limit_window_budget_kwh:
     name: '[HP] Allowed deviation at the end of the window kWh (default 0.5, under trial)'
     description: 'The calm control changes the frequency limit only when more than this heat would be missing or too much at the end of the heating window. Smaller: closer to the plan, but more frequency changes. Larger: calmer, but the room can move further from the plan (0.5 kWh is about 0.015 K). 0.1 to 1.0.'
+  hp_freq_limit_window_carry_all:
+    name: '[HP] Make up for all missing heat (under trial)'
+    description: >-
+      All planned heat that is missing after early or long defrosts goes to the next heating windows until it was delivered, at most 1.6 kW above the demand. Off: at most 1 kWh and only once. Needs the calm control per heating window. Switch and results on the page "Development".
   hp_freq_limit_correction_by_hz:
     name: '[HP] Profile correction per frequency (under trial)'
     description: >-

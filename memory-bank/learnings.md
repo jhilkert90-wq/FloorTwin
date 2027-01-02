@@ -1,5 +1,15 @@
 # Learnings
 
+## Missing heat of early defrosts (0.143.0, 2027-01-02)
+- First snow, 0.3 °C: windows of 39 and 33 min instead of 61 and 72, one defrost of 24 min / 1.55 kWh, humidity 84 to 97 %. The heat at the same frequency was nearly normal.
+  The calm control dropped about 3.7 kWh, because a rest went on once and at most 1 kWh.
+- Replay minute by minute with the real `heatwindow` (short windows and long defrosts in "snow" blocks), all missing heat goes on: that night 0.03 K warmer in the morning
+  (0.02 K with `forecast_course`), 1.5 to 2 kWh more. 50 days controller C: 3.2 h a day too cold (> 0.1 K) either way, 6.1 instead of 6.0 h above 0.2 K, same
+  electricity; C corrects by itself. Storage plan, the 5 coldest days, 2 runs: 3.1 instead of 3.8 h too cold, 7.6 instead of 7.0 h warm, 1 % more electricity.
+  Nothing builds up with either, also not with a cap of 10 instead of 3 kWh.
+- An early defrost hardly says anything about the next window (1321 pairs, correlation 0.20; the forecast of the length gets 1 % better at best), so the
+  learned length is not changed by it. The heat pump's countdown came much too early (< 2/3) in 4 to 10 % of 809 cases.
+
 ## Cooling (0.139.0, 2027-01-01)
 - Lowest outdoor temperature (0.140.0): of 182 runs in 2026 none started below 14.2 °C, 13 between 14.2 and 15 °C. No run ended because it got cold: the coldest end was at
   16.5 °C, so it is not known whether the heat pump also stops a run below 15 °C; the forecast assumes it. Replay with 15 °C: 100 instead of 91 starts, the same 12 % above 23.3 °C.

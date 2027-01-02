@@ -1,5 +1,9 @@
 # Progress
 
+## Added (0.143.0)
+- Under trial: `hp_freq_limit_window_carry_all` (`heatwindow.carry_all`, `_carry`, `_parked`; card `development.carry_results`). Tests: `tests/test_heatwindow.py`
+  (both ways of `by_plan`), `tests/test_both_modes.py`.
+
 ## Released (0.142.0)
 - `two_node_disturbance_keep` and `import_areas` on by default, out of `development.FEATURES`; their result tables are gone. Run switched off in all three
   storage modes too (`tests/test_both_modes.py`).

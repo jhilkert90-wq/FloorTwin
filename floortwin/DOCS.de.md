@@ -527,6 +527,13 @@ Mit `pv_forecast_entity` plant FloorTwin die Sonne im Voraus.
   ähnliche Fenster wirklich mit einer endeten. Seit 0.129.0 stellst du die 0,5 kWh selbst ein: **Entwicklung → Ruhige Regelung
   je Heizfenster**, Feld *Erlaubte Abweichung am Fensterende* (`hp_freq_limit_window_budget_kwh`, 0,1 bis 1,0). Kleiner folgt
   dem Plan genauer und ändert die Frequenz öfter, größer ist ruhiger. Das gilt mit dem Speicherplan und mit Regler C.
+- **Fehlende Wärme ganz nachholen (0.143.0, in Erprobung):** Eine frühe oder lange Abtauung, zum Beispiel bei Schnee, lässt am
+  Ende eines Heizfensters Wärme fehlen. Bisher geht davon höchstens 1 kWh ins nächste Fenster, und nur einmal. Schalte
+  **Entwicklung → Fehlende Wärme ganz nachholen** (`hp_freq_limit_window_carry_all`) ein. Dann bleibt alle geplante Wärme, die
+  fehlt, auf dem Konto, bis sie geliefert ist, auch über eine Warmwasserladung von bis zu 3 Stunden hinweg. Beim Nachholen geht
+  FloorTwin höchstens 1,6 kW über den Bedarf. Eine geplante Pause beendet das Konto. Das braucht die ruhige Regelung je
+  Heizfenster und wirkt mit dem Speicherplan und mit Regler C. Die Karte zeigt, wie viel Wärme fehlte und wie viel das nächste
+  Fenster übernahm.
 - **Profilkorrektur je Frequenz (0.118.0, in Erprobung):** FloorTwin vergleicht die gemessene Wärme mit dem gelernten
   Verdichterprofil und korrigiert die Abweichung. Bisher gilt ein Wert je 2 °C Außentemperatur für alle Frequenzen. Schalte
   **Entwicklung → Profilkorrektur je Frequenz** ein. Dann wird die Korrektur auch je Frequenz gelernt und bei jedem neu

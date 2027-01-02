@@ -10,7 +10,8 @@ window instead (owner's idea, 2026-12-27):
 * **an account** (:func:`minute`) – planned minus measured heat, minute by minute, defrost included.  The
   frequency changes only when more than ``hp_freq_limit_window_budget_kwh`` would be missing (or too much) at the end;
 * **carry over** – the rest goes to the next window, once: a rest that was carried in and is still there
-  is dropped, because the storage plan knows the delivered heat too and corrects the remainder;
+  is dropped, because the storage plan knows the delivered heat too and corrects the remainder.  With
+  ``hp_freq_limit_window_carry_all`` (0.143.0, under trial) missing heat goes on whole until it was delivered;
 * **with and without a defrost** (0.126.0) – the loss counts by the share of similar windows that ended with a
   defrost, in full once the heat pump's countdown runs; a window without one still says how long it can last;
 * **learning per situation** (:func:`expect`) – every finished window is kept with outdoor temperature,
@@ -39,6 +40,8 @@ MAX_REST_MIN = 180.0        # ... and at most this far
 MILD_REST_MIN = 60.0        # above FROST_C there are no defrosts: a rolling hour
 FROST_C = 7.0               # = dfprofile.FROST_MAX_C
 CARRY_MAX_KWH = 1.0         # carried to the next window at most
+CARRY_ALL_MAX_KWH = 10.0    # 0.143.0, ``hp_freq_limit_window_carry_all``: only a guard against a sensor that fails
+PARK_MAX_H = 3.0            # ... and through hot water it waits at most this long
 CORRECT_MAX_KWH = 1.5       # corrected at most (on top of the expected loss)
 RAISE_MAX_KW = 1.6          # the window's mean is at most this much above the planned heat ...
 LOWER_MIN_SHARE = 0.6       # ... and at least this share of it
@@ -72,6 +75,11 @@ def budget_kwh() -> float:
 def enabled() -> bool:
     """Switched on and the sensors it needs are configured."""
     return bool(config.HP_FREQ_LIMIT_WINDOW and measured())
+
+
+def carry_all() -> bool:
+    """0.143.0 (``hp_freq_limit_window_carry_all``): missing heat stays in the account until it was delivered."""
+    return bool(config.HP_FREQ_LIMIT_WINDOW_CARRY_ALL and enabled())
 
 
 def measured() -> bool:
@@ -187,11 +195,22 @@ def net_kw(st: Dict[str, Any], now: float, temp: float, hz: float, gross_kw: flo
 # The account, minute by minute
 # ---------------------------------------------------------------------------
 def _carry(cur: Dict[str, Any]) -> float:
-    """What goes to the next window: the rest, without what was carried in and is still there."""
+    """What goes to the next window: the rest, without what was carried in and is still there.
+
+    0.143.0, with :func:`carry_all`: missing heat goes on whole.  Too much heat is carried as before."""
     rest, came = float(cur["miss"]), float(cur.get("carry") or 0.0)
+    if rest > 0 and carry_all():
+        return min(rest, CARRY_ALL_MAX_KWH)
     if rest * came > 0:
         rest = math.copysign(max(0.0, abs(rest) - abs(came)), rest)
     return float(np.clip(rest, -CARRY_MAX_KWH, CARRY_MAX_KWH))
+
+
+def _parked(w: Dict[str, Any], now: float) -> float:
+    """0.143.0: missing heat of a window that hot water or the heat pump itself ended, waiting for the next one."""
+    rest = w.get("rest") or {}
+    fresh = 0.0 <= now - float(rest.get("at") or 0.0) <= PARK_MAX_H * 3600.0
+    return float(rest.get("kwh") or 0.0) if fresh and carry_all() else 0.0
 
 
 def running(st: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -227,6 +246,10 @@ def _finish(w: Dict[str, Any], now: float, end: str) -> None:
         "net_kwh": round(cur["net"], 2), "heat_kwh": round(cur["heat"], 2), "carry_kwh": round(cur["carry"], 2),
         "miss_kwh": round(cur["miss"], 2), "changes": int(cur["changes"]), "sp_changes": int(cur["sp_changes"]), "expected_min": cur.get("expected_min"),
         "used": bool(cur.get("used"))}
+    if end == "defrost":                                   # 0.143.0: what of the rest the next window takes over
+        r["passed_kwh"] = round(_carry(cur), 2)
+    if carry_all():
+        r["carry_all"] = True
     if loose:
         r["loose_min"] = round(loose, 1)
     if cur.get("runon"):
@@ -262,6 +285,8 @@ def minute(st: Dict[str, Any], now: float, *, phase: str, freq: Optional[float],
     idle = net_kw is None or net_kw <= 0.0                 # the plan wants no heat ...
     if dhw or phase == "off" or (idle and not cur):
         if cur:
+            if dhw or not idle:                            # a pause the plan wants needs no heat afterwards
+                w["rest"] = {"kwh": round(max(0.0, _carry(cur)), 3), "at": float(now)} if carry_all() else None
             _finish(w, now, "dhw" if dhw else "defrost" if cur["losing"] else "pause")
         w.update(defrost_at=None, held=None)
         return
@@ -292,7 +317,8 @@ def minute(st: Dict[str, Any], now: float, *, phase: str, freq: Optional[float],
         _finish(w, now, "defrost")
         cur = _open(w, w.get("defrost_at") or now, carry, True)
     elif not cur:
-        cur = _open(w, now, 0.0, False)
+        cur = _open(w, now, _parked(w, now), False)
+        w["rest"] = None
     cur["used"] = used
     cur.pop("runon", None), cur.pop("runon_min", None)     # the stop was taken back
     if hz is not None:
@@ -387,7 +413,7 @@ def plan(st: Dict[str, Any], now: float, *, net_kw: float, temp: float, rh: Opti
     elif cur:
         start, miss, ratio = float(cur["start"]), float(cur["miss"]), cur
     else:
-        start, miss, ratio = float(w.get("start") or now) if w.get("held") else float(now), 0.0, None
+        start, miss, ratio = float(w.get("start") or now) if w.get("held") else float(now), _parked(w, now), None
     held = w.get("held") if w.get("start") is not None and abs(float(w["start"]) - start) < 90.0 else None
     # the frequency the learning is asked for: the one in force, else the one the plain heat needs
     hz = float(held["hz"]) if held else float(hz_for(net_kw))
@@ -411,7 +437,8 @@ def plan(st: Dict[str, Any], now: float, *, net_kw: float, temp: float, rh: Opti
             factor = (factor * FACTOR_PRIOR_MIN + ratio["ctl_heat"] / ratio["ctl_base"] * n) / (FACTOR_PRIOR_MIN + n)
         factor = float(np.clip(factor, *FACTOR_RANGE))
         extra = CORRECT_MAX_KWH if by_plan else 0.0
-        fix = float(np.clip(miss, -extra - loss, extra if by_plan else loss))
+        up = max(0.0, miss) if carry_all() else extra if by_plan else loss      # RAISE_MAX_KW still limits the heat
+        fix = float(np.clip(miss, -extra - loss, up))
         need = net_kw * rest / 60.0 + loss + fix
         kw = float(np.clip(need * 60.0 / rest, LOWER_MIN_SHARE * net_kw, net_kw + RAISE_MAX_KW))
         if max_kw is not None and max_kw > 0:

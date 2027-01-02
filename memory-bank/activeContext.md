@@ -1,24 +1,21 @@
 # Active context
 
-_Last updated: 2027-01-01 (0.140.1)_
+_Last updated: 2027-01-02 (0.141.0)_
 
 Only what a new session needs. Keep this file below 15 KB: replace outdated text instead of adding a section per
 release, and move finished blocks unchanged to the top of `activeContext-archive.md`.
 
 ## Current state
-- FloorTwin (newest version 0.140.1) controls the owner's heating (`mode: active`, weighted room control since 2026-12-19). Since 30 Dec 14:23
+- FloorTwin (newest version 0.141.0) controls the owner's heating (`mode: active`, weighted room control since 2026-12-19). Since 30 Dec 14:23
   controller C is in charge (`storage_mode: shadow`, `cascade_autotune` on), before that the storage plan. `productContext.md` describes the installation.
+- 0.141.0 (2 Jan): against the cold night after a fire, both modes (`forecast_course`, `foresight.py`), and snow on the PV (`pv_snow`, `snowpv.py`), both asked
+  for by the owner, under trial. Hot water with controller C no longer drawn to the start of the window. Waiting for his yes: release of `import_areas`, `two_node_disturbance_keep`.
 - 0.140.1 (1 Jan): hot water of the storage plan stays at its cheapest time; charts show the decided charge with controller C. Watch it from 24 January (plan in charge).
 - 0.140.0 (1 Jan): the planner knows the lowest outdoor temperature for cooling (`cooling_min_outdoor_c`, owner: 15 °C).
 - 0.139.0 (1 Jan): cooling planner and control (`coolplan.py`, `cooldrive.py`), ordered by the owner, under trial, tab "Kühlung" on "Entwicklung". Only simulated;
   his heat pump needs cooling allowed, target 23 °C for cooling, dew point, battery entities. First real use in May 2027.
 - 0.138.0 (1 Jan): heating limit, cooling start and demand as neutral sensors for any heat pump (`hvacdemand.py`, `hvac_demand_enabled`), asked for by the owner,
   under trial. What the heat pump does with them is up to the user. He plans to switch the NIBE by its filter time. Cooling control itself: 2.x.
-- 0.137.0 (1 Jan): backup and restore (`backup.py`, `backup_enabled`), chosen by the owner on a decision card, under trial. Never tried on a real Home Assistant.
-- 0.136.0 (1 Jan): what the fireplace saves, heating and hot water (`fireplace_savings`, `fireplace_water_jacket`), asked for by the owner, under trial.
-- 0.135.0 (1 Jan): arrow with the sun's heat from PV to the room in "Energiefluss jetzt" (`data.sun_heat`), approved by the owner; display only.
-- 0.134.0 (1 Jan): a room sensor that stands still (empty battery) is reported and the heating curve takes over (`room_sensor_standstill`), under
-  trial; the owner chose it on a decision card. His room temperature is a mean of several sensors, so for him it finds the single rooms.
 - Open from 0.132.1: `storage_comfort_reserve_k` 0.1 makes the plan dearer than controller C after a pause (see `learnings.md`); README savings predate the fix.
 - Older versions: `activeContext-archive.md`.
 
@@ -29,6 +26,8 @@ Export of 30 Dec: all on except `two_node_fit_heat_balance`, `sun_season`, `sun_
 
 | Option | Since | Missing for the release |
 |---|---|---|
+| `forecast_course` | 0.141.0 | off until he switches it on; time too cold and coldest value on the card against the days before, above all after fires; starts and peak power. 9 and 23 January |
+| `pv_snow` | 0.141.0 | off until he switches it on; the next snow: PV forecast, share delivered, when it ended. First snow, else 23 January |
 | `cooling_plan_enabled`, `cooling_control_enabled` | 0.139.0 | off until he switches them on; planner first: plan against real room on warm days (30 April), then the control on his NIBE: degree minutes, stage, supply limit, learned error |
 | `hvac_demand_enabled` | 0.138.0 | off until he switches it on; demand against what house and NIBE did in the transition (March to May), number of changes; written limits tried on a real heat pump. 23 January, 30 April |
 | `backup_enabled` | 0.137.0 | off until he switches it on; two weeks of daily backups without an error; a restore tried once on a real Home Assistant. 23 January |
@@ -64,7 +63,7 @@ Export of 30 Dec: all on except `two_node_fit_heat_balance`, `sun_season`, `sun_
 ## Next steps
 0. The full list of open work is `plans/ROADMAP.md` ("Open list"); the dates are on the owner's review page.
    The way to 1.0.0 (3 April 2027) is there too: controller C until 23 January, storage plan from 24 January; 1.x heating, 2.x cooling.
-1. The owner updates to 0.140.1, switches on `backup_enabled` and `hvac_demand_enabled`, switches on the new options of 0.133.0 and 0.134.0 and lets controller C heat for 1–2 days. He creates the automation
+1. The owner updates to 0.141.0, switches on `forecast_course`, `pv_snow` and `two_node_fit_heat_balance`, `backup_enabled` and `hvac_demand_enabled`, switches on the new options of 0.133.0 and 0.134.0 and lets controller C heat for 1–2 days. He creates the automation
    "FloorTwin silent" with the lines for his frequency limit (`DOCS.md`; asked for and sent on 1 Jan): the limit goes through an automation of his own.
 2. The owner sends an export after a few days up to a week. Check the open questions 1 to 8 with it.
 3. Ask the owner for the release of each feature that is ready.

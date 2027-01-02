@@ -1,5 +1,9 @@
 # Progress
 
+## Added / fixed (0.141.0)
+- Under trial: `forecast_course` (`foresight.py`; plan: `fire_lift_k`), `pv_snow` (`snowpv.py`). Tests: `test_foresight.py`, `test_snowpv.py`, each in all modes.
+- Fixed: `dhw.cheapest(runs=…)`: no cold-start cost for a charge when controller C's forecast has the heat pump running right before.
+
 ## Fixed (0.140.1)
 - Hot water in the storage plan stays at the cheapest start in the stages for fewer starts and longer runs (`storage.plan`). Charts with controller C in charge
   show the decided charge (`web/data.decided_charge`). Tests: `tests/test_dhw.py`, `tests/test_cforecast.py` (`shadow`, `off`, `active`).

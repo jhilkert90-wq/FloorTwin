@@ -596,6 +596,18 @@ FloorTwin plans the sun ahead with `pv_forecast_entity`.
   Warmwasser direkt weiterheizen** (`cascade_after_dhw`). Controller C then works out during the charge whether it will want heat at its
   end or in the hour after it, and the heat pump goes on without a pause. Needs `hp_start_estimate_entity`. The table there compares
   both, also while the function is off. The storage plan plans this itself; while it heats, nothing changes.
+- **Heat ahead evenly (0.141.0, under trial):** controller C works with one average of the coming hours. After a fire it therefore
+  often stops for too long, the floor cools down, and in the early morning it has to catch up with high power while the room is too
+  cold. Switch on **Entwicklung → Vorausschauend gleichmäßig heizen** (`forecast_course`). It then takes the hourly course of outdoor
+  temperature, sun, fireplace and other gains for the next 12 hours and asks for the evenest heat that keeps the room at the target.
+  The storage plan already works hour by hour; with this feature it aims 0.05 K higher during a fire and for 12 hours after it.
+  The table there shows the time too cold for both, and controller C's demand both ways, also while the function is off.
+- **Snow on the PV modules (0.141.0, under trial):** snow stops the electricity, not the sun's heat through the windows. Switch on
+  **Entwicklung → Schnee auf den PV-Modulen** (`pv_snow`). When the weather entity reports snow (`snowy`, `snowy-rainy`) at 1 °C or
+  less or forecasts it, FloorTwin counts on little PV electricity until the snow has thawed or the modules deliver again. The sun's
+  heat meanwhile comes from `irradiance_entity`, from the attribute `shortwave_radiation` of the weather entity or from the PV
+  forecast. Nothing is learned from the PV of these hours. Needs `pv_power_entity` and `openweathermap_temp_entity`. It works the
+  same with the storage plan and with controller C.
 - **Hot water that did not come (0.131.0):** if the heat pump does not charge after the go although the tank needs heat,
   FloorTwin plans another charge from 2 hours later on, until the window ends. A charge you start by hand in the meantime takes its
   place. After two failures the page *Warmwasser* asks you to look for an alarm at the heat pump.

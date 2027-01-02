@@ -240,7 +240,7 @@ def test_go_needs_a_second_cycle_with_start_now(monkeypatch):
     config.set_option("storage_mode", "off")
     t0 = _t(6, 5)
     ha, ft = _ft(t0)
-    monkeypatch.setattr(dhw, "cheapest", lambda prep, *a: 0)          # always "now"
+    monkeypatch.setattr(dhw, "cheapest", lambda prep, *a, **k: 0)          # always "now"
     row = ft.run_cycle(t0)
     assert row["dhw_hold"] == "confirm" and not ft.state["dhw"].get("go")
     assert row["dhw"]["hold"] == "confirm" and row["dhw_candidates"]
@@ -288,3 +288,33 @@ def test_fallback_starts_without_preheat_while_the_compressor_runs():
     c = off["candidates"][dhw.cheapest(off, flat, [0.0] * 24)]
     assert c["variant"] == "cold" and c["preheat_h"] > 0
     assert not any(x.get("warm_now") for x in off["candidates"])
+
+
+def test_a_later_charge_after_heating_is_no_cold_start():
+    """0.141.0: with controller C every later start paid a cold start although the heat pump would be running; "now" nearly always won."""
+    config.set_option("hp_compressor_frequency_entity", "sensor.cpr_hz")
+    st = {}
+    now = _t(9, 40)
+    run = dhw.prepare(st, now, dhw.demand(st, now, 40.0, 46.0), [0.0] * 24, 24, False, 40.0, running=True)
+    assert max(c["start_h"] for c in run["candidates"]) > 3.0
+    prices = [0.30, 0.30, 0.30] + [0.27] * 21                              # a little cheaper from the fourth hour on
+    surplus = [0.0] * 24
+
+    def pick(**kw):
+        return run["candidates"][dhw.cheapest(run, prices, surplus, **kw)]
+
+    assert pick()["start_h"] == 0.0 == pick(runs=[False] * 24)["start_h"]     # not known or standing: as before
+    later = pick(runs=[True] * 24)
+    assert later["start_h"] >= 2.5 and later["variant"] == "warm"
+    assert pick(runs=[True, False])["start_h"] == 0.0                        # a short list
+    flat = run["candidates"][dhw.cheapest(run, [0.30] * 24, surplus, runs=[True] * 24)]
+    assert flat["start_h"] == 0.0                                            # the same everywhere: no reason to wait
+
+
+def test_the_forecast_of_controller_c_tells_when_it_heats():
+    ft = cycle.FloorTwin(FakeHA())
+    now = _t(9, 40)
+    assert ft._c_runs(now) is None
+    ft.state["c_runs"] = {"t": now - 600.0, "on": [1, 0, 1]}
+    assert ft._c_runs(now) == [True, False, True] and ft._c_runs(now + 3000.0) == [False, True]
+    assert ft._c_runs(now + 2 * 3600.0) is None

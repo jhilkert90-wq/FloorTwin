@@ -98,7 +98,7 @@ def test_horizon_gain_and_observer_include_the_wind(monkeypatch):
     p = replace(TRUE, uw=UW)
     now = datetime(2026, 12, 13, 12, 0, tzinfo=timezone.utc)
     monkeypatch.setattr(forecast, "outdoor_hourly", lambda ha, n, v, now=None: [2.0] * (n + 1))
-    monkeypatch.setattr(forecast, "pv_hourly_w", lambda states, n, now=None: [0.0] * n)
+    monkeypatch.setattr(forecast, "pv_hourly_w", lambda states, n, now=None, **k: [0.0] * n)
     monkeypatch.setitem(forecast._WEATHER_CACHE, "wind", [])
     config.set_option("two_node_gain_profile", False)
     m = Measurement(room=22.0, outdoor=2.0, outlet=None, inlet=None, power_kw=0.0, flow_lpm=None, pv_kw=0.0,

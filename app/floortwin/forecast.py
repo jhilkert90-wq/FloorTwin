@@ -17,7 +17,7 @@ from . import model as tn
 from .observer import Measurement, disturbance_series
 
 LOGGER = logging.getLogger(__name__)
-_WEATHER_CACHE: Dict[str, Any] = {"t": 0.0, "values": [], "points": [], "humidity": [], "wind": [], "sky": []}
+_WEATHER_CACHE: Dict[str, Any] = {"t": 0.0, "values": [], "points": [], "humidity": [], "wind": [], "sky": [], "cond": []}
 WEATHER_CACHE_S = 30 * 60
 WEATHER_RETRY_S = 5 * 60    # 0.133.1: a weather service that does not answer is asked again only after this time
 _TRIED: Dict[str, Any] = {"t": 0.0, "ha": None}       # the last attempt without an answer
@@ -154,7 +154,7 @@ def outdoor_hourly(ha: Any, n: int, now_value: Optional[float],
     """
     weather = str(config.OPENWEATHERMAP_TEMP_ENTITY or "")
     if _WEATHER_CACHE.get("entity") not in (None, weather):          # 0.108.2: another weather service
-        _WEATHER_CACHE.update(t=0.0, values=[], points=[], humidity=[], wind=[], sky=[], entity=None)
+        _WEATHER_CACHE.update(t=0.0, values=[], points=[], humidity=[], wind=[], sky=[], cond=[], entity=None)
     old = not 0.0 <= time.time() - _WEATHER_CACHE["t"] <= WEATHER_CACHE_S or not (_WEATHER_CACHE["values"] or _WEATHER_CACHE["points"])
     # 0.133.1: a cycle asks several times; without this each of them waited for the time-out of every request
     waiting = _TRIED["ha"] is ha and 0.0 <= time.time() - _TRIED["t"] < WEATHER_RETRY_S
@@ -186,17 +186,20 @@ def outdoor_hourly(ha: Any, n: int, now_value: Optional[float],
                                                        max(n, WEATHER_HOURS) + 2) or []
         except Exception:
             LOGGER.debug("Wind forecast failed", exc_info=True)
-        sky = []
+        sky: List[Any] = []
+        cond: List[Any] = []
         try:                                          # 0.106.0: clouds for the sun without a PV sensor
-            if got and solar.estimated() and hasattr(ha, "get_hourly_forecast_sky"):
-                sky = [(t, k) for t, cond, cover in ha.get_hourly_forecast_sky(
-                    config.OPENWEATHERMAP_TEMP_ENTITY, max(n, WEATHER_HOURS) + 2) or []
-                    if (k := sunestimate.from_weather(cond, cover)) is not None]
+            from . import snowpv
+            if got and (solar.estimated() or snowpv.enabled()) and hasattr(ha, "get_hourly_forecast_sky"):
+                hourly = ha.get_hourly_forecast_sky(config.OPENWEATHERMAP_TEMP_ENTITY, max(n, WEATHER_HOURS) + 2) or []
+                cond = [(t, what) for t, what, _ in hourly]                     # 0.141.0: snow
+                if solar.estimated():
+                    sky = [(t, k) for t, what, cover in hourly if (k := sunestimate.from_weather(what, cover)) is not None]
         except Exception:
             LOGGER.debug("Cloud forecast failed", exc_info=True)
         if got:
             _WEATHER_CACHE.update(t=time.time(), values=values, points=points, humidity=humidity, wind=wind_pts,
-                                  sky=sky, entity=weather)
+                                  sky=sky, cond=cond, entity=weather)
     now_ts = (now or datetime.now(timezone.utc)).timestamp()
     points = _WEATHER_CACHE.get("points") or []
     if points and max(t for t, _ in points) < now_ts:        # 0.133.1: all of it is over – the value now holds instead
@@ -214,6 +217,11 @@ def outdoor_hourly(ha: Any, n: int, now_value: Optional[float],
     while len(out) < n + 1:
         out.append(out[-1])
     return out
+
+
+def conditions() -> List[Any]:
+    """Weather condition per hour of the forecast in the cache: (epoch seconds, condition) (0.141.0)."""
+    return list(_WEATHER_CACHE.get("cond") or [])
 
 
 def outdoor_now(ha: Any, now: Optional[datetime] = None) -> Optional[float]:
@@ -271,10 +279,12 @@ def humidity_hourly(n: int, now: Optional[datetime] = None) -> List[Optional[flo
     return [float(np.interp(now_ts + h * 3600.0, xs[order], ys[order])) for h in range(n + 1)]
 
 
-def _pv_series(states: Dict[str, Any], raw: bool = False) -> Dict[datetime, float]:
+def _pv_series(states: Dict[str, Any], raw: bool = False, sun: bool = False) -> Dict[datetime, float]:
     """PV forecast [W] by time: moved by the learned shift (0.80.0) and, unless ``raw``, scaled by
-    the learned factor of its local clock hour (0.96.0, :mod:`floortwin.pvprofile`)."""
-    from . import pvforecast, pvprofile, pvshift         # 0.80.0: the forecast acts early (learned)
+    the learned factor of its local clock hour (0.96.0, :mod:`floortwin.pvprofile`).
+
+    Electricity; ``sun`` (0.141.0): what the sun would make of it without snow on the modules, for the sun's heat."""
+    from . import pvforecast, pvprofile, pvshift, snowpv         # 0.80.0: the forecast acts early (learned)
     series: Dict[datetime, float] = {}
     if pvforecast.enabled():                             # 0.103.0: more formats, several sensors
         points: Any = pvforecast.series(states)
@@ -285,6 +295,7 @@ def _pv_series(states: Dict[str, Any], raw: bool = False) -> Dict[datetime, floa
     if not isinstance(points, dict) or not points:
         return series
     shift = timedelta(minutes=pvshift.shift_min())
+    snow = not raw and not sun and snowpv.any_ahead()
     fac = None if raw or not pvprofile.enabled() else pvprofile.factor_at
     for at, w in points.items():
         try:
@@ -292,17 +303,17 @@ def _pv_series(states: Dict[str, Any], raw: bool = False) -> Dict[datetime, floa
             if ts.tzinfo is None:
                 ts = ts.replace(tzinfo=timezone.utc)
             t = ts.astimezone(timezone.utc) + shift
-            series[t] = float(w) * (fac(t) if fac else 1.0)
+            series[t] = float(w) * (fac(t) if fac else 1.0) * (snowpv.factor(t.timestamp()) if snow else 1.0)
         except (TypeError, ValueError):
             continue
     return series
 
 
 def pv_hourly_w(states: Dict[str, Any], n: int, now: Optional[datetime] = None,
-                raw: bool = False) -> List[float]:
+                raw: bool = False, sun: bool = False) -> List[float]:
     """Electrical PV forecast [W] at +1 h ... +n h (linear interpolation); ``raw``: without the
-    hourly correction (0.96.0)."""
-    series = _pv_series(states, raw=raw)
+    hourly correction (0.96.0); ``sun``: see :func:`_pv_series`."""
+    series = _pv_series(states, raw=raw, sun=sun)
     if not series:
         return []
     now = now or datetime.now(timezone.utc)
@@ -316,18 +327,31 @@ def pv_hourly_w(states: Dict[str, Any], n: int, now: Optional[datetime] = None,
     return out
 
 
+def pv_at(states: Dict[str, Any], ts: float) -> Optional[float]:
+    """The PV forecast [W] for this moment without snow on the modules; None without one (0.141.0)."""
+    series = _pv_series(states, sun=True)
+    times = sorted(series)
+    if not times or not times[0].timestamp() - 3600.0 <= ts <= times[-1].timestamp() + 3600.0:
+        return None
+    return float(np.interp(ts, [t.timestamp() for t in times], [series[t] for t in times]))
+
+
 def sun_steps(m: Measurement, states: Dict[str, Any], n: int, hours: int,
               now: Optional[datetime] = None) -> np.ndarray:
     """The sun behind the model's sun heat per 10-min step [kW]: measured now and forecast PV; without a
-    PV sensor (0.106.0, ``sun_without_pv``) the estimate from the weather forecast."""
-    if getattr(m, "sun_est_kw", None) is not None:
+    PV sensor (0.106.0, ``sun_without_pv``) the estimate from the weather forecast.
+
+    0.141.0: with snow on the modules (:mod:`floortwin.snowpv`) what they would deliver without it."""
+    from . import snowpv
+    est = getattr(m, "sun_est_kw", None)
+    if est is not None and not snowpv.enabled():
         t0 = (now or datetime.now(timezone.utc)).timestamp()
         times = t0 + (np.arange(n) + 0.5) * tn.STEP_H * 3600.0
         return sunestimate.forecast_kw(times, t0, sunestimate.clearness_now(states, t0)[0],
                                        _WEATHER_CACHE.get("sky"))
-    ahead = (pv_hourly_w(states, hours, now) + [0.0] * hours)[:hours]
+    ahead = (pv_hourly_w(states, hours, now, sun=True) + [0.0] * hours)[:hours]
     # 0.108.2: a missing PV sensor is no hour without sun
-    pv_h = [ahead[0] if ahead and "pv" in (getattr(m, "missing", None) or []) else m.pv_kw * 1000.0] + ahead
+    pv_h = [ahead[0] if ahead and "pv" in (getattr(m, "missing", None) or []) else (m.pv_kw if est is None else est) * 1000.0] + ahead
     return tn.hourly_to_steps([max(0.0, v) for v in pv_h], n) / 1000.0
 
 

@@ -8,6 +8,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.141.0] - 2027-01-02
+
+### Added
+- **Heat ahead evenly (`forecast_course`, under trial, off, page *Entwicklung*).** Controller C takes the hourly course of outdoor temperature, sun, fireplace
+  and other gains for the next 12 hours and asks for the evenest heat that keeps the room at the target, instead of working with one average. The storage plan
+  aims 0.05 K higher during a fire and for 12 hours after it. Against nights in which the room gets too cold after a fire.
+- **Snow on the PV modules (`pv_snow`, under trial, off, page *Entwicklung*).** When the weather entity reports or forecasts snow, FloorTwin counts on little PV
+  electricity until it has thawed, and takes the sun's heat in the house from the radiation or the PV forecast. Nothing is learned from the PV of these hours.
+
+### Fixed
+- Hot water with controller C: later starts in the window counted as cold starts of the heat pump even when it will be heating right before. So the charge often
+  came at the beginning of the window, in the coldest hours.
+
 ## [0.140.1] - 2027-01-01
 
 ### Fixed
@@ -3033,7 +3046,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.140.1...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.141.0...HEAD
+[0.141.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.140.1...v0.141.0
 [0.140.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.140.0...v0.140.1
 [0.140.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.139.0...v0.140.0
 [0.139.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.138.0...v0.139.0

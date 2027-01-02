@@ -93,6 +93,17 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
   no heat yet right after the charge but still within that hour, it holds the smallest heat (`C.after_dhw`). Needs the degree minutes
   (`hp_start_estimate_entity`). Log: `blocking_setpoint.last_kw` and `ahead_kw`, also while off. The forecast and the replay of
   `cascade_autotune` do the same with the option on. An executed storage plan decides by its own planned heat, as before.
+- **Course of the forecast (`forecast_course`, 0.141.0, under trial, off):** the demand no longer comes from the average of the next
+  2 × `cascade_slab_hours`. The model carries the room on for 12 h without heat, hour by hour, and a least-squares problem finds the heat
+  per hour (≥ 0) that closes the gap to the target: `min Σ w·(room − target)² + 0.02·Σ (q − steady demand)² + 0.001·Σ (change of q)²`,
+  `w` = 10 below the target, else 1. The integral enters as before, as a shift of the gains. The first hour is the demand. Below the smallest
+  stage it becomes that stage when the next 4 h want at least 25 % of it on average, otherwise a pause. While the screed is raised before hot
+  water the average decides. The tuning (`cascade_autotune`) keeps to the average. Log: `C.course` with both demands. With the storage plan in
+  charge the plan aims 0.05 K higher while the fireplace gives heat and for 12 h after it (`storage.band.fire_lift_k`).
+- **Snow (`pv_snow`, 0.141.0, under trial, off):** modules are covered from the state `snowy`/`snowy-rainy` at ≤ 1 °C on, until 12 K·h above 0 °C
+  (full sun counts as 4 K more) or until they deliver half of what is possible twice in a row; by bright daylight with less than 15 % they stay
+  covered, for at most 10 days. The hourly forecast of the weather entity is carried on by the same rule for 48 h. PV electricity of
+  covered hours × the measured share (10 % until it is measured). Log: `snow_pv`, periods in `snow_hours.json`.
 - **Tuning itself (`cascade_autotune`, 0.124.0, under trial, off):** once a week the nightly run replays the last 28 days
   (at least 7 with floor heating, 14 before 0.126.0) with gain 1 to 4, integral time 0, 12, 24 h and screed time 1.5 to 6 h. The house is the
   learned model with a screed 25 % lighter and 30 % heavier than learned, the heat it could not explain included; the heat pump

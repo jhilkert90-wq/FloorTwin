@@ -212,7 +212,7 @@ def simulate(d: Replay, p: tn.TwoNodeParams, values: Gains, plant: float = 1.0,
     ``begin`` (0.125.0): start from here instead of from rest – ``room``, ``screed``, ``hp`` (the emulator),
     ``state`` (controller C's), ``base`` (setpoint in force), ``heat`` (delivered now), ``precharge``
     (0.130.0: the planned hot water charge, ``start_h``, ``duration_h``, ``last_kw``)."""
-    from . import controller, dhw, freqlimit, hpdrive
+    from . import controller, dhw, foresight, freqlimit, hpdrive
     from .observer import disturbance_profile
     n = len(d.ta)
     house = replace(p, cs=p.cs * plant, r=p.r * plant)
@@ -241,15 +241,17 @@ def simulate(d: Replay, p: tn.TwoNodeParams, values: Gains, plant: float = 1.0,
     charge = dict((begin or {}).get("precharge") or {})
     leads = after_dhw(begin)                              # 0.132.0: the degree minutes are led during hot water
     charged, go_on_until = 0, -1                          # steps of the charge so far; the step up to which it goes on
-    share = disturbance_profile(ahead + window + 1)
+    by_course = bool(begin) and foresight.enabled()
+    course_n = int(round(foresight.HOURS / tn.STEP_H))
+    share = disturbance_profile(max(ahead, course_n) + window + 1)
 
     def demand_soon(k: int, steps: int) -> bool:
-        e = min(n, k + steps + ahead + 1)
+        e = min(n, k + steps + max(ahead, course_n if by_course else 0) + 1)
         dist, slow = float(d.dist[k]), float(d.slow[k])
         slow = 0.0 if slow * dist <= 0 else slow if abs(slow) <= abs(dist) else dist
         return controller.demand_ahead(p, state, room + noise[k], screed, target[k:e], d.ta[k:e],
                                        d.known[k:e] + slow + (dist - slow) * share[:e - k], d.sink[k:e], start_h=0.0,
-                                       window_h=steps * tn.STEP_H, values=values) >= WANTED_KW
+                                       window_h=steps * tn.STEP_H, values=values, course=by_course) >= WANTED_KW
 
     out = {k: np.zeros(n) for k in ("room", "screed", "setpoint", "heat", "starts")}
     for k in range(n):
@@ -277,6 +279,10 @@ def simulate(d: Replay, p: tn.TwoNodeParams, values: Gains, plant: float = 1.0,
             c = controller.cascade(p, state, now, room + noise[k], float(target[k]), screed, ta_ff, gain,
                                    freeze=d.fire[k] > 0 or boost > 0, bounds=bounds, slab_boost=boost,
                                    sink_ff=sink, values=values)
+            if by_course and boost <= 0:       # 0.141.0: the forecast does what the control does
+                e = min(n, k + course_n)
+                foresight.apply(p, c, room + noise[k], screed, target[k:e], d.ta[k:e],
+                                d.known[k:e] + slow + (dist - slow) * share[:e - k], d.sink[k:e], lo, hi)
             if c["off"] and k < go_on_until and demand_soon(k, go_on_until - k):
                 controller.go_on(p, c, screed, lo)
             running = hp.est()["status"] == "running"

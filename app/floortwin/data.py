@@ -333,6 +333,11 @@ def pv_outage(g: pd.DataFrame) -> np.ndarray:
     0 is an outage or snow on the modules, not a day without sun: the fits must not learn from it."""
     if "PV" not in g or not len(g):
         return np.zeros(len(g), dtype=bool)
+    from . import snowpv                                         # 0.141.0: single hours with snow, by the weather
+    return _dark_days(g) | snowpv.mask(g.index)
+
+
+def _dark_days(g: pd.DataFrame) -> np.ndarray:
     pv = np.nan_to_num(g["PV"].to_numpy(dtype=float), nan=0.0)
     if not (pv > 0.0).any():                                     # no PV at all
         return np.zeros(len(g), dtype=bool)

@@ -615,6 +615,13 @@ FloorTwin plans the sun ahead with `pv_forecast_entity`.
   temperature, sun, fireplace and other gains for the next 12 hours and asks for the evenest heat that keeps the room at the target.
   The storage plan already works hour by hour; with this feature it aims 0.05 K higher during a fire and for 12 hours after it.
   The table there shows the time too cold for both, and controller C's demand both ways, also while the function is off.
+- **Heat in time after fire and sun (0.145.0, under trial):** while the fireplace or the sun heats the house controller C rests and the
+  screed cools down. The room then falls for hours and is often coldest only the next morning. Switch on **Entwicklung → Nach Kamin und
+  Sonne rechtzeitig heizen** (`cascade_after_gains`). Controller C then aims 0.05 K higher meanwhile and for 12 hours after it. The
+  shortest pause (`storage_min_pause_hours`, with controller C only together with `cascade_calm`) ends as soon as the forecast for the next 4
+  hours asks for nearly the smallest stage on average. For no shortest pause at all set `storage_min_pause_hours` to 0, which holds for the
+  storage plan, too. If you raised the target because of cold mornings, set it back. The storage plan has its own reserve; while it
+  heats, nothing changes. The table there shows how long it was too cold after fire and sun, also while the function is off.
 - **Snow on the PV modules (0.141.0, under trial):** snow stops the electricity, not the sun's heat through the windows. Switch on
   **Entwicklung → Schnee auf den PV-Modulen** (`pv_snow`). When the weather entity reports snow (`snowy`, `snowy-rainy`) at 1 °C or
   less or forecasts it, FloorTwin counts on little PV electricity until the snow has thawed or the modules deliver again. The sun's

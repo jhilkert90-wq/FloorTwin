@@ -65,13 +65,14 @@ def run(p: tn.TwoNodeParams, *, room: float, screed: float, target: Any, ta: Any
         est: Optional[Dict[str, Any]] = None, supply: Optional[float] = None, running: bool = False,
         delivered: Optional[float] = None, setpoint: Optional[float] = None,
         precharge: Optional[Dict[str, float]] = None, warm_min: float = 0.0, now: float = 0.0,
-        fst: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        fst: Optional[Dict[str, Any]] = None, lift: Any = None) -> Dict[str, Any]:
     """Hourly forecast from now: ``heat_kw``, ``room_end_of_hour``, ``screed_end_of_hour``, ``supply`` (the mean
     setpoint while heating, None in a pause), ``outdoor``, ``target``, and ``starts``.
 
     ``known``: heat gains controller C expects; ``true``: the ones the room will get (with the missing heat).
     ``precharge`` (0.130.0): the planned hot water charge the screed is raised for (``start_h``, ``duration_h``, ``last_kw``).
-    ``warm_min`` (0.131.0): the compressor's warm-up before a start, ``fst``: the frequency limit's state with the heating windows."""
+    ``warm_min`` (0.131.0): the compressor's warm-up before a start, ``fst``: the frequency limit's state with the heating windows.
+    ``lift`` (0.145.0): how much higher controller C aims per step after fire and sun; ``target`` stays the plain one."""
     n = min(HOURS * PER_H, len(np.atleast_1d(ta)))
     n -= n % PER_H
     outdoor = _steps(ta, n)
@@ -86,6 +87,7 @@ def run(p: tn.TwoNodeParams, *, room: float, screed: float, target: Any, ta: Any
                      count=np.ones(n, dtype=bool), target=_steps(target, n), gm=limits)
     r = ctune.simulate(d, p, ctune.gains(), begin={"room": room, "screed": screed, "hp": hp, "state": state,
                                                    "base": setpoint, "heat": heat, "now": now, "precharge": precharge,
+                                                   "lift": None if lift is None else _steps(lift, n),
                                                    "gm_known": (est or {}).get("gm_now") is not None})
 
     def hourly(a: np.ndarray) -> np.ndarray:

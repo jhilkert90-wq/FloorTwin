@@ -135,17 +135,21 @@ def go_on(p: tn.TwoNodeParams, c: Dict[str, Any], screed: float, min_kw: float) 
 
 
 def calm_pause(p: tn.TwoNodeParams, c: Dict[str, Any], state: Dict[str, Any], now: float, room: float, target: float,
-               screed: float, slab_boost: float = 0.0) -> Dict[str, Any]:
+               screed: float, slab_boost: float = 0.0, needed: bool = False) -> Dict[str, Any]:
     """A pause of controller C lasts ``storage_min_pause_hours`` (0.131.0, ``cascade_calm``, under trial).
 
     ``c``: the result of :func:`cascade`, changed in place.  ``state["pause_since"]``: when the pause began.  It ends
-    early when the room is more than ``PAUSE_ROOM_K`` below the target or the screed is raised for hot water."""
+    early when the room is more than ``PAUSE_ROOM_K`` below the target or the screed is raised for hot water, and when heat is ``needed`` soon (0.145.0, ``aftergains.soon``)."""
     if c["off"]:
         state["pause_since"] = state["pause_since"] if state.get("pause_since") is not None else float(now)
         return c
     since, hours = state.get("pause_since"), float(config.STORAGE_MIN_PAUSE_HOURS)
     if config.CASCADE_CALM and since is not None and 0.0 <= now - float(since) < 3600.0 * hours - 60.0 \
             and room >= target - PAUSE_ROOM_K and slab_boost <= 0:
+        if needed:
+            state["pause_since"] = None
+            c["pause_cut"] = True
+            return c
         c.update(off=True, power_wanted_kw=c["power_kw"], power_kw=0.0, outlet_raw=rnd(screed - float(config.OFF_MARGIN_K), 2),
                  pause_held_min=round(60.0 * hours - (now - float(since)) / 60.0))
         return c

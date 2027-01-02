@@ -100,3 +100,10 @@ def test_a_number_is_edited_on_the_card_of_its_feature(opts, monkeypatch):
     assert config.HP_FREQ_LIMIT_WINDOW_BUDGET_KWH == 0.8
     monkeypatch.setattr(development, "FEATURES", [])               # released: in the expert settings, the value stays
     assert _expert()[key] == 0.8
+
+
+def test_the_newest_features_come_first():
+    versions = [tuple(int(x) for x in f["since"].split(".")) for f in development.view()["features"]]
+    assert versions == sorted(versions, reverse=True) and len(versions) == len(development.FEATURES)
+    same = [f.option for f in development.newest_first() if f.since == "0.139.0"]
+    assert same == [f.option for f in development.FEATURES if f.since == "0.139.0"]         # equal versions keep their order

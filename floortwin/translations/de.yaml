@@ -429,6 +429,9 @@ configuration:
   cascade_calm:
     name: "[Regler C] Ruhiger regeln (in Erprobung)"
     description: "Regler C rechnet mit der geglätteten Raumtemperatur statt mit dem Rohwert des Fühlers und hält eine Pause mindestens storage_min_pause_hours durch, solange der Raum nicht mehr als 0,05 K unter dem Sollwert liegt und kein Warmwasser ansteht. Einen begonnenen Start nimmt er nicht zurück. Aus: wie bisher. Schalter und Auswertung auf der Seite „Entwicklung“."
+  cascade_after_gains:
+    name: "[Regler C] Nach Kamin und Sonne rechtzeitig heizen (in Erprobung)"
+    description: "Solange Kamin oder Sonne das Haus heizen und 12 Stunden danach zielt Regler C 0,05 K höher, damit der Estrich wieder warm ist, bevor der Raum fällt. Die kürzeste Heizpause (storage_min_pause_hours) endet, sobald die Vorhersage für die nächsten Stunden fast die kleinste Heizstufe verlangt. Heizt der Speicherplan, ändert sich nichts. Aus: wie bisher. Schalter und Auswertung auf der Seite „Entwicklung“."
   forecast_course:
     name: "[Regelung] Vorausschauend gleichmäßig heizen (in Erprobung)"
     description: "Regler C rechnet mit dem stündlichen Verlauf der Vorhersage (Außentemperatur, Sonne, Kamin und übrige Wärme) für die nächsten 12 Stunden und fordert die gleichmäßigste Wärme an, die den Raum auf dem Sollwert hält, statt nur einen Mittelwert zu nehmen. Der Speicherplan zielt während eines Feuers und 12 Stunden danach 0,05 K höher. Aus: wie bisher. Schalter und Auswertung auf der Seite „Entwicklung“."
@@ -745,7 +748,7 @@ configuration:
   storage_min_pause_hours:
     name: '[Speicher] Mindestpause in Stunden (Standard 3, max. 8)'
     description: >-
-      Eine Pause, die der Speicherplan beginnt, dauert mindestens so lange. Bis die Wärmepumpe stoppt und wieder startet, vergeht oft über eine Stunde, kürzere Pausen sparen kaum etwas. 0 = aus.
+      Eine Pause, die der Speicherplan beginnt, dauert mindestens so lange, mit „Ruhiger regeln“ (cascade_calm) auch eine Pause von Regler C. Bis die Wärmepumpe stoppt und wieder startet, vergeht oft über eine Stunde, kürzere Pausen sparen kaum etwas. 0 = aus.
   storage_defrost_due:
     name: '[Speicher] Nächste Abtauung im Plan (Standard an)'
     description: >-

@@ -211,8 +211,9 @@ def simulate(d: Replay, p: tn.TwoNodeParams, values: Gains, plant: float = 1.0,
 
     ``begin`` (0.125.0): start from here instead of from rest – ``room``, ``screed``, ``hp`` (the emulator),
     ``state`` (controller C's), ``base`` (setpoint in force), ``heat`` (delivered now), ``precharge``
-    (0.130.0: the planned hot water charge, ``start_h``, ``duration_h``, ``last_kw``)."""
-    from . import controller, dhw, foresight, freqlimit, hpdrive
+    (0.130.0: the planned hot water charge, ``start_h``, ``duration_h``, ``last_kw``), ``lift`` (0.145.0: how much
+    higher controller C aims per step after fire and sun)."""
+    from . import aftergains, controller, dhw, foresight, freqlimit, hpdrive
     from .observer import disturbance_profile
     n = len(d.ta)
     house = replace(p, cs=p.cs * plant, r=p.r * plant)
@@ -243,13 +244,15 @@ def simulate(d: Replay, p: tn.TwoNodeParams, values: Gains, plant: float = 1.0,
     charged, go_on_until = 0, -1                          # steps of the charge so far; the step up to which it goes on
     by_course = bool(begin) and foresight.enabled()
     course_n = int(round(foresight.HOURS / tn.STEP_H))
+    aim = np.zeros(n) if not begin or begin.get("lift") is None else np.asarray(begin["lift"], dtype=float)
+    in_time = bool(begin) and aftergains.enabled()
     share = disturbance_profile(max(ahead, course_n) + window + 1)
 
     def demand_soon(k: int, steps: int) -> bool:
         e = min(n, k + steps + max(ahead, course_n if by_course else 0) + 1)
         dist, slow = float(d.dist[k]), float(d.slow[k])
         slow = 0.0 if slow * dist <= 0 else slow if abs(slow) <= abs(dist) else dist
-        return controller.demand_ahead(p, state, room + noise[k], screed, target[k:e], d.ta[k:e],
+        return controller.demand_ahead(p, state, room + noise[k], screed, target[k:e] + aim[k], d.ta[k:e],
                                        d.known[k:e] + slow + (dist - slow) * share[:e - k], d.sink[k:e], start_h=0.0,
                                        window_h=steps * tn.STEP_H, values=values, course=by_course) >= WANTED_KW
 
@@ -271,23 +274,26 @@ def simulate(d: Replay, p: tn.TwoNodeParams, values: Gains, plant: float = 1.0,
             ta_ff, known, sink = ((c[j] - c[k]) / (j - k) for c in cum)
             dist, slow = float(d.dist[k]), float(d.slow[k])
             slow = 0.0 if slow * dist <= 0 else slow if abs(slow) <= abs(dist) else dist      # disturbance_series
+            goal = float(target[k]) + float(aim[k])
             gain, boost = known + slow + (dist - slow) * stays, 0.0
             if charge:                                    # as cycle._dhw_precharge
-                steady = float(tn.steady_state(p, float(target[k]), ta_ff, gain, sink)["power_kw"])
+                steady = float(tn.steady_state(p, goal, ta_ff, gain, sink)["power_kw"])
                 boost = dhw.precharge_k(charge["start_h"] - k * tn.STEP_H, charge["duration_h"],
                                         dhw.precharge_kw(charge["last_kw"], steady), p.cs)
-            c = controller.cascade(p, state, now, room + noise[k], float(target[k]), screed, ta_ff, gain,
+            c = controller.cascade(p, state, now, room + noise[k], goal, screed, ta_ff, gain,
                                    freeze=d.fire[k] > 0 or boost > 0, bounds=bounds, slab_boost=boost,
                                    sink_ff=sink, values=values)
-            if by_course and boost <= 0:       # 0.141.0: the forecast does what the control does
+            if (by_course or in_time) and boost <= 0:       # 0.141.0: the forecast does what the control does
                 e = min(n, k + course_n)
-                foresight.apply(p, c, room + noise[k], screed, target[k:e], d.ta[k:e],
-                                d.known[k:e] + slow + (dist - slow) * share[:e - k], d.sink[k:e], lo, hi)
+                even = foresight.apply(p, dict(c), room + noise[k], screed, target[k:e] + aim[k], d.ta[k:e],
+                                       d.known[k:e] + slow + (dist - slow) * share[:e - k], d.sink[k:e], lo, hi)
+                c.update(even if by_course else {"course": even["course"]})
             if c["off"] and k < go_on_until and demand_soon(k, go_on_until - k):
                 controller.go_on(p, c, screed, lo)
             running = hp.est()["status"] == "running"
             controller.keep_start(p, c, state, now, running, screed, lo)
-            controller.calm_pause(p, c, state, now, room + noise[k], float(target[k]), screed, boost)
+            controller.calm_pause(p, c, state, now, room + noise[k], goal, screed, boost,
+                                  needed=in_time and aftergains.soon((c.get("course") or {}).get("heat_kw"), lo))
             controller.start_wanted(c, state, now, running)
             if charge and boost <= 0:
                 charge["last_kw"] = float(c["power_kw"] or 0.0)

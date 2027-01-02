@@ -8,6 +8,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.145.0] - 2027-01-02
+
+### Added
+- **Heat in time after fire and sun (`cascade_after_gains`, under trial, off, page *Entwicklung*).** While the fireplace or the sun heats the house and for 12 hours
+  after it controller C aims 0.05 K higher, so that the screed is warm again before the room falls. A pause held by the calmer controller C ends as
+  soon as the forecast asks for nearly the smallest stage. While the storage plan heats, nothing changes.
+
+### Changed
+- Page *Entwicklung*: the newest features come first.
+- The description of `storage_min_pause_hours` says that it also holds for controller C (with `cascade_calm`); 0 switches it off for both.
+
 ## [0.144.0] - 2027-01-02
 
 ### Added
@@ -3072,7 +3083,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.144.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.145.0...HEAD
+[0.145.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.144.0...v0.145.0
 [0.144.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.143.0...v0.144.0
 [0.143.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.142.0...v0.143.0
 [0.142.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.141.0...v0.142.0

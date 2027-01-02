@@ -20,7 +20,7 @@ from typing import Any, Dict, Iterable, List, Optional
 
 import numpy as np
 
-from . import backup, balance_job, import_job, blocking, comfortguard, copmap_job, building, cforecast, config, ctune, dfprofile, freqctl, freqlimit, hpdelay, hvacdemand, hpdrive, hpprofile, hpsim, controller, cooldrive, cooling, coolplan, defrostdue, fit, fireplace, firesave, forecast, foresight, heatwindow, livefile, loadforecast, loosefix, outputs, dhw, dhw_calib, pricefill, presence, pricing, rooms, storage
+from . import aftergains, backup, balance_job, import_job, blocking, comfortguard, copmap_job, building, cforecast, config, ctune, dfprofile, freqctl, freqlimit, hpdelay, hvacdemand, hpdrive, hpprofile, hpsim, controller, cooldrive, cooling, coolplan, defrostdue, fit, fireplace, firesave, forecast, foresight, heatwindow, livefile, loadforecast, loosefix, outputs, dhw, dhw_calib, pricefill, presence, pricing, rooms, storage
 from . import model as tn
 from . import gains, health, household, lowering, missingheat, snowpv, solar, standstill, stats, sunestimate, units
 from . import state as state_store
@@ -103,6 +103,7 @@ class FloorTwin:
     def __init__(self, ha: Any):
         self.ha = ha
         self.room_shift = None                       # 0.84.0: per-step target shift (room_control_mode active)
+        self.aim_k = 0.0                             # 0.145.0: controller C aims so much higher after fire and sun
         os.makedirs(str(config.DATA_DIR), exist_ok=True)
         self.defrost_due_kwh = 0.0                   # 0.110.0: heat the next defrost will take
         self.plan_now: Optional[Dict[str, Any]] = None     # valid storage plan of this cycle
@@ -1099,6 +1100,11 @@ class FloorTwin:
             row["fire"] = fire_info
         if (m.fireplace or 0.0) > 0.02:
             self.state["fire_seen"] = float(now)          # 0.141.0: the plan aims higher after a fire
+        try:
+            self._after_gains(p, m, states, now)          # also during hot water and while off
+        except Exception:                                 # noqa: BLE001 - controller C then aims at the target
+            self.aim_k = 0.0
+            LOGGER.warning("Sun and fire of the last hours failed", exc_info=True)
         row.update(climate=mode, params_source=p_source, meas=m.as_log(), observer=obs_info,
                    state={"room": rnd(x[0]), "screed": rnd(x[1]), "dist_kw": rnd(x[2], 4),
                           "dist_slow_kw": rnd(self.observer.slow_dist, 4),
@@ -1306,11 +1312,12 @@ class FloorTwin:
             n_ff = max(1, min(len(ta), int(round(2 * ctune.gains()[2] / tn.STEP_H))))
             ta_ff, gain_ff = float(np.mean(ta[:n_ff])), float(np.mean(gain[:n_ff]))
             sink_ff = forecast.sink_mean_kw(p, valve, 0, n_ff)                           # 0.92.3
-            steady_kw = float(tn.steady_state(p, target_eff, ta_ff, gain_ff, sink_ff)["power_kw"])
+            steady_kw = float(tn.steady_state(p, target_eff + (0.0 if use_plan else self.aim_k), ta_ff, gain_ff, sink_ff)["power_kw"])
             boost = 0.0 if use_plan else self._dhw_precharge(p, steady_kw)
             room_c = float(x[0]) if config.CASCADE_CALM and x[0] is not None else m.room      # 0.131.0: as the storage plan
+            goal = target_eff + (0.0 if use_plan else self.aim_k)                          # 0.145.0: higher after fire and sun
             before = dict(self.ctrl)
-            c = controller.cascade(p, self.ctrl, now, room_c, target_eff, x[1], ta_ff, gain_ff,
+            c = controller.cascade(p, self.ctrl, now, room_c, goal, x[1], ta_ff, gain_ff,
                                    freeze=bool(grace or m.fireplace or outside_hours or use_plan or boost > 0),
                                    bounds=bounds, slab_boost=boost,
                                    sink_ff=sink_ff)
@@ -1318,7 +1325,7 @@ class FloorTwin:
                 self.ctrl["pause_since"] = self.ctrl["start_wanted"] = None      # the plan keeps its own pauses
             else:
                 if x[0] is not None:                           # both ways, for the page "Entwicklung"
-                    other = controller.cascade(p, before, now, m.room if config.CASCADE_CALM else float(x[0]), target_eff, x[1], ta_ff,
+                    other = controller.cascade(p, before, now, m.room if config.CASCADE_CALM else float(x[0]), goal, x[1], ta_ff,
                                                gain_ff, freeze=bool(grace or m.fireplace or outside_hours or boost > 0),
                                                bounds=bounds, slab_boost=boost, sink_ff=sink_ff)["power_kw"]
                     both_kw = (other, c["power_kw"]) if config.CASCADE_CALM else (c["power_kw"], other)
@@ -1328,7 +1335,7 @@ class FloorTwin:
                 if boost <= 0:                                 # 0.141.0: by the course of the forecast; off: for its page only
                     by_course = dict(c)
                     try:
-                        foresight.apply(p, by_course, room_c, float(x[1]), target_eff, ta, gain,
+                        foresight.apply(p, by_course, room_c, float(x[1]), goal, ta, gain,
                                         0.0 if valve is None else p.kv * np.asarray(valve, dtype=float), low, self._max_heat_now(m.outdoor, states))
                         c.update(by_course if foresight.enabled() else {"course": by_course["course"]})
                     except Exception:                          # noqa: BLE001 - the average decides then
@@ -1336,11 +1343,16 @@ class FloorTwin:
                 self._go_on_after_dhw(p, c, m, x, states, now)
                 turning = self._compressor_runs(states, delivered)
                 controller.keep_start(p, c, self.ctrl, now, turning, x[1], low)
-                controller.calm_pause(p, c, self.ctrl, now, room_c, target_eff, x[1], boost)
+                needed = aftergains.soon((c.get("course") or {}).get("heat_kw"), low)                # 0.145.0
+                controller.calm_pause(p, c, self.ctrl, now, room_c, goal, x[1], boost, needed=aftergains.enabled() and needed)
+                if c.get("pause_cut"):
+                    LOGGER.info("Controller C: the pause ends early, the forecast asks for heat (%.2f kW)", c["power_kw"])
                 controller.start_wanted(c, self.ctrl, now, turning)
                 if c.get("pause_held_min"):
                     LOGGER.info("Controller C: the pause goes on for %s min (demand %.2f kW)", c["pause_held_min"], c["power_wanted_kw"])
             c.setdefault("course", {})["used"] = foresight.enabled()
+            c["error"] = rnd(target_eff - room_c)                         # against the target itself, for every page
+            c["after_gains"] = {"used": aftergains.enabled(), "why": aftergains.why(self.state.get("after_gains") or {}, now), "aim_k": 0.0 if use_plan else self.aim_k}
             both = None if use_plan else self._dhw_precharge_both(p, steady_kw)
             if both:
                 c["dhw_precharge"] = both                 # 0.130.0: by either demand, for the page "Entwicklung"
@@ -2040,6 +2052,22 @@ class FloorTwin:
         # sensor.ml_heating_wp_load_forecast is never written).
         pub.own(outputs.LOAD_FORECAST_ENTITY, value, attrs, digits=4)
 
+    def _after_gains(self, p: tn.TwoNodeParams, m: Any, states: Dict[str, Any], now: float) -> None:
+        """0.145.0: remember sun and fire (also while off) and set how much higher controller C aims now."""
+        st = self.state.setdefault("after_gains", {})
+        sun = forecast.sun_heat_steps(p, m, states, 1, datetime.fromtimestamp(now, tz=timezone.utc))
+        aftergains.remember(st, now, float(sun[0]), (m.fireplace or 0.0) > 0.02)
+        k = float(aftergains.lift(p, st, now, sun)[0])
+        self.aim_k = k if aftergains.enabled() else 0.0
+
+    def _aim_ahead(self, p: tn.TwoNodeParams, m: Any, states: Dict[str, Any], n: int) -> np.ndarray:
+        """How much higher controller C aims per step from now on (0.145.0), 0 while off."""
+        if not aftergains.enabled():
+            return np.zeros(n)
+        at = datetime.fromtimestamp(float(self._now), tz=timezone.utc)
+        return aftergains.lift(p, dict(self.state.get("after_gains") or {}), float(self._now), forecast.sun_heat_steps(p, m, states, n, at),
+                               forecast.fire_steps(m, states, n, at))
+
     def _c_demand_ahead(self, p: Any, m: Any, x: Any, states: Dict[str, Any], start_h: float, window_h: float) -> Optional[float]:
         """Controller C's demand from ``start_h`` to ``window_h`` later when no heat comes until then (0.132.0)."""
         target = num(self.ha.get_state(config.TARGET_INDOOR_TEMP_ENTITY, states))
@@ -2051,7 +2079,8 @@ class FloorTwin:
                                            disturbance_slow_kw=self.observer.slow_dist, now=now)
         valve = forecast.valve_steps(p, m, hours, now)
         shift = float(self.room_shift[0]) if self.room_shift is not None and len(self.room_shift) else 0.0
-        return controller.demand_ahead(p, self.ctrl, float(x[0]), float(x[1]), target + shift, ta, gain,
+        aim = float(self._aim_ahead(p, m, states, 1)[0])                                   # 0.145.0
+        return controller.demand_ahead(p, self.ctrl, float(x[0]), float(x[1]), target + shift + aim, ta, gain,
                                        0.0 if valve is None else p.kv * np.asarray(valve, dtype=float),
                                        start_h=start_h, window_h=window_h)
 
@@ -2534,6 +2563,7 @@ class FloorTwin:
                 p, room=float(x[0]) if config.CASCADE_CALM and x[0] is not None else m.room, screed=x[1], target=float(row["target"] if target is None else target) + np.asarray(shift, dtype=float), ta=ta, known=gain,
                 true=true, valve=valve, blocked=blocked, precharge=self._dhw_planned(),
                 warm_min=hpdelay.warm_up_min(self.state.get("hp_delay")), now=now.timestamp(), fst=self.state.get("freqlimit"),
+                lift=self._aim_ahead(p, m, states, n),
                 state=self.ctrl, est=est, supply=m.outlet, running=running, delivered=delivered, setpoint=outlet)
             heat = row["c_forecast"]["heat_kw"]           # 0.141.0: for the hot water's start; a charge keeps it running, too
             self.state["c_runs"] = {"t": now.timestamp(), "on": [int(float(q) >= cforecast.RUNNING_KW or float(b) > 0.5) for q, b in

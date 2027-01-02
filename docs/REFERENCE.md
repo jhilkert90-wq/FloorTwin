@@ -100,6 +100,12 @@ and **controller C** (screed cascade). FloorTwin is a separate add-on next to
   stage it becomes that stage when the next 4 h want at least 25 % of it on average, otherwise a pause. While the screed is raised before hot
   water the average decides. The tuning (`cascade_autotune`) keeps to the average. Log: `C.course` with both demands. With the storage plan in
   charge the plan aims 0.05 K higher while the fireplace gives heat and for 12 h after it (`storage.band.fire_lift_k`).
+- **In time after fire and sun (`cascade_after_gains`, 0.145.0, under trial, off):** controller C aims 0.05 K above the (shifted) target while the
+  fireplace gives heat or the sun's heat (`gpv · PV`, measured) exceeds `u · 3 K` on average of 6 h, and for 12 h after either. Everything controller C
+  works out uses that aim: demand, course, raise before hot water, demand after hot water, its forecast (which carries the rule on with the forecast sun
+  and fire). `C.error` and the charts stay against the target itself. A pause held by `cascade_calm` ends when `C.course.heat_kw` averages
+  at least 80 % of the smallest stage over the next 4 h (`C.pause_cut`), also with `forecast_course` off. Log: `C.after_gains` (`used`, `why` = `fire`,
+  `sun` or null, `aim_k`), also while off and with the storage plan, which ignores the rule. The tuning (`cascade_autotune`) does not use it.
 - **Snow (`pv_snow`, 0.141.0, under trial, off):** modules are covered from the state `snowy`/`snowy-rainy` at ≤ 1 °C on, until 12 K·h above 0 °C
   (full sun counts as 4 K more) or until they deliver half of what is possible twice in a row; by bright daylight with less than 15 % they stay
   covered, for at most 10 days. The hourly forecast of the weather entity is carried on by the same rule for 48 h. PV electricity of

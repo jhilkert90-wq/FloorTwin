@@ -355,6 +355,16 @@ def sun_steps(m: Measurement, states: Dict[str, Any], n: int, hours: int,
     return tn.hourly_to_steps([max(0.0, v) for v in pv_h], n) / 1000.0
 
 
+def sun_heat_steps(p: tn.TwoNodeParams, m: Measurement, states: Dict[str, Any], n: int, now: Optional[datetime] = None) -> np.ndarray:
+    """The sun's heat in the house per 10-min step [kW], measured now and forecast (0.145.0); as in :func:`horizon_inputs`."""
+    from . import sunprofile
+    t0 = (now or datetime.now(timezone.utc)).timestamp()
+    times = t0 + (np.arange(n) + 0.5) * tn.STEP_H * 3600.0
+    pv = sun_steps(m, states, n, int(math.ceil(n * tn.STEP_H)), now)
+    sun = sunprofile.expected_steps(n, tn.STEP_H, float(m.sun or 0.0), now)
+    return tn.gains_kw(p, pv, sun, 0.0, afternoon_share=tn.afternoon(times), season=solar.season(times)) - p.q0
+
+
 MIN_FIRE_REMAINING_H = 0.5
 FIRE_GAP_S = 3600.0          # off for less than this: the same fire (flue temperature around the threshold)
 # fire start / last seen on (epoch s); loaded from and saved to the FloorTwin state by the cycle

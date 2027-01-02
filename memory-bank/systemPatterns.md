@@ -465,6 +465,7 @@ text in `locale/en.json`); the tests compare them.
 ## Heating window (0.115.0, under trial)
 `heatwindow` owns the account from defrost to defrost and what is learned from it. While it is in charge, trim, icing and hold of
 the limit are off: only one part may correct the heat. New influences on the frequency go into `heatwindow.plan`, not beside it.
+What goes on to the next window is decided in `_carry` and `_parked` only (0.143.0: whole with `carry_all`).
 
 ## Profile correction (0.118.0)
 `freqlimit.learn_offset` is the only place that learns the correction of the compressor profile, `offset_kw` / `offsets_kw` the only

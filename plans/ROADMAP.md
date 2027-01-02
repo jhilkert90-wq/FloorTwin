@@ -64,6 +64,7 @@ The list of everything that is not finished. Update it when something lands or a
 Without a date, because the owner's house cannot test them: guided setup, more PV forecasts, sun heat without PV.
 
 ### Waiting for data
+- **Make up for all missing heat** (`hp_freq_limit_window_carry_all`, 0.143.0, under trial): check on 9 and 23 January.
 - **Savings by the fireplace** (`fireplace_savings`, `fireplace_water_jacket`, 0.136.0, under trial): plausible after some fires? Check on 23 January.
 - **Room sensors that stand still** (`room_sensor_standstill`, 0.134.0, under trial): no false alarm in two weeks? Check on 9 and 23 January.
 - **Start and stop delay, calm controller C** (`hp_delay_in_plan`, `cascade_calm`, 0.131.0, under trial): check on 13 February and 9 January.

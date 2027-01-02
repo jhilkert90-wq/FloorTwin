@@ -1250,6 +1250,10 @@ maximum). With the frequency limit FloorTwin publishes the cap for the wanted he
   0.1-K step of the flow/return sensors is about 0.09 kW at 12.7 l/min, so single cycles would only
   learn the sensor steps. Deviations below 0.15 kW change nothing; larger ones move the offset by a
   fifth. The nightly profile learning adds the capped minutes to the bins as usual.
+- **All missing heat goes on (`hp_freq_limit_window_carry_all`, 0.143.0, under trial, off):** with the calm control per heating window, missing
+  heat (planned minus delivered) goes to the next window whole until it was delivered, instead of once and at most 1 kWh; 10 kWh are only a
+  guard against a failed sensor. A rest at the start of hot water waits up to 3 h. The correction per window is limited only by 1.6 kW above
+  the planned heat, with the storage plan and with controller C. Too much heat is carried as before; a planned pause ends the account.
 - **Correction per frequency (`hp_freq_limit_correction_by_hz`, 0.118.0, under trial, off):** every comparison goes to a cell
   of 2 K × 5 Hz that keeps the measured ice-free heat (mean of about the last 10). The correction at a frequency and
   temperature is the mean deviation of the cells around it, weighted by comparisons and distance (1 K, 3 Hz), pulled to 0 where

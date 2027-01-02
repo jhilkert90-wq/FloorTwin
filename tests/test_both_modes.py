@@ -9,7 +9,7 @@ from datetime import datetime
 import pytest
 from fastapi.testclient import TestClient
 
-from floortwin import config, cycle, development, hpprofile
+from floortwin import config, cycle, development, heatwindow, hpprofile
 from floortwin.web import server
 
 from .fake_ha import FakeHA, House
@@ -115,6 +115,30 @@ def test_allowed_deviation_of_the_calm_control(mode, budget, caplog):
     assert all(w["hold"] == (abs(w["end_miss_kwh"]) <= budget + 0.005) for w in windows if w["end_miss_kwh"] is not None)
     card = next(f for f in development.view()["features"] if f["option"] == "hp_freq_limit_window")
     assert card["values"][0]["value"] == budget
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_all_missing_heat_is_asked_for(mode, caplog):
+    """0.143.0: after an early defrost 3 kWh are missing; all of them count, before only 1 kWh.  The limits stay."""
+    wanted = {}
+    for on in (False, True):
+        ha, house = _house(mode, {"hp_freq_limit_window"} | ({"hp_freq_limit_window_carry_all"} if on else set()))
+        ft, now, rows = cycle.FloorTwin(ha), T0, []
+        ft.observer.state.update(t=now - 600, x=[house.tr, house.ts, 0.0], P=[[4e-4, 0, 0], [0, 0.05, 0], [0, 0, 1e-4]])
+        ha.values.update({"sensor.hz": 30.0, "sensor.el": 700.0, "sensor.gm": "unknown", "sensor.bt16": -2.0, "sensor.cd": 65535})
+        ha.attrs["sensor.gm"] = {"gm_now": -210.0, "gm_start": -200.0, "supply_actual_c": ha.values["sensor.supply"]}
+        for i in range(3):
+            if i == 2:
+                ft.state["freqlimit"]["window"]["cur"].update(miss=3.0, carry=0.0, losing=True)
+            rows.append(ft.run_cycle(now))
+            for k in range(1, 10):
+                ft.freq_tick(now + 60.0 * k)
+            now += 600.0
+        _check(mode, ha, rows, caplog)
+        w = rows[-1]["freqlimit"]["window"]
+        assert w["need_kw"] <= w["net_kw"] + heatwindow.RAISE_MAX_KW + 0.01
+        wanted[on] = w["miss_kwh"]
+    assert wanted[False] == pytest.approx(heatwindow.CARRY_MAX_KWH) and wanted[True] == pytest.approx(3.0, abs=0.1)
 
 
 @pytest.mark.parametrize("on", [True, False])

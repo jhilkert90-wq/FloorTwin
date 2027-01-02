@@ -511,3 +511,98 @@ def test_texts_name_the_deviation_the_cycle_used():
         chain = freqlimit_texts.hz_chain(row)
         assert sum(shown in x for x in chain) == 2, chain       # the step "Halten" and the measurement
         assert shown in " ".join(freqlimit_texts.freqlimit_block(row["freqlimit"]))
+
+
+# --- 0.143.0: all missing heat goes on (``hp_freq_limit_window_carry_all``, under trial) ---------------------------------------
+@pytest.fixture
+def carry_all():
+    config.set_option("hp_freq_limit_window_carry_all", True)
+    yield
+    config.set_option("hp_freq_limit_window_carry_all", False)
+
+
+def test_carry_all_is_off_by_default_and_needs_the_calm_control(carry_all):
+    assert config.DEFAULTS["hp_freq_limit_window_carry_all"] is False
+    assert hw.carry_all()
+    config.set_option("hp_freq_limit_window", False)
+    assert not hw.carry_all()
+    assert hw._carry({"miss": 5.0, "carry": 0.0}) == hw.CARRY_MAX_KWH
+
+
+def test_all_missing_heat_goes_on_too_much_heat_as_before(carry_all):
+    assert hw._carry({"miss": 3.7, "carry": 0.0}) == pytest.approx(3.7)
+    assert hw._carry({"miss": 3.7, "carry": 3.0}) == pytest.approx(3.7)           # still missing: not dropped
+    assert hw._carry({"miss": 50.0, "carry": 0.0}) == hw.CARRY_ALL_MAX_KWH
+    assert hw._carry({"miss": -0.8, "carry": -0.8}) == 0.0
+    assert hw._carry({"miss": -5.0, "carry": 0.0}) == -hw.CARRY_MAX_KWH
+
+
+@pytest.mark.parametrize("by_plan", [True, False])
+def test_three_short_windows_are_made_up_for_in_both_modes(by_plan, carry_all):
+    """The night of 2 January: windows cut short by early defrosts left heat missing that was dropped."""
+    def rest(on):
+        config.set_option("hp_freq_limit_window_carry_all", on)
+        st, t = {}, T0
+        for _ in range(3):
+            t = window(st, t, minutes=35, heat=2.5)
+        t = window(st, t, minutes=10, heat=2.5, defrost=False)
+        missing, p = st["window"]["cur"]["miss"], plan(st, t, by_plan=by_plan)
+        for _ in range(4):                                                        # quiet again: as much heat as asked for
+            for _ in range(60):
+                t += 60
+                hw.minute(st, t, phase="settled", freq=30, power_kw=p["kw"], net_kw=2.5, temp=0.0, rh=92.0, hz=30)
+            p = plan(st, t, by_plan=by_plan, held_kw=p["profile_kw"])
+        return missing, st["window"]["cur"]["miss"], p
+    before, _, _ = rest(False)
+    missing, left, p = rest(True)
+    assert missing > before + 0.8
+    assert left < 0.6                                                             # delivered
+    assert p["kw"] <= 2.5 + hw.RAISE_MAX_KW
+
+
+@pytest.mark.parametrize("by_plan", [True, False])
+def test_the_raise_stays_limited(by_plan, carry_all):
+    st = {}
+    t = window(st, T0, defrost=False)
+    st["window"]["cur"]["miss"] = 9.0
+    assert plan(st, t, by_plan=by_plan)["kw"] == pytest.approx(2.5 + hw.RAISE_MAX_KW)
+    assert plan(st, t, by_plan=by_plan, max_kw=3.0)["kw"] == pytest.approx(3.0)
+
+
+@pytest.mark.parametrize("on, hours, expected", [(True, 1.0, 2.0), (True, 4.0, 0.0), (False, 1.0, 0.0)])
+def test_missing_heat_waits_through_hot_water(on, hours, expected, carry_all):
+    config.set_option("hp_freq_limit_window_carry_all", on)
+    st = {}
+    t = window(st, T0, defrost=False)
+    st["window"]["cur"]["miss"] = 2.0
+    hw.minute(st, t + 60, phase="off", freq=40, power_kw=0.0, net_kw=0.0, dhw=True)
+    t += 60 + 3600 * hours
+    assert plan(st, t)["miss_kwh"] == pytest.approx(expected)
+    hw.minute(st, t, phase="settled", freq=30, power_kw=2.5, net_kw=2.5, temp=0.0, hz=30)
+    assert st["window"]["cur"]["carry"] == pytest.approx(expected)
+    assert not st["window"].get("rest")
+
+
+def test_a_wanted_pause_ends_the_account(carry_all):
+    st = {}
+    t = window(st, T0, defrost=False)
+    st["window"]["cur"]["miss"] = 2.0
+    hw.minute(st, t + 60, phase="off", freq=0, power_kw=0.0, net_kw=0.0)
+    assert not st["window"].get("rest") and plan(st, t + 600)["miss_kwh"] == 0.0
+
+
+def test_card_compares_what_went_on(carry_all, monkeypatch):
+    from floortwin import development, state
+    st = {}
+    t = T0
+    for on in (False, True):
+        config.set_option("hp_freq_limit_window_carry_all", on)
+        t = window(st, t, minutes=30, heat=1.0)
+        t = window(st, t, minutes=30, heat=1.0)
+    close(st, t)
+    monkeypatch.setattr(state, "load", lambda *a, **k: {"freqlimit": st})
+    r = development.carry_results()
+    assert [len(x) for x in r["rows"]] == [3, 3, 3]
+    assert r["rows"][0][1:] != ["0", "0"] and "1,00 kWh" in r["rows"][2][1]
+    monkeypatch.setattr(state, "load", lambda *a, **k: {})
+    assert development.carry_results()["rows"] == []

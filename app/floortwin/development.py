@@ -767,6 +767,26 @@ def window_results() -> Optional[Dict[str, Any]]:
                      [t("Fehler der erwarteten Fensterdauer")] + [mean(ws, off_length, 0, "min") for ws in both]]}
 
 
+def carry_results() -> Optional[Dict[str, Any]]:
+    """Missing heat at the end of a heating window and what the next one took over (0.143.0), also while switched off."""
+    from . import heatwindow, state
+    if not heatwindow.measured():
+        return {"text": t("Dafür braucht FloorTwin die Sensoren für die Verdichterfrequenz und die thermische Leistung."), "columns": [], "rows": []}
+    rows = [w for w in heatwindow.windows(state.load().get("freqlimit") or {}) if w.get("passed_kwh") is not None and float(w["miss_kwh"]) > 0.0]
+    if not rows:
+        return {"text": t("Der Vergleich beginnt mit dem ersten Heizfenster, dem am Ende Wärme fehlt."), "columns": [], "rows": []}
+    both = [[w for w in rows if bool(w.get("carry_all")) is u] for u in (False, True)]
+
+    def total(ws: List[Dict[str, Any]], f: Callable[[Dict[str, Any]], float]) -> str:
+        return "–" if not ws else f"{num(sum(f(w) for w in ws) / len(ws), 2)} kWh"
+
+    return {"text": t("Heizfenster, denen am Ende mit der Abtauung Wärme fehlte, bisher {n}.", n=len(rows)),
+            "columns": ["", t("bisher, einmal und höchstens 1 kWh"), t("neu, alles")],
+            "rows": [[t("Heizfenster")] + [str(len(ws)) for ws in both],
+                     [t("Fehlende Wärme je Fenster")] + [total(ws, lambda w: float(w["miss_kwh"])) for ws in both],
+                     [t("davon ins nächste Fenster übernommen")] + [total(ws, lambda w: max(0.0, float(w["passed_kwh"]))) for ws in both]]}
+
+
 def correction_results() -> Optional[Dict[str, Any]]:
     """The error left by the correction per temperature and per frequency (0.118.0), also while switched off."""
     from . import heatcorr, state
@@ -1297,6 +1317,11 @@ FEATURES: List[Feature] = [
             since="0.115.0", place=N_("Einstellungen → Experteneinstellungen → Gradminuten und Abtauung"),
             measured=N_("Nachgespielt mit 13 Tagen eines Hauses: etwa 10 statt 45 Änderungen der Frequenzgrenze am Tag bei gleicher Wärme. Ohne das Hochdrehen vor dem Warmwasser liegt der Raum danach höchstens 0,03 K tiefer."),
             values=(Value("hp_freq_limit_window_budget_kwh", 0.1, 1.0, "kWh"),), results=window_results),
+    Feature(option="hp_freq_limit_window_carry_all", name=N_("Fehlende Wärme ganz nachholen"),
+            text=N_("Eine frühe oder lange Abtauung, zum Beispiel bei Schnee, lässt am Ende des Heizfensters Wärme fehlen. Bisher geht davon höchstens 1 kWh ins nächste Fenster, und nur einmal. Was dann noch fehlt, holt FloorTwin erst nach, wenn der Raum kälter wird. Eingeschaltet bleibt alle geplante Wärme, die fehlt, auf dem Konto, bis sie geliefert ist, auch über eine Warmwasserladung von bis zu 3 Stunden hinweg. Mehr als 1,6 kW über den Bedarf geht FloorTwin beim Nachholen nicht, ein großer Rest verteilt sich also auf mehrere Fenster. Zu viel gelieferte Wärme zählt wie bisher. Eine geplante Pause beendet das Konto. Das wirkt beim Speicherplan wie bei Regler C und braucht die ruhige Regelung je Heizfenster."),
+            since="0.143.0", place=N_("Einstellungen → Experteneinstellungen → Gradminuten und Abtauung"),
+            measured=N_("Nachgerechnet für ein Haus mit kurzen Fenstern und langen Abtauungen wie bei Schnee. Die Nacht zum 2. Januar: Am Morgen fehlten dem Raum 0,03 K weniger. Über 50 Tage mit Regler C bleibt die Zeit mit zu kaltem Raum gleich, weil er selbst nachregelt. In den 5 kältesten Tagen mit dem Speicherplan waren es 3,1 statt 3,8 Stunden am Tag mehr als 0,1 K zu kalt, dafür 0,7 Stunden mehr über 0,2 K zu warm."),
+            results=carry_results),
     Feature(option="presence_entities", name=N_("Anwesenheit"),
             text=N_("Menschen, Kochen und Geräte heizen mit. Das gelernte Tagesmuster rechnet damit auch dann, wenn niemand da ist. Der Plan hält das Haus dann für zu warm, heizt zu spät und holt es abends mit hoher Leistung nach. Eingeschaltet liest FloorTwin zone.home, also ob jemand zu Hause ist, und lernt, wie viel Wärme bei leerem Haus fehlt. Es nutzt das nur, wenn die Vorhersage damit nachweislich besser wird. In zone.home müssen die Handys aller Bewohner stehen, sonst gilt das Haus zu oft als leer. Aufgezeichnet wird erst ab dem Einschalten. Andere Entitäten trägst du in der Option presence_entities ein."),
             since="0.114.0", place=N_("Einstellungen → Experteneinstellungen → Zusätzliche Sensoren"),

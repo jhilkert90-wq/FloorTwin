@@ -513,6 +513,12 @@ FloorTwin plans the sun ahead with `pv_forecast_entity`.
   the 0.5 kWh yourself: **Entwicklung → Ruhige Regelung je Heizfenster**, field *Allowed deviation at the end of the window*
   (`hp_freq_limit_window_budget_kwh`, 0.1 to 1.0). Smaller follows the plan more closely with more frequency changes, larger is
   calmer. It works with the storage plan and with controller C.
+- **Make up for all missing heat (0.143.0, under trial):** an early or long defrost, for example in snow, leaves heat missing at
+  the end of a heating window. So far at most 1 kWh of it goes to the next window, and only once. Switch on **Entwicklung →
+  Fehlende Wärme ganz nachholen** (`hp_freq_limit_window_carry_all`). Then all planned heat that is missing stays in the account
+  until it was delivered, also through a hot-water charge of up to 3 hours. While catching up FloorTwin goes at most 1.6 kW above
+  the demand. A planned pause ends the account. It needs the calm control per heating window and works with the storage plan and
+  with controller C. The card shows how much heat was missing and how much the next window took over.
 - **Profile correction per frequency (0.118.0, under trial):** FloorTwin compares the measured heat with the learned
   compressor profile and corrects the difference. So far one value per 2 °C of outdoor temperature holds for all frequencies.
   Switch on **Entwicklung → Profilkorrektur je Frequenz**. The correction is then learned per frequency too, and converted

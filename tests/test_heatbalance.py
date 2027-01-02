@@ -25,10 +25,8 @@ WRONG = replace(HOUSE, eta=1.0, u=0.135)             # too much heat from the su
 def folder(monkeypatch, tmp_path):
     monkeypatch.setattr(fit, "data_dir", lambda: str(tmp_path / "data"))
     missingheat.reset()
-    development._RESETS.clear()
     yield
     missingheat.reset()
-    development._RESETS.clear()
 
 
 def _write(name, p, **more):
@@ -395,10 +393,11 @@ def test_the_wrong_value_is_repaired_once_after_the_update(monkeypatch, tmp_path
 
 
 # ------------------------------------------------------------------ the page
-def test_the_page_shows_both_with_results(monkeypatch):
+def test_the_page_shows_it_with_results(monkeypatch):
     view = {f["option"]: f for f in development.view()["features"]}
-    both = [view["two_node_disturbance_keep"], view["two_node_fit_heat_balance"]]
-    assert all(not f["on"] and f["results"] is None and f["live"] and f["measured"] for f in both)
+    f = view["two_node_fit_heat_balance"]
+    assert not f["on"] and f["results"] is None and f["live"] and f["measured"]
+    assert "two_node_disturbance_keep" not in view and config.TWO_NODE_DISTURBANCE_KEEP is True      # released in 0.142.0
     night = {"u": 0.12, "mae_4h": 0.1, "mae_24h": 0.3, "heat_kw": 0.7, "curve": {"-10": 30.2, "0": 27.8, "10": 25.3}}
     fit._write_json(fit._path(fit.BALANCE_FILE), {"nights": [
         {"day": f"2026-12-{d}", "ordinary": night, "balance": dict(night, mae_24h=m)} for d, m in ((20, 0.1), (21, None))]})
@@ -409,16 +408,3 @@ def test_the_page_shows_both_with_results(monkeypatch):
         raise ValueError("x")
     monkeypatch.setattr(development, "FEATURES", [replace(development.FEATURES[0], results=broken)])
     assert development.view()["features"][0]["results"] is None
-
-
-def test_changes_are_counted_from_the_log(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
-    now = pd.Timestamp.now(tz="UTC")
-    rows = [{"ts": (now - pd.Timedelta(days=20)).isoformat(), "state": {"dist_kw": 0.1}, "observer_rebased": "x"},
-            {"ts": (now - pd.Timedelta(hours=5)).isoformat(), "state": {"dist_kw": 0.6}},
-            {"ts": (now - pd.Timedelta(hours=4)).isoformat(), "state": {"dist_kw": 0.0}, "observer_rebased": "x"},
-            {"ts": (now - pd.Timedelta(hours=3)).isoformat(), "state": {"dist_kw": 0.2},
-             "observer_transfer": {"from": 0.2, "to": 0.25}}]
-    (tmp_path / "floortwin_log.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n")
-    res = development.keep_results()
-    assert [r[1:] for r in res["rows"]] == [["1", "0,60 kW", "0,60 kW"], ["1", "0,05 kW", "0,05 kW"]]

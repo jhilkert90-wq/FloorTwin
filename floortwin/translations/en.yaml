@@ -402,8 +402,8 @@ configuration:
     name: '[Fireplace] Calm start of the fire forecast (under trial)'
     description: 'In the first hour of a fire the learned mean course counts most, the measured fireplace temperature only step by step. Needs fireplace_temp_entity. Dashboard page "Entwicklung". Default off.'
   import_areas:
-    name: '[Fit] CSV import per area (under trial)'
-    description: 'Shows a checklist at the import: keep or separate house model, PV, heat pump, hot water, fireplace and statistics one by one. Separated areas learn from Home Assistant alone, at most two_node_fit_window_days back. Dashboard page "Entwicklung". Default off.'
+    name: '[Fit] CSV import per area'
+    description: 'Shows a checklist at the import: keep or separate house model, PV, heat pump, hot water, fireplace and statistics one by one. Separated areas learn from Home Assistant alone, at most two_node_fit_window_days back. Without a choice all areas use the import. Switched off, the checklist is gone and separated areas learn with the import again. Default on.'
   setup_guide:
     name: '[Operation] Guided setup (under trial)'
     description: 'Shows six steps on top of the dashboard page "Einstellungen", from the sensors to switching on, with a ready automation and the switch between shadow and active. Dashboard page "Entwicklung". Default off.'
@@ -413,10 +413,10 @@ configuration:
       Uses the parameter set that is also fitted to the measured heat. It is learned every night next
       to the ordinary set; the page "Development" compares the two. Off: as before.
   two_node_disturbance_keep:
-    name: '[Model] Keep the unexplained heat (under trial)'
+    name: '[Model] Keep the unexplained heat'
     description: >-
-      Converts the unexplained heat when the parameter set changes instead of resetting it. Off: as
-      before. Switch and results on the page "Development".
+      Converts the unexplained heat when the parameter set changes instead of resetting it. Off: it
+      starts again with every new set. Default on.
   two_node_fit_airing_drop_k:
     name: '[Model] Fit: leave out airing from a fall of (K)'
     description: >-

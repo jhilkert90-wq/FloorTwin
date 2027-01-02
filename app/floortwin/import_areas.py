@@ -98,16 +98,3 @@ def view() -> Optional[Dict[str, Any]]:
                      "source": _source(a, st, a in off), "amount": _amount(a),
                      "open": a in pending or (a in want) != (a in off)})
     return {"rows": rows, "open": any(r["open"] for r in rows), "window_days": int(config.TWO_NODE_FIT_WINDOW_DAYS)}
-
-
-def results() -> Optional[Dict[str, Any]]:
-    """The card on the page "Entwicklung"."""
-    if not ho._state():
-        return {"text": t("Es ist kein Import übernommen."), "columns": [], "rows": []}
-    v = view()
-    if v is None:
-        return {"text": t("Ausgeschaltet nutzen alle Bereiche den Import."), "columns": [], "rows": []}
-    return {"text": t("Auswählen unter Einstellungen → Alte Messwerte importieren."),
-            "columns": [t("Bereich"), t("Quelle"), t("Gelernt aus")],
-            "rows": [[r["name"], r["source"] + (t(" (wird noch gelernt)") if r["open"] else ""), r["amount"] or "–"]
-                     for r in v["rows"]]}

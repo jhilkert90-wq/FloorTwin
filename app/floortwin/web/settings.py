@@ -297,7 +297,7 @@ def import_areas_save(body: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     from .. import influx_import as ii
     keep = (body or {}).get("keep")
     if not config.IMPORT_AREAS:
-        return {"ok": False, "message": t("Zuerst unter Entwicklung „CSV-Import je Bereich“ einschalten.")}
+        return {"ok": False, "message": t("Die Auswahl je Bereich ist in den Experteneinstellungen ausgeschaltet (import_areas).")}
     if not isinstance(keep, list) or not set(map(str, keep)) <= set(ii.AREAS):
         return {"ok": False, "message": t("Unbekannter Bereich.")}
     if not ii.load_manifest():
@@ -486,7 +486,7 @@ EXPERT_AREAS: List[Tuple[str, List[Tuple[str, Tuple[str, ...], Tuple[str, ...]]]
     (N_("Hausmodell"), [
         (N_("Modell und Fit"),
          ("two_node_params_source", "two_node_fit_enabled", "two_node_fit_time", "two_node_fit_window_days",
-          "two_node_fit_use_import", "two_node_flow_lpm", "heat_carrier", "fireplace_duration_hours"),
+          "two_node_fit_use_import", "import_areas", "two_node_flow_lpm", "heat_carrier", "fireplace_duration_hours"),
          ("two_node_fit_validation_days", "two_node_fit_max_step", "two_node_fit_heat_balance", "two_node_weather_loss",
           "lowering_log", "two_node_horizon_hours", "floor_min_spread_k")),
         (N_("Unerklärte Wärme und Lüften"),

@@ -1,5 +1,9 @@
 # Progress
 
+## Released (0.142.0)
+- `two_node_disturbance_keep` and `import_areas` on by default, out of `development.FEATURES`; their result tables are gone. Run switched off in all three
+  storage modes too (`tests/test_both_modes.py`).
+
 ## Added / fixed (0.141.0)
 - Under trial: `forecast_course` (`foresight.py`; plan: `fire_lift_k`), `pv_snow` (`snowpv.py`). Tests: `test_foresight.py`, `test_snowpv.py`, each in all modes.
 - Fixed: `dhw.cheapest(runs=…)`: no cold-start cost for a charge when controller C's forecast has the heat pump running right before.

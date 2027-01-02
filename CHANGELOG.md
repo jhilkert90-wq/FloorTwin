@@ -8,6 +8,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.142.0] - 2027-01-02
+
+### Changed
+- Two functions have left the page *Entwicklung* and are now on by default. A value you have set yourself stays.
+  - Keep the unexplained heat (`two_node_disturbance_keep`): a new parameter set no longer starts it again at 0. In *Experteneinstellungen → Unerklärte Wärme
+    und Lüften*.
+  - CSV import per area (`import_areas`): the checklist under *Alte Messwerte importieren* is always there. Without a choice nothing changes, all areas use
+    the import. In *Experteneinstellungen → Modell und Fit*.
+
+### Removed
+- The tables of both trials on the page *Entwicklung*. The values are still in the log and at the import.
+
 ## [0.141.0] - 2027-01-02
 
 ### Added
@@ -3046,7 +3058,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.141.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.142.0...HEAD
+[0.142.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.141.0...v0.142.0
 [0.141.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.140.1...v0.141.0
 [0.140.1]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.140.0...v0.140.1
 [0.140.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.139.0...v0.140.0

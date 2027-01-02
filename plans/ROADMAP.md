@@ -79,7 +79,6 @@ Without a date, because the owner's house cannot test them: guided setup, more P
 - **Cooling with controller C:** summer data 2026 and the meaning of the 17/18 °C limit (NIBE or dew point); plan below.
 
 ### Waiting for the owner
-- **Release of `import_areas`:** ask with the check on 2 January.
 - **Hydraulic balancing, last part:** the test change and the before/after comparison are built (`balance_compare`, 0.128.0, under trial).
   The owner sets the 5 proposed valves once 5 nights with controller C are there, best on 9 January after the export of that day. Then use the
   learned coupling, adaptive damping and drift detection. Plan: [`HYDRAULIC_BALANCING.md`](HYDRAULIC_BALANCING.md).

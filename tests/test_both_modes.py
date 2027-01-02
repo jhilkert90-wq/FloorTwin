@@ -81,9 +81,10 @@ def test_each_feature_alone(mode, feature, caplog):
 
 
 @pytest.mark.parametrize("mode", MODES)
-@pytest.mark.parametrize("option,value", [("storage_defrost_due", False), ("storage_min_pause_hours", 0), ("hp_gm_no_step_limit", False)])
+@pytest.mark.parametrize("option,value", [("storage_defrost_due", False), ("storage_min_pause_hours", 0), ("hp_gm_no_step_limit", False),
+                                          ("two_node_disturbance_keep", False), ("import_areas", False)])
 def test_released_features_switched_off_again(mode, option, value, caplog):
-    """Released in 0.127.0: on by default, so every other test here runs with them; this one takes them away."""
+    """Released in 0.127.0 and 0.142.0: on by default, so every other test here runs with them; this one takes them away."""
     assert config.DEFAULTS[option] != value
     config.set_option(option, value)
     ha, rows = _run(mode, set(), cycles=2)

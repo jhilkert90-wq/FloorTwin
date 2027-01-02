@@ -105,7 +105,7 @@ alles Nötige und wirkt ab dem nächsten Zyklus.
    Tabellen aus Excel (Semikolon oder Tabulator, UTF-8 oder UTF-16) und Werte in °F gehen auch; eine Datei, die sich
    nicht lesen lässt, wird genannt und ausgelassen, und ein Import, den ein Neustart des Add-ons abbricht, läuft noch
    einmal (0.133.1).
-   Mit `import_areas` (in Erprobung, Seite *Entwicklung*) wählst du, wofür der Import zählt: Hausmodell, PV,
+   Mit der Checkliste *Wofür der Import zählt* dort (`import_areas`, seit 0.142.0 an) wählst du aus: Hausmodell, PV,
    Wärmepumpe, Warmwasser, Kamin, Statistik. Ein getrennter Bereich lernt nur aus Home Assistant, höchstens 60 Tage zurück.
 4. **Beobachte ein paar Tage.** Vergleiche `sensor.floortwin_outlet` mit deiner Heizkurve. Die Seite
    **Diagnose → Modell & Fit** zeigt, wie gut das Modell den Raum vorhersagt.
@@ -746,7 +746,9 @@ Tagen; nie angehoben). Der Plan wartet dann nicht mehr auf PV-Wärme am Morgen, 
 listet die korrigierten Stunden. Option `pv_forecast_profile`: `auto` (Vorgabe) oder `off`.
 
 **Unerklärte Wärme (0.97.0).** FloorTwin schätzt immer, wie viel Wärme es gerade nicht erklären kann (Lüften,
-Kochen, Gäste). Der Speicherplan nimmt an, dass das eine Weile anhält und dann nachlässt. Mit der Option
+Kochen, Gäste). Der Speicherplan nimmt an, dass das eine Weile anhält und dann nachlässt. Ändert sich das Hausmodell, zum
+Beispiel nach dem nächtlichen Lernen, rechnet FloorTwin sie um, statt von vorn zu beginnen (`two_node_disturbance_keep`,
+seit 0.142.0 an). Mit der Option
 `disturbance_forecast` = `off` (Vorgabe `fade`) lässt der Plan sie weg. In Tests war die Vorhersage für 12–24 h
 damit bei gleichen Kosten genauer, an einem kalten Morgen lag der Raum aber etwas länger unter dem Band. Der
 Notstart und der Regler C rechnen sie immer mit. Die Option steht im Dashboard unter Einstellungen →

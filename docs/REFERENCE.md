@@ -328,9 +328,9 @@ the offset. Up to four earlier months are added per night. Owner's house, 850 su
 The north roof is part of it: counted as south only the error is 0.175 K. Limits: one house, roofs at 35°, no usable data
 from June to October, so summer and cooling are not checked. The share of side windows was chosen on the same data.
 
-**Keep the unexplained heat** (`two_node_disturbance_keep`, 0.99.0, off). Whenever the parameter set
+**Keep the unexplained heat** (`two_node_disturbance_keep`, 0.99.0, default on since 0.142.0). Whenever the parameter set
 changes, the observer starts the unexplained heat again (at 0 or at the value the fit replayed), also
-when only the learned fireplace heat moved by 0.001 kW. Switched on, FloorTwin recomputes it (0.108.1):
+when only the learned fireplace heat moved by 0.001 kW, if the option is off. Switched on, FloorTwin recomputes it (0.108.1):
 the logged cycles of the last 14 days (0.109.0; before 72 hours) run once more through the observer with the new set,
 so the value is the one the new set would have had all along. It does not matter who changed a parameter (nightly fit,
 learning after an import, wizard, by hand) or whether the floor heats, the fire burns or the sun shines.
@@ -340,8 +340,7 @@ room, s0, base load, wind) is carried over, never that of fire or sun. Until 0.1
 moment was carried over: new fireplace heat learned during a fire stayed in the plan as a loss for the whole
 day. Since 0.108.2 `kv`, `dpv` and `uw` and the fireplace's base temperature count as a change too, and
 `params_log` in the state tells which set was in charge when, so two changes within the 14 days are both taken into
-account. The first start with 0.108.1 and with 0.109.0 recomputes the value once. The first start of all is as before. The table
-counts the changes of the last 14 days and the jumps of the value. Log rows carry `observer_transfer`
+account. The first start with 0.108.1 and with 0.109.0 recomputes the value once. The first start of all is as before. Log rows carry `observer_transfer`
 (`from`, `to`, `hours` recomputed) instead of `observer_rebased`. Not covered: a new parameter that fits
 worse leaves real unexplained heat, which the observer learns as always.
 
@@ -1958,7 +1957,7 @@ listed in the same card and the analysis skips such files.
      column to *— nicht übernehmen —* and press **Übernehmen** again. Days without any PV value do not count
      in the fit, so nothing wrong is learned from them; compressor, defrost and hot water profiles keep the
      old data.
-   - **Per area** (`import_areas`, 0.108.0, under trial, off): the checklist *Wofür der Import zählt* keeps or separates
+   - **Per area** (`import_areas`, 0.108.0, default on since 0.142.0): the checklist *Wofür der Import zählt* keeps or separates
      each area. Many sensors serve several areas, so the choice is made per calculation, not per column:
 
      | Area | Learned from it |

@@ -302,6 +302,7 @@ def test_disturbance_without_a_known_parameter_set_is_reset_on_first_start():
 
 
 def test_disturbance_reset_when_parameters_change():
+    config.set_option("two_node_disturbance_keep", False)      # the way without the option (on by default since 0.142.0)
     ha = FakeHA(BASE)
     ft = cycle.FloorTwin(ha)
     ft.run_cycle(T0)
@@ -312,6 +313,7 @@ def test_disturbance_reset_when_parameters_change():
 
 
 def test_new_auto_set_starts_with_its_expected_disturbance(monkeypatch):
+    config.set_option("two_node_disturbance_keep", False)      # the way without the option (on by default since 0.142.0)
     # 0.78.2: the owner's night 14./15.12. – a reset to 0 kW let the plan coast four hours
     from floortwin import fit as tf
     config.set_option("two_node_params_source", "auto")

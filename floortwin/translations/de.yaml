@@ -397,8 +397,8 @@ configuration:
     name: '[Kamin] Ruhiger Start der Kaminprognose (in Erprobung)'
     description: 'In der ersten Stunde eines Feuers zählt überwiegend der gelernte mittlere Verlauf, die gemessene Kamintemperatur erst nach und nach. Braucht fireplace_temp_entity. Seite „Entwicklung“ im Dashboard. Standard: aus.'
   import_areas:
-    name: '[Fit] CSV-Import je Bereich (in Erprobung)'
-    description: 'Zeigt beim Import eine Checkliste: Hausmodell, PV, Wärmepumpe, Warmwasser, Kamin und Statistik einzeln behalten oder trennen. Getrennte Bereiche lernen nur aus Home Assistant, höchstens two_node_fit_window_days zurück. Seite „Entwicklung“ im Dashboard. Standard: aus.'
+    name: '[Fit] CSV-Import je Bereich'
+    description: 'Zeigt beim Import eine Checkliste: Hausmodell, PV, Wärmepumpe, Warmwasser, Kamin und Statistik einzeln behalten oder trennen. Getrennte Bereiche lernen nur aus Home Assistant, höchstens two_node_fit_window_days zurück. Ohne Auswahl nutzen alle Bereiche den Import. Ausgeschaltet verschwindet die Checkliste, und getrennte Bereiche lernen wieder mit dem Import. Standard: an.'
   setup_guide:
     name: '[Betrieb] Geführte Einrichtung (in Erprobung)'
     description: 'Zeigt oben auf der Seite „Einstellungen“ sechs Schritte von den Sensoren bis zum Einschalten, mit fertiger Automation und Umschalter zwischen Schatten und Aktiv. Seite „Entwicklung“ im Dashboard. Standard: aus.'
@@ -408,10 +408,10 @@ configuration:
       Benutzt den Parametersatz, der zusätzlich an der gemessenen Wärme gelernt wird. Er entsteht jede
       Nacht neben dem bisherigen Satz; den Vergleich zeigt die Seite „Entwicklung“. Aus: wie bisher.
   two_node_disturbance_keep:
-    name: '[Modell] Unerklärte Wärme behalten (in Erprobung)'
+    name: '[Modell] Unerklärte Wärme behalten'
     description: >-
       Rechnet die unerklärte Wärme bei einem neuen Parametersatz um, statt sie zurückzusetzen. Aus:
-      wie bisher. Schalter und Auswertung auf der Seite „Entwicklung“.
+      Sie beginnt bei jedem neuen Satz wieder von vorn. Standard: an.
   two_node_fit_airing_drop_k:
     name: '[Modell] Fit: Lüften weglassen ab Abfall (K)'
     description: >-

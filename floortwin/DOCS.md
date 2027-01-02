@@ -95,7 +95,7 @@ shadow and active. The switch checks everything needed first and works from the 
    The page warns when both do not fit, for example because an old export lacks a second inverter.
    Tables saved by Excel (semicolons or tabs, UTF-8 or UTF-16) and values in °F work too; a file that cannot be read
    is named and left out, and an import cut off by a restart of the add-on runs once more (0.133.1).
-   With `import_areas` (under trial, page *Entwicklung*) you choose what the import counts for: house model, PV,
+   With the checklist *Wofür der Import zählt* there (`import_areas`, on by default since 0.142.0) you choose: house model, PV,
    heat pump, hot water, fireplace, statistics. A separated area learns from Home Assistant alone, at most 60 days back.
 4. **Watch for a few days.** Compare `sensor.floortwin_outlet` with your heating curve. The page
    **Diagnose → Modell & Fit** shows how well the model predicts the room.
@@ -724,8 +724,9 @@ PV heat that will not come. "Modell & Fit" lists the corrected hours. Option
 `pv_forecast_profile`: `auto` (default) or `off`.
 
 **Unexplained heat (0.97.0).** FloorTwin always estimates how much heat it cannot explain right now
-(airing, cooking, guests). The storage plan assumes that this goes on for a while and fades. With
-the option `disturbance_forecast` = `off` (default `fade`) the plan leaves it out. In tests that made
+(airing, cooking, guests). The storage plan assumes that this goes on for a while and fades. When
+the house model changes, for example after the nightly fit, FloorTwin recomputes it instead of starting again
+(`two_node_disturbance_keep`, on since 0.142.0). With the option `disturbance_forecast` = `off` (default `fade`) the plan leaves it out. In tests that made
 the forecast 12–24 h ahead more accurate at the same cost, but on one cold morning the room was
 below the band a little longer. The comfort start and controller C always count it. The option is in the
 dashboard under Einstellungen → Experteneinstellungen → Unerklärte Wärme und Lüften (view Experte).

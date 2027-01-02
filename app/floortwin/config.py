@@ -149,9 +149,9 @@ DEFAULTS: Dict[str, Any] = {
     "sun_season": False,                        # 0.105.0 (under trial): yearly course of the sun heat per kW PV
     "sun_without_pv": False,                    # 0.106.0 (under trial): sun heat from sky and weather, no PV needed
     "fire_forecast_ramp": False,                # 0.107.0 (under trial): calm forecast in the first hour of a fire
-    "import_areas": False,                      # 0.108.0 (under trial): history import per area, or Home Assistant alone
+    "import_areas": True,                       # 0.108.0 (on by default since 0.142.0): history import per area, or Home Assistant alone
     "setup_guide": False,                       # 0.103.0 (under trial): guided setup with the mode switch
-    "two_node_disturbance_keep": False,         # 0.99.0 (under trial): carry the unexplained heat over to a new set
+    "two_node_disturbance_keep": True,          # 0.99.0 (on by default since 0.142.0): carry the unexplained heat over to a new set
     "two_node_params_source": "auto",       # auto (0.98.0: default) = nightly fit once it has learned; config
     "fireplace_duration_hours": 3.5,
     # --- controller C ------------------------------------------------------

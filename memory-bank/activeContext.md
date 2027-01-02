@@ -1,15 +1,16 @@
 # Active context
 
-_Last updated: 2027-01-02 (0.141.0)_
+_Last updated: 2027-01-02 (0.142.0)_
 
 Only what a new session needs. Keep this file below 15 KB: replace outdated text instead of adding a section per
 release, and move finished blocks unchanged to the top of `activeContext-archive.md`.
 
 ## Current state
-- FloorTwin (newest version 0.141.0) controls the owner's heating (`mode: active`, weighted room control since 2026-12-19). Since 30 Dec 14:23
+- FloorTwin (newest version 0.142.0) controls the owner's heating (`mode: active`, weighted room control since 2026-12-19). Since 30 Dec 14:23
   controller C is in charge (`storage_mode: shadow`, `cascade_autotune` on), before that the storage plan. `productContext.md` describes the installation.
+- 0.142.0 (2 Jan): `two_node_disturbance_keep` and `import_areas` released by the owner, on by default.
 - 0.141.0 (2 Jan): against the cold night after a fire, both modes (`forecast_course`, `foresight.py`), and snow on the PV (`pv_snow`, `snowpv.py`), both asked
-  for by the owner, under trial. Hot water with controller C no longer drawn to the start of the window. Waiting for his yes: release of `import_areas`, `two_node_disturbance_keep`.
+  for by the owner, under trial. Hot water with controller C no longer drawn to the start of the window.
 - 0.140.1 (1 Jan): hot water of the storage plan stays at its cheapest time; charts show the decided charge with controller C. Watch it from 24 January (plan in charge).
 - 0.140.0 (1 Jan): the planner knows the lowest outdoor temperature for cooling (`cooling_min_outdoor_c`, owner: 15 °C).
 - 0.139.0 (1 Jan): cooling planner and control (`coolplan.py`, `cooldrive.py`), ordered by the owner, under trial, tab "Kühlung" on "Entwicklung". Only simulated;
@@ -51,19 +52,17 @@ Export of 30 Dec: all on except `two_node_fit_heat_balance`, `sun_season`, `sun_
 | `lowering_log` | 0.112.0 | is on since 26 Dec; about 20 lowerings and raises, times outside the band; then decide on the corrections (question 8b) |
 | `two_node_weather_loss` | 0.111.0 | on since 24 Dec; found 16 h with wind, not used yet; the choice stays about the same; error after 24 h. 23 January |
 | `two_node_profile_observer` | 0.109.0 | is on (export of 25 Dec); about a week of data |
-| `import_areas` | 0.108.0 | ready from the data's point of view; ask the owner |
 | `fire_forecast_ramp` | 0.107.0 | some more fires |
 | `sun_without_pv` | 0.106.0 | a real house without PV; the owner has PV, only the comparison on the card counts |
 | `sun_season` | 0.105.0 | off until the comparison of the 0.99.0 features is done; release after spring at the earliest |
 | `setup_guide` | 0.103.0 | a real Home Assistant |
 | `pv_forecast_formats` | 0.103.0 | a real Solcast account, the Forecast.Solar action |
-| `two_node_disturbance_keep` | 0.99.0 | comparison on days after the update to 0.109.0 only |
-| `two_node_fit_heat_balance` | 0.99.0 | the same; also supply in frost (+0.5 to +0.9 K at −10 °C expected) |
+| `two_node_fit_heat_balance` | 0.99.0 | advised to switch on (2 Jan: 24 h 0.153 against 0.181 K); days with it on, supply in frost (+0.5 to +0.9 K at −10 °C expected) |
 
 ## Next steps
 0. The full list of open work is `plans/ROADMAP.md` ("Open list"); the dates are on the owner's review page.
    The way to 1.0.0 (3 April 2027) is there too: controller C until 23 January, storage plan from 24 January; 1.x heating, 2.x cooling.
-1. The owner updates to 0.141.0, switches on `forecast_course`, `pv_snow` and `two_node_fit_heat_balance`, `backup_enabled` and `hvac_demand_enabled`, switches on the new options of 0.133.0 and 0.134.0 and lets controller C heat for 1–2 days. He creates the automation
+1. The owner updates to 0.142.0, switches on `forecast_course`, `pv_snow` and `two_node_fit_heat_balance`, `backup_enabled` and `hvac_demand_enabled`, switches on the new options of 0.133.0 and 0.134.0 and lets controller C heat for 1–2 days. He creates the automation
    "FloorTwin silent" with the lines for his frequency limit (`DOCS.md`; asked for and sent on 1 Jan): the limit goes through an automation of his own.
 2. The owner sends an export after a few days up to a week. Check the open questions 1 to 8 with it.
 3. Ask the owner for the release of each feature that is ready.
@@ -88,11 +87,11 @@ Export of 30 Dec: all on except `two_node_fit_heat_balance`, `sun_season`, `sun_
 1. (answered 28 Dec, see the table: the three options of 0.110.0)
 2. Daily pattern in the observer: is it worth it? It helped on sunny days (4 h: 0.115 against 0.122 K) and hurt on cloudy
    ones (8 h: 0.146 against 0.136 K). Look at it as delayed sun heat.
-3. `two_node_disturbance_keep` and `two_node_fit_heat_balance`: better on days after the update to 0.109.0?
+3. `two_node_fit_heat_balance`: follow-up check on 4 January together with `forecast_course` and `pv_snow`.
 4. Where is the gain between plan (21.78 €) and measurement (4.02 €) lost: forecast, higher compressor power, execution?
 5. Does the upstairs bathroom get too cold during fires? Look again after two or three more fires; the lever would be a
    higher room weight. Judge `fire_forecast_ramp` with the same fires.
-6. `import_areas`: do `separated`, `pending` and the heat pump profiles still look right? Then ask for the release.
+6. (answered 2 Jan: `import_areas` released)
 7. Missing heat (`missing_heat.json`, logged only): use the correction, all of it or a share? Offline `best_share` was 0.5 at
    12 h and 0.7 at 24 h.
 8. `disturbance_forecast` = `off`? Judge it again; it looked better partly because of the error fixed in 0.109.0.

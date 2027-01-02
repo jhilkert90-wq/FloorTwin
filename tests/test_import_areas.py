@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 import pandas as pd
 import pytest
 
-from floortwin import (config, copmap_job, development, dfprofile, dhw_calib, export, fireplace, fit, history_overlay,
+from floortwin import (config, copmap_job, dfprofile, dhw_calib, export, fireplace, fit, history_overlay,
                        hpprofile, import_areas, import_job, stats, valves)
 from floortwin import influx_import as ii
 from floortwin.web import model, settings
@@ -221,6 +221,8 @@ def test_option_off_gives_the_import_back_by_itself(ha, monkeypatch):
 
 
 def test_nothing_happens_without_a_choice(ha):
+    assert config.DEFAULTS["import_areas"] is True and ii.wanted_separated() == []         # released in 0.142.0: on, all areas kept
+    assert not import_job.areas_open() and all(r["keep"] for r in import_areas.view()["rows"])
     config.set_option("import_areas", False)
     assert not import_job.areas_open() and not import_job.maybe_start(ha)
     config.set_option("import_areas", True)
@@ -288,13 +290,11 @@ def test_checklist_and_card(ha):
     assert rows["house"]["source"] == f"nur Home Assistant, ab {HA0.astimezone().strftime('%d.%m.%Y')}"
     assert rows["heat_pump"]["source"].startswith("CSV ab ") and "Home Assistant ab" in rows["heat_pump"]["source"]
     assert "Betriebsstunden" in rows["heat_pump"]["amount"] and "Tage" in rows["statistics"]["amount"]
-    card = development.area_results()
-    assert len(card["rows"]) == len(ii.AREAS) and all(len(r) == len(card["columns"]) for r in card["rows"])
     assert export._import_part("manifest.json")["separated"] == ["house", "fireplace"]
     assert not model.compare_view()["available"]
     assert not settings.import_areas_save({"keep": ["garage"]})["ok"] and not settings.import_areas_save(None)["ok"]
     ii.remove_applied()
-    assert import_areas.view() is None and import_areas.results()["rows"] == []
+    assert import_areas.view() is None
     assert not settings.import_areas_save({"keep": []})["ok"]
 
 

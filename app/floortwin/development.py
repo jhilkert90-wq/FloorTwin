@@ -59,7 +59,6 @@ class Feature:
 RESET_DAYS = 14
 _TS = re.compile(r'"ts": "([^"]+)"')
 _KWH = re.compile(r'"unexplained_kwh": (-?[0-9.]+)')
-_RESETS: Dict[str, Any] = {}
 
 
 def balance_results() -> Optional[Dict[str, Any]]:
@@ -81,50 +80,6 @@ def balance_results() -> Optional[Dict[str, Any]]:
     return {"text": t("Mittel aus {n} Nächten, geprüft an Tagen, die beim Lernen fehlten. Kleinere Fehler sind besser.",
                       n=c["nights"]),
             "columns": ["", t("bisher"), t("mit Wärmebilanz")], "rows": rows}
-
-
-def _changes(path: str, since: float) -> List[Dict[str, float]]:
-    """Changes of the parameter set in the cycle log: unexplained heat before and after [kW]."""
-    out, last = [], None
-    for name in (path + ".1", path):
-        try:
-            fh = open(name, encoding="utf-8", errors="replace")
-        except OSError:
-            continue
-        with fh:
-            for line in fh:
-                if '"observer_rebased"' in line or '"observer_transfer"' in line:
-                    try:
-                        r = json.loads(line)
-                        ts = datetime.fromisoformat(str(r["ts"])).timestamp()
-                        tr = r.get("observer_transfer")
-                        if tr:
-                            out.append({"ts": ts, "from": float(tr["from"]), "to": float(tr["to"]), "kept": 1.0})
-                        else:
-                            before = json.loads(last)["state"]["dist_kw"] if last else None
-                            out.append({"ts": ts, "from": float(before), "to": float(r["state"]["dist_kw"]), "kept": 0.0})
-                    except (ValueError, KeyError, TypeError):
-                        pass
-                last = line
-    return [c for c in out if c["ts"] >= since]
-
-
-def keep_results() -> Optional[Dict[str, Any]]:
-    """How often the unexplained heat was reset or carried over in the last days, and by how much."""
-    now = time.time()
-    if now - float(_RESETS.get("at") or 0.0) > 600.0:
-        path = os.path.join(str(config.DATA_DIR), "floortwin_log.jsonl")
-        _RESETS.update(at=now, changes=_changes(path, now - RESET_DAYS * 86400.0))
-    rows = []
-    for kept, name in ((0.0, t("zurückgesetzt (bisher)")), (1.0, t("umgerechnet (mit dieser Funktion)"))):
-        jumps = [abs(c["to"] - c["from"]) for c in _RESETS["changes"] if c["kept"] == kept]
-        if jumps:
-            rows.append([name, str(len(jumps)), f"{num(sum(jumps) / len(jumps), 2)} kW", f"{num(max(jumps), 2)} kW"])
-    if not rows:
-        return None
-    return {"text": t("Wechsel des Parametersatzes in den letzten {n} Tagen und der Sprung der unerklärten Wärme dabei.",
-                      n=RESET_DAYS),
-            "columns": ["", t("Anzahl"), t("mittlerer Sprung"), t("größter Sprung")], "rows": rows}
 
 
 _EXPECTED: Dict[str, Any] = {}
@@ -753,12 +708,6 @@ def guard_results() -> Optional[Dict[str, Any]]:
                         t("Verdichter lief"), t("tiefster Raum")], "rows": rows}
 
 
-def area_results() -> Optional[Dict[str, Any]]:
-    """Which area uses the history import, from when on and how much it learned from (0.108.0)."""
-    from . import import_areas
-    return import_areas.results()
-
-
 def presence_results() -> Optional[Dict[str, Any]]:
     """What nobody at home costs and whether knowing it helps (0.114.0)."""
     from . import presence
@@ -1366,11 +1315,6 @@ FEATURES: List[Feature] = [
             since="0.111.0", place=N_("Einstellungen → Experteneinstellungen → Modell und Fit"),
             measured=N_("Nachgerechnet mit 40 Tagen eines Hauses: Fehler der Raumtemperatur nach 24 h 0,14 statt 0,19 K, nach 8 h kaum anders. In 14 simulierten Häusern ohne diese Effekte blieb die Funktion jedes Mal ungenutzt, in 8 mit beiden Effekten wurde sie jedes Mal genutzt."),
             results=weather_results),
-    Feature(option="import_areas", name=N_("CSV-Import je Bereich"),
-            text=N_("Alte Messwerte aus CSV-Dateien nutzen bisher alle Berechnungen. Eingeschaltet erscheint beim Import eine Checkliste: Hausmodell, PV, Wärmepumpe, Warmwasser, Kamin und Statistik lassen sich einzeln behalten oder trennen. Was getrennt ist, lernt nur aus Home Assistant und nur aus den letzten 60 Tagen. Ausgeschaltet nutzen wieder alle Bereiche den Import; getrennte lernen dann neu."),
-            since="0.108.0", place=N_("Einstellungen → Alte Messwerte importieren"),
-            measured=N_("Geprüft mit nachgebildeten Messwerten: Bleibt nur die Wärmepumpe beim Import, ändern sich ihre Profile nicht, und der Hausfit sieht nur noch Home Assistant."),
-            results=area_results),
     Feature(option="fire_forecast_ramp", name=N_("Ruhiger Start der Kaminprognose"),
             text=N_("Aus den ersten Minuten eines Feuers lässt sich kaum ablesen, wie viel Wärme noch kommt. Bisher rechnet FloorTwin den ersten Messwert auf das ganze Feuer hoch, und der Plan springt. Eingeschaltet zählt zu Beginn der gelernte mittlere Verlauf, nach einer Stunde ganz die Messung."),
             since="0.107.0", place=N_("Einstellungen → Experteneinstellungen → Modell und Fit"),
@@ -1395,11 +1339,6 @@ FEATURES: List[Feature] = [
             since="0.103.0", place=N_("Einstellungen → Experteneinstellungen → PV- und Wetterprognose"),
             measured=N_("Geprüft mit nachgebildeten Sensoren, noch nicht mit einem echten Solcast-Konto."),
             results=pv_results),
-    Feature(option="two_node_disturbance_keep", name=N_("Unerklärte Wärme behalten"),
-            text=N_("Die unerklärte Wärme gleicht aus, was das Modell nicht kennt. Bisher fing sie bei jedem neuen Parametersatz wieder bei null an, auch bei winzigen Änderungen. Eingeschaltet rechnet FloorTwin die letzten zwei Wochen mit den neuen Werten nach, sie bleibt also erhalten."),
-            since="0.99.0", place=N_("Einstellungen → Experteneinstellungen → Unerklärte Wärme und Lüften"),
-            measured=N_("Nachgerechnet mit den Daten eines Hauses: Fehler der Raumtemperatur nach 8 h 0,124 statt 0,138 K, Sprünge fünfmal kleiner. Seit 0.108.1 auch richtig, wenn sich etwas ändert, während der Kamin brennt oder die Sonne scheint."),
-            results=keep_results),
     Feature(option="two_node_profile_observer", name=N_("Tagesmuster im Beobachter"),
             text=N_("FloorTwin lernt, zu welcher Uhrzeit das Haus regelmäßig wärmer oder kühler ist als erwartet. Bisher zieht die Vorhersage den Wert der aktuellen Stunde von der unerklärten Wärme ab, obwohl diese ihn kaum enthält. Dadurch ändert sich die eingeplante Wärme mit der Uhrzeit. Eingeschaltet gilt das Muster überall als bekannte Wärme, und die unerklärte Wärme ist nur noch die Abweichung davon."),
             since="0.109.0", place=N_("Einstellungen → Experteneinstellungen → Unerklärte Wärme und Lüften"),

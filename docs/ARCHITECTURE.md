@@ -1364,7 +1364,7 @@ of the 8-h windows `HeatRows`). Without `extra` the ordinary fit is bit-identica
 
 ### Change of the parameter set (`cycle.py`, 0.99.0)
 `state["params_used"]` keeps the full set of the last cycle. On a new signature the observer either
-starts again (`rebase`, default) or, with `two_node_disturbance_keep`, is recomputed (0.108.1):
+starts again (`rebase`) or, with `two_node_disturbance_keep` (default on since 0.142.0), is recomputed (0.108.1):
 `_replay_observer` reads the last `REPLAY_H` = 336 h of cycles (0.109.0; before 72 h; `planeval.read_rows` with `keys=`, so
 that 30 MB of log need 40 MB of memory and about a second) and `Observer.replay` runs a
 second filter with the new set through them, from the oldest row's state (`sd_dist` in `state` scales the

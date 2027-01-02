@@ -254,7 +254,8 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
          prices_q: Optional[Sequence[float]] = None, heat_now_kw: Optional[float] = None,
          start_hold: bool = False, target_shift: Optional[Sequence[float]] = None,
          ta_sigma_k: Optional[float] = None, valve: Optional[Sequence[float]] = None,
-         start_delay_h: float = 0.0, runon_h: float = 0.0, runon_later_h: float = 0.0, pause_left_h: float = 0.0) -> Dict[str, Any]:
+         start_delay_h: float = 0.0, runon_h: float = 0.0, runon_later_h: float = 0.0, pause_left_h: float = 0.0,
+         fire_lift_k: float = 0.0) -> Dict[str, Any]:
     """Solve the storage plan.  ``ta``/``gain``/``baseline_heat`` are per 10-min step.
 
     ``band`` overrides the options for a what-if simulation (dashboard): keys
@@ -313,6 +314,9 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     (``runon_later_h`` for the later ones; heat and electricity of the first hour of the pause on top of ``heat_kw``, reported as
     ``runon_kw``).  Every stop has to pay it: with the run-on on a stop now alone, stopping an hour later always looked cheaper; a pause that was decided lasts so much longer
     unless ending it is worth ``EARLY_END_EUR`` (the band's edge always is).
+
+    ``fire_lift_k`` (0.141.0, ``forecast_course``): aim so much higher around a fire, band and comfort term alike.  The heat of
+    a fire is the least certain of all gains, and the screed cools down meanwhile.  Not part of ``target_shift_k``.
     """
     band = band or {}
 
@@ -341,7 +345,8 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     if target_shift is not None and len(target_shift):
         ts_in = np.asarray(list(target_shift)[:n], float)
         sh = np.r_[ts_in, np.full(n - len(ts_in), ts_in[-1])]
-    tgt_step = target + sh
+    aim = sh + max(0.0, float(fire_lift_k))          # 0.141.0: what is planned for; ``sh`` alone is what gets reported as violated
+    tgt_step = target + aim
     feed_in = float(config.FEED_IN_TARIFF_EUR_KWH)
     known = [float(v) for v in prices if v is not None]
     fill = float(np.mean(known)) if known else flat_price()
@@ -555,8 +560,8 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
     # (controller C), whichever is higher.  A room above the band anyway (fireplace,
     # sun) is no violation, and what C would do (e.g. pre-charging the screed while the
     # fire still burns) stays allowed – so the baseline is always feasible.
-    b_ub = [tr_free - (low_plan + sh), np.maximum(up_grid + sh, trb) - tr_free,
-            np.maximum(up_pv + sh, trb) - tr_free, np.maximum(max_screed, tsb) - ts_free, tr_free - tgt_step]
+    b_ub = [tr_free - (low_plan + aim), np.maximum(up_grid + aim, trb) - tr_free,
+            np.maximum(up_pv + aim, trb) - tr_free, np.maximum(max_screed, tsb) - ts_free, tr_free - tgt_step]
     extra_A, extra_b = [], []
     for h in range(H):
         # supply = screed + Q/kw ≤ clamp_max at the start AND the end of the hour (the screed
@@ -943,7 +948,7 @@ def plan(p: tn.TwoNodeParams, *, room: float, screed: float, ta: np.ndarray, gai
         "heat_changes_kw": rnd(float(np.sum(np.abs(np.diff(q))))),
         "baseline_heat_changes_kw": rnd(float(np.sum(np.abs(np.diff(base_h))))),
         "band": {"low": rnd(low, 2), "low_planned": rnd(low + reserve, 2), "reserve_k": rnd(reserve, 3),
-                 "reserve_max_k": rnd(float(np.max(res_h)), 3), "forecast_sigma_k": rnd(sigma, 2), "grid_high": rnd(up_grid, 2), "pv_high": rnd(up_pv, 2)},
+                 "reserve_max_k": rnd(float(np.max(res_h)), 3), "fire_lift_k": rnd(max(0.0, float(fire_lift_k)), 3), "forecast_sigma_k": rnd(sigma, 2), "grid_high": rnd(up_grid, 2), "pv_high": rnd(up_pv, 2)},
         "target_shift_k": [rnd(v, 2) for v in hourly_means(sh, H)] if np.any(sh) else None,     # 0.84.0
         "cop_loss_per_k": [rnd(v, 4) for v in k_cop], "cop_loss_source": cop_loss_source,
         "solver": solver, "min_heat_kw": rnd(p_min, 2),
@@ -1046,7 +1051,7 @@ def simulate(inputs: Dict[str, Any], band: Dict[str, float]) -> Dict[str, Any]:
                 prices_q=inputs.get("prices_q"), heat_now_kw=inputs.get("heat_now_kw"),
                 start_hold=bool(inputs.get("start_hold")), target_shift=inputs.get("target_shift"),
                 ta_sigma_k=inputs.get("ta_sigma_k"), valve=inputs.get("valve"),
-                **{k: float(inputs.get(k) or 0.0) for k in ("start_delay_h", "runon_h", "runon_later_h", "pause_left_h")})
+                **{k: float(inputs.get(k) or 0.0) for k in ("start_delay_h", "runon_h", "runon_later_h", "pause_left_h", "fire_lift_k")})
     return res
 
 

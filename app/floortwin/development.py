@@ -984,6 +984,97 @@ def after_dhw_results() -> Optional[Dict[str, Any]]:
                      for e in reversed(found[-AFTER_ROWS:])]}
 
 
+_COURSE: Dict[str, Any] = {}
+COLD_K = 0.1
+
+
+def _course_rows(path: str, since: float) -> Dict[str, Any]:
+    """Controller C's demand both ways, and hours and cold hours by who heated and whether the function was on."""
+    kw: Dict[str, List[float]] = {"mean_kw": [], "kw": []}
+    who: Dict[Tuple[str, bool], Dict[str, float]] = {}
+    last: Optional[float] = None
+    for name in (path + ".1", path):
+        try:
+            fh = open(name, encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        with fh:
+            for line in fh:
+                if '"course"' not in line:
+                    continue
+                try:
+                    r = json.loads(line)
+                    at, c = datetime.fromisoformat(str(r["ts"])).timestamp(), r["C"]
+                    course, error = c["course"], float(c["error"])
+                except (ValueError, KeyError, TypeError):
+                    continue
+                hours = min(0.5, max(0.0, (at - last) / 3600.0)) if last is not None else 0.0
+                last = at
+                if at < since:
+                    continue
+                if course.get("kw") is not None and course.get("mean_kw") is not None and c.get("source") != "storage":
+                    for k in kw:
+                        kw[k].append(float(course[k]))
+                e = who.setdefault(("storage" if c.get("source") == "storage" else "C", bool(course.get("used"))),
+                                   {"hours": 0.0, "cold_h": 0.0, "coldest": 0.0})
+                e["hours"] += hours
+                e["cold_h"] += hours if error > COLD_K else 0.0
+                e["coldest"] = max(e["coldest"], error)
+    return {"kw": kw, "who": who}
+
+
+def course_results() -> Optional[Dict[str, Any]]:
+    """The even heat against the average, and the room with both, by who heated (0.141.0)."""
+    now = time.time()
+    if now - float(_COURSE.get("at") or 0.0) > 600.0:
+        path = os.path.join(str(config.DATA_DIR), "floortwin_log.jsonl")
+        _COURSE.update(at=now, found=_course_rows(path, now - RESET_DAYS * 86400.0))
+    found = _COURSE["found"]
+    if not found["who"]:
+        return {"text": t("Der Vergleich beginnt mit der nächsten Berechnung."), "columns": [], "rows": []}
+    names = {"C": t("Regler C"), "storage": t("Speicherplan")}
+    rows = [[names[w], t("an") if on else t("aus"), f"{num(e['hours'], 0)} h", f"{num(e['cold_h'], 1)} h", f"−{num(e['coldest'], 2)} K"]
+            for (w, on), e in sorted(found["who"].items())]
+    out: Dict[str, Any] = {"text": t("Die letzten 14 Tage, getrennt danach, wer geheizt hat und ob die Funktion an war. Zu kalt heißt: mehr als 0,1 K unter dem Sollwert."),
+                           "columns": [t("Regelung"), t("Funktion"), t("Dauer"), t("davon zu kalt"), t("kältester Wert")], "rows": rows}
+    a, b = found["kw"]["mean_kw"], found["kw"]["kw"]
+    if len(a) >= 6:
+        def row(name: str, f: Callable[[List[float]], float], unit: str) -> List[str]:
+            return [name, f"{num(f(a), 1)} {unit}", f"{num(f(b), 1)} {unit}"]
+        out["more"] = [{"title": t("Wärmebedarf von Regler C"), "text": t("Beide Rechenwege aus denselben Messwerten, in jeder Berechnung nebeneinander."),
+                        "columns": ["", t("bisher, Mittelwert"), t("neu, Verlauf")],
+                        "rows": [row(t("im Mittel"), lambda v: sum(v) / len(v), "kW"), row(t("höchster Wert"), max, "kW"),
+                                 row(t("Zeit ohne Bedarf"), lambda v: 100.0 * sum(1 for x in v if x <= 0.05) / len(v), "%")]}]
+    return out
+
+
+def snow_results() -> Optional[Dict[str, Any]]:
+    """Snow on the modules now and the last times (0.141.0)."""
+    from . import location, snowpv
+    from .web import data
+    if not config.PV_POWER_ENTITY:
+        return {"text": t("Dafür braucht FloorTwin den Sensor für die PV-Leistung (pv_power_entity)."), "columns": [], "rows": []}
+    if not snowpv.enabled():
+        return None
+    s = (data.last_cycle() or {}).get("snow_pv")
+    if not s:
+        return {"text": t("Die Auswertung beginnt mit der nächsten Berechnung."), "columns": [], "rows": []}
+    ahead = [h for h, v in enumerate(s.get("hours") or []) if v]
+    text = t("Auf den Modulen liegt nach der Rechnung Schnee.") if s.get("covered") else \
+        t("In {n} Stunden kommt nach der Vorhersage Schnee auf die Module.", n=ahead[0]) if ahead else t("Auf den Modulen liegt kein Schnee, und für die nächsten 24 Stunden ist keiner vorhergesagt.")
+    source = {"radiation": N_("aus der gemessenen Strahlung"), "forecast": N_("aus der PV-Prognose")}.get(str(s.get("source")))
+    rows = [[t("Ohne Schnee möglich"), "–" if s.get("possible_kw") is None else f"{num(s['possible_kw'], 2)} kW" + (f" ({t(source)})" if source else "")],
+            [t("Stunden mit Schnee in den nächsten 24 Stunden"), str(len(ahead))],
+            [t("Anteil des Stroms, der dann noch kommt"), f"{num(100.0 * float(s.get('share') or 0.0), 0)} %"]]
+    out: Dict[str, Any] = {"text": text, "columns": [t("Jetzt"), ""], "rows": rows}
+    fmt = "%d.%m. %H:%M" if current() == "de" else "%m-%d %H:%M"
+    past = snowpv.periods()[:AFTER_ROWS]
+    if past:
+        out["more"] = [{"title": t("Zeiten mit Schnee auf den Modulen"), "text": t("Aus diesen Zeiten lernt FloorTwin bei Tageslicht nichts über Sonne und PV."),
+                        "columns": [t("von"), t("bis")], "rows": [[x.astimezone(location.tz()).strftime(fmt) for x in q] for q in past]}]
+    return out
+
+
 def standstill_results() -> Optional[Dict[str, Any]]:
     """Since when every room sensor has had its value and from when on it counts as standing still (0.134.0), also while
     switched off."""
@@ -1187,6 +1278,16 @@ FEATURES: List[Feature] = [
             since="0.133.0", place=N_("Einstellungen → Experteneinstellungen → Verdichter"),
             measured=N_("Gemessen an einem Haus: 20 Hz ab 3 °C, 22 Hz bei 1 °C, 25 Hz bei −1 °C, 28 Hz bei −3 °C und 35 Hz bei −9 °C. Bisher angenommen waren 20 Hz ab 0 °C und 25 Hz bei −9 °C, das sind bis zu 0,2 kW zu wenig bei 0 bis 1 °C und 0,7 kW zu wenig bei −9 °C."),
             results=floor_line_results),
+    Feature(option="forecast_course", name=N_("Vorausschauend gleichmäßig heizen"),
+            text=N_("Die Wärme gleichmäßig verteilen, statt erst zu wenig und dann mit viel Leistung zu heizen. Regler C rechnete bisher mit einem Mittelwert der nächsten 8 Stunden. Brennt jetzt der Kamin, kommt später Sonne oder wird es nachts kälter, verschwindet das in diesem Mittel: Er schaltet zu lange ab und muss am Morgen nachheizen. Eingeschaltet nimmt er den stündlichen Verlauf von Außentemperatur, Sonne, Kamin und übriger Wärme für die nächsten 12 Stunden und fordert die gleichmäßigste Wärme an, die den Raum auf dem Sollwert hält. Der Speicherplan rechnet schon stündlich. Er zielt mit der Funktion während eines Feuers und 12 Stunden danach 0,05 K höher, weil die Kaminwärme am schlechtesten vorherzusagen ist."),
+            since="0.141.0", place=N_("Einstellungen → Experteneinstellungen → Regler C"),
+            measured=N_("Nachgerechnet für ein Haus. Regler C über 50 Tage mit 16 Feuern: 2,5 bis 2,8 statt 5,1 Stunden am Tag mehr als 0,1 K zu kalt, bei 1 % mehr Strom und 1,3 Stunden am Tag mehr über 0,2 K zu warm. Speicherplan nach 9 Feuern, je 26 Stunden: 0,6 statt 1,3 Stunden zu kalt, Stromkosten 1 % höher."),
+            results=course_results),
+    Feature(option="pv_snow", name=N_("Schnee auf den PV-Modulen"),
+            text=N_("Schnee auf den Modulen hält den Strom auf, nicht die Sonnenwärme im Haus. Meldet die Wetter-Entität Schnee oder sagt sie ihn voraus, rechnet FloorTwin für diese Stunden mit wenig PV-Strom, bis der Schnee nach Temperatur und Sonne getaut ist oder die Module wieder liefern. So werden Heizen und Warmwasser nicht auf PV-Strom gelegt, der nicht kommt. Die Sonnenwärme nimmt FloorTwin so lange aus der gemessenen Strahlung oder aus der PV-Prognose statt aus der PV-Leistung. Aus diesen Stunden lernt es nichts über Sonne und PV. Das wirkt beim Speicherplan wie bei Regler C."),
+            since="0.141.0", place=N_("Einstellungen → Experteneinstellungen → PV- und Wetterprognose"),
+            measured=N_("Bisher nur in der Simulation geprüft, noch nicht an echtem Schnee."),
+            results=snow_results),
     Feature(option="cascade_cop", name=N_("Regler C achtet auf den Stromverbrauch"),
             text=N_("Eine Wärmepumpe braucht bei hoher Frequenz mehr Strom für dieselbe Wärme. Regler C kennt bisher nur die Raumtemperatur: Er pausiert und holt die Wärme danach mit hoher Leistung nach. Eingeschaltet spielt FloorTwin wie bei der Selbstabstimmung jede Woche die letzten 4 Wochen mit 48 Kombinationen seiner Werte nach und zählt dabei auch den Strom. Grundlage ist der COP je Frequenz und Außentemperatur, den FloorTwin jede Nacht weiterlernt und den auch der Speicherplan nutzt, Abtauungen eingerechnet. 1 % weniger Strom zählt so viel wie 0,02 K Abstand zum Soll. Im Mittel darf der Raum dabei höchstens 0,05 K weiter vom Soll abweichen. Die gefundenen Werte gehen denen der Selbstabstimmung vor. Der Strompreis zählt nicht, den berücksichtigt nur der Speicherplan. Heizt der Speicherplan, wirkt die Funktion nur in den Vergleichen mit Regler C."),
             since="0.133.0", place=N_("Einstellungen → Experteneinstellungen → Regler C"),

@@ -5,6 +5,13 @@ the open questions are in activeContext.md. New blocks go directly below this co
 - Documentation (31 Dec): which room sensor suits (hallway or mean, not the living room alone), approved by the owner; numbers in
   `learnings.md`.
 
+## Versions 0.134.0 to 0.137.0, moved on 2027-01-02 with 0.141.0
+- 0.137.0 (1 Jan): backup and restore (`backup.py`, `backup_enabled`), chosen by the owner on a decision card, under trial. Never tried on a real Home Assistant.
+- 0.136.0 (1 Jan): what the fireplace saves, heating and hot water (`fireplace_savings`, `fireplace_water_jacket`), asked for by the owner, under trial.
+- 0.135.0 (1 Jan): arrow with the sun's heat from PV to the room in "Energiefluss jetzt" (`data.sun_heat`), approved by the owner; display only.
+- 0.134.0 (1 Jan): a room sensor that stands still (empty battery) is reported and the heating curve takes over (`room_sensor_standstill`), under
+  trial; the owner chose it on a decision card. His room temperature is a mean of several sensors, so for him it finds the single rooms.
+
 ## Versions 0.133.0 to 0.133.2, moved on 2027-01-01 with 0.138.0
 - 0.133.2 (31 Dec): second part of the review: a hot-water or defrost status that hangs on "on" counts as off after 6 / 2 hours; entities typed with a
   space; unreadable bytes in the log; memory of the export; a nightly run that hangs.

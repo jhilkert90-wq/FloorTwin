@@ -429,6 +429,12 @@ configuration:
   cascade_calm:
     name: "[Regler C] Ruhiger regeln (in Erprobung)"
     description: "Regler C rechnet mit der geglätteten Raumtemperatur statt mit dem Rohwert des Fühlers und hält eine Pause mindestens storage_min_pause_hours durch, solange der Raum nicht mehr als 0,05 K unter dem Sollwert liegt und kein Warmwasser ansteht. Einen begonnenen Start nimmt er nicht zurück. Aus: wie bisher. Schalter und Auswertung auf der Seite „Entwicklung“."
+  forecast_course:
+    name: "[Regelung] Vorausschauend gleichmäßig heizen (in Erprobung)"
+    description: "Regler C rechnet mit dem stündlichen Verlauf der Vorhersage (Außentemperatur, Sonne, Kamin und übrige Wärme) für die nächsten 12 Stunden und fordert die gleichmäßigste Wärme an, die den Raum auf dem Sollwert hält, statt nur einen Mittelwert zu nehmen. Der Speicherplan zielt während eines Feuers und 12 Stunden danach 0,05 K höher. Aus: wie bisher. Schalter und Auswertung auf der Seite „Entwicklung“."
+  pv_snow:
+    name: "[Sonne] Schnee auf den PV-Modulen (in Erprobung)"
+    description: "Meldet die Wetter-Entität Schnee oder sagt ihn voraus, erwartet FloorTwin bis zum Tauen nur wenig PV-Strom und nimmt die Sonnenwärme im Haus aus der Strahlung oder der PV-Prognose statt aus der PV-Leistung. Braucht pv_power_entity und eine Wetter-Entität. Aus: wie bisher. Schalter und Auswertung auf der Seite „Entwicklung“."
   cascade_after_dhw:
     name: "[Regler C] Nach dem Warmwasser direkt weiterheizen (in Erprobung)"
     description: "Regler C rechnet während einer Warmwasserladung voraus, ob er an ihrem Ende oder in der Stunde danach Wärme braucht, und lässt die Wärmepumpe dann ohne Pause weiterheizen. Braucht hp_start_estimate_entity. Aus: Es zählt sein Bedarf von vor der Ladung. Schalter und Auswertung auf der Seite „Entwicklung“."

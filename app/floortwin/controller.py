@@ -99,13 +99,14 @@ AFTER_DHW_H = 1.0           # heat wanted up to this long after a charge: the he
 
 
 def demand_ahead(p: tn.TwoNodeParams, state: Dict[str, Any], room: float, screed: float, target: Any, ta: Any, gain: Any,
-                 sink: Any, *, start_h: float, window_h: float = AFTER_DHW_H, values: Optional[tuple] = None) -> float:
+                 sink: Any, *, start_h: float, window_h: float = AFTER_DHW_H, values: Optional[tuple] = None, course: Optional[bool] = None) -> float:
     """Controller C's largest demand [kW] between ``start_h`` and ``window_h`` later when no heat comes until then
     (0.132.0, ``cascade_after_dhw``).
 
     The hot water charge ends at ``start_h``.  A stop and a new start take about an hour (degree minutes, warm-up), so
     a demand that comes back within the window is worth going on for.  ``ta``, ``gain`` and ``sink`` [kW] per step from
     now; ``state`` is only read."""
+    from . import foresight
     gains = values or ctune.gains()
     ta = np.asarray(ta, dtype=float)
     n = len(ta)
@@ -119,6 +120,8 @@ def demand_ahead(p: tn.TwoNodeParams, state: Dict[str, Any], room: float, screed
             j = min(n, k + ahead)
             c = cascade(p, dict(state), 0.0, room, float(target[k]), screed, float(ta[k:j].mean()), float(gain[k:j].mean()),
                         freeze=True, sink_ff=float(sink[k:j].mean()), values=gains)
+            if foresight.enabled() if course is None else course:                            # 0.141.0
+                foresight.apply(p, c, room, screed, target[k:], ta[k:], gain[k:], sink[k:], float(config.HP_MIN_HEAT_KW))
             best = max(best, float(c["power_kw"] or 0.0))
         room, screed = (float(v) for v in tn.step(p, room, screed, ta[k], gain[k], -sink[k]))
     return best

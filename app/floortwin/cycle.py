@@ -20,9 +20,9 @@ from typing import Any, Dict, Iterable, List, Optional
 
 import numpy as np
 
-from . import backup, balance_job, import_job, blocking, comfortguard, copmap_job, building, cforecast, config, ctune, dfprofile, freqctl, freqlimit, hpdelay, hvacdemand, hpdrive, hpprofile, hpsim, controller, cooldrive, cooling, coolplan, defrostdue, fit, fireplace, firesave, forecast, heatwindow, livefile, loadforecast, loosefix, outputs, dhw, dhw_calib, pricefill, presence, pricing, rooms, storage
+from . import backup, balance_job, import_job, blocking, comfortguard, copmap_job, building, cforecast, config, ctune, dfprofile, freqctl, freqlimit, hpdelay, hvacdemand, hpdrive, hpprofile, hpsim, controller, cooldrive, cooling, coolplan, defrostdue, fit, fireplace, firesave, forecast, foresight, heatwindow, livefile, loadforecast, loosefix, outputs, dhw, dhw_calib, pricefill, presence, pricing, rooms, storage
 from . import model as tn
-from . import gains, health, household, lowering, missingheat, solar, standstill, stats, sunestimate, units
+from . import gains, health, household, lowering, missingheat, snowpv, solar, standstill, stats, sunestimate, units
 from . import state as state_store
 from .ha import _json_safe
 from .observer import LEADS_H, MAX_GAP_S, REPLAY_H, Observer, active_params, iso, num, read_measurement, rnd
@@ -961,6 +961,12 @@ class FloorTwin:
             row["outdoor_held"] = {"value": m.outdoor, "age_min": round((now - float(last_out["t"])) / 60.0)}
         elif m.outdoor is not None and not row.get("outdoor_from_forecast"):
             self.state["last_outdoor"] = {"value": float(m.outdoor), "t": float(now)}
+        if snowpv.enabled():                     # 0.141.0: snow on the PV modules
+            try:
+                self._snow_on_pv(m, states, now, row)
+            except Exception:                    # noqa: BLE001 - the PV counts as before
+                snowpv.NOW.clear()
+                LOGGER.warning("Snow on the PV modules not checked", exc_info=True)
         p, p_source = active_params(m.flow_lpm)
         self._hold_fire_temp(m, now, row)              # 0.74.1: sensor unavailable → last value
         fire_info = None
@@ -1091,6 +1097,8 @@ class FloorTwin:
         x = self.observer.x if self.observer.ready else None
         if fire_info:
             row["fire"] = fire_info
+        if (m.fireplace or 0.0) > 0.02:
+            self.state["fire_seen"] = float(now)          # 0.141.0: the plan aims higher after a fire
         row.update(climate=mode, params_source=p_source, meas=m.as_log(), observer=obs_info,
                    state={"room": rnd(x[0]), "screed": rnd(x[1]), "dist_kw": rnd(x[2], 4),
                           "dist_slow_kw": rnd(self.observer.slow_dist, 4),
@@ -1315,15 +1323,24 @@ class FloorTwin:
                                                bounds=bounds, slab_boost=boost, sink_ff=sink_ff)["power_kw"]
                     both_kw = (other, c["power_kw"]) if config.CASCADE_CALM else (c["power_kw"], other)
                     c["calm"] = {"raw_kw": rnd(both_kw[0], 2), "calm_kw": rnd(both_kw[1], 2)}
-                self._go_on_after_dhw(p, c, m, x, states, now)
-                turning = self._compressor_runs(states, delivered)
                 low = self._min_heat_now(m.outdoor, states)
                 low = float(config.HP_MIN_HEAT_KW if low is None else low)
+                if boost <= 0:                                 # 0.141.0: by the course of the forecast; off: for its page only
+                    by_course = dict(c)
+                    try:
+                        foresight.apply(p, by_course, room_c, float(x[1]), target_eff, ta, gain,
+                                        0.0 if valve is None else p.kv * np.asarray(valve, dtype=float), low, self._max_heat_now(m.outdoor, states))
+                        c.update(by_course if foresight.enabled() else {"course": by_course["course"]})
+                    except Exception:                          # noqa: BLE001 - the average decides then
+                        LOGGER.warning("Demand by the course of the forecast failed", exc_info=True)
+                self._go_on_after_dhw(p, c, m, x, states, now)
+                turning = self._compressor_runs(states, delivered)
                 controller.keep_start(p, c, self.ctrl, now, turning, x[1], low)
                 controller.calm_pause(p, c, self.ctrl, now, room_c, target_eff, x[1], boost)
                 controller.start_wanted(c, self.ctrl, now, turning)
                 if c.get("pause_held_min"):
                     LOGGER.info("Controller C: the pause goes on for %s min (demand %.2f kW)", c["pause_held_min"], c["power_wanted_kw"])
+            c.setdefault("course", {})["used"] = foresight.enabled()
             both = None if use_plan else self._dhw_precharge_both(p, steady_kw)
             if both:
                 c["dhw_precharge"] = both                 # 0.130.0: by either demand, for the page "Entwicklung"
@@ -1526,6 +1543,15 @@ class FloorTwin:
             LOGGER.info("Controller C: heating goes on after the hot water with %.2f kW (%.2f kW wanted within %.0f min)",
                         c["power_kw"], soon, 60.0 * left)
 
+    def _snow_on_pv(self, m: Any, states: Dict[str, Any], now: float, row: Dict[str, Any]) -> None:
+        """0.141.0 (``pv_snow``): less electricity expected from covered modules, the sun's heat from elsewhere."""
+        ta = forecast.outdoor_hourly(self.ha, snowpv.HOURS, m.outdoor, datetime.fromtimestamp(now, tz=timezone.utc))
+        found = snowpv.update(self.state.setdefault("snow_pv", {}), states, now, None if "pv" in (m.missing or []) else m.pv_kw,
+                              m.outdoor, ta, forecast.conditions())
+        snowpv.remember(now, found["covered"])
+        m.sun_est_kw = found.pop("sun_kw")
+        row["snow_pv"] = found
+
     def _compressor_runs(self, states: Dict[str, Any], delivered: Optional[float]) -> bool:
         freq = self._freq_now(states)
         return freq > 5.0 if freq is not None else bool(delivered is not None and delivered >= 0.3)
@@ -1685,7 +1711,8 @@ class FloorTwin:
                               start_hold=bool(hold),                                   # 0.83.0
                               target_shift=shift,                                      # 0.84.0
                               ta_sigma_k=forecast.sigma_k(),                           # 0.91.0
-                              valve=valve)                                             # 0.92.3
+                              valve=valve,                                             # 0.92.3
+                              fire_lift_k=foresight.fire_lift_k(now, self.state.get("fire_seen")))      # 0.141.0
         kmin = _first((limits or {}).get("min_kw"))
         delays = hpdelay.for_plan(self.state.get("hp_delay"), now, running=running, est=hpdrive.read_start_estimate(states),
                                   supply=m.outlet, screed=float(x[1]), dhw=bool(m.dhw or (self.dhw_prep or {}).get("dhw_on")),
@@ -1704,7 +1731,7 @@ class FloorTwin:
                                  prev_heat=prev_heat, run_hours_left=run_left,
                                  prices_q=self.plan_args["prices_q"], heat_now_kw=self.plan_args["heat_now_kw"],
                                  start_hold=bool(hold), target_shift=shift,
-                                 ta_sigma_k=self.plan_args["ta_sigma_k"], **(delays if config.HP_DELAY_IN_PLAN else {}),
+                                 ta_sigma_k=self.plan_args["ta_sigma_k"], fire_lift_k=self.plan_args["fire_lift_k"], **(delays if config.HP_DELAY_IN_PLAN else {}),
                                  valve=None if valve is None else [round(float(v), 3) for v in valve],
                                  price_source=filled["source"] if filled else None,
                                  dhw={k: (self.dhw_prep or {}).get(k) for k in ("fixed_occ", "fixed_el_kwh", "fixed_rate_kw",
@@ -1838,6 +1865,14 @@ class FloorTwin:
                     compressor_hz=freq, event=ended)
         self.dhw_prep = prep
 
+    def _c_runs(self, now: float) -> Optional[List[bool]]:
+        """0.141.0: the compressor runs in the hours from now, by the last forecast of controller C; None = not known."""
+        st = self.state.get("c_runs") or {}
+        age_h = (now - float(st.get("t") or 0.0)) / 3600.0
+        if not st.get("on") or not 0.0 <= age_h < 1.5:
+            return None
+        return [bool(v) for v in st["on"]][int(round(age_h)):]
+
     def _dhw_decide(self, pub, now: float, states: Dict[str, Any], m, row: Dict[str, Any], allowed: bool) -> None:
         prep = self.dhw_prep
         if not prep:
@@ -1863,7 +1898,7 @@ class FloorTwin:
                         LOGGER.debug("DHW prices failed", exc_info=True)
                 surplus = storage.hourly_pv_surplus_kw(states, now_dt, H, m.pv_kw, self.state)
             idx, source = dhw.cheapest(prep, prices, surplus,
-                                       storage.quarter_prices(now_dt, H, prices)), "cheapest"
+                                       storage.quarter_prices(now_dt, H, prices), runs=self._c_runs(now)), "cheapest"
         choice = cands[idx] if idx is not None else None
         start_now = bool(choice and choice["start_h"] <= 1e-6)
         hold = None
@@ -2011,7 +2046,7 @@ class FloorTwin:
         if p is None or x is None or target is None or m.outdoor is None:
             return None
         now = datetime.fromtimestamp(float(self._now), tz=timezone.utc)
-        hours = int(math.ceil(start_h + window_h + 2.0 * ctune.gains()[2])) + 1
+        hours = int(math.ceil(start_h + window_h + max(2.0 * ctune.gains()[2], foresight.HOURS if foresight.enabled() else 0.0))) + 1
         ta, gain = forecast.horizon_inputs(p, m, self.ha, states, hours, disturbance_kw=x[2],
                                            disturbance_slow_kw=self.observer.slow_dist, now=now)
         valve = forecast.valve_steps(p, m, hours, now)
@@ -2500,6 +2535,9 @@ class FloorTwin:
                 true=true, valve=valve, blocked=blocked, precharge=self._dhw_planned(),
                 warm_min=hpdelay.warm_up_min(self.state.get("hp_delay")), now=now.timestamp(), fst=self.state.get("freqlimit"),
                 state=self.ctrl, est=est, supply=m.outlet, running=running, delivered=delivered, setpoint=outlet)
+            heat = row["c_forecast"]["heat_kw"]           # 0.141.0: for the hot water's start; a charge keeps it running, too
+            self.state["c_runs"] = {"t": now.timestamp(), "on": [int(float(q) >= cforecast.RUNNING_KW or float(b) > 0.5) for q, b in
+                                                                 zip(heat, np.asarray(blocked[:len(heat) * 6], dtype=float).reshape(-1, 6).mean(axis=1))]}
         except Exception:
             LOGGER.warning("Forecast of controller C failed", exc_info=True)
 

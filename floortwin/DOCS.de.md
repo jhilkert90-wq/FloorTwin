@@ -617,6 +617,19 @@ Mit `pv_forecast_entity` plant FloorTwin die Sonne im Voraus.
   Nach dem Warmwasser direkt weiterheizen** (`cascade_after_dhw`) ein. Regler C rechnet dann während der Ladung aus, ob er an ihrem Ende
   oder in der Stunde danach Wärme braucht, und die Wärmepumpe heizt ohne Pause weiter. Braucht `hp_start_estimate_entity`. Die Tabelle
   dort vergleicht beides, auch solange die Funktion aus ist. Der Speicherplan plant das selbst; heizt er, ändert sich nichts.
+- **Vorausschauend gleichmäßig heizen (0.141.0, in Erprobung):** Regler C rechnet mit einem Mittelwert der kommenden Stunden. Nach
+  einem Feuer schaltet er deshalb oft zu lange ab, der Boden kühlt aus, und am frühen Morgen muss er mit hoher Leistung nachheizen,
+  während der Raum zu kalt ist. Schalte **Entwicklung → Vorausschauend gleichmäßig heizen** (`forecast_course`) ein. Er nimmt dann den
+  stündlichen Verlauf von Außentemperatur, Sonne, Kamin und übriger Wärme für die nächsten 12 Stunden und fordert die gleichmäßigste
+  Wärme an, die den Raum auf dem Sollwert hält. Der Speicherplan rechnet schon stündlich; er zielt mit der Funktion während eines
+  Feuers und 12 Stunden danach 0,05 K höher. Die Tabelle dort zeigt für beide die Zeit, in der es zu kalt war, und den Bedarf von
+  Regler C auf beiden Rechenwegen, auch solange die Funktion aus ist.
+- **Schnee auf den PV-Modulen (0.141.0, in Erprobung):** Schnee hält den Strom auf, nicht die Sonnenwärme durch die Fenster. Schalte
+  **Entwicklung → Schnee auf den PV-Modulen** (`pv_snow`) ein. Meldet die Wetter-Entität Schnee (`snowy`, `snowy-rainy`) bei 1 °C
+  oder weniger oder sagt sie ihn voraus, rechnet FloorTwin mit wenig PV-Strom, bis der Schnee getaut ist oder die Module wieder
+  liefern. Die Sonnenwärme kommt so lange aus `irradiance_entity`, aus dem Attribut `shortwave_radiation` der Wetter-Entität oder aus
+  der PV-Prognose. Aus dem PV-Strom dieser Stunden lernt FloorTwin nichts. Braucht `pv_power_entity` und
+  `openweathermap_temp_entity`. Das wirkt beim Speicherplan wie bei Regler C.
 - **Ausgefallenes Warmwasser (0.131.0):** Lädt die Wärmepumpe nach dem Go nicht, obwohl der Speicher Wärme braucht, plant
   FloorTwin ab 2 Stunden später eine weitere Ladung, bis das Fenster endet. Eine Ladung, die du inzwischen von Hand startest,
   ersetzt sie. Nach zwei Fehlversuchen bittet dich die Seite *Warmwasser*, an der Wärmepumpe nach einem Alarm zu sehen.

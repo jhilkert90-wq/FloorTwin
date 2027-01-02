@@ -159,6 +159,8 @@ DEFAULTS: Dict[str, Any] = {
     "cascade_ti_hours": 12.0,
     "cascade_slab_hours": 2.5,
     "cascade_calm": False,                  # 0.131.0 (under trial): controller C with the filtered room and a minimum pause
+    "forecast_course": False,               # 0.141.0 (under trial): evenest heat over the next 12 h (foresight.py); the plan aims higher around a fire
+    "pv_snow": False,                       # 0.141.0 (under trial): snow on the PV modules (snowpv.py)
     "cascade_after_dhw": False,             # 0.132.0 (under trial): controller C goes on heating right after hot water, by its demand then
     "cascade_cop": False,                   # under trial: the tuning of controller C counts electricity by the learned net COP (ctune.py)
     "cascade_autotune": False,              # 0.124.0 (under trial): controller C tunes itself (ctune.py)

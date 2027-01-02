@@ -42,6 +42,7 @@ STATE_FILES = [
      "page 'Entwicklung'; observer and forecasts once used"),
     ("presence_history.json", "When somebody was at home (changes of presence_entities since switched on)",
      "nightly learning of presence.json"),
+    ("snow_hours.json", "When snow lay on the PV modules (0.141.0, pv_snow)", "left out when learning from PV and sun"),
     ("fit_status.json", "Result and quality of the last nightly fit", "page 'Nächtlicher Fit'"),
     ("fit_last_run.json", "Time of the last fit run", "page 'Nächtlicher Fit'"),
     ("fit_history.jsonl", "Every fit run with parameters and errors", "page 'Nächtlicher Fit'"),

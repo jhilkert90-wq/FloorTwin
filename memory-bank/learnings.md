@@ -1544,6 +1544,16 @@
   tests stayed green, only the browser showed it. `test_no_function_name_twice` in `tests/test_web.py` checks the names; after changes to
   `app.js` open every page in a browser as well (Playwright), in every storage mode.
 
+## Cold night after a fire (0.141.0, export of 2 Jan 2027)
+- Cause of −0.25 K at 07:00 with controller C: the average of the next hours hid the end of the fire, a 3-h pause while the screed fell from 24.7 to 23.6 °C,
+  then 7 defrosts and a hot water charge at 02:16. Fire heat 35 % lower, no pause lock or the smallest stage instead of a pause alone hardly help.
+- Controller C, replay of 50 days with 16 fires, hours a day more than 0.1 K too cold / electricity: average 5.1 / 13.06 kWh, older tuning 4/24/2.5 3.1 / 13.45
+  (0.87 instead of 0.55 starts), course of the forecast 2.5 to 2.8 / 13.18, with nearly any tuning. More time above 0.2 K (5.5 instead of 4.2 h).
+  The parameters were chosen on the same 50 days; each half alone: 5.9 to 3.0 and 3.5 to 2.7 hours a day.
+- Storage plan, 9 fires, 26 h each, hours too cold / cost: as it was 1.26 / 5.02 €, fire heat 65 % 1.20 / 4.99, aim +0.05 K 0.61 / 5.07, reserve +0.05 K
+  0.80 / 5.16, reserve +0.1 K 0.80 / 5.22. Raising the aim beats raising the reserve. `storage_comfort_reserve_k` above the lowering has no effect (clipped).
+- `config.set_option` applies all options again: in tests set entities with it too, a monkeypatched `config` value is gone afterwards.
+
 ## Hot water at the window's start (0.140.1, export of 31 Dec 2026)
 - Stages 2 and 3 of the goals have the cost only as a tie-break of 1e-4 / 1e-3, far below the solver's gap (1e-3 of about 20 run hours). Everything the stage's
   goal does not name is free within the tolerance: the hot water went to 02:00, the first candidate. Anything else that must stay cheap needs its own bound there.

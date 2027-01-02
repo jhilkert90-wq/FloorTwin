@@ -734,7 +734,8 @@ class Observer:
         if len(rows) < 2 or rows[-1]["_t"] - rows[0]["_t"] < REPLAY_MIN_H * 3600.0 or t_now - rows[-1]["_t"] > 1800.0:
             return None
         # 0.108.2: hours with another source of the sun (PV sensor or estimate) are in another unit
-        source = [num((r.get("meas") or {}).get("sun_est_kw")) is not None for r in rows]
+        # (0.141.0: the sun behind snow on the modules is in the unit of the PV sensor)
+        source = [num((r.get("meas") or {}).get("sun_est_kw")) is not None and not r.get("snow_pv") for r in rows]
         other = [i for i, s in enumerate(source) if s != source[-1]]
         if other:
             rows = rows[other[-1] + 1:]

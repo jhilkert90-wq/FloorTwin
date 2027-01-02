@@ -1450,6 +1450,15 @@ are left out on purpose. `state["dist_replay_01090"]`: the one-time recomputatio
 - `controller.keep_start` / `start_wanted` (0.133.0, `cascade_calm`) stand before and after `calm_pause`, in the cycle and in `ctune.simulate`;
   state `ctrl["start_wanted"]`. The heat held after hot water does not count as a start.
 
+### Course of the forecast and snow (`foresight.py`, `snowpv.py`, 0.141.0)
+- `foresight.apply` rewrites the result of `controller.cascade` in place (off, power, screed target, raw setpoint), so pause, start, hot water and
+  bounds after it stay one path. Off, it runs on a copy and only fills `C.course`. `_response` (cached) is the room's answer to 1 kW per hour.
+- Used by the cycle, by `controller.demand_ahead` and by forecasts through `ctune.simulate(begin=…)`; replays for the tuning use the average.
+- `foresight.fire_lift_k` → `storage.plan(fire_lift_k=…)`, also in `plan_inputs.json`; `state["fire_seen"]` is the last time with fire heat.
+- `snowpv.update` runs once per cycle and sets `snowpv.NOW`. `forecast._pv_series` multiplies electricity by `snowpv.factor`; with `sun=True` it gives
+  the sun instead. The sun heat goes through `Measurement.sun_est_kw`, as in a house without PV. `snowpv.mask` joins `data.pv_outage`.
+- `cycle._c_runs`: hours with heat of controller C's last forecast, for `dhw.cheapest(runs=…)`.
+
 ### Forecast of controller C (`cforecast.py`, 0.125.0)
 - `cforecast.run` calls `ctune.simulate(begin=…)` with the measured start (room, screed, running, supply) and 24 h of own inputs from
   `forecast.horizon_inputs`; `known` is what the controller knows, `true` adds the missing heat. About 0.1 s per cycle.

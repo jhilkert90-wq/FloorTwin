@@ -77,7 +77,7 @@ def test_forecast_uses_the_learned_course_for_tomorrow(monkeypatch):
 
     class M:
         outdoor, pv_kw, sun, fireplace, room, valve, wind = 10.0, 0.0, 0.0, 0.0, 22.0, 0.0, None
-    monkeypatch.setattr(forecast, "pv_hourly_w", lambda states, h, now=None: [4000.0] * h)
+    monkeypatch.setattr(forecast, "pv_hourly_w", lambda states, h, now=None, **k: [4000.0] * h)
     monkeypatch.setattr(forecast, "outdoor_hourly", lambda ha, h, outdoor, now=None: [10.0] * (h + 1))
     monkeypatch.setattr(forecast, "fire_steps", lambda m, states, n, now=None: np.zeros(n))
     _, gain_new = forecast.horizon_inputs(p, M, None, {}, 24, now=now)

@@ -815,7 +815,14 @@ def candidate_cost(cand: Dict[str, Any], prices: Sequence[float], surplus: Seque
 
 
 def cheapest(prep: Dict[str, Any], prices: Sequence[Optional[float]], surplus: Sequence[float],
-             prices_q: Optional[Sequence[float]] = None) -> Optional[int]:
+             prices_q: Optional[Sequence[float]] = None, runs: Optional[Sequence[bool]] = None) -> Optional[int]:
+    """Index of the cheapest start with controller C.  ``runs`` (0.141.0): the compressor runs in that hour from now,
+    by controller C's forecast.  A charge right after such an hour is no start from standstill; before, every later
+    charge paid one, so "now" nearly always looked cheapest while the heat pump was running."""
+    def warm(c: Dict[str, Any]) -> bool:
+        h = int(float(c["start_h"]) - 1e-6)
+        return bool(c.get("warm_now") or (c["start_h"] > 1e-6 and runs is not None and h < len(runs) and runs[h]))
+
     cands = prep.get("candidates") or []
     if not cands:
         return None
@@ -824,11 +831,12 @@ def cheapest(prep: Dict[str, Any], prices: Sequence[Optional[float]], surplus: S
     pr = [float(p) if p is not None else fill for p in prices]
     costs = [candidate_cost(c, pr, surplus, float(config.FEED_IN_TARIFF_EUR_KWH), prices_q)
              - (KEEP_EUR if c.get("kept") else 0.0)
-             + (1e6 if c.get("variant") == "warm" and not c.get("warm_now") else 0.0)
+             + (1e6 if c.get("variant") == "warm" and not warm(c) else 0.0)
              # 0.39.1: from standstill costs a compressor start, as in the plan (U_j)
              + (float(config.STORAGE_START_COST_EUR) if c.get("variant") == "cold" else 0.0)
              for c in cands]
-    return int(np.argmin(costs))
+    # 0.141.0: among equally cheap starts the first one, not the one the rounding of the electricity per hour favours
+    return next(i for i, v in enumerate(costs) if v <= min(costs) + 0.001)
 
 
 def ranked(prep: Dict[str, Any], prices: Sequence[Optional[float]], surplus: Sequence[float],

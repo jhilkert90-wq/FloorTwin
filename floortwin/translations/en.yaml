@@ -773,6 +773,10 @@ configuration:
     name: '[HP] Make up for all missing heat (under trial)'
     description: >-
       All planned heat that is missing after early or long defrosts goes to the next heating windows until it was delivered, at most 1.6 kW above the demand. Off: at most 1 kWh and only once. Needs the calm control per heating window. Switch and results on the page "Development".
+  hp_freq_limit_window_adapt:
+    name: '[HP] Length of the heating windows learns along (under trial)'
+    description: >-
+      The expected length of a heating window follows the last windows, and windows after hot water or a pause are learned apart. Shortly before the defrost FloorTwin plans exactly for its end and may heat up to 2.3 instead of 1.6 kW above the demand. Off: as before. Needs the calm control per heating window. Switch and results on the page "Development".
   hp_freq_limit_correction_by_hz:
     name: '[HP] Profile correction per frequency (under trial)'
     description: >-

@@ -141,6 +141,29 @@ def test_all_missing_heat_is_asked_for(mode, caplog):
     assert wanted[False] == pytest.approx(heatwindow.CARRY_MAX_KWH) and wanted[True] == pytest.approx(3.0, abs=0.1)
 
 
+@pytest.mark.parametrize("mode", MODES)
+def test_short_windows_teach_the_next_one(mode, caplog):
+    """0.144.0: after short windows the next one is expected shorter, with the plan and with controller C."""
+    minutes = {}
+    for on in (False, True):
+        ha, house = _house(mode, {"hp_freq_limit_window"} | ({"hp_freq_limit_window_adapt"} if on else set()))
+        ft, now, rows = cycle.FloorTwin(ha), T0, []
+        ft.observer.state.update(t=now - 600, x=[house.tr, house.ts, 0.0], P=[[4e-4, 0, 0], [0, 0.05, 0], [0, 0, 1e-4]])
+        ft.state.setdefault("freqlimit", {})["window"] = {"log": [
+            {"start": T0 - 3600.0 * h - 2400.0, "end": T0 - 3600.0 * h, "ended_by": "defrost", "minutes": 40.0, "learned_min": 80, "full": True,
+             "temp": 0.0, "rh": 92, "hz": 30.0, "miss_kwh": 0.5, "carry_kwh": 0.0, "changes": 0, "used": True} for h in (4.0, 3.0, 2.0, 1.0)]}
+        ha.values.update({"sensor.hz": 30.0, "sensor.el": 700.0, "sensor.gm": "unknown", "sensor.bt16": -2.0, "sensor.cd": 65535})
+        ha.attrs["sensor.gm"] = {"gm_now": -210.0, "gm_start": -200.0, "supply_actual_c": ha.values["sensor.supply"]}
+        for _ in range(2):
+            rows.append(ft.run_cycle(now))
+            for k in range(1, 10):
+                ft.freq_tick(now + 60.0 * k)
+            now += 600.0
+        _check(mode, ha, rows, caplog)
+        minutes[on] = ft.state["freqlimit"]["window"]["held"]["minutes"]
+    assert minutes[True] < minutes[False]
+
+
 @pytest.mark.parametrize("on", [True, False])
 def test_switching_between_the_modes_while_running(on, caplog):
     """Plan, controller C, plan, off: the next cycle belongs to the new one, without an error or a jump out of the limits."""

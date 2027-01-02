@@ -18,6 +18,9 @@ window instead (owner's idea, 2026-12-27):
   humidity and frequency: how long it lasted, how much heat came compared with the compressor profile
   and what the defrost cost.  The next similar window starts with the frequency that would have fitted.
 
+With ``hp_freq_limit_window_adapt`` (0.144.0, under trial) the expected length also follows the last windows and how the
+window began (:func:`length_factor`), and the rest is planned down to the defrost the heat pump counts down to.
+
 A window that lasts longer than expected is planned on for ``MIN_REST_MIN`` minutes again and again.
 The account and the learning also run while the option is off, so that both ways can be compared.
 
@@ -42,6 +45,11 @@ FROST_C = 7.0               # = dfprofile.FROST_MAX_C
 CARRY_MAX_KWH = 1.0         # carried to the next window at most
 CARRY_ALL_MAX_KWH = 10.0    # 0.143.0, ``hp_freq_limit_window_carry_all``: only a guard against a sensor that fails
 PARK_MAX_H = 3.0            # ... and through hot water it waits at most this long
+# 0.144.0, ``hp_freq_limit_window_adapt``: the length follows what the last windows did (log of real / learned length)
+TREND_HALF_H, TREND_MAX_H, TREND_PRIOR, TREND_MAX = 4.0, 12.0, 2.0, 0.5      # the last windows, e.g. in snow
+BEGAN_PRIOR, BEGAN_MAX = 1.0, 1.2                                            # windows after hot water or a pause
+SURE_REST_MIN = 15.0        # the heat pump's countdown runs: the rest is planned down to this
+RAISE_ADAPT_KW = 2.3        # ... and may be caught up with this much above the planned heat (else RAISE_MAX_KW)
 CORRECT_MAX_KWH = 1.5       # corrected at most (on top of the expected loss)
 RAISE_MAX_KW = 1.6          # the window's mean is at most this much above the planned heat ...
 LOWER_MIN_SHARE = 0.6       # ... and at least this share of it
@@ -80,6 +88,11 @@ def enabled() -> bool:
 def carry_all() -> bool:
     """0.143.0 (``hp_freq_limit_window_carry_all``): missing heat stays in the account until it was delivered."""
     return bool(config.HP_FREQ_LIMIT_WINDOW_CARRY_ALL and enabled())
+
+
+def adaptive() -> bool:
+    """0.144.0 (``hp_freq_limit_window_adapt``): the expected length follows the last windows and how the window began."""
+    return bool(config.HP_FREQ_LIMIT_WINDOW_ADAPT and enabled())
 
 
 def measured() -> bool:
@@ -178,6 +191,44 @@ def expect(st: Dict[str, Any], now: float, temp: float, rh: Optional[float], hz:
             "similar": round(sum(w for _, w in rows), 1)}
 
 
+def _began(st: Dict[str, Any]) -> List[Tuple[Dict[str, Any], str]]:
+    """The finished windows with what came before each: a defrost, hot water or a pause (older records: from the one before)."""
+    out, last = [], "pause"
+    for r in windows(st):
+        out.append((r, "defrost" if r.get("full") else str(r.get("began") or last)))
+        last = str(r.get("ended_by") or "pause")
+    return out
+
+
+def _deviation(r: Dict[str, Any], limit: float) -> Optional[float]:
+    """log(real / learned length) of a window; None when it says nothing.  One without a defrost lasted *at least* that long."""
+    learned = r.get("learned_min") or r.get("expected_min")
+    if not learned or float(r.get("minutes") or 0.0) <= 0 or float(r.get("loose_min") or 0.0) >= LOOSE_LEARN_MIN or float(r["temp"]) > FROST_C:
+        return None
+    d = math.log(float(r["minutes"]) / float(learned))
+    return None if r.get("ended_by") != "defrost" and d <= 0 else float(np.clip(d, -limit, limit))
+
+
+def length_factor(st: Dict[str, Any], now: float, temp: float, began: str) -> Dict[str, float]:
+    """How much longer or shorter than learned the window is expected to be (0.144.0): ``trend`` of the last hours, from
+    windows between two defrosts, and ``start`` of windows after hot water or a pause, which begin with old ice:
+    they are never expected longer for that reason."""
+    tw = ts = bw = bs = 0.0
+    for r, kind in _began(st):
+        if kind == "defrost":
+            age = (now - float(r["end"])) / 3600.0
+            d = _deviation(r, 10.0) if 0.0 <= age <= TREND_MAX_H else None
+            if d is not None:
+                w = 0.5 ** (age / TREND_HALF_H) * math.exp(-abs(float(r["temp"]) - temp) / NEAR_K)
+                tw, ts = tw + w, ts + w * d
+        elif kind == began:
+            d = _deviation(r, BEGAN_MAX)
+            if d is not None:
+                w = 0.5 ** (max(0.0, now - float(r["end"])) / 86400.0 / HALF_LIFE_D) * math.exp(-abs(float(r["temp"]) - temp) / NEAR_K)
+                bw, bs = bw + w, bs + w * d
+    return {"trend": math.exp(float(np.clip(ts / (tw + TREND_PRIOR), -TREND_MAX, TREND_MAX))), "start": math.exp(min(0.0, bs / (bw + BEGAN_PRIOR)))}
+
+
 def net_kw(st: Dict[str, Any], now: float, temp: float, hz: float, gross_kw: float, usual_kw: float) -> float:
     """What ``gross_kw`` while running leaves with the defrosts of similar windows (0.131.0, for forecasts).
 
@@ -232,6 +283,7 @@ def _finish(w: Dict[str, Any], now: float, end: str) -> None:
     """Close the running window: kept for the learning and the chart."""
     cur = w.get("cur")
     w["cur"] = None
+    w["ended"] = end
     if not cur or cur["min"] < MIN_LEARN_MIN:
         return
     m, loose = cur["min"], float(cur.get("loose_min") or 0.0)
@@ -250,6 +302,11 @@ def _finish(w: Dict[str, Any], now: float, end: str) -> None:
         r["passed_kwh"] = round(_carry(cur), 2)
     if carry_all():
         r["carry_all"] = True
+    if adaptive():
+        r["adapt"] = True
+    r["began"] = "defrost" if cur["full"] else str(cur.get("began") or "pause")
+    if cur.get("learned_min"):
+        r["learned_min"] = cur["learned_min"]
     if loose:
         r["loose_min"] = round(loose, 1)
     if cur.get("runon"):
@@ -317,7 +374,9 @@ def minute(st: Dict[str, Any], now: float, *, phase: str, freq: Optional[float],
         _finish(w, now, "defrost")
         cur = _open(w, w.get("defrost_at") or now, carry, True)
     elif not cur:
+        began = "dhw" if w.get("ended") == "dhw" else "pause"
         cur = _open(w, now, _parked(w, now), False)
+        cur["began"] = began
         w["rest"] = None
     cur["used"] = used
     cur.pop("runon", None), cur.pop("runon_min", None)     # the stop was taken back
@@ -331,6 +390,7 @@ def minute(st: Dict[str, Any], now: float, *, phase: str, freq: Optional[float],
         cur["sp"] = float(setpoint)
     if (w.get("held") or {}).get("minutes"):
         cur.setdefault("expected_min", w["held"]["minutes"])
+        cur.setdefault("learned_min", w["held"].get("learned_min"))
     if temp is None or freq is None or power_kw is None or dt <= 0:
         return
     _part(cur, hz, float(freq), dt, loose)
@@ -421,13 +481,20 @@ def plan(st: Dict[str, Any], now: float, *, net_kw: float, temp: float, rh: Opti
         e = expect(st, now, temp, rh, hz, history)
         frost = temp <= FROST_C
         elapsed = max(0.0, now - start) / 60.0
+        learned = e["minutes"]
+        if adaptive() and frost:
+            began = "defrost" if cur and (cur["losing"] or cur["full"]) else str(cur.get("began") or "pause") if cur \
+                else "dhw" if w.get("ended") == "dhw" else "pause"
+            f = length_factor(st, now, temp, began)
+            e["minutes"] = learned * f["trend"] * f["start"]
         left = e["minutes"] - elapsed
         if countdown is not None and not (cur and cur["losing"]):
             if countdown.get("minutes") is not None:                    # the heat pump knows it
                 left = float(countdown["minutes"])
             else:                                                       # it would have started otherwise
                 left = max(left, min(COUNTDOWN_AHEAD_MIN, float(countdown.get("start") or COUNTDOWN_AHEAD_MIN)))
-        rest = float(np.clip(left, MIN_REST_MIN, MAX_REST_MIN)) if frost else MILD_REST_MIN
+        runs = countdown is not None and countdown.get("minutes") is not None and not (cur and cur["losing"])
+        rest = float(np.clip(left, SURE_REST_MIN if runs and adaptive() else MIN_REST_MIN, MAX_REST_MIN)) if frost else MILD_REST_MIN
         loss = max(0.0, net_kw * e["lost_min"] / 60.0 - e["lost_heat"]) if frost else 0.0
         sure = bool(countdown and countdown.get("minutes") is not None)
         loss *= 1.0 if sure else e["defrost"]              # 0.126.0: many windows end without a defrost
@@ -440,7 +507,7 @@ def plan(st: Dict[str, Any], now: float, *, net_kw: float, temp: float, rh: Opti
         up = max(0.0, miss) if carry_all() else extra if by_plan else loss      # RAISE_MAX_KW still limits the heat
         fix = float(np.clip(miss, -extra - loss, up))
         need = net_kw * rest / 60.0 + loss + fix
-        kw = float(np.clip(need * 60.0 / rest, LOWER_MIN_SHARE * net_kw, net_kw + RAISE_MAX_KW))
+        kw = float(np.clip(need * 60.0 / rest, LOWER_MIN_SHARE * net_kw, net_kw + (RAISE_ADAPT_KW if adaptive() else RAISE_MAX_KW)))
         if max_kw is not None and max_kw > 0:
             kw = min(kw, float(max_kw))
         if not held:
@@ -452,7 +519,7 @@ def plan(st: Dict[str, Any], now: float, *, net_kw: float, temp: float, rh: Opti
     hold = end_miss is not None and abs(end_miss) <= budget_kwh()
     if not hold:
         w["held"] = {"profile_kw": kw / factor, "kw": kw, "hz": float(hz_for(kw / factor)), "at": float(now),
-                     "minutes": round(e["minutes"]) if frost else None}
+                     "minutes": round(e["minutes"]) if frost else None, "learned_min": round(learned) if frost else None}
         w["start"] = start
     h = w["held"]
     return {"kw": round(h["kw"], 3), "profile_kw": h["profile_kw"], "factor": round(factor, 3), "hold": hold,

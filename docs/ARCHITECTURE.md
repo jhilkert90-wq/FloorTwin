@@ -1400,6 +1400,9 @@ are left out on purpose. `state["dist_replay_01090"]`: the one-time recomputatio
 - **0.143.0:** `carry_all()` = option `hp_freq_limit_window_carry_all` and the calm control on. `_carry` returns the whole positive rest, `w["rest"]`
   keeps it through hot water (`_parked`, `PARK_MAX_H`), `plan` lifts the upper limit of `fix`; `RAISE_MAX_KW` stays. Finished windows
   get `passed_kwh` (also while off) and `carry_all` for `development.carry_results`.
+- **0.144.0:** `adaptive()` = option `hp_freq_limit_window_adapt` and the calm control on. `plan` multiplies `expect()["minutes"]` by `length_factor` (from
+  `_began`, `_deviation`), uses `SURE_REST_MIN` and `RAISE_ADAPT_KW`. Finished windows get `began`, `learned_min` (also while off) and `adapt`;
+  `expect()` itself is unchanged, so the learned length stays free of the trend.
 - **Display:** `running(st)` gives the open window like a finished one without closing it; `web/hp.windows_view` adds it.
 
 ### Correction per frequency (`heatcorr.py`, `hp_freq_limit_correction_by_hz`, 0.118.0, under trial)

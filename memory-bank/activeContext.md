@@ -1,13 +1,14 @@
 # Active context
 
-_Last updated: 2027-01-02 (0.143.0)_
+_Last updated: 2027-01-02 (0.144.0)_
 
 Only what a new session needs. Keep this file below 15 KB: replace outdated text instead of adding a section per
 release, and move finished blocks unchanged to the top of `activeContext-archive.md`.
 
 ## Current state
-- FloorTwin (newest version 0.143.0) controls the owner's heating (`mode: active`, weighted room control since 2026-12-19). Since 30 Dec 14:23
+- FloorTwin (newest version 0.144.0) controls the owner's heating (`mode: active`, weighted room control since 2026-12-19). Since 30 Dec 14:23
   controller C is in charge (`storage_mode: shadow`, `cascade_autotune` on), before that the storage plan. `productContext.md` describes the installation.
+- 0.144.0 (2 Jan): `hp_freq_limit_window_adapt` under trial; owner: ideally nothing is left at the end of a window. Length learns along, both modes.
 - 0.143.0 (2 Jan): `hp_freq_limit_window_carry_all` under trial, ordered by the owner after the snowy night: all missing heat goes on, both modes.
 - 0.142.0 (2 Jan): `two_node_disturbance_keep` and `import_areas` released by the owner, on by default.
 - 0.141.0 (2 Jan): against the cold night after a fire, both modes (`forecast_course`, `foresight.py`), and snow on the PV (`pv_snow`, `snowpv.py`), both asked
@@ -28,6 +29,7 @@ Export of 30 Dec: all on except `two_node_fit_heat_balance`, `sun_season`, `sun_
 
 | Option | Since | Missing for the release |
 |---|---|---|
+| `hp_freq_limit_window_adapt` | 0.144.0 | off until he switches it on; rest per window on the card, length factors, peak frequency and electricity. 9 and 23 January |
 | `hp_freq_limit_window_carry_all` | 0.143.0 | off until he switches it on; missing and passed heat on the card, room after snow or icing nights, no overshoot. 9 and 23 January |
 | `forecast_course` | 0.141.0 | off until he switches it on; time too cold and coldest value on the card against the days before, above all after fires; starts and peak power. 9 and 23 January |
 | `pv_snow` | 0.141.0 | off until he switches it on; the next snow: PV forecast, share delivered, when it ended. First snow, else 23 January |

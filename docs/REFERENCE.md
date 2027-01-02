@@ -1254,6 +1254,11 @@ maximum). With the frequency limit FloorTwin publishes the cap for the wanted he
   heat (planned minus delivered) goes to the next window whole until it was delivered, instead of once and at most 1 kWh; 10 kWh are only a
   guard against a failed sensor. A rest at the start of hot water waits up to 3 h. The correction per window is limited only by 1.6 kW above
   the planned heat, with the storage plan and with controller C. Too much heat is carried as before; a planned pause ends the account.
+- **Adaptive window length (`hp_freq_limit_window_adapt`, 0.144.0, under trial, off):** expected length = learned length × `trend` × `start`. `trend`:
+  mean log(real / learned) of the windows between two defrosts in the last 12 h (half-life 4 h, prior weight 2, at most e^±0.5). `start`: the same
+  for windows that began after hot water or a pause, each on its own (half-life 45 days, prior weight 1, never longer than learned). A window that hot water or a pause ended
+  counts only if it lasted longer than learned. With the countdown running the remaining time goes down to 15 instead of 30 min, and the raise may
+  reach 2.3 instead of 1.6 kW above the planned heat. Above 7 °C nothing changes. Both modes alike.
 - **Correction per frequency (`hp_freq_limit_correction_by_hz`, 0.118.0, under trial, off):** every comparison goes to a cell
   of 2 K × 5 Hz that keeps the measured ice-free heat (mean of about the last 10). The correction at a frequency and
   temperature is the mean deviation of the cells around it, weighted by comparisons and distance (1 K, 3 Hz), pulled to 0 where

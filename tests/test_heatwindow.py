@@ -1,6 +1,8 @@
 """0.115.0: calm control per heating window (``hp_freq_limit_window``, under trial)."""
 
 import json
+import math
+
 import pytest
 
 from floortwin import config, development, freqctl, freqlimit, freqlimit_texts, heatwindow as hw, hpdrive
@@ -606,3 +608,83 @@ def test_card_compares_what_went_on(carry_all, monkeypatch):
     assert r["rows"][0][1:] != ["0", "0"] and "1,00 kWh" in r["rows"][2][1]
     monkeypatch.setattr(state, "load", lambda *a, **k: {})
     assert development.carry_results()["rows"] == []
+
+
+# --- 0.144.0: the length learns along (``hp_freq_limit_window_adapt``, under trial) ---------------------------------------------
+@pytest.fixture
+def adapt():
+    config.set_option("hp_freq_limit_window_adapt", True)
+    yield
+    config.set_option("hp_freq_limit_window_adapt", False)
+
+
+def _past(minutes, end="defrost", learned=80.0, ago_h=1.0, **kw):
+    return dict(_done(minutes, end, **kw), learned_min=learned, end=T0 - 3600.0 * ago_h)
+
+
+def _factor(*rows, began="defrost"):
+    return hw.length_factor({"window": {"log": list(rows)}}, T0, 0.0, began)
+
+
+def test_short_windows_in_a_row_shorten_the_next_one():
+    assert _factor() == {"trend": 1.0, "start": 1.0}
+    one, three = _factor(_past(40.0)), _factor(*[_past(40.0, ago_h=h) for h in (5.0, 3.0, 1.0)])
+    assert 0.5 < three["trend"] < one["trend"] < 1.0
+    assert _factor(*[_past(40.0, ago_h=20.0)] * 3)["trend"] == 1.0                     # another day
+    assert _factor(*[_past(5.0)] * 20)["trend"] == pytest.approx(math.exp(-hw.TREND_MAX))
+    assert _factor(*[_past(160.0)] * 3)["trend"] > 1.0
+
+
+def test_hot_water_and_pause_count_apart_and_do_not_shorten():
+    assert _factor(_past(20.0, "dhw"), _past(20.0, "pause"))["trend"] == 1.0           # cut short by something else
+    rows = [_past(30.0, full=False, began="dhw"), _past(64.0, full=False, began="pause")] * 3
+    dhw, pause = _factor(*rows, began="dhw"), _factor(*rows, began="pause")
+    assert dhw["start"] < pause["start"] < 1.0 and dhw["trend"] == 1.0
+    assert _factor(*rows)["start"] == 1.0
+
+
+def test_older_records_tell_how_they_began():
+    rows = [_past(80.0, "dhw"), _past(30.0, full=False), _past(60.0, "pause"), _past(70.0, full=False)]
+    assert [b for _, b in hw._began({"window": {"log": rows}})] == ["pause", "dhw", "defrost", "pause"]  # the third follows a defrost
+
+
+def test_a_window_after_hot_water_is_recorded_as_such():
+    st = {}
+    t = window(st, T0, defrost=False)
+    hw.minute(st, t + 60, phase="off", freq=40, power_kw=0.0, net_kw=0.0, dhw=True)
+    plan(st, t + 3600)
+    close(st, window(st, t + 3600, minutes=30))
+    r = hw.windows(st)[-1]
+    assert r["began"] == "dhw" and r["learned_min"] and not r.get("adapt")
+
+
+@pytest.mark.parametrize("by_plan", [True, False])
+def test_adaptive_plan_gives_the_loss_before_an_early_defrost(by_plan, adapt):
+    st = {"window": {"log": [_past(35.0, ago_h=h) for h in (5.0, 3.0, 1.5)]}}
+    now = plan(st, T0, by_plan=by_plan)
+    config.set_option("hp_freq_limit_window_adapt", False)
+    before = plan({"window": {"log": [_past(35.0, ago_h=h) for h in (5.0, 3.0, 1.5)]}}, T0, by_plan=by_plan)
+    assert now["minutes"] < before["minutes"] and now["kw"] > before["kw"]
+
+
+@pytest.mark.parametrize("by_plan", [True, False])
+def test_adaptive_plan_aims_at_the_end_of_the_countdown(by_plan, adapt):
+    def rest(minutes):
+        st = {}
+        t = window(st, T0, defrost=False)
+        st["window"]["cur"]["miss"] = 0.3
+        return plan(st, t, by_plan=by_plan, countdown={"minutes": minutes, "start": 60.0})
+    assert rest(18.0)["rest_min"] == 18 and rest(5.0)["rest_min"] == hw.SURE_REST_MIN
+    assert rest(5.0)["kw"] <= 2.5 + hw.RAISE_ADAPT_KW + 1e-6
+    config.set_option("hp_freq_limit_window_adapt", False)
+    assert rest(18.0)["rest_min"] == hw.MIN_REST_MIN and rest(5.0)["kw"] <= 2.5 + hw.RAISE_MAX_KW + 1e-6
+
+
+def test_adaptive_card(adapt, monkeypatch):
+    from floortwin import development, state
+    rows = [_past(40.0, miss_kwh=0.9), _past(70.0, miss_kwh=0.1, adapt=True), _past(30.0, full=False, began="dhw", miss_kwh=0.5)]
+    monkeypatch.setattr(state, "load", lambda *a, **k: {"freqlimit": {"window": {"log": rows}}})
+    r = development.adapt_results()
+    assert r["rows"][0][1:] == ["2", "1"] and r["rows"][1][2] == "0,10 kWh" and r["rows"][2][2] == "100 %"
+    monkeypatch.setattr(state, "load", lambda *a, **k: {})
+    assert development.adapt_results()["rows"] == []

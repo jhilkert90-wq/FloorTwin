@@ -1,5 +1,16 @@
 # Learnings
 
+## Rest at the end of a heating window (0.144.0, 2027-01-02)
+- The heat pump's countdown, once it runs, is mostly right to the minute; the yellow mark on the chart is only the first expectation. What kept heat back: the
+  rest planned with at least 30 min although the countdown said less, and the raise of 1.6 kW above the demand.
+- Trend of the length from the last windows (half-life 4 h, prior 2), 1309 windows: log error 0.197 instead of 0.206, both halves of the data better; after three
+  short ones in a row 0.216 instead of 0.269. One window alone hardly helps (0.143.0). In the 21 recorded windows of one week no gain.
+- First window after hot water: 42 % of the learned length (26 cases in 50 days, quartiles 22 and 73 %), after a pause 80 % (79 cases). After mild pauses windows
+  are long because of the temperature, so the start never lengthens.
+- Replay with `carry_all` (countdown wrong in 8 %, in snow in 50 %). Controller C, 50 days, 2 runs: rest 0.35 instead of 0.63 kWh, 74 instead of 57 % within 0.25 kWh, snow 1.3
+  instead of 2.1 kWh, room and electricity the same. Plan, 5 coldest days, 2 runs: 0.84 instead of 1.45 kWh, 1.4 instead of 2.9 h a day too cold, +1 % electricity
+  (raise 3.0 kW: +4 %; raise 1.6 kW: rest 2.1 kWh, no gain). A rest of 0 in each window is out of reach: a defrost after 20 min costs more than fits in before.
+
 ## Missing heat of early defrosts (0.143.0, 2027-01-02)
 - First snow, 0.3 °C: windows of 39 and 33 min instead of 61 and 72, one defrost of 24 min / 1.55 kWh, humidity 84 to 97 %. The heat at the same frequency was nearly normal.
   The calm control dropped about 3.7 kWh, because a rest went on once and at most 1 kWh.

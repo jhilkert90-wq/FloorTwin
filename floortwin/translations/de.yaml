@@ -765,6 +765,10 @@ configuration:
     name: '[WP] Fehlende Wärme ganz nachholen (in Erprobung)'
     description: >-
       Alle geplante Wärme, die nach frühen oder langen Abtauungen fehlt, geht in die nächsten Heizfenster, bis sie geliefert ist, höchstens mit 1,6 kW über dem Bedarf. Aus: höchstens 1 kWh und nur einmal. Braucht die ruhige Regelung je Heizfenster. Schalter und Auswertung auf der Seite „Entwicklung“.
+  hp_freq_limit_window_adapt:
+    name: '[WP] Dauer der Heizfenster lernt mit (in Erprobung)'
+    description: >-
+      Die erwartete Dauer eines Heizfensters folgt den letzten Fenstern, und Fenster nach Warmwasser oder einer Pause werden getrennt gelernt. Kurz vor der Abtauung plant FloorTwin genau auf ihr Ende hin und darf bis 2,3 statt 1,6 kW über dem Bedarf heizen. Aus: wie bisher. Braucht die ruhige Regelung je Heizfenster. Schalter und Auswertung auf der Seite „Entwicklung“.
   hp_freq_limit_correction_by_hz:
     name: '[WP] Profilkorrektur je Frequenz (in Erprobung)'
     description: >-

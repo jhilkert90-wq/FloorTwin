@@ -242,6 +242,7 @@ DEFAULTS: Dict[str, Any] = {
     "hp_freq_limit_window_budget_kwh": 0.5,  # under trial with it: the limit changes only for more than this at the window's end
     "hp_freq_limit_floor_line": False,      # under trial: smallest frequency over the outdoor temperature, learned (floorline.py)
     "hp_freq_limit_window_carry_all": False,  # 0.143.0 (under trial): all missing heat goes on to the next windows, not once and 1 kWh at most
+    "hp_freq_limit_window_adapt": False,    # 0.144.0 (under trial): the window's length follows the last windows and how it began; counts down to the end
     "hp_freq_limit_correction_by_hz": False,  # under trial: profile correction per frequency, converted when the profile is relearned
     "storage_comfort_reserve_k": 0.05,      # planning reserve above the lower band edge (0.37.0)
     "storage_reserve_k_per_k": 0.0,         # 0.91.0: extra reserve per K of outdoor forecast error and hour into a dear stretch (0 = off)

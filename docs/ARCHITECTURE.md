@@ -1456,6 +1456,11 @@ are left out on purpose. `state["dist_replay_01090"]`: the one-time recomputatio
 - `controller.keep_start` / `start_wanted` (0.133.0, `cascade_calm`) stand before and after `calm_pause`, in the cycle and in `ctune.simulate`;
   state `ctrl["start_wanted"]`. The heat held after hot water does not count as a start.
 
+### In time after fire and sun (`aftergains.py`, 0.145.0)
+- `cycle._after_gains` runs every cycle in heating and blocking alike: `state["after_gains"]` keeps the sun's heat of 6 h, `fire_seen` and `sun_seen`; `self.aim_k` is
+  0 while the option is off. `_aim_ahead` gives the same per step for `cforecast.run(lift=…)` and `_c_demand_ahead`.
+- `controller.calm_pause(needed=…)` ends the held pause and sets `pause_cut`.
+
 ### Course of the forecast and snow (`foresight.py`, `snowpv.py`, 0.141.0)
 - `foresight.apply` rewrites the result of `controller.cascade` in place (off, power, screed target, raw setpoint), so pause, start, hot water and
   bounds after it stay one path. Off, it runs on a copy and only fills `C.course`. `_response` (cached) is the room's answer to 1 kW per hour.

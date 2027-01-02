@@ -1,5 +1,14 @@
 # Learnings
 
+## After fire and sun (0.145.0, 2027-01-02)
+- Lowest room about 14 h after a sunny day (next early morning); 3 of 6 measured days with the plan in charge fell below −0.1 K.
+- Replay, 20 days, 4 fires, 7 sunny days, controller C, 3 runs, with the module itself; hours a day < −0.1 K / > +0.2 K, starts a day: before 2.5/4.2, 0.53; with the
+  rule 1.3/5.9, 0.60, after a sunny day 0 instead of 1.0 h too cold; pause 0 alone 2.3/4.6, 0.94; both 1.4/5.9, 1.04. Cost within 1 %. Plan: no cold hours
+  after fire or sun already; lift there 0.7/9.5 instead of 1.1/7.1.
+- The plan does not control better than controller C: both spread 0.167 K, but the plan takes the target as its floor (mean +0.13 K) and C as its middle (+0.06 K).
+- Fire: 14 fires, 10.7 kWh counted, 2.7 kWh less arrive, nearly all in the second half after the peak. Counting less heat means more heating, so warmer.
+- Replays need the fire by temperature (`fire_hours.json`), not the grid's on/off column, and the weighted target shift from the log.
+
 ## Rest at the end of a heating window (0.144.0, 2027-01-02)
 - The heat pump's countdown, once it runs, is mostly right to the minute; the yellow mark on the chart is only the first expectation. What kept heat back: the
   rest planned with at least 30 min although the countdown said less, and the raise of 1.6 kW above the demand.

@@ -433,6 +433,9 @@ configuration:
   cascade_calm:
     name: "[Controller C] Calmer control (under trial)"
     description: "Controller C works with the filtered room temperature instead of the sensor's raw value and keeps a pause for at least storage_min_pause_hours, as long as the room is not more than 0.05 K below the target and no hot water is due. It does not take back a start once begun. Off: as before. Switch and results on the page \"Development\"."
+  cascade_after_gains:
+    name: "[Controller C] Heat in time after fire and sun (under trial)"
+    description: "While the fireplace or the sun heats the house and for 12 hours after it controller C aims 0.05 K higher, so that the screed is warm again before the room falls. The shortest pause (storage_min_pause_hours) ends as soon as the forecast for the next hours asks for nearly the smallest stage. While the storage plan heats, nothing changes. Off: as before. Switch and results on the page \"Development\"."
   forecast_course:
     name: "[Control] Heat ahead evenly (under trial)"
     description: "Controller C works with the hourly course of the forecast (outdoor temperature, sun, fireplace and other gains) for the next 12 hours and asks for the evenest heat that keeps the room at the target, instead of using one average. The storage plan aims 0.05 K higher during a fire and for 12 hours after it. Off: as before. Switch and results on the page \"Development\"."

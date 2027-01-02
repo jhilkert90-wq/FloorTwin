@@ -65,6 +65,8 @@ Its three settings come only from `ctune.gains()`, never from `config.CASCADE_*`
 values tuned by replay (`ctune.py` on `hpsim.py`), void as soon as one of the options changes.
 With `cascade_cop` on its own result (`ctune.with_cop`) comes first. The smallest frequency comes only from `freqlimit.floor_hz`.
 With `forecast_course` the demand comes from `foresight.apply`, everywhere at once: cycle, `demand_ahead`, forecasts; the tuning replays keep to the average.
+The page *Entwicklung* sorts by `Feature.since` (`development.newest_first`), newest on top (owner, 2027-01-02); the order in `FEATURES` counts only within one version.
+With `cascade_after_gains` controller C works with `goal` = target + `aim_k`; logs, cards and charts keep to the target (`C.error`). New uses of the target inside controller C need `goal`, too.
 `pv_kw` and the PV forecast are electricity, `sun_kw` / `sun=True` the sun: with snow on the modules (`snowpv.py`) they differ.
 Who heated is a property of the cycle (`C.source`: `storage` or `C`), never of today's `storage_mode`; learning and judging follow it.
 "The compressor follows late" lives in `hpdelay.py` only (learned warm-up and run-on, decided pauses). `heat_kw[0]` = 0 can mean "start now,

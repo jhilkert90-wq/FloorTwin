@@ -638,6 +638,13 @@ Mit `pv_forecast_entity` plant FloorTwin die Sonne im Voraus.
   Wärme an, die den Raum auf dem Sollwert hält. Der Speicherplan rechnet schon stündlich; er zielt mit der Funktion während eines
   Feuers und 12 Stunden danach 0,05 K höher. Die Tabelle dort zeigt für beide die Zeit, in der es zu kalt war, und den Bedarf von
   Regler C auf beiden Rechenwegen, auch solange die Funktion aus ist.
+- **Nach Kamin und Sonne rechtzeitig heizen (0.145.0, in Erprobung):** Heizt der Kamin oder die Sonne, ruht Regler C, und der Estrich
+  kühlt aus. Der Raum fällt danach stundenlang, am tiefsten oft erst am nächsten Morgen. Schalte **Entwicklung → Nach Kamin und Sonne
+  rechtzeitig heizen** (`cascade_after_gains`) ein. Regler C zielt dann währenddessen und 12 Stunden danach 0,05 K höher. Die kürzeste
+  Heizpause (`storage_min_pause_hours`, bei Regler C nur mit `cascade_calm`) endet, sobald die Vorhersage für die nächsten 4 Stunden im Mittel
+  fast die kleinste Heizstufe verlangt. Soll es gar keine kürzeste Pause geben, setze `storage_min_pause_hours` auf 0, das gilt auch für
+  den Speicherplan. Hast du den Sollwert wegen kalter Morgen erhöht, stell ihn zurück. Der Speicherplan hat eine eigene Reserve; heizt
+  er, ändert sich nichts. Die Tabelle dort zeigt, wie lange es nach Kamin und Sonne zu kalt war, auch solange die Funktion aus ist.
 - **Schnee auf den PV-Modulen (0.141.0, in Erprobung):** Schnee hält den Strom auf, nicht die Sonnenwärme durch die Fenster. Schalte
   **Entwicklung → Schnee auf den PV-Modulen** (`pv_snow`) ein. Meldet die Wetter-Entität Schnee (`snowy`, `snowy-rainy`) bei 1 °C
   oder weniger oder sagt sie ihn voraus, rechnet FloorTwin mit wenig PV-Strom, bis der Schnee getaut ist oder die Module wieder

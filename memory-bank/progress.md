@@ -1,5 +1,8 @@
 # Progress
 
+## Added (0.145.0)
+- Under trial: `cascade_after_gains` (`aftergains.py`, card `development.after_gains_results`). Tests: `tests/test_aftergains.py`, `tests/test_both_modes.py`.
+
 ## Added (0.144.0)
 - Under trial: `hp_freq_limit_window_adapt` (`heatwindow.length_factor`, card `development.adapt_results`). Tests: `tests/test_heatwindow.py`, `tests/test_both_modes.py`.
 

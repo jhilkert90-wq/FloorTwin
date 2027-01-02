@@ -1046,6 +1046,57 @@ def course_results() -> Optional[Dict[str, Any]]:
     return out
 
 
+_GAINS: Dict[str, Any] = {}
+
+
+def _gains_rows(path: str, since: float) -> Dict[Tuple[str, bool], Dict[str, float]]:
+    """Hours and cold hours while and after fire or sun, by who heated and whether the function was on (0.145.0)."""
+    who: Dict[Tuple[str, bool], Dict[str, float]] = {}
+    last: Optional[float] = None
+    for name in (path + ".1", path):
+        try:
+            fh = open(name, encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        with fh:
+            for line in fh:
+                if '"after_gains"' not in line:
+                    continue
+                try:
+                    r = json.loads(line)
+                    at, c = datetime.fromisoformat(str(r["ts"])).timestamp(), r["C"]
+                    g, error = c["after_gains"], float(c["error"])
+                except (ValueError, KeyError, TypeError):
+                    continue
+                hours = min(0.5, max(0.0, (at - last) / 3600.0)) if last is not None else 0.0
+                last = at
+                if at < since or not g.get("why"):
+                    continue
+                e = who.setdefault(("storage" if c.get("source") == "storage" else "C", bool(g.get("used"))),
+                                   {"hours": 0.0, "cold_h": 0.0, "coldest": 0.0, "cut": 0.0})
+                e["hours"] += hours
+                e["cold_h"] += hours if error > COLD_K else 0.0
+                e["coldest"] = max(e["coldest"], error)
+                e["cut"] += 1.0 if c.get("pause_cut") else 0.0
+    return who
+
+
+def after_gains_results() -> Optional[Dict[str, Any]]:
+    """The room while and after fire or sun, with and without the function (0.145.0), also while off."""
+    now = time.time()
+    if now - float(_GAINS.get("at") or 0.0) > 600.0:
+        path = os.path.join(str(config.DATA_DIR), "floortwin_log.jsonl")
+        _GAINS.update(at=now, who=_gains_rows(path, now - RESET_DAYS * 86400.0))
+    who = _GAINS["who"]
+    if not who:
+        return {"text": t("Der Vergleich beginnt mit dem nächsten Feuer oder dem nächsten sonnigen Tag."), "columns": [], "rows": []}
+    names = {"C": t("Regler C"), "storage": t("Speicherplan")}
+    return {"text": t("Nur die Zeit mit Kamin oder Sonne und 12 Stunden danach, aus den letzten 14 Tagen. Zu kalt heißt: mehr als 0,1 K unter dem Sollwert. Beim Speicherplan ändert die Funktion nichts, er steht hier zum Vergleich."),
+            "columns": [t("Regelung"), t("Funktion"), t("Dauer"), t("davon zu kalt"), t("kältester Wert"), t("Pausen früher beendet")],
+            "rows": [[names[w], t("an") if on else t("aus"), f"{num(e['hours'], 0)} h", f"{num(e['cold_h'], 1)} h", f"−{num(e['coldest'], 2)} K", num(e["cut"], 0)]
+                     for (w, on), e in sorted(who.items())]}
+
+
 def snow_results() -> Optional[Dict[str, Any]]:
     """Snow on the modules now and the last times (0.141.0)."""
     from . import location, snowpv
@@ -1276,6 +1327,11 @@ FEATURES: List[Feature] = [
             since="0.133.0", place=N_("Einstellungen → Experteneinstellungen → Verdichter"),
             measured=N_("Gemessen an einem Haus: 20 Hz ab 3 °C, 22 Hz bei 1 °C, 25 Hz bei −1 °C, 28 Hz bei −3 °C und 35 Hz bei −9 °C. Bisher angenommen waren 20 Hz ab 0 °C und 25 Hz bei −9 °C, das sind bis zu 0,2 kW zu wenig bei 0 bis 1 °C und 0,7 kW zu wenig bei −9 °C."),
             results=floor_line_results),
+    Feature(option="cascade_after_gains", name=N_("Nach Kamin und Sonne rechtzeitig heizen"),
+            text=N_("Heizt der Kamin oder die Sonne, ruht Regler C, und der Estrich kühlt aus. Danach fällt der Raum stundenlang, der Tiefpunkt kommt oft erst am nächsten Morgen. Eingeschaltet zielt Regler C währenddessen und 12 Stunden danach 0,05 K höher, damit der Estrich rechtzeitig wieder warm ist. Als Sonne zählt, was im Mittel von 6 Stunden spürbar Wärme ins Haus bringt. Außerdem endet die kürzeste Heizpause (storage_min_pause_hours, wirkt bei Regler C nur mit „Regler C ruhiger regeln“), sobald die Vorhersage für die nächsten 4 Stunden im Mittel fast die kleinste Heizstufe verlangt. Hast du den Sollwert wegen kalter Morgen erhöht, stell ihn vorher zurück. Der Speicherplan plant mit eigener Reserve. Heizt er, ändert die Funktion nichts."),
+            since="0.145.0", place=N_("Einstellungen → Experteneinstellungen → Regler C"),
+            measured=N_("Nachgespielt für ein Haus über 20 Tage mit 4 Feuern und 7 Sonnentagen: nach einem Sonnentag nicht mehr über 0,1 K zu kalt, vorher im Mittel 1,0 Stunden. Insgesamt 1,3 statt 2,5 Stunden am Tag zu kalt, dafür 5,9 statt 4,2 Stunden mehr als 0,2 K zu warm. Die Stromkosten bleiben etwa gleich."),
+            results=after_gains_results),
     Feature(option="forecast_course", name=N_("Vorausschauend gleichmäßig heizen"),
             text=N_("Die Wärme gleichmäßig verteilen, statt erst zu wenig und dann mit viel Leistung zu heizen. Regler C rechnete bisher mit einem Mittelwert der nächsten 8 Stunden. Brennt jetzt der Kamin, kommt später Sonne oder wird es nachts kälter, verschwindet das in diesem Mittel: Er schaltet zu lange ab und muss am Morgen nachheizen. Eingeschaltet nimmt er den stündlichen Verlauf von Außentemperatur, Sonne, Kamin und übriger Wärme für die nächsten 12 Stunden und fordert die gleichmäßigste Wärme an, die den Raum auf dem Sollwert hält. Der Speicherplan rechnet schon stündlich. Er zielt mit der Funktion während eines Feuers und 12 Stunden danach 0,05 K höher, weil die Kaminwärme am schlechtesten vorherzusagen ist."),
             since="0.141.0", place=N_("Einstellungen → Experteneinstellungen → Regler C"),
@@ -1419,13 +1475,18 @@ def _find(option: str) -> Optional[Feature]:
     return next((f for f in FEATURES if f.option == option), None)
 
 
+def newest_first() -> List[Feature]:
+    """The features by the version they came with, wherever they stand in ``FEATURES`` (0.145.0)."""
+    return sorted(FEATURES, key=lambda f: tuple(int(x) for x in f.since.split(".")), reverse=True)
+
+
 def view() -> Dict[str, Any]:
     """The page's data in the request's language."""
     return {"features": [{"option": f.option, "name": t(f.name), "text": t(f.text), "since": f.since,
                           "place": t(f.place), "measured": t(f.measured) if f.measured else "",
                           "on": getattr(config, f.option.upper(), f.off) != f.off,
                           "values": [_value(v) for v in f.values], "switches": [_switch_view(s) for s in f.switches], "group": f.group,
-                          "live": f.results is not None, "results": _results(f)} for f in FEATURES]}
+                          "live": f.results is not None, "results": _results(f)} for f in newest_first()]}
 
 
 def _value(v: Value) -> Dict[str, Any]:

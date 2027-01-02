@@ -1,24 +1,20 @@
 # Active context
 
-_Last updated: 2027-01-02 (0.144.0)_
+_Last updated: 2027-01-02 (0.145.0)_
 
 Only what a new session needs. Keep this file below 15 KB: replace outdated text instead of adding a section per
 release, and move finished blocks unchanged to the top of `activeContext-archive.md`.
 
 ## Current state
-- FloorTwin (newest version 0.144.0) controls the owner's heating (`mode: active`, weighted room control since 2026-12-19). Since 30 Dec 14:23
+- FloorTwin (newest version 0.145.0) controls the owner's heating (`mode: active`, weighted room control since 2026-12-19). Since 30 Dec 14:23
   controller C is in charge (`storage_mode: shadow`, `cascade_autotune` on), before that the storage plan. `productContext.md` describes the installation.
+- 0.145.0 (2 Jan): `cascade_after_gains` under trial, ordered by the owner: controller C heats in time after fire and sun. He raised the target to 22.35 °C the same day at
+  17:09 (before 22.3) and wants `storage_min_pause_hours` at 0; with the option on the target goes back to 22.3.
 - 0.144.0 (2 Jan): `hp_freq_limit_window_adapt` under trial; owner: ideally nothing is left at the end of a window. Length learns along, both modes.
 - 0.143.0 (2 Jan): `hp_freq_limit_window_carry_all` under trial, ordered by the owner after the snowy night: all missing heat goes on, both modes.
 - 0.142.0 (2 Jan): `two_node_disturbance_keep` and `import_areas` released by the owner, on by default.
 - 0.141.0 (2 Jan): against the cold night after a fire, both modes (`forecast_course`, `foresight.py`), and snow on the PV (`pv_snow`, `snowpv.py`), both asked
   for by the owner, under trial. Hot water with controller C no longer drawn to the start of the window.
-- 0.140.1 (1 Jan): hot water of the storage plan stays at its cheapest time; charts show the decided charge with controller C. Watch it from 24 January (plan in charge).
-- 0.140.0 (1 Jan): the planner knows the lowest outdoor temperature for cooling (`cooling_min_outdoor_c`, owner: 15 °C).
-- 0.139.0 (1 Jan): cooling planner and control (`coolplan.py`, `cooldrive.py`), ordered by the owner, under trial, tab "Kühlung" on "Entwicklung". Only simulated;
-  his heat pump needs cooling allowed, target 23 °C for cooling, dew point, battery entities. First real use in May 2027.
-- 0.138.0 (1 Jan): heating limit, cooling start and demand as neutral sensors for any heat pump (`hvacdemand.py`, `hvac_demand_enabled`), asked for by the owner,
-  under trial. What the heat pump does with them is up to the user. He plans to switch the NIBE by its filter time. Cooling control itself: 2.x.
 - Open from 0.132.1: `storage_comfort_reserve_k` 0.1 makes the plan dearer than controller C after a pause (see `learnings.md`); README savings predate the fix.
 - Older versions: `activeContext-archive.md`.
 
@@ -29,6 +25,7 @@ Export of 30 Dec: all on except `two_node_fit_heat_balance`, `sun_season`, `sun_
 
 | Option | Since | Missing for the release |
 |---|---|---|
+| `cascade_after_gains` | 0.145.0 | off until he switches it on; hours too cold after fire and sun on the card, warm hours, starts with the pause at 0; judge against the target then in force. 9 and 23 January |
 | `hp_freq_limit_window_adapt` | 0.144.0 | off until he switches it on; rest per window on the card, length factors, peak frequency and electricity. 9 and 23 January |
 | `hp_freq_limit_window_carry_all` | 0.143.0 | off until he switches it on; missing and passed heat on the card, room after snow or icing nights, no overshoot. 9 and 23 January |
 | `forecast_course` | 0.141.0 | off until he switches it on; time too cold and coldest value on the card against the days before, above all after fires; starts and peak power. 9 and 23 January |

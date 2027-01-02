@@ -1,6 +1,6 @@
 # FloorTwin add-on. options = config.BASIC (shown in HA), schema = all of config.DEFAULTS; expert options are optional (tests/test_addon_config.py).
 name: FloorTwin
-version: "0.143.0"
+version: "0.144.0"
 slug: floortwin
 image: ghcr.io/jhilkert90-wq/floortwin-{arch}
 description: Digital twin for underfloor heating with a heat pump. Plans the heat for the cheapest hours (prices, PV,
@@ -259,6 +259,7 @@ schema:
   hp_freq_limit_window: bool?
   hp_freq_limit_window_budget_kwh: float(0.1,1.0)?
   hp_freq_limit_window_carry_all: bool?
+  hp_freq_limit_window_adapt: bool?
   hp_freq_limit_correction_by_hz: bool?
   storage_comfort_reserve_k: float(0.0,0.5)?
   storage_reserve_k_per_k: float(0.0,0.2)?

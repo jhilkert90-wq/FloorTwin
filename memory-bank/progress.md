@@ -1,5 +1,8 @@
 # Progress
 
+## Added (0.144.0)
+- Under trial: `hp_freq_limit_window_adapt` (`heatwindow.length_factor`, card `development.adapt_results`). Tests: `tests/test_heatwindow.py`, `tests/test_both_modes.py`.
+
 ## Added (0.143.0)
 - Under trial: `hp_freq_limit_window_carry_all` (`heatwindow.carry_all`, `_carry`, `_parked`; card `development.carry_results`). Tests: `tests/test_heatwindow.py`
   (both ways of `by_plan`), `tests/test_both_modes.py`.

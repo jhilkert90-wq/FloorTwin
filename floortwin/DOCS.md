@@ -519,6 +519,13 @@ FloorTwin plans the sun ahead with `pv_forecast_entity`.
   until it was delivered, also through a hot-water charge of up to 3 hours. While catching up FloorTwin goes at most 1.6 kW above
   the demand. A planned pause ends the account. It needs the calm control per heating window and works with the storage plan and
   with controller C. The card shows how much heat was missing and how much the next window took over.
+- **Length of the heating windows learns along (0.144.0, under trial):** ideally nothing is left open at the end of a heating
+  window. Switch on **Entwicklung → Dauer der Heizfenster lernt mit** (`hp_freq_limit_window_adapt`). If the last windows were
+  shorter than learned, for example in snow, FloorTwin expects the next one to be shorter too. Windows after hot water and after
+  a pause are learned apart, because they begin with old ice. Once the heat pump's countdown runs, FloorTwin plans for its end
+  down to 15 instead of 30 minutes before the defrost. To catch up, the heat may be up to 2.3 instead of 1.6 kW above the demand.
+  It needs the calm control per heating window, works with the storage plan and with controller C, and is best used together with
+  *Fehlende Wärme ganz nachholen*. The card shows the rest per window with both ways.
 - **Profile correction per frequency (0.118.0, under trial):** FloorTwin compares the measured heat with the learned
   compressor profile and corrects the difference. So far one value per 2 °C of outdoor temperature holds for all frequencies.
   Switch on **Entwicklung → Profilkorrektur je Frequenz**. The correction is then learned per frequency too, and converted

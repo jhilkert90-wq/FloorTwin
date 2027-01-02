@@ -534,6 +534,13 @@ Mit `pv_forecast_entity` plant FloorTwin die Sonne im Voraus.
   FloorTwin höchstens 1,6 kW über den Bedarf. Eine geplante Pause beendet das Konto. Das braucht die ruhige Regelung je
   Heizfenster und wirkt mit dem Speicherplan und mit Regler C. Die Karte zeigt, wie viel Wärme fehlte und wie viel das nächste
   Fenster übernahm.
+- **Dauer der Heizfenster lernt mit (0.144.0, in Erprobung):** Im Idealfall ist am Ende jedes Heizfensters kein Rest offen.
+  Schalte **Entwicklung → Dauer der Heizfenster lernt mit** (`hp_freq_limit_window_adapt`) ein. Waren die letzten Fenster kürzer
+  als gelernt, zum Beispiel bei Schnee, erwartet FloorTwin auch das nächste kürzer. Fenster nach Warmwasser und nach einer Pause
+  lernt es getrennt, denn sie beginnen mit altem Eis. Läuft der Countdown der Wärmepumpe, plant FloorTwin bis 15 statt 30 Minuten
+  vor der Abtauung auf ihr Ende hin. Zum Nachholen darf die Wärme bis 2,3 statt 1,6 kW über dem Bedarf liegen. Das braucht die
+  ruhige Regelung je Heizfenster, wirkt mit dem Speicherplan und mit Regler C und gehört am besten zusammen mit *Fehlende Wärme
+  ganz nachholen* eingeschaltet. Die Karte zeigt den Rest je Fenster mit beiden Wegen.
 - **Profilkorrektur je Frequenz (0.118.0, in Erprobung):** FloorTwin vergleicht die gemessene Wärme mit dem gelernten
   Verdichterprofil und korrigiert die Abweichung. Bisher gilt ein Wert je 2 °C Außentemperatur für alle Frequenzen. Schalte
   **Entwicklung → Profilkorrektur je Frequenz** ein. Dann wird die Korrektur auch je Frequenz gelernt und bei jedem neu

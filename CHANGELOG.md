@@ -8,6 +8,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See
 
 ## [Unreleased]
 
+## [0.144.0] - 2027-01-02
+
+### Added
+- **Length of the heating windows learns along (`hp_freq_limit_window_adapt`, under trial, off, page *Entwicklung*).** So that as little heat as possible is left
+  open at the end of a window: the expected length follows the last windows, windows after hot water or a pause are learned apart, the rest is planned
+  down to 15 minutes before the defrost, and catching up may take 2.3 instead of 1.6 kW above the demand. Works with the storage plan and with controller C.
+
 ## [0.143.0] - 2027-01-02
 
 ### Added
@@ -3065,7 +3072,8 @@ repository.
 - CI: tests for every push and pull request. Images are pushed only from `main`, and only for a
   version that is not published yet.
 
-[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.143.0...HEAD
+[Unreleased]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.144.0...HEAD
+[0.144.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.143.0...v0.144.0
 [0.143.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.142.0...v0.143.0
 [0.142.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.141.0...v0.142.0
 [0.141.0]: https://github.com/jhilkert90-wq/FloorTwin/compare/v0.140.1...v0.141.0

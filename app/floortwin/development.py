@@ -787,6 +787,35 @@ def carry_results() -> Optional[Dict[str, Any]]:
                      [t("davon ins nächste Fenster übernommen")] + [total(ws, lambda w: max(0.0, float(w["passed_kwh"]))) for ws in both]]}
 
 
+def adapt_results() -> Optional[Dict[str, Any]]:
+    """Rest at the end of the heating windows with and without the adaptive length (0.144.0), and what was learned."""
+    import time
+    from . import heatwindow, state
+    if not heatwindow.measured():
+        return {"text": t("Dafür braucht FloorTwin die Sensoren für die Verdichterfrequenz und die thermische Leistung."), "columns": [], "rows": []}
+    fst = state.load().get("freqlimit") or {}
+    rows = [w for w in heatwindow.windows(fst) if w.get("ended_by") == "defrost"]
+    if not rows:
+        return {"text": t("Der Vergleich beginnt mit dem ersten Heizfenster, das mit einer Abtauung endet."), "columns": [], "rows": []}
+    both = [[w for w in rows if bool(w.get("adapt")) is u] for u in (False, True)]
+
+    def rest(ws: List[Dict[str, Any]]) -> str:
+        return "–" if not ws else f"{num(sum(abs(float(w['miss_kwh'])) for w in ws) / len(ws), 2)} kWh"
+
+    def near(ws: List[Dict[str, Any]]) -> str:
+        return "–" if not ws else f"{num(100.0 * sum(abs(float(w['miss_kwh'])) <= 0.25 for w in ws) / len(ws), 0)} %"
+
+    now, temp = time.time(), float(rows[-1]["temp"])
+    share = {k: num(100.0 * heatwindow.length_factor(fst, now, temp, k)["start"], 0) for k in ("dhw", "pause")}
+    trend = num(100.0 * heatwindow.length_factor(fst, now, temp, "defrost")["trend"], 0)
+    return {"text": t("Gelernte Dauer gegenüber einem gewöhnlichen Fenster: nach Warmwasser {a} %, nach einer Pause {b} %, nach den letzten Fenstern {c} %.",
+                      a=share["dhw"], b=share["pause"], c=trend),
+            "columns": ["", t("bisher"), t("neu, lernt mit")],
+            "rows": [[t("Heizfenster")] + [str(len(ws)) for ws in both],
+                     [t("Rest am Fensterende im Mittel")] + [rest(ws) for ws in both],
+                     [t("Fenster mit höchstens 0,25 kWh Rest")] + [near(ws) for ws in both]]}
+
+
 def correction_results() -> Optional[Dict[str, Any]]:
     """The error left by the correction per temperature and per frequency (0.118.0), also while switched off."""
     from . import heatcorr, state
@@ -1322,6 +1351,11 @@ FEATURES: List[Feature] = [
             since="0.143.0", place=N_("Einstellungen → Experteneinstellungen → Gradminuten und Abtauung"),
             measured=N_("Nachgerechnet für ein Haus mit kurzen Fenstern und langen Abtauungen wie bei Schnee. Die Nacht zum 2. Januar: Am Morgen fehlten dem Raum 0,03 K weniger. Über 50 Tage mit Regler C bleibt die Zeit mit zu kaltem Raum gleich, weil er selbst nachregelt. In den 5 kältesten Tagen mit dem Speicherplan waren es 3,1 statt 3,8 Stunden am Tag mehr als 0,1 K zu kalt, dafür 0,7 Stunden mehr über 0,2 K zu warm."),
             results=carry_results),
+    Feature(option="hp_freq_limit_window_adapt", name=N_("Dauer der Heizfenster lernt mit"),
+            text=N_("Im Idealfall ist am Ende jedes Heizfensters kein Rest offen. Kommt die Abtauung früher als erwartet, fehlt Wärme. Eingeschaltet lernt FloorTwin die Dauer schneller: Sind die letzten Fenster kürzer als gelernt, zum Beispiel bei Schnee, erwartet es auch das nächste kürzer. Fenster nach Warmwasser und nach einer Pause lernt es getrennt, denn sie beginnen mit altem Eis und enden oft früher. Läuft der Abtau-Countdown der Wärmepumpe, plant FloorTwin bis 15 statt 30 Minuten vor der Abtauung genau auf ihr Ende hin. Zum Nachholen darf die Wärme bis 2,3 statt 1,6 kW über dem Bedarf liegen. Das wirkt beim Speicherplan wie bei Regler C und braucht die ruhige Regelung je Heizfenster. Am besten zusammen mit „Fehlende Wärme ganz nachholen“ einschalten."),
+            since="0.144.0", place=N_("Einstellungen → Experteneinstellungen → Gradminuten und Abtauung"),
+            measured=N_("Nachgerechnet für ein Haus mit kurzen Fenstern bei Schnee, jeweils mit „Fehlende Wärme ganz nachholen“. Regler C über 50 Tage: im Mittel 0,35 statt 0,63 kWh Rest je Heizfenster, 74 statt 57 % der Fenster mit höchstens 0,25 kWh Rest, gleicher Stromverbrauch. Speicherplan in den 5 kältesten Tagen: 0,8 statt 1,5 kWh Rest und 1,4 statt 2,9 Stunden am Tag mehr als 0,1 K zu kalt, bei 1 % mehr Strom."),
+            results=adapt_results),
     Feature(option="presence_entities", name=N_("Anwesenheit"),
             text=N_("Menschen, Kochen und Geräte heizen mit. Das gelernte Tagesmuster rechnet damit auch dann, wenn niemand da ist. Der Plan hält das Haus dann für zu warm, heizt zu spät und holt es abends mit hoher Leistung nach. Eingeschaltet liest FloorTwin zone.home, also ob jemand zu Hause ist, und lernt, wie viel Wärme bei leerem Haus fehlt. Es nutzt das nur, wenn die Vorhersage damit nachweislich besser wird. In zone.home müssen die Handys aller Bewohner stehen, sonst gilt das Haus zu oft als leer. Aufgezeichnet wird erst ab dem Einschalten. Andere Entitäten trägst du in der Option presence_entities ein."),
             since="0.114.0", place=N_("Einstellungen → Experteneinstellungen → Zusätzliche Sensoren"),
